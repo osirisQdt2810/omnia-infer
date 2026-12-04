@@ -142,8 +142,11 @@ class JobApi:
     def send_break(self, pid: int) -> None:
         """CTRL_BREAK to the console process group ``pid`` leads.
 
+        Only meaningful with a console (:meth:`has_console`): without one it may return without
+        an error and still reach no one.
+
         Raises:
-            OSError: when there is no console to send it through.
+            OSError: when the break cannot be sent.
         """
         os.kill(pid, signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
 
@@ -211,8 +214,17 @@ class WindowsJob(ProcessTree):
         return code
 
     def terminate(self) -> None:
-        """CTRL_BREAK to the leader's process group; with no console to send it, :meth:`kill`."""
+        """CTRL_BREAK to the leader's process group; with no console to send it, :meth:`kill`.
+
+        The console is checked first, not inferred from the break failing: a gateway started
+        without one (``CREATE_NO_WINDOW``, as Omnia does) has ``os.kill(pid, CTRL_BREAK_EVENT)``
+        return without an error and reach no one, and the stop then sat out the whole grace
+        period, a model holding its memory, before the job was ended.
+        """
         if self.poll() is not None:
+            return
+        if not self._api.has_console():
+            self.kill()
             return
         try:
             self._api.send_break(self.leader.pid)

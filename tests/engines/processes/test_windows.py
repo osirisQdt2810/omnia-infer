@@ -41,11 +41,13 @@ class FakeLeader:
 class FakeJobApi:
     """The Win32 calls, recorded. A job holds ``members`` processes until it is terminated."""
 
-    def __init__(self, *, console=True, members=2, leader=None, assign_fails=False):
+    def __init__(self, *, console=True, members=2, leader=None, assign_fails=False,
+                 break_fails=False):
         self.console = console
         self.members = members
         self.leader = leader
         self.assign_fails = assign_fails
+        self.break_fails = break_fails
         self.calls: list[tuple] = []
         #: What a CTRL_BREAK does to the leader: nothing, unless a test says otherwise.
         self.on_break = lambda: None
@@ -75,10 +77,13 @@ class FakeJobApi:
         return self.console
 
     def send_break(self, pid):
-        if not self.console:
-            raise OSError("no console to send CTRL_BREAK through")
+        """As on a real machine: without a console the break returns quietly and reaches no
+        one (what a gateway started by Omnia, with CREATE_NO_WINDOW, saw on Windows 11)."""
+        if self.break_fails:
+            raise OSError("GenerateConsoleCtrlEvent failed")
         self.calls.append(("break", pid))
-        self.on_break()
+        if self.console:
+            self.on_break()
 
     def named(self, name):
         return [call for call in self.calls if call[0] == name]
@@ -150,7 +155,14 @@ class TestStopping:
         assert api.named("break") == [("break", 4242)] and api.named("terminate") == []
 
     def test_without_a_console_to_ask_through_it_ends_the_job(self, launched):
+        """No break at all: sent without a console it raises nothing and reaches no one."""
         api = FakeJobApi(console=False)
+        job, _ = launched(api)
+        job.terminate()
+        assert api.named("break") == [] and api.named("terminate") == [("terminate", 77)]
+
+    def test_a_break_that_cannot_be_sent_ends_the_job(self, launched):
+        api = FakeJobApi(break_fails=True)
         job, _ = launched(api)
         job.terminate()
         assert api.named("terminate") == [("terminate", 77)]
@@ -230,6 +242,18 @@ class TestTheEngineStopsIt:
         assert api.named("break") and api.named("terminate")
         assert time.monotonic() - started >= engine.shutdown_grace_seconds
         assert api.named("close") == [("close", 77)]
+
+    async def test_without_a_console_the_job_is_ended_at_once(self, paths, monkeypatch):
+        """A gateway started by Omnia has no console: its break would succeed and do nothing,
+        so a stop used to wait out the whole grace period with the model still loaded."""
+        api = FakeJobApi(console=False)
+        engine, leader = self._engine(paths, monkeypatch, api)
+        engine.shutdown_grace_seconds = 5.0
+        started = time.monotonic()
+        await engine.stop("gateway shutting down")
+        assert time.monotonic() - started < 1.0
+        assert api.named("break") == [] and api.named("terminate")
+        assert leader.code == windows_module.KILLED_EXIT_CODE and not engine.running
 
 
 #: Starts a child that sleeps, prints the child's pid, then sleeps itself.
