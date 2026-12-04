@@ -209,8 +209,8 @@ def _config_file(tmp_path):
     path = tmp_path / "gateway.toml"
     path.write_text(f"""
 [paths]
-state = "{tmp_path / 'state'}"
-model_cache = "{tmp_path / 'model-cache'}"
+state = "{(tmp_path / 'state').as_posix()}"
+model_cache = "{(tmp_path / 'model-cache').as_posix()}"
 
 [[models]]
 id = "omnia-local"
