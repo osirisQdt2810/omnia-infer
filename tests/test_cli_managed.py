@@ -221,7 +221,8 @@ def _ready(url: str, auth: dict) -> bool:
 def _until(condition, gateway, tmp_path, timeout=60.0):
     deadline = time.monotonic() + timeout
     while not condition():
-        log = (tmp_path / "gateway.log").read_text("utf-8", errors="replace")
-        assert gateway.poll() is None, log
-        assert time.monotonic() < deadline, log
+        logs = [tmp_path / "gateway.log", *(tmp_path / "home" / "state" / "logs").glob("*.log")]
+        said = "\n".join(p.read_text("utf-8", errors="replace")[-3000:] for p in logs)
+        assert gateway.poll() is None, said
+        assert time.monotonic() < deadline, said
         time.sleep(0.2)

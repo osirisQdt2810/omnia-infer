@@ -115,6 +115,12 @@ class TestLaunching:
         _, seen = launched(FakeJobApi(console=True))
         assert seen["creationflags"] == windows_module.CREATE_NEW_PROCESS_GROUP
 
+    def test_it_never_shares_the_gateways_stdin(self, launched):
+        """A gateway ended by its stdin blocks a thread reading that pipe; a model sharing it
+        hung in its first look at stdin, and never answered."""
+        _, seen = launched(FakeJobApi())
+        assert seen["stdin"] is windows_module.subprocess.DEVNULL
+
     def test_without_a_console_to_share_it_opens_no_window(self, launched):
         """Started by Omnia, the gateway has no console: a console program would open one."""
         _, seen = launched(FakeJobApi(console=False))
