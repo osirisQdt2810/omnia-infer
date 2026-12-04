@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import time
+import types
 
 import pytest
 
@@ -558,6 +559,40 @@ class TestConfigIsChecked:
     def test_a_whole_number_is_a_fine_fraction(self, paths):
         engine = ENGINES.get("vllm")(spec(gpu_memory_utilization=1), fake_probe(), paths)
         assert isinstance(engine.options.gpu_memory_utilization, float)
+
+
+class TestThePortCheck:
+    """SO_REUSEADDR lets a TIME_WAIT connection pass on POSIX; on Windows it binds over a live
+    listener, so every port would look free."""
+
+    class _Socket:
+        options: list = []
+
+        def __init__(self, *args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def setsockopt(self, *option):
+            self.options.append(option)
+
+        def bind(self, address):
+            pass
+
+    @pytest.mark.parametrize("os_name, reuses", [("posix", True), ("nt", False)])
+    def test_the_address_is_reused_only_off_windows(self, paths, monkeypatch, os_name, reuses):
+        import omnia_llm.engines.base as base
+
+        monkeypatch.setattr(self._Socket, "options", [])
+        monkeypatch.setattr(base, "os", types.SimpleNamespace(name=os_name))
+        monkeypatch.setattr(base.socket, "socket", self._Socket)
+        engine, _ = _engine(paths)
+        assert engine._port_is_free()
+        assert bool(self._Socket.options) is reuses
 
 
 class TestTheChild:

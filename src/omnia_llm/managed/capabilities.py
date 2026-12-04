@@ -1,0 +1,124 @@
+"""What this machine can run as a managed install: ``GET /capabilities`` and
+``omnia-llm capabilities --json`` both answer :meth:`Capabilities.report`.
+
+* CPU mode runs wherever a CPU build is pinned for the OS and architecture.
+* GPU mode asks every probe, in priority order, whether its hardware can run a pinned build. The
+  first that can is the backend. When none can, the answer is the most useful refusal: hardware
+  that was found with no pinned build, then hardware found but unusable (an old driver, a missing
+  Vulkan driver, an Intel Mac), then "no GPU".
+* Each mode lists the pinned models, in its order of preference, with the recommended one: by RAM
+  for the CPU, by the GPU's memory for the GPU.
+"""
+
+from __future__ import annotations
+
+from typing import Optional, Sequence
+
+from omnia_llm import __version__
+from omnia_llm.devices import DEVICE_PROBES, DeviceError, DeviceProbe
+from omnia_llm.devices.support import Host, Reason, Support
+from omnia_llm.managed.builds import LlamaCppBuilds
+from omnia_llm.managed.catalog import ModelCatalog
+from omnia_llm.managed.home import ManagedHome
+
+#: What a discrete GPU keeps for itself and the desktop beyond a model's own needs.
+_GPU_RESERVE_MIB = 1024
+
+
+class Capabilities:
+    """The capability report for one host, from its probes and the pinned builds and models."""
+
+    def __init__(self, probes: Sequence[type[DeviceProbe]], catalog: ModelCatalog,
+                 builds: LlamaCppBuilds, *, host: Optional[Host] = None,
+                 home: Optional[ManagedHome] = None) -> None:
+        self.probes = sorted(probes, key=lambda p: p.priority)
+        self.catalog = catalog
+        self.builds = builds
+        self.host = host or builds.host()
+        self.home = home
+
+    @classmethod
+    def here(cls, home: Optional[ManagedHome] = None) -> Capabilities:
+        """Every registered probe, the pinned builds and models, this machine."""
+        import omnia_llm.platforms  # noqa: F401 - registers every probe
+
+        return cls([probe for _, probe in DEVICE_PROBES.items()], ModelCatalog(),
+                   LlamaCppBuilds(), home=home)
+
+    def report(self, *, current_mode: str) -> dict:
+        """The capability report (see the module docstring); ``current_mode`` is the mode being
+        served, or "" when none is."""
+        answers = [(probe, self._buildable(probe.support(self.host)))
+                   for probe in self.probes if probe.registry_name != "cpu"]
+        gpu = self._gpu(answers)
+        ram = self._ram_mib()
+        vram = ram if gpu.backend == "metal" else self._vram_mib(answers)
+        budgets = {"cpu": ram // 2 if ram else None,
+                   "gpu": ram // 2 if gpu.backend == "metal" and ram
+                   else max(vram - _GPU_RESERVE_MIB, 0) or None}
+        modes = {"cpu": self._cpu(), "gpu": gpu}
+        return {
+            "version": __version__,
+            "managed": bool(self.home and self.home.managed),
+            "os": self.host.system,
+            "arch": self.host.arch,
+            "current_mode": current_mode,
+            "modes": {mode: {**support.to_dict(), "engine_ready": self._engine_ready(support)}
+                      for mode, support in modes.items()},
+            "detected": [probe.registry_name for probe, answer in answers if answer.found],
+            "memory": {"ram_mib": ram, "vram_mib": vram},
+            "recommended_models": {
+                mode: self.catalog.listing(mode, budgets[mode]) if modes[mode].supported else []
+                for mode in modes},
+            "models_present": [m.id for m in self.catalog.models()
+                               if self.home and self.home.has_model(m)],
+        }
+
+    # --- the modes -----------------------------------------------------------------------------
+    def _cpu(self) -> Support:
+        if self.builds.find(self.host, "cpu") is None:
+            return Support.refused(Reason.NO_BUILD, "No llama.cpp build is pinned for "
+                                   f"{self.host.system} on {self.host.arch}.")
+        return Support.ready("cpu")
+
+    def _buildable(self, answer: Support) -> Support:
+        """``answer``, refused when nothing is pinned for the backend it found."""
+        if answer.supported and self.builds.find(self.host, answer.backend) is None:
+            return Support.refused(Reason.NO_BUILD, f"No llama.cpp {answer.backend} build is "
+                                   f"pinned for {self.host.system} on {self.host.arch}.")
+        return answer
+
+    @staticmethod
+    def _gpu(answers: list[tuple[type[DeviceProbe], Support]]) -> Support:
+        for _probe, answer in answers:
+            if answer.supported:
+                return answer
+        found = [answer for _probe, answer in answers if answer.found]
+        no_build = [answer for answer in found if answer.reason_code == Reason.NO_BUILD]
+        return (no_build or found or [Support.absent()])[0]
+
+    def _engine_ready(self, support: Support) -> bool:
+        build = self.builds.find(self.host, support.backend) if support.supported else None
+        return bool(build and self.home and self.home.has_build(build))
+
+    # --- memory --------------------------------------------------------------------------------
+    def _ram_mib(self) -> int:
+        cpu = next((p for p in self.probes if p.registry_name == "cpu"), None)
+        return self._largest(cpu) if cpu is not None else 0
+
+    def _vram_mib(self, answers: list[tuple[type[DeviceProbe], Support]]) -> int:
+        """The largest device memory a probe that found its hardware, and runs here, can read;
+        0 if none can (a Vulkan GPU says nothing about its memory).
+
+        Found is not enough: an Intel Mac is found, to say why it has no GPU build, and the
+        Apple probe would read its whole RAM as a GPU's.
+        """
+        return max((self._largest(probe) for probe, answer in answers
+                    if answer.found and probe.available()), default=0)
+
+    @staticmethod
+    def _largest(probe: type[DeviceProbe]) -> int:
+        try:
+            return max((d.memory_total_mib for d in probe().list_devices()), default=0)
+        except (DeviceError, OSError, ValueError):  # ValueError: a tool's output it cannot parse
+            return 0

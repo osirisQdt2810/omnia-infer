@@ -1,9 +1,11 @@
+import json
 import signal
 import subprocess
 import sys
 import time
 
 import httpx
+import pytest
 
 from omnia_llm import cli, config
 from tests.helpers import free_port, posix_only
@@ -165,3 +167,37 @@ def test_closing_the_terminal_shuts_the_gateway_down_gracefully(tmp_path):
             gateway.wait()
     assert "Application shutdown complete" in output
     assert gateway.returncode == 0
+
+
+class TestCapabilities:
+    @pytest.fixture
+    def report(self, monkeypatch):
+        from omnia_llm.managed import Capabilities
+
+        answer = {"version": "x", "os": "windows", "arch": "x86_64", "current_mode": "",
+                  "modes": {"cpu": {"supported": True, "backend": "cpu", "engine_ready": False,
+                                    "reason_code": "", "reason": ""},
+                            "gpu": {"supported": False, "backend": "", "engine_ready": False,
+                                    "reason_code": "no_gpu", "reason": "No GPU was found."}},
+                  "recommended_models": {"cpu": [{"id": "small", "size_mb": 1, "recommended":
+                                                  True}], "gpu": []}}
+        modes = []
+
+        class Fake:
+            def report(self, *, current_mode):
+                modes.append(current_mode)
+                return answer
+
+        monkeypatch.setattr(Capabilities, "here", classmethod(lambda cls, home=None: Fake()))
+        return answer, modes
+
+    def test_json_is_the_whole_report_and_works_without_a_server(self, tmp_path, capsys, report):
+        answer, modes = report
+        assert cli.main(["capabilities", "--json", "--home", str(tmp_path)]) == 0
+        assert json.loads(capsys.readouterr().out) == answer and modes == [""]
+
+    def test_without_json_it_says_why_a_mode_is_not_supported(self, tmp_path, capsys, report):
+        assert cli.main(["capabilities", "--home", str(tmp_path)]) == 0
+        out = capsys.readouterr().out
+        assert "gpu  not supported: No GPU was found. [no_gpu]" in out
+        assert "recommended model: small" in out

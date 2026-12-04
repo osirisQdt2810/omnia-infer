@@ -1,4 +1,5 @@
-"""llama.cpp's ``llama-server``: GGUF models on CPU, Metal, CUDA or ROCm — the portable engine.
+"""llama.cpp's ``llama-server``: GGUF models on CPU, Metal, CUDA, ROCm or Vulkan — the portable
+engine.
 
 Needs the ``llama-server`` binary (a llama.cpp release, or ``brew install llama.cpp``).
 """
@@ -33,7 +34,7 @@ class LlamaCppOptions:
 @register_engine("llamacpp")
 class LlamaCppEngine(ProcessEngine):
     Options = LlamaCppOptions
-    backends = ("cpu", "apple", "nvidia", "rocm")
+    backends = ("cpu", "apple", "nvidia", "rocm", "vulkan")
 
     def command(self, device: Device) -> list[str]:
         o = self.options
