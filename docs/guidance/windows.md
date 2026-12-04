@@ -59,7 +59,7 @@ with:
 | It says | What to do |
 |---|---|
 | `no_gpu` | No GPU was found. Use the processor (`--mode cpu`). |
-| `driver_missing` | An NVIDIA GPU is there but its driver is not. Install the driver from NVIDIA, then run `capabilities` again. |
+| `driver_missing` | A GPU is there but its driver is not (the message names NVIDIA, or AMD or Intel). Install the driver from the GPU's maker, then run `capabilities` again. |
 | `driver_too_old` | The NVIDIA driver is older than the CUDA build needs (it names both versions). Update the driver. If a Vulkan driver is present, the GPU is used through it meanwhile. |
 | `unsupported_os` | An AMD GPU was found through ROCm, which is not used on Windows. Install or update AMD's driver, which brings Vulkan. |
 

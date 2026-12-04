@@ -57,3 +57,14 @@ class TestStopping:
         group.terminate()
         group.kill()
         assert sent == [(4242, signal.SIGTERM), (4242, signal.SIGKILL)]
+
+
+@posix_only
+def test_a_model_never_shares_the_gateways_stdin(monkeypatch):
+    """The gateway's stdin may be the pipe its parent ends it with (serve --exit-with-stdin)."""
+    import subprocess
+
+    seen = {}
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kwargs: seen.update(kwargs))
+    PosixProcessGroup.launch(["llama-server"], env={}, stdout=None, stderr=None)
+    assert seen["stdin"] is subprocess.DEVNULL and seen["start_new_session"]
