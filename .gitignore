@@ -8,9 +8,12 @@ state/
 /ngrok.env
 /hf-cache/
 /logs/
-# This deployment's choices: its config and its public address (see deploy/*.example).
+# This deployment's choices: its config and its public address (see deploy/*.example), and the
+# config `omnia-llm init` writes into a checkout.
 deploy/omnia-llm.env
 deploy/ngrok.env
+/config.toml
+/config.toml.tmp
 # Virtualenvs, the ngrok binary, caches.
 .venv/
 .venv-test/

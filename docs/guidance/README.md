@@ -3,7 +3,8 @@
 Set omnia-llm up on your machine, run it, and use it from Omnia.
 
 1. **Pick your machine:** [Mac](apple.md) · [NVIDIA GPU](nvidia.md) · [AMD GPU](rocm.md) ·
-   [CPU only](cpu.md).
+   [Windows](windows.md) · [CPU only](cpu.md). Or let Omnia install it for you:
+   [installed from Omnia](from-omnia.md).
 2. **Connect Omnia.** Each guide ends with the values to enter; where to enter them is in
    [Omnia's guide](https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/README.md).
 3. **If you need to:** [use it from other computers](remote-access.md) ·
