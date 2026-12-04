@@ -11,6 +11,8 @@ import abc
 import dataclasses
 from typing import ClassVar, Iterable, Optional
 
+from omnia_llm.devices.support import Host, Support
+
 #: A device holding less than this many MiB counts as idle. Not zero: the driver itself, and a
 #: display server on GPU 0, hold a few tens of MiB on a device nobody is computing on.
 IDLE_MEMORY_MIB = 512
@@ -87,6 +89,12 @@ class DeviceProbe(abc.ABC):
     @abc.abstractmethod
     def available(cls) -> bool:
         """Whether this hardware is present here (cheap: a binary on PATH, a platform check)."""
+
+    @classmethod
+    def support(cls, host: Host) -> Support:
+        """Whether a managed llama.cpp build can run on this hardware on ``host``, and on which
+        backend; a refusal says why. Cheap, like :meth:`available`: it never loads a model."""
+        return Support.absent()
 
     @abc.abstractmethod
     def list_devices(self) -> list[Device]:

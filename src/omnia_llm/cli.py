@@ -4,15 +4,17 @@
     omnia-llm token   issue <name> | list | revoke <name>   [-c configs/<name>.toml]
     omnia-llm devices [--probe auto|nvidia|rocm|apple|cpu]
     omnia-llm models  -c configs/<name>.toml
+    omnia-llm capabilities [--json]
 
-The config can also come from ``OMNIA_LLM_CONFIG``. Every command takes ``--home H`` (or
-``OMNIA_LLM_HOME``): the folder relative paths, tokens, logs and downloads live under. Without
+The config can also come from ``OMNIA_LLM_CONFIG``. Every command but ``devices`` takes
+``--home H`` (or ``OMNIA_LLM_HOME``): the folder relative paths, tokens, logs and downloads live under. Without
 one, a checkout is its own home, as it always was.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import sys
@@ -141,6 +143,27 @@ def _models(args: argparse.Namespace) -> int:
     return 1 if mistakes else 0
 
 
+def _capabilities(args: argparse.Namespace) -> int:
+    from omnia_llm.managed import Capabilities, ManagedHome
+
+    home = ManagedHome(resolve_home(args.home))
+    report = Capabilities.here(home).report(current_mode=home.mode() if home.managed else "")
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0
+    print(f"omnia-llm {report['version']} on {report['os']} {report['arch']}")
+    for mode, state in report["modes"].items():
+        if state["supported"]:
+            engine = "fetched" if state["engine_ready"] else "not fetched"
+            print(f"  {mode}  supported: {state['backend']} (llama.cpp build {engine})")
+        else:
+            print(f"  {mode}  not supported: {state['reason']} [{state['reason_code']}]")
+        for model in report["recommended_models"][mode]:
+            if model["recommended"]:
+                print(f"       recommended model: {model['id']} ({model['size_mb']} MB)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="omnia-llm", description="Serve self-hosted models to Omnia.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -168,6 +191,11 @@ def main(argv: list[str] | None = None) -> int:
                             help="the configured models and whether they fit here")
     models.add_argument("-c", "--config")
     models.set_defaults(func=_models)
+
+    capabilities = sub.add_parser("capabilities", parents=[homed],
+                                  help="what this machine can run as a managed install")
+    capabilities.add_argument("--json", action="store_true", help="the full report, as JSON")
+    capabilities.set_defaults(func=_capabilities)
 
     args = parser.parse_args(argv)
     try:

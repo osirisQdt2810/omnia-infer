@@ -8,7 +8,7 @@ import types
 import pytest
 
 import omnia_llm.platforms.apple.device as mod
-from omnia_llm.devices import DeviceError
+from omnia_llm.devices import DeviceError, Host, Reason, Support
 from omnia_llm.platforms.apple.device import AppleSiliconProbe
 
 _SIXTEEN_GB = 16 * 1024**3
@@ -70,3 +70,15 @@ class TestAppleSilicon:
         monkeypatch.setattr(mod.platform, "machine", lambda: machine)
 
         assert AppleSiliconProbe.available() is expected
+
+
+class TestWhatAManagedInstallCanRunOnIt:
+    def test_apple_silicon_runs_the_metal_build(self):
+        assert AppleSiliconProbe.support(Host("macos", "arm64")) == Support.ready("metal")
+
+    def test_an_intel_mac_is_found_but_has_no_gpu_build(self):
+        answer = AppleSiliconProbe.support(Host("macos", "x86_64"))
+        assert answer.found and answer.reason_code == Reason.UNSUPPORTED_HARDWARE
+
+    def test_another_os_has_none(self):
+        assert not AppleSiliconProbe.support(Host("linux", "arm64")).found

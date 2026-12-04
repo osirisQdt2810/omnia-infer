@@ -182,11 +182,12 @@ class TestGone:
         assert api.named("close") == [("close", 77)]
         assert await job.gone(within=0.0)  # closed: nothing left to wait for
 
-    async def test_the_wait_gives_up_at_its_deadline(self, launched):
+    async def test_the_wait_gives_up_at_its_deadline_and_lets_the_job_go(self, launched):
+        """Closed, the job ends what is still in it, and the gateway keeps no handle for it."""
         api = FakeJobApi()
         job, _ = launched(api)
         assert not await job.gone(within=0.1)
-        assert api.named("close") == []
+        assert api.named("close") == [("close", 77)]
 
 
 class TestTheEngineStopsIt:

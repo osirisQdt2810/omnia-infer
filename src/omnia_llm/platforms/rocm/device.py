@@ -8,6 +8,7 @@ import subprocess
 
 from omnia_llm.devices.base import Device, DeviceError, DeviceProbe
 from omnia_llm.devices.registry import register_device_probe
+from omnia_llm.devices.support import Host, Reason, Support
 
 _MIB = 1024 * 1024
 
@@ -19,6 +20,20 @@ class RocmProbe(DeviceProbe):
     @classmethod
     def available(cls) -> bool:
         return shutil.which("rocm-smi") is not None
+
+    @classmethod
+    def support(cls, host: Host) -> Support:
+        """Reported, but never run through ROCm: a managed install runs an AMD GPU through the
+        Vulkan build until a ROCm build is pinned. So the answer here is only ever why not."""
+        if not cls.available():
+            return Support.absent()
+        if host.system == "windows":
+            return Support.refused(
+                Reason.UNSUPPORTED_OS, "ROCm is not used on Windows: AMD GPUs run through the "
+                "Vulkan driver, which was not found. Install or update AMD's driver.")
+        return Support.refused(
+            Reason.VULKAN_MISSING, "AMD GPUs run through llama.cpp's Vulkan build, and no Vulkan "
+            "driver was found: install the Vulkan loader (libvulkan1) and Mesa's RADV driver.")
 
     def list_devices(self) -> list[Device]:
         try:
