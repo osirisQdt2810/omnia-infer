@@ -63,7 +63,10 @@ Other settings worth knowing:
   This file setting is only the default: the idle time can also be changed, between 1 minute and
   one day, from the endpoint card in Omnia, without a restart, and that choice is kept until it
   is changed again.
-- `[devices] probe`: which hardware to use: `auto`, `nvidia`, `rocm`, `apple` or `cpu`.
+- `[devices] probe`: which hardware to use: `auto`, `nvidia`, `rocm`, `apple`, `cpu` or `vulkan`.
+  `auto` never picks `vulkan`: name it to run a llama.cpp Vulkan build on a GPU through its
+  Vulkan driver, which is how an AMD or Intel GPU runs on Windows, and any GPU on Linux without a
+  CUDA or ROCm setup. `omnia-llm capabilities` says whether this machine has one.
 - `[devices] single_device`: keep every model on one GPU (default `false`). Off, a model that
   does not fit beside the one already running takes a second free GPU. On, it never does: it
   starts beside the others when there is room, and otherwise waits until they have answered
