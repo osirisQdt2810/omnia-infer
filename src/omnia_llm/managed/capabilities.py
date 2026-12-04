@@ -107,14 +107,18 @@ class Capabilities:
         return self._largest(cpu) if cpu is not None else 0
 
     def _vram_mib(self, answers: list[tuple[type[DeviceProbe], Support]]) -> int:
-        """The largest device memory any probe that found its hardware can read; 0 if none can
-        (a Vulkan GPU says nothing about its memory)."""
-        return max((self._largest(probe) for probe, answer in answers if answer.found),
-                   default=0)
+        """The largest device memory a probe that found its hardware, and runs here, can read;
+        0 if none can (a Vulkan GPU says nothing about its memory).
+
+        Found is not enough: an Intel Mac is found, to say why it has no GPU build, and the
+        Apple probe would read its whole RAM as a GPU's.
+        """
+        return max((self._largest(probe) for probe, answer in answers
+                    if answer.found and probe.available()), default=0)
 
     @staticmethod
     def _largest(probe: type[DeviceProbe]) -> int:
         try:
             return max((d.memory_total_mib for d in probe().list_devices()), default=0)
-        except (DeviceError, OSError):
+        except (DeviceError, OSError, ValueError):  # ValueError: a tool's output it cannot parse
             return 0

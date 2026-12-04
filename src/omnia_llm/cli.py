@@ -2,13 +2,13 @@
 
     omnia-llm serve   -c configs/<name>.toml
     omnia-llm token   issue <name> | list | revoke <name>   [-c configs/<name>.toml]
-    omnia-llm devices [--probe auto|nvidia|rocm|apple|cpu]
+    omnia-llm devices [--probe auto|nvidia|rocm|apple|cpu|vulkan]
     omnia-llm models  -c configs/<name>.toml
     omnia-llm capabilities [--json]
 
 The config can also come from ``OMNIA_LLM_CONFIG``. Every command but ``devices`` takes
-``--home H`` (or ``OMNIA_LLM_HOME``): the folder relative paths, tokens, logs and downloads live under. Without
-one, a checkout is its own home, as it always was.
+``--home H`` (or ``OMNIA_LLM_HOME``): the folder relative paths, tokens, logs and downloads live
+under. Without one, a checkout is its own home, as it always was.
 """
 
 from __future__ import annotations

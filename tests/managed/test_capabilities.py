@@ -10,11 +10,11 @@ from omnia_llm.managed import Capabilities, LlamaCppBuilds, ManagedHome, ModelCa
 GIB = 1024
 
 
-def probe(name, priority, answer, memory=0):
+def probe(name, priority, answer, memory=0, available=True):
     """A probe class called ``name`` answering ``answer``, with one device of ``memory`` MiB."""
     return type(f"Fake{name.title()}Probe", (DeviceProbe,), {
         "registry_name": name, "priority": priority,
-        "available": classmethod(lambda cls: True),
+        "available": classmethod(lambda cls: available),
         "support": classmethod(lambda cls, host: answer),
         "list_devices": lambda self: [Device(backend=name, index=0, name=name,
                                              memory_total_mib=memory)],
@@ -88,9 +88,12 @@ class TestTheGpuMode:
 
     def test_an_intel_mac_is_cpu_only(self):
         intel = Support.refused(Reason.UNSUPPORTED_HARDWARE, "Intel Macs have no GPU build")
-        out = report("macos", "x86_64", cpu(), probe("apple", 30, intel))
+        out = report("macos", "x86_64", cpu(),
+                     probe("apple", 30, intel, 16 * GIB, available=False))
         assert out["modes"]["gpu"]["reason_code"] == Reason.UNSUPPORTED_HARDWARE
         assert out["modes"]["cpu"]["supported"]
+        # Found to say why not, but its RAM is no GPU's memory.
+        assert out["memory"]["vram_mib"] == 0
 
 
 class TestTheCpuMode:

@@ -114,7 +114,8 @@ class PathsConfig:
 
 @dataclasses.dataclass(frozen=True)
 class DevicesConfig:
-    #: ``auto`` picks the first available probe by priority (nvidia, rocm, apple, cpu).
+    #: ``auto`` picks the first available probe by priority (nvidia, rocm, apple, cpu); ``vulkan``
+    #: is only ever named, never picked.
     probe: str = "auto"
     #: Every model on ONE device: while any model holds one, the others start there or wait their
     #: turn, never on a second. Off, a model that does not fit beside the others takes a free one.

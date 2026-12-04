@@ -54,7 +54,9 @@ def _windows_gpu_names() -> list[str]:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",
              "(Get-CimInstance Win32_VideoController).Name"],
-            capture_output=True, text=True, timeout=30).stdout
+            capture_output=True, text=True, timeout=30,
+            # A gateway started without a console (by Omnia) would flash one open.
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     return [line.strip() for line in out.splitlines() if line.strip()]
