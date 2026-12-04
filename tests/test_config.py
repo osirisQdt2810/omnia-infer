@@ -65,6 +65,14 @@ class TestTheHome:
         monkeypatch.setattr(config, "ROOT", tmp_path / "lib")
         assert resolve_home() == config.INSTALLED_HOME.expanduser()
 
+    def test_a_loaded_config_remembers_its_home(self, tmp_path):
+        """The gateway reports on its own home (``/capabilities``): not the checkout's."""
+        path = tmp_path / "c.toml"
+        path.write_text('[[models]]\nid = "m"\nkind = "text"\nengine = "vllm"\nport = 9\n'
+                        '[models.options]\nmodel = "x"\n', encoding="utf-8")
+        assert AppConfig.load(path, home=tmp_path).home == tmp_path
+        assert AppConfig.load(path).home == ROOT
+
     def test_paths_resolve_against_the_home(self, tmp_path):
         paths = AppConfig.from_dict(_cfg(paths={"state": "s"}), home=tmp_path).paths
         assert paths.state == tmp_path / "s"
