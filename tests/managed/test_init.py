@@ -99,10 +99,11 @@ class TestTheGpuMode:
         ManagedInit(caps).write(home, "gpu", MODEL, None)
         assert _load(home).devices.probe == "apple"
 
-    def test_a_vulkan_gpu_whose_memory_is_unknown_needs_none(self, tmp_path):
+    def test_the_model_declares_what_it_needs_wherever_it_runs(self, tmp_path):
+        """A Vulkan GPU's memory is unknown, which never keeps a model from it."""
         home = ManagedHome(tmp_path)
         ManagedInit(capabilities(gpu=Support.ready("vulkan"))).write(home, "gpu", MODEL, None)
-        assert _load(home).models[0].required_mib == 0
+        assert _load(home).models[0].required_mib == 1700
 
     def test_an_unsupported_gpu_is_refused_with_its_reason(self, tmp_path):
         home = ManagedHome(tmp_path)

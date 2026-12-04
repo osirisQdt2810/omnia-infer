@@ -70,9 +70,7 @@ class ManagedInit:
                          "model_cache": str(home.paths.model_cache)}
         data["devices"]["probe"] = PROBES[support.backend]
         [table] = data["models"]
-        table.update(id=pin.id, port=_free_port(besides=(gateway,)),
-                     # A Vulkan GPU's memory is not known: nothing would ever fit it.
-                     required_mib=0 if support.backend == "vulkan" else pin.needs_mib)
+        table.update(id=pin.id, port=_free_port(besides=(gateway,)), required_mib=pin.needs_mib)
         table["options"].update(model=str(home.model_file(pin)), binary=str(home.binary(build)),
                                 extra_args=list(pin.server_args))
         return self._install(home, self.render(data, f"Written by omnia-llm init: {mode} mode "
