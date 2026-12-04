@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omnia-llm"
-version = "0.3.0"
+version = "0.3.1"
 description = "A lazy, token-guarded OpenAI-compatible gateway for self-hosted models, built for the Omnia Anki add-on"
 readme = "README.md"
 requires-python = ">=3.10"
