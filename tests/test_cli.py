@@ -118,8 +118,8 @@ def _gateway_config(tmp_path, port):
 port = {port}
 
 [paths]
-state = "{tmp_path / 'state'}"
-model_cache = "{tmp_path / 'model-cache'}"
+state = "{(tmp_path / 'state').as_posix()}"
+model_cache = "{(tmp_path / 'model-cache').as_posix()}"
 
 [devices]
 probe = "cpu"
