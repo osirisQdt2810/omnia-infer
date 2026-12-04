@@ -1,7 +1,8 @@
 import pytest
 
 import omnia_llm.platforms  # noqa: F401 - registers MLX, which a shipped config uses
-from omnia_llm.config import ROOT, AppConfig, ConfigError
+from omnia_llm import config
+from omnia_llm.config import ROOT, AppConfig, ConfigError, resolve_home
 from omnia_llm.engines import ENGINES
 
 
@@ -45,6 +46,29 @@ def test_a_relative_model_cache_resolves_against_the_repo(tmp_path, monkeypatch)
 def test_relative_state_resolves_against_the_repo_not_the_cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert AppConfig.from_dict(_cfg(paths={"state": "state"})).paths.state == ROOT / "state"
+
+
+class TestTheHome:
+    def test_a_checkout_is_its_own_home(self, monkeypatch):
+        """Hand-run checkouts behave as they always did."""
+        monkeypatch.delenv(config.HOME_ENV, raising=False)
+        assert resolve_home() == ROOT
+
+    def test_the_flag_wins_over_the_environment(self, tmp_path, monkeypatch):
+        monkeypatch.setenv(config.HOME_ENV, str(tmp_path / "env"))
+        assert resolve_home(tmp_path / "flag") == (tmp_path / "flag").resolve()
+        assert resolve_home() == (tmp_path / "env").resolve()
+
+    def test_an_installed_package_never_writes_into_site_packages(self, tmp_path, monkeypatch):
+        """Its own folder is inside site-packages, where state and downloads do not belong."""
+        monkeypatch.delenv(config.HOME_ENV, raising=False)
+        monkeypatch.setattr(config, "ROOT", tmp_path / "lib")
+        assert resolve_home() == config.INSTALLED_HOME.expanduser()
+
+    def test_paths_resolve_against_the_home(self, tmp_path):
+        paths = AppConfig.from_dict(_cfg(paths={"state": "s"}), home=tmp_path).paths
+        assert paths.state == tmp_path / "s"
+        assert paths.model_cache == tmp_path / ".model-cache"
 
 
 @pytest.mark.parametrize("bad, message", [
