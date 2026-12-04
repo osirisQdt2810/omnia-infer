@@ -7,6 +7,7 @@ import stat
 import pytest
 
 from omnia_llm.server import auth
+from tests.helpers import posix_only
 
 
 class TestTheFirstVersionsKey:
@@ -23,6 +24,7 @@ class TestTheFirstVersionsKey:
 
         assert auth.read_legacy_key(path) == "omnia-alreadyhere"
 
+    @posix_only
     def test_a_loose_existing_file_is_tightened(self, tmp_path):
         """On a machine other people share, a world-readable key file is no key at all."""
         path = tmp_path / "api-key.txt"

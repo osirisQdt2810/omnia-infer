@@ -8,6 +8,7 @@ import stat
 import pytest
 
 from omnia_llm.server.settings import RuntimeSettings
+from tests.helpers import posix_only
 
 
 def test_without_a_file_the_config_value_is_used(tmp_path):
@@ -17,6 +18,7 @@ def test_without_a_file_the_config_value_is_used(tmp_path):
     assert settings.to_dict() == {"idle_timeout_minutes": 30, "default_idle_timeout_minutes": 30}
 
 
+@posix_only
 def test_a_change_is_written_privately_and_read_back(tmp_path):
     path = tmp_path / "state" / "settings.json"
     RuntimeSettings(path, 30).update({"idle_timeout_minutes": 7.5})

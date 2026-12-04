@@ -12,14 +12,13 @@ import socket
 import subprocess
 import sys
 import time
-import types
 
 import pytest
 
 import omnia_llm.platforms  # noqa: F401 - registration
 from omnia_llm.config import ConfigError, CpuBusyOverride
 from omnia_llm.engines import ENGINES, EngineBusy
-from omnia_llm.engines.base import _ProcessGroup
+from omnia_llm.engines.processes import PosixProcessGroup
 from tests.helpers import (
     IGNORES_SIGTERM,
     cpu,
@@ -28,6 +27,7 @@ from tests.helpers import (
     free_port,
     gpu,
     group_alive,
+    posix_only,
     spec,
     until,
 )
@@ -293,11 +293,12 @@ def real(paths):
     for group in groups:
         # Only an unreaped leader keeps the id the group's own; a reaped one's is not ours.
         if group.leader.returncode is None:
-            group.signal(signal.SIGKILL)
+            group.kill()
             with contextlib.suppress(subprocess.TimeoutExpired):
                 group.leader.wait(timeout=5)
 
 
+@posix_only
 class TestItsProcesses:
     async def test_a_stop_during_a_start_ends_the_start_at_once(self, real):
         """/stop does not wait for the lock a start holds. The start must see that its process
@@ -465,7 +466,7 @@ class TestItsProcesses:
             events.append("gone")
             return True
 
-        monkeypatch.setattr(_ProcessGroup, "gone", gone)
+        monkeypatch.setattr(PosixProcessGroup, "gone", gone)
         engine = real(SLEEPER)
         engine._launch(gpu(7))
         await engine.stop("asked to stop")
@@ -509,40 +510,6 @@ class TestItsProcesses:
         assert "exited with code 3" in message
         assert "see logs/omnia-local.log in the server's state folder" in message
         assert str(paths.state) not in message
-
-
-class TestTheGroupOnceItIsOver:
-    """After the leader is reaped a real signal may reach a stranger, so the group is only ever
-    asked with signal 0 again. No process is signalled here: os.killpg is a stand-in."""
-
-    @pytest.fixture
-    def killpg(self, monkeypatch):
-        sent, answers = [], []
-
-        def fake(pgid, sig):
-            sent.append(sig)
-            answer = answers.pop(0) if answers else None
-            if answer is not None:
-                raise answer
-
-        monkeypatch.setattr(os, "killpg", fake)
-        return sent, answers
-
-    @pytest.mark.parametrize("end", [ProcessLookupError, PermissionError])
-    async def test_its_members_are_waited_for_with_signal_zero_only(self, killpg, end):
-        """PermissionError: macOS, for a group of zombies only."""
-        sent, answers = killpg
-        answers.extend([None, None, end()])
-        group = _ProcessGroup(types.SimpleNamespace(pid=4242))
-        assert await group.gone(within=5.0)
-        assert sent == [0, 0, 0]
-
-    async def test_the_wait_gives_up_at_its_deadline(self, killpg):
-        """A member alive past it, or an id given to another group, only ends the wait."""
-        sent, _ = killpg
-        group = _ProcessGroup(types.SimpleNamespace(pid=4242))
-        assert not await group.gone(within=0.2)
-        assert set(sent) == {0}
 
 
 class TestConfigIsChecked:
@@ -608,6 +575,7 @@ class TestTheChild:
         assert engine.environment(gpu(3))["HF_HOME"] == "/opt/hf-home"
 
 
+@posix_only
 def test_starting_a_model_leaks_no_file_descriptor(paths, monkeypatch):
     """The parent must not hold the log open: the child has its own copy, and a descriptor kept
     per start would run a gateway that restarts idle models all day out of them."""

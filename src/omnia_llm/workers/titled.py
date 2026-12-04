@@ -6,7 +6,8 @@ process column of `nvidia-smi`). Launched directly, the engines showed this proj
 anyone else), but it is nobody else's business either.
 
 `setproctitle` rewrites the visible command line in place, which is what vLLM already does for
-its own `VLLM::EngineCore` worker. Usage::
+its own `VLLM::EngineCore` worker. Windows has no command line to rewrite in place, and the
+package does not install `setproctitle` there: the engine then runs untitled. Usage::
 
     python -m omnia_llm.workers.titled <title> <module> [args...]
 
@@ -18,14 +19,18 @@ from __future__ import annotations
 import importlib
 import sys
 
-from setproctitle import setproctitle
+try:
+    from setproctitle import setproctitle
+except ImportError:  # Windows: not installed there
+    setproctitle = None
 
 
 def main() -> None:
     if len(sys.argv) < 3:
         sys.exit("usage: python -m omnia_llm.workers.titled <title> <module> [args...]")
     title, module = sys.argv[1], sys.argv[2]
-    setproctitle(title)
+    if setproctitle is not None:
+        setproctitle(title)
     sys.argv = [module, *sys.argv[3:]]
     sys.exit(importlib.import_module(module).main())
 

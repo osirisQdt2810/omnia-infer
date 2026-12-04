@@ -1,7 +1,6 @@
 import asyncio
 import contextlib
 import json
-import signal
 import subprocess
 import time
 
@@ -16,6 +15,7 @@ from tests.helpers import (
     free_port,
     gpu,
     group_alive,
+    posix_only,
     until,
 )
 
@@ -136,6 +136,7 @@ async def test_the_reaper_uses_an_idle_timeout_changed_while_it_runs(tmp_path):
         await m.shutdown()
 
 
+@posix_only
 async def test_a_shutdown_during_the_reapers_stop_still_ends_the_model(tmp_path):
     """The shutdown cancels the reaper. Cancelled mid-stop, the stop used to take the group with
     it, and a model that ignores SIGTERM outlived the gateway, holding its memory and port."""
@@ -155,7 +156,7 @@ async def test_a_shutdown_during_the_reapers_stop_still_ends_the_model(tmp_path)
         assert not group_alive(group.leader.pid)
     finally:
         if group.leader.returncode is None:  # unreaped: the id is still the group's own
-            group.signal(signal.SIGKILL)
+            group.kill()
             with contextlib.suppress(subprocess.TimeoutExpired):
                 group.leader.wait(timeout=5)
 
