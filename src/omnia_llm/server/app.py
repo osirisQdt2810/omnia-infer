@@ -115,7 +115,7 @@ def create_app(config: AppConfig, probe: Optional[DeviceProbe] = None) -> FastAP
     async def status() -> JSONResponse:
         """Every model's state, the devices, and the idle timeout in force."""
         try:
-            devices = [d.to_dict() for d in probe.list_devices()]
+            devices = [d.to_dict() for d in probe.devices()]
         except DeviceError as exc:
             devices = [{"error": str(exc)}]
         return JSONResponse({"models": manager.status(), "devices": devices,

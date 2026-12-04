@@ -118,6 +118,15 @@ class DeviceProbe(abc.ABC):
             DeviceError: when they cannot be read at all.
         """
 
+    def devices(self) -> list[Device]:
+        """:meth:`list_devices`, each device this user's own when :attr:`exclusive` says so: a
+        desktop's GPU is never idle by a shared server's measure, as the display holds its
+        memory."""
+        found = self.list_devices()
+        if self.exclusive:
+            found = [dataclasses.replace(d, exclusive=True) for d in found]
+        return found
+
     def pick(self, required_mib: int, prefer: Iterable[str] = (), *,
              single_device: bool = False) -> Optional[Device]:
         """A device with ``required_mib`` to spare, preferring one we ALREADY hold.
@@ -129,11 +138,7 @@ class DeviceProbe(abc.ABC):
         there is no falling back: a device we hold, or none.
         """
         prefer = tuple(prefer)
-        found = self.list_devices()
-        if self.exclusive:
-            # A desktop's GPU is never idle by a server's measure: the display holds its memory.
-            found = [dataclasses.replace(d, exclusive=True) for d in found]
-        devices = {d.id: d for d in found}
+        devices = {d.id: d for d in self.devices()}
         for wanted in prefer:
             held = devices.get(wanted)
             if held is not None and held.has_room(required_mib):
