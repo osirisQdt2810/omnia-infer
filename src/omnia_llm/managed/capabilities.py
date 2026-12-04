@@ -58,9 +58,9 @@ class Capabilities:
         gpu = self._gpu(answers)
         ram = self._ram_mib()
         vram = ram if gpu.backend == "metal" else self._vram_mib(answers)
-        budgets = {"cpu": ram // 2 if ram else None,
-                   "gpu": ram // 2 if gpu.backend == "metal" and ram
-                   else max(vram - _GPU_RESERVE_MIB, 0) or None}
+        budgets = {"cpu": self._shared_budget(ram),
+                   "gpu": self._shared_budget(ram) if gpu.backend == "metal"
+                   else self._gpu_budget(vram)}
         modes = {"cpu": self._cpu(), "gpu": gpu}
         return {
             "version": __version__,
@@ -111,6 +111,16 @@ class Capabilities:
         return bool(build and self.home and self.home.has_build(build))
 
     # --- memory --------------------------------------------------------------------------------
+    @staticmethod
+    def _shared_budget(ram: int) -> Optional[int]:
+        """What a model may take of memory the system shares: half; None when unknown."""
+        return ram // 2 if ram else None
+
+    @staticmethod
+    def _gpu_budget(vram: int) -> Optional[int]:
+        """What a model may take of a discrete GPU: all but a reserve; None when unknown."""
+        return max(vram - _GPU_RESERVE_MIB, 0) or None
+
     def _ram_mib(self) -> int:
         cpu = next((p for p in self.probes if p.registry_name == "cpu"), None)
         return self._largest(cpu) if cpu is not None else 0

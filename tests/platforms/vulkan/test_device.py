@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 import omnia_llm.platforms.vulkan.device as mod
-from omnia_llm.devices import Host, Support, detect
+from omnia_llm.devices import DisplayAdapters, Host, Reason, Support, detect
 from omnia_llm.platforms.vulkan.device import VulkanProbe
 
 LINUX = Host("linux", "x86_64")
@@ -31,9 +31,18 @@ class TestVulkan:
         machine(loads=["vulkan-1.dll"])
         assert VulkanProbe.support(Host("windows", "x86_64")) == Support.ready("vulkan")
 
-    def test_windows_without_it_has_no_gpu(self, machine):
+    def test_windows_without_it_has_no_gpu(self, machine, monkeypatch):
         machine()
+        monkeypatch.setattr(DisplayAdapters, "_names", ("Microsoft Basic Display Adapter",))
         assert not VulkanProbe.support(Host("windows", "x86_64")).found
+
+    @pytest.mark.parametrize("adapter", ["AMD Radeon RX 7600", "Intel(R) Arc(TM) A770 Graphics"])
+    def test_an_amd_or_intel_gpu_without_its_driver_says_so(self, machine, monkeypatch, adapter):
+        """Not "no GPU": the fix is a driver, not another computer."""
+        machine()
+        monkeypatch.setattr(DisplayAdapters, "_names", (adapter,))
+        answer = VulkanProbe.support(Host("windows", "x86_64"))
+        assert answer.found and answer.reason_code == Reason.DRIVER_MISSING
 
     def test_linux_needs_a_hardware_driver_too(self, machine):
         machine(loads=["libvulkan.so.1"], icds=["radeon_icd.x86_64.json"])
