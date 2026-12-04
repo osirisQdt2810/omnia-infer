@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import shutil
@@ -48,8 +49,10 @@ def _nvcuda_version() -> Optional[tuple[int, int]]:
     return version.value // 1000, version.value % 1000 // 10
 
 
-def _windows_gpu_names() -> list[str]:
-    """The display adapters Windows knows of, with or without their driver."""
+@functools.lru_cache(maxsize=1)
+def _windows_gpu_names() -> tuple[str, ...]:
+    """The display adapters Windows knows of, with or without their driver. Asked once per
+    process: it runs PowerShell, and the adapters do not change under a running gateway."""
     try:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",
@@ -58,8 +61,8 @@ def _windows_gpu_names() -> list[str]:
             # A gateway started without a console (by Omnia) would flash one open.
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
-        return []
-    return [line.strip() for line in out.splitlines() if line.strip()]
+        return ()
+    return tuple(line.strip() for line in out.splitlines() if line.strip())
 
 
 def _dotted(version: tuple[int, int]) -> str:

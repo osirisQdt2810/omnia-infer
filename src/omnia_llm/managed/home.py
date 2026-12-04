@@ -39,11 +39,15 @@ class ManagedHome:
         return self.config_file.is_file()
 
     def mode(self) -> str:
-        """The mode this home's config serves: ``cpu`` when its probe is the CPU, else ``gpu``;
-        "" when there is no config, or one that cannot be read."""
+        """The mode this home's config serves: ``cpu`` when it names the CPU probe, ``gpu`` when
+        it names another. "" when there is no config, one that cannot be read, or one that
+        leaves the probe to ``auto``: that is decided on the machine that serves it, and ``init``
+        never writes it."""
         try:
             probe = AppConfig.load(self.config_file, home=self.root).devices.probe
         except (ConfigError, OSError, ValueError):
+            return ""
+        if probe == "auto":
             return ""
         return "cpu" if probe == "cpu" else "gpu"
 

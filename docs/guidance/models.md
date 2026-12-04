@@ -10,7 +10,7 @@ such as `qwen2.5-14b-instruct-awq`.
 | `kind` | `text` or `image` |
 | `engine` | What runs the model (see below) |
 | `port` | A free local port, used by this model only |
-| `required_mib` | GPU memory the model needs, so it only starts where there is room (GPUs only) |
+| `required_mib` | GPU memory the model needs, so it only starts where there is room (GPUs only; not checked with `probe = "vulkan"`, whose memory omnia-llm cannot read) |
 | `[models.options]` | The engine's own settings. `model` names the model to download |
 | `[models.when_cpu_busy]` | Optional. A different `required_mib`, and different options, for when the machine's CPUs are busy as the model starts (see below) |
 

@@ -3,8 +3,9 @@ NVIDIA GPUs on Linux, and NVIDIA GPUs whose driver is too old for the CUDA build
 
 Found when the Vulkan loader loads and, on Linux, a hardware driver (an ICD file) is installed.
 Mesa's lavapipe ICD is the CPU pretending to be a GPU, so it does not count. Vulkan says nothing
-about memory without a Vulkan program to ask, so the device's memory is reported as unknown (0)
-and a model meant for it declares no ``required_mib``.
+about memory without a Vulkan program to ask, so the device's memory is reported as unknown (0),
+and a model's ``required_mib`` never keeps it from starting there
+(:meth:`~omnia_llm.devices.base.Device.has_room`).
 """
 
 from __future__ import annotations
@@ -17,10 +18,11 @@ from omnia_llm.devices.base import Device, DeviceProbe
 from omnia_llm.devices.registry import register_device_probe
 from omnia_llm.devices.support import Host, Support
 
-#: Where Linux keeps the installed Vulkan drivers' manifests.
-ICD_DIRS = (Path("/usr/share/vulkan/icd.d"), Path("/etc/vulkan/icd.d"))
-#: Software drivers: a Vulkan device that is really the CPU.
-_SOFTWARE_ICDS = ("lvp_icd",)
+#: Where Linux keeps the installed Vulkan drivers' manifests (with ``$XDG_DATA_HOME``'s, below).
+ICD_DIRS = (Path("/usr/share/vulkan/icd.d"), Path("/usr/local/share/vulkan/icd.d"),
+            Path("/etc/vulkan/icd.d"))
+#: Software drivers: a Vulkan device that is really the CPU (Mesa's lavapipe, SwiftShader).
+_SOFTWARE_ICDS = ("lvp_icd", "swiftshader_icd")
 
 
 def _loads(library: str) -> bool:
@@ -32,8 +34,9 @@ def _loads(library: str) -> bool:
 
 
 def _hardware_icds() -> list[Path]:
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     found = []
-    for folder in ICD_DIRS:
+    for folder in (*ICD_DIRS, data_home / "vulkan" / "icd.d"):
         if folder.is_dir():
             found += [p for p in folder.glob("*.json") if not p.name.startswith(_SOFTWARE_ICDS)]
     return found

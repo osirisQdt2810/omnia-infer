@@ -51,6 +51,17 @@ class Device:
         return max(0, self.memory_total_mib - self.memory_used_mib)
 
     @property
+    def memory_known(self) -> bool:
+        """Whether the probe could read this device's memory. A Vulkan GPU's it cannot: reported
+        as 0, it is unknown, not empty, and a model is not refused for it."""
+        return self.memory_total_mib > 0
+
+    def has_room(self, required_mib: int) -> bool:
+        """Whether ``required_mib`` fits in what is free here; anything does where the memory is
+        not known."""
+        return not self.memory_known or self.free_mib >= required_mib
+
+    @property
     def is_free(self) -> bool:
         """Whether we may take this device.
 
@@ -118,9 +129,9 @@ class DeviceProbe(abc.ABC):
         devices = {d.id: d for d in self.list_devices()}
         for wanted in prefer:
             held = devices.get(wanted)
-            if held is not None and held.free_mib >= required_mib:
+            if held is not None and held.has_room(required_mib):
                 return held
         if single_device and prefer:
             return None
-        free = [d for d in devices.values() if d.is_free and d.free_mib >= required_mib]
+        free = [d for d in devices.values() if d.is_free and d.has_room(required_mib)]
         return max(free, key=lambda d: d.index) if free else None

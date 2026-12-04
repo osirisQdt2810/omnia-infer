@@ -21,6 +21,7 @@ def machine(monkeypatch, tmp_path):
         for name in icds:
             (folder / name).write_text("{}", encoding="utf-8")
         monkeypatch.setattr(mod, "ICD_DIRS", (folder, tmp_path / "absent"))
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
     return setup
 
@@ -38,10 +39,18 @@ class TestVulkan:
         machine(loads=["libvulkan.so.1"], icds=["radeon_icd.x86_64.json"])
         assert VulkanProbe.support(LINUX).supported
 
-    def test_the_cpu_pretending_to_be_a_gpu_does_not_count(self, machine):
+    @pytest.mark.parametrize("icd", ["lvp_icd.x86_64.json", "swiftshader_icd.json"])
+    def test_the_cpu_pretending_to_be_a_gpu_does_not_count(self, machine, icd):
         """Mesa's lavapipe is installed with the loader on many desktops that have no GPU."""
-        machine(loads=["libvulkan.so.1"], icds=["lvp_icd.x86_64.json"])
+        machine(loads=["libvulkan.so.1"], icds=[icd])
         assert not VulkanProbe.support(LINUX).found
+
+    def test_a_driver_in_the_users_own_data_folder_counts(self, machine, tmp_path):
+        machine(loads=["libvulkan.so.1"])
+        user = tmp_path / "data" / "vulkan" / "icd.d"
+        user.mkdir(parents=True)
+        (user / "intel_icd.x86_64.json").write_text("{}", encoding="utf-8")
+        assert VulkanProbe.support(LINUX).supported
 
     def test_a_driver_without_the_loader_is_not_enough(self, machine):
         machine(icds=["nvidia_icd.json"])
@@ -59,4 +68,11 @@ class TestVulkan:
     def test_it_is_one_device_whose_memory_is_unknown(self):
         [gpu] = VulkanProbe().list_devices()
         assert (gpu.id, gpu.memory_total_mib, gpu.exclusive) == ("vulkan:0", 0, True)
-        assert VulkanProbe().pick(required_mib=0) == gpu
+        assert not gpu.memory_known
+
+    def test_a_model_that_declares_its_memory_still_starts_there(self):
+        """Unknown is not empty: compared with 0 free, every such model was a permanent 503."""
+        assert VulkanProbe().pick(required_mib=0).id == "vulkan:0"
+        assert VulkanProbe().pick(required_mib=4096).id == "vulkan:0"
+        assert VulkanProbe().pick(required_mib=4096, prefer=["vulkan:0"],
+                                  single_device=True).id == "vulkan:0"
