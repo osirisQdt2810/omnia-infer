@@ -24,6 +24,8 @@ class ModelManager:
 
         self.config = config
         self.probe = probe
+        # Where placement asks for a device: the config says whether this machine is shared.
+        probe.exclusive = config.devices.exclusive
         self.settings = settings or RuntimeSettings.from_config(config)
         self.engines: dict[str, Engine] = {
             spec.id: ENGINES.get(spec.engine)(spec, probe, config.paths) for spec in config.models

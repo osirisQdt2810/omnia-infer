@@ -1,0 +1,227 @@
+"""The managed-install commands: ``init``, ``engines fetch``, ``models fetch``, ``token adopt``
+and ``serve --mode --exit-with-stdin``, as a client (Omnia) runs them."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+from omnia_llm import cli
+from omnia_llm.managed import FetchError, ManagedHome
+from omnia_llm.server.tokens import TokenStore
+from tests.helpers import free_port
+
+TOKEN = "omnia-" + "k" * 40
+
+
+def _adopt(home, monkeypatch, token=TOKEN, *extra):
+    monkeypatch.setattr(sys, "stdin", io.StringIO(token + "\n"))
+    return cli.main(["token", "adopt", "omnia", "--home", str(home), *extra])
+
+
+class TestTokenAdopt:
+    def test_the_hash_is_stored_and_nothing_is_printed(self, tmp_path, monkeypatch, capsys):
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+        out, err = capsys.readouterr()
+        assert out == "" and err == ""
+        store = TokenStore(tmp_path / "state" / "tokens.json")
+        assert store.verify(TOKEN) == "omnia"
+        assert TOKEN not in (tmp_path / "state" / "tokens.json").read_text(encoding="utf-8")
+
+    def test_the_token_is_never_taken_from_the_command_line(self, tmp_path, monkeypatch, capsys):
+        assert _adopt(tmp_path, monkeypatch) == 2
+        assert "--stdin" in capsys.readouterr().err
+        assert not (tmp_path / "state" / "tokens.json").exists()
+
+    @pytest.mark.parametrize("token", ["short", "", "omnia-" + "k" * 20 + " " + "k" * 20])
+    def test_a_weak_or_malformed_token_is_refused(self, tmp_path, monkeypatch, capsys, token):
+        assert _adopt(tmp_path, monkeypatch, token, "--stdin") == 1
+        assert token not in capsys.readouterr().err or not token
+
+    def test_adopting_the_same_token_twice_is_safe(self, tmp_path, monkeypatch):
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+
+    def test_a_name_already_taken_must_be_revoked_first(self, tmp_path, monkeypatch, capsys):
+        """Silently kept, the old token would answer, and the new one get a 401."""
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+        assert _adopt(tmp_path, monkeypatch, TOKEN + "x", "--stdin") == 1
+        assert "revoke it first" in capsys.readouterr().err
+        assert cli.main(["token", "revoke", "omnia", "--home", str(tmp_path)]) == 0
+        assert _adopt(tmp_path, monkeypatch, TOKEN + "x", "--stdin") == 0
+
+
+class TestFetching:
+    @pytest.fixture
+    def installer(self, monkeypatch):
+        calls = []
+
+        class Fake:
+            def engine(self, backend, progress):
+                calls.append(("engine", backend))
+                progress("llama.zip")(10, 10)
+                return Path("bin") / "llama-server"
+
+            def model(self, model_id, progress):
+                calls.append(("model", model_id))
+                raise FetchError("m.gguf is not the pinned file")
+
+        monkeypatch.setattr(cli, "_installer", lambda home: Fake())
+        return calls
+
+    def test_engines_fetch_reports_json_lines_then_ready(self, tmp_path, capsys, installer):
+        assert cli.main(["engines", "fetch", "llamacpp", "--home", str(tmp_path),
+                         "--backend", "vulkan"]) == 0
+        events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        assert events[0] == {"event": "download", "name": "llama.zip", "done": 10, "total": 10}
+        assert events[-1] == {"event": "ready", "path": str(Path("bin") / "llama-server")}
+        assert installer == [("engine", "vulkan")]
+
+    def test_a_failed_fetch_is_a_json_error_and_exit_code_1(self, tmp_path, capsys, installer):
+        assert cli.main(["models", "fetch", "m", "--home", str(tmp_path)]) == 1
+        out, err = capsys.readouterr()
+        assert json.loads(out.splitlines()[-1]) == {"event": "error",
+                                                    "message": "m.gguf is not the pinned file"}
+        assert "not the pinned file" in err
+
+    def test_an_unknown_backend_is_a_usage_mistake(self, tmp_path):
+        with pytest.raises(SystemExit) as done:
+            cli.main(["engines", "fetch", "llamacpp", "--home", str(tmp_path), "--backend", "x"])
+        assert done.value.code == 2
+
+
+class TestInit:
+    def test_it_writes_the_config_and_says_where_it_listens(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--model",
+                         "qwen3-1.7b-q4_k_m", "--port", "18741"]) == 0
+        said = json.loads(capsys.readouterr().out)
+        assert said["port"] == 18741 and said["mode"] == "cpu" and said["backend"] == "cpu"
+        assert Path(said["config"]) == tmp_path.resolve() / "config.toml"
+        assert ManagedHome(tmp_path).mode() == "cpu"
+
+    def test_an_unknown_model_is_refused(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--model",
+                         "nope"]) == 1
+        assert "no pinned model 'nope'" in capsys.readouterr().err
+
+
+def _write_home(home: Path, gateway_port: int, engine_port: int, probe: str = "cpu") -> None:
+    """A managed home whose one model is a stand-in llama-server: ``python -m fake_llama``."""
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.toml").write_text(f"""
+[server]
+host = "127.0.0.1"
+port = {gateway_port}
+
+[devices]
+probe = "{probe}"
+exclusive = true
+
+[[models]]
+id = "m"
+kind = "text"
+engine = "llamacpp"
+port = {engine_port}
+[models.options]
+binary = {json.dumps(sys.executable)}
+model = "fake_llama"
+""", encoding="utf-8")
+
+
+#: Stands in for llama-server: `python -m fake_llama ... --port P ...` answers /health on P.
+FAKE_LLAMA = """
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Health(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("content-length", "0")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Health).serve_forever()
+"""
+
+
+class TestServe:
+    def test_mode_must_be_the_one_the_home_is_set_up_for(self, tmp_path, capsys):
+        _write_home(tmp_path, free_port(), free_port())
+        assert cli.main(["serve", "--home", str(tmp_path), "--mode", "gpu"]) == 1
+        assert "set up for cpu mode, not gpu" in capsys.readouterr().err
+
+    def test_mode_needs_a_home_that_was_set_up(self, tmp_path, capsys):
+        assert cli.main(["serve", "--home", str(tmp_path), "--mode", "cpu"]) == 1
+        assert "omnia-llm init" in capsys.readouterr().err
+
+    def test_a_port_in_use_is_exit_code_3_and_starts_nothing(self, tmp_path, capsys):
+        with socket.socket() as squatter:
+            squatter.bind(("127.0.0.1", 0))
+            squatter.listen()
+            port = squatter.getsockname()[1]
+            _write_home(tmp_path, port, free_port())
+            assert cli.main(["serve", "--home", str(tmp_path), "--mode", "cpu"]) == 3
+        assert f"port {port} on 127.0.0.1 is in use" in capsys.readouterr().err
+
+    def test_the_end_of_stdin_stops_the_gateway_and_its_models(self, tmp_path, monkeypatch):
+        """How a parent that dies without a word (Anki killed from a task manager) ends it: the
+        pipe closes with the parent, and the gateway stops its models before it exits."""
+        home, gateway_port, engine_port = tmp_path / "home", free_port(), free_port()
+        _write_home(home, gateway_port, engine_port)
+        (tmp_path / "fake_llama.py").write_text(FAKE_LLAMA, encoding="utf-8")
+        assert _adopt(home, monkeypatch, TOKEN, "--stdin") == 0
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+            [str(tmp_path), os.environ.get("PYTHONPATH", "")])}
+        with open(tmp_path / "gateway.log", "wb") as log:
+            gateway = subprocess.Popen(
+                [sys.executable, "-m", "omnia_llm", "serve", "--home", str(home), "--mode", "cpu",
+                 "--exit-with-stdin"], stdin=subprocess.PIPE, stdout=log, stderr=log, env=env)
+        try:
+            base, auth = (f"http://127.0.0.1:{gateway_port}",
+                          {"Authorization": f"Bearer {TOKEN}"})
+            _until(lambda: _answers(f"{base}/health"), gateway, tmp_path)
+            assert httpx.post(f"{base}/warm", json={"kinds": ["text"]}, headers=auth,
+                              timeout=5).status_code == 202
+            _until(lambda: _ready(f"{base}/status", auth), gateway, tmp_path)
+            assert _answers(f"http://127.0.0.1:{engine_port}/health")
+
+            gateway.stdin.close()
+            assert gateway.wait(timeout=60) == 0
+        finally:
+            if gateway.poll() is None:
+                gateway.kill()
+                gateway.wait()
+        assert not _answers(f"http://127.0.0.1:{engine_port}/health")
+        assert "Application shutdown complete" in (tmp_path / "gateway.log").read_text("utf-8")
+
+
+def _answers(url: str) -> bool:
+    try:
+        return httpx.get(url, timeout=1).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def _ready(url: str, auth: dict) -> bool:
+    state = httpx.get(url, headers=auth, timeout=5).json()["models"]["m"]
+    return state["running"] and not state["starting"]
+
+
+def _until(condition, gateway, tmp_path, timeout=60.0):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        log = (tmp_path / "gateway.log").read_text("utf-8", errors="replace")
+        assert gateway.poll() is None, log
+        assert time.monotonic() < deadline, log
+        time.sleep(0.2)

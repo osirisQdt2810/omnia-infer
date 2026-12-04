@@ -6,9 +6,22 @@
     omnia-llm models  -c configs/<name>.toml
     omnia-llm capabilities [--json]
 
-The config can also come from ``OMNIA_LLM_CONFIG``. Every command but ``devices`` takes
-``--home H`` (or ``OMNIA_LLM_HOME``): the folder relative paths, tokens, logs and downloads live
-under. Without one, a checkout is its own home, as it always was.
+A managed install (set up and run on someone's behalf, by Omnia say) lives in one home folder:
+
+    omnia-llm init --home H --mode cpu|gpu --model <id> [--port P]
+    omnia-llm engines fetch llamacpp --home H --backend cpu|metal|cuda|vulkan
+    omnia-llm models fetch <id> --home H
+    omnia-llm token adopt <name> --home H --stdin
+    omnia-llm serve --home H --mode cpu|gpu [--exit-with-stdin]
+
+The config can also come from ``OMNIA_LLM_CONFIG``, and is the home's own ``config.toml`` when
+nothing names one. Every command but ``devices`` takes ``--home H`` (or ``OMNIA_LLM_HOME``): the
+folder relative paths, tokens, logs and downloads live under. Without one, a checkout is its own
+home, as it always was.
+
+Exit codes: 0 done; 1 refused or failed (the reason on stderr, and as a JSON ``error`` line on
+stdout for the commands that report progress); 2 a usage mistake; 3 ``serve`` found its port in
+use.
 """
 
 from __future__ import annotations
@@ -17,14 +30,23 @@ import argparse
 import json
 import os
 import signal
+import socket
 import sys
+import threading
 from pathlib import Path
 
 from omnia_llm.config import AppConfig, ConfigError, PathsConfig, resolve_home
 
+#: ``serve``'s exit code when something already listens on its port.
+PORT_IN_USE = 3
+#: The shortest token ``token adopt`` takes: a client generates it, and a short one is guessable.
+MIN_ADOPTED_TOKEN = 24
+
 
 def _config(path: str | None, home: Path) -> AppConfig:
     chosen = path or os.environ.get("OMNIA_LLM_CONFIG")
+    if not chosen and (home / "config.toml").is_file():
+        chosen = str(home / "config.toml")  # a managed home's own (omnia-llm init)
     if not chosen:
         found = ", ".join(sorted(p.name for p in (home / "configs").glob("*.toml"))) or "none"
         raise ConfigError(f"no config given: pass -c configs/<name>.toml (available: {found})")
@@ -44,14 +66,70 @@ def _on_hangup(handler) -> object:
     return signal.signal(signal.SIGHUP, handler)
 
 
+def _serve_config(args: argparse.Namespace, home: Path) -> AppConfig:
+    """The config to serve: with ``--mode``, the managed home's own, which must be for that
+    mode (``init`` sets a home up for one mode at a time)."""
+    if not args.mode:
+        return _config(args.config, home)
+    from omnia_llm.managed import ManagedHome
+
+    managed = ManagedHome(home)
+    if args.config:
+        raise ConfigError("--mode serves the home's own config.toml: leave out -c")
+    if not managed.managed:
+        raise ConfigError(f"{managed.config_file} does not exist: run "
+                          f"`omnia-llm init --home H --mode {args.mode} --model <id>` first")
+    if managed.mode() != args.mode:
+        raise ConfigError(f"this home is set up for {managed.mode() or 'no'} mode, not "
+                          f"{args.mode}: run `omnia-llm init --mode {args.mode}` first")
+    return AppConfig.load(managed.config_file, home=home)
+
+
+def _port_is_free(host: str, port: int) -> bool:
+    """Whether ``host:port`` can be bound, as uvicorn will bind it (SO_REUSEADDR off Windows,
+    where it would bind over a listener)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        if os.name != "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
+def _exit_when_stdin_closes(server) -> None:
+    """Stop ``server`` gracefully, its models first, once stdin reaches its end.
+
+    How a parent that may die without a word (killed from a task manager) ends the gateway: its
+    end of the pipe closes with it, whatever killed it. Without a stdin at all, that is now.
+    """
+    def watch() -> None:
+        try:
+            fd = sys.stdin.fileno() if sys.stdin is not None else -1
+            while fd >= 0 and os.read(fd, 4096):
+                pass
+        except (OSError, ValueError):
+            pass
+        server.should_exit = True
+
+    threading.Thread(target=watch, name="exit-with-stdin", daemon=True).start()
+
+
 def _serve(args: argparse.Namespace) -> int:
     import uvicorn
 
     from omnia_llm.server.app import create_app
 
-    config = _config(args.config, resolve_home(args.home))
-    server = uvicorn.Server(uvicorn.Config(create_app(config), host=args.host or config.server.host,
-                                           port=args.port or config.server.port, log_level="info"))
+    config = _serve_config(args, resolve_home(args.home))
+    host, port = args.host or config.server.host, args.port or config.server.port
+    if not _port_is_free(host, port):
+        print(f"omnia-llm: port {port} on {host} is in use; nothing was started", file=sys.stderr)
+        return PORT_IN_USE
+    server = uvicorn.Server(uvicorn.Config(create_app(config), host=host, port=port,
+                                           log_level="info"))
+    if args.exit_with_stdin:
+        _exit_when_stdin_closes(server)
     # Closing the terminal sends SIGHUP, whose default is to die on the spot, without the
     # lifespan shutdown: the models, each in a session of its own, would go on holding their
     # devices. Taken as uvicorn takes SIGTERM, it is a graceful exit that stops them first.
@@ -84,6 +162,8 @@ def _token(args: argparse.Namespace) -> int:
     if not args.name:
         print(f"token {args.action}: a name is required", file=sys.stderr)
         return 2
+    if args.action == "adopt":
+        return _adopt(store, args)
     if args.action == "revoke":
         revoked = store.revoke(args.name)
         # The gateway adopts the old key file at every start: leave it and a restart un-revokes.
@@ -101,6 +181,31 @@ def _token(args: argparse.Namespace) -> int:
     return 0
 
 
+def _adopt(store, args: argparse.Namespace) -> int:
+    """Store the hash of a token a client generated, read from stdin and never printed: a token
+    on the command line is in every process listing, and in a log it is in every backup."""
+    if not args.stdin:
+        print("token adopt: the token is read from stdin only: pass --stdin", file=sys.stderr)
+        return 2
+    token = sys.stdin.read().strip()
+    if len(token) < MIN_ADOPTED_TOKEN or any(c.isspace() for c in token):
+        print(f"token adopt: stdin must hold one token of at least {MIN_ADOPTED_TOKEN} "
+              "characters, with no spaces", file=sys.stderr)
+        return 1
+    holder = store.verify(token)
+    if holder == args.name:
+        return 0  # adopted already: running it twice is safe
+    if holder is not None:
+        print(f"token adopt: that token is already adopted as {holder!r}", file=sys.stderr)
+        return 1
+    if any(row["name"] == args.name for row in store.names()):
+        print(f"token adopt: there is already a token called {args.name!r}; revoke it first",
+              file=sys.stderr)
+        return 1
+    store.adopt(args.name, token)
+    return 0
+
+
 def _devices(args: argparse.Namespace) -> int:
     from omnia_llm.devices import detect
 
@@ -114,6 +219,8 @@ def _devices(args: argparse.Namespace) -> int:
 
 
 def _models(args: argparse.Namespace) -> int:
+    if args.action == "fetch":
+        return _models_fetch(args)
     import omnia_llm.platforms  # noqa: F401 - registration
     from omnia_llm.devices import detect
     from omnia_llm.engines import ENGINES
@@ -141,6 +248,57 @@ def _models(args: argparse.Namespace) -> int:
     for mistake in mistakes:
         print(f"omnia-llm: {mistake}", file=sys.stderr)
     return 1 if mistakes else 0
+
+
+def _installer(home: Path):
+    from omnia_llm.managed import Installer, LlamaCppBuilds, ManagedHome, ModelCatalog, PinnedFetch
+
+    builds = LlamaCppBuilds()
+    return Installer(ManagedHome(home), fetch=PinnedFetch(), host=builds.host(), builds=builds,
+                     catalog=ModelCatalog())
+
+
+def _fetching(fetch) -> int:
+    """Run ``fetch(progress)``, reporting as JSON lines; a failure is a JSON ``error`` line and
+    exit code 1."""
+    from omnia_llm.managed import FetchError, JsonLines, UnsafeArchive
+
+    lines = JsonLines()
+    try:
+        path = fetch(lines.downloading)
+    except (FetchError, UnsafeArchive, KeyError, OSError) as exc:
+        message = exc.args[0] if isinstance(exc, KeyError) else str(exc)
+        lines.emit("error", message=message)
+        print(f"omnia-llm: {message}", file=sys.stderr)
+        return 1
+    lines.emit("ready", path=str(path))
+    return 0
+
+
+def _models_fetch(args: argparse.Namespace) -> int:
+    if not args.model_id:
+        print("models fetch: a model id is required", file=sys.stderr)
+        return 2
+    installer = _installer(resolve_home(args.home))
+    return _fetching(lambda progress: installer.model(args.model_id, progress))
+
+
+def _engines(args: argparse.Namespace) -> int:
+    installer = _installer(resolve_home(args.home))
+    return _fetching(lambda progress: installer.engine(args.backend, progress))
+
+
+def _init(args: argparse.Namespace) -> int:
+    from omnia_llm.managed import Capabilities, ManagedHome, ManagedInit
+
+    home = ManagedHome(resolve_home(args.home))
+    capabilities = Capabilities.here(home)
+    path = ManagedInit(capabilities).write(home, args.mode, args.model, args.port)
+    config = AppConfig.load(path, home=home.root)
+    print(json.dumps({"event": "ready", "config": str(path), "mode": args.mode,
+                      "backend": capabilities.support(args.mode).backend, "model": args.model,
+                      "port": config.server.port, "engine_port": config.models[0].port}))
+    return 0
 
 
 def _capabilities(args: argparse.Namespace) -> int:
@@ -175,12 +333,19 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("-c", "--config")
     serve.add_argument("--host")
     serve.add_argument("--port", type=int)
+    serve.add_argument("--mode", choices=("cpu", "gpu"),
+                       help="serve the managed home's config, which must be for this mode")
+    serve.add_argument("--exit-with-stdin", action="store_true",
+                       help="stop gracefully, models first, when stdin reaches its end")
     serve.set_defaults(func=_serve)
 
-    token = sub.add_parser("token", parents=[homed], help="issue, list or revoke access tokens")
-    token.add_argument("action", choices=("issue", "list", "revoke"))
+    token = sub.add_parser("token", parents=[homed],
+                           help="issue, list, revoke or adopt access tokens")
+    token.add_argument("action", choices=("issue", "list", "revoke", "adopt"))
     token.add_argument("name", nargs="?")
     token.add_argument("-c", "--config")
+    token.add_argument("--stdin", action="store_true",
+                       help="adopt: read the token from stdin (the only way it is taken)")
     token.set_defaults(func=_token)
 
     devices = sub.add_parser("devices", help="what this machine can run on")
@@ -188,9 +353,26 @@ def main(argv: list[str] | None = None) -> int:
     devices.set_defaults(func=_devices)
 
     models = sub.add_parser("models", parents=[homed],
-                            help="the configured models and whether they fit here")
+                            help="the configured models and whether they fit here; "
+                                 "`models fetch <id>` downloads a pinned one")
+    models.add_argument("action", nargs="?", choices=("fetch",))
+    models.add_argument("model_id", nargs="?")
     models.add_argument("-c", "--config")
     models.set_defaults(func=_models)
+
+    engines = sub.add_parser("engines", parents=[homed],
+                             help="download a pinned llama.cpp build into the home")
+    engines.add_argument("action", choices=("fetch",))
+    engines.add_argument("engine", choices=("llamacpp",))
+    engines.add_argument("--backend", required=True, choices=("cpu", "metal", "cuda", "vulkan"))
+    engines.set_defaults(func=_engines)
+
+    init = sub.add_parser("init", parents=[homed],
+                          help="write a managed home's config for one mode and one model")
+    init.add_argument("--mode", required=True, choices=("cpu", "gpu"))
+    init.add_argument("--model", required=True, help="a pinned model id (see capabilities)")
+    init.add_argument("--port", type=int, help="the gateway's port (default: a free one)")
+    init.set_defaults(func=_init)
 
     capabilities = sub.add_parser("capabilities", parents=[homed],
                                   help="what this machine can run as a managed install")

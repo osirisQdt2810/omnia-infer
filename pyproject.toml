@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omnia-llm"
-version = "0.2.0"
+version = "0.3.0"
 description = "A lazy, token-guarded OpenAI-compatible gateway for self-hosted models, built for the Omnia Anki add-on"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -33,6 +33,10 @@ omnia-llm = "omnia_llm.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# The managed install's presets, which `omnia-llm init` reads from the installed package.
+omnia_llm = ["presets/*.toml"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

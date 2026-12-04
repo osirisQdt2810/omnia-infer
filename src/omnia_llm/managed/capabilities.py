@@ -45,11 +45,18 @@ class Capabilities:
         return cls([probe for _, probe in DEVICE_PROBES.items()], ModelCatalog(),
                    LlamaCppBuilds(), home=home)
 
+    def support(self, mode: str) -> Support:
+        """Whether ``mode`` (``cpu`` or ``gpu``) can run here, on which backend, or why not."""
+        if mode == "cpu":
+            return self._cpu()
+        if mode == "gpu":
+            return self._gpu(self._answers())
+        raise ValueError(f"no mode {mode!r}; the modes are cpu and gpu")
+
     def report(self, *, current_mode: str) -> dict:
         """The capability report (see the module docstring); ``current_mode`` is the mode being
         served, or "" when none is."""
-        answers = [(probe, self._buildable(probe.support(self.host)))
-                   for probe in self.probes if probe.registry_name != "cpu"]
+        answers = self._answers()
         gpu = self._gpu(answers)
         ram = self._ram_mib()
         vram = ram if gpu.backend == "metal" else self._vram_mib(answers)
@@ -75,6 +82,10 @@ class Capabilities:
         }
 
     # --- the modes -----------------------------------------------------------------------------
+    def _answers(self) -> list[tuple[type[DeviceProbe], Support]]:
+        return [(probe, self._buildable(probe.support(self.host)))
+                for probe in self.probes if probe.registry_name != "cpu"]
+
     def _cpu(self) -> Support:
         if self.builds.find(self.host, "cpu") is None:
             return Support.refused(Reason.NO_BUILD, "No llama.cpp build is pinned for "

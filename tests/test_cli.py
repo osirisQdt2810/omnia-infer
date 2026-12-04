@@ -58,7 +58,8 @@ class TestHangingUp:
         monkeypatch.setattr(uvicorn.Server, "run", lambda server: ran.append(server))
         monkeypatch.setattr("omnia_llm.server.app.create_app", lambda config: object())
         path = _models_config(tmp_path, model="m.gguf")
-        assert cli.main(["serve", "-c", str(path), "--home", str(tmp_path)]) == 0
+        assert cli.main(["serve", "-c", str(path), "--home", str(tmp_path),
+                         "--port", str(free_port())]) == 0
         assert ran
 
     @posix_only
@@ -70,7 +71,8 @@ class TestHangingUp:
         monkeypatch.setattr(uvicorn.Server, "run",
                             lambda server: during.append(signal.getsignal(signal.SIGHUP)))
         monkeypatch.setattr("omnia_llm.server.app.create_app", lambda config: object())
-        assert cli.main(["serve", "-c", str(_models_config(tmp_path, model="m.gguf"))]) == 0
+        assert cli.main(["serve", "-c", str(_models_config(tmp_path, model="m.gguf")),
+                         "--port", str(free_port())]) == 0
         assert during and during[0] != before
         assert signal.getsignal(signal.SIGHUP) == before
 
