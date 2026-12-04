@@ -7,6 +7,7 @@ import subprocess
 
 from omnia_llm.devices.base import Device, DeviceError, DeviceProbe
 from omnia_llm.devices.registry import register_device_probe
+from omnia_llm.devices.support import Host, Reason, Support
 
 
 @register_device_probe("apple")
@@ -16,6 +17,16 @@ class AppleSiliconProbe(DeviceProbe):
     @classmethod
     def available(cls) -> bool:
         return platform.system() == "Darwin" and platform.machine() == "arm64"
+
+    @classmethod
+    def support(cls, host: Host) -> Support:
+        """Metal on Apple Silicon. An Intel Mac's GPU has no build to run on."""
+        if host.system != "macos":
+            return Support.absent()
+        if host.arch == "arm64":
+            return Support.ready("metal")
+        return Support.refused(Reason.UNSUPPORTED_HARDWARE,
+                               "Intel Macs have no GPU build of llama.cpp; CPU mode only.")
 
     def list_devices(self) -> list[Device]:
         try:

@@ -76,7 +76,7 @@ def test_everything_else_needs_one(client, route):
 
 
 @pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
-@pytest.mark.parametrize("path", ["/status", "/warm", "/stop", "/v1/models",
+@pytest.mark.parametrize("path", ["/status", "/capabilities", "/warm", "/stop", "/v1/models",
                                   "/v1/chat/completions", "/v1/images/generations",
                                   "/openapi.json", "/docs"])
 def test_no_path_but_health_answers_without_a_token(gateway, path, method):
@@ -387,3 +387,47 @@ def test_the_settings_need_a_token(tmp_path, method):
     r = c.request(method, "/settings", json={"idle_timeout_minutes": 5})
     assert r.status_code == 401
     assert not (tmp_path / "state" / "settings.json").exists()
+
+
+class TestCapabilities:
+    """What this machine can run as a managed install, for a client choosing CPU or GPU."""
+
+    @pytest.fixture
+    def reports(self, monkeypatch):
+        """Records the home and the mode each report was asked for, and answers a stand-in."""
+        import omnia_llm.server.app as app_module
+
+        asked = []
+
+        class Report:
+            def __init__(self, home):
+                self.home = home
+
+            def report(self, *, current_mode):
+                asked.append((self.home.root, current_mode))
+                return {"current_mode": current_mode, "modes": {}}
+
+        monkeypatch.setattr(app_module.Capabilities, "here",
+                            classmethod(lambda cls, home=None: Report(home)))
+        return asked
+
+    def test_it_needs_a_token(self, client, reports):
+        c, _ = client
+        assert c.get("/capabilities").status_code == 401
+        assert reports == []
+
+    def test_it_reports_the_mode_being_served_for_the_home(self, client, reports):
+        c, token = client
+        r = c.get("/capabilities", headers={"Authorization": f"Bearer {token}"})
+        assert r.status_code == 200 and r.json()["current_mode"] == "gpu"
+        assert reports and reports[0][1] == "gpu"
+
+    def test_a_cpu_gateway_serves_the_cpu_mode(self, tmp_path, reports):
+        cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"),
+                        DevicesConfig(probe="cpu"),
+                        (ModelSpec("m", "text", "llamacpp", 8722, options={"model": "m.gguf"}),),
+                        home=tmp_path)
+        app = create_app(cfg, fake_probe([gpu(0, backend="cpu")], backend="cpu"))
+        token = app.state.tokens.issue("tester")
+        r = TestClient(app).get("/capabilities", headers={"Authorization": f"Bearer {token}"})
+        assert r.json()["current_mode"] == "cpu" and reports == [(tmp_path, "cpu")]

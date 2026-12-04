@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
+from omnia_llm.devices import Host, Reason
 from omnia_llm.platforms.rocm.device import RocmProbe
 
 
@@ -28,3 +31,23 @@ class TestRocm:
     def test_a_card_whose_memory_cannot_be_read_is_busy_not_free(self):
         cards = RocmProbe.parse(json.dumps({"card0": {"Card series": "x"}}))
         assert not cards[0].is_free
+
+
+class TestWhatAManagedInstallCanRunOnIt:
+    """Found and reported, never run through ROCm: the Vulkan build runs AMD GPUs."""
+
+    @pytest.fixture(autouse=True)
+    def rocm_smi(self, monkeypatch):
+        monkeypatch.setattr(RocmProbe, "available", classmethod(lambda cls: True))
+
+    def test_on_windows_rocm_is_an_unsupported_os(self):
+        answer = RocmProbe.support(Host("windows", "x86_64"))
+        assert answer.found and answer.reason_code == Reason.UNSUPPORTED_OS
+
+    def test_on_linux_it_needs_the_vulkan_driver(self):
+        answer = RocmProbe.support(Host("linux", "x86_64"))
+        assert answer.found and answer.reason_code == Reason.VULKAN_MISSING
+
+    def test_without_rocm_smi_there_is_nothing(self, monkeypatch):
+        monkeypatch.setattr(RocmProbe, "available", classmethod(lambda cls: False))
+        assert not RocmProbe.support(Host("linux", "x86_64")).found

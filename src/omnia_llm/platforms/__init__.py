@@ -4,6 +4,7 @@ ONLY there.
     nvidia/  NVIDIA GPUs, found with nvidia-smi
     rocm/    AMD GPUs, found with rocm-smi
     apple/   Apple Silicon: unified memory, plus MLX, which runs nowhere else
+    vulkan/  any GPU with a Vulkan driver: named by a config, never picked by ``auto``
     cpu/     any machine: the fallback when no accelerator is found
 
 An engine that runs on several platforms (vLLM, diffusers, llama.cpp) lives in
@@ -11,4 +12,4 @@ An engine that runs on several platforms (vLLM, diffusers, llama.cpp) lives in
 platform-only engine.
 """
 
-from omnia_llm.platforms import apple, cpu, nvidia, rocm  # noqa: F401 - registration
+from omnia_llm.platforms import apple, cpu, nvidia, rocm, vulkan  # noqa: F401 - registration

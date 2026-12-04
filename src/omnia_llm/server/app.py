@@ -8,6 +8,7 @@ https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/serv
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from omnia_llm import __version__
 from omnia_llm.config import AppConfig
 from omnia_llm.devices import DeviceError, DeviceProbe, detect
 from omnia_llm.engines import Engine, EngineBusy
+from omnia_llm.managed import Capabilities, ManagedHome
 from omnia_llm.server import auth
 from omnia_llm.server.lockout import Lockout
 from omnia_llm.server.manager import ModelManager
@@ -119,6 +121,15 @@ def create_app(config: AppConfig, probe: Optional[DeviceProbe] = None) -> FastAP
         return JSONResponse({"models": manager.status(), "devices": devices,
                              "idle_timeout_minutes": settings.idle_timeout_minutes,
                              "time": time.strftime("%F %T")})
+
+    @app.get("/capabilities")
+    async def capabilities() -> JSONResponse:
+        """What this machine can run as a managed install: each mode, why not where it cannot,
+        and the recommended models. Probing runs tools (nvidia-smi), so off the event loop."""
+        mode = "cpu" if type(probe).registry_name == "cpu" else "gpu"
+        report = await asyncio.to_thread(
+            lambda: Capabilities.here(ManagedHome(config.home)).report(current_mode=mode))
+        return JSONResponse(report)
 
     @app.get("/settings")
     async def get_settings() -> JSONResponse:

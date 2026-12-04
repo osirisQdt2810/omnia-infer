@@ -114,7 +114,8 @@ class PathsConfig:
 
 @dataclasses.dataclass(frozen=True)
 class DevicesConfig:
-    #: ``auto`` picks the first available probe by priority (nvidia, rocm, apple, cpu).
+    #: ``auto`` picks the first available probe by priority (nvidia, rocm, apple, cpu); ``vulkan``
+    #: is only ever named, never picked.
     probe: str = "auto"
     #: Every model on ONE device: while any model holds one, the others start there or wait their
     #: turn, never on a second. Off, a model that does not fit beside the others takes a free one.
@@ -168,6 +169,8 @@ class AppConfig:
     devices: DevicesConfig
     models: tuple[ModelSpec, ...]
     source: Optional[Path] = None
+    #: The folder relative paths resolved against (see :func:`resolve_home`).
+    home: Path = ROOT
 
     @classmethod
     def load(cls, path: Path, *, home: Path = ROOT) -> "AppConfig":
@@ -211,7 +214,7 @@ class AppConfig:
                 raise ConfigError(f"model {model.id!r}: port {model.port} is already in use")
             seen.add(model.id)
             ports.add(model.port)
-        return cls(server, paths, devices, models, source)
+        return cls(server, paths, devices, models, source, home)
 
     def models_of(self, kind: str) -> list[ModelSpec]:
         return [m for m in self.models if m.kind == kind]
