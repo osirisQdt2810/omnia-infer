@@ -6,7 +6,7 @@ import types
 
 import pytest
 
-from omnia_llm.devices import DeviceError, Host, Reason, Support
+from omnia_llm.devices import DeviceError, DisplayAdapters, Host, Reason, Support
 from omnia_llm.platforms.nvidia.device import NvidiaProbe
 
 
@@ -59,7 +59,7 @@ class TestWhatAManagedInstallCanRunOnIt:
             monkeypatch.setattr(mod, "_run", lambda args: BANNER.format(cuda=smi))
             monkeypatch.setattr(mod, "os", types.SimpleNamespace(name="nt"))
             monkeypatch.setattr(mod, "_nvcuda_version", lambda: nvcuda)
-            monkeypatch.setattr(mod, "_windows_gpu_names", lambda: list(adapters))
+            monkeypatch.setattr(DisplayAdapters, "_names", tuple(adapters))
 
         return setup
 

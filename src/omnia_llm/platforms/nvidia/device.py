@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import functools
 import os
 import re
 import shutil
 import subprocess
 from typing import Optional
 
+from omnia_llm.devices.adapters import DisplayAdapters
 from omnia_llm.devices.base import Device, DeviceError, DeviceProbe
 from omnia_llm.devices.host import Host
 from omnia_llm.devices.registry import register_device_probe
@@ -50,22 +50,6 @@ def _nvcuda_version() -> Optional[tuple[int, int]]:
     return version.value // 1000, version.value % 1000 // 10
 
 
-@functools.lru_cache(maxsize=1)
-def _windows_gpu_names() -> tuple[str, ...]:
-    """The display adapters Windows knows of, with or without their driver. Asked once per
-    process: it runs PowerShell, and the adapters do not change under a running gateway."""
-    try:
-        out = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-             "(Get-CimInstance Win32_VideoController).Name"],
-            capture_output=True, text=True, timeout=30,
-            # A gateway started without a console (by Omnia) would flash one open.
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-    except (OSError, subprocess.SubprocessError):
-        return ()
-    return tuple(line.strip() for line in out.splitlines() if line.strip())
-
-
 def _dotted(version: tuple[int, int]) -> str:
     return f"{version[0]}.{version[1]}"
 
@@ -85,17 +69,18 @@ class NvidiaProbe(DeviceProbe):
         if host.system == "windows":
             return cls._windows_support(host)
         if host.system == "linux" and cls.available():
+            # Only ever shown when the Vulkan probe found no driver: it answers first otherwise.
             return Support.refused(
                 Reason.VULKAN_MISSING, "NVIDIA GPUs on Linux run through llama.cpp's Vulkan "
-                "build, and no Vulkan driver was found: install the Vulkan loader (libvulkan1) "
-                "and NVIDIA's driver with its Vulkan support.")
+                "build: install the Vulkan loader (libvulkan1) and NVIDIA's driver with its "
+                "Vulkan support.")
         return Support.absent()
 
     @classmethod
     def _windows_support(cls, host: Host) -> Support:
         driver = _driver_cuda()
         if driver is None:
-            if any("nvidia" in name.lower() for name in _windows_gpu_names()):
+            if DisplayAdapters.any("nvidia"):
                 return Support.refused(Reason.DRIVER_MISSING, "An NVIDIA GPU was found but not "
                                        "its driver: install NVIDIA's driver to use it.")
             return Support.absent()
