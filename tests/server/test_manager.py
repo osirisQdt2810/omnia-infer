@@ -209,3 +209,11 @@ async def test_a_shutdown_cancels_a_warm_up_still_starting(tmp_path):
     finally:
         warm_up.cancel()  # so a failure here cannot leave the test's loop waiting on it
 
+
+
+def test_a_desktop_config_makes_its_devices_its_own(tmp_path):
+    probe = fake_probe([gpu(0, used=900)])
+    cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path), DevicesConfig(exclusive=True),
+                    (TEXT,))
+    ModelManager(cfg, probe)
+    assert probe.exclusive and probe.pick(required_mib=1000) is not None

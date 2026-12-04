@@ -143,10 +143,11 @@ def test_a_config_without_the_cpu_and_single_device_keys_keeps_todays_behaviour(
     assert model.when_cpu_busy is None and model.profile(cpu_busy=True) is model
 
 
+@pytest.mark.parametrize("name", ["single_device", "exclusive"])
 @pytest.mark.parametrize("value", ["yes", 1, 0])
-def test_single_device_is_true_or_false(value):
-    with pytest.raises(ConfigError, match="single_device must be true or false"):
-        AppConfig.from_dict(_cfg(devices={"single_device": value}))
+def test_device_switches_are_true_or_false(name, value):
+    with pytest.raises(ConfigError, match=f"{name} must be true or false"):
+        AppConfig.from_dict(_cfg(devices={name: value}))
 
 
 def test_single_device_can_be_turned_on():

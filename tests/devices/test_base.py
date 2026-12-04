@@ -61,3 +61,17 @@ class TestPickingOnASingleDevice:
 
     def test_holding_nothing_any_free_card_will_do(self):
         assert fake_probe([gpu(2), gpu(7)]).pick(5000, single_device=True).index == 7
+
+
+class TestADesktopsOwnDevice:
+    """``[devices] exclusive``: one person's machine, where the display holds GPU memory."""
+
+    def test_a_card_the_display_uses_is_busy_on_a_shared_server(self):
+        probe = fake_probe([gpu(0, used=900, util=12)])
+        assert probe.pick(required_mib=3300) is None
+
+    def test_on_a_desktop_it_is_free_while_it_has_the_memory(self):
+        probe = fake_probe([gpu(0, used=900, util=12)])
+        probe.exclusive = True
+        assert probe.pick(required_mib=3300).id == "nvidia:0"
+        assert probe.pick(required_mib=24000) is None

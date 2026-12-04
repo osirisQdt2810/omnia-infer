@@ -10,4 +10,4 @@ The layers, each open for extension through a registry (``registry.py``):
 * ``server``   — the OpenAI-compatible gateway: tokens, lockout, lazy start, idle stop.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

@@ -120,6 +120,9 @@ class DevicesConfig:
     #: Every model on ONE device: while any model holds one, the others start there or wait their
     #: turn, never on a second. Off, a model that does not fit beside the others takes a free one.
     single_device: bool = False
+    #: Every device is this user's own (a desktop): the busy signals that protect other people
+    #: on a shared server do not apply, and a device is free whenever it has the memory.
+    exclusive: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -199,9 +202,10 @@ class AppConfig:
             paths_raw[key] = value if value.is_absolute() else home / value
         paths = _build(PathsConfig, paths_raw, "paths")
         devices = _build(DevicesConfig, data.get("devices", {}), "devices")
-        if not isinstance(devices.single_device, bool):
-            raise ConfigError("[devices]: single_device must be true or false, "
-                              f"not {devices.single_device!r}")
+        for name in ("single_device", "exclusive"):
+            if not isinstance(getattr(devices, name), bool):
+                raise ConfigError(f"[devices]: {name} must be true or false, "
+                                  f"not {getattr(devices, name)!r}")
         models = tuple(_model(raw, i) for i, raw in enumerate(data.get("models", [])))
         if not models:
             raise ConfigError("no [[models]] configured — there is nothing to serve")

@@ -95,6 +95,8 @@ class DeviceProbe(abc.ABC):
     #: Lower runs first when the config says ``probe = "auto"``.
     priority: ClassVar[int] = 100
     registry_name: ClassVar[str] = ""
+    #: Every device is this user's own (``[devices] exclusive``): see :meth:`pick`.
+    exclusive: bool = False
 
     @classmethod
     @abc.abstractmethod
@@ -126,7 +128,11 @@ class DeviceProbe(abc.ABC):
         there is no falling back: a device we hold, or none.
         """
         prefer = tuple(prefer)
-        devices = {d.id: d for d in self.list_devices()}
+        found = self.list_devices()
+        if self.exclusive:
+            # A desktop's GPU is never idle by a server's measure: the display holds its memory.
+            found = [dataclasses.replace(d, exclusive=True) for d in found]
+        devices = {d.id: d for d in found}
         for wanted in prefer:
             held = devices.get(wanted)
             if held is not None and held.has_room(required_mib):
