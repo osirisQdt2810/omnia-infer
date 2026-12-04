@@ -10,24 +10,12 @@ from __future__ import annotations
 import dataclasses
 from typing import Optional, Sequence
 
-from omnia_llm.devices.support import Host
+from omnia_llm.devices.host import Host
+from omnia_llm.managed.pins.asset import PinnedAsset
 
 #: The llama.cpp release every pinned build comes from (llama.cpp 1.1.1).
 TAG = "b12977"
 _RELEASE = f"https://github.com/ggml-org/llama.cpp/releases/download/{TAG}"
-
-
-@dataclasses.dataclass(frozen=True)
-class PinnedAsset:
-    """A file to download, which must be exactly ``size`` bytes with this SHA-256."""
-
-    url: str
-    size: int
-    sha256: str
-
-    @property
-    def name(self) -> str:
-        return self.url.rsplit("/", 1)[-1]
 
 
 @dataclasses.dataclass(frozen=True)

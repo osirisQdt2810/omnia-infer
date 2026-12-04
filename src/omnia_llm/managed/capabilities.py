@@ -15,11 +15,9 @@ from __future__ import annotations
 from typing import Optional, Sequence
 
 from omnia_llm import __version__
-from omnia_llm.devices import DEVICE_PROBES, DeviceError, DeviceProbe
-from omnia_llm.devices.support import Host, Reason, Support
-from omnia_llm.managed.builds import LlamaCppBuilds
-from omnia_llm.managed.catalog import ModelCatalog
+from omnia_llm.devices import DEVICE_PROBES, DeviceError, DeviceProbe, Host, Reason, Support
 from omnia_llm.managed.home import ManagedHome
+from omnia_llm.managed.pins import LlamaCppBuilds, ModelCatalog
 
 #: What a discrete GPU keeps for itself and the desktop beyond a model's own needs.
 _GPU_RESERVE_MIB = 1024

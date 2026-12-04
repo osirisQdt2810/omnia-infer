@@ -1,0 +1,16 @@
+"""Getting pinned files onto disk: downloaded and verified atomically, unpacked safely, and put
+into a managed home whole.
+
+    fetch.py      PinnedFetch: one pinned file, its size and SHA-256, or nothing
+    progress.py   JsonLines: progress as JSON lines
+    archive.py    Archive: unpacking that cannot write outside its folder
+    installer.py  Installer: a pinned build or model, into the home
+"""
+
+from omnia_llm.managed.fetching.archive import Archive, UnsafeArchive
+from omnia_llm.managed.fetching.fetch import FetchError, PinnedFetch
+from omnia_llm.managed.fetching.installer import Installer
+from omnia_llm.managed.fetching.progress import JsonLines, Progress
+
+__all__ = ["Archive", "FetchError", "Installer", "JsonLines", "PinnedFetch", "Progress",
+           "UnsafeArchive"]

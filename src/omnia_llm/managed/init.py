@@ -29,7 +29,7 @@ except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
 PROBES = {"cpu": "cpu", "metal": "apple", "cuda": "nvidia", "vulkan": "vulkan"}
 
 
-def free_port(*, besides: tuple[int, ...] = ()) -> int:
+def _free_port(*, besides: tuple[int, ...] = ()) -> int:
     """A loopback port nothing listens on now, other than ``besides``."""
     while True:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -63,20 +63,20 @@ class ManagedInit:
             raise ConfigError(exc.args[0]) from None
         build = self.capabilities.builds.find(self.capabilities.host, support.backend)
         assert build is not None  # a supported mode has a build (Capabilities._buildable)
-        gateway = port or free_port()
+        gateway = port or _free_port()
         data = self._preset(mode)
         data["server"]["port"] = gateway
         data["paths"] = {"state": str(home.paths.state),
                          "model_cache": str(home.paths.model_cache)}
         data["devices"]["probe"] = PROBES[support.backend]
         [table] = data["models"]
-        table.update(id=pin.id, port=free_port(besides=(gateway,)),
+        table.update(id=pin.id, port=_free_port(besides=(gateway,)),
                      # A Vulkan GPU's memory is not known: nothing would ever fit it.
                      required_mib=0 if support.backend == "vulkan" else pin.needs_mib)
         table["options"].update(model=str(home.model_file(pin)), binary=str(home.binary(build)),
                                 extra_args=list(pin.server_args))
-        return self._install(home, render(data, f"Written by omnia-llm init: {mode} mode on "
-                                                f"{support.backend}, {pin.id}."))
+        return self._install(home, self.render(data, f"Written by omnia-llm init: {mode} mode "
+                                                     f"on {support.backend}, {pin.id}."))
 
     @staticmethod
     def _preset(mode: str) -> dict[str, Any]:
@@ -101,6 +101,23 @@ class ManagedInit:
             staged.unlink(missing_ok=True)
         return home.config_file
 
+    @staticmethod
+    def render(data: dict[str, Any], comment: str) -> str:
+        """``data`` (tables of plain values, and ``[[models]]`` with an options table) as TOML."""
+        lines = [f"# {comment}", ""]
+        for section, table in data.items():
+            if section != "models":
+                lines += [f"[{section}]", *(f"{k} = {_value(v)}" for k, v in table.items()), ""]
+        for model in data.get("models", []):
+            lines.append("[[models]]")
+            lines += [f"{k} = {_value(v)}" for k, v in model.items() if not isinstance(v, dict)]
+            for key, table in model.items():
+                if isinstance(table, dict):
+                    lines += [f"[models.{key}]",
+                              *(f"{k} = {_value(v)}" for k, v in table.items())]
+            lines.append("")
+        return "\n".join(lines)
+
 
 def _value(value: Any) -> str:
     if isinstance(value, bool):
@@ -114,18 +131,3 @@ def _value(value: Any) -> str:
         return "[" + ", ".join(_value(item) for item in value) + "]"
     raise TypeError(f"no TOML for {value!r}")
 
-
-def render(data: dict[str, Any], comment: str) -> str:
-    """``data`` (tables of plain values, and ``[[models]]`` with an options table) as TOML."""
-    lines = [f"# {comment}", ""]
-    for section, table in data.items():
-        if section != "models":
-            lines += [f"[{section}]", *(f"{k} = {_value(v)}" for k, v in table.items()), ""]
-    for model in data.get("models", []):
-        lines.append("[[models]]")
-        lines += [f"{k} = {_value(v)}" for k, v in model.items() if not isinstance(v, dict)]
-        for key, table in model.items():
-            if isinstance(table, dict):
-                lines += [f"[models.{key}]", *(f"{k} = {_value(v)}" for k, v in table.items())]
-        lines.append("")
-    return "\n".join(lines)

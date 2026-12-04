@@ -11,7 +11,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Mapping, Optional, Sequence
 
-from omnia_llm.managed.builds import PinnedAsset
+from omnia_llm.managed.pins.asset import PinnedAsset
 
 MODES = ("cpu", "gpu")
 

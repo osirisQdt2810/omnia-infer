@@ -3,7 +3,7 @@
 A build is fetched (its archive, and the CUDA runtime where it has one), checked, unpacked into
 a folder beside its final one, made executable, and only then renamed into place, so a build
 folder that exists is a whole one. The archives are deleted once unpacked. A model is fetched
-straight to its place (see :class:`~omnia_llm.managed.fetch.PinnedFetch`).
+straight to its place (see :class:`~omnia_llm.managed.fetching.fetch.PinnedFetch`).
 """
 
 from __future__ import annotations
@@ -14,12 +14,12 @@ import stat
 from pathlib import Path
 from typing import Callable
 
-from omnia_llm.devices.support import Host
-from omnia_llm.managed.builds import LlamaCppBuilds
-from omnia_llm.managed.catalog import ModelCatalog
-from omnia_llm.managed.fetch import FetchError, PinnedFetch, Progress
+from omnia_llm.devices import Host
+from omnia_llm.managed.fetching.archive import Archive
+from omnia_llm.managed.fetching.fetch import FetchError, PinnedFetch
+from omnia_llm.managed.fetching.progress import Progress
 from omnia_llm.managed.home import ManagedHome
-from omnia_llm.managed.unpack import unpack
+from omnia_llm.managed.pins import LlamaCppBuilds, ModelCatalog
 
 
 class Installer:
@@ -53,7 +53,7 @@ class Installer:
         try:
             for asset in build.assets:
                 archive = self.fetch.fetch(asset, downloads / asset.name, progress(asset.name))
-                unpack(archive, staging)
+                Archive(archive).unpack(staging)
                 archive.unlink()
             binary = staging / build.binary
             if not binary.is_file():

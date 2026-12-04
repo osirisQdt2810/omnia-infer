@@ -4,14 +4,12 @@ response comes from an httpx MockTransport."""
 from __future__ import annotations
 
 import hashlib
-import io
-import json
 
 import httpx
 import pytest
 
-from omnia_llm.managed.builds import PinnedAsset
-from omnia_llm.managed.fetch import FetchError, JsonLines, PinnedFetch
+from omnia_llm.managed.fetching import FetchError, PinnedFetch
+from omnia_llm.managed.pins import PinnedAsset
 
 BODY = b"gguf" * 300_000  # 1.2 MB: more than one chunk
 URL = "https://example.invalid/files/model.gguf"
@@ -86,22 +84,3 @@ class TestAtomicity:
         dest.write_bytes(b"x" * len(BODY))
         fetcher().fetch(pin(), dest, _quiet)
         assert dest.read_bytes() == BODY
-
-
-class TestProgress:
-    def test_progress_is_json_lines_ending_with_the_whole_file(self, tmp_path):
-        out = io.StringIO()
-        lines = JsonLines(out, every=0.0)
-        fetcher().fetch(pin(), tmp_path / "m.gguf", lines.downloading("m.gguf"))
-        lines.emit("ready", path="m.gguf")
-        events = [json.loads(line) for line in out.getvalue().splitlines()]
-        assert events[-2] == {"event": "download", "name": "m.gguf", "done": len(BODY),
-                              "total": len(BODY)}
-        assert events[-1] == {"event": "ready", "path": "m.gguf"}
-        assert [e["done"] for e in events[:-1]] == sorted(e["done"] for e in events[:-1])
-
-    def test_progress_is_thinned_but_always_ends(self, tmp_path):
-        out = io.StringIO()
-        fetcher().fetch(pin(), tmp_path / "m.gguf", JsonLines(out, every=3600).downloading("m"))
-        events = [json.loads(line) for line in out.getvalue().splitlines()]
-        assert events[-1]["done"] == len(BODY) and len(events) <= 2

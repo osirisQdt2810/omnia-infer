@@ -8,7 +8,6 @@ from omnia_llm.config import AppConfig, ConfigError
 from omnia_llm.devices import Device, DeviceProbe, Host, Reason, Support
 from omnia_llm.engines import ENGINES
 from omnia_llm.managed import Capabilities, LlamaCppBuilds, ManagedHome, ManagedInit, ModelCatalog
-from omnia_llm.managed.init import render
 
 try:
     import tomllib
@@ -81,7 +80,7 @@ class TestTheConfig:
         """A backslash in a TOML basic string is an escape: written raw, the config would not
         load, or would load another path."""
         path = r"C:\Users\learner\AppData\omnia-llm\state"
-        text = render({"paths": {"state": path}}, "test")
+        text = ManagedInit.render({"paths": {"state": path}}, "test")
         assert tomllib.loads(text)["paths"]["state"] == path
 
 
