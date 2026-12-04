@@ -9,7 +9,8 @@ from omnia_llm.config import ROOT
 
 
 @pytest.mark.parametrize("path", ["api-key.txt", "tokens.json", "tokens.tmp", "ngrok.env",
-                                  "hf-cache/models--x/blob", "logs/gateway.log"])
+                                  "hf-cache/models--x/blob", "logs/gateway.log", "config.toml",
+                                  "bin/llama.cpp/b12977-cpu/llama-server"])
 def test_a_leftover_of_the_old_layout_can_never_be_committed(path):
     """The old flat layout kept its key, tokens, tunnel address, downloads and logs at the
     root. A checkout updated in place can still hold them there."""

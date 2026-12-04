@@ -1,30 +1,31 @@
 # Any computer, no GPU
 
 Runs a small text model on the processor with llama.cpp. It is slower than a GPU, but works on any
-Mac or Linux computer.
+Mac or Linux computer. On Windows, follow the [Windows guide](windows.md) instead.
 
-**You need:** macOS or Linux, Python 3.10 or newer, about 2 GB of free disk, and llama.cpp's
-`llama-server` program:
-
-- **Mac:** `brew install llama.cpp`
-- **Linux:** download a release from
-  [llama.cpp's releases](https://github.com/ggml-org/llama.cpp/releases) and put `llama-server`
-  on your PATH, or write its full path as `binary = "…"` under `[models.options]` in
-  `configs/cpu-llamacpp.toml`.
+**You need:** macOS or Linux, Python 3.10 or newer, and about 2 GB of free disk. omnia-llm
+downloads llama.cpp itself: you do not need to install it.
 
 ## Set up
 
 1. Install: `scripts/install.sh cpu`
-2. Create a token for Omnia, and copy it now, because it is shown only once:
+2. See what this computer can run, and which model it recommends: `.venv/bin/omnia-llm capabilities`
+3. Write the config for the CPU and the recommended model, served on port 8741:
+   `.venv/bin/omnia-llm init --mode cpu --model qwen3-1.7b-q4_k_m --port 8741`
+4. Download llama.cpp's server (under 25 MB): `.venv/bin/omnia-llm engines fetch llamacpp --backend cpu`
+5. Download the model (about 1.1 GB): `.venv/bin/omnia-llm models fetch qwen3-1.7b-q4_k_m`
+6. Create a token for Omnia, and copy it now, because it is shown only once:
    `.venv/bin/omnia-llm token issue my-computer`
+
+Each download is checked against its known size and fingerprint before it is used. They are kept
+in this folder: llama.cpp in `bin/`, the model in `.model-cache/`.
 
 ## Run
 
-`scripts/run.sh configs/cpu-llamacpp.toml` (it serves on `http://127.0.0.1:8741`).
+`.venv/bin/omnia-llm serve` (it serves on `http://127.0.0.1:8741`).
 
-The first answer downloads the model (about 1 GB, kept in `.model-cache/`). On an M4 Mac that took
-2.5 minutes, and short answers after it came back in about a third of a second. A slower
-processor takes longer.
+On an M4 Mac the first answer after a start took about 15 seconds, while the model loaded, and
+the answers after it about half a second. A slower processor takes longer.
 
 ## Use it in Omnia
 
@@ -36,4 +37,12 @@ with:
 |---|---|
 | Base URL | `http://127.0.0.1:8741/v1` |
 | API key | your token |
-| Text model | `qwen2.5-1.5b-instruct-q4_k_m` |
+| Text model | `qwen3-1.7b-q4_k_m` |
+
+Omnia can also install and run all of this for you, with no terminal: see
+[installed from Omnia](from-omnia.md).
+
+## A larger model
+
+`qwen3-4b-instruct-2507-q4_k_m` (about 2.5 GB, needs about 3.3 GB of free memory) answers better
+and more slowly. Run steps 3 and 5 again with its name, restart, and pick it in Omnia.
