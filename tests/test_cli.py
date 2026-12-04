@@ -1,4 +1,3 @@
-import functools
 import signal
 import subprocess
 import sys
@@ -7,20 +6,71 @@ import time
 import httpx
 
 from omnia_llm import cli, config
-from tests.helpers import free_port
+from tests.helpers import free_port, posix_only
 
 
 def test_tokens_need_no_config_while_state_is_where_it_always_is(tmp_path, monkeypatch, capsys):
     """Every shipped config leaves state/ at its default, so asking for one is only friction."""
     monkeypatch.delenv("OMNIA_LLM_CONFIG", raising=False)
-    monkeypatch.setattr(config, "PathsConfig",
-                        functools.partial(config.PathsConfig, state=tmp_path / "state"))
 
-    assert cli.main(["token", "issue", "laptop"]) == 0
+    assert cli.main(["token", "issue", "laptop", "--home", str(tmp_path)]) == 0
     token = capsys.readouterr().out.strip()
-    assert cli.main(["token", "list"]) == 0
+    assert cli.main(["token", "list", "--home", str(tmp_path)]) == 0
     assert "laptop" in capsys.readouterr().out
     assert token and (tmp_path / "state" / "tokens.json").is_file()
+
+
+class TestTheHome:
+    def test_the_home_can_come_from_the_environment(self, tmp_path, monkeypatch, capsys):
+        """How a service names it: no flag to forget in every command it runs."""
+        monkeypatch.delenv("OMNIA_LLM_CONFIG", raising=False)
+        monkeypatch.setenv(config.HOME_ENV, str(tmp_path))
+        assert cli.main(["token", "issue", "laptop"]) == 0
+        assert (tmp_path / "state" / "tokens.json").is_file()
+
+    def test_a_relative_config_and_its_paths_resolve_against_the_home(self, tmp_path,
+                                                                      monkeypatch, capsys):
+        monkeypatch.chdir(tmp_path.parent)
+        (tmp_path / "configs").mkdir()
+        (tmp_path / "configs" / "m.toml").write_text(
+            _models_config(tmp_path, model="m.gguf").read_text(encoding="utf-8")
+            + '\n[paths]\nstate = "kept"\n', encoding="utf-8")
+        assert cli.main(["models", "-c", "configs/m.toml", "--home", str(tmp_path)]) == 0
+        loaded = cli._config("configs/m.toml", tmp_path)
+        assert loaded.paths.state == tmp_path / "kept"
+        assert loaded.paths.model_cache == tmp_path / ".model-cache"
+
+    def test_no_config_lists_the_homes_own(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.delenv("OMNIA_LLM_CONFIG", raising=False)
+        assert cli.main(["models", "--home", str(tmp_path)]) == 1
+        assert "available: none" in capsys.readouterr().err
+
+
+class TestHangingUp:
+    def test_a_platform_without_sighup_still_serves(self, tmp_path, monkeypatch):
+        """Windows has no SIGHUP: looked up unguarded, `serve` died before it started."""
+        import uvicorn
+
+        ran = []
+        monkeypatch.delattr(signal, "SIGHUP", raising=False)
+        monkeypatch.setattr(uvicorn.Server, "run", lambda server: ran.append(server))
+        monkeypatch.setattr("omnia_llm.server.app.create_app", lambda config: object())
+        path = _models_config(tmp_path, model="m.gguf")
+        assert cli.main(["serve", "-c", str(path), "--home", str(tmp_path)]) == 0
+        assert ran
+
+    @posix_only
+    def test_the_hangup_handler_is_put_back_after_serving(self, tmp_path, monkeypatch):
+        import uvicorn
+
+        before = signal.getsignal(signal.SIGHUP)
+        during = []
+        monkeypatch.setattr(uvicorn.Server, "run",
+                            lambda server: during.append(signal.getsignal(signal.SIGHUP)))
+        monkeypatch.setattr("omnia_llm.server.app.create_app", lambda config: object())
+        assert cli.main(["serve", "-c", str(_models_config(tmp_path, model="m.gguf"))]) == 0
+        assert during and during[0] != before
+        assert signal.getsignal(signal.SIGHUP) == before
 
 
 def _models_config(tmp_path, engine="llamacpp", **options):
@@ -97,6 +147,7 @@ def _wait_for_health(gateway, port):
     raise AssertionError("the gateway never answered /health")
 
 
+@posix_only
 def test_closing_the_terminal_shuts_the_gateway_down_gracefully(tmp_path):
     """The terminal's SIGHUP used to kill it on the spot, without the lifespan shutdown: the
     models, each in a session of its own, went on holding their devices."""

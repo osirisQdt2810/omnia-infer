@@ -5,7 +5,9 @@
     omnia-llm devices [--probe auto|nvidia|rocm|apple|cpu]
     omnia-llm models  -c configs/<name>.toml
 
-The config can also come from ``OMNIA_LLM_CONFIG``.
+The config can also come from ``OMNIA_LLM_CONFIG``. Every command takes ``--home H`` (or
+``OMNIA_LLM_HOME``): the folder relative paths, tokens, logs and downloads live under. Without
+one, a checkout is its own home, as it always was.
 """
 
 from __future__ import annotations
@@ -16,18 +18,28 @@ import signal
 import sys
 from pathlib import Path
 
-from omnia_llm.config import ROOT, AppConfig, ConfigError
+from omnia_llm.config import AppConfig, ConfigError, PathsConfig, resolve_home
 
 
-def _config(path: str | None) -> AppConfig:
+def _config(path: str | None, home: Path) -> AppConfig:
     chosen = path or os.environ.get("OMNIA_LLM_CONFIG")
     if not chosen:
-        found = ", ".join(sorted(p.name for p in (ROOT / "configs").glob("*.toml")))
+        found = ", ".join(sorted(p.name for p in (home / "configs").glob("*.toml"))) or "none"
         raise ConfigError(f"no config given: pass -c configs/<name>.toml (available: {found})")
     candidate = Path(chosen)
     if not candidate.is_absolute() and not candidate.is_file():
-        candidate = ROOT / chosen
-    return AppConfig.load(candidate)
+        candidate = home / chosen
+    return AppConfig.load(candidate, home=home)
+
+
+def _on_hangup(handler) -> object:
+    """Take SIGHUP as ``handler`` takes it, where there is one; the previous handler, or None.
+
+    Windows has no SIGHUP: closing a console window ends its programs another way.
+    """
+    if not hasattr(signal, "SIGHUP"):
+        return None
+    return signal.signal(signal.SIGHUP, handler)
 
 
 def _serve(args: argparse.Namespace) -> int:
@@ -35,29 +47,30 @@ def _serve(args: argparse.Namespace) -> int:
 
     from omnia_llm.server.app import create_app
 
-    config = _config(args.config)
+    config = _config(args.config, resolve_home(args.home))
     server = uvicorn.Server(uvicorn.Config(create_app(config), host=args.host or config.server.host,
                                            port=args.port or config.server.port, log_level="info"))
     # Closing the terminal sends SIGHUP, whose default is to die on the spot, without the
     # lifespan shutdown: the models, each in a session of its own, would go on holding their
     # devices. Taken as uvicorn takes SIGTERM, it is a graceful exit that stops them first.
-    previous = signal.signal(signal.SIGHUP, server.handle_exit)
+    previous = _on_hangup(server.handle_exit)
     try:
         server.run()
     finally:
-        signal.signal(signal.SIGHUP, previous)
+        if previous is not None:
+            _on_hangup(previous)
     return 0
 
 
 def _token(args: argparse.Namespace) -> int:
-    from omnia_llm.config import PathsConfig
     from omnia_llm.server import auth
     from omnia_llm.server.tokens import TokenStore
 
     # Tokens depend only on where state/ is, which every shipped config leaves at its default:
     # a config is needed only by a deployment that moved it.
+    home = resolve_home(args.home)
     given = args.config or os.environ.get("OMNIA_LLM_CONFIG")
-    paths = _config(given).paths if given else PathsConfig()
+    paths = _config(given, home).paths if given else PathsConfig.under(home)
     store = TokenStore(paths.tokens_file)
     if args.action == "list":
         rows = store.names()
@@ -103,7 +116,7 @@ def _models(args: argparse.Namespace) -> int:
     from omnia_llm.devices import detect
     from omnia_llm.engines import ENGINES
 
-    config = _config(args.config)
+    config = _config(args.config, resolve_home(args.home))
     backend = type(detect(config.devices.probe)).registry_name
     width = max(len(spec.id) for spec in config.models)
     mistakes = []
@@ -131,14 +144,17 @@ def _models(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="omnia-llm", description="Serve self-hosted models to Omnia.")
     sub = parser.add_subparsers(dest="command", required=True)
+    homed = argparse.ArgumentParser(add_help=False)
+    homed.add_argument("--home", help="the folder state, logs and downloads live under "
+                                      "(default: $OMNIA_LLM_HOME, or this checkout)")
 
-    serve = sub.add_parser("serve", help="run the gateway")
+    serve = sub.add_parser("serve", parents=[homed], help="run the gateway")
     serve.add_argument("-c", "--config")
     serve.add_argument("--host")
     serve.add_argument("--port", type=int)
     serve.set_defaults(func=_serve)
 
-    token = sub.add_parser("token", help="issue, list or revoke access tokens")
+    token = sub.add_parser("token", parents=[homed], help="issue, list or revoke access tokens")
     token.add_argument("action", choices=("issue", "list", "revoke"))
     token.add_argument("name", nargs="?")
     token.add_argument("-c", "--config")
@@ -148,7 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     devices.add_argument("--probe", default="auto")
     devices.set_defaults(func=_devices)
 
-    models = sub.add_parser("models", help="the configured models and whether they fit here")
+    models = sub.add_parser("models", parents=[homed],
+                            help="the configured models and whether they fit here")
     models.add_argument("-c", "--config")
     models.set_defaults(func=_models)
 
