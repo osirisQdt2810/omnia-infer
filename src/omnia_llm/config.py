@@ -1,14 +1,16 @@
 """The gateway's configuration: one TOML file (``configs/*.toml``) read into typed objects.
 
-Relative paths resolve against the REPOSITORY ROOT, not the working directory, so a service
-started from anywhere finds the same state. Unknown sections, keys, engines or device probes
-are errors at startup — a typo that silently falls back to a default is a model that quietly
-never runs.
+Relative paths resolve against the deployment's HOME, not the working directory, so a service
+started from anywhere finds the same state. The home is ``--home`` or ``OMNIA_LLM_HOME`` where
+given, and otherwise the repository checkout the package runs from (see :func:`resolve_home`).
+Unknown sections, keys, engines or device probes are errors at startup — a typo that silently
+falls back to a default is a model that quietly never runs.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import os
 import re
 from pathlib import Path
 from typing import Any, Optional
@@ -19,6 +21,10 @@ except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
     import tomli as tomllib  # type: ignore[no-redef]
 
 ROOT = Path(__file__).resolve().parents[2]
+#: The environment variable that names the home when ``--home`` does not.
+HOME_ENV = "OMNIA_LLM_HOME"
+#: The home of an installed package run without one: its own folder is inside site-packages.
+INSTALLED_HOME = Path("~/.omnia-llm")
 KINDS = ("text", "image")
 #: A model's id names its log file, so it is held to what is safe in one.
 _MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
@@ -26,6 +32,21 @@ _MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 
 class ConfigError(ValueError):
     """The configuration cannot be run as written."""
+
+
+def resolve_home(explicit: str | Path | None = None) -> Path:
+    """The folder a deployment's relative paths, state and downloads live under.
+
+    ``explicit`` (``--home``) first, then ``OMNIA_LLM_HOME``. Otherwise the checkout this package
+    runs from, as a hand-run checkout always did; an installed package, whose own folder is
+    inside site-packages, falls back to ``~/.omnia-llm`` instead of writing there.
+    """
+    chosen = explicit or os.environ.get(HOME_ENV)
+    if chosen:
+        return Path(chosen).expanduser().resolve()
+    if (ROOT / "pyproject.toml").is_file():
+        return ROOT
+    return INSTALLED_HOME.expanduser()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -52,6 +73,11 @@ class PathsConfig:
     #: Downloaded model weights. Inside the repository, so everything the server fetched sits
     #: in one folder that can be measured, moved or deleted, rather than in a home-wide cache.
     model_cache: Path = ROOT / ".model-cache"
+
+    @classmethod
+    def under(cls, home: Path) -> "PathsConfig":
+        """The default layout inside ``home``: ``state/`` and ``.model-cache/``."""
+        return cls(state=home / "state", model_cache=home / ".model-cache")
 
     @property
     def tokens_file(self) -> Path:
@@ -144,15 +170,17 @@ class AppConfig:
     source: Optional[Path] = None
 
     @classmethod
-    def load(cls, path: Path) -> "AppConfig":
+    def load(cls, path: Path, *, home: Path = ROOT) -> "AppConfig":
         path = Path(path)
         if not path.is_file():
             raise ConfigError(f"no config file at {path}")
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-        return cls.from_dict(data, source=path)
+        return cls.from_dict(data, source=path, home=home)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any], *, source: Optional[Path] = None) -> "AppConfig":
+    def from_dict(cls, data: dict[str, Any], *, source: Optional[Path] = None,
+                  home: Path = ROOT) -> "AppConfig":
+        """``data`` as a config; its relative ``[paths]`` resolve against ``home``."""
         unknown = set(data) - {"server", "paths", "devices", "models"}
         if unknown:
             raise ConfigError(f"unknown section(s): {', '.join(sorted(unknown))}")
@@ -160,11 +188,12 @@ class AppConfig:
         _check_whole(server.port, "[server]", "port", 1, 65535)
         for name in ("idle_timeout_minutes", "reaper_interval_seconds", "cpu_busy_load"):
             _check_positive(getattr(server, name), "[server]", name)
-        paths_raw = dict(data.get("paths", {}))
+        default = PathsConfig.under(home)
+        paths_raw = {"state": default.state, "model_cache": default.model_cache,
+                     **data.get("paths", {})}
         for key in ("state", "model_cache"):
-            if key in paths_raw:
-                value = Path(paths_raw[key]).expanduser()
-                paths_raw[key] = value if value.is_absolute() else ROOT / value
+            value = Path(paths_raw[key]).expanduser()
+            paths_raw[key] = value if value.is_absolute() else home / value
         paths = _build(PathsConfig, paths_raw, "paths")
         devices = _build(DevicesConfig, data.get("devices", {}), "devices")
         if not isinstance(devices.single_device, bool):

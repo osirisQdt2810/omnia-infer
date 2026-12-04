@@ -9,6 +9,7 @@ import stat
 import pytest
 
 from omnia_llm.server.tokens import TokenStore
+from tests.helpers import posix_only
 
 
 def test_an_issued_token_verifies_under_its_name(tmp_path):
@@ -19,6 +20,7 @@ def test_an_issued_token_verifies_under_its_name(tmp_path):
     assert store.verify("") is None
 
 
+@posix_only
 def test_the_file_holds_hashes_only_and_is_private(tmp_path):
     path = tmp_path / "tokens.json"
     token = TokenStore(path).issue("a")

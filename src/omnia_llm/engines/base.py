@@ -3,7 +3,7 @@
 An engine owns ONE model: it starts it on a device when asked, forwards requests to it, and
 stops it when told. Almost every backend is "a server process on a loopback port", so
 :class:`ProcessEngine` implements everything that is hard about that once — one start at a time,
-a real readiness wait, killing the whole process group, the idle clock — and a backend only says
+a real readiness wait, ending the whole process tree, the idle clock — and a backend only says
 which command to run (:meth:`ProcessEngine.command`) and what options it takes (``Options``).
 
 Add a backend: subclass ProcessEngine (or Engine, for something that is not a process),
@@ -18,9 +18,7 @@ import contextlib
 import dataclasses
 import json
 import os
-import signal
 import socket
-import subprocess
 import sys
 import time
 import typing
@@ -30,6 +28,7 @@ import httpx
 
 from omnia_llm.config import ConfigError, ModelSpec, PathsConfig
 from omnia_llm.devices import CpuLoad, Device, DeviceProbe
+from omnia_llm.engines.processes import ProcessTree
 
 
 class EngineBusy(RuntimeError):
@@ -45,74 +44,6 @@ def _say(message: str) -> None:
     """
     with contextlib.suppress(OSError):
         print(message, flush=True)
-
-
-class _ProcessGroup:
-    """A launched model's processes: the leader, and every child it started.
-
-    The group's id is the leader's pid (``start_new_session``), so the group can be signalled
-    with the leader gone, and must be: vLLM's EngineCore outlives its launcher, holding the GPU.
-    But a real signal, only while the leader is unreaped. Reaping frees that pid, and the kernel
-    may give it to any new process group of this user, a shell job, say. So the leader is
-    reaped here only, in :meth:`poll`, which SIGKILLs what is left of the group at that instant,
-    the last one at which the id is surely the group's own, and the group gets no real signal
-    again. From then on it is asked with signal 0 only, which sends nothing (see :meth:`gone`).
-    """
-
-    def __init__(self, leader: subprocess.Popen) -> None:
-        self.leader = leader
-        #: The leader is reaped: the id may be another group's by now.
-        self.over = False
-
-    def poll(self) -> Optional[int]:
-        """The leader's exit code, or None while it runs."""
-        code = self.leader.poll()
-        if code is not None and not self.over:
-            self.over = True
-            # macOS answers EPERM, not ESRCH, for a group left with zombies only.
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.leader.pid, signal.SIGKILL)
-        return code
-
-    def signal(self, sig: int) -> None:
-        """Send ``sig`` to the whole group, unless it is over.
-
-        Safe while the leader is unreaped, even in the moment after it exits: its pid stays
-        taken until it is reaped.
-        """
-        if self.poll() is None:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.leader.pid, sig)
-
-    async def exited(self, within: float) -> bool:
-        """Whether the group is over, its leader reaped and the rest killed, within ``within``
-        seconds."""
-        deadline = time.monotonic() + within
-        while self.poll() is None:
-            if time.monotonic() >= deadline:
-                return False
-            await asyncio.sleep(0.1)
-        return True
-
-    async def gone(self, within: float) -> bool:
-        """Whether every member has exited within ``within`` seconds, once the group is over.
-
-        A killed worker still holds the port and the device's memory until it has finished
-        dying, which can outlast its leader: a worker forked after the leader bound the port
-        holds the listening socket. Asked with signal 0, which sends nothing, so safe with the
-        leader reaped: while any member lives, the id cannot go to another group (Linux keeps
-        the group's pid; XNU skips ids in use as a group or a session), and an id given away
-        once they are gone can at worst keep this waiting until ``within`` is up.
-        """
-        deadline = time.monotonic() + within
-        while True:
-            try:
-                os.killpg(self.leader.pid, 0)
-            except (ProcessLookupError, PermissionError):  # EPERM: macOS, zombies only
-                return True
-            if time.monotonic() >= deadline:
-                return False
-            await asyncio.sleep(0.05)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -277,12 +208,14 @@ class ProcessEngine(Engine):
     #: How long SIGKILLed processes get to vanish. They cannot refuse it, so this only covers
     #: dying, and it is reached only by one wedged in a driver.
     kill_wait_seconds: ClassVar[float] = 5.0
+    #: How this operating system holds a model's processes as one (see engines/processes).
+    process_tree: ClassVar[type[ProcessTree]] = ProcessTree.for_platform()
 
     def __init__(self, spec: ModelSpec, probe: DeviceProbe, paths: PathsConfig, *,
                  python: str = sys.executable) -> None:
         super().__init__(spec, probe, paths)
         self.python = python
-        self._group: Optional[_ProcessGroup] = None
+        self._group: Optional[ProcessTree] = None
         self._device: Optional[Device] = None
         #: The model as its last start ran it: the spec, or with ``when_cpu_busy`` laid over it.
         self._profile = spec
@@ -403,7 +336,7 @@ class ProcessEngine(Engine):
             finally:
                 self._starting = False
 
-    def _launch(self, device: Device) -> _ProcessGroup:
+    def _launch(self, device: Device) -> ProcessTree:
         self._check_port_is_free()
         self.paths.logs.mkdir(parents=True, exist_ok=True)
         self.paths.hf_hub_cache.mkdir(parents=True, exist_ok=True)
@@ -411,10 +344,9 @@ class ProcessEngine(Engine):
         # than left to the garbage collector.
         with open(self.paths.logs / f"{self.id}.log", "ab", buffering=0) as log:
             log.write(f"\n=== {self.id} on {device.id} at {time.strftime('%F %T')} ===\n".encode())
-            # Its own process group, so stopping it takes the worker children too.
-            group = _ProcessGroup(subprocess.Popen(
-                self.command(device), env=self.environment(device), stdout=log, stderr=log,
-                start_new_session=True))
+            # A tree of its own, so stopping it takes the worker children too.
+            group = self.process_tree.launch(self.command(device), env=self.environment(device),
+                                             stdout=log, stderr=log)
         self._group, self._device = group, device
         self._started_at = self._last_used = time.monotonic()
         return group
@@ -423,10 +355,12 @@ class ProcessEngine(Engine):
         """Whether nothing listens on this engine's port.
 
         Bound with SO_REUSEADDR, as the engines' own servers bind: a connection from the last
-        run still in TIME_WAIT is not a listener.
+        run still in TIME_WAIT is not a listener. Not on Windows: there SO_REUSEADDR binds over a
+        live listener, so every port would look free, and a plain bind already ignores TIME_WAIT.
         """
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if os.name != "nt":
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 sock.bind(("127.0.0.1", self.spec.port))
             except OSError:
@@ -458,7 +392,7 @@ class ProcessEngine(Engine):
         while not self._port_is_free() and time.monotonic() < deadline:
             await asyncio.sleep(0.01)
 
-    async def _wait_until_ready(self, group: _ProcessGroup) -> None:
+    async def _wait_until_ready(self, group: ProcessTree) -> None:
         """Poll until ``group`` answers its health check.
 
         Asked of the group THIS start launched, not of whatever ``_group`` holds now: a /stop
@@ -487,7 +421,7 @@ class ProcessEngine(Engine):
                            f"{self.startup_timeout_seconds:.0f}s")
 
     async def stop(self, reason: str) -> None:
-        """End the process GROUP, and return once nothing of it is left.
+        """End the process TREE, and return once nothing of it is left.
 
         The ending runs as a task of its own, which every later stop and start waits for:
         whoever asked for it may be cancelled before it is done (a shutdown cancels the reaper
@@ -503,19 +437,19 @@ class ProcessEngine(Engine):
             # Shielded: a caller cancelled here leaves the ending running.
             await asyncio.shield(self._stopping)
 
-    async def _end(self, group: _ProcessGroup, device: Optional[Device], reason: str) -> None:
-        """SIGTERM the group, SIGKILL it once the grace period is up, and wait until it is gone.
+    async def _end(self, group: ProcessTree, device: Optional[Device], reason: str) -> None:
+        """Ask the tree to stop, kill it once the grace period is up, and wait until it is gone.
 
-        The group, not only the leader: a worker left running keeps the device's memory, which
-        would defeat the idle timer. A group already over (see :class:`_ProcessGroup`) gets no
-        signal at all. Killed first, logged after (see :func:`_say`).
+        The tree, not only the leader: a worker left running keeps the device's memory, which
+        would defeat the idle timer. A tree already over (see :class:`PosixProcessGroup`) gets
+        no signal at all. Killed first, logged after (see :func:`_say`).
         """
         try:
-            group.signal(signal.SIGTERM)
+            group.terminate()
             _say(f"[{self.id}] stopping ({device.id if device else '?'}): {reason}")
             if not await group.exited(within=self.shutdown_grace_seconds):
-                group.signal(signal.SIGKILL)
-                # SIGKILL cannot be refused: this only waits for the leader to go, and reaps it.
+                group.kill()
+                # A kill cannot be refused: this only waits for the leader to go, and reaps it.
                 await group.exited(within=self.kill_wait_seconds)
             # What was killed with or after the leader may still be dying, holding the port and
             # the device's memory.
@@ -524,9 +458,9 @@ class ProcessEngine(Engine):
         except asyncio.CancelledError:
             # The shield keeps a cancelled CALLER from ending this; only the interpreter's
             # teardown after a forced quit cancels the task itself. No grace is left to give, so
-            # end the group now rather than leave a model holding its device. signal() checks
-            # the leader first, so a group already over is never signalled.
-            group.signal(signal.SIGKILL)
+            # end the tree now rather than leave a model holding its device. kill() checks
+            # the leader first, so a POSIX group already over is never signalled.
+            group.kill()
             raise
         finally:
             if self._stopping is asyncio.current_task():

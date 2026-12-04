@@ -27,7 +27,7 @@ def test_it_says_what_it_decided_and_from_what():
 
 
 def test_it_reads_the_one_minute_load(monkeypatch):
-    monkeypatch.setattr(os, "getloadavg", lambda: (12.0, 30.0, 40.0))
+    monkeypatch.setattr(os, "getloadavg", lambda: (12.0, 30.0, 40.0), raising=False)
     monkeypatch.setattr(os, "cpu_count", lambda: 16)
     assert CpuLoad.read(0.7) == CpuLoad(load=12.0, cpus=16, busy_from=0.7)
 
@@ -36,5 +36,5 @@ def test_a_load_it_cannot_read_is_none(monkeypatch):
     def unreadable():
         raise OSError("no load average here")
 
-    monkeypatch.setattr(os, "getloadavg", unreadable)
+    monkeypatch.setattr(os, "getloadavg", unreadable, raising=False)
     assert CpuLoad.read(0.7) is None

@@ -9,8 +9,15 @@ import socket
 import sys
 import time
 
+import pytest
+
 from omnia_llm.config import ModelSpec
 from omnia_llm.devices import CpuLoad, Device, DeviceProbe
+
+#: What only Linux and macOS have: process groups and their signals, file modes, SIGHUP.
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
+#: What only Windows has: job objects.
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 
 #: A process that ignores SIGTERM, as a hung shutdown does: only SIGKILL ends it. It prints
 #: "ready" once the SIGTERM would be ignored, to its log.
