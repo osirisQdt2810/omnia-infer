@@ -221,13 +221,16 @@ class WindowsJob(ProcessTree):
             self._api.terminate(self._job)
 
     async def gone(self, within: float) -> bool:
-        """Whether the job is empty within ``within`` seconds; its handle is closed then."""
+        """Whether the job is empty within ``within`` seconds. Its handle is closed either way:
+        a tree is only waited for once it is over, and what a closed job still holds dies with
+        it, so a member wedged past the deadline does not cost the gateway a handle."""
         deadline = time.monotonic() + within
         while True:
             if self._job is None or self._api.active_processes(self._job) == 0:
                 self._close()
                 return True
             if time.monotonic() >= deadline:
+                self._close()
                 return False
             await asyncio.sleep(0.05)
 

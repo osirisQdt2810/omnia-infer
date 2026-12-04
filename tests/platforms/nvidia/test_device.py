@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import types
+
 import pytest
 
-from omnia_llm.devices import DeviceError
+from omnia_llm.devices import DeviceError, Host, Reason, Support
 from omnia_llm.platforms.nvidia.device import NvidiaProbe
 
 
@@ -33,3 +35,68 @@ class TestNvidia:
         monkeypatch.setattr(mod, "_run", boom)
         with pytest.raises(DeviceError):
             NvidiaProbe().list_devices()
+
+
+WINDOWS = Host("windows", "x86_64", cuda_needed=(12, 4))
+BANNER = """+-----------------------------------------------------------------------------+
+| NVIDIA-SMI 551.86       Driver Version: 551.86       CUDA Version: {cuda}     |
++-----------------------------------------------------------------------------+
+"""
+
+
+class TestWhatAManagedInstallCanRunOnIt:
+    """What the probe answers for a managed llama.cpp build: no GPU, no driver, or a driver too
+    old for the pinned CUDA build, read from nvidia-smi or, without it, from nvcuda.dll."""
+
+    @pytest.fixture
+    def windows(self, monkeypatch):
+        """A Windows machine with ``smi`` (nvidia-smi's banner CUDA, or None for no nvidia-smi),
+        ``nvcuda`` (the DLL's version, or None) and ``adapters`` (display adapter names)."""
+        import omnia_llm.platforms.nvidia.device as mod
+
+        def setup(smi=None, nvcuda=None, adapters=()):
+            monkeypatch.setattr(mod.shutil, "which", lambda name: "nvidia-smi" if smi else None)
+            monkeypatch.setattr(mod, "_run", lambda args: BANNER.format(cuda=smi))
+            monkeypatch.setattr(mod, "os", types.SimpleNamespace(name="nt"))
+            monkeypatch.setattr(mod, "_nvcuda_version", lambda: nvcuda)
+            monkeypatch.setattr(mod, "_windows_gpu_names", lambda: list(adapters))
+
+        return setup
+
+    def test_a_current_driver_runs_the_cuda_build(self, windows):
+        windows(smi="12.8")
+        assert NvidiaProbe.support(WINDOWS) == Support.ready("cuda")
+
+    def test_an_old_driver_is_refused_naming_both_versions(self, windows):
+        windows(smi="11.8")
+        answer = NvidiaProbe.support(WINDOWS)
+        assert (answer.found, answer.supported, answer.reason_code) == (
+            True, False, Reason.DRIVER_TOO_OLD)
+        assert "CUDA 11.8; 12.4 or newer is needed" in answer.reason
+
+    def test_without_nvidia_smi_the_driver_dll_is_asked(self, windows):
+        windows(nvcuda=(12, 6))
+        assert NvidiaProbe.support(WINDOWS).supported
+
+    def test_an_nvidia_card_without_its_driver_says_so(self, windows):
+        windows(adapters=["NVIDIA GeForce RTX 4060", "Intel(R) UHD Graphics"])
+        answer = NvidiaProbe.support(WINDOWS)
+        assert answer.found and answer.reason_code == Reason.DRIVER_MISSING
+
+    def test_no_nvidia_card_is_no_gpu_and_not_found(self, windows):
+        windows(adapters=["AMD Radeon RX 7600"])
+        answer = NvidiaProbe.support(WINDOWS)
+        assert not answer.found and answer.reason_code == Reason.NO_GPU
+
+    def test_with_no_cuda_build_pinned_it_is_refused(self, windows):
+        windows(smi="12.8")
+        answer = NvidiaProbe.support(Host("windows", "arm64"))
+        assert answer.reason_code == Reason.NO_BUILD
+
+    def test_on_linux_it_runs_through_vulkan_so_only_its_absence_is_answered(self, monkeypatch):
+        monkeypatch.setattr(NvidiaProbe, "available", classmethod(lambda cls: True))
+        answer = NvidiaProbe.support(Host("linux", "x86_64"))
+        assert answer.found and answer.reason_code == Reason.VULKAN_MISSING
+
+    def test_a_mac_has_none(self):
+        assert not NvidiaProbe.support(Host("macos", "arm64")).found
