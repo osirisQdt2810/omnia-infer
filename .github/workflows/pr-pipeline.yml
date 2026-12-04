@@ -43,9 +43,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The gateway runs on Linux (NVIDIA, AMD, CPU) and on macOS (Apple Silicon). Not on
-        # Windows: it stops models by process group, which Windows does not have.
-        os: [ubuntu-latest, macos-latest]
+        # The gateway runs on Linux (NVIDIA, AMD, CPU), on macOS (Apple Silicon, CPU) and on
+        # Windows (NVIDIA, Vulkan, CPU), which holds a model's processes in a job object instead
+        # of a process group: the Windows-only tests run real ones there.
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.13"]
         include:
           # Every interpreter from the supported minimum up gets a leg: a gap in the middle
