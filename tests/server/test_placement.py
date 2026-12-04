@@ -250,3 +250,21 @@ async def test_without_single_device_a_model_that_does_not_fit_takes_a_second_ca
     assert box.launched == [("gemma", "nvidia:7"), ("sdxl", "nvidia:6")]
     assert box.running() == ["gemma", "sdxl"]
     assert box.engine("gemma").required_mib == 19000
+
+
+async def test_on_a_device_whose_memory_is_unknown_the_models_start_side_by_side(tmp_path):
+    """A Vulkan GPU reports no memory. Taken as 0, every model after the first was refused
+    room beside it, for good; unknown, they all start on it."""
+    second = ModelSpec("small", "text", "llamacpp", 8724, required_mib=3300,
+                       options={"model": "s.gguf"})
+    cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path, model_cache=tmp_path / "mc"),
+                    DevicesConfig(single_device=True), (TEXT, second))
+    probe = fake_probe([gpu(0, total=0, used=0, backend="vulkan")], backend="vulkan")
+    manager = ModelManager(cfg, probe, cpu_load=lambda: cpu(FREE))
+    launched = {}
+    for engine in manager.engines.values():
+        launched[engine.id] = fake_lifecycle(engine)
+    await manager.placement.start(manager.engines["gemma"])
+    await manager.placement.start(manager.engines["small"])
+    assert launched == {"gemma": ["vulkan:0"], "small": ["vulkan:0"]}
+    assert manager.engines["gemma"].running and manager.engines["small"].running

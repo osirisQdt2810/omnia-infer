@@ -16,6 +16,7 @@ import asyncio
 import collections
 import contextlib
 import dataclasses
+import sys
 import time
 from typing import AsyncIterator, Callable, ClassVar, Mapping, Optional
 
@@ -161,5 +162,7 @@ class Placement:
         device = next((d for d in self.probe.list_devices() if d.id == device_id), None)
         if device is None:
             return 0
+        if not device.memory_known:  # a Vulkan GPU: room for whatever asks
+            return sys.maxsize
         declared = sum(e.required_mib for e in residents)
         return min(device.free_mib, device.memory_total_mib - declared)

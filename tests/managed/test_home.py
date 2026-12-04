@@ -44,6 +44,13 @@ class TestTheMode:
         _config(home, "vulkan")
         assert home.mode() == "gpu"
 
+    def test_a_probe_left_to_auto_is_no_mode_it_could_guess(self, tmp_path):
+        """Decided on the machine that serves it: guessed "gpu" here, it contradicted the
+        gateway's own report on a machine with no GPU."""
+        home = ManagedHome(tmp_path)
+        _config(home, "auto")
+        assert home.managed and home.mode() == ""
+
     def test_an_unreadable_config_serves_nothing(self, tmp_path):
         home = ManagedHome(tmp_path)
         home.config_file.write_text("[devices\n", encoding="utf-8")
