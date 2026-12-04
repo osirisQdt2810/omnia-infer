@@ -13,8 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from omnia_llm.config import AppConfig, ConfigError, PathsConfig
-from omnia_llm.managed.builds import LlamaCppBuild
-from omnia_llm.managed.catalog import ModelPin
+from omnia_llm.managed.pins import LlamaCppBuild, ModelPin
 
 
 class ManagedHome:

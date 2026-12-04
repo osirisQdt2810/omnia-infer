@@ -431,3 +431,15 @@ class TestCapabilities:
         token = app.state.tokens.issue("tester")
         r = TestClient(app).get("/capabilities", headers={"Authorization": f"Bearer {token}"})
         assert r.json()["current_mode"] == "cpu" and reports == [(tmp_path, "cpu")]
+
+
+def test_status_shows_a_desktops_own_gpu_as_free(tmp_path):
+    """With [devices] exclusive, the display's memory does not make the card look busy in
+    /status while models start on it."""
+    cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"),
+                    DevicesConfig(exclusive=True), (TEXT,))
+    app = create_app(cfg, fake_probe([gpu(0, used=900, util=15)]))
+    token = app.state.tokens.issue("tester")
+    [card] = TestClient(app).get("/status", headers={"Authorization": f"Bearer {token}"}
+                                 ).json()["devices"]
+    assert card["free"] is True

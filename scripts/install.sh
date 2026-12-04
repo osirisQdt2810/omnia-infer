@@ -3,7 +3,7 @@
 #
 #   scripts/install.sh apple     # Apple Silicon: MLX
 #   scripts/install.sh nvidia    # NVIDIA: vLLM + diffusers (pinned for a CUDA 12.6 driver)
-#   scripts/install.sh cpu       # the gateway only; bring llama.cpp's `llama-server` yourself
+#   scripts/install.sh cpu       # the gateway only; `omnia-llm engines fetch` downloads llama.cpp
 #
 # Environment: PYTHON (default python3), VENV (default .venv).
 set -euo pipefail
@@ -33,8 +33,7 @@ case "$PLATFORM" in
     ;;
   cpu)
     "$VENV/bin/pip" install -q -e ".[dev]"
-    command -v llama-server >/dev/null \
-        || echo "note: put llama.cpp's llama-server on PATH (a release, or: brew install llama.cpp)"
+    echo "next: $VENV/bin/omnia-llm capabilities, then the steps in docs/guidance/cpu.md"
     ;;
   *)
     echo "unknown platform: $PLATFORM (apple|nvidia|cpu)" >&2

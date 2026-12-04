@@ -6,8 +6,9 @@ import os
 import platform
 
 from omnia_llm.devices.base import Device, DeviceProbe
+from omnia_llm.devices.host import Host
 from omnia_llm.devices.registry import register_device_probe
-from omnia_llm.devices.support import Host, Support
+from omnia_llm.devices.support import Support
 
 _MIB = 1024 * 1024
 

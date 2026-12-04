@@ -14,9 +14,11 @@ import ctypes
 import os
 from pathlib import Path
 
+from omnia_llm.devices.adapters import DisplayAdapters
 from omnia_llm.devices.base import Device, DeviceProbe
+from omnia_llm.devices.host import Host
 from omnia_llm.devices.registry import register_device_probe
-from omnia_llm.devices.support import Host, Support
+from omnia_llm.devices.support import Reason, Support
 
 #: Where Linux keeps the installed Vulkan drivers' manifests (with ``$XDG_DATA_HOME``'s, below).
 ICD_DIRS = (Path("/usr/share/vulkan/icd.d"), Path("/usr/local/share/vulkan/icd.d"),
@@ -54,7 +56,13 @@ class VulkanProbe(DeviceProbe):
     @classmethod
     def support(cls, host: Host) -> Support:
         if host.system == "windows":
-            return Support.ready("vulkan") if _loads("vulkan-1.dll") else Support.absent()
+            if _loads("vulkan-1.dll"):
+                return Support.ready("vulkan")
+            if DisplayAdapters.any("amd", "radeon", "intel"):
+                # Their drivers bring Vulkan: without it, the GPU is there and its driver is not.
+                return Support.refused(Reason.DRIVER_MISSING, "An AMD or Intel GPU was found but "
+                                       "not its driver: install or update it from AMD or Intel.")
+            return Support.absent()
         if host.system == "linux" and _loads("libvulkan.so.1") and _hardware_icds():
             return Support.ready("vulkan")
         return Support.absent()

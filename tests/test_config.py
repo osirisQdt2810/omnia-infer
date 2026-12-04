@@ -65,6 +65,14 @@ class TestTheHome:
         monkeypatch.setattr(config, "ROOT", tmp_path / "lib")
         assert resolve_home() == config.INSTALLED_HOME.expanduser()
 
+    def test_a_loaded_config_remembers_its_home(self, tmp_path):
+        """The gateway reports on its own home (``/capabilities``): not the checkout's."""
+        path = tmp_path / "c.toml"
+        path.write_text('[[models]]\nid = "m"\nkind = "text"\nengine = "vllm"\nport = 9\n'
+                        '[models.options]\nmodel = "x"\n', encoding="utf-8")
+        assert AppConfig.load(path, home=tmp_path).home == tmp_path
+        assert AppConfig.load(path).home == ROOT
+
     def test_paths_resolve_against_the_home(self, tmp_path):
         paths = AppConfig.from_dict(_cfg(paths={"state": "s"}), home=tmp_path).paths
         assert paths.state == tmp_path / "s"
@@ -143,10 +151,11 @@ def test_a_config_without_the_cpu_and_single_device_keys_keeps_todays_behaviour(
     assert model.when_cpu_busy is None and model.profile(cpu_busy=True) is model
 
 
+@pytest.mark.parametrize("name", ["single_device", "exclusive"])
 @pytest.mark.parametrize("value", ["yes", 1, 0])
-def test_single_device_is_true_or_false(value):
-    with pytest.raises(ConfigError, match="single_device must be true or false"):
-        AppConfig.from_dict(_cfg(devices={"single_device": value}))
+def test_device_switches_are_true_or_false(name, value):
+    with pytest.raises(ConfigError, match=f"{name} must be true or false"):
+        AppConfig.from_dict(_cfg(devices={name: value}))
 
 
 def test_single_device_can_be_turned_on():

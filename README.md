@@ -22,7 +22,11 @@ them: no paid API, and your notes only go to machines you chose.
 | Mac with Apple Silicon | [Mac](docs/guidance/apple.md) | A small text model on the Mac's GPU |
 | Linux with an NVIDIA GPU | [NVIDIA](docs/guidance/nvidia.md) | A 14B text model and an image model on one 24 GB GPU |
 | Linux with an AMD GPU | [AMD](docs/guidance/rocm.md) | Preview: not yet tried on AMD hardware |
+| A Windows PC | [Windows](docs/guidance/windows.md) | A text model on an NVIDIA, AMD or Intel GPU, or on the processor |
 | Any Mac or Linux computer | [CPU](docs/guidance/cpu.md) | A small text model, no GPU needed |
+
+Omnia can also install omnia-llm on the computer that runs Anki and run it for you:
+[installed from Omnia](docs/guidance/from-omnia.md).
 
 Each guide ends with the three values to enter in Omnia. After that, you can
 [use it from other computers](docs/guidance/remote-access.md) or
@@ -39,5 +43,6 @@ Each guide ends with the three values to enter in Omnia. After that, you can
 | `docs/guidance/` | The guides above |
 | `src/`, `tests/` | The server and its tests |
 
-What it downloads and keeps stays inside this folder: models in `.model-cache/`, tokens and logs
-in `state/`. Neither is ever committed.
+What it downloads and keeps stays inside this folder: models in `.model-cache/`, llama.cpp
+builds in `bin/`, tokens and logs in `state/`, and a config written by `omnia-llm init` in
+`config.toml`. None of them is ever committed.
