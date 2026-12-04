@@ -11,7 +11,8 @@ import abc
 import dataclasses
 from typing import ClassVar, Iterable, Optional
 
-from omnia_llm.devices.support import Host, Support
+from omnia_llm.devices.host import Host
+from omnia_llm.devices.support import Support
 
 #: A device holding less than this many MiB counts as idle. Not zero: the driver itself, and a
 #: display server on GPU 0, hold a few tens of MiB on a device nobody is computing on.
@@ -95,6 +96,8 @@ class DeviceProbe(abc.ABC):
     #: Lower runs first when the config says ``probe = "auto"``.
     priority: ClassVar[int] = 100
     registry_name: ClassVar[str] = ""
+    #: Every device is this user's own (``[devices] exclusive``): see :meth:`pick`.
+    exclusive: bool = False
 
     @classmethod
     @abc.abstractmethod
@@ -115,6 +118,15 @@ class DeviceProbe(abc.ABC):
             DeviceError: when they cannot be read at all.
         """
 
+    def effective_devices(self) -> list[Device]:
+        """:meth:`list_devices`, each device this user's own when :attr:`exclusive` says so: a
+        desktop's GPU is never idle by a shared server's measure, as the display holds its
+        memory."""
+        found = self.list_devices()
+        if self.exclusive:
+            found = [dataclasses.replace(d, exclusive=True) for d in found]
+        return found
+
     def pick(self, required_mib: int, prefer: Iterable[str] = (), *,
              single_device: bool = False) -> Optional[Device]:
         """A device with ``required_mib`` to spare, preferring one we ALREADY hold.
@@ -126,7 +138,7 @@ class DeviceProbe(abc.ABC):
         there is no falling back: a device we hold, or none.
         """
         prefer = tuple(prefer)
-        devices = {d.id: d for d in self.list_devices()}
+        devices = {d.id: d for d in self.effective_devices()}
         for wanted in prefer:
             held = devices.get(wanted)
             if held is not None and held.has_room(required_mib):

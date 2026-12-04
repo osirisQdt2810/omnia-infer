@@ -15,11 +15,9 @@ from __future__ import annotations
 from typing import Optional, Sequence
 
 from omnia_llm import __version__
-from omnia_llm.devices import DEVICE_PROBES, DeviceError, DeviceProbe
-from omnia_llm.devices.support import Host, Reason, Support
-from omnia_llm.managed.builds import LlamaCppBuilds
-from omnia_llm.managed.catalog import ModelCatalog
+from omnia_llm.devices import DEVICE_PROBES, DeviceError, DeviceProbe, Host, Reason, Support
 from omnia_llm.managed.home import ManagedHome
+from omnia_llm.managed.pins import LlamaCppBuilds, ModelCatalog
 
 #: What a discrete GPU keeps for itself and the desktop beyond a model's own needs.
 _GPU_RESERVE_MIB = 1024
@@ -45,17 +43,24 @@ class Capabilities:
         return cls([probe for _, probe in DEVICE_PROBES.items()], ModelCatalog(),
                    LlamaCppBuilds(), home=home)
 
+    def support(self, mode: str) -> Support:
+        """Whether ``mode`` (``cpu`` or ``gpu``) can run here, on which backend, or why not."""
+        if mode == "cpu":
+            return self._cpu()
+        if mode == "gpu":
+            return self._gpu(self._answers())
+        raise ValueError(f"no mode {mode!r}; the modes are cpu and gpu")
+
     def report(self, *, current_mode: str) -> dict:
         """The capability report (see the module docstring); ``current_mode`` is the mode being
         served, or "" when none is."""
-        answers = [(probe, self._buildable(probe.support(self.host)))
-                   for probe in self.probes if probe.registry_name != "cpu"]
+        answers = self._answers()
         gpu = self._gpu(answers)
         ram = self._ram_mib()
         vram = ram if gpu.backend == "metal" else self._vram_mib(answers)
-        budgets = {"cpu": ram // 2 if ram else None,
-                   "gpu": ram // 2 if gpu.backend == "metal" and ram
-                   else max(vram - _GPU_RESERVE_MIB, 0) or None}
+        budgets = {"cpu": self._shared_budget(ram),
+                   "gpu": self._shared_budget(ram) if gpu.backend == "metal"
+                   else self._gpu_budget(vram)}
         modes = {"cpu": self._cpu(), "gpu": gpu}
         return {
             "version": __version__,
@@ -75,6 +80,10 @@ class Capabilities:
         }
 
     # --- the modes -----------------------------------------------------------------------------
+    def _answers(self) -> list[tuple[type[DeviceProbe], Support]]:
+        return [(probe, self._buildable(probe.support(self.host)))
+                for probe in self.probes if probe.registry_name != "cpu"]
+
     def _cpu(self) -> Support:
         if self.builds.find(self.host, "cpu") is None:
             return Support.refused(Reason.NO_BUILD, "No llama.cpp build is pinned for "
@@ -102,6 +111,16 @@ class Capabilities:
         return bool(build and self.home and self.home.has_build(build))
 
     # --- memory --------------------------------------------------------------------------------
+    @staticmethod
+    def _shared_budget(ram: int) -> Optional[int]:
+        """What a model may take of memory the system shares: half; None when unknown."""
+        return ram // 2 if ram else None
+
+    @staticmethod
+    def _gpu_budget(vram: int) -> Optional[int]:
+        """What a model may take of a discrete GPU: all but a reserve; None when unknown."""
+        return max(vram - _GPU_RESERVE_MIB, 0) or None
+
     def _ram_mib(self) -> int:
         cpu = next((p for p in self.probes if p.registry_name == "cpu"), None)
         return self._largest(cpu) if cpu is not None else 0

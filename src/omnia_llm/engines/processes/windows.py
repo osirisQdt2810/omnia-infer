@@ -183,8 +183,11 @@ class WindowsJob(ProcessTree):
         # Without a console to share, a console program opens a window of its own: none.
         flags = CREATE_NEW_PROCESS_GROUP | (0 if api.has_console() else CREATE_NO_WINDOW)
         try:
-            leader = subprocess.Popen(list(argv), env=env, stdout=stdout, stderr=stderr,
-                                      creationflags=flags)
+            # No stdin. The gateway's may be a pipe its own thread is blocked reading (serve
+            # --exit-with-stdin), and Windows serialises synchronous I/O on one pipe: a child
+            # sharing it hangs in its first look at stdin, before it ever serves.
+            leader = subprocess.Popen(list(argv), env=env, stdin=subprocess.DEVNULL,
+                                      stdout=stdout, stderr=stderr, creationflags=flags)
         except BaseException:
             api.close(job)
             raise

@@ -28,9 +28,10 @@ class PosixProcessGroup(ProcessTree):
     @classmethod
     def launch(cls, argv: Sequence[str], *, env: dict[str, str], stdout: IO[bytes],
                stderr: IO[bytes]) -> PosixProcessGroup:
-        # Its own process group, so stopping it takes the worker children too.
-        return cls(subprocess.Popen(list(argv), env=env, stdout=stdout, stderr=stderr,
-                                    start_new_session=True))
+        # Its own process group, so stopping it takes the worker children too. No stdin: the
+        # gateway's may be the pipe its parent ends it with (serve --exit-with-stdin).
+        return cls(subprocess.Popen(list(argv), env=env, stdin=subprocess.DEVNULL, stdout=stdout,
+                                    stderr=stderr, start_new_session=True))
 
     def poll(self) -> Optional[int]:
         code = self.leader.poll()

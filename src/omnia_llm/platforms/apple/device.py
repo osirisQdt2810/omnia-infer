@@ -6,8 +6,9 @@ import platform
 import subprocess
 
 from omnia_llm.devices.base import Device, DeviceError, DeviceProbe
+from omnia_llm.devices.host import Host
 from omnia_llm.devices.registry import register_device_probe
-from omnia_llm.devices.support import Host, Reason, Support
+from omnia_llm.devices.support import Reason, Support
 
 
 @register_device_probe("apple")
