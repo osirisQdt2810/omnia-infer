@@ -6,7 +6,8 @@ import re
 
 import pytest
 
-from omnia_llm.managed.catalog import MODES, PINNED_MODELS, PREFERENCE, ModelCatalog, ModelPin
+from omnia_llm.managed.pins import ModelCatalog, ModelPin
+from omnia_llm.managed.pins.catalog import MODES, PINNED_MODELS, PREFERENCE
 
 
 @pytest.mark.parametrize("model", PINNED_MODELS, ids=lambda m: m.id)

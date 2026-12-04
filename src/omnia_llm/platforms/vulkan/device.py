@@ -15,8 +15,9 @@ import os
 from pathlib import Path
 
 from omnia_llm.devices.base import Device, DeviceProbe
+from omnia_llm.devices.host import Host
 from omnia_llm.devices.registry import register_device_probe
-from omnia_llm.devices.support import Host, Support
+from omnia_llm.devices.support import Support
 
 #: Where Linux keeps the installed Vulkan drivers' manifests (with ``$XDG_DATA_HOME``'s, below).
 ICD_DIRS = (Path("/usr/share/vulkan/icd.d"), Path("/usr/local/share/vulkan/icd.d"),

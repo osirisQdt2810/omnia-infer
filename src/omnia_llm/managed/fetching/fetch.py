@@ -3,36 +3,32 @@
 A download is written beside its destination as ``<name>.part`` and renamed into place only once
 its size and digest match the pin, so a file at the destination is always a verified one, and
 an interrupted or tampered download leaves nothing that looks finished. Progress goes to a
-callback, which the CLI prints as JSON lines (:class:`JsonLines`).
+callback, which the CLI prints as JSON lines
+(:class:`~omnia_llm.managed.fetching.progress.JsonLines`).
 """
 
 from __future__ import annotations
 
 import contextlib
 import hashlib
-import json
 import os
-import sys
-import time
 from pathlib import Path
-from typing import IO, Callable, Optional
+from typing import Optional
 
 import httpx
 
-from omnia_llm.managed.builds import PinnedAsset
+from omnia_llm.managed.fetching.progress import Progress
+from omnia_llm.managed.pins import PinnedAsset
 
 #: How much is read and hashed at a time.
 _CHUNK = 1024 * 1024
-
-#: ``progress(done, total)`` in bytes.
-Progress = Callable[[int, int], None]
 
 
 class FetchError(RuntimeError):
     """The file could not be fetched, or was not the pinned one. Nothing was left in place."""
 
 
-def sha256_of(path: Path) -> str:
+def _sha256_of(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for chunk in iter(lambda: handle.read(_CHUNK), b""):
@@ -55,7 +51,7 @@ class PinnedFetch:
         """
         dest = Path(dest)
         if dest.is_file() and dest.stat().st_size == asset.size and \
-                sha256_of(dest) == asset.sha256:
+                _sha256_of(dest) == asset.sha256:
             progress(asset.size, asset.size)
             return dest
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -92,30 +88,3 @@ class PinnedFetch:
         if done != asset.size:
             raise FetchError(f"{asset.name} is {done} bytes, not the pinned {asset.size}")
         return digest.hexdigest()
-
-
-class JsonLines:
-    """Progress as one JSON object per line, for a program to read (Omnia shows it).
-
-    ``{"event": "download", "name": ..., "done": bytes, "total": bytes}`` at most every
-    ``every`` seconds and once at the end of each file, then whatever the command reports with
-    :meth:`emit` (``ready``, ``error``).
-    """
-
-    def __init__(self, out: Optional[IO[str]] = None, every: float = 0.25) -> None:
-        self._out = out or sys.stdout
-        self._every = every
-        self._last = 0.0
-
-    def emit(self, event: str, **fields: object) -> None:
-        self._out.write(json.dumps({"event": event, **fields}) + "\n")
-        self._out.flush()
-
-    def downloading(self, name: str) -> Progress:
-        def progress(done: int, total: int) -> None:
-            now = time.monotonic()
-            if done >= total or now - self._last >= self._every:
-                self._last = now
-                self.emit("download", name=name, done=done, total=total)
-
-        return progress

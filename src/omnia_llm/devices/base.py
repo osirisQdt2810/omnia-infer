@@ -11,7 +11,8 @@ import abc
 import dataclasses
 from typing import ClassVar, Iterable, Optional
 
-from omnia_llm.devices.support import Host, Support
+from omnia_llm.devices.host import Host
+from omnia_llm.devices.support import Support
 
 #: A device holding less than this many MiB counts as idle. Not zero: the driver itself, and a
 #: display server on GPU 0, hold a few tens of MiB on a device nobody is computing on.
