@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-import omnia_infer.devices.host as mod
+import omnia_infer.devices.machine.host as mod
 from omnia_infer.devices import CRuntime, Host
 
 
