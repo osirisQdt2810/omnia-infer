@@ -239,15 +239,18 @@ class SetupService:
         return AppConfig.load(path, home=self.home.root)
 
     async def _load(self, config: AppConfig) -> None:
-        """Start every chosen model and wait until each answers, or one fails."""
+        """Start every chosen model and wait until each answers its health check, or one
+        fails. A model counts as up only once it has finished starting, not once its process
+        is launched."""
         manager = self.gateway.manager
         manager.warm(sorted({m.kind for m in config.models}))
         while True:
             await asyncio.sleep(_LOAD_POLL_SECONDS)
+            states = manager.status()
             failed = [(engine_id, manager.warm_failures.get(engine_id, "it stopped"))
-                      for engine_id, engine in manager.engines.items()
-                      if not engine.running and not manager.warming(engine_id)]
+                      for engine_id, state in states.items()
+                      if not state["running"] and not state["starting"]]
             if failed:
                 raise LoadFailed("; ".join(f"{i} did not start: {why}" for i, why in failed))
-            if all(engine.running for engine in manager.engines.values()):
+            if all(state["running"] and not state["starting"] for state in states.values()):
                 return

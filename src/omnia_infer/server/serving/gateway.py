@@ -128,7 +128,7 @@ class Gateway:
                                            "changed")
                     await asyncio.sleep(self.poll_seconds)
                 old, self._manager, self.config = self._manager, manager, config
-                await old.shutdown()
+                await old.shutdown("the server is switching to a new setup")
                 manager.start_reaper()
             finally:
                 self._swapping = False

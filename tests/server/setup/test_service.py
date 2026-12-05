@@ -142,11 +142,12 @@ class FakeEngine:
 
 
 class FakeManager:
-    def __init__(self, config, *, starts=True):
+    def __init__(self, config, *, starts=True, slow=0):
         self.engines = {m.id: FakeEngine() for m in config.models}
         self.warm_failures = {}
         self.warmed = []
         self.starts = starts
+        self.slow = slow
 
     def warm(self, kinds):
         self.warmed.append(kinds)
@@ -157,16 +158,21 @@ class FakeManager:
                 self.warm_failures[engine_id] = "exited with code 1 during startup"
         return sorted(self.engines)
 
-    def warming(self, engine_id):
-        return False
+    def status(self):
+        """Each model running once its process is up, but still starting for ``slow`` polls."""
+        out = {engine_id: {"running": engine.running, "starting": self.slow > 0}
+               for engine_id, engine in self.engines.items()}
+        self.slow -= 1
+        return out
 
 
 class FakeGateway:
-    def __init__(self, config, *, starts=True, drain=False):
+    def __init__(self, config, *, starts=True, drain=False, slow=0):
         self.config = config
         self.mode = "cpu"
         self.manager = FakeManager(config)
         self.starts = starts
+        self.slow = slow
         self.drain = drain
         self.swapped = []
 
@@ -174,7 +180,7 @@ class FakeGateway:
         if self.drain:
             raise DrainTimeout("1 request(s) still in flight after 300s; nothing was changed")
         self.config = config
-        self.manager = FakeManager(config, starts=self.starts)
+        self.manager = FakeManager(config, starts=self.starts, slow=self.slow)
         self.swapped.append(config)
 
 
@@ -184,7 +190,11 @@ def _managed(tmp_path, mode="cpu", text="", stt=()):
 
 
 @pytest.fixture
-def make(tmp_path):
+def make(tmp_path, monkeypatch):
+    import omnia_infer.server.setup.service as service_module
+
+    monkeypatch.setattr(service_module, "_LOAD_POLL_SECONDS", 0.01)
+
     def build(*, config=None, capabilities=None, installer=None, init_fail=False, **gateway):
         capabilities = capabilities or _capabilities()
         installer = installer or FakeInstaller()
@@ -351,6 +361,13 @@ class TestTheJob:
         await service.wait()
         assert (service.job.state, service.job.error_code) == ("failed", code)
         assert service.job.error
+
+    async def test_a_model_still_starting_is_waited_for(self, make):
+        """Its process is up before it answers: the job is done only once it does."""
+        service = make(slow=5)
+        await service.request({"text": TEXT})
+        await service.wait()
+        assert service.job.state == JobState.DONE and service.gateway.manager.slow < 0
 
     async def test_a_model_that_does_not_start_is_named(self, make):
         service = make(starts=False)

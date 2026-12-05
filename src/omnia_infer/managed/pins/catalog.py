@@ -135,9 +135,10 @@ class ModelCatalog:
 
     def default(self, kind: str, mode: str, budget: ModeBudget,
                 beside_mib: int = 0) -> Optional[ModelPin]:
-        """The one model to start with: the first recommended in the mode's order. With the
-        memory unknown, or nothing recommended, the smallest (viable, where one is)."""
-        ordered = self.ordered(kind, mode)
+        """The one model to start with: the first recommended in the order for where it runs
+        (a speech model on the CPU in GPU mode follows the CPU's). With the memory unknown, or
+        nothing recommended, the smallest (viable, where one is)."""
+        ordered = self.ordered(kind, budget.runs_on)
         if not ordered:
             return None
         if budget.mib is not None:
@@ -156,7 +157,7 @@ class ModelCatalog:
         """
         chosen = self.default(kind, mode, budget, beside_mib)
         out = []
-        for pin in self.ordered(kind, mode):
+        for pin in self.ordered(kind, budget.runs_on):
             fit = pin.needs(budget.runs_on)
             out.append({
                 "id": pin.id, "kind": pin.kind, "engine": pin.engine, "size_mb": pin.size_mb,

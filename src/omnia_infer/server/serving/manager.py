@@ -79,10 +79,6 @@ class ModelManager:
         finally:
             self._warming.pop(engine.id, None)
 
-    def warming(self, engine_id: str) -> bool:
-        """Whether a warm-up of ``engine_id`` is still under way."""
-        return engine_id in self._warming
-
     def status(self) -> dict:
         out = {}
         for engine_id, engine in self.engines.items():
@@ -114,7 +110,8 @@ class ModelManager:
                 if stop_if_idle is not None:
                     await stop_if_idle(timeout)
 
-    async def shutdown(self) -> None:
+    async def shutdown(self, reason: str = "gateway shutting down") -> None:
+        """Stop the reaper, any warm-up, and every model (``reason`` goes to the log)."""
         if self._reaper is not None:
             self._reaper.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -126,4 +123,4 @@ class ModelManager:
         for task in warming:
             task.cancel()
         await asyncio.gather(*warming, return_exceptions=True)
-        await self.stop_all("gateway shutting down")
+        await self.stop_all(reason)

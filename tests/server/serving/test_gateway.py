@@ -49,7 +49,7 @@ def gateway(tmp_path):
 def _record_stops(manager):
     stopped = []
 
-    async def shutdown():
+    async def shutdown(reason="gateway shutting down"):
         stopped.append(manager)
 
     manager.shutdown = shutdown
