@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from omnia_infer import cli, config
+from omnia_infer.cli.config_source import ConfigSource
 from tests.helpers import free_port, posix_only
 
 
@@ -49,14 +50,14 @@ class TestTheHome:
             _models_config(tmp_path, model="m.gguf").read_text(encoding="utf-8")
             + '\n[paths]\nstate = "kept"\n', encoding="utf-8")
         assert cli.main(["models", "-c", "configs/m.toml", "--home", str(tmp_path)]) == 0
-        loaded = cli._config("configs/m.toml", tmp_path)
+        loaded = ConfigSource(tmp_path).load("configs/m.toml")
         assert loaded.paths.state == tmp_path / "kept"
         assert loaded.paths.model_cache == tmp_path / ".model-cache"
 
     def test_the_0_3_config_variable_is_still_read(self, tmp_path, monkeypatch):
         monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
         monkeypatch.setenv("OMNIA_LLM_CONFIG", str(_models_config(tmp_path, model="m.gguf")))
-        assert cli._config(None, tmp_path).models[0].id
+        assert ConfigSource(tmp_path).load(None).models[0].id
 
     def test_no_config_lists_the_homes_own(self, tmp_path, monkeypatch, capsys):
         monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
