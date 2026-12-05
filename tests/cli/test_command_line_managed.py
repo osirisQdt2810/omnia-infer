@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from omnia_infer import cli
-from omnia_infer.managed import FetchError, ManagedHome
+from omnia_infer.managed import FetchError, Installer, ManagedHome
 from omnia_infer.managed.llama_server import shown
 from omnia_infer.server.access.tokens import TokenStore
 from tests.helpers import free_port
@@ -88,7 +88,7 @@ class TestFetching:
                 progress("cublas.whl")(5, 5)
                 return Path("bin") / "cuda-libs" / "cublas-12.8.4.1"
 
-        monkeypatch.setattr(cli, "_installer", lambda home: Fake())
+        monkeypatch.setattr(Installer, "here", lambda home: Fake())
         return calls
 
     def test_engines_fetch_reports_json_lines_then_ready(self, tmp_path, capsys, installer):
@@ -374,7 +374,7 @@ class TestEveryFailureSaysWhy:
             def model(self, model_id, progress):
                 raise DiskFull(2_600_000_000, 1_100_000_000)
 
-        monkeypatch.setattr(cli, "_installer", lambda home: Full())
+        monkeypatch.setattr(Installer, "here", lambda home: Full())
         assert cli.main(["models", "fetch", "whisper-small.en", "--home", str(tmp_path)]) == 1
         out, err = capsys.readouterr()
         assert _error_line(out) == {"event": "error", "code": "disk_full",
