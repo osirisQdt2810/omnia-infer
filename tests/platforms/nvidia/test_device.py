@@ -93,10 +93,15 @@ class TestWhatAManagedInstallCanRunOnIt:
         answer = NvidiaProbe.support(Host("windows", "arm64"))
         assert answer.reason_code == Reason.NO_BUILD
 
-    def test_on_linux_it_runs_through_vulkan_so_only_its_absence_is_answered(self, monkeypatch):
-        monkeypatch.setattr(NvidiaProbe, "available", classmethod(lambda cls: True))
-        answer = NvidiaProbe.support(Host("linux", "x86_64"))
-        assert answer.found and answer.reason_code == Reason.VULKAN_MISSING
+    def test_on_linux_a_current_driver_runs_the_cuda_build(self, windows):
+        windows(smi="12.6")
+        linux = Host("linux", "x86_64", cuda_needed=(12, 4))
+        assert NvidiaProbe.support(linux) == Support.ready("cuda")
+
+    def test_on_linux_an_old_driver_is_refused_so_vulkan_can_answer(self, windows):
+        windows(smi="11.4")
+        answer = NvidiaProbe.support(Host("linux", "x86_64", cuda_needed=(12, 4)))
+        assert answer.reason_code == Reason.DRIVER_TOO_OLD
 
     def test_a_mac_has_none(self):
         assert not NvidiaProbe.support(Host("macos", "arm64")).found

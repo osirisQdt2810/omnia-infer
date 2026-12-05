@@ -160,6 +160,9 @@ class ManagedInit:
         engine = {**options.get("faster_whisper", {}), "model": str(home.model_path(pin))}
         if runs_on == "cpu":
             engine["compute_type"] = "int8"
+        libs = self.capabilities.cuda_libs.find(self.capabilities.host)
+        if runs_on == "gpu" and libs is not None and home.has_cuda_libs(libs):
+            engine["cuda_libs"] = str(home.cuda_libs_dir(libs))
         return self._model(pin, runs_on, engine, taken)
 
     @staticmethod

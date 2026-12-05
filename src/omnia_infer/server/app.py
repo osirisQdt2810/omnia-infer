@@ -23,6 +23,7 @@ from omnia_infer import __version__
 from omnia_infer.config import AppConfig
 from omnia_infer.devices import DeviceError, DeviceProbe
 from omnia_infer.engines import Engine, EngineBusy
+from omnia_infer.forms import MAX_BODY_BYTES, FormError, MultipartForm, read_capped
 from omnia_infer.managed import (
     Capabilities,
     Installer,
@@ -40,6 +41,8 @@ from omnia_infer.server.setup import SetupRefused, SetupService
 
 #: The only paths answered without a token. Matched exactly: "/health/" is not one of them.
 OPEN_PATHS = frozenset({"/health"})
+#: The kind of model each first /v1 segment is for; anything else is text.
+_KINDS = {"images": "image", "audio": "stt"}
 #: ``_json``'s "no default given".
 _EMPTY = object()
 #: Hop-by-hop headers a proxy must not copy through, plus the ones httpx sets itself.
@@ -247,9 +250,16 @@ def create_app(config: AppConfig, probe: Optional[DeviceProbe] = None) -> FastAP
             if segments[0] == "images" and segments != ["images", "generations"]:
                 return _error(404, f"/v1/{'/'.join(segments)} is not served here; images come "
                                    "from /v1/images/generations", "not_found")
-            kind = "image" if segments[0] == "images" else "text"
-            body = await request.body()
-            engine = manager.route(kind, _model_of(body))
+            if segments[0] == "audio" and segments != ["audio", "transcriptions"]:
+                return _error(404, f"/v1/{'/'.join(segments)} is not served here; speech is "
+                                   "recognised at /v1/audio/transcriptions", "not_found")
+            kind = _KINDS.get(segments[0], "text")
+            body = await read_capped(request)
+            if body is None:
+                return _error(413, f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB",
+                              "too_large")
+            engine = manager.route(kind, _model_of(body, request.headers.get("content-type",
+                                                                             "")))
             if engine is None:
                 return _error(501, f"no {kind} model is set up on this server yet; an admin can "
                                    "choose one (PUT /setup, or omnia-infer init)",
@@ -291,12 +301,19 @@ async def _json(request: Request, default: Any = _EMPTY) -> Any:
     return {} if default is _EMPTY else default
 
 
-def _model_of(body: bytes) -> str:
+def _model_of(body: bytes, content_type: str = "") -> str:
+    """The ``model`` a request names: a JSON body's, or a multipart form's (a transcription)."""
+    if MultipartForm.is_multipart(content_type):
+        try:
+            return MultipartForm.parse(content_type, body).get("model")
+        except FormError:
+            return ""
     try:
         data = json.loads(body) if body else {}
     except ValueError:
         return ""
     return str(data.get("model") or "") if isinstance(data, dict) else ""
+
 
 
 def _described(exc: Exception) -> str:

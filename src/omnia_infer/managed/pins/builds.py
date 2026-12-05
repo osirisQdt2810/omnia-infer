@@ -62,6 +62,15 @@ PINNED_BUILDS: tuple[LlamaCppBuild, ...] = (
     LlamaCppBuild("linux", "x86_64", "cpu", _asset(
         "llama-b12977-bin-ubuntu-x64.tar.gz", 23770604,
         "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b"), _UNPACKED),
+    # CUDA 12.8, with its runtime (cudart, cuBLAS) in a folder of its own beside the server.
+    # It needs a CUDA 12.4 driver, not 12.8: CUDA's minor-version compatibility runs a 12.x
+    # build on any 12.x driver for the GPUs it carries code for.
+    LlamaCppBuild("linux", "x86_64", "cuda", _asset(
+        "llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz", 229754183,
+        "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9"), _UNPACKED,
+        runtime=(_asset("cudart-llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz", 594373580,
+                        "55bdcd57443b431f9397a7256dc9d292ceb9b001e452405be0d72662bc948964"),),
+        cuda=(12, 4), library_dirs=("cudart-llama-b12977-bin-ubuntu-cuda-12.8-x64",)),
     LlamaCppBuild("linux", "x86_64", "vulkan", _asset(
         "llama-b12977-bin-ubuntu-vulkan-x64.tar.gz", 36505403,
         "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a"), _UNPACKED),

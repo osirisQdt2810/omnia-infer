@@ -55,6 +55,10 @@ class FakeInstaller:
     """Fetches nothing; reports progress, and can be told to fail or to wait."""
 
     def __init__(self, *, missing=True, fail=None, free=10**12):
+        from omnia_infer.managed import CudaLibsPins
+
+        self.host = Host("windows", "x86_64")
+        self.cuda_libs = CudaLibsPins()
         self.missing = missing
         self.fail = fail
         self.fetched: list[str] = []
@@ -70,6 +74,15 @@ class FakeInstaller:
 
     def model_bytes(self, model_id):
         return 1000 if self.missing else 0
+
+    def gpu_libs_pin(self):
+        return self.cuda_libs.find(self.host)
+
+    def gpu_libs_bytes(self):
+        return 6000 if self.missing else 0
+
+    def gpu_libs(self, progress):
+        return self._fetch("CUDA libraries", progress)
 
     def engine(self, backend, progress):
         return self._fetch(f"llama.cpp {backend}", progress)
@@ -259,6 +272,20 @@ class TestTheJob:
         job = service.status()["job"]
         assert (job["state"], job["percent"], job["error_code"]) == ("done", 100, "")
         assert service.status()["selection"] == {"mode": "cpu", "text": TEXT, "stt": [STT]}
+
+    async def test_speech_in_gpu_mode_on_cuda_fetches_the_cuda_libraries_first(self, make,
+                                                                               tmp_path):
+        service = make(capabilities=_capabilities(gpu=Support.ready("cuda")))
+        await service.request({"mode": "gpu", "stt": [STT]})
+        await service.wait()
+        assert service.installer.fetched == ["CUDA libraries", STT]
+        assert service.job.state == JobState.DONE
+
+    async def test_text_alone_on_cuda_needs_no_speech_libraries(self, make):
+        service = make(capabilities=_capabilities(gpu=Support.ready("cuda")))
+        await service.request({"mode": "gpu", "text": TEXT})
+        await service.wait()
+        assert service.installer.fetched == ["llama.cpp cuda", TEXT]
 
     async def test_what_is_here_is_not_fetched_and_an_omitted_key_is_kept(self, make, tmp_path):
         service = make(config=_managed(tmp_path, text=TEXT), installer=FakeInstaller(

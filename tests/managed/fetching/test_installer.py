@@ -13,6 +13,8 @@ import pytest
 
 from omnia_infer.devices import Host
 from omnia_infer.managed import (
+    CudaLibs,
+    CudaLibsPins,
     DiskFull,
     DiskSpace,
     FetchError,
@@ -80,6 +82,12 @@ MODEL = b"gguf-model"
 #: A speech model: a folder of several files.
 SPEECH_FILES = {"config.json": b"{}", "model.bin": b"weights", "tokenizer.json": b"[]"}
 FIT = {"cpu": ModeFit(100), "gpu": ModeFit(100)}
+#: NVIDIA's cuBLAS wheel, in miniature: its libraries, and what is not kept.
+WHEEL = _zip({"nvidia/cublas/lib/libcublas.so.12": b"so", "nvidia/cublas/lib/libcublasLt.so.12":
+              b"so", "nvidia/cublas/bin/cublas64_12.dll": b"dll",
+              "nvidia/cublas/include/cublas.h": b"h", "nvidia/__init__.py": b"",
+              "nvidia_cublas_cu12-12.8.4.1.dist-info/RECORD": b"r",
+              "nvidia/cublas/lib/../../../escape.so": b"x"})
 
 
 @pytest.fixture
@@ -103,8 +111,11 @@ def setup(tmp_path):
             for name, body in SPEECH_FILES.items()), FIT),
     ], {})
     home = ManagedHome(tmp_path / "home")
+    server.files["https://example.invalid/cublas.whl"] = WHEEL
+    cuda = CudaLibsPins([CudaLibs("linux", "x86_64", (_asset("cublas.whl", WHEEL),),
+                                  tag="cublas-test")])
     installer = Installer(home, fetch=server.fetch(), host=HOST, builds=builds, catalog=catalog,
-                          disk=DiskSpace(lambda path: 10**12))
+                          disk=DiskSpace(lambda path: 10**12), cuda_libs=cuda)
     return installer, server, home
 
 
@@ -231,3 +242,35 @@ class TestTheDisk:
         asked = []
         DiskSpace(lambda path: asked.append(path) or 10**12).require(tmp_path / "a" / "b", 1)
         assert asked == [tmp_path]
+
+
+class TestTheCudaLibraries:
+    def test_only_the_libraries_are_kept_flat_in_one_folder(self, setup):
+        installer, _, home = setup
+        folder = installer.gpu_libs(_quiet)
+        assert folder == home.root / "bin" / "cuda-libs" / "cublas-test"
+        assert sorted(p.name for p in folder.iterdir()) == [
+            "cublas64_12.dll", "libcublas.so.12", "libcublasLt.so.12"]
+        assert not (home.root / "bin" / ".downloads" / "cublas.whl").exists()
+        assert not (home.root / "escape.so").exists()
+
+    def test_they_are_fetched_once(self, setup):
+        installer, server, _ = setup
+        installer.gpu_libs(_quiet)
+        server.asked.clear()
+        installer.gpu_libs(_quiet)
+        assert server.asked == [] and installer.gpu_libs_bytes() == 0
+
+    def test_a_host_with_none_pinned_is_refused(self, setup):
+        installer, _, _ = setup
+        installer.host = Host("macos", "arm64")
+        with pytest.raises(FetchError, match="no CUDA libraries are pinned for macos"):
+            installer.gpu_libs(_quiet)
+
+
+def test_a_cuda_libs_member_is_kept_only_from_a_library_folder():
+    assert CudaLibs.wanted("nvidia/cublas/lib/libcublasLt.so.12")
+    assert CudaLibs.wanted("nvidia/cublas/bin/cublasLt64_12.dll")
+    assert not CudaLibs.wanted("nvidia/cublas/include/cublas_api.h")
+    assert not CudaLibs.wanted("nvidia/cublas/lib/../../../x.so")
+    assert not CudaLibs.wanted("libcublas.so.12")

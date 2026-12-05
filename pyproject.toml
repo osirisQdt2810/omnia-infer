@@ -26,6 +26,10 @@ dependencies = [
 # pinned in the script: they depend on the machine's CUDA driver, not on this package.
 apple = ["mlx-lm>=0.31"]
 image = ["diffusers>=0.35", "transformers>=4.45", "accelerate", "torch", "pillow"]
+# Speech recognition (Whisper). Compiled wheels for macOS, Windows and Linux; CTranslate2 4.7+
+# needs only cuBLAS on CUDA, which a managed home fetches itself (engines fetch cuda-libs).
+# av stays uncapped: the worker adapts to PyAV 19's API.
+stt = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
 [project.scripts]

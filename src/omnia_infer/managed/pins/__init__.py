@@ -7,11 +7,13 @@ recommend in each mode.
     catalog.py        ModelCatalog: the per-mode rule (fit, viability, the default)
     text_models.py    the pinned GGUF text models
     speech_models.py  the pinned Whisper models
+    gpu_libs.py       CudaLibsPins: the CUDA libraries speech recognition loads on NVIDIA
 """
 
 from omnia_infer.managed.pins.asset import PinnedAsset
 from omnia_infer.managed.pins.builds import LlamaCppBuild, LlamaCppBuilds
 from omnia_infer.managed.pins.catalog import ModeBudget, ModeFit, ModelCatalog, ModelPin
+from omnia_infer.managed.pins.gpu_libs import CudaLibs, CudaLibsPins
 
-__all__ = ["LlamaCppBuild", "LlamaCppBuilds", "ModeBudget", "ModeFit", "ModelCatalog",
-           "ModelPin", "PinnedAsset"]
+__all__ = ["CudaLibs", "CudaLibsPins", "LlamaCppBuild", "LlamaCppBuilds", "ModeBudget",
+           "ModeFit", "ModelCatalog", "ModelPin", "PinnedAsset"]

@@ -64,20 +64,14 @@ class NvidiaProbe(DeviceProbe):
 
     @classmethod
     def support(cls, host: Host) -> Support:
-        """CUDA on Windows, when the driver runs the pinned build's CUDA. On Linux an NVIDIA
-        card runs through the Vulkan build, so only why it cannot is answered here."""
-        if host.system == "windows":
-            return cls._windows_support(host)
-        if host.system == "linux" and cls.available():
-            # Only ever shown when the Vulkan probe found no driver: it answers first otherwise.
-            return Support.refused(
-                Reason.VULKAN_MISSING, "NVIDIA GPUs on Linux run through llama.cpp's Vulkan "
-                "build: install the Vulkan loader (libvulkan1) and NVIDIA's driver with its "
-                "Vulkan support.")
+        """CUDA on Windows and Linux, when the driver runs the pinned build's CUDA. A driver too
+        old for it leaves the card to the Vulkan build, where there is one."""
+        if host.system in ("windows", "linux"):
+            return cls._cuda_support(host)
         return Support.absent()
 
     @classmethod
-    def _windows_support(cls, host: Host) -> Support:
+    def _cuda_support(cls, host: Host) -> Support:
         driver = _driver_cuda()
         if driver is None:
             if DisplayAdapters.any("nvidia"):
@@ -86,7 +80,7 @@ class NvidiaProbe(DeviceProbe):
             return Support.absent()
         if host.cuda_needed is None:
             return Support.refused(Reason.NO_BUILD, "No CUDA build of llama.cpp is pinned for "
-                                   f"Windows on {host.arch}.")
+                                   f"{host.system.title()} on {host.arch}.")
         if driver < host.cuda_needed:
             return Support.refused(
                 Reason.DRIVER_TOO_OLD, f"NVIDIA driver supports CUDA {_dotted(driver)}; "

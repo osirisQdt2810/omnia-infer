@@ -5,7 +5,8 @@ a folder beside its final one, made executable, and only then renamed into place
 folder that exists is a whole one. The archives are deleted once unpacked. A model of one file is
 fetched straight to its place (see :class:`~omnia_infer.managed.fetching.fetch.PinnedFetch`); a
 model of several files is fetched into a folder beside its final one and renamed into place once
-every file is verified, as a build is.
+every file is verified, as a build is. The CUDA libraries speech recognition loads on NVIDIA
+are taken out of their pinned wheels the same way: into a folder renamed into place whole.
 
 Before anything is downloaded, the disk is asked for the room it will take
 (:class:`~omnia_infer.managed.fetching.disk.DiskSpace`): a fetch that cannot fit fails at once,
@@ -17,7 +18,8 @@ from __future__ import annotations
 import os
 import shutil
 import stat
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from omnia_infer.devices import Host
@@ -26,7 +28,14 @@ from omnia_infer.managed.fetching.disk import DiskSpace
 from omnia_infer.managed.fetching.fetch import FetchError, PinnedFetch
 from omnia_infer.managed.fetching.progress import Progress
 from omnia_infer.managed.home import ManagedHome
-from omnia_infer.managed.pins import LlamaCppBuild, LlamaCppBuilds, ModelCatalog, ModelPin
+from omnia_infer.managed.pins import (
+    CudaLibs,
+    CudaLibsPins,
+    LlamaCppBuild,
+    LlamaCppBuilds,
+    ModelCatalog,
+    ModelPin,
+)
 
 
 class Installer:
@@ -34,13 +43,14 @@ class Installer:
 
     def __init__(self, home: ManagedHome, *, fetch: PinnedFetch, host: Host,
                  builds: LlamaCppBuilds, catalog: ModelCatalog,
-                 disk: DiskSpace | None = None) -> None:
+                 disk: DiskSpace | None = None, cuda_libs: CudaLibsPins | None = None) -> None:
         self.home = home
         self.fetch = fetch
         self.host = host
         self.builds = builds
         self.catalog = catalog
         self.disk = disk or DiskSpace()
+        self.cuda_libs = cuda_libs or CudaLibsPins()
 
     # --- what is missing, and the room it takes ------------------------------------------------
     def build(self, backend: str) -> LlamaCppBuild:
@@ -59,6 +69,23 @@ class Installer:
         """Disk the build for ``backend`` still takes: 0 when it is here."""
         build = self.build(backend)
         return 0 if self.home.has_build(build) else DiskSpace.unpacked(build.assets)
+
+    def gpu_libs_pin(self) -> CudaLibs:
+        """The CUDA libraries pinned for this host.
+
+        Raises:
+            FetchError: none are pinned for this host.
+        """
+        libs = self.cuda_libs.find(self.host)
+        if libs is None:
+            raise FetchError(f"no CUDA libraries are pinned for {self.host.system} on "
+                             f"{self.host.arch}")
+        return libs
+
+    def gpu_libs_bytes(self) -> int:
+        """Disk the CUDA libraries still take: 0 when they are here."""
+        libs = self.gpu_libs_pin()
+        return 0 if self.home.has_cuda_libs(libs) else DiskSpace.unpacked(libs.wheels)
 
     def model_bytes(self, model_id: str) -> int:
         """Disk the model ``model_id`` still takes: the files not yet here."""
@@ -128,3 +155,49 @@ class Installer:
         finally:
             shutil.rmtree(staging, ignore_errors=True)
         return final
+
+    def gpu_libs(self, progress: Callable[[str], Progress]) -> Path:
+        """The CUDA libraries for speech recognition on NVIDIA, fetched if they are not here:
+        each pinned wheel is downloaded, only its shared libraries are taken out of it, flat,
+        into a folder renamed into place once all are there, and the wheel is deleted.
+
+        Raises:
+            FetchError: none are pinned for this host, a download failed, a wheel holds no
+                library, or the disk has no room.
+        """
+        libs = self.gpu_libs_pin()
+        final = self.home.cuda_libs_dir(libs)
+        if self.home.has_cuda_libs(libs):
+            return final
+        self.disk.require(self.home.root, self.gpu_libs_bytes())
+        downloads = self.home.root / "bin" / ".downloads"
+        staging = final.with_name(final.name + ".partial")
+        shutil.rmtree(staging, ignore_errors=True)
+        try:
+            staging.mkdir(parents=True)
+            for wheel in libs.wheels:
+                path = self.fetch.fetch(wheel, downloads / wheel.name, progress(wheel.name))
+                kept = self._libraries(path, libs, staging)
+                path.unlink()
+                if not kept:
+                    raise FetchError(f"{wheel.name} holds no library")
+            shutil.rmtree(final, ignore_errors=True)
+            os.replace(staging, final)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+        return final
+
+    @staticmethod
+    def _libraries(wheel: Path, libs: CudaLibs, dest: Path) -> int:
+        """Copy the wanted libraries out of ``wheel`` into ``dest`` by their bare names (so no
+        member can write outside it); how many."""
+        kept = 0
+        with zipfile.ZipFile(wheel) as bundle:
+            for member in bundle.infolist():
+                if member.is_dir() or not libs.wanted(member.filename):
+                    continue
+                with bundle.open(member) as source, open(
+                        dest / PurePosixPath(member.filename).name, "wb") as out:
+                    shutil.copyfileobj(source, out)
+                kept += 1
+        return kept

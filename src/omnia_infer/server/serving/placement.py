@@ -101,7 +101,7 @@ class Placement:
             if engine.running:
                 return
             cpu = self.cpu_load()
-            need = engine.spec.profile(cpu_busy=cpu is not None and cpu.busy).required_mib
+            need = engine.device_need(engine.spec.profile(cpu_busy=cpu is not None and cpu.busy))
             prefer = await self._room_for(engine, need, make_room)
             await engine.ensure_running(prefer, single_device=True, cpu=cpu)
 

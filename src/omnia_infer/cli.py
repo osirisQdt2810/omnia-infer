@@ -295,6 +295,12 @@ def _models_fetch(args: argparse.Namespace) -> int:
 
 def _engines(args: argparse.Namespace) -> int:
     installer = _installer(resolve_home(args.home))
+    if args.engine == "cuda-libs":
+        return _fetching(installer.gpu_libs)
+    if not args.backend:
+        print("engines fetch llamacpp: --backend cpu|metal|cuda|vulkan is required",
+              file=sys.stderr)
+        return 2
     return _fetching(lambda progress: installer.engine(args.backend, progress))
 
 
@@ -393,10 +399,12 @@ def main(argv: list[str] | None = None) -> int:
     models.set_defaults(func=_models)
 
     engines = sub.add_parser("engines", parents=[homed],
-                             help="download a pinned llama.cpp build into the home")
+                             help="download a pinned llama.cpp build, or the CUDA libraries "
+                                  "speech recognition loads on NVIDIA, into the home")
     engines.add_argument("action", choices=("fetch",))
-    engines.add_argument("engine", choices=("llamacpp",))
-    engines.add_argument("--backend", required=True, choices=("cpu", "metal", "cuda", "vulkan"))
+    engines.add_argument("engine", choices=("llamacpp", "cuda-libs"))
+    engines.add_argument("--backend", choices=("cpu", "metal", "cuda", "vulkan"),
+                         help="llamacpp: the build's backend")
     engines.set_defaults(func=_engines)
 
     init = sub.add_parser("init", parents=[homed],
