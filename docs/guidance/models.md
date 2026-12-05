@@ -1,13 +1,18 @@
 # Change or add models
 
-What omnia-infer serves is set by a config file in `configs/`. Each `[[models]]` block in it is one
+A server set up with `omnia-infer init` (or by Omnia) has its models chosen from a pinned list:
+`omnia-infer capabilities` shows it, and Omnia's endpoint card or `init --text <id> --stt <id>`
+picks from it ([a server you set up from Omnia](managed-server.md)). This page is about the other
+way: a config file you write.
+
+What omnia-infer serves is then set by a config file in `configs/`. Each `[[models]]` block in it is one
 model, and Omnia lists it under its `id`. The ready-made configs name each model after itself,
 such as `qwen2.5-14b-instruct-awq`.
 
 | Setting | Meaning |
 |---|---|
 | `id` | The name Omnia shows, and sends back when it asks for this model. Up to 64 letters, digits, `.`, `_` and `-`, starting with a letter or digit |
-| `kind` | `text` or `image` |
+| `kind` | `text`, `image` or `stt` (speech recognition) |
 | `engine` | What runs the model (see below) |
 | `port` | A free local port, used by this model only |
 | `required_mib` | GPU memory the model needs, so it only starts where there is room (GPUs only; not checked with `probe = "vulkan"`, whose memory omnia-infer cannot read) |
@@ -20,6 +25,7 @@ such as `qwen2.5-14b-instruct-awq`.
 | `vllm` | NVIDIA, AMD | A Hugging Face model | `max_model_len`, `gpu_memory_utilization` |
 | `llamacpp` | Every platform | A local `.gguf` file, or `hf_repo = "<repo>:<quantization>"` instead. With both, `model` names a file in that repo | `ctx_size`, `gpu_layers`, `binary` |
 | `diffusers` | NVIDIA, AMD (Mac and CPU untried) | A Hugging Face image model | `steps`, `cpu_offload` |
+| `faster_whisper` | Every platform: an NVIDIA GPU through CUDA, the processor elsewhere | The folder of a Whisper model `omnia-infer models fetch whisper-<size>` downloaded (its full path) | `compute_type`, `cuda_libs`, `cpu_threads`, `beam_size` |
 
 ## Examples
 
@@ -51,6 +57,26 @@ such as `qwen2.5-14b-instruct-awq`.
   keep the CPUs busy, that part would slow Gemma to a crawl, so it takes the whole card instead,
   and the two models take turns on it: switching between text and pictures then costs a model
   start (about 12 seconds for Gemma, about 25 for the image model).
+
+## Speech recognition
+
+A `kind = "stt"` model answers `/v1/audio/transcriptions`, the way OpenAI's speech-to-text does,
+with each word's timing and probability when asked. It needs the speech engine, installed by
+`scripts/install.sh` (or `pip install -e .[stt]`).
+
+1. Download a Whisper model: `.venv/bin/omnia-infer models fetch whisper-small.en`. It prints the
+   folder it was put in. The sizes are `tiny`, `base`, `small`, `medium` (each also as `.en`,
+   English only and better at it), `large-v3` and `large-v3-turbo`.
+2. On an NVIDIA GPU, download the libraries it loads there, once:
+   `.venv/bin/omnia-infer engines fetch cuda-libs`. It prints their folder too.
+3. Add a `[[models]]` block with `kind = "stt"`, `engine = "faster_whisper"`, its own `port`, and
+   under `[models.options]` `model` = the model's folder and, on an NVIDIA GPU, `cuda_libs` = the
+   libraries' folder. `configs/nvidia-24gb-gemma4.toml` has one to uncomment.
+
+`compute_type` is `auto` by default: `float16` on an NVIDIA GPU, `int8` on the processor.
+`int8_float16` halves a large model's GPU memory. On a Mac, an AMD or an Intel GPU it always runs
+on the processor, and takes none of the GPU's memory. Plan on about 1.5 GB of GPU memory for
+`small.en`, 3 GB for `medium` and 5 GB for `large-v3`.
 
 ## After a change
 

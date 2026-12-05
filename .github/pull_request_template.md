@@ -39,8 +39,8 @@
 - **Platforms**: which of NVIDIA / AMD / Apple / CPU this touches, and what ran on real hardware.
   <!-- CI runners have no GPU: say what you ran by hand, and where -->
 - **HTTP surface**: does anything Omnia calls change (`/v1/models`, `/v1/chat/completions`,
-  `/v1/images/generations`, `/health`, `/status`, `/warm`, `/stop`)? Omnia's server contract
-  must stay true.
+  `/v1/images/generations`, `/v1/audio/transcriptions`, `/health`, `/status`, `/warm`, `/stop`,
+  `/capabilities`, `/setup`)? Omnia's server contract must stay true.
 - **Security**: token checks, the lockout, and what an unauthenticated request can reach.
 - **Public repository**: nothing that identifies a host, domain, user or token, and nothing from
   `state/`, `.model-cache/`, `bin/` or `deploy/*.env`.

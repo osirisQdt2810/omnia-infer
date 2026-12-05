@@ -5,7 +5,8 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=%h/workspaces/omnia-infer
-# The config to serve lives in deploy/omnia-infer.env (gitignored): OMNIA_INFER_CONFIG=configs/<name>.toml
+# The config to serve lives in deploy/omnia-infer.env (gitignored): OMNIA_INFER_CONFIG=configs/<name>.toml,
+# or nothing, for this folder's own config.toml (omnia-infer init).
 EnvironmentFile=%h/workspaces/omnia-infer/deploy/omnia-infer.env
 ExecStart=%h/workspaces/omnia-infer/scripts/run.sh
 Restart=on-failure
