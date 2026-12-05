@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omnia-infer"
-version = "0.4.1"
+version = "0.4.2"
 description = "A lazy, token-guarded OpenAI-compatible gateway for self-hosted models, built for the Omnia Anki add-on"
 readme = "README.md"
 requires-python = ">=3.10"
