@@ -16,6 +16,7 @@ from omnia_infer.managed import (
     LlamaServerCheck,
     LlamaServers,
 )
+from omnia_infer.managed.llama_server import shown
 from tests.helpers import posix_only
 
 JAMMY = CRuntime(glibc=(2, 35), glibcxx=(3, 4, 30))
@@ -183,7 +184,7 @@ class TestChoosing:
         choice = _servers(JAMMY, configured=str(path)).choose("cuda")
         assert choice.usable and not choice.fetches and choice.build is None
         assert choice.to_dict(installed=True) == {"installed": True, "source": "local",
-                                                  "path": str(path), "backend": "cuda"}
+                                                  "path": shown(path), "backend": "cuda"}
 
     def test_the_operators_own_missing_is_reported_not_replaced(self, tmp_path):
         """No fallback to the prebuilt build: the operator chose this one."""
@@ -191,7 +192,17 @@ class TestChoosing:
         assert not choice.usable and choice.source == "local" and choice.build is None
         assert choice.refusal.reason_code == Reason.ENGINE_UNUSABLE
         assert "does not exist" in choice.refusal.reason
-        assert choice.to_dict(installed=True)["path"] == str(tmp_path / "gone")
+        assert choice.to_dict(installed=True)["path"] == shown(tmp_path / "gone")
+
+    def test_the_report_shows_the_users_home_as_a_tilde(self, tmp_path, monkeypatch):
+        """Every token holder reads it, and the home folder names the server's account."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        path = server(tmp_path)
+        out = _servers(configured=str(path)).choose("cuda").to_dict(installed=True)
+        assert out["path"] == f"~{os.sep}llama-server"
+        gone = _servers(configured=str(tmp_path / "gone")).choose("cuda").to_dict(True)
+        assert gone["path"] == f"~{os.sep}gone" and str(tmp_path) not in gone["reason"]
 
     def test_choosing_never_runs_a_server(self, tmp_path):
         runs = Runs()

@@ -18,6 +18,7 @@ from omnia_infer.managed import (
     ModelPin,
     PinnedAsset,
 )
+from omnia_infer.managed.llama_server import shown
 
 GIB = 1024
 
@@ -172,7 +173,7 @@ class TestAnOldLinux:
         assert out["modes"]["gpu"]["supported"] and out["modes"]["gpu"]["backend"] == "cuda"
         assert out["modes"]["gpu"]["engine_ready"]
         assert caps.llama_server("gpu").to_dict(True) == {
-            "installed": True, "source": "local", "path": str(server), "backend": "cuda"}
+            "installed": True, "source": "local", "path": shown(server), "backend": "cuda"}
 
     def test_the_homes_own_choice_of_server_is_read_from_its_config(self, tmp_path):
         server = tmp_path / "llama-server"
@@ -183,7 +184,7 @@ class TestAnOldLinux:
         out = _on_linux(probe("nvidia", 10, Support.ready("cuda")),
                         home=ManagedHome(tmp_path)).report(current_mode="gpu")
         assert out["engines"]["llamacpp"]["source"] == "local"
-        assert out["engines"]["llamacpp"]["path"] == str(server)
+        assert out["engines"]["llamacpp"]["path"] == shown(server)
 
     def test_an_operators_server_that_is_gone_refuses_every_mode(self, tmp_path):
         out = _on_linux(probe("nvidia", 10, Support.ready("cuda")),

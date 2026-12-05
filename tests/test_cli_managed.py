@@ -17,6 +17,7 @@ import pytest
 
 from omnia_infer import cli
 from omnia_infer.managed import FetchError, ManagedHome
+from omnia_infer.managed.llama_server import shown
 from omnia_infer.server.access.tokens import TokenStore
 from tests.helpers import free_port
 
@@ -203,7 +204,7 @@ class TestInitWithTheOperatorsLlamaServer:
         assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--text",
                          "qwen3-1.7b-q4_k_m", "--llamacpp-binary", str(server)]) == 0
         said = json.loads(capsys.readouterr().out)
-        assert said["llamacpp"] == {"installed": True, "source": "local", "path": str(server),
+        assert said["llamacpp"] == {"installed": True, "source": "local", "path": shown(server),
                                     "backend": "cuda"}
         assert runs[1] == [[str(server), "--version"]]
         config = ManagedHome(tmp_path).config()

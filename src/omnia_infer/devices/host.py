@@ -51,8 +51,9 @@ class CRuntime:
             said = os.confstr("CS_GNU_LIBC_VERSION") or ""  # "glibc 2.35"
         except (AttributeError, ValueError, OSError):  # no such name here (macOS, Windows)
             said = ""
-        if said.startswith("glibc "):
-            return _version(said.split()[1])
+        parts = said.split()
+        if len(parts) == 2 and parts[0] == "glibc":
+            return _version(parts[1])
         name, version = platform.libc_ver()
         return _version(version) if name == "glibc" else None
 

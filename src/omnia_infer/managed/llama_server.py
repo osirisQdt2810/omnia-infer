@@ -191,12 +191,13 @@ class LlamaServerChoice:
         return self.usable and self.source == "pinned"
 
     def to_dict(self, installed: bool) -> dict[str, Any]:
-        """``engines.llamacpp`` in the capability report."""
+        """``engines.llamacpp`` in the capability report, which every token holder reads: a
+        path shows the user's home as ``~``, as every message here does."""
         out: dict[str, Any] = {"installed": installed and self.usable, "source": self.source}
         if self.local is not None:
-            out.update(path=str(self.local.path), backend=self.local.backend)
+            out.update(path=shown(self.local.path), backend=self.local.backend)
         elif self.path is not None:
-            out["path"] = str(self.path)
+            out["path"] = shown(self.path)
         if self.build is not None:
             out.update(backend=self.build.backend, tag=self.build.tag)
         if self.refusal is not None:
