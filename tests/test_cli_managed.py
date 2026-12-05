@@ -101,7 +101,7 @@ class TestFetching:
     def test_a_failed_fetch_is_a_json_error_and_exit_code_1(self, tmp_path, capsys, installer):
         assert cli.main(["models", "fetch", "m", "--home", str(tmp_path)]) == 1
         out, err = capsys.readouterr()
-        assert json.loads(out.splitlines()[-1]) == {"event": "error",
+        assert json.loads(out.splitlines()[-1]) == {"event": "error", "code": "fetch_failed",
                                                     "message": "m.gguf is not the pinned file"}
         assert "not the pinned file" in err
 
@@ -285,3 +285,56 @@ def _until(condition, gateway, tmp_path, timeout=60.0):
         assert gateway.poll() is None, said
         assert time.monotonic() < deadline, said
         time.sleep(0.2)
+
+
+def _error_line(out: str) -> dict:
+    return json.loads(out.strip().splitlines()[-1])
+
+
+class TestEveryFailureSaysWhy:
+    """A program running the CLI (Omnia) reads the JSON line; a person reads stderr."""
+
+    def test_a_full_disk_is_named_with_both_sizes(self, tmp_path, capsys, monkeypatch):
+        from omnia_infer.managed import DiskFull
+
+        class Full:
+            def model(self, model_id, progress):
+                raise DiskFull(2_600_000_000, 1_100_000_000)
+
+        monkeypatch.setattr(cli, "_installer", lambda home: Full())
+        assert cli.main(["models", "fetch", "whisper-small.en", "--home", str(tmp_path)]) == 1
+        out, err = capsys.readouterr()
+        assert _error_line(out) == {"event": "error", "code": "disk_full",
+                                    "message": "not enough disk space: need 2.6 GB, have 1.1 GB"}
+        assert "not enough disk space" in err
+
+    def test_a_usage_mistake_is_a_json_line_and_exit_code_2(self, capsys):
+        with pytest.raises(SystemExit) as done:
+            cli.main(["init", "--mode", "fast"])
+        assert done.value.code == 2
+        assert _error_line(capsys.readouterr().out)["code"] == "usage"
+
+    def test_a_refused_init_is_a_json_line(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--text",
+                         "nope"]) == 1
+        out, err = capsys.readouterr()
+        line = _error_line(out)
+        assert line["code"] == "config" and "no pinned model 'nope'" in line["message"]
+        assert "no pinned model 'nope'" in err
+
+    def test_an_unknown_model_to_fetch_is_a_json_line(self, tmp_path, capsys):
+        assert cli.main(["models", "fetch", "nope", "--home", str(tmp_path)]) == 1
+        line = _error_line(capsys.readouterr().out)
+        assert line["code"] == "unknown_model" and line["message"].startswith("no pinned model")
+
+    def test_a_refused_token_is_a_json_line(self, tmp_path, monkeypatch, capsys):
+        assert _adopt(tmp_path, monkeypatch, "short", "--stdin") == 1
+        assert _error_line(capsys.readouterr().out)["code"] == "token"
+
+    def test_a_port_in_use_is_a_json_line(self, tmp_path, capsys):
+        with socket.socket() as squatter:
+            squatter.bind(("127.0.0.1", 0))
+            squatter.listen()
+            _write_home(tmp_path, squatter.getsockname()[1], free_port())
+            assert cli.main(["serve", "--home", str(tmp_path)]) == 3
+        assert _error_line(capsys.readouterr().out)["code"] == "port_in_use"
