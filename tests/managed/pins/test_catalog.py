@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from omnia_infer.config import _MODEL_ID
+from omnia_infer.config.reader import _MODEL_ID
 from omnia_infer.managed.pins import ModeBudget, ModeFit, ModelCatalog, ModelPin, PinnedAsset
 from omnia_infer.managed.pins.catalog import KINDS, MODES
 from omnia_infer.managed.pins.speech_models import SPEECH_MODELS, SPEECH_PREFERENCE

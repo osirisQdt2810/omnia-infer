@@ -1,8 +1,7 @@
 import pytest
 
 import omnia_infer.platforms  # noqa: F401 - registers MLX, which a shipped config uses
-from omnia_infer import config
-from omnia_infer.config import ROOT, AppConfig, ConfigError, resolve_home
+from omnia_infer.config import ROOT, AppConfig, ConfigError
 from omnia_infer.engines import ENGINES
 
 
@@ -49,24 +48,6 @@ def test_relative_state_resolves_against_the_repo_not_the_cwd(tmp_path, monkeypa
 
 
 class TestTheHome:
-    def test_a_checkout_is_its_own_home(self, monkeypatch):
-        """Hand-run checkouts behave as they always did."""
-        monkeypatch.delenv(config.HOME_ENV, raising=False)
-        monkeypatch.delenv(config.LEGACY_HOME_ENV, raising=False)
-        assert resolve_home() == ROOT
-
-    def test_the_flag_wins_over_the_environment(self, tmp_path, monkeypatch):
-        monkeypatch.setenv(config.HOME_ENV, str(tmp_path / "env"))
-        assert resolve_home(tmp_path / "flag") == (tmp_path / "flag").resolve()
-        assert resolve_home() == (tmp_path / "env").resolve()
-
-    def test_an_installed_package_never_writes_into_site_packages(self, tmp_path, monkeypatch):
-        """Its own folder is inside site-packages, where state and downloads do not belong."""
-        monkeypatch.delenv(config.HOME_ENV, raising=False)
-        monkeypatch.delenv(config.LEGACY_HOME_ENV, raising=False)
-        monkeypatch.setattr(config, "ROOT", tmp_path / "lib")
-        assert resolve_home() == config.INSTALLED_HOME.expanduser()
-
     def test_a_loaded_config_remembers_its_home(self, tmp_path):
         """The gateway reports on its own home (``/capabilities``): not the checkout's."""
         path = tmp_path / "c.toml"

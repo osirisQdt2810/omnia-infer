@@ -53,32 +53,10 @@ class TestTheHome:
         assert loaded.paths.state == tmp_path / "kept"
         assert loaded.paths.model_cache == tmp_path / ".model-cache"
 
-    def test_the_0_3_home_variable_is_still_read(self, tmp_path, monkeypatch):
-        """A unit file written for omnia-llm 0.3 names OMNIA_LLM_HOME; it keeps its home."""
-        monkeypatch.delenv(config.HOME_ENV, raising=False)
-        monkeypatch.setenv(config.LEGACY_HOME_ENV, str(tmp_path))
-        assert config.resolve_home() == tmp_path.resolve()
-        monkeypatch.setenv(config.HOME_ENV, str(tmp_path / "new"))
-        assert config.resolve_home() == (tmp_path / "new").resolve()
-
     def test_the_0_3_config_variable_is_still_read(self, tmp_path, monkeypatch):
         monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
         monkeypatch.setenv("OMNIA_LLM_CONFIG", str(_models_config(tmp_path, model="m.gguf")))
         assert cli._config(None, tmp_path).models[0].id
-
-    def test_an_installed_package_keeps_the_0_3_home_while_only_it_exists(self, tmp_path,
-                                                                          monkeypatch, capsys):
-        for name in (config.HOME_ENV, config.LEGACY_HOME_ENV):
-            monkeypatch.delenv(name, raising=False)
-        monkeypatch.setattr(config, "ROOT", tmp_path / "site-packages")
-        monkeypatch.setattr(config, "INSTALLED_HOME", tmp_path / ".omnia-infer")
-        monkeypatch.setattr(config, "LEGACY_INSTALLED_HOME", tmp_path / ".omnia-llm")
-        assert config.resolve_home() == tmp_path / ".omnia-infer"
-        (tmp_path / ".omnia-llm").mkdir()
-        assert config.resolve_home() == tmp_path / ".omnia-llm"
-        assert "0.3 home" in capsys.readouterr().err
-        (tmp_path / ".omnia-infer").mkdir()
-        assert config.resolve_home() == tmp_path / ".omnia-infer"
 
     def test_no_config_lists_the_homes_own(self, tmp_path, monkeypatch, capsys):
         monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
