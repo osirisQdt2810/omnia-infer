@@ -149,8 +149,8 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _token(args: argparse.Namespace) -> int:
-    from omnia_infer.server import auth
-    from omnia_infer.server.tokens import TokenStore
+    from omnia_infer.server.access import auth
+    from omnia_infer.server.access.tokens import TokenStore
 
     # Tokens depend only on where state/ is, which every shipped config leaves at its default:
     # a config is needed only by a deployment that moved it.
