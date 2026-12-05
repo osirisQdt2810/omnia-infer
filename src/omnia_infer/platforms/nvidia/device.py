@@ -8,11 +8,16 @@ import shutil
 import subprocess
 from typing import Optional
 
-from omnia_infer.devices.adapters import DisplayAdapters
-from omnia_infer.devices.base import Device, DeviceError, DeviceProbe
-from omnia_infer.devices.host import Host
-from omnia_infer.devices.registry import register_device_probe
-from omnia_infer.devices.support import Reason, Support
+from omnia_infer.devices import (
+    Device,
+    DeviceError,
+    DeviceProbe,
+    DisplayAdapters,
+    Host,
+    Reason,
+    Support,
+    register_device_probe,
+)
 
 #: nvidia-smi's banner names the newest CUDA the installed driver runs.
 _CUDA_VERSION = re.compile(r"CUDA Version:\s*(\d+)\.(\d+)")

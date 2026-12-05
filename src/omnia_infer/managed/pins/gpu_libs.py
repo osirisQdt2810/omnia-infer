@@ -14,7 +14,7 @@ import dataclasses
 from pathlib import PurePosixPath
 from typing import Optional, Sequence
 
-from omnia_infer.devices.host import Host
+from omnia_infer.devices import Host
 from omnia_infer.managed.pins.asset import PinnedAsset
 
 _PYPI = "https://files.pythonhosted.org/packages"

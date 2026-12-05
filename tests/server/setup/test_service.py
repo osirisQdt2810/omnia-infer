@@ -201,9 +201,9 @@ def _managed(tmp_path, mode="cpu", text="", stt=()):
 
 @pytest.fixture
 def make(tmp_path, monkeypatch):
-    import omnia_infer.server.setup.service as service_module
+    import omnia_infer.server.setup.runner as runner_module
 
-    monkeypatch.setattr(service_module, "_LOAD_POLL_SECONDS", 0.01)
+    monkeypatch.setattr(runner_module, "_LOAD_POLL_SECONDS", 0.01)
 
     def build(*, config=None, capabilities=None, installer=None, init_fail=False, **gateway):
         capabilities = capabilities or _capabilities()
@@ -420,7 +420,7 @@ class TestTheJob:
         def broken(selection):
             raise OSError(30, "Read-only file system")
 
-        service._apply = broken
+        service.runner._apply = broken
         await service.request({"text": TEXT})
         await service.wait()
         assert (service.job.state, service.job.error_code) == ("failed", "apply_failed")

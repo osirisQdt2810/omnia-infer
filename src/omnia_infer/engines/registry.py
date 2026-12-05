@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_infer.engines.base import Engine
+from omnia_infer.engines.engine import Engine
 from omnia_infer.registry import Registry
 
 ENGINES: Registry[Engine] = Registry("engine")

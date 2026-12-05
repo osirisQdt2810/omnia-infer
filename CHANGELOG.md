@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The code is laid out by responsibility.** No behaviour changes: the commands, their flags,
+  JSON lines and exit codes, the HTTP API, config keys and environment variables are as in
+  0.4.1. The command line is one class per subcommand, the gateway's routes one router per area,
+  and the larger classes are split into collaborators. The layout and its rules are in
+  [CONTRIBUTING.md](CONTRIBUTING.md#code-layout).
+
 ## 0.4.1
 
 Found on a GPU server running Ubuntu 22.04: GPU mode downloaded llama.cpp's prebuilt CUDA build
