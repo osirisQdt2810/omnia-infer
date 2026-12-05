@@ -62,7 +62,8 @@ Each entry describes one pinned model in one mode:
 - `needs_mib`: the memory it needs where it runs. `fits`: whether that fits what the mode has to
   spare (half the RAM on the processor or Apple's unified memory, a discrete GPU's memory less
   1 GB), beside the selected text model when both run on the same device; `null` when the memory
-  cannot be read.
+  cannot be read. On a Mac the text model (GPU) and a speech model (processor) share the same
+  memory, so the text model is counted there too.
 - `viable`: whether it is fast enough to recommend there (a 26B model, or Whisper large, runs on a
   processor, too slowly to offer).
 - `recommended`: viable, and not known not to fit. Several can be. `default`: exactly one per kind
@@ -127,7 +128,9 @@ the pinned file), `disk_full`, `apply_failed`, `drain_timeout` (requests were st
 `cancelled` (by `DELETE /setup/job`, or the server stopping), and `failed` for anything else
 (the message says what).
 
-The selection is kept in the home's `config.toml`, so a restarted server serves the last one.
+The selection is kept in the home's `config.toml`, so a restarted server serves the last one. A
+home set up by omnia-llm 0.3's `init` counts as managed too: its mode and text model are its
+selection until the first change writes the new form.
 
 ## `DELETE /setup/job` (admin)
 

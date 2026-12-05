@@ -53,6 +53,20 @@ class ManagedHome:
         config = self.config()
         return config.managed if config is not None else None
 
+    def legacy_selection(self, config: AppConfig,
+                         text_ids: frozenset[str]) -> Optional[ManagedConfig]:
+        """The selection a config ``init`` wrote before 0.4 stands for: its mode (from its probe)
+        and its text model when that is one of ``text_ids`` (the pinned ones). None for a config
+        that is not this home's own ``config.toml``, has a ``[managed]`` table already, or
+        leaves the probe to ``auto`` (``init`` never wrote that)."""
+        source = config.source
+        if (config.managed is not None or source is None or not self.config_file.is_file()
+                or Path(source).resolve() != self.config_file.resolve()
+                or config.devices.probe == "auto"):
+            return None
+        text = next((m.id for m in config.models_of("text") if m.id in text_ids), "")
+        return ManagedConfig("cpu" if config.devices.probe == "cpu" else "gpu", text)
+
     def mode(self) -> str:
         """The mode this home's config serves: its ``[managed]`` mode, or for a 0.3 config, by
         its probe: ``cpu`` when it names the CPU probe, ``gpu`` when it names another. "" when

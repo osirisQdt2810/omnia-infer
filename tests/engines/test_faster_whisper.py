@@ -98,3 +98,15 @@ class TestTheDevice:
 def test_options_it_cannot_run_are_refused(paths, options, message):
     with pytest.raises(ConfigError, match=message):
         _engine(paths, **options)
+
+
+@pytest.mark.parametrize("backend", ["rocm", "vulkan"])
+def test_on_the_cpu_beside_a_busy_shared_gpu_it_still_starts(paths, backend):
+    """It needs no free device there: another user's job on the card does not refuse it."""
+    busy = gpu(0, used=20000, util=90, busy=True, backend=backend)
+    engine = ENGINES.get("faster_whisper")(
+        spec(id=SPEECH, kind="stt", engine="faster_whisper", required_mib=1500, model=SPEECH),
+        fake_probe([busy], backend=backend), paths)
+    assert not engine.computes_on_device()
+    assert engine.probe.pick(0, (), computes=False) == busy
+    assert engine.probe.pick(0, ()) is None  # what a model computing there would get

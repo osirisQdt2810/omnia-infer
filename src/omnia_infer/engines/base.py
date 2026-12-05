@@ -185,6 +185,11 @@ class Engine(abc.ABC):
         unless the engine runs on the CPU here (then 0: the device only holds its place)."""
         return profile.required_mib
 
+    def computes_on_device(self) -> bool:
+        """Whether it computes on the device it is placed on; False where it runs on the CPU
+        beside a GPU it cannot use, and so needs neither its memory nor that it be free."""
+        return True
+
     @abc.abstractmethod
     async def ensure_running(self, prefer: Iterable[str] = (), *, single_device: bool = False,
                              cpu: Optional[CpuLoad] = None) -> None:
@@ -342,7 +347,8 @@ class ProcessEngine(Engine):
             profile = self.spec.profile(cpu_busy=cpu is not None and cpu.busy)
             prefer = tuple(prefer)
             need = self.device_need(profile)
-            device = self.probe.pick(need, prefer, single_device=single_device)
+            device = self.probe.pick(need, prefer, single_device=single_device,
+                                     computes=self.computes_on_device())
             if device is None:
                 where = (f"{prefer[0]}, the device the other models are on, does not have"
                          if single_device and prefer else "no device has")

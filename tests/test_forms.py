@@ -102,3 +102,13 @@ class TestTheCap:
 
     async def test_a_body_within_it_is_whole(self):
         assert await read_capped(_Request([b"ab", b"cd"]), limit=10) == b"abcd"
+
+
+def test_a_payload_holding_the_delimiter_as_a_prefix_is_not_cut_there():
+    """Only a delimiter followed by CRLF, -- or white space ends a part (RFC 2046)."""
+    payload = b"abc\r\n--XyZZZ\r\n\r\nmore"
+    content_type, body = _raw(('Content-Disposition: form-data; name="file"; filename="a.wav"',
+                               payload),
+                              ('Content-Disposition: form-data; name="model"', b"m"))
+    form = MultipartForm.parse(content_type, body)
+    assert form.files["file"] == payload and form.get("model") == "m"

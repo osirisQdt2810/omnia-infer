@@ -127,12 +127,9 @@ class ManagedInit:
         if config.managed is not None:
             m = config.managed
             return Selection(m.mode, m.text, m.stt)
-        mode = home.mode()
-        if not mode:
-            return None
-        known = {pin.id for pin in self.capabilities.catalog.of_kind("text")}
-        text = next((m.id for m in config.models_of("text") if m.id in known), "")
-        return Selection(mode, text)
+        known = frozenset(pin.id for pin in self.capabilities.catalog.of_kind("text"))
+        legacy = home.legacy_selection(config, known)
+        return Selection(legacy.mode, legacy.text) if legacy is not None else None
 
     # --- one model each ------------------------------------------------------------------------
     def _pin(self, model_id: str, kind: str) -> ModelPin:

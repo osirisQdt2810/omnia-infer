@@ -128,17 +128,23 @@ class DeviceProbe(abc.ABC):
         return found
 
     def pick(self, required_mib: int, prefer: Iterable[str] = (), *,
-             single_device: bool = False) -> Optional[Device]:
+             single_device: bool = False, computes: bool = True) -> Optional[Device]:
         """A device with ``required_mib`` to spare, preferring one we ALREADY hold.
 
         Two models are meant to share one device: a device we hold is not "free" by any honest
         definition, and asking for a free one would take a SECOND from the pool. So fill the one
         we are on until it cannot take the load, then fall back to an idle one — the highest
         index, leaving low indices (often the display GPU) for people. With ``single_device``
-        there is no falling back: a device we hold, or none.
+        there is no falling back: a device we hold, or none. ``computes`` False is a model that
+        runs on the CPU and only takes a place: any device, free or not.
         """
         prefer = tuple(prefer)
         devices = {d.id: d for d in self.effective_devices()}
+        if not computes:
+            # A model that runs on the CPU beside these devices only holds a place on one: any
+            # will do, someone else's busy one included, and the one we hold first.
+            held = [devices[i] for i in prefer if i in devices]
+            return (held or sorted(devices.values(), key=lambda d: -d.index) or [None])[0]
         for wanted in prefer:
             held = devices.get(wanted)
             if held is not None and held.has_room(required_mib):

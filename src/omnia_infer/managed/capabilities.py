@@ -196,17 +196,21 @@ class Capabilities:
         if kind != "text":
             text = self._text_model(mode, selection, modes["gpu"], ram, vram)
             text_budget = self.budget("text", mode, modes["gpu"], ram, vram)
-            if text is not None and text_budget.runs_on == budget.runs_on:
-                beside = text.needs(budget.runs_on).needs_mib
+            # One pool when both run on the same device, and always on Apple's unified memory,
+            # where the GPU's text model and the CPU's speech model share the same RAM.
+            shared = text_budget.runs_on == budget.runs_on or (
+                mode == "gpu" and modes["gpu"].backend == "metal")
+            if text is not None and shared:
+                beside = text.needs(text_budget.runs_on).needs_mib
         usable = self.speech if kind == "stt" else True
         return self.catalog.entries(kind, mode, budget, beside, present, usable=usable)
 
     def _text_model(self, mode: str, selection: dict[str, Any], gpu: Support, ram: int,
                     vram: int) -> Optional[ModelPin]:
-        """The text model that would run beside a speech model in ``mode``: the one selected,
-        else the default."""
+        """The text model that would run beside a speech model in ``mode``: the one selected
+        for that mode, else the mode's default."""
         try:
-            if selection.get("text"):
+            if selection.get("text") and selection.get("mode") == mode:
                 return self.catalog.get(selection["text"])
         except KeyError:
             pass  # a hand config's own model: not one of ours to measure
