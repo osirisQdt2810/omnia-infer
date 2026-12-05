@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.config import AppConfig, ConfigError
-from omnia_infer.devices import Device, DeviceProbe, Host, Reason, Support
+from omnia_infer.devices import CRuntime, Device, DeviceProbe, Host, Reason, Support
 from omnia_infer.engines import ENGINES
 from omnia_infer.managed import Capabilities, LlamaCppBuilds, ManagedHome, ManagedInit, ModelCatalog
 from omnia_infer.managed.init import Selection
@@ -248,3 +248,61 @@ def test_a_linux_cuda_build_puts_its_runtime_on_the_library_path(tmp_path):
     build = LlamaCppBuilds().find(Host("linux", "x86_64"), "cuda")
     assert text.options["library_path"] == [str(home.build_dir(build) / build.library_dirs[0])]
     assert _load(home).devices.probe == "nvidia"
+
+
+class TestTheOperatorsLlamaServer:
+    """``init --llamacpp-binary``: every llama.cpp model on the operator's own server."""
+
+    @staticmethod
+    def _server(tmp_path):
+        server = tmp_path / "bin" / "llama-server"
+        server.parent.mkdir(parents=True)
+        server.write_bytes(b"\x7fELF ggml_cuda_init")
+        server.chmod(0o755)
+        return server
+
+    @staticmethod
+    def _caps(home, binary=None):
+        builds = LlamaCppBuilds()
+        probes = [_probe("cpu", Support.ready("cpu")), _probe("gpu", Support.ready("cuda"))]
+        # Ubuntu 22.04: the prebuilt CUDA build could not load here.
+        host = Host("linux", "x86_64", builds.cuda_needed("linux", "x86_64"),
+                    runtime=CRuntime((2, 35), (3, 4, 30)))
+        return Capabilities(probes, ModelCatalog(), builds, host=host, home=home, speech=True,
+                            llamacpp_binary=binary)
+
+    def test_it_is_written_and_every_text_model_runs_on_it(self, tmp_path):
+        home, server = ManagedHome(tmp_path), self._server(tmp_path)
+        ManagedInit(self._caps(home, str(server))).write(home, GPU, None)
+        config = _load(home)
+        [text] = config.models
+        assert config.managed.llamacpp_binary == str(server)
+        assert text.options["binary"] == str(server)
+        assert "library_path" not in text.options  # its own build, its own libraries
+        assert config.devices.probe == "nvidia"
+
+    def test_every_later_write_keeps_it(self, tmp_path):
+        """As PUT /setup rewrites the config: the capabilities read it from the home."""
+        home, server = ManagedHome(tmp_path), self._server(tmp_path)
+        ManagedInit(self._caps(home, str(server))).write(home, GPU, None)
+        ManagedInit(self._caps(home)).write(home, Selection("gpu", MODEL, ("whisper-small.en",)),
+                                            None)
+        config = _load(home)
+        assert config.managed.llamacpp_binary == str(server)
+        assert config.models[0].options["binary"] == str(server)
+
+    def test_an_empty_one_goes_back_to_the_prebuilt_build(self, tmp_path):
+        home, server = ManagedHome(tmp_path), self._server(tmp_path)
+        ManagedInit(self._caps(home, str(server))).write(home, Selection("cpu", MODEL), None)
+        ManagedInit(self._caps(home, "")).write(home, Selection("cpu", MODEL), None)
+        config = _load(home)
+        assert config.managed.llamacpp_binary == ""
+        assert "llamacpp_binary" not in home.config_file.read_text(encoding="utf-8")
+        assert config.models[0].options["binary"] == str(home.binary(
+            LlamaCppBuilds().find(Host("linux", "x86_64"), "cpu")))
+
+    def test_without_it_gpu_mode_is_refused_on_that_glibc(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        with pytest.raises(ConfigError, match=r"glibc 2\.35.*\[glibc_too_old\]"):
+            ManagedInit(self._caps(home)).write(home, GPU, None)
+        assert not home.config_file.exists()

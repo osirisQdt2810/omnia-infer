@@ -196,10 +196,13 @@ class ManagedConfig:
     #: A server other people's work shares: devices are not this user's alone, and every model
     #: takes its turn on ONE device.
     shared: bool = False
+    #: A llama-server of the operator's own (``init --llamacpp-binary``), run for every
+    #: llama.cpp model instead of a prebuilt build; "" for the prebuilt one.
+    llamacpp_binary: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {"mode": self.mode, "text": self.text, "stt": list(self.stt),
-                "shared": self.shared}
+                "shared": self.shared, "llamacpp_binary": self.llamacpp_binary}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -323,6 +326,9 @@ def _managed(raw: Any) -> ManagedConfig:
         raise ConfigError(f"[managed]: stt must be a list of model ids, not {stt!r}")
     if not isinstance(managed.shared, bool):
         raise ConfigError(f"[managed]: shared must be true or false, not {managed.shared!r}")
+    if not isinstance(managed.llamacpp_binary, str):
+        raise ConfigError("[managed]: llamacpp_binary must be the path to a llama-server, not "
+                          f"{managed.llamacpp_binary!r}")
     return dataclasses.replace(managed, stt=tuple(stt))
 
 

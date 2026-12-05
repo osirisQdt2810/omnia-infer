@@ -173,6 +173,78 @@ class TestInit:
         assert (selection.mode, selection.text) == ("cpu", "qwen3-1.7b-q4_k_m")
 
 
+class TestInitWithTheOperatorsLlamaServer:
+    """``init --llamacpp-binary PATH``: run once as it is set, then kept by every later init."""
+
+    @pytest.fixture
+    def runs(self, monkeypatch):
+        import omnia_infer.managed.llama_server as llama_server
+
+        said = {"output": b"version: 1.0.0-dev (build 1, commit 9183a55)\n", "code": 0}
+        calls = []
+
+        def run(argv, **kw):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, said["code"], said["output"])
+
+        monkeypatch.setattr(llama_server, "DEFAULT_CHECK", llama_server.LlamaServerCheck(run))
+        return said, calls
+
+    @staticmethod
+    def _server(tmp_path):
+        server = tmp_path / "bin" / "llama-server"
+        server.parent.mkdir(parents=True)
+        server.write_bytes(b"\x7fELF ggml_cuda_init")
+        server.chmod(0o755)
+        return server
+
+    def test_it_is_checked_written_and_reported(self, tmp_path, capsys, runs):
+        server = self._server(tmp_path)
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m", "--llamacpp-binary", str(server)]) == 0
+        said = json.loads(capsys.readouterr().out)
+        assert said["llamacpp"] == {"installed": True, "source": "local", "path": str(server),
+                                    "backend": "cuda"}
+        assert runs[1] == [[str(server), "--version"]]
+        config = ManagedHome(tmp_path).config()
+        assert config.managed.llamacpp_binary == str(server)
+        assert config.models[0].options["binary"] == str(server)
+
+    def test_a_later_init_keeps_it_and_an_empty_one_clears_it(self, tmp_path, capsys, runs):
+        server, home = self._server(tmp_path), str(tmp_path)
+        assert cli.main(["init", "--home", home, "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m", "--llamacpp-binary", str(server)]) == 0
+        assert cli.main(["init", "--home", home, "--stt", "whisper-small.en"]) == 0
+        config = ManagedHome(tmp_path).config()
+        assert config.managed.llamacpp_binary == str(server)
+        assert config.managed.text == "qwen3-1.7b-q4_k_m"  # the mode and models kept too
+        assert config.models[0].options["binary"] == str(server)
+        assert cli.main(["init", "--home", home, "--llamacpp-binary", ""]) == 0
+        assert ManagedHome(tmp_path).config().managed.llamacpp_binary == ""
+        capsys.readouterr()
+
+    def test_one_that_fails_to_load_is_refused_with_the_loaders_words(self, tmp_path, capsys,
+                                                                       runs):
+        said, _ = runs
+        said.update(code=1, output=b"llama-server: /lib/x86_64-linux-gnu/libc.so.6: version "
+                                   b"`GLIBC_2.38' not found (required by libllama.so.1)\n")
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "gpu",
+                         "--llamacpp-binary", str(self._server(tmp_path))]) == 1
+        out, err = capsys.readouterr()
+        line = _error_line(out)
+        assert line["code"] == "engine_unusable"
+        assert "version `GLIBC_2.38' not found" in line["message"]
+        assert "GLIBC_2.38" in err
+        assert not (tmp_path / "config.toml").exists()
+
+    def test_one_that_is_missing_is_refused(self, tmp_path, capsys, runs):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu",
+                         "--llamacpp-binary", str(tmp_path / "nope")]) == 1
+        line = _error_line(capsys.readouterr().out)
+        assert line["code"] == "engine_unusable" and "does not exist" in line["message"]
+        assert runs[1] == []
+
+
 def _write_home(home: Path, gateway_port: int, engine_port: int, probe: str = "cpu") -> None:
     """A managed home whose one model is a stand-in llama-server: ``python -m fake_llama``."""
     home.mkdir(parents=True, exist_ok=True)

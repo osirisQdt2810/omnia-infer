@@ -1,11 +1,18 @@
 """What this machine can run as a managed install: ``GET /capabilities`` and
 ``omnia-infer capabilities --json`` both answer :meth:`Capabilities.report`.
 
-* CPU mode runs wherever a CPU build is pinned for the OS and architecture.
-* GPU mode asks every probe, in priority order, whether its hardware can run a pinned build. The
-  first that can is the backend. When none can, the answer is the most useful refusal: hardware
-  that was found with no pinned build, then hardware found but unusable (an old driver, a missing
-  Vulkan driver, an Intel Mac), then "no GPU".
+* CPU mode runs wherever a llama-server can run on the CPU: a pinned CPU build for the OS and
+  architecture that this machine's glibc can load, or the operator's own
+  (:mod:`~omnia_infer.managed.llama_server`).
+* GPU mode asks every probe, in priority order, whether its hardware can run a llama-server. The
+  first that can is the backend. An NVIDIA GPU that is found but cannot (no driver, a driver too
+  old, a glibc too old for the CUDA build) is the answer itself: that mode is not supported, and
+  the GPU is never run through another backend instead. Otherwise, when none can, the answer is
+  the most useful refusal: hardware that was found with no llama-server that runs (none pinned, a
+  glibc older than the build needs, an operator's server that is not there), then hardware found
+  but unusable (a missing Vulkan driver, an Intel Mac), then "no GPU".
+* Every answer comes from cheap checks (the driver's and glibc's versions, files), never from
+  starting a llama-server, and before anything is downloaded.
 * Each mode lists every pinned model of each kind (``models[kind][mode]``), with the ones to
   recommend there and the one default, by the catalog's one rule
   (:class:`~omnia_infer.managed.pins.catalog.ModelCatalog`). The memory a mode has to spare is
@@ -25,6 +32,7 @@ from omnia_infer.config import AppConfig
 from omnia_infer.devices import DEVICE_PROBES, DeviceError, DeviceProbe, Host, Reason, Support
 from omnia_infer.managed.fetching.disk import DiskSpace
 from omnia_infer.managed.home import ManagedHome
+from omnia_infer.managed.llama_server import LlamaServerCheck, LlamaServerChoice, LlamaServers
 from omnia_infer.managed.pins import (
     CudaLibsPins,
     LlamaCppBuilds,
@@ -39,6 +47,9 @@ _GPU_RESERVE_MIB = 1024
 _MIB = 1024 * 1024
 #: The engine each kind of pinned model runs on.
 ENGINES = {"text": "llamacpp", "stt": "faster_whisper"}
+#: Probes whose hardware, once found, decides GPU mode: an NVIDIA GPU that cannot run the CUDA
+#: build is reported as such, not run through Vulkan in its place.
+_NO_SUBSTITUTE = frozenset({"nvidia"})
 
 
 class ControlReason:
@@ -66,7 +77,9 @@ class Capabilities:
                  builds: LlamaCppBuilds, *, host: Optional[Host] = None,
                  home: Optional[ManagedHome] = None, speech: Optional[bool] = None,
                  disk: Optional[DiskSpace] = None,
-                 cuda_libs: Optional[CudaLibsPins] = None) -> None:
+                 cuda_libs: Optional[CudaLibsPins] = None,
+                 llamacpp_binary: Optional[str] = None,
+                 check: Optional[LlamaServerCheck] = None) -> None:
         self.probes = sorted(probes, key=lambda p: p.priority)
         self.catalog = catalog
         self.builds = builds
@@ -76,14 +89,21 @@ class Capabilities:
         self.speech = speech_installed() if speech is None else speech
         self.disk = disk or DiskSpace()
         self.cuda_libs = cuda_libs or CudaLibsPins()
+        if llamacpp_binary is None:  # the home's own choice
+            selection = home.selection() if home is not None else None
+            llamacpp_binary = selection.llamacpp_binary if selection is not None else ""
+        #: The llama-server for each backend: the operator's own, or the pinned build.
+        self.servers = LlamaServers(builds, self.host, llamacpp_binary, check)
 
     @classmethod
-    def here(cls, home: Optional[ManagedHome] = None) -> Capabilities:
-        """Every registered probe, the pinned builds and models, this machine."""
+    def here(cls, home: Optional[ManagedHome] = None, *,
+             llamacpp_binary: Optional[str] = None) -> Capabilities:
+        """Every registered probe, the pinned builds and models, this machine; the llama-server
+        ``llamacpp_binary`` names ("" for none), or when None, the one the home's config does."""
         import omnia_infer.platforms  # noqa: F401 - registers every probe
 
         return cls([probe for _, probe in DEVICE_PROBES.items()], ModelCatalog(),
-                   LlamaCppBuilds(), home=home)
+                   LlamaCppBuilds(), home=home, llamacpp_binary=llamacpp_binary)
 
     def support(self, mode: str) -> Support:
         """Whether ``mode`` (``cpu`` or ``gpu``) can run here, on which backend, or why not."""
@@ -136,7 +156,7 @@ class Capabilities:
             "os": self.host.system,
             "arch": self.host.arch,
             "current_mode": current_mode,
-            "modes": {mode: {**support.to_dict(), "engine_ready": self._engine_ready(support)}
+            "modes": {mode: {**support.to_dict(), "engine_ready": self.engine_ready(support)}
                       for mode, support in modes.items()},
             "detected": [probe.registry_name for probe, answer in answers if answer.found],
             "memory": {"ram_mib": ram, "vram_mib": vram},
@@ -218,8 +238,10 @@ class Capabilities:
 
     def _engines(self, modes: dict[str, Support], selection: dict[str, Any]) -> dict[str, Any]:
         mode = selection.get("mode") if selection.get("mode") in MODES else "cpu"
+        llamacpp = self.llama_server(mode, modes[mode])
         return {
-            "llamacpp": {"installed": self._engine_ready(modes[mode])},
+            "llamacpp": llamacpp.to_dict(self.engine_ready(modes[mode])) if llamacpp
+            else {"installed": False, "source": ""},
             "faster_whisper": {"installed": self.speech,
                                "gpu": "cuda" if modes["gpu"].backend == "cuda" else "",
                                "gpu_libs_ready": self.gpu_libs_ready()},
@@ -239,35 +261,57 @@ class Capabilities:
             return None
 
     # --- the modes -----------------------------------------------------------------------------
-    def _answers(self) -> list[tuple[type[DeviceProbe], Support]]:
-        return [(probe, self._buildable(probe.support(self.host)))
+    def llama_server(self, mode: str,
+                     support: Optional[Support] = None) -> Optional[LlamaServerChoice]:
+        """The llama-server ``mode`` runs its text models on, or why it has none; None for a GPU
+        mode with no usable hardware, which needs no server to say so."""
+        support = support or self.support(mode)
+        if support.supported:
+            return self.servers.choose(support.backend)
+        if mode == "cpu":
+            return self.servers.choose("cpu")
+        for probe, answer in self._raw_answers():
+            if answer.supported:
+                return self.servers.choose(answer.backend)
+            if answer.found and probe.registry_name in _NO_SUBSTITUTE:
+                return None
+        return None
+
+    def _raw_answers(self) -> list[tuple[type[DeviceProbe], Support]]:
+        """Each GPU probe's answer about its hardware alone, before a llama-server is chosen."""
+        return [(probe, probe.support(self.host))
                 for probe in self.probes if probe.registry_name != "cpu"]
 
+    def _answers(self) -> list[tuple[type[DeviceProbe], Support]]:
+        return [(probe, self._buildable(answer)) for probe, answer in self._raw_answers()]
+
     def _cpu(self) -> Support:
-        if self.builds.find(self.host, "cpu") is None:
-            return Support.refused(Reason.NO_BUILD, "No llama.cpp build is pinned for "
-                                   f"{self.host.system} on {self.host.arch}.")
-        return Support.ready("cpu")
+        return self.servers.choose("cpu").refusal or Support.ready("cpu")
 
     def _buildable(self, answer: Support) -> Support:
-        """``answer``, refused when nothing is pinned for the backend it found."""
-        if answer.supported and self.builds.find(self.host, answer.backend) is None:
-            return Support.refused(Reason.NO_BUILD, f"No llama.cpp {answer.backend} build is "
-                                   f"pinned for {self.host.system} on {self.host.arch}.")
+        """``answer``, refused when no llama-server can run on the backend it found."""
+        if answer.supported:
+            return self.servers.choose(answer.backend).refusal or answer
         return answer
 
     @staticmethod
     def _gpu(answers: list[tuple[type[DeviceProbe], Support]]) -> Support:
-        for _probe, answer in answers:
-            if answer.supported:
+        for probe, answer in answers:
+            if answer.supported or (answer.found and probe.registry_name in _NO_SUBSTITUTE):
                 return answer
         found = [answer for _probe, answer in answers if answer.found]
-        no_build = [answer for answer in found if answer.reason_code == Reason.NO_BUILD]
+        no_build = [answer for answer in found if answer.reason_code in Reason.ENGINE]
         return (no_build or found or [Support.absent()])[0]
 
-    def _engine_ready(self, support: Support) -> bool:
-        build = self.builds.find(self.host, support.backend) if support.supported else None
-        return bool(build and self.home and self.home.has_build(build))
+    def engine_ready(self, support: Support) -> bool:
+        """Whether ``support``'s llama-server is here: the operator's own (there and
+        executable), or the pinned build, fetched."""
+        if not support.supported:
+            return False
+        choice = self.servers.choose(support.backend)
+        if choice.local is not None:
+            return True
+        return bool(choice.build and self.home and self.home.has_build(choice.build))
 
     # --- memory --------------------------------------------------------------------------------
     @staticmethod
