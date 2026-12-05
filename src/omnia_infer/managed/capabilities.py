@@ -51,11 +51,6 @@ class ControlReason:
     }
 
 
-def speech_installed() -> bool:
-    """Whether the speech-recognition engine (the ``stt`` extra) is installed here."""
-    return importlib.util.find_spec("faster_whisper") is not None
-
-
 class Capabilities:
     """The capability report for one host, from its probes and the pinned builds and models."""
 
@@ -72,7 +67,7 @@ class Capabilities:
         self.host = host or builds.host()
         self.home = home
         #: Whether the speech engine is installed; asked of this interpreter when not given.
-        self.speech = speech_installed() if speech is None else speech
+        self.speech = self.speech_installed() if speech is None else speech
         self.disk = disk or DiskSpace()
         self.cuda_libs = cuda_libs or CudaLibsPins()
         if llamacpp_binary is None:  # the home's own choice
@@ -82,6 +77,11 @@ class Capabilities:
         self.servers = LlamaServers(builds, self.host, llamacpp_binary, check)
         self.modes = ModeSupport(self.probes, self.host, self.servers, home)
         self.memory = HostMemory(self.probes)
+
+    @staticmethod
+    def speech_installed() -> bool:
+        """Whether the speech-recognition engine (the ``stt`` extra) is installed here."""
+        return importlib.util.find_spec("faster_whisper") is not None
 
     @classmethod
     def here(cls, home: Optional[ManagedHome] = None, *,
