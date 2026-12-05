@@ -8,8 +8,11 @@ so whether to start a model that way is decided from the load at the moment it s
 from __future__ import annotations
 
 import dataclasses
+import logging
 import os
-from typing import Optional
+from typing import ClassVar, Optional
+
+log = logging.getLogger(__name__)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -21,6 +24,9 @@ class CpuLoad:
     cpus: int
     #: Load per CPU at or above which the CPU counts as busy (``[server] cpu_busy_load``).
     busy_from: float
+    #: Whether "unknown" was logged: a platform without a load average says so once, not at
+    #: every model start.
+    _unknown_logged: ClassVar[bool] = False
 
     @classmethod
     def read(cls, busy_from: float) -> Optional["CpuLoad"]:
@@ -28,6 +34,9 @@ class CpuLoad:
         try:
             load = os.getloadavg()[0]
         except (OSError, AttributeError):  # AttributeError: no getloadavg on this platform
+            if not cls._unknown_logged:
+                cls._unknown_logged = True
+                log.debug("CPU load unknown here (no load average): models start as on idle CPUs")
             return None
         return cls(load=load, cpus=os.cpu_count() or 1, busy_from=busy_from)
 

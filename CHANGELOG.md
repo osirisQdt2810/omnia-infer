@@ -1,10 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.4.2
 
-- **The code is laid out by responsibility.** No behaviour changes: the commands, their flags,
-  JSON lines and exit codes, the HTTP API, config keys and environment variables are as in
-  0.4.1. The command line is one class per subcommand, the gateway's routes one router per area,
+Found on a Windows PC with an NVIDIA GPU: during `PUT /setup`, the job's `percent` went back at
+every step change (10% to 6% and back), reached 36%, then jumped to 100% when the job finished.
+
+- **The setup percent only goes up.** When a job moved to its next step (the llama.cpp build,
+  the CUDA libraries, a model), the bytes of the step's last file were dropped from the count.
+  They are now counted as finished at every step change as well as between files, so `percent`
+  in `GET /setup` grows with the download and stays at 99 until the job is `done`.
+- **No "CPU load unknown" at every model start on Windows.** Windows has no load average, so
+  the CPU load cannot be read there; models still start as on an idle CPU. That is now logged
+  once, at debug level, instead of ending every model's start line.
+- **The code is laid out by responsibility.** The move itself changes no behaviour: the
+  commands, their flags, JSON lines and exit codes, the HTTP API, config keys and environment
+  variables are as in 0.4.1. The command line is one class per subcommand, the gateway's routes one router per area,
   and the larger classes are split into collaborators. The layout and its rules are in
   [CONTRIBUTING.md](CONTRIBUTING.md#code-layout).
 
