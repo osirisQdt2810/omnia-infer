@@ -1,36 +1,45 @@
-# omnia-llm
+# omnia-infer
 
-Your own AI models for [Omnia](https://github.com/osirisQdt2810/omnia), the Anki add-on. Run them
-on a GPU server, a Mac or an ordinary computer, and Omnia writes and illustrates your cards with
-them: no paid API, and your notes only go to machines you chose.
+Your own AI models behind one OpenAI-compatible address, built for
+[Omnia](https://github.com/osirisQdt2810/omnia), the Anki add-on, and usable by any client that
+speaks the OpenAI API. Run it on a GPU server, a Mac or an ordinary computer: no paid API, and
+your notes and recordings only go to machines you chose.
+
+Until version 0.4 it was called omnia-llm. The old repository address still leads here.
 
 ## What you get
 
-- **One address and one token.** Omnia connects to omnia-llm the way it connects to any other
-  provider, and lists the models it offers for you to pick.
-- **Text and images.** Definitions, examples and translations from a text model, and pictures for
-  your cards from an image model.
+- **One address and one token.** A client connects to omnia-infer the way it connects to any other
+  provider, and lists the models it offers.
+- **Text, speech and images.** Definitions, examples and translations from a text model; spoken
+  answers turned into text, with each word's timing and how sure the model is of it, from a
+  speech model (Whisper); pictures for your cards from an image model.
+- **Models chosen when you want them.** An install can start with no model at all. You pick the
+  text and speech models, and the processor or the GPU, later, from Omnia or from the command
+  line; only then is anything downloaded.
 - **Only running when used.** A model starts with the first request and stops after 30 minutes
   without one, so nothing holds a GPU or memory between study sessions.
 - **Access you control.** Every request needs a token that you issued, and a revoked token stops
-  working immediately.
+  working immediately. Only an admin token can change which models the server runs.
 
 ## Get started
 
 | Your machine | Guide | What it runs |
 |---|---|---|
-| Mac with Apple Silicon | [Mac](docs/guidance/apple.md) | A small text model on the Mac's GPU |
-| Linux with an NVIDIA GPU | [NVIDIA](docs/guidance/nvidia.md) | A 14B text model and an image model on one 24 GB GPU |
+| Mac with Apple Silicon | [Mac](docs/guidance/apple.md) | A text model on the Mac's GPU, speech on its processor |
+| Linux with an NVIDIA GPU | [NVIDIA](docs/guidance/nvidia.md) | Text, speech and images on one 24 GB GPU |
 | Linux with an AMD GPU | [AMD](docs/guidance/rocm.md) | Preview: not yet tried on AMD hardware |
-| A Windows PC | [Windows](docs/guidance/windows.md) | A text model on an NVIDIA, AMD or Intel GPU, or on the processor |
-| Any Mac or Linux computer | [CPU](docs/guidance/cpu.md) | A small text model, no GPU needed |
+| A Windows PC | [Windows](docs/guidance/windows.md) | Text and speech on an NVIDIA GPU, text on an AMD or Intel GPU, or both on the processor |
+| Any computer | [CPU](docs/guidance/cpu.md) | A small text model and a speech model, no GPU needed |
 
-Omnia can also install omnia-llm on the computer that runs Anki and run it for you:
-[installed from Omnia](docs/guidance/from-omnia.md).
+Omnia can also install omnia-infer on the computer that runs Anki and run it for you:
+[installed from Omnia](docs/guidance/from-omnia.md). To run it on a server and choose its models
+and mode from Omnia: [a server you set up from Omnia](docs/guidance/managed-server.md).
 
-Each guide ends with the three values to enter in Omnia. After that, you can
+Each guide ends with the values to enter in Omnia. After that, you can
 [use it from other computers](docs/guidance/remote-access.md) or
-[change or add models](docs/guidance/models.md). To build a server of your own instead, see
+[change or add models](docs/guidance/models.md). Programs that set a server up on someone's behalf
+use [the setup API](docs/setup-api.md). To build a server of your own instead, see
 [what Omnia expects from a server](https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/server-contract.md).
 
 ## In this repository
@@ -40,9 +49,9 @@ Each guide ends with the three values to enter in Omnia. After that, you can
 | `configs/` | Ready-made setups, one per kind of machine |
 | `scripts/` | Install and run |
 | `deploy/` | Run it as a background service, and publish it over HTTPS |
-| `docs/guidance/` | The guides above |
+| `docs/` | The guides above, and the setup API |
 | `src/`, `tests/` | The server and its tests |
 
-What it downloads and keeps stays inside this folder: models in `.model-cache/`, llama.cpp
-builds in `bin/`, tokens and logs in `state/`, and a config written by `omnia-llm init` in
-`config.toml`. None of them is ever committed.
+What it downloads and keeps stays inside its home folder (this one, for a checkout): models in
+`.model-cache/`, llama.cpp builds and CUDA libraries in `bin/`, tokens and logs in `state/`, and a
+config written by `omnia-infer init` in `config.toml`. None of them is ever committed.

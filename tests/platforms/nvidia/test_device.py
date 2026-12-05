@@ -6,8 +6,8 @@ import types
 
 import pytest
 
-from omnia_llm.devices import DeviceError, DisplayAdapters, Host, Reason, Support
-from omnia_llm.platforms.nvidia.device import NvidiaProbe
+from omnia_infer.devices import DeviceError, DisplayAdapters, Host, Reason, Support
+from omnia_infer.platforms.nvidia.device import NvidiaProbe
 
 
 class TestNvidia:
@@ -27,7 +27,7 @@ class TestNvidia:
             "CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": "7"}
 
     def test_an_unreadable_tool_is_an_error_not_a_guess(self, monkeypatch):
-        import omnia_llm.platforms.nvidia.device as mod
+        import omnia_infer.platforms.nvidia.device as mod
 
         def boom(_args):
             raise FileNotFoundError("nvidia-smi")
@@ -52,7 +52,7 @@ class TestWhatAManagedInstallCanRunOnIt:
     def windows(self, monkeypatch):
         """A Windows machine with ``smi`` (nvidia-smi's banner CUDA, or None for no nvidia-smi),
         ``nvcuda`` (the DLL's version, or None) and ``adapters`` (display adapter names)."""
-        import omnia_llm.platforms.nvidia.device as mod
+        import omnia_infer.platforms.nvidia.device as mod
 
         def setup(smi=None, nvcuda=None, adapters=()):
             monkeypatch.setattr(mod.shutil, "which", lambda name: "nvidia-smi" if smi else None)
@@ -93,10 +93,15 @@ class TestWhatAManagedInstallCanRunOnIt:
         answer = NvidiaProbe.support(Host("windows", "arm64"))
         assert answer.reason_code == Reason.NO_BUILD
 
-    def test_on_linux_it_runs_through_vulkan_so_only_its_absence_is_answered(self, monkeypatch):
-        monkeypatch.setattr(NvidiaProbe, "available", classmethod(lambda cls: True))
-        answer = NvidiaProbe.support(Host("linux", "x86_64"))
-        assert answer.found and answer.reason_code == Reason.VULKAN_MISSING
+    def test_on_linux_a_current_driver_runs_the_cuda_build(self, windows):
+        windows(smi="12.6")
+        linux = Host("linux", "x86_64", cuda_needed=(12, 4))
+        assert NvidiaProbe.support(linux) == Support.ready("cuda")
+
+    def test_on_linux_an_old_driver_is_refused_so_vulkan_can_answer(self, windows):
+        windows(smi="11.4")
+        answer = NvidiaProbe.support(Host("linux", "x86_64", cuda_needed=(12, 4)))
+        assert answer.reason_code == Reason.DRIVER_TOO_OLD
 
     def test_a_mac_has_none(self):
         assert not NvidiaProbe.support(Host("macos", "arm64")).found

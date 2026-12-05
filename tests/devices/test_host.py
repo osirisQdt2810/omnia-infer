@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-import omnia_llm.devices.host as mod
-from omnia_llm.devices import Host
+import omnia_infer.devices.host as mod
+from omnia_infer.devices import Host
 
 
 @pytest.mark.parametrize("system, machine, expected", [

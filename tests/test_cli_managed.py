@@ -15,9 +15,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from omnia_llm import cli
-from omnia_llm.managed import FetchError, ManagedHome
-from omnia_llm.server.tokens import TokenStore
+from omnia_infer import cli
+from omnia_infer.managed import FetchError, ManagedHome
+from omnia_infer.server.access.tokens import TokenStore
 from tests.helpers import free_port
 
 TOKEN = "omnia-" + "k" * 40
@@ -34,7 +34,7 @@ class TestTokenAdopt:
         out, err = capsys.readouterr()
         assert out == "" and err == ""
         store = TokenStore(tmp_path / "state" / "tokens.json")
-        assert store.verify(TOKEN) == "omnia"
+        assert store.verify(TOKEN).name == "omnia" and not store.verify(TOKEN).admin
         assert TOKEN not in (tmp_path / "state" / "tokens.json").read_text(encoding="utf-8")
 
     def test_the_token_is_never_taken_from_the_command_line(self, tmp_path, monkeypatch, capsys):
@@ -50,6 +50,13 @@ class TestTokenAdopt:
     def test_adopting_the_same_token_twice_is_safe(self, tmp_path, monkeypatch):
         assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
         assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+
+    def test_admin_upgrades_the_same_token_in_place(self, tmp_path, monkeypatch):
+        """How a client gives its existing key the admin scope: the same name, the same token."""
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin", "--admin") == 0
+        store = TokenStore(tmp_path / "state" / "tokens.json")
+        assert store.verify(TOKEN).admin and len(store.names()) == 1
 
     def test_a_name_already_taken_must_be_revoked_first(self, tmp_path, monkeypatch, capsys):
         """Silently kept, the old token would answer, and the new one get a 401."""
@@ -75,6 +82,11 @@ class TestFetching:
                 calls.append(("model", model_id))
                 raise FetchError("m.gguf is not the pinned file")
 
+            def gpu_libs(self, progress):
+                calls.append(("gpu_libs",))
+                progress("cublas.whl")(5, 5)
+                return Path("bin") / "cuda-libs" / "cublas-12.8.4.1"
+
         monkeypatch.setattr(cli, "_installer", lambda home: Fake())
         return calls
 
@@ -89,9 +101,18 @@ class TestFetching:
     def test_a_failed_fetch_is_a_json_error_and_exit_code_1(self, tmp_path, capsys, installer):
         assert cli.main(["models", "fetch", "m", "--home", str(tmp_path)]) == 1
         out, err = capsys.readouterr()
-        assert json.loads(out.splitlines()[-1]) == {"event": "error",
+        assert json.loads(out.splitlines()[-1]) == {"event": "error", "code": "fetch_failed",
                                                     "message": "m.gguf is not the pinned file"}
         assert "not the pinned file" in err
+
+    def test_engines_fetch_cuda_libs_needs_no_backend(self, tmp_path, capsys, installer):
+        assert cli.main(["engines", "fetch", "cuda-libs", "--home", str(tmp_path)]) == 0
+        events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        assert events[-1]["event"] == "ready" and installer == [("gpu_libs",)]
+
+    def test_llamacpp_without_a_backend_is_a_usage_mistake(self, tmp_path, capsys, installer):
+        assert cli.main(["engines", "fetch", "llamacpp", "--home", str(tmp_path)]) == 2
+        assert installer == []
 
     def test_an_unknown_backend_is_a_usage_mistake(self, tmp_path):
         with pytest.raises(SystemExit) as done:
@@ -112,6 +133,44 @@ class TestInit:
         assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--model",
                          "nope"]) == 1
         assert "no pinned model 'nope'" in capsys.readouterr().err
+
+    def test_a_home_needs_no_model(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu"]) == 0
+        said = json.loads(capsys.readouterr().out)
+        assert (said["text"], said["stt"], said["engine_ports"]) == ("", [], {})
+        assert ManagedHome(tmp_path).selection().mode == "cpu"
+
+    def test_a_new_home_needs_a_mode(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path)]) == 1
+        assert "pass --mode" in capsys.readouterr().err
+
+    def test_rerunning_it_keeps_the_mode_and_models_and_picks_new_engine_ports(self, tmp_path,
+                                                                              capsys):
+        home = str(tmp_path)
+        assert cli.main(["init", "--home", home, "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m", "--port", "18741", "--shared"]) == 0
+        first = json.loads(capsys.readouterr().out)
+        assert cli.main(["init", "--home", home]) == 0
+        again = json.loads(capsys.readouterr().out)
+        assert (again["mode"], again["text"], again["port"], again["shared"]) == (
+            "cpu", "qwen3-1.7b-q4_k_m", 18741, True)
+        assert again["engine_port"] != first["engine_port"]
+
+    def test_an_empty_text_clears_the_model(self, tmp_path, capsys):
+        home = str(tmp_path)
+        assert cli.main(["init", "--home", home, "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m"]) == 0
+        assert cli.main(["init", "--home", home, "--text", ""]) == 0
+        assert ManagedHome(tmp_path).selection().text == ""
+
+    def test_a_0_3_home_is_upgraded_keeping_its_mode_and_model(self, tmp_path, capsys):
+        _write_home(tmp_path, free_port(), free_port())
+        text = (tmp_path / "config.toml").read_text(encoding="utf-8").replace(
+            'id = "m"', 'id = "qwen3-1.7b-q4_k_m"')
+        (tmp_path / "config.toml").write_text(text, encoding="utf-8")
+        assert cli.main(["init", "--home", str(tmp_path)]) == 0
+        selection = ManagedHome(tmp_path).selection()
+        assert (selection.mode, selection.text) == ("cpu", "qwen3-1.7b-q4_k_m")
 
 
 def _write_home(home: Path, gateway_port: int, engine_port: int, probe: str = "cpu") -> None:
@@ -163,7 +222,7 @@ class TestServe:
 
     def test_mode_needs_a_home_that_was_set_up(self, tmp_path, capsys):
         assert cli.main(["serve", "--home", str(tmp_path), "--mode", "cpu"]) == 1
-        assert "omnia-llm init" in capsys.readouterr().err
+        assert "omnia-infer init" in capsys.readouterr().err
 
     def test_a_port_in_use_is_exit_code_3_and_starts_nothing(self, tmp_path, capsys):
         with socket.socket() as squatter:
@@ -185,7 +244,7 @@ class TestServe:
             [str(tmp_path), os.environ.get("PYTHONPATH", "")])}
         with open(tmp_path / "gateway.log", "wb") as log:
             gateway = subprocess.Popen(
-                [sys.executable, "-m", "omnia_llm", "serve", "--home", str(home), "--mode", "cpu",
+                [sys.executable, "-m", "omnia_infer", "serve", "--home", str(home), "--mode", "cpu",
                  "--exit-with-stdin"], stdin=subprocess.PIPE, stdout=log, stderr=log, env=env)
         try:
             base, auth = (f"http://127.0.0.1:{gateway_port}",
@@ -226,3 +285,56 @@ def _until(condition, gateway, tmp_path, timeout=60.0):
         assert gateway.poll() is None, said
         assert time.monotonic() < deadline, said
         time.sleep(0.2)
+
+
+def _error_line(out: str) -> dict:
+    return json.loads(out.strip().splitlines()[-1])
+
+
+class TestEveryFailureSaysWhy:
+    """A program running the CLI (Omnia) reads the JSON line; a person reads stderr."""
+
+    def test_a_full_disk_is_named_with_both_sizes(self, tmp_path, capsys, monkeypatch):
+        from omnia_infer.managed import DiskFull
+
+        class Full:
+            def model(self, model_id, progress):
+                raise DiskFull(2_600_000_000, 1_100_000_000)
+
+        monkeypatch.setattr(cli, "_installer", lambda home: Full())
+        assert cli.main(["models", "fetch", "whisper-small.en", "--home", str(tmp_path)]) == 1
+        out, err = capsys.readouterr()
+        assert _error_line(out) == {"event": "error", "code": "disk_full",
+                                    "message": "not enough disk space: need 2.6 GB, have 1.1 GB"}
+        assert "not enough disk space" in err
+
+    def test_a_usage_mistake_is_a_json_line_and_exit_code_2(self, capsys):
+        with pytest.raises(SystemExit) as done:
+            cli.main(["init", "--mode", "fast"])
+        assert done.value.code == 2
+        assert _error_line(capsys.readouterr().out)["code"] == "usage"
+
+    def test_a_refused_init_is_a_json_line(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--text",
+                         "nope"]) == 1
+        out, err = capsys.readouterr()
+        line = _error_line(out)
+        assert line["code"] == "config" and "no pinned model 'nope'" in line["message"]
+        assert "no pinned model 'nope'" in err
+
+    def test_an_unknown_model_to_fetch_is_a_json_line(self, tmp_path, capsys):
+        assert cli.main(["models", "fetch", "nope", "--home", str(tmp_path)]) == 1
+        line = _error_line(capsys.readouterr().out)
+        assert line["code"] == "unknown_model" and line["message"].startswith("no pinned model")
+
+    def test_a_refused_token_is_a_json_line(self, tmp_path, monkeypatch, capsys):
+        assert _adopt(tmp_path, monkeypatch, "short", "--stdin") == 1
+        assert _error_line(capsys.readouterr().out)["code"] == "token"
+
+    def test_a_port_in_use_is_a_json_line(self, tmp_path, capsys):
+        with socket.socket() as squatter:
+            squatter.bind(("127.0.0.1", 0))
+            squatter.listen()
+            _write_home(tmp_path, squatter.getsockname()[1], free_port())
+            assert cli.main(["serve", "--home", str(tmp_path)]) == 3
+        assert _error_line(capsys.readouterr().out)["code"] == "port_in_use"

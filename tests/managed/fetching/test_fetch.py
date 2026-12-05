@@ -8,8 +8,8 @@ import hashlib
 import httpx
 import pytest
 
-from omnia_llm.managed.fetching import FetchError, PinnedFetch
-from omnia_llm.managed.pins import PinnedAsset
+from omnia_infer.managed.fetching import FetchError, PinnedFetch
+from omnia_infer.managed.pins import PinnedAsset
 
 BODY = b"gguf" * 300_000  # 1.2 MB: more than one chunk
 URL = "https://example.invalid/files/model.gguf"

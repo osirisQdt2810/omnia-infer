@@ -1,13 +1,5 @@
-"""omnia-llm: serve self-hosted models to Omnia through one lazy, token-guarded gateway.
+"""0.3's package name, kept for one release: ``python -m omnia_llm`` runs ``omnia-infer``.
 
-The layers, each open for extension through a registry (``registry.py``):
-
-* ``devices``  — where a model can run: NVIDIA, ROCm, Apple Silicon, Vulkan, CPU
-  (``@register_device_probe``).
-* ``engines``  — how a model is served: vLLM, diffusers, MLX, llama.cpp (``@register_engine``).
-* ``managed``  — what this machine can run as a managed install, and the pinned builds and
-  models; above ``devices``, below ``server`` and the CLI.
-* ``server``   — the OpenAI-compatible gateway: tokens, lockout, lazy start, idle stop.
+The project is ``omnia_infer`` now. This shim only keeps a deployed unit file, alias or script
+that still says ``python -m omnia_llm`` working until it is updated; nothing else is re-exported.
 """
-
-__version__ = "0.3.1"

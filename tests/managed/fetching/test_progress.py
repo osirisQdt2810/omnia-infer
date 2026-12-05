@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import json
 
-from omnia_llm.managed.fetching import JsonLines
+from omnia_infer.managed.fetching import JsonLines
 from tests.managed.fetching.test_fetch import BODY, fetcher, pin
 
 

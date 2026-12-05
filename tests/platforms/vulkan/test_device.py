@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-import omnia_llm.platforms.vulkan.device as mod
-from omnia_llm.devices import DisplayAdapters, Host, Reason, Support, detect
-from omnia_llm.platforms.vulkan.device import VulkanProbe
+import omnia_infer.platforms.vulkan.device as mod
+from omnia_infer.devices import DisplayAdapters, Host, Reason, Support, detect
+from omnia_infer.platforms.vulkan.device import VulkanProbe
 
 LINUX = Host("linux", "x86_64")
 

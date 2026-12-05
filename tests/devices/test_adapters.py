@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import omnia_llm.devices.adapters as mod
-from omnia_llm.devices import DisplayAdapters
+import omnia_infer.devices.adapters as mod
+from omnia_infer.devices import DisplayAdapters
 
 
 def test_names_are_matched_case_aside(monkeypatch):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_llm.devices import Reason, Support
+from omnia_infer.devices import Reason, Support
 
 
 def test_nothing_found_is_no_gpu_with_a_reason():

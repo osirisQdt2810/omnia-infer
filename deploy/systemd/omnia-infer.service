@@ -1,0 +1,20 @@
+[Unit]
+Description=omnia-infer gateway (lazy models on one free device)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/workspaces/omnia-infer
+# The config to serve lives in deploy/omnia-infer.env (gitignored): OMNIA_INFER_CONFIG=configs/<name>.toml,
+# or nothing, for this folder's own config.toml (omnia-infer init).
+EnvironmentFile=%h/workspaces/omnia-infer/deploy/omnia-infer.env
+ExecStart=%h/workspaces/omnia-infer/scripts/run.sh
+Restart=on-failure
+RestartSec=5
+# The gateway holds no device; the engines it spawns do, and are reaped when idle. Killing the
+# whole control group on stop is what stops a restart leaking a held card.
+KillMode=control-group
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

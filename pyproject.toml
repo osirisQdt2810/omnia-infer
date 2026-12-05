@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "omnia-llm"
-version = "0.3.1"
+name = "omnia-infer"
+version = "0.4.0"
 description = "A lazy, token-guarded OpenAI-compatible gateway for self-hosted models, built for the Omnia Anki add-on"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,17 +26,23 @@ dependencies = [
 # pinned in the script: they depend on the machine's CUDA driver, not on this package.
 apple = ["mlx-lm>=0.31"]
 image = ["diffusers>=0.35", "transformers>=4.45", "accelerate", "torch", "pillow"]
+# Speech recognition (Whisper). Compiled wheels for macOS, Windows and Linux; CTranslate2 4.7+
+# needs only cuBLAS on CUDA, which a managed home fetches itself (engines fetch cuda-libs).
+# av stays uncapped: the worker adapts to PyAV 19's API.
+stt = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
 [project.scripts]
-omnia-llm = "omnia_llm.cli:main"
+omnia-infer = "omnia_infer.cli:main"
+# 0.3's name, kept for one release so a deployed unit file or alias keeps working.
+omnia-llm = "omnia_infer.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-# The managed install's presets, which `omnia-llm init` reads from the installed package.
-omnia_llm = ["presets/*.toml"]
+# The managed install's presets, which `omnia-infer init` reads from the installed package.
+omnia_infer = ["presets/*.toml"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

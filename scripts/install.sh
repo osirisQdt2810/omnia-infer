@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Install omnia-llm and ONE platform's engines into a virtualenv.
+# Install omnia-infer and ONE platform's engines into a virtualenv.
 #
 #   scripts/install.sh apple     # Apple Silicon: MLX
 #   scripts/install.sh nvidia    # NVIDIA: vLLM + diffusers (pinned for a CUDA 12.6 driver)
-#   scripts/install.sh cpu       # the gateway only; `omnia-llm engines fetch` downloads llama.cpp
+#   scripts/install.sh cpu       # the gateway only; `omnia-infer engines fetch` downloads llama.cpp
+#
+# Every platform gets speech recognition too (the `stt` extra: faster-whisper).
 #
 # Environment: PYTHON (default python3), VENV (default .venv).
 set -euo pipefail
@@ -17,7 +19,7 @@ VENV="${VENV:-.venv}"
 
 case "$PLATFORM" in
   apple)
-    "$VENV/bin/pip" install -q -e ".[apple,dev]"
+    "$VENV/bin/pip" install -q -e ".[apple,stt,dev]"
     ;;
   nvidia)
     # The reference box's driver is CUDA 12.6 with no root to upgrade it, which pins the stack:
@@ -29,15 +31,15 @@ case "$PLATFORM" in
         --index-url https://download.pytorch.org/whl/cu126
     "$VENV/bin/pip" install -q vllm==0.16.0 "diffusers==0.35.1" "transformers==4.57.*" \
         "huggingface-hub==0.36.*" accelerate safetensors pillow
-    "$VENV/bin/pip" install -q -e ".[dev]"
+    "$VENV/bin/pip" install -q -e ".[stt,dev]"
     ;;
   cpu)
-    "$VENV/bin/pip" install -q -e ".[dev]"
-    echo "next: $VENV/bin/omnia-llm capabilities, then the steps in docs/guidance/cpu.md"
+    "$VENV/bin/pip" install -q -e ".[stt,dev]"
+    echo "next: $VENV/bin/omnia-infer capabilities, then the steps in docs/guidance/cpu.md"
     ;;
   *)
     echo "unknown platform: $PLATFORM (apple|nvidia|cpu)" >&2
     exit 2
     ;;
 esac
-echo "installed into $VENV — next: $VENV/bin/omnia-llm devices"
+echo "installed into $VENV — next: $VENV/bin/omnia-infer devices"
