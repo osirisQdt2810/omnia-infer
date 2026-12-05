@@ -1,9 +1,9 @@
 import pytest
 
-import omnia_llm.platforms  # noqa: F401 - registers MLX, which a shipped config uses
-from omnia_llm import config
-from omnia_llm.config import ROOT, AppConfig, ConfigError, resolve_home
-from omnia_llm.engines import ENGINES
+import omnia_infer.platforms  # noqa: F401 - registers MLX, which a shipped config uses
+from omnia_infer import config
+from omnia_infer.config import ROOT, AppConfig, ConfigError, resolve_home
+from omnia_infer.engines import ENGINES
 
 
 def _cfg(**overrides):
@@ -52,6 +52,7 @@ class TestTheHome:
     def test_a_checkout_is_its_own_home(self, monkeypatch):
         """Hand-run checkouts behave as they always did."""
         monkeypatch.delenv(config.HOME_ENV, raising=False)
+        monkeypatch.delenv(config.LEGACY_HOME_ENV, raising=False)
         assert resolve_home() == ROOT
 
     def test_the_flag_wins_over_the_environment(self, tmp_path, monkeypatch):
@@ -62,6 +63,7 @@ class TestTheHome:
     def test_an_installed_package_never_writes_into_site_packages(self, tmp_path, monkeypatch):
         """Its own folder is inside site-packages, where state and downloads do not belong."""
         monkeypatch.delenv(config.HOME_ENV, raising=False)
+        monkeypatch.delenv(config.LEGACY_HOME_ENV, raising=False)
         monkeypatch.setattr(config, "ROOT", tmp_path / "lib")
         assert resolve_home() == config.INSTALLED_HOME.expanduser()
 

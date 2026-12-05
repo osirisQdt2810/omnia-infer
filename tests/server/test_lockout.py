@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_llm.server.lockout import (
+from omnia_infer.server.lockout import (
     BLOCK_SECONDS,
     MAX_FAILURES,
     SWEEP_ABOVE,

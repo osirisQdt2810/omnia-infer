@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from omnia_llm.devices import Host, Reason
-from omnia_llm.platforms.rocm.device import RocmProbe
+from omnia_infer.devices import Host, Reason
+from omnia_infer.platforms.rocm.device import RocmProbe
 
 
 class TestRocm:

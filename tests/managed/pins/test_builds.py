@@ -6,9 +6,9 @@ import re
 
 import pytest
 
-from omnia_llm.devices import Host
-from omnia_llm.managed.pins import LlamaCppBuilds
-from omnia_llm.managed.pins.builds import PINNED_BUILDS, TAG
+from omnia_infer.devices import Host
+from omnia_infer.managed.pins import LlamaCppBuilds
+from omnia_infer.managed.pins.builds import PINNED_BUILDS, TAG
 
 
 @pytest.mark.parametrize("build", PINNED_BUILDS, ids=lambda b: f"{b.system}-{b.arch}-{b.backend}")

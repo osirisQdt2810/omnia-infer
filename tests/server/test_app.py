@@ -7,9 +7,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from omnia_llm.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
-from omnia_llm.server.app import create_app
-from omnia_llm.server.lockout import MAX_FAILURES
+from omnia_infer.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
+from omnia_infer.server.app import create_app
+from omnia_infer.server.lockout import MAX_FAILURES
 from tests.helpers import fake_probe, gpu
 
 TEXT = ModelSpec("omnia-local", "text", "vllm", 8722, options={"model": "t"})
@@ -90,7 +90,7 @@ def test_no_path_but_health_answers_without_a_token(gateway, path, method):
 def test_the_model_listing_has_kinds(client):
     c, token = client
     data = c.get("/v1/models", headers={"Authorization": f"Bearer {token}"}).json()["data"]
-    assert data == [{"id": "omnia-local", "object": "model", "owned_by": "omnia-llm",
+    assert data == [{"id": "omnia-local", "object": "model", "owned_by": "omnia-infer",
                      "kind": "text"}]
 
 
@@ -124,7 +124,7 @@ def test_the_listing_answers_from_config_however_it_is_slashed(gateway, path):
 
 def test_one_model_is_described_from_config(gateway):
     r = gateway.request("GET", "/v1/models/sdxl-turbo")
-    assert r.json() == {"id": "sdxl-turbo", "object": "model", "owned_by": "omnia-llm",
+    assert r.json() == {"id": "sdxl-turbo", "object": "model", "owned_by": "omnia-infer",
                         "kind": "image"}
     assert gateway.started == []
 
@@ -244,7 +244,7 @@ def test_the_first_versions_key_keeps_working(tmp_path):
 def test_revoking_the_first_versions_key_survives_a_restart(tmp_path):
     """The gateway adopts the old key file at every start, so revoking has to retire the file,
     or the next restart would quietly let the key back in."""
-    from omnia_llm import cli
+    from omnia_infer import cli
 
     config_file = _config_file(tmp_path)
     (tmp_path / "state").mkdir()
@@ -395,7 +395,7 @@ class TestCapabilities:
     @pytest.fixture
     def reports(self, monkeypatch):
         """Records the home and the mode each report was asked for, and answers a stand-in."""
-        import omnia_llm.server.app as app_module
+        import omnia_infer.server.app as app_module
 
         asked = []
 

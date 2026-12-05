@@ -9,7 +9,9 @@ state/
 /hf-cache/
 /logs/
 # This deployment's choices: its config and its public address (see deploy/*.example), and the
-# config `omnia-llm init` writes into a checkout.
+# config `omnia-infer init` writes into a checkout.
+deploy/omnia-infer.env
+# 0.3's name for it, which a checkout updated in place still holds.
 deploy/omnia-llm.env
 deploy/ngrok.env
 /config.toml

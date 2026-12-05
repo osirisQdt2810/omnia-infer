@@ -7,7 +7,7 @@ import asyncio
 import httpx
 import pytest
 
-from omnia_llm.config import (
+from omnia_infer.config import (
     AppConfig,
     CpuBusyOverride,
     DevicesConfig,
@@ -15,8 +15,8 @@ from omnia_llm.config import (
     PathsConfig,
     ServerConfig,
 )
-from omnia_llm.engines import EngineBusy
-from omnia_llm.server.manager import ModelManager
+from omnia_infer.engines import EngineBusy
+from omnia_infer.server.manager import ModelManager
 from tests.helpers import cpu, fake_lifecycle, fake_probe, gpu, until
 
 #: As configs/nvidia-24gb-gemma4.toml has them: 15.5 GB with some experts in RAM, 19 GB without.

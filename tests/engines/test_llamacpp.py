@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_llm.config import ConfigError
-from omnia_llm.devices import Device
-from omnia_llm.engines import ENGINES
+from omnia_infer.config import ConfigError
+from omnia_infer.devices import Device
+from omnia_infer.engines import ENGINES
 from tests.helpers import fake_probe, gpu, spec
 
 CPU = Device(backend="cpu", index=0, name="cpu", memory_total_mib=1, exclusive=True)

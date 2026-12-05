@@ -7,7 +7,7 @@ import stat
 
 import pytest
 
-from omnia_llm.server.settings import RuntimeSettings
+from omnia_infer.server.settings import RuntimeSettings
 from tests.helpers import posix_only
 
 

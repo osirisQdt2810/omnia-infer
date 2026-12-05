@@ -33,7 +33,7 @@
 
 ---
 
-## omnia-llm checklist
+## omnia-infer checklist
 <!-- Delete a line only when it genuinely cannot apply. "N/A — why" is a valid answer. -->
 
 - **Platforms**: which of NVIDIA / AMD / Apple / CPU this touches, and what ran on real hardware.

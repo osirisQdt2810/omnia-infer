@@ -7,13 +7,13 @@ import time
 import httpx
 import pytest
 
-from omnia_llm import cli, config
+from omnia_infer import cli, config
 from tests.helpers import free_port, posix_only
 
 
 def test_tokens_need_no_config_while_state_is_where_it_always_is(tmp_path, monkeypatch, capsys):
     """Every shipped config leaves state/ at its default, so asking for one is only friction."""
-    monkeypatch.delenv("OMNIA_LLM_CONFIG", raising=False)
+    monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
 
     assert cli.main(["token", "issue", "laptop", "--home", str(tmp_path)]) == 0
     token = capsys.readouterr().out.strip()
@@ -25,7 +25,7 @@ def test_tokens_need_no_config_while_state_is_where_it_always_is(tmp_path, monke
 class TestTheHome:
     def test_the_home_can_come_from_the_environment(self, tmp_path, monkeypatch, capsys):
         """How a service names it: no flag to forget in every command it runs."""
-        monkeypatch.delenv("OMNIA_LLM_CONFIG", raising=False)
+        monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
         monkeypatch.setenv(config.HOME_ENV, str(tmp_path))
         assert cli.main(["token", "issue", "laptop"]) == 0
         assert (tmp_path / "state" / "tokens.json").is_file()
@@ -42,10 +42,44 @@ class TestTheHome:
         assert loaded.paths.state == tmp_path / "kept"
         assert loaded.paths.model_cache == tmp_path / ".model-cache"
 
+    def test_the_0_3_home_variable_is_still_read(self, tmp_path, monkeypatch):
+        """A unit file written for omnia-llm 0.3 names OMNIA_LLM_HOME; it keeps its home."""
+        monkeypatch.delenv(config.HOME_ENV, raising=False)
+        monkeypatch.setenv(config.LEGACY_HOME_ENV, str(tmp_path))
+        assert config.resolve_home() == tmp_path.resolve()
+        monkeypatch.setenv(config.HOME_ENV, str(tmp_path / "new"))
+        assert config.resolve_home() == (tmp_path / "new").resolve()
+
+    def test_the_0_3_config_variable_is_still_read(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
+        monkeypatch.setenv("OMNIA_LLM_CONFIG", str(_models_config(tmp_path, model="m.gguf")))
+        assert cli._config(None, tmp_path).models[0].id
+
+    def test_an_installed_package_keeps_the_0_3_home_while_only_it_exists(self, tmp_path,
+                                                                          monkeypatch, capsys):
+        for name in (config.HOME_ENV, config.LEGACY_HOME_ENV):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setattr(config, "ROOT", tmp_path / "site-packages")
+        monkeypatch.setattr(config, "INSTALLED_HOME", tmp_path / ".omnia-infer")
+        monkeypatch.setattr(config, "LEGACY_INSTALLED_HOME", tmp_path / ".omnia-llm")
+        assert config.resolve_home() == tmp_path / ".omnia-infer"
+        (tmp_path / ".omnia-llm").mkdir()
+        assert config.resolve_home() == tmp_path / ".omnia-llm"
+        assert "0.3 home" in capsys.readouterr().err
+        (tmp_path / ".omnia-infer").mkdir()
+        assert config.resolve_home() == tmp_path / ".omnia-infer"
+
     def test_no_config_lists_the_homes_own(self, tmp_path, monkeypatch, capsys):
-        monkeypatch.delenv("OMNIA_LLM_CONFIG", raising=False)
+        monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
         assert cli.main(["models", "--home", str(tmp_path)]) == 1
         assert "available: none" in capsys.readouterr().err
+
+
+def test_python_m_omnia_llm_still_runs_the_cli():
+    """0.3's module name, kept for one release so a deployed unit file keeps working."""
+    done = subprocess.run([sys.executable, "-m", "omnia_llm", "--help"], capture_output=True,
+                          text=True, timeout=60)
+    assert done.returncode == 0 and "omnia-infer" in done.stdout
 
 
 class TestHangingUp:
@@ -56,7 +90,7 @@ class TestHangingUp:
         ran = []
         monkeypatch.delattr(signal, "SIGHUP", raising=False)
         monkeypatch.setattr(uvicorn.Server, "run", lambda server: ran.append(server))
-        monkeypatch.setattr("omnia_llm.server.app.create_app", lambda config: object())
+        monkeypatch.setattr("omnia_infer.server.app.create_app", lambda config: object())
         path = _models_config(tmp_path, model="m.gguf")
         assert cli.main(["serve", "-c", str(path), "--home", str(tmp_path),
                          "--port", str(free_port())]) == 0
@@ -70,7 +104,7 @@ class TestHangingUp:
         during = []
         monkeypatch.setattr(uvicorn.Server, "run",
                             lambda server: during.append(signal.getsignal(signal.SIGHUP)))
-        monkeypatch.setattr("omnia_llm.server.app.create_app", lambda config: object())
+        monkeypatch.setattr("omnia_infer.server.app.create_app", lambda config: object())
         assert cli.main(["serve", "-c", str(_models_config(tmp_path, model="m.gguf")),
                          "--port", str(free_port())]) == 0
         assert during and during[0] != before
@@ -157,7 +191,7 @@ def test_closing_the_terminal_shuts_the_gateway_down_gracefully(tmp_path):
     models, each in a session of its own, went on holding their devices."""
     port = free_port()
     gateway = subprocess.Popen(
-        [sys.executable, "-m", "omnia_llm", "serve", "-c", str(_gateway_config(tmp_path, port))],
+        [sys.executable, "-m", "omnia_infer", "serve", "-c", str(_gateway_config(tmp_path, port))],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         _wait_for_health(gateway, port)
@@ -174,7 +208,7 @@ def test_closing_the_terminal_shuts_the_gateway_down_gracefully(tmp_path):
 class TestCapabilities:
     @pytest.fixture
     def report(self, monkeypatch):
-        from omnia_llm.managed import Capabilities
+        from omnia_infer.managed import Capabilities
 
         answer = {"version": "x", "os": "windows", "arch": "x86_64", "current_mode": "",
                   "modes": {"cpu": {"supported": True, "backend": "cpu", "engine_ready": False,

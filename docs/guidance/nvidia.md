@@ -13,12 +13,12 @@ a machine whose other users you trust.
 ## Set up
 
 1. Install (this takes a while): `scripts/install.sh nvidia`
-2. See the GPUs it can use: `.venv/bin/omnia-llm devices`.
+2. See the GPUs it can use: `.venv/bin/omnia-infer devices`.
    A GPU counts as free when nothing runs on it. Each model prefers the GPU the other model is
    already on, and takes a second free one only when that one lacks room. With neither model
    running, it takes the highest-numbered free GPU.
 3. Create a token for each person or device, and copy it now, because it is shown only once:
-   `.venv/bin/omnia-llm token issue <name>`
+   `.venv/bin/omnia-infer token issue <name>`
 
 ## Run
 
@@ -26,12 +26,12 @@ To try it: `scripts/run.sh configs/nvidia-24gb.toml` (it serves on `http://127.0
 
 To keep it running in the background and start it with the machine:
 
-1. `cp deploy/omnia-llm.env.example deploy/omnia-llm.env`. This file names the config to run.
-2. `ln -s "$PWD/deploy/systemd/omnia-llm.service" ~/.config/systemd/user/`
-3. `systemctl --user daemon-reload`, then `systemctl --user enable --now omnia-llm`
+1. `cp deploy/omnia-infer.env.example deploy/omnia-infer.env`. This file names the config to run.
+2. `ln -s "$PWD/deploy/systemd/omnia-infer.service" ~/.config/systemd/user/`
+3. `systemctl --user daemon-reload`, then `systemctl --user enable --now omnia-infer`
 
-The service expects this folder at `~/workspaces/omnia-llm`. If it is somewhere else, change the
-paths in `deploy/systemd/omnia-llm.service`. To keep it running after you log out, your user
+The service expects this folder at `~/workspaces/omnia-infer`. If it is somewhere else, change the
+paths in `deploy/systemd/omnia-infer.service`. To keep it running after you log out, your user
 needs lingering turned on (`loginctl enable-linger`, which may need an administrator).
 
 ## Use it in Omnia

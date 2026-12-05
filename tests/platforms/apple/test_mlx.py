@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import omnia_llm.platforms  # noqa: F401 - registration
-from omnia_llm.engines import ENGINES
+import omnia_infer.platforms  # noqa: F401 - registration
+from omnia_infer.engines import ENGINES
 from tests.helpers import fake_probe, spec
 
 

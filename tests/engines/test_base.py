@@ -16,10 +16,10 @@ import types
 
 import pytest
 
-import omnia_llm.platforms  # noqa: F401 - registration
-from omnia_llm.config import ConfigError, CpuBusyOverride
-from omnia_llm.engines import ENGINES, EngineBusy
-from omnia_llm.engines.processes import PosixProcessGroup
+import omnia_infer.platforms  # noqa: F401 - registration
+from omnia_infer.config import ConfigError, CpuBusyOverride
+from omnia_infer.engines import ENGINES, EngineBusy
+from omnia_infer.engines.processes import PosixProcessGroup
 from tests.helpers import (
     IGNORES_SIGTERM,
     cpu,
@@ -585,7 +585,7 @@ class TestThePortCheck:
 
     @pytest.mark.parametrize("os_name, reuses", [("posix", True), ("nt", False)])
     def test_the_address_is_reused_only_off_windows(self, paths, monkeypatch, os_name, reuses):
-        import omnia_llm.engines.base as base
+        import omnia_infer.engines.base as base
 
         monkeypatch.setattr(self._Socket, "options", [])
         monkeypatch.setattr(base, "os", types.SimpleNamespace(name=os_name))

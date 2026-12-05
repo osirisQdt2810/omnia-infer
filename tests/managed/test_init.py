@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_llm.config import AppConfig, ConfigError
-from omnia_llm.devices import Device, DeviceProbe, Host, Reason, Support
-from omnia_llm.engines import ENGINES
-from omnia_llm.managed import Capabilities, LlamaCppBuilds, ManagedHome, ManagedInit, ModelCatalog
+from omnia_infer.config import AppConfig, ConfigError
+from omnia_infer.devices import Device, DeviceProbe, Host, Reason, Support
+from omnia_infer.engines import ENGINES
+from omnia_infer.managed import Capabilities, LlamaCppBuilds, ManagedHome, ManagedInit, ModelCatalog
 
 try:
     import tomllib
@@ -79,7 +79,7 @@ class TestTheConfig:
     def test_a_windows_path_survives_toml(self):
         """A backslash in a TOML basic string is an escape: written raw, the config would not
         load, or would load another path."""
-        path = r"C:\Users\learner\AppData\omnia-llm\state"
+        path = r"C:\Users\learner\AppData\omnia-infer\state"
         text = ManagedInit.render({"paths": {"state": path}}, "test")
         assert tomllib.loads(text)["paths"]["state"] == path
 

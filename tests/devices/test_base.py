@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_llm.devices import Device
+from omnia_infer.devices import Device
 from tests.helpers import fake_probe, gpu
 
 

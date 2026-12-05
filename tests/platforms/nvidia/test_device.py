@@ -6,8 +6,8 @@ import types
 
 import pytest
 
-from omnia_llm.devices import DeviceError, DisplayAdapters, Host, Reason, Support
-from omnia_llm.platforms.nvidia.device import NvidiaProbe
+from omnia_infer.devices import DeviceError, DisplayAdapters, Host, Reason, Support
+from omnia_infer.platforms.nvidia.device import NvidiaProbe
 
 
 class TestNvidia:
@@ -27,7 +27,7 @@ class TestNvidia:
             "CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": "7"}
 
     def test_an_unreadable_tool_is_an_error_not_a_guess(self, monkeypatch):
-        import omnia_llm.platforms.nvidia.device as mod
+        import omnia_infer.platforms.nvidia.device as mod
 
         def boom(_args):
             raise FileNotFoundError("nvidia-smi")
@@ -52,7 +52,7 @@ class TestWhatAManagedInstallCanRunOnIt:
     def windows(self, monkeypatch):
         """A Windows machine with ``smi`` (nvidia-smi's banner CUDA, or None for no nvidia-smi),
         ``nvcuda`` (the DLL's version, or None) and ``adapters`` (display adapter names)."""
-        import omnia_llm.platforms.nvidia.device as mod
+        import omnia_infer.platforms.nvidia.device as mod
 
         def setup(smi=None, nvcuda=None, adapters=()):
             monkeypatch.setattr(mod.shutil, "which", lambda name: "nvidia-smi" if smi else None)
