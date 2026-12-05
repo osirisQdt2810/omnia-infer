@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from omnia_infer.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
+from omnia_infer.server.access.lockout import MAX_FAILURES
 from omnia_infer.server.app import create_app
-from omnia_infer.server.lockout import MAX_FAILURES
 from tests.helpers import fake_probe, gpu
 
 TEXT = ModelSpec("omnia-local", "text", "vllm", 8722, options={"model": "t"})

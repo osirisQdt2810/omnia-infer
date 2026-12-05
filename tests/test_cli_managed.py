@@ -17,7 +17,7 @@ import pytest
 
 from omnia_infer import cli
 from omnia_infer.managed import FetchError, ManagedHome
-from omnia_infer.server.tokens import TokenStore
+from omnia_infer.server.access.tokens import TokenStore
 from tests.helpers import free_port
 
 TOKEN = "omnia-" + "k" * 40

@@ -10,7 +10,7 @@ from typing import Callable, Iterable, Optional
 from omnia_infer.config import AppConfig
 from omnia_infer.devices import CpuLoad, DeviceProbe
 from omnia_infer.engines import ENGINES, Engine
-from omnia_infer.server.placement import Placement
+from omnia_infer.server.serving.placement import Placement
 from omnia_infer.server.settings import RuntimeSettings
 
 

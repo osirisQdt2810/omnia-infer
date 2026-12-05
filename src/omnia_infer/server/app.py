@@ -23,11 +23,11 @@ from omnia_infer.config import AppConfig
 from omnia_infer.devices import DeviceError, DeviceProbe, detect
 from omnia_infer.engines import Engine, EngineBusy
 from omnia_infer.managed import Capabilities, ManagedHome
-from omnia_infer.server import auth
-from omnia_infer.server.lockout import Lockout
-from omnia_infer.server.manager import ModelManager
+from omnia_infer.server.access import auth
+from omnia_infer.server.access.lockout import Lockout
+from omnia_infer.server.access.tokens import TokenStore
+from omnia_infer.server.serving.manager import ModelManager
 from omnia_infer.server.settings import RuntimeSettings
-from omnia_infer.server.tokens import TokenStore
 
 #: The only paths answered without a token. Matched exactly: "/health/" is not one of them.
 OPEN_PATHS = frozenset({"/health"})
