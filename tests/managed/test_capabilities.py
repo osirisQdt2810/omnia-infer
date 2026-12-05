@@ -327,3 +327,28 @@ def test_the_cuda_libraries_are_ready_once_fetched_into_the_home(tmp_path):
     home.cuda_libs_dir(CudaLibsPins().find(Host("windows", "x86_64"))).mkdir(parents=True)
     out = report("windows", "x86_64", cpu(), CUDA, home=home)
     assert out["engines"]["faster_whisper"]["gpu_libs_ready"] is True
+
+
+def test_on_a_small_mac_speech_in_gpu_mode_shares_ram_with_the_text_model(tmp_path):
+    """Unified memory: the text model on Metal and Whisper on the CPU draw from one pool."""
+    from omnia_infer.config import ManagedConfig
+
+    served = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="apple"),
+                       (), home=tmp_path,
+                       managed=ManagedConfig("gpu", "qwen3-4b-instruct-2507-q4_k_m"))
+    out = report("macos", "arm64", cpu(8 * GIB),
+                 probe("apple", 30, Support.ready("metal"), 8 * GIB), served=served)
+    medium = _entry(out, "stt", "gpu", "whisper-medium.en")
+    assert (medium["fits"], medium["recommended"]) == (False, False)  # 3300 + 2000 > 4096
+    assert _entry(out, "stt", "gpu", "whisper-small.en")["fits"] is False  # 3300 + 900 > 4096
+    assert _entry(out, "stt", "gpu", "whisper-base.en")["fits"] is True
+
+
+def test_a_selected_gpu_text_model_is_not_counted_against_the_cpu_mode(tmp_path):
+    from omnia_infer.config import ManagedConfig
+
+    served = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="nvidia"),
+                       (), home=tmp_path, managed=ManagedConfig("gpu", "gemma-4-26b-a4b-it"))
+    out = report("windows", "x86_64", cpu(32 * GIB), probe("nvidia", 10, Support.ready("cuda"),
+                                                           24 * GIB), served=served)
+    assert _entry(out, "stt", "cpu", "whisper-small.en")["fits"] is True

@@ -81,11 +81,13 @@ class FasterWhisperEngine(ProcessEngine):
             env = prepend_library_path(env, [self.options.cuda_libs])
         return env
 
+    def computes_on_device(self) -> bool:
+        """Not where it runs on the CPU beside a GPU it cannot use."""
+        return type(self.probe).registry_name not in self.cpu_only_on
+
     def device_need(self, profile: ModelSpec) -> int:
         """None of the device's memory where it runs on the CPU beside a GPU it cannot use."""
-        if type(self.probe).registry_name in self.cpu_only_on:
-            return 0
-        return profile.required_mib
+        return profile.required_mib if self.computes_on_device() else 0
 
     def model_dir(self) -> Path:
         """The model's folder.

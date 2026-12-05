@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import time
 from contextlib import asynccontextmanager
@@ -70,8 +71,14 @@ def _client(request: Request) -> str:
 
 
 def create_app(config: AppConfig, probe: Optional[DeviceProbe] = None) -> FastAPI:
-    gateway = Gateway(config, probe)
     home = ManagedHome(config.home)
+    # A home 0.3's init set up has no [managed] table yet: it is managed all the same, and the
+    # setup API writes one the first time it changes it.
+    legacy = home.legacy_selection(config, frozenset(
+        pin.id for pin in ModelCatalog().of_kind("text")))
+    if legacy is not None:
+        config = dataclasses.replace(config, managed=legacy)
+    gateway = Gateway(config, probe)
     setup = SetupService(gateway, home, capabilities=lambda: Capabilities.here(home),
                          installer=lambda: _installer(home))
     tokens = TokenStore(config.paths.tokens_file)

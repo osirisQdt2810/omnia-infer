@@ -35,6 +35,20 @@ def _param(headers: email.message.Message, name: str) -> Optional[str]:
     return email.utils.collapse_rfc2231_value(value)
 
 
+def _part_end(body: bytes, delimiter: bytes, start: int) -> int:
+    """Where the part beginning at ``start`` ends: the next CRLF and delimiter that is followed
+    by CRLF, ``--`` or white space (RFC 2046), not merely one the payload happens to contain as
+    a prefix. -1 when there is none."""
+    marker = b"\r\n" + delimiter
+    end = body.find(marker, start)
+    while end >= 0:
+        after = body[end + len(marker):end + len(marker) + 2]
+        if after in (b"\r\n", b"--") or after[:1] in (b" ", b"\t"):
+            return end
+        end = body.find(marker, end + 1)
+    return -1
+
+
 @dataclasses.dataclass(frozen=True)
 class MultipartForm:
     """A form's text fields (a name may repeat, as ``timestamp_granularities[]`` does) and its
@@ -71,7 +85,7 @@ class MultipartForm:
             start += len(delimiter)
             if body.startswith(b"--", start):
                 break  # the closing delimiter
-            end = body.find(b"\r\n" + delimiter, start)
+            end = _part_end(body, delimiter, start)
             if end < 0:
                 raise FormError("malformed multipart body: it never closes")
             head_end = body.find(b"\r\n\r\n", start, end + 2)

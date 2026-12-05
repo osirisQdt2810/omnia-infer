@@ -694,3 +694,35 @@ class TestStreaming:
         gateway.answer("omnia-local", lambda request: httpx.Response(200, json={"ok": True}))
         r = gateway.request("POST", "/v1/chat/completions", json={"model": "omnia-local"})
         assert r.status_code == 200 and r.json() == {"ok": True}
+
+
+def test_a_home_set_up_by_0_3_is_managed_and_can_be_set_up(tmp_path):
+    """0.3's init wrote no [managed] table; its home is still managed (0.3 said so too)."""
+    config_file = tmp_path / "config.toml"
+    config_file.write_text(f"""
+[devices]
+probe = "cpu"
+
+[paths]
+state = "{(tmp_path / 'state').as_posix()}"
+
+[[models]]
+id = "qwen3-1.7b-q4_k_m"
+kind = "text"
+engine = "llamacpp"
+port = 8742
+[models.options]
+model = "m.gguf"
+""", encoding="utf-8")
+    app = create_app(AppConfig.load(config_file, home=tmp_path),
+                     fake_probe([gpu(0, backend="cpu")], backend="cpu"))
+    assert app.state.gateway.config.managed.text == "qwen3-1.7b-q4_k_m"
+    owner = app.state.tokens.issue("owner", admin=True)
+    r = TestClient(app).get("/setup", headers={"Authorization": f"Bearer {owner}"})
+    assert r.json()["selection"] == {"mode": "cpu", "text": "qwen3-1.7b-q4_k_m", "stt": []}
+
+
+def test_a_hand_config_elsewhere_is_not_mistaken_for_a_0_3_home(tmp_path):
+    app = create_app(AppConfig.load(_config_file(tmp_path), home=tmp_path),
+                     fake_probe([gpu(7)]))
+    assert app.state.gateway.config.managed is None
