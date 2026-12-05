@@ -200,8 +200,7 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _token(args: argparse.Namespace) -> int:
-    from omnia_infer.server.access import auth
-    from omnia_infer.server.access.tokens import TokenStore
+    from omnia_infer.server.access import LegacyKey, TokenStore
 
     # Tokens depend only on where state/ is, which every shipped config leaves at its default:
     # a config is needed only by a deployment that moved it.
@@ -225,8 +224,8 @@ def _token(args: argparse.Namespace) -> int:
     if args.action == "revoke":
         revoked = store.revoke(args.name)
         # The gateway adopts the old key file at every start: leave it and a restart un-revokes.
-        retired = args.name == auth.LEGACY_TOKEN and auth.retire_legacy_key(
-            paths.legacy_key_file)
+        retired = (args.name == LegacyKey.TOKEN_NAME
+                   and LegacyKey(paths.legacy_key_file).retire())
         if revoked or retired:
             print(f"revoked {args.name!r} — effective on the next request")
             return 0
