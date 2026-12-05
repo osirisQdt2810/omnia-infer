@@ -113,6 +113,44 @@ class TestInit:
                          "nope"]) == 1
         assert "no pinned model 'nope'" in capsys.readouterr().err
 
+    def test_a_home_needs_no_model(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu"]) == 0
+        said = json.loads(capsys.readouterr().out)
+        assert (said["text"], said["stt"], said["engine_ports"]) == ("", [], {})
+        assert ManagedHome(tmp_path).selection().mode == "cpu"
+
+    def test_a_new_home_needs_a_mode(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path)]) == 1
+        assert "pass --mode" in capsys.readouterr().err
+
+    def test_rerunning_it_keeps_the_mode_and_models_and_picks_new_engine_ports(self, tmp_path,
+                                                                              capsys):
+        home = str(tmp_path)
+        assert cli.main(["init", "--home", home, "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m", "--port", "18741", "--shared"]) == 0
+        first = json.loads(capsys.readouterr().out)
+        assert cli.main(["init", "--home", home]) == 0
+        again = json.loads(capsys.readouterr().out)
+        assert (again["mode"], again["text"], again["port"], again["shared"]) == (
+            "cpu", "qwen3-1.7b-q4_k_m", 18741, True)
+        assert again["engine_port"] != first["engine_port"]
+
+    def test_an_empty_text_clears_the_model(self, tmp_path, capsys):
+        home = str(tmp_path)
+        assert cli.main(["init", "--home", home, "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m"]) == 0
+        assert cli.main(["init", "--home", home, "--text", ""]) == 0
+        assert ManagedHome(tmp_path).selection().text == ""
+
+    def test_a_0_3_home_is_upgraded_keeping_its_mode_and_model(self, tmp_path, capsys):
+        _write_home(tmp_path, free_port(), free_port())
+        text = (tmp_path / "config.toml").read_text(encoding="utf-8").replace(
+            'id = "m"', 'id = "qwen3-1.7b-q4_k_m"')
+        (tmp_path / "config.toml").write_text(text, encoding="utf-8")
+        assert cli.main(["init", "--home", str(tmp_path)]) == 0
+        selection = ManagedHome(tmp_path).selection()
+        assert (selection.mode, selection.text) == ("cpu", "qwen3-1.7b-q4_k_m")
+
 
 def _write_home(home: Path, gateway_port: int, engine_port: int, probe: str = "cpu") -> None:
     """A managed home whose one model is a stand-in llama-server: ``python -m fake_llama``."""

@@ -208,3 +208,38 @@ def test_models_of_a_kind():
         {"id": "t", "kind": "text", "engine": "vllm", "port": 1},
         {"id": "i", "kind": "image", "engine": "diffusers", "port": 2}]))
     assert [m.id for m in cfg.models_of("image")] == ["i"]
+
+
+class TestTheManagedTable:
+    def test_a_managed_home_may_serve_no_model_yet(self):
+        config = AppConfig.from_dict({"managed": {"mode": "cpu"}})
+        assert config.models == () and config.managed == config.managed.__class__("cpu")
+
+    def test_a_hand_config_with_no_model_is_still_a_mistake(self):
+        with pytest.raises(ConfigError, match="nothing to serve"):
+            AppConfig.from_dict({"server": {"port": 8721}})
+
+    def test_its_choice_is_read_whole(self):
+        config = AppConfig.from_dict(_cfg(managed={"mode": "gpu", "text": "m",
+                                                    "stt": ["whisper-small.en"],
+                                                    "shared": True}))
+        assert config.managed.to_dict() == {"mode": "gpu", "text": "m",
+                                            "stt": ["whisper-small.en"], "shared": True}
+
+    @pytest.mark.parametrize("managed, message", [
+        ({"mode": "cpu", "bogus": 1}, "unknown key"),
+        ({"mode": "fast"}, "mode must be one of"),
+        ({}, "mode must be one of"),
+        ({"mode": "cpu", "stt": "whisper-small.en"}, "stt must be a list"),
+        ({"mode": "cpu", "text": 3}, "text must be"),
+        ({"mode": "cpu", "shared": "yes"}, "shared must be true or false"),
+    ])
+    def test_anything_else_in_it_is_refused(self, managed, message):
+        with pytest.raises(ConfigError, match=message):
+            AppConfig.from_dict({"managed": managed})
+
+
+def test_a_speech_model_is_a_kind_of_its_own():
+    config = AppConfig.from_dict(_cfg(models=[{"id": "w", "kind": "stt", "engine": "vllm",
+                                               "port": 8722, "options": {"model": "x"}}]))
+    assert [m.id for m in config.models_of("stt")] == ["w"]

@@ -1,9 +1,20 @@
-"""The GGUF models a managed install offers, pinned by repository commit, size and SHA-256, and
-which one to recommend for a machine.
+"""The models a managed install offers, each pinned by repository commit, size and SHA-256, and
+which of them to recommend in each mode.
 
-Each mode has its own order of preference; the recommended model is the first one that fits the
-memory the mode has to spare. The orders are planning choices until a measured evaluation sets
-them (every entry's licence is checked before it is added).
+One rule for every kind of model (text, speech recognition):
+
+* Every model runs in both modes, so every pin of a kind is listed in both.
+* Each pin says, per mode, the memory it needs there and whether it is fast enough there to
+  recommend (:class:`ModeFit`): a 26B text model or Whisper large runs on a CPU, too slowly to
+  offer as a choice.
+* In a mode, a model is *recommended* when it is viable there and does not overflow the memory
+  the mode has to spare (:class:`ModeBudget`), beside what else runs on the same device. Several
+  can be. Exactly one is the *default*: the first recommended one in the mode's order of
+  preference, else the smallest.
+
+The pins themselves live in :mod:`text_models` and :mod:`speech_models` (every entry's licence is
+checked before it is added); the orders of preference are planning choices until a measured
+evaluation sets them.
 """
 
 from __future__ import annotations
@@ -14,68 +25,78 @@ from typing import Mapping, Optional, Sequence
 from omnia_infer.managed.pins.asset import PinnedAsset
 
 MODES = ("cpu", "gpu")
+#: The kinds of model the catalog offers: text (llama.cpp) and speech recognition (Whisper).
+KINDS = ("text", "stt")
 
 
 @dataclasses.dataclass(frozen=True)
-class ModelPin:
-    """One downloadable model, and what it takes to run."""
+class ModeFit:
+    """What a model takes in one mode."""
 
-    #: What clients call it, and its llama.cpp alias.
-    id: str
-    repo: str
-    commit: str
-    file: str
-    size: int
-    sha256: str
-    licence: str
-    #: Memory it needs to run with the managed context size: weights, KV cache, buffers.
+    #: Memory it needs to run there: RAM on the CPU, the device's memory on a GPU.
     needs_mib: int
+    #: False: it runs there, but too slowly to recommend.
+    viable: bool = True
+
+
+@dataclasses.dataclass(frozen=True)
+class ModeBudget:
+    """The memory one kind of model has to spare in one mode, and where it runs there."""
+
+    #: ``cpu`` or ``gpu``: a speech model in GPU mode runs on the CPU off CUDA.
+    runs_on: str
+    #: None when it cannot be known (a Vulkan GPU says nothing about its memory).
+    mib: Optional[int]
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class ModelPin:
+    """One downloadable model, and what it takes to run in each mode."""
+
+    #: What clients send as ``model``, and its engine's alias.
+    id: str
+    #: ``text`` or ``stt``.
+    kind: str
+    #: The engine that serves it: ``llamacpp`` or ``faster_whisper``.
+    engine: str
+    licence: str
+    #: Every file of the model: one GGUF, or a Whisper model's several.
+    assets: tuple[PinnedAsset, ...]
+    #: Per place it runs (``cpu``, ``gpu``), what it takes there.
+    fit: Mapping[str, ModeFit]
+    #: ``en`` for an English-only model, ``multilingual``; "" for a text model.
+    language: str = ""
     #: Extra ``llama-server`` arguments it always runs with.
     server_args: tuple[str, ...] = ()
 
     @property
-    def asset(self) -> PinnedAsset:
-        return PinnedAsset(f"https://huggingface.co/{self.repo}/resolve/{self.commit}/{self.file}",
-                           self.size, self.sha256)
+    def size(self) -> int:
+        """Bytes it downloads."""
+        return sum(asset.size for asset in self.assets)
 
     @property
     def size_mb(self) -> int:
         return round(self.size / 1_000_000)
 
-
-#: Every model a managed install may fetch.
-PINNED_MODELS: tuple[ModelPin, ...] = (
-    ModelPin(
-        id="qwen3-1.7b-q4_k_m", repo="unsloth/Qwen3-1.7B-GGUF",
-        commit="d7f544eead698dbd1f15126ef60b45a1e1933222", file="Qwen3-1.7B-Q4_K_M.gguf",
-        size=1107409472, sha256="b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
-        licence="Apache-2.0", needs_mib=1700,
-        # A hybrid thinking model: short answers want the thinking off (the pinned llama.cpp's
-        # own switch; it reads --chat-template-kwargs enable_thinking as deprecated).
-        server_args=("--reasoning", "off")),
-    ModelPin(
-        id="qwen3-4b-instruct-2507-q4_k_m", repo="unsloth/Qwen3-4B-Instruct-2507-GGUF",
-        commit="a06e946bb6b655725eafa393f4a9745d460374c9",
-        file="Qwen3-4B-Instruct-2507-Q4_K_M.gguf", size=2497281120,
-        sha256="3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
-        licence="Apache-2.0", needs_mib=3300),
-)
-
-#: Per mode, the models in the order they are recommended. A CPU answers faster with the small
-#: model; a GPU has the speed for the larger one.
-PREFERENCE: Mapping[str, tuple[str, ...]] = {
-    "cpu": ("qwen3-1.7b-q4_k_m", "qwen3-4b-instruct-2507-q4_k_m"),
-    "gpu": ("qwen3-4b-instruct-2507-q4_k_m", "qwen3-1.7b-q4_k_m"),
-}
+    def needs(self, runs_on: str) -> ModeFit:
+        """What it takes on ``runs_on`` (``cpu`` or ``gpu``)."""
+        return self.fit[runs_on]
 
 
 class ModelCatalog:
-    """The pinned models, and the choice of one for a mode and a memory budget."""
+    """The pinned models, and the choice among them for a mode and a memory budget."""
 
-    def __init__(self, models: Sequence[ModelPin] = PINNED_MODELS,
-                 preference: Mapping[str, Sequence[str]] = PREFERENCE) -> None:
+    def __init__(self, models: Optional[Sequence[ModelPin]] = None,
+                 preference: Optional[Mapping[tuple[str, str], Sequence[str]]] = None) -> None:
+        if models is None or preference is None:
+            from omnia_infer.managed.pins.speech_models import SPEECH_MODELS, SPEECH_PREFERENCE
+            from omnia_infer.managed.pins.text_models import TEXT_MODELS, TEXT_PREFERENCE
+
+            models = models if models is not None else (*TEXT_MODELS, *SPEECH_MODELS)
+            preference = preference if preference is not None else {
+                **TEXT_PREFERENCE, **SPEECH_PREFERENCE}
         self._models = {m.id: m for m in models}
-        self._preference = {mode: tuple(ids) for mode, ids in preference.items()}
+        self._preference = {key: tuple(ids) for key, ids in preference.items()}
 
     def get(self, model_id: str) -> ModelPin:
         try:
@@ -87,30 +108,72 @@ class ModelCatalog:
     def models(self) -> list[ModelPin]:
         return list(self._models.values())
 
-    def for_mode(self, mode: str) -> list[ModelPin]:
-        """The models offered in ``mode``, most preferred first."""
-        return [self._models[i] for i in self._preference.get(mode, ())]
+    def of_kind(self, kind: str) -> list[ModelPin]:
+        return [m for m in self._models.values() if m.kind == kind]
 
-    def recommended(self, mode: str, budget_mib: Optional[int]) -> Optional[ModelPin]:
-        """The first preferred model that fits ``budget_mib``.
+    def ordered(self, kind: str, mode: str) -> list[ModelPin]:
+        """Every pin of ``kind``: the mode's preferred ones in order, then the rest, smallest
+        first."""
+        preferred = [self._models[i] for i in self._preference.get((kind, mode), ())
+                     if i in self._models]
+        rest = sorted((m for m in self.of_kind(kind) if m not in preferred),
+                      key=lambda m: m.needs(mode).needs_mib)
+        return preferred + rest
 
-        An unknown budget, or one nothing fits, gets the smallest model: something to start
-        with, which the listing marks as not fitting where it does not.
-        """
-        offered = self.for_mode(mode)
-        if not offered:
+    # --- the rule ------------------------------------------------------------------------------
+    @staticmethod
+    def fits(pin: ModelPin, budget: ModeBudget, beside_mib: int = 0) -> Optional[bool]:
+        """Whether ``pin`` fits ``budget`` beside ``beside_mib`` already there; None when the
+        budget is unknown."""
+        if budget.mib is None:
             return None
-        if budget_mib:
-            for model in offered:
-                if model.needs_mib <= budget_mib:
-                    return model
-        return min(offered, key=lambda m: m.needs_mib)
+        return pin.needs(budget.runs_on).needs_mib <= budget.mib - beside_mib
 
-    def listing(self, mode: str, budget_mib: Optional[int]) -> list[dict]:
-        """The report's ``recommended_models[mode]``."""
-        chosen = self.recommended(mode, budget_mib)
-        return [{"id": m.id, "size_mb": m.size_mb, "needs_mib": m.needs_mib,
-                 # None: the memory to spare is not known (a Vulkan GPU's, say).
-                 "fits": m.needs_mib <= budget_mib if budget_mib else None,
-                 "licence": m.licence,
-                 "recommended": m is chosen} for m in self.for_mode(mode)]
+    def recommended(self, pin: ModelPin, budget: ModeBudget, beside_mib: int = 0) -> bool:
+        """Viable where it runs, and not known to overflow the budget."""
+        return pin.needs(budget.runs_on).viable and self.fits(pin, budget, beside_mib) is not False
+
+    def default(self, kind: str, mode: str, budget: ModeBudget,
+                beside_mib: int = 0) -> Optional[ModelPin]:
+        """The one model to start with: the first recommended in the mode's order. With the
+        memory unknown, or nothing recommended, the smallest (viable, where one is)."""
+        ordered = self.ordered(kind, mode)
+        if not ordered:
+            return None
+        if budget.mib is not None:
+            for pin in ordered:
+                if self.recommended(pin, budget, beside_mib):
+                    return pin
+        viable = [p for p in ordered if p.needs(budget.runs_on).viable] or ordered
+        return min(viable, key=lambda p: p.needs(budget.runs_on).needs_mib)
+
+    def entries(self, kind: str, mode: str, budget: ModeBudget, beside_mib: int = 0,
+                present: frozenset[str] = frozenset(), *,
+                usable: bool = True) -> list[dict]:
+        """The capability report's ``models[kind][mode]``: every pin of ``kind``.
+
+        ``usable`` False (its engine is not installed) lists them all as not recommended.
+        """
+        chosen = self.default(kind, mode, budget, beside_mib)
+        out = []
+        for pin in self.ordered(kind, mode):
+            fit = pin.needs(budget.runs_on)
+            out.append({
+                "id": pin.id, "kind": pin.kind, "engine": pin.engine, "size_mb": pin.size_mb,
+                "needs_mib": fit.needs_mib, "runs_on": budget.runs_on,
+                "fits": self.fits(pin, budget, beside_mib), "viable": fit.viable,
+                "recommended": usable and self.recommended(pin, budget, beside_mib),
+                "default": pin is chosen, "present": pin.id in present,
+                "licence": pin.licence, "language": pin.language,
+            })
+        return out
+
+    def legacy_listing(self, mode: str, budget_mib: Optional[int]) -> list[dict]:
+        """0.3's ``recommended_models[mode]``, unchanged in shape: the text pins viable in
+        ``mode``, ``recommended`` being the default."""
+        budget = ModeBudget(mode, budget_mib or None)
+        viable = [p for p in self.ordered("text", mode) if p.needs(mode).viable]
+        chosen = self.default("text", mode, budget)
+        return [{"id": p.id, "size_mb": p.size_mb, "needs_mib": p.needs(mode).needs_mib,
+                 "fits": self.fits(p, budget), "licence": p.licence,
+                 "recommended": p is chosen} for p in viable]

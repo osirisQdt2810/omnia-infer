@@ -6,21 +6,51 @@
   first that can is the backend. When none can, the answer is the most useful refusal: hardware
   that was found with no pinned build, then hardware found but unusable (an old driver, a missing
   Vulkan driver, an Intel Mac), then "no GPU".
-* Each mode lists the pinned models, in its order of preference, with the recommended one: by RAM
-  for the CPU, by the GPU's memory for the GPU.
+* Each mode lists every pinned model of each kind (``models[kind][mode]``), with the ones to
+  recommend there and the one default, by the catalog's one rule
+  (:class:`~omnia_infer.managed.pins.catalog.ModelCatalog`). The memory a mode has to spare is
+  half the RAM on the CPU and on Apple's unified memory, and a discrete GPU's memory less a
+  reserve. Speech recognition runs on the GPU only through CUDA: in GPU mode on Metal, Vulkan or
+  ROCm it runs on the CPU, and is judged by its CPU figures.
+* ``recommended_models`` is 0.3's text-only listing, unchanged in shape, for older clients.
 """
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+import importlib.util
+from typing import Any, Optional, Sequence
 
 from omnia_infer import __version__
+from omnia_infer.config import AppConfig
 from omnia_infer.devices import DEVICE_PROBES, DeviceError, DeviceProbe, Host, Reason, Support
+from omnia_infer.managed.fetching.disk import DiskSpace
 from omnia_infer.managed.home import ManagedHome
-from omnia_infer.managed.pins import LlamaCppBuilds, ModelCatalog
+from omnia_infer.managed.pins import LlamaCppBuilds, ModeBudget, ModelCatalog, ModelPin
+from omnia_infer.managed.pins.catalog import KINDS, MODES
 
 #: What a discrete GPU keeps for itself and the desktop beyond a model's own needs.
 _GPU_RESERVE_MIB = 1024
+_MIB = 1024 * 1024
+#: The engine each kind of pinned model runs on.
+ENGINES = {"text": "llamacpp", "stt": "faster_whisper"}
+
+
+class ControlReason:
+    """Why a caller may not change this server through ``PUT /setup``: stable codes."""
+
+    NOT_MANAGED = "not_managed"
+    NOT_ADMIN = "not_admin"
+
+    TEXT = {
+        NOT_MANAGED: "This server's models are set in its config file, not through the setup "
+                     "API.",
+        NOT_ADMIN: "This token may use the server but not change it; an admin token can.",
+    }
+
+
+def speech_installed() -> bool:
+    """Whether the speech-recognition engine (the ``stt`` extra) is installed here."""
+    return importlib.util.find_spec("faster_whisper") is not None
 
 
 class Capabilities:
@@ -28,12 +58,16 @@ class Capabilities:
 
     def __init__(self, probes: Sequence[type[DeviceProbe]], catalog: ModelCatalog,
                  builds: LlamaCppBuilds, *, host: Optional[Host] = None,
-                 home: Optional[ManagedHome] = None) -> None:
+                 home: Optional[ManagedHome] = None, speech: Optional[bool] = None,
+                 disk: Optional[DiskSpace] = None) -> None:
         self.probes = sorted(probes, key=lambda p: p.priority)
         self.catalog = catalog
         self.builds = builds
         self.host = host or builds.host()
         self.home = home
+        #: Whether the speech engine is installed; asked of this interpreter when not given.
+        self.speech = speech_installed() if speech is None else speech
+        self.disk = disk or DiskSpace()
 
     @classmethod
     def here(cls, home: Optional[ManagedHome] = None) -> Capabilities:
@@ -51,20 +85,46 @@ class Capabilities:
             return self._gpu(self._answers())
         raise ValueError(f"no mode {mode!r}; the modes are cpu and gpu")
 
-    def report(self, *, current_mode: str) -> dict:
-        """The capability report (see the module docstring); ``current_mode`` is the mode being
-        served, or "" when none is."""
+    def runs_on(self, pin: ModelPin, mode: str, gpu: Optional[Support] = None) -> str:
+        """Where ``pin`` runs in ``mode``: ``gpu`` for a text model on any supported GPU, and
+        for a speech model only on CUDA (CTranslate2 has no Metal, Vulkan or ROCm build)."""
+        return self._runs_on(pin.engine, mode, gpu or self.support("gpu"))
+
+    @staticmethod
+    def _runs_on(engine: str, mode: str, gpu: Support) -> str:
+        if mode == "cpu":
+            return "cpu"
+        if engine == "faster_whisper" and gpu.backend != "cuda":
+            return "cpu"
+        return "gpu"
+
+    def report(self, *, current_mode: str, admin: Optional[bool] = None,
+               mode_error: Optional[dict] = None,
+               served: Optional[AppConfig] = None) -> dict[str, Any]:
+        """The capability report (see the module docstring).
+
+        Args:
+            current_mode: The mode being served, or "" when none is.
+            admin: Whether the token asking may change the server (``control``); None leaves
+                ``control`` out, as the CLI does.
+            mode_error: Why the configured mode could not be served, when the gateway fell back
+                to the CPU.
+            served: The config a gateway serves; without it, the home's own.
+        """
         answers = self._answers()
         gpu = self._gpu(answers)
         ram = self._ram_mib()
         vram = ram if gpu.backend == "metal" else self._vram_mib(answers)
-        budgets = {"cpu": self._shared_budget(ram),
-                   "gpu": self._shared_budget(ram) if gpu.backend == "metal"
-                   else self._gpu_budget(vram)}
         modes = {"cpu": self._cpu(), "gpu": gpu}
-        return {
+        legacy = {"cpu": self._shared_budget(ram),
+                  "gpu": self._shared_budget(ram) if gpu.backend == "metal"
+                  else self._gpu_budget(vram)}
+        present = frozenset(m.id for m in self.catalog.models()
+                            if self.home and self.home.has_model(m))
+        managed, selection = self._selection(served, current_mode)
+        report: dict[str, Any] = {
             "version": __version__,
-            "managed": bool(self.home and self.home.managed),
+            "managed": managed,
             "os": self.host.system,
             "arch": self.host.arch,
             "current_mode": current_mode,
@@ -73,11 +133,92 @@ class Capabilities:
             "detected": [probe.registry_name for probe, answer in answers if answer.found],
             "memory": {"ram_mib": ram, "vram_mib": vram},
             "recommended_models": {
-                mode: self.catalog.listing(mode, budgets[mode]) if modes[mode].supported else []
-                for mode in modes},
-            "models_present": [m.id for m in self.catalog.models()
-                               if self.home and self.home.has_model(m)],
+                mode: self.catalog.legacy_listing(mode, legacy[mode])
+                if modes[mode].supported else [] for mode in modes},
+            "models_present": [m.id for m in self.catalog.models() if m.id in present],
+            "kinds": list(KINDS),
+            "models": {kind: {mode: self._entries(kind, mode, modes, ram, vram, selection,
+                                                  present) for mode in MODES}
+                       for kind in KINDS},
+            "engines": self._engines(modes, selection),
+            "selection": selection,
+            "mode_error": mode_error,
+            "disk": {"free_mib": self._free_mib()},
         }
+        if admin is not None:
+            report["control"] = self.control(managed=managed, admin=admin)
+        return report
+
+    @staticmethod
+    def control(*, managed: bool, admin: bool) -> dict[str, Any]:
+        """Whether the asking token may change the server, and why not."""
+        code = "" if managed and admin else (
+            ControlReason.NOT_MANAGED if not managed else ControlReason.NOT_ADMIN)
+        return {"can_setup": not code, "admin": admin, "reason_code": code,
+                "reason": ControlReason.TEXT.get(code, "")}
+
+    # --- the selection and the models ----------------------------------------------------------
+    def _selection(self, served: Optional[AppConfig],
+                   current_mode: str) -> tuple[bool, dict[str, Any]]:
+        """Whether the server is managed, and what it serves: its ``[managed]`` choice, or for
+        a config written by hand, its models' ids."""
+        config = served if served is not None else (self.home.config() if self.home else None)
+        if config is None:
+            return False, {"mode": current_mode, "text": "", "stt": []}
+        if config.managed is not None:
+            return True, {"mode": config.managed.mode, "text": config.managed.text,
+                          "stt": list(config.managed.stt)}
+        texts = [m.id for m in config.models_of("text")]
+        return False, {"mode": current_mode, "text": texts[0] if texts else "",
+                       "stt": [m.id for m in config.models_of("stt")]}
+
+    def budget(self, kind: str, mode: str, gpu: Support, ram: int, vram: int) -> ModeBudget:
+        """The memory ``kind`` has to spare in ``mode``, and where it runs there."""
+        runs_on = self._runs_on(ENGINES[kind], mode, gpu)
+        if runs_on == "cpu" or gpu.backend == "metal":
+            return ModeBudget(runs_on, self._shared_budget(ram))
+        return ModeBudget(runs_on, self._gpu_budget(vram))
+
+    def _entries(self, kind: str, mode: str, modes: dict[str, Support], ram: int, vram: int,
+                 selection: dict[str, Any], present: frozenset[str]) -> list[dict]:
+        if not modes[mode].supported:
+            return []
+        budget = self.budget(kind, mode, modes["gpu"], ram, vram)
+        beside = 0
+        if kind != "text":
+            text = self._text_model(mode, selection, modes["gpu"], ram, vram)
+            text_budget = self.budget("text", mode, modes["gpu"], ram, vram)
+            if text is not None and text_budget.runs_on == budget.runs_on:
+                beside = text.needs(budget.runs_on).needs_mib
+        usable = self.speech if kind == "stt" else True
+        return self.catalog.entries(kind, mode, budget, beside, present, usable=usable)
+
+    def _text_model(self, mode: str, selection: dict[str, Any], gpu: Support, ram: int,
+                    vram: int) -> Optional[ModelPin]:
+        """The text model that would run beside a speech model in ``mode``: the one selected,
+        else the default."""
+        try:
+            if selection.get("text"):
+                return self.catalog.get(selection["text"])
+        except KeyError:
+            pass  # a hand config's own model: not one of ours to measure
+        return self.catalog.default("text", mode, self.budget("text", mode, gpu, ram, vram))
+
+    def _engines(self, modes: dict[str, Support], selection: dict[str, Any]) -> dict[str, Any]:
+        mode = selection.get("mode") if selection.get("mode") in MODES else "cpu"
+        return {
+            "llamacpp": {"installed": self._engine_ready(modes[mode])},
+            "faster_whisper": {"installed": self.speech,
+                               "gpu": "cuda" if modes["gpu"].backend == "cuda" else ""},
+        }
+
+    def _free_mib(self) -> Optional[int]:
+        if self.home is None:
+            return None
+        try:
+            return self.disk.free(self.home.root) // _MIB
+        except OSError:
+            return None
 
     # --- the modes -----------------------------------------------------------------------------
     def _answers(self) -> list[tuple[type[DeviceProbe], Support]]:

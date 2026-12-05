@@ -34,6 +34,9 @@ class LlamaCppBuild:
     #: The CUDA version the build needs from the driver.
     cuda: Optional[tuple[int, int]] = None
     tag: str = TAG
+    #: Folders, inside the unpacked build, of runtime libraries its server loads that are not
+    #: beside it (Linux's CUDA runtime unpacks into a folder of its own).
+    library_dirs: tuple[str, ...] = ()
 
     @property
     def assets(self) -> tuple[PinnedAsset, ...]:

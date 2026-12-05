@@ -84,7 +84,7 @@ def _serve_config(args: argparse.Namespace, home: Path) -> AppConfig:
         raise ConfigError("--mode serves the home's own config.toml: leave out -c")
     if not managed.managed:
         raise ConfigError(f"{managed.config_file} does not exist: run "
-                          f"`omnia-infer init --home H --mode {args.mode} --model <id>` first")
+                          f"`omnia-infer init --home H --mode {args.mode}` first")
     if managed.mode() != args.mode:
         raise ConfigError(f"this home is set up for {managed.mode() or 'no'} mode, not "
                           f"{args.mode}: run `omnia-infer init --mode {args.mode}` first")
@@ -233,7 +233,7 @@ def _models(args: argparse.Namespace) -> int:
 
     config = _config(args.config, resolve_home(args.home))
     backend = type(detect(config.devices.probe)).registry_name
-    width = max(len(spec.id) for spec in config.models)
+    width = max((len(spec.id) for spec in config.models), default=0)
     mistakes = []
     for spec in config.models:
         cls = ENGINES.get(spec.engine)
@@ -301,15 +301,31 @@ def _engines(args: argparse.Namespace) -> int:
 
 
 def _init(args: argparse.Namespace) -> int:
+    """Write the home's config. What is given replaces what the home had; what is left out is
+    kept (an existing home's mode and models), so re-running it on a home only picks fresh
+    engine ports. A new home needs ``--mode``."""
     from omnia_infer.managed import Capabilities, ManagedHome, ManagedInit
+    from omnia_infer.managed.init import Selection
 
     home = ManagedHome(resolve_home(args.home))
     capabilities = Capabilities.here(home)
-    path = ManagedInit(capabilities).write(home, args.mode, args.model, args.port)
+    init = ManagedInit(capabilities)
+    before = init.selection_of(home)
+    mode = args.mode or (before.mode if before else "")
+    if not mode:
+        raise ConfigError(f"{home.config_file} does not exist yet: pass --mode cpu|gpu")
+    text = args.text if args.text is not None else (before.text if before else "")
+    stt = tuple(args.stt) if args.stt is not None else (before.stt if before else ())
+    selection = Selection(mode, text, tuple(s for s in stt if s))
+    path = init.write(home, selection, args.port, shared=args.shared)
     config = AppConfig.load(path, home=home.root)
-    print(json.dumps({"event": "ready", "config": str(path), "mode": args.mode,
-                      "backend": capabilities.support(args.mode).backend, "model": args.model,
-                      "port": config.server.port, "engine_port": config.models[0].port}))
+    ports = {spec.id: spec.port for spec in config.models}
+    print(json.dumps({"event": "ready", "config": str(path), "mode": mode,
+                      "backend": capabilities.support(mode).backend, "text": selection.text,
+                      "stt": list(selection.stt), "shared": bool(config.managed.shared),
+                      "port": config.server.port, "engine_ports": ports,
+                      # 0.3's names for the text model and its port.
+                      "model": selection.text, "engine_port": ports.get(selection.text)}))
     return 0
 
 
@@ -328,9 +344,13 @@ def _capabilities(args: argparse.Namespace) -> int:
             print(f"  {mode}  supported: {state['backend']} (llama.cpp build {engine})")
         else:
             print(f"  {mode}  not supported: {state['reason']} [{state['reason_code']}]")
-        for model in report["recommended_models"][mode]:
-            if model["recommended"]:
-                print(f"       recommended model: {model['id']} ({model['size_mb']} MB)")
+        for kind in report["kinds"]:
+            for model in report["models"][kind][mode]:
+                if model["default"]:
+                    where = "" if model["runs_on"] == mode else f", runs on the {model['runs_on']}"
+                    print(f"       {kind} model: {model['id']} ({model['size_mb']} MB{where})")
+    if not report["engines"]["faster_whisper"]["installed"]:
+        print("  speech recognition: not installed (the `stt` extra)")
     return 0
 
 
@@ -380,10 +400,16 @@ def main(argv: list[str] | None = None) -> int:
     engines.set_defaults(func=_engines)
 
     init = sub.add_parser("init", parents=[homed],
-                          help="write a managed home's config for one mode and one model")
-    init.add_argument("--mode", required=True, choices=("cpu", "gpu"))
-    init.add_argument("--model", required=True, help="a pinned model id (see capabilities)")
-    init.add_argument("--port", type=int, help="the gateway's port (default: a free one)")
+                          help="write a managed home's config: a mode and the models chosen")
+    init.add_argument("--mode", choices=("cpu", "gpu"),
+                      help="needed for a new home; an existing one keeps its mode")
+    init.add_argument("--text", "--model", dest="text",
+                      help="a pinned text model id (see capabilities); \"\" for none")
+    init.add_argument("--stt", action="append",
+                      help="a pinned speech model id; repeat for several, \"\" for none")
+    init.add_argument("--shared", action=argparse.BooleanOptionalAction, default=None,
+                      help="a server other people share: models take turns on one device")
+    init.add_argument("--port", type=int, help="the gateway's port (default: kept, or free)")
     init.set_defaults(func=_init)
 
     capabilities = sub.add_parser("capabilities", parents=[homed],

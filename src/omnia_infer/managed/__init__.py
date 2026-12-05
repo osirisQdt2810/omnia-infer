@@ -11,6 +11,8 @@ models, set up and served on the user's behalf (by Omnia, say).
 from omnia_infer.managed.capabilities import Capabilities
 from omnia_infer.managed.fetching import (
     Archive,
+    DiskFull,
+    DiskSpace,
     FetchError,
     Installer,
     JsonLines,
@@ -22,11 +24,14 @@ from omnia_infer.managed.init import ManagedInit
 from omnia_infer.managed.pins import (
     LlamaCppBuild,
     LlamaCppBuilds,
+    ModeBudget,
+    ModeFit,
     ModelCatalog,
     ModelPin,
     PinnedAsset,
 )
 
-__all__ = ["Archive", "Capabilities", "FetchError", "Installer", "JsonLines", "LlamaCppBuild",
-           "LlamaCppBuilds", "ManagedHome", "ManagedInit", "ModelCatalog", "ModelPin",
-           "PinnedAsset", "PinnedFetch", "UnsafeArchive"]
+__all__ = ["Archive", "Capabilities", "DiskFull", "DiskSpace", "FetchError", "Installer",
+           "JsonLines", "LlamaCppBuild", "LlamaCppBuilds", "ManagedHome", "ManagedInit",
+           "ModeBudget", "ModeFit", "ModelCatalog", "ModelPin", "PinnedAsset", "PinnedFetch",
+           "UnsafeArchive"]
