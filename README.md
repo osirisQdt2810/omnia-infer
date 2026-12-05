@@ -50,7 +50,7 @@ use [the setup API](docs/setup-api.md). To build a server of your own instead, s
 | `scripts/` | Install and run |
 | `deploy/` | Run it as a background service, and publish it over HTTPS |
 | `docs/` | The guides above, and the setup API |
-| `src/`, `tests/` | The server and its tests |
+| `src/`, `tests/` | The server and its tests; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
 
 What it downloads and keeps stays inside its home folder (this one, for a checkout): models in
 `.model-cache/`, llama.cpp builds and CUDA libraries in `bin/`, tokens and logs in `state/`, and a
