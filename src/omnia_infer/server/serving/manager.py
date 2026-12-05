@@ -34,6 +34,8 @@ class ModelManager:
             self.engines, probe, single_device=config.devices.single_device,
             cpu_load=cpu_load or functools.partial(CpuLoad.read, config.server.cpu_busy_load))
         self._warming: dict[str, asyncio.Task] = {}
+        #: Why the last warm-up of a model failed, until one succeeds.
+        self.warm_failures: dict[str, str] = {}
         self._reaper: Optional[asyncio.Task] = None
 
     # --- routing -----------------------------------------------------------------------------
@@ -70,10 +72,16 @@ class ModelManager:
     async def _warm_one(self, engine: Engine) -> None:
         try:
             await self.placement.start(engine)
+            self.warm_failures.pop(engine.id, None)
         except Exception as exc:  # noqa: BLE001 - reported in /status, never raised into the loop
+            self.warm_failures[engine.id] = str(exc) or type(exc).__name__
             print(f"[{engine.id}] warm-up failed: {exc}", flush=True)
         finally:
             self._warming.pop(engine.id, None)
+
+    def warming(self, engine_id: str) -> bool:
+        """Whether a warm-up of ``engine_id`` is still under way."""
+        return engine_id in self._warming
 
     def status(self) -> dict:
         out = {}

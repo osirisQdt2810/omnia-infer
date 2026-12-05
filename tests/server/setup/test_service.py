@@ -1,0 +1,344 @@
+"""The setup API's service: what it refuses, and the job that fetches, applies and loads."""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+
+import pytest
+
+from omnia_infer.config import (
+    AppConfig,
+    ConfigError,
+    DevicesConfig,
+    ManagedConfig,
+    ModelSpec,
+    PathsConfig,
+    ServerConfig,
+)
+from omnia_infer.devices import Device, DeviceProbe, Host, Reason, Support
+from omnia_infer.managed import (
+    Capabilities,
+    DiskSpace,
+    FetchError,
+    LlamaCppBuilds,
+    ManagedHome,
+    ModelCatalog,
+)
+from omnia_infer.server.serving.gateway import DrainTimeout
+from omnia_infer.server.setup import JobState, SetupRefused, SetupService
+from tests.helpers import until
+
+TEXT = "qwen3-1.7b-q4_k_m"
+STT = "whisper-small.en"
+
+
+def _probe(name, answer):
+    return type(f"Fake{name.title()}Probe", (DeviceProbe,), {
+        "registry_name": name, "priority": 90 if name == "cpu" else 10,
+        "available": classmethod(lambda cls: True),
+        "support": classmethod(lambda cls, host: answer),
+        "list_devices": lambda self: [Device(name, 0, name, 16384)],
+    })
+
+
+def _capabilities(gpu=None, speech=True):
+    probes = [_probe("cpu", Support.ready("cpu"))]
+    if gpu is not None:
+        probes.append(_probe("nvidia", gpu))
+    builds = LlamaCppBuilds()
+    host = Host("windows", "x86_64", builds.cuda_needed("windows", "x86_64"))
+    return Capabilities(probes, ModelCatalog(), builds, host=host, speech=speech)
+
+
+class FakeInstaller:
+    """Fetches nothing; reports progress, and can be told to fail or to wait."""
+
+    def __init__(self, *, missing=True, fail=None, free=10**12):
+        self.missing = missing
+        self.fail = fail
+        self.fetched: list[str] = []
+        self.gate = threading.Event()
+        self.gate.set()
+        self.disk = DiskSpace(lambda path: free)
+
+    def build(self, backend):
+        return LlamaCppBuilds().find(Host("windows", "x86_64"), backend)
+
+    def engine_bytes(self, backend):
+        return 3000 if self.missing else 0
+
+    def model_bytes(self, model_id):
+        return 1000 if self.missing else 0
+
+    def engine(self, backend, progress):
+        return self._fetch(f"llama.cpp {backend}", progress)
+
+    def model(self, model_id, progress):
+        return self._fetch(model_id, progress)
+
+    def _fetch(self, name, progress):
+        tick = progress(name)
+        tick(500, 1000)
+        self.gate.wait(5)
+        tick(1000, 1000)  # raises SetupCancelled once the job is cancelled
+        if self.fail == name:
+            raise FetchError(f"{name}: the server answered 404")
+        self.fetched.append(name)
+
+
+class FakeInit:
+    """Records the selections it is asked to write, and writes a config that serves them."""
+
+    def __init__(self, capabilities, *, fail=False):
+        self.capabilities = capabilities
+        self.fail = fail
+        self.written = []
+
+    def write(self, home, selection, port, *, keep=True):
+        if self.fail:
+            raise ConfigError("the result would not load")
+        self.written.append((selection, port, keep))
+        models = "".join(f"""
+[[models]]
+id = "{model_id}"
+kind = "{kind}"
+engine = "llamacpp"
+port = {9100 + i}
+[models.options]
+model = "m.gguf"
+""" for i, (model_id, kind) in enumerate(
+            ([(selection.text, "text")] if selection.text else [])
+            + [(m, "stt") for m in selection.stt]))
+        home.root.mkdir(parents=True, exist_ok=True)
+        home.config_file.write_text(f"""
+[devices]
+probe = "cpu"
+
+[managed]
+mode = "{selection.mode}"
+text = "{selection.text}"
+stt = {list(selection.stt)!r}
+""".replace("'", '"') + models, encoding="utf-8")
+        return home.config_file
+
+
+class FakeEngine:
+    def __init__(self):
+        self.running = False
+
+
+class FakeManager:
+    def __init__(self, config, *, starts=True):
+        self.engines = {m.id: FakeEngine() for m in config.models}
+        self.warm_failures = {}
+        self.warmed = []
+        self.starts = starts
+
+    def warm(self, kinds):
+        self.warmed.append(kinds)
+        for engine_id, engine in self.engines.items():
+            if self.starts:
+                engine.running = True
+            else:
+                self.warm_failures[engine_id] = "exited with code 1 during startup"
+        return sorted(self.engines)
+
+    def warming(self, engine_id):
+        return False
+
+
+class FakeGateway:
+    def __init__(self, config, *, starts=True, drain=False):
+        self.config = config
+        self.mode = "cpu"
+        self.manager = FakeManager(config)
+        self.starts = starts
+        self.drain = drain
+        self.swapped = []
+
+    async def reconfigure(self, config):
+        if self.drain:
+            raise DrainTimeout("1 request(s) still in flight after 300s; nothing was changed")
+        self.config = config
+        self.manager = FakeManager(config, starts=self.starts)
+        self.swapped.append(config)
+
+
+def _managed(tmp_path, mode="cpu", text="", stt=()):
+    return AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="cpu"),
+                     (), home=tmp_path, managed=ManagedConfig(mode, text, tuple(stt)))
+
+
+@pytest.fixture
+def make(tmp_path):
+    def build(*, config=None, capabilities=None, installer=None, init_fail=False, **gateway):
+        capabilities = capabilities or _capabilities()
+        installer = installer or FakeInstaller()
+        inits = []
+
+        def init(caps):
+            inits.append(FakeInit(caps, fail=init_fail))
+            return inits[-1]
+
+        service = SetupService(FakeGateway(config or _managed(tmp_path), **gateway),
+                               ManagedHome(tmp_path), lambda: capabilities, lambda: installer,
+                               init)
+        service.inits, service.installer = inits, installer
+        return service
+    return build
+
+
+async def _refused(service, body):
+    with pytest.raises(SetupRefused) as refused:
+        await service.request(body)
+    return refused.value
+
+
+class TestRefusals:
+    @pytest.mark.parametrize("body, code", [
+        ({"mode": "gpu"}, "unsupported_mode"),
+        ({"text": "nope"}, "unknown_model"),
+        ({"text": STT}, "wrong_kind"),
+        ({"stt": [TEXT]}, "wrong_kind"),
+        ({"bogus": 1}, "bad_request"),
+        ({"mode": "fast"}, "bad_request"),
+        ({"stt": "whisper-small.en"}, "bad_request"),
+        ({"load": "yes"}, "bad_request"),
+        ([], "bad_request"),
+    ])
+    async def test_a_request_that_cannot_run_is_a_400_with_its_code(self, make, body, code):
+        refused = await _refused(make(), body)
+        assert (refused.code, refused.status) == (code, 400)
+
+    async def test_an_unsupported_mode_says_why(self, make):
+        old = Support.refused(Reason.DRIVER_TOO_OLD, "NVIDIA driver supports CUDA 11.8")
+        refused = await _refused(make(capabilities=_capabilities(gpu=old)), {"mode": "gpu"})
+        assert "CUDA 11.8 [driver_too_old]" in str(refused)
+
+    async def test_speech_without_its_engine_is_engine_missing(self, make):
+        refused = await _refused(make(capabilities=_capabilities(speech=False)), {"stt": [STT]})
+        assert refused.code == "engine_missing" and "stt" in str(refused)
+
+    async def test_a_hand_config_is_not_managed(self, make, tmp_path):
+        hand = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(),
+                         (ModelSpec("m", "text", "llamacpp", 9001, options={"model": "m"}),))
+        refused = await _refused(make(config=hand), {"text": TEXT})
+        assert (refused.code, refused.status) == ("not_managed", 409)
+
+    async def test_a_second_setup_while_one_runs_is_busy(self, make):
+        service = make()
+        service.installer.gate.clear()
+        await service.request({"text": TEXT})
+        refused = await _refused(service, {"text": TEXT})
+        assert (refused.code, refused.status) == ("busy", 409)
+        service.installer.gate.set()
+        await service.wait()
+
+    async def test_no_room_on_the_disk_is_a_507_before_any_download(self, make):
+        service = make(installer=FakeInstaller(free=10))
+        refused = await _refused(service, {"text": TEXT, "stt": [STT]})
+        assert (refused.code, refused.status) == ("disk_full", 507)
+        assert "not enough disk space: need" in str(refused)
+        assert service.installer.fetched == [] and service.job.state == JobState.IDLE
+
+
+class TestTheJob:
+    async def test_it_fetches_applies_and_loads_in_order(self, make):
+        service = make()
+        status = await service.request({"text": TEXT, "stt": [STT]})
+        assert status["job"]["state"] == JobState.FETCHING
+        await service.wait()
+        assert service.installer.fetched == ["llama.cpp cpu", TEXT, STT]
+        [init] = service.inits
+        [(selection, port, keep)] = init.written
+        assert (selection.mode, selection.text, selection.stt) == ("cpu", TEXT, (STT,))
+        assert port is None and keep is True
+        assert service.gateway.config.managed.text == TEXT
+        assert service.gateway.manager.warmed == [["stt", "text"]]
+        job = service.status()["job"]
+        assert (job["state"], job["percent"], job["error_code"]) == ("done", 100, "")
+        assert service.status()["selection"] == {"mode": "cpu", "text": TEXT, "stt": [STT]}
+
+    async def test_what_is_here_is_not_fetched_and_an_omitted_key_is_kept(self, make, tmp_path):
+        service = make(config=_managed(tmp_path, text=TEXT), installer=FakeInstaller(
+            missing=False))
+        status = await service.request({"stt": [STT]})
+        assert status["job"]["state"] == JobState.APPLYING and status["job"]["percent"] == -1
+        await service.wait()
+        assert service.installer.fetched == []
+        assert service.gateway.config.managed.text == TEXT
+
+    async def test_an_empty_text_or_list_clears_it_and_load_false_starts_nothing(self, make,
+                                                                                 tmp_path):
+        service = make(config=_managed(tmp_path, text=TEXT, stt=[STT]))
+        await service.request({"text": "", "stt": [], "load": False})
+        await service.wait()
+        assert service.gateway.config.models == ()
+        assert service.gateway.manager.warmed == []
+        assert service.job.state == JobState.DONE
+
+    async def test_progress_is_reported_while_it_downloads(self, make):
+        service = make()
+        service.installer.gate.clear()
+        await service.request({"stt": [STT]})
+        await until(lambda: service.job.done == 500)
+        job = service.status()["job"]
+        assert (job["step"], job["name"], job["done"], job["total"]) == ("model", STT, 500, 1000)
+        assert job["percent"] == 50
+        service.installer.gate.set()
+        await service.wait()
+
+    async def test_a_cancel_ends_the_download_and_keeps_the_config(self, make):
+        service = make()
+        service.installer.gate.clear()
+        await service.request({"text": TEXT})
+        await until(lambda: service.job.done == 500)
+        assert service.cancel()["job"]["state"] == JobState.FETCHING
+        service.installer.gate.set()
+        await service.wait()
+        assert (service.job.state, service.job.error_code) == ("cancelled", "cancelled")
+        assert service.inits == [] or service.inits[0].written == []
+        assert service.gateway.swapped == []
+
+    async def test_cancelling_with_nothing_running_is_a_409(self, make):
+        with pytest.raises(SetupRefused) as refused:
+            make().cancel()
+        assert (refused.value.code, refused.value.status) == ("no_job", 409)
+
+    async def test_a_failed_fetch_keeps_the_config(self, make):
+        service = make(installer=FakeInstaller(fail=STT))
+        await service.request({"text": TEXT, "stt": [STT]})
+        await service.wait()
+        assert (service.job.state, service.job.error_code) == ("failed", "fetch_failed")
+        assert "404" in service.job.error and service.gateway.swapped == []
+
+    @pytest.mark.parametrize("make_kwargs, code", [
+        ({"init_fail": True}, "apply_failed"),
+        ({"drain": True}, "drain_timeout"),
+        ({"starts": False}, "load_failed"),
+    ])
+    async def test_each_later_failure_has_its_code(self, make, make_kwargs, code):
+        service = make(**make_kwargs)
+        await service.request({"text": TEXT})
+        await service.wait()
+        assert (service.job.state, service.job.error_code) == ("failed", code)
+        assert service.job.error
+
+    async def test_a_model_that_does_not_start_is_named(self, make):
+        service = make(starts=False)
+        await service.request({"text": TEXT})
+        await service.wait()
+        assert service.job.error == (f"{TEXT} did not start: exited with code 1 during "
+                                     "startup")
+
+
+async def test_a_job_runs_its_downloads_off_the_event_loop(make):
+    """A download blocking the loop would stall every request while it runs."""
+    service = make()
+    service.installer.gate.clear()
+    await service.request({"text": TEXT})
+    await asyncio.sleep(0.05)  # the loop is free: this returns
+    assert service.job.running
+    service.installer.gate.set()
+    await service.wait()

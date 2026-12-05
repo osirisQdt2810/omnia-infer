@@ -36,7 +36,7 @@ class _Gateway:
         self.http = TestClient(self.app)
         self.started: list[str] = []
         self.forwarded: list[httpx.Request] = []
-        for engine in self.app.state.manager.engines.values():
+        for engine in self.app.state.gateway.manager.engines.values():
             engine.ensure_running = self._start(engine.id)
             self.answer(engine.id, lambda request: httpx.Response(200, json={"ok": True}))
 
@@ -50,7 +50,7 @@ class _Gateway:
         def upstream(request):
             self.forwarded.append(request)
             return respond(request)
-        engine = self.app.state.manager.engines[model_id]
+        engine = self.app.state.gateway.manager.engines[model_id]
         engine._client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
 
     def request(self, method, path, **kwargs):
@@ -179,7 +179,7 @@ def test_an_engine_that_does_not_answer_is_not_called_a_failed_start(gateway):
 def test_a_start_that_fails_is_reported_as_one(gateway):
     async def fails(prefer=(), **start):
         raise RuntimeError("")
-    gateway.app.state.manager.engines["omnia-local"].ensure_running = fails
+    gateway.app.state.gateway.manager.engines["omnia-local"].ensure_running = fails
     r = gateway.request("POST", "/v1/chat/completions", json={})
     assert r.status_code == 502
     assert r.json()["error"]["message"] == "local engine failed to start: RuntimeError"
@@ -194,7 +194,7 @@ def test_a_port_in_use_is_a_502_that_says_so_and_holds_no_device(tmp_path):
         cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"), DevicesConfig(),
                         (ModelSpec("omnia-local", "text", "vllm", port, options={"model": "t"}),))
         app = create_app(cfg, fake_probe([gpu(7)]))
-        engine = app.state.manager.engines["omnia-local"]
+        engine = app.state.gateway.manager.engines["omnia-local"]
         engine.command = lambda device: [sys.executable, "-c", "import time; time.sleep(60)"]
         engine.startup_timeout_seconds = 1
         token = app.state.tokens.issue("tester")
@@ -202,7 +202,7 @@ def test_a_port_in_use_is_a_502_that_says_so_and_holds_no_device(tmp_path):
                                  headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 502
     assert f"port {port} is in use (a leftover engine?)" in r.json()["error"]["message"]
-    assert app.state.manager.status()["omnia-local"]["device"] is None
+    assert app.state.gateway.manager.status()["omnia-local"]["device"] is None
 
 
 def _config_file(tmp_path):
@@ -318,9 +318,9 @@ def test_a_gateway_going_away_gives_its_devices_back(tmp_path):
     async def stop(reason):
         stopped.append(reason)
 
-    app.state.manager.engines["omnia-local"].stop = stop
+    app.state.gateway.manager.engines["omnia-local"].stop = stop
     with TestClient(app):
-        assert app.state.manager._reaper is not None and not app.state.manager._reaper.done()
+        assert app.state.gateway.manager._reaper is not None and not app.state.gateway.manager._reaper.done()
     assert stopped == ["gateway shutting down"]
 
 
@@ -403,9 +403,10 @@ class TestCapabilities:
             def __init__(self, home):
                 self.home = home
 
-            def report(self, *, current_mode):
+            def report(self, *, current_mode, admin=None, mode_error=None, served=None):
                 asked.append((self.home.root, current_mode))
-                return {"current_mode": current_mode, "modes": {}}
+                return {"current_mode": current_mode, "modes": {}, "admin": admin,
+                        "mode_error": mode_error}
 
         monkeypatch.setattr(app_module.Capabilities, "here",
                             classmethod(lambda cls, home=None: Report(home)))
@@ -421,6 +422,18 @@ class TestCapabilities:
         r = c.get("/capabilities", headers={"Authorization": f"Bearer {token}"})
         assert r.status_code == 200 and r.json()["current_mode"] == "gpu"
         assert reports and reports[0][1] == "gpu"
+
+    def test_control_is_answered_for_the_token_asking(self, tmp_path, reports):
+        cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"), DevicesConfig(),
+                        (TEXT,))
+        app = create_app(cfg, fake_probe([gpu(7)]))
+        plain, admin = app.state.tokens.issue("friend"), app.state.tokens.issue("owner",
+                                                                                admin=True)
+        c = TestClient(app)
+        assert c.get("/capabilities",
+                     headers={"Authorization": f"Bearer {plain}"}).json()["admin"] is False
+        assert c.get("/capabilities",
+                     headers={"Authorization": f"Bearer {admin}"}).json()["admin"] is True
 
     def test_a_cpu_gateway_serves_the_cpu_mode(self, tmp_path, reports):
         cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"),
@@ -443,3 +456,90 @@ def test_status_shows_a_desktops_own_gpu_as_free(tmp_path):
     [card] = TestClient(app).get("/status", headers={"Authorization": f"Bearer {token}"}
                                  ).json()["devices"]
     assert card["free"] is True
+
+
+class TestTheSetupApi:
+    """Choosing a managed home's models over HTTP: an admin token's, and only on a managed
+    home."""
+
+    @pytest.fixture
+    def managed(self, tmp_path):
+        from omnia_infer.config import ManagedConfig
+
+        cfg = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="cpu"),
+                        (), home=tmp_path, managed=ManagedConfig("cpu"))
+        app = create_app(cfg, fake_probe([gpu(0, backend="cpu")], backend="cpu"))
+        tokens = app.state.tokens
+        return (TestClient(app), {"Authorization": f"Bearer {tokens.issue('owner', admin=True)}"},
+                {"Authorization": f"Bearer {tokens.issue('friend')}"})
+
+    def test_any_token_may_read_it(self, managed):
+        c, _admin, plain = managed
+        r = c.get("/setup", headers=plain)
+        assert r.status_code == 200
+        assert r.json() == {"selection": {"mode": "cpu", "text": "", "stt": []},
+                            "job": {"id": "", "state": "idle", "request": {}, "step": "",
+                                    "name": "", "done": 0, "total": 0, "percent": -1,
+                                    "error": "", "error_code": ""}}
+
+    @pytest.mark.parametrize("method, path", [("PUT", "/setup"), ("DELETE", "/setup/job")])
+    def test_a_token_that_is_not_admin_is_a_403_the_lockout_does_not_count(self, managed,
+                                                                          method, path):
+        c, _admin, plain = managed
+        for _ in range(MAX_FAILURES + 2):
+            r = c.request(method, path, json={"text": "qwen3-1.7b-q4_k_m"}, headers=plain)
+            assert r.status_code == 403 and r.json()["error"]["type"] == "forbidden"
+        assert c.get("/status", headers=plain).status_code == 200
+
+    def test_a_wrong_token_is_still_a_401_the_lockout_counts(self, managed):
+        c, _admin, _plain = managed
+        codes = [c.put("/setup", json={}, headers={"Authorization": "Bearer wrong"}).status_code
+                 for _ in range(MAX_FAILURES + 1)]
+        assert set(codes[:MAX_FAILURES]) == {401} and codes[-1] == 429
+
+    def test_a_refusal_carries_its_code(self, managed):
+        c, admin, _plain = managed
+        r = c.put("/setup", json={"text": "nope"}, headers=admin)
+        assert r.status_code == 400 and r.json()["error"]["type"] == "unknown_model"
+        r = c.delete("/setup/job", headers=admin)
+        assert r.status_code == 409 and r.json()["error"]["type"] == "no_job"
+
+    def test_a_hand_config_is_not_managed(self, client):
+        c, _token = client
+        app = c.app
+        owner = app.state.tokens.issue("owner", admin=True)
+        r = c.put("/setup", json={"text": "qwen3-1.7b-q4_k_m"},
+                  headers={"Authorization": f"Bearer {owner}"})
+        assert r.status_code == 409 and r.json()["error"]["type"] == "not_managed"
+
+
+def test_no_model_set_up_yet_is_a_501_that_says_how_to_choose_one(tmp_path):
+    from omnia_infer.config import ManagedConfig
+
+    cfg = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="cpu"), (),
+                    home=tmp_path, managed=ManagedConfig("cpu"))
+    app = create_app(cfg, fake_probe([gpu(0, backend="cpu")], backend="cpu"))
+    token = app.state.tokens.issue("tester")
+    r = TestClient(app).post("/v1/chat/completions", json={"model": "x"},
+                             headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 501 and r.json()["error"]["type"] == "not_configured"
+    assert "no text model is set up on this server yet" in r.json()["error"]["message"]
+
+
+def test_a_managed_gpu_that_cannot_be_probed_is_served_on_the_cpu(tmp_path, monkeypatch):
+    """The HTTP API stays reachable, so a client can switch the home back to CPU mode."""
+    import omnia_infer.server.serving.gateway as gateway_module
+    from omnia_infer.config import ManagedConfig
+    from omnia_infer.devices import DeviceError
+
+    def detect(name):
+        if name != "cpu":
+            raise DeviceError(f"device probe {name!r} is configured but not available here")
+        return fake_probe([gpu(0, backend="cpu")], backend="cpu")
+
+    monkeypatch.setattr(gateway_module, "detect", detect)
+    cfg = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="nvidia"),
+                    (), home=tmp_path, managed=ManagedConfig("gpu"))
+    app = create_app(cfg)
+    assert app.state.gateway.mode == "cpu"
+    assert app.state.gateway.mode_error["reason_code"] == "probe_failed"
