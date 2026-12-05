@@ -28,6 +28,7 @@ import httpx
 
 from omnia_infer.config import ConfigError, ModelSpec, PathsConfig
 from omnia_infer.devices import CpuLoad, Device, DeviceProbe
+from omnia_infer.engines.diagnostics import FailureOutput
 from omnia_infer.engines.processes import ProcessTree
 
 
@@ -256,6 +257,8 @@ class ProcessEngine(Engine):
         self._last_used = 0.0
         self._started_at = 0.0
         self._starting = False
+        #: Where this run's lines start in its log: what a failed start reports is its own.
+        self._log_offset = 0
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
 
     # --- what a backend declares -------------------------------------------------------------
@@ -376,6 +379,7 @@ class ProcessEngine(Engine):
         # than left to the garbage collector.
         with open(self.paths.logs / f"{self.id}.log", "ab", buffering=0) as log:
             log.write(f"\n=== {self.id} on {device.id} at {time.strftime('%F %T')} ===\n".encode())
+            self._log_offset = log.tell()
             # A tree of its own, so stopping it takes the worker children too.
             group = self.process_tree.launch(self.command(device), env=self.environment(device),
                                              stdout=log, stderr=log)
@@ -442,15 +446,23 @@ class ProcessEngine(Engine):
                 raise RuntimeError(f"{self.id!r} was stopped while starting")
             code = group.poll()
             if code is not None:
-                # Relative on purpose: this reaches every token holder in a 502, and the full
-                # path would tell them the server's user name.
-                raise RuntimeError(f"{self.id!r} exited with code {code} during startup; see "
-                                   f"logs/{self.id}.log in the server's state folder")
+                raise RuntimeError(self._exit_message(code))
             if ready:
                 return
             await asyncio.sleep(self.startup_poll_seconds)
         raise RuntimeError(f"{self.id!r} did not become ready within "
                            f"{self.startup_timeout_seconds:.0f}s")
+
+    def _exit_message(self, code: int) -> str:
+        """Why a start ended: its exit code, and the last lines of its log that say why (a
+        library the loader could not find, say), masked. The log is named relatively on
+        purpose: this reaches every token holder in a 502, and the full path would tell them the
+        server's user name."""
+        said = FailureOutput.from_log(self.paths.logs / f"{self.id}.log",
+                                      self._log_offset).summary()
+        why = f": {said}" if said else ""
+        return (f"{self.id!r} exited with code {code} during startup{why}; see "
+                f"logs/{self.id}.log in the server's state folder")
 
     async def stop(self, reason: str) -> None:
         """End the process TREE, and return once nothing of it is left.

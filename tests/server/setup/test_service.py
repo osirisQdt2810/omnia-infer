@@ -16,7 +16,7 @@ from omnia_infer.config import (
     PathsConfig,
     ServerConfig,
 )
-from omnia_infer.devices import Device, DeviceProbe, Host, Reason, Support
+from omnia_infer.devices import CRuntime, Device, DeviceProbe, Host, Reason, Support
 from omnia_infer.managed import (
     Capabilities,
     DiskSpace,
@@ -49,6 +49,16 @@ def _capabilities(gpu=None, speech=True):
     builds = LlamaCppBuilds()
     host = Host("windows", "x86_64", builds.cuda_needed("windows", "x86_64"))
     return Capabilities(probes, ModelCatalog(), builds, host=host, speech=speech)
+
+
+def _on_old_linux(binary=None):
+    """A Linux GPU server on Ubuntu 22.04, older than the prebuilt CUDA build needs."""
+    builds = LlamaCppBuilds()
+    host = Host("linux", "x86_64", builds.cuda_needed("linux", "x86_64"),
+                runtime=CRuntime((2, 35), (3, 4, 30)))
+    return Capabilities([_probe("cpu", Support.ready("cpu")),
+                         _probe("nvidia", Support.ready("cuda"))], ModelCatalog(), builds,
+                        host=host, speech=True, llamacpp_binary=binary)
 
 
 class FakeInstaller:
@@ -239,6 +249,21 @@ class TestRefusals:
         refused = await _refused(make(capabilities=_capabilities(gpu=old)), {"mode": "gpu"})
         assert "CUDA 11.8 [driver_too_old]" in str(refused)
 
+    async def test_a_glibc_too_old_for_the_build_is_refused_before_any_download(self, make):
+        """The GPU server on Ubuntu 22.04: the prebuilt CUDA build cannot load there, so the
+        17 GB model is not downloaded only for its first start to fail."""
+        service = make(capabilities=_on_old_linux())
+        refused = await _refused(service, {"mode": "gpu", "text": TEXT, "stt": [STT]})
+        assert (refused.code, refused.status) == ("engine_unusable", 400)
+        assert "glibc 2.35" in str(refused) and "[glibc_too_old]" in str(refused)
+        assert service.installer.fetched == [] and service.job.state == JobState.IDLE
+
+    async def test_an_operators_server_that_is_gone_is_engine_unusable(self, make, tmp_path):
+        service = make(capabilities=_on_old_linux(binary=str(tmp_path / "gone")))
+        refused = await _refused(service, {"mode": "gpu", "text": TEXT})
+        assert (refused.code, refused.status) == ("engine_unusable", 400)
+        assert "does not exist" in str(refused)
+
     async def test_speech_without_its_engine_is_engine_missing(self, make):
         refused = await _refused(make(capabilities=_capabilities(speech=False)), {"stt": [STT]})
         assert refused.code == "engine_missing" and "stt" in str(refused)
@@ -289,6 +314,16 @@ class TestTheJob:
         await service.request({"mode": "gpu", "stt": [STT]})
         await service.wait()
         assert service.installer.fetched == ["CUDA libraries", STT]
+        assert service.job.state == JobState.DONE
+
+    async def test_an_operators_server_is_used_and_no_build_is_fetched(self, make, tmp_path):
+        server = tmp_path / "llama-server"
+        server.write_bytes(b"\x7fELF ggml_cuda_init")
+        server.chmod(0o755)
+        service = make(capabilities=_on_old_linux(binary=str(server)))
+        await service.request({"mode": "gpu", "text": TEXT})
+        await service.wait()
+        assert service.installer.fetched == [TEXT]
         assert service.job.state == JobState.DONE
 
     async def test_text_alone_on_cuda_needs_no_speech_libraries(self, make):

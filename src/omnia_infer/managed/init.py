@@ -11,6 +11,10 @@ Re-run on a home that has a config, it keeps what an operator may have tuned the
 gateway's host, port, idle timeout and busy-CPU threshold, and the devices' ``exclusive`` and
 ``single_device``. The result is validated as ``serve`` will validate it, and only then renamed
 into place.
+
+The llama-server is the capabilities' choice
+(:class:`~omnia_infer.managed.llama_server.LlamaServers`): an operator's own is written to
+``[managed] llamacpp_binary``, so every later ``init`` and ``PUT /setup`` keeps it.
 """
 
 from __future__ import annotations
@@ -107,6 +111,9 @@ class ManagedInit:
         data["server"].setdefault("port", _free_port())
         data["managed"] = {"mode": selection.mode, "text": text.id if text else "",
                            "stt": [pin.id for pin in speech], "shared": shared}
+        if self.capabilities.servers.configured:
+            # Written only when set: a config without it still loads in 0.4.0.
+            data["managed"]["llamacpp_binary"] = self.capabilities.servers.configured
         taken = [data["server"]["port"]]
         models = []
         if text is not None:
@@ -143,12 +150,16 @@ class ManagedInit:
 
     def _text(self, home: ManagedHome, pin: ModelPin, backend: str, options: dict,
               taken: list[int]) -> dict[str, Any]:
-        build = self.capabilities.builds.find(self.capabilities.host, backend)
-        assert build is not None  # a supported mode has a build (Capabilities._buildable)
+        server = self.capabilities.servers.choose(backend)
+        # A supported mode has a llama-server that runs (Capabilities._buildable).
+        assert server.usable and (server.local is not None or server.build is not None)
+        if server.local is not None:
+            binary, libraries = server.local.path, {}
+        else:
+            binary, libraries = home.binary(server.build), self._library_path(home, server.build)
         runs_on = "cpu" if backend == "cpu" else "gpu"
         engine = {**options.get("llamacpp", {}), "model": str(home.model_path(pin)),
-                  "binary": str(home.binary(build)), "extra_args": list(pin.server_args)}
-        engine.update(self._library_path(home, build))
+                  "binary": str(binary), "extra_args": list(pin.server_args), **libraries}
         return self._model(pin, runs_on, engine, taken)
 
     def _speech(self, home: ManagedHome, pin: ModelPin, mode: str, options: dict,

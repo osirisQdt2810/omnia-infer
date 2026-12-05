@@ -39,7 +39,8 @@ worth running in a mode. 0.4 adds:
     "text": {"cpu": ["<entry>", "..."], "gpu": ["<entry>", "..."]},
     "stt":  {"cpu": ["<entry>", "..."], "gpu": ["<entry>", "..."]}
   },
-  "engines": {"llamacpp": {"installed": true},
+  "engines": {"llamacpp": {"installed": true, "source": "pinned", "backend": "cuda",
+                           "tag": "b12977"},
               "faster_whisper": {"installed": true, "gpu": "cuda", "gpu_libs_ready": false}},
   "selection": {"mode": "gpu", "text": "qwen3-4b-instruct-2507-q4_k_m", "stt": ["whisper-small.en"]},
   "control": {"can_setup": true, "admin": true, "reason_code": "", "reason": ""},
@@ -72,6 +73,19 @@ Each entry describes one pinned model in one mode:
 - `control` is answered for the token asking. `can_setup` is true for an admin token on a managed
   home; otherwise `reason_code` is `not_admin` or `not_managed` (a server whose models are set in a
   hand-written config file).
+- `modes.<mode>.reason_code` says why a mode is not supported. Beside the hardware's own codes
+  (`no_gpu`, `driver_missing`, `driver_too_old`, `unsupported_os`, `unsupported_hardware`,
+  `vulkan_missing`), 0.4.1 adds two about the llama.cpp server: `glibc_too_old` (this Linux's glibc
+  or libstdc++ is older than the prebuilt build needs; the reason names both versions) and
+  `engine_unusable` (the server's own llama-server is missing or not executable). `no_build`
+  stays: nothing is pinned for this machine. A mode a machine lacks something for is reported
+  as not supported; it is never run another way instead (an NVIDIA GPU whose driver is too old
+  is not used through Vulkan). Every one of these is decided before anything is downloaded.
+- `engines.llamacpp` is the llama.cpp server of the selected mode (the processor's when none is
+  selected). `source` is `pinned` (a prebuilt build: `backend`, `tag`; `installed` once
+  downloaded) or `local` (one the operator built and set with `init --llamacpp-binary`: `path`,
+  and `backend` as far as can be told from the file: `cuda`, `rocm`, `metal`, `vulkan` or `cpu`).
+  When the mode cannot run, `reason_code` and `reason` say why, as in `modes`.
 - `mode_error`: set when the configured mode could not be served (a GPU whose driver is gone); the
   server then serves on the processor, so it can be switched back.
 
@@ -113,6 +127,7 @@ an error, `{"error": {"message": "...", "type": "<code>"}}`:
 |---|---|---|
 | 400 | `bad_request` | The body is not the shape above |
 | 400 | `unsupported_mode` | The mode cannot run here; the message gives the reason and its code |
+| 400 | `engine_unusable` | The mode's llama.cpp server cannot run here: a glibc too old for the prebuilt build (`glibc_too_old`), or the server's own llama-server missing (`engine_unusable`). Refused before anything is downloaded |
 | 400 | `unknown_model` | No model is pinned under that id |
 | 400 | `wrong_kind` | A speech model given as `text`, or a text model in `stt` |
 | 400 | `engine_missing` | Speech asked for, and this install has no speech engine (the `stt` extra) |
@@ -124,7 +139,9 @@ an error, `{"error": {"message": "...", "type": "<code>"}}`:
 
 A job that fails later reports, in `job.error_code`: `fetch_failed` (a download failed or was not
 the pinned file), `disk_full`, `apply_failed`, `drain_timeout` (requests were still running after
-5 minutes; nothing changed), `load_failed` (a model did not start; the message names it and why),
+5 minutes; nothing changed), `load_failed` (a model did not start; the message names it and why,
+ending with the last lines it printed, such as a library it could not load, with tokens and the
+server's home folder masked), `engine_unusable` (the llama.cpp build cannot run here),
 `cancelled` (by `DELETE /setup/job`, or the server stopping), and `failed` for anything else
 (the message says what).
 
@@ -159,11 +176,15 @@ file, an unknown format or a file that is not audio is `400`.
 ## The command line
 
 The same choices without a server: `omnia-infer init --home H [--mode cpu|gpu] [--text <id>]
-[--stt <id>]... [--shared]` writes the config (what is left out is kept), and `models fetch`,
+[--stt <id>]... [--shared] [--llamacpp-binary PATH]` writes the config (what is left out is kept,
+the llama-server set with `--llamacpp-binary` included; `""` goes back to the prebuilt build;
+its JSON line has the chosen server as `llamacpp`), and `models fetch`,
 `engines fetch llamacpp --backend <backend>` and `engines fetch cuda-libs` download what it needs.
 Every command that fails prints one JSON line on stdout, `{"event": "error", "code": "...",
 "message": "..."}`, beside its reason on stderr. The codes are `usage`, `config`, `unknown_model`,
-`fetch_failed`, `disk_full`, `device`, `token`, `port_in_use` and `failed`. A fetch reports its
+`fetch_failed`, `disk_full`, `engine_unusable` (a glibc too old for the build `engines fetch`
+was asked for, or a `--llamacpp-binary` that does not start, with the loader's words), `device`,
+`token`, `port_in_use` and `failed`. A fetch reports its
 progress as JSON lines too: `{"event": "download", "name", "done", "total"}`, then
 `{"event": "ready", "path"}`. Exit codes: 0 done, 1 failed, 2 a usage mistake, 3 `serve` found
 its port in use.
