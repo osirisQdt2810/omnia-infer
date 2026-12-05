@@ -88,10 +88,12 @@ class Installer:
         return 0 if self.home.has_cuda_libs(libs) else DiskSpace.unpacked(libs.wheels)
 
     def model_bytes(self, model_id: str) -> int:
-        """Disk the model ``model_id`` still takes: the files not yet here."""
+        """Disk the model ``model_id`` still takes: none when it is here, all of it otherwise."""
         model = self.catalog.get(model_id)
-        return sum(asset.size for asset, path in self.home.asset_paths(model)
-                   if not (path.is_file() and path.stat().st_size == asset.size))
+        if self.home.has_model(model):
+            return 0
+        # A model of several files is fetched whole, into a folder beside its final one.
+        return model.size
 
     # --- fetching ------------------------------------------------------------------------------
     def engine(self, backend: str, progress: Callable[[str], Progress]) -> Path:
