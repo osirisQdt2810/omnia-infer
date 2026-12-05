@@ -103,8 +103,9 @@ class TestTheReply:
                                   "probability": 0.912}]
         assert fake_engine.asked[-1]["word_timestamps"] is True
 
-    def test_word_timestamps_true_asks_for_words_too(self, fake_engine):
-        body = _post(_client(), response_format="verbose_json", word_timestamps="true").json()
+    @pytest.mark.parametrize("value", ["true", "1", "True"])
+    def test_word_timestamps_true_asks_for_words_too(self, fake_engine, value):
+        body = _post(_client(), response_format="verbose_json", word_timestamps=value).json()
         assert body["words"][0]["word"] == "B."
 
     def test_without_words_asked_there_are_none(self, fake_engine):
@@ -134,7 +135,9 @@ class TestWhatTheModelIsAsked:
         client = _client()
         _post(client, seconds=0.8)
         assert fake_engine.asked[-1]["vad_filter"] is False
-        _post(client, seconds=3)
+        _post(client, seconds=1.49)
+        assert fake_engine.asked[-1]["vad_filter"] is False
+        _post(client, seconds=1.5)
         assert fake_engine.asked[-1]["vad_filter"] is True
 
     def test_it_loads_the_folder_on_the_device_and_precision_given(self, fake_engine):
