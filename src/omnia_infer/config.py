@@ -31,7 +31,9 @@ LEGACY_HOME_ENV = "OMNIA_LLM_HOME"
 INSTALLED_HOME = Path("~/.omnia-infer")
 #: Where 0.3 kept that home: used while it exists and the new one does not.
 LEGACY_INSTALLED_HOME = Path("~/.omnia-llm")
-KINDS = ("text", "image")
+KINDS = ("text", "image", "stt")
+#: The modes a managed home runs in.
+MODES = ("cpu", "gpu")
 #: A model's id names its log file, so it is held to what is safe in one.
 _MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 
@@ -178,6 +180,29 @@ class ModelSpec:
 
 
 @dataclasses.dataclass(frozen=True)
+class ManagedConfig:
+    """A managed home's ``[managed]`` table: what was chosen for it (``init``, ``PUT /setup``).
+
+    The ``[[models]]`` are rendered from it; it is what a re-``init`` keeps and what the
+    capability report calls the selection.
+    """
+
+    #: ``cpu`` or ``gpu``.
+    mode: str
+    #: The pinned text model's id; "" for none.
+    text: str = ""
+    #: The pinned speech models' ids.
+    stt: tuple[str, ...] = ()
+    #: A server other people's work shares: devices are not this user's alone, and every model
+    #: takes its turn on ONE device.
+    shared: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"mode": self.mode, "text": self.text, "stt": list(self.stt),
+                "shared": self.shared}
+
+
+@dataclasses.dataclass(frozen=True)
 class AppConfig:
     server: ServerConfig
     paths: PathsConfig
@@ -186,6 +211,8 @@ class AppConfig:
     source: Optional[Path] = None
     #: The folder relative paths resolved against (see :func:`resolve_home`).
     home: Path = ROOT
+    #: A managed home's selection; None for a config written by hand.
+    managed: Optional[ManagedConfig] = None
 
     @classmethod
     def load(cls, path: Path, *, home: Path = ROOT) -> "AppConfig":
@@ -199,7 +226,7 @@ class AppConfig:
     def from_dict(cls, data: dict[str, Any], *, source: Optional[Path] = None,
                   home: Path = ROOT) -> "AppConfig":
         """``data`` as a config; its relative ``[paths]`` resolve against ``home``."""
-        unknown = set(data) - {"server", "paths", "devices", "models"}
+        unknown = set(data) - {"server", "paths", "devices", "models", "managed"}
         if unknown:
             raise ConfigError(f"unknown section(s): {', '.join(sorted(unknown))}")
         server = _build(ServerConfig, data.get("server", {}), "server")
@@ -218,8 +245,11 @@ class AppConfig:
             if not isinstance(getattr(devices, name), bool):
                 raise ConfigError(f"[devices]: {name} must be true or false, "
                                   f"not {getattr(devices, name)!r}")
+        managed = _managed(data["managed"]) if "managed" in data else None
         models = tuple(_model(raw, i) for i, raw in enumerate(data.get("models", [])))
-        if not models:
+        if not models and managed is None:
+            # A managed home may have no model chosen yet; a config written by hand that serves
+            # nothing is a mistake.
             raise ConfigError("no [[models]] configured — there is nothing to serve")
         seen: set[str] = set()
         ports: set[int] = {server.port}
@@ -230,7 +260,7 @@ class AppConfig:
                 raise ConfigError(f"model {model.id!r}: port {model.port} is already in use")
             seen.add(model.id)
             ports.add(model.port)
-        return cls(server, paths, devices, models, source, home)
+        return cls(server, paths, devices, models, source, home, managed)
 
     def models_of(self, kind: str) -> list[ModelSpec]:
         return [m for m in self.models if m.kind == kind]
@@ -276,6 +306,24 @@ def _model(raw: dict[str, Any], index: int) -> ModelSpec:
         raw = {**raw, "when_cpu_busy": _cpu_busy_override(raw["when_cpu_busy"], where)}
     spec = _build(ModelSpec, raw, where)
     return dataclasses.replace(spec, options=dict(spec.options))
+
+
+def _managed(raw: Any) -> ManagedConfig:
+    """The ``[managed]`` table, every key checked: it is written by ``init``, so anything else
+    in it is a hand edit gone wrong."""
+    if not isinstance(raw, dict):
+        raise ConfigError(f"[managed]: must be a table, not {raw!r}")
+    managed = _build(ManagedConfig, {"mode": "", **raw}, "managed")
+    if managed.mode not in MODES:
+        raise ConfigError(f"[managed]: mode must be one of {MODES}, not {managed.mode!r}")
+    if not isinstance(managed.text, str):
+        raise ConfigError(f"[managed]: text must be a model id or \"\", not {managed.text!r}")
+    stt = managed.stt
+    if not isinstance(stt, (list, tuple)) or not all(isinstance(i, str) and i for i in stt):
+        raise ConfigError(f"[managed]: stt must be a list of model ids, not {stt!r}")
+    if not isinstance(managed.shared, bool):
+        raise ConfigError(f"[managed]: shared must be true or false, not {managed.shared!r}")
+    return dataclasses.replace(managed, stt=tuple(stt))
 
 
 def _cpu_busy_override(raw: Any, where: str) -> CpuBusyOverride:

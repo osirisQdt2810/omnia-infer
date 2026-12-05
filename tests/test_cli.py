@@ -216,7 +216,14 @@ class TestCapabilities:
                             "gpu": {"supported": False, "backend": "", "engine_ready": False,
                                     "reason_code": "no_gpu", "reason": "No GPU was found."}},
                   "recommended_models": {"cpu": [{"id": "small", "size_mb": 1, "recommended":
-                                                  True}], "gpu": []}}
+                                                  True}], "gpu": []},
+                  "kinds": ["text", "stt"],
+                  "models": {"text": {"cpu": [{"id": "small", "size_mb": 1, "default": True,
+                                               "runs_on": "cpu"}], "gpu": []},
+                             "stt": {"cpu": [{"id": "whisper-small.en", "size_mb": 484,
+                                              "default": True, "runs_on": "cpu"}],
+                                     "gpu": []}},
+                  "engines": {"faster_whisper": {"installed": False}}}
         modes = []
 
         class Fake:
@@ -236,4 +243,6 @@ class TestCapabilities:
         assert cli.main(["capabilities", "--home", str(tmp_path)]) == 0
         out = capsys.readouterr().out
         assert "gpu  not supported: No GPU was found. [no_gpu]" in out
-        assert "recommended model: small" in out
+        assert "text model: small (1 MB)" in out
+        assert "stt model: whisper-small.en (484 MB)" in out
+        assert "speech recognition: not installed" in out

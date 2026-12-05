@@ -1,9 +1,10 @@
 """A managed install's folder (``--home``): where its config, builds, models and state live.
 
-    <home>/config.toml                  written by ``init``
+    <home>/config.toml                      written by ``init``
     <home>/bin/llama.cpp/<tag>-<backend>/   a fetched llama.cpp build
-    <home>/.model-cache/gguf/<file>     a fetched model
-    <home>/state/                       tokens, settings, logs
+    <home>/.model-cache/gguf/<file>         a fetched text model
+    <home>/.model-cache/whisper/<id>/       a fetched speech model (several files)
+    <home>/state/                           tokens, settings, logs
 
 Everything it fetched is inside it, so removing the folder removes all of it.
 """
@@ -11,9 +12,10 @@ Everything it fetched is inside it, so removing the folder removes all of it.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 
-from omnia_infer.config import AppConfig, ConfigError, PathsConfig
-from omnia_infer.managed.pins import LlamaCppBuild, ModelPin
+from omnia_infer.config import AppConfig, ConfigError, ManagedConfig, PathsConfig
+from omnia_infer.managed.pins import LlamaCppBuild, ModelPin, PinnedAsset
 
 
 class ManagedHome:
@@ -37,15 +39,30 @@ class ManagedHome:
         """Whether ``init`` has written this home's config."""
         return self.config_file.is_file()
 
-    def mode(self) -> str:
-        """The mode this home's config serves: ``cpu`` when it names the CPU probe, ``gpu`` when
-        it names another. "" when there is no config, one that cannot be read, or one that
-        leaves the probe to ``auto``: that is decided on the machine that serves it, and ``init``
-        never writes it."""
+    def config(self) -> Optional[AppConfig]:
+        """The home's config, or None when there is none or it cannot be read."""
         try:
-            probe = AppConfig.load(self.config_file, home=self.root).devices.probe
+            return AppConfig.load(self.config_file, home=self.root)
         except (ConfigError, OSError, ValueError):
+            return None
+
+    def selection(self) -> Optional[ManagedConfig]:
+        """What was chosen for this home (its ``[managed]`` table), or None: no config, one
+        that cannot be read, or one written before 0.4 or by hand."""
+        config = self.config()
+        return config.managed if config is not None else None
+
+    def mode(self) -> str:
+        """The mode this home's config serves: its ``[managed]`` mode, or for a 0.3 config, by
+        its probe: ``cpu`` when it names the CPU probe, ``gpu`` when it names another. "" when
+        there is no config, one that cannot be read, or one that leaves the probe to ``auto``:
+        that is decided on the machine that serves it, and ``init`` never writes it."""
+        config = self.config()
+        if config is None:
             return ""
+        if config.managed is not None:
+            return config.managed.mode
+        probe = config.devices.probe
         if probe == "auto":
             return ""
         return "cpu" if probe == "cpu" else "gpu"
@@ -56,13 +73,24 @@ class ManagedHome:
     def binary(self, build: LlamaCppBuild) -> Path:
         return self.build_dir(build) / build.binary
 
-    def model_file(self, model: ModelPin) -> Path:
-        return self.paths.model_cache / "gguf" / model.file
+    def model_path(self, model: ModelPin) -> Path:
+        """Where a fetched model is: its GGUF file (where 0.3 put it, so a file fetched then
+        still counts), or a speech model's folder."""
+        if model.engine == "llamacpp":
+            return self.paths.model_cache / "gguf" / model.assets[0].name
+        return self.paths.model_cache / "whisper" / model.id
+
+    def asset_paths(self, model: ModelPin) -> list[tuple[PinnedAsset, Path]]:
+        """Each of ``model``'s files, and where it goes."""
+        if model.engine == "llamacpp":
+            return [(model.assets[0], self.model_path(model))]
+        return [(asset, self.model_path(model) / asset.path) for asset in model.assets]
 
     def has_build(self, build: LlamaCppBuild) -> bool:
         return self.binary(build).is_file()
 
     def has_model(self, model: ModelPin) -> bool:
-        """Fetched whole: a download is renamed into place only once it is verified."""
-        path = self.model_file(model)
-        return path.is_file() and path.stat().st_size == model.size
+        """Fetched whole: every file, at its pinned size. A file is renamed into place only once
+        it is verified, and a folder of several only once all of them are."""
+        return all(path.is_file() and path.stat().st_size == asset.size
+                   for asset, path in self.asset_paths(model))
