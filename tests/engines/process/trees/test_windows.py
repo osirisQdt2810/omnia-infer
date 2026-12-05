@@ -216,7 +216,7 @@ class TestTheEngineStopsIt:
         engine = ENGINES.get("vllm")(spec(), fake_probe([gpu(7)]), paths)
         engine.shutdown_grace_seconds = 0.3
         engine.kill_wait_seconds = 0.3
-        engine._port_released = lambda within: asyncio.sleep(0)
+        engine._port.released = lambda within: asyncio.sleep(0)
         leader = FakeLeader()
         api.leader = leader
         engine._group, engine._device = WindowsJob(leader, api.create(), api), gpu(7)
