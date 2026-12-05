@@ -56,6 +56,14 @@ class Installer:
         self.disk = disk or DiskSpace()
         self.cuda_libs = cuda_libs or CudaLibsPins()
 
+    @classmethod
+    def here(cls, home: ManagedHome) -> Installer:
+        """The installer for ``home`` on this machine: the pinned builds and models, fetched
+        from their pinned URLs."""
+        builds = LlamaCppBuilds()
+        return cls(home, fetch=PinnedFetch(), host=builds.host(), builds=builds,
+                   catalog=ModelCatalog())
+
     # --- what is missing, and the room it takes ------------------------------------------------
     def build(self, backend: str) -> LlamaCppBuild:
         """The pinned build for ``backend`` on this host.

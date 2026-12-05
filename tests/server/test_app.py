@@ -397,7 +397,7 @@ class TestCapabilities:
     @pytest.fixture
     def reports(self, monkeypatch):
         """Records the home and the mode each report was asked for, and answers a stand-in."""
-        import omnia_infer.server.app as app_module
+        from omnia_infer.managed import Capabilities
 
         asked = []
 
@@ -410,7 +410,7 @@ class TestCapabilities:
                 return {"current_mode": current_mode, "modes": {}, "admin": admin,
                         "mode_error": mode_error}
 
-        monkeypatch.setattr(app_module.Capabilities, "here",
+        monkeypatch.setattr(Capabilities, "here",
                             classmethod(lambda cls, home=None: Report(home)))
         return asked
 
@@ -582,10 +582,10 @@ class TestSpeechRecognition:
                         (STT, other))
         app = create_app(cfg, fake_probe([gpu(7)]))
         manager = app.state.gateway.manager
-        from omnia_infer.server.app import _model_of
+        from omnia_infer.server.routes.v1 import RequestedModel
 
         content_type, body = _form(model="whisper-large-v3")
-        assert manager.route("stt", _model_of(body, content_type)).id == "whisper-large-v3"
+        assert manager.route("stt", RequestedModel.of(body, content_type)).id == "whisper-large-v3"
 
     @pytest.mark.parametrize("path", ["/v1/audio/translations", "/v1/audio/speech",
                                       "/v1/audio"])
@@ -600,9 +600,9 @@ class TestSpeechRecognition:
         assert "no stt model is set up on this server yet" in r.json()["error"]["message"]
 
     def test_a_body_over_the_cap_is_a_413_before_a_model_starts(self, speech, monkeypatch):
-        from omnia_infer import forms
+        from omnia_infer.forms import capped_body
 
-        monkeypatch.setattr(forms, "MAX_BODY_BYTES", 50)
+        monkeypatch.setattr(capped_body, "MAX_BODY_BYTES", 50)
         r = self._transcribe(speech)
         assert r.status_code == 413 and speech.started == []
 

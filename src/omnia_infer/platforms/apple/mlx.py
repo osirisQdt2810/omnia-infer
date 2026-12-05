@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 
 from omnia_infer.devices import Device
-from omnia_infer.engines.base import ProcessEngine
+from omnia_infer.engines.process import ProcessEngine
 from omnia_infer.engines.registry import register_engine
 
 

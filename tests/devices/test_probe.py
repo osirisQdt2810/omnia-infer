@@ -1,0 +1,63 @@
+"""How a probe picks a device: the one we hold first, then the highest free index."""
+
+from __future__ import annotations
+
+from tests.helpers import fake_probe, gpu
+
+
+class TestPickingOne:
+    def test_none_when_every_card_is_busy(self):
+        assert fake_probe([gpu(0, busy=True), gpu(1, used=9000)]).pick(5000) is None
+
+    def test_the_highest_free_index(self):
+        assert fake_probe([gpu(0), gpu(3), gpu(7), gpu(5, busy=True)]).pick(5000).index == 7
+
+    def test_a_card_too_small_is_skipped(self):
+        assert fake_probe([gpu(6), gpu(7, total=4000)]).pick(5000).index == 6
+
+    def test_the_card_we_hold_is_reused_when_it_has_room(self):
+        probe = fake_probe([gpu(2), gpu(7, used=13800, busy=True)])
+        assert probe.pick(5000, prefer=["nvidia:7"]).index == 7
+
+    def test_a_full_held_card_falls_back_to_an_idle_one(self):
+        probe = fake_probe([gpu(2), gpu(7, used=24000, busy=True)])
+        assert probe.pick(5000, prefer=["nvidia:7"]).index == 2
+
+    def test_somebody_elses_busy_card_is_never_taken(self):
+        assert fake_probe([gpu(1, used=3000, busy=True)]).pick(100) is None
+
+
+class TestPickingOnASingleDevice:
+    def test_the_card_we_hold_is_reused_when_it_has_room(self):
+        probe = fake_probe([gpu(2), gpu(7, used=13800, busy=True)])
+        assert probe.pick(5000, prefer=["nvidia:7"], single_device=True).index == 7
+
+    def test_a_full_held_card_is_never_traded_for_a_second_one(self):
+        probe = fake_probe([gpu(2), gpu(7, used=24000, busy=True)])
+        assert probe.pick(5000, prefer=["nvidia:7"], single_device=True) is None
+
+    def test_holding_nothing_any_free_card_will_do(self):
+        assert fake_probe([gpu(2), gpu(7)]).pick(5000, single_device=True).index == 7
+
+
+class TestADesktopsOwnDevice:
+    """``[devices] exclusive``: one person's machine, where the display holds GPU memory."""
+
+    def test_a_card_the_display_uses_is_busy_on_a_shared_server(self):
+        probe = fake_probe([gpu(0, used=900, util=12)])
+        assert probe.pick(required_mib=3300) is None
+
+    def test_on_a_desktop_it_is_free_while_it_has_the_memory(self):
+        probe = fake_probe([gpu(0, used=900, util=12)])
+        probe.exclusive = True
+        assert probe.pick(required_mib=3300).id == "nvidia:0"
+        assert probe.pick(required_mib=24000) is None
+
+
+def test_a_model_that_only_takes_a_place_gets_one_held_first_else_any():
+    from tests.helpers import fake_probe, gpu
+
+    probe = fake_probe([gpu(0, busy=True), gpu(1, busy=True)])
+    assert probe.pick(0, ("nvidia:0",), computes=False).id == "nvidia:0"
+    assert probe.pick(0, (), computes=False).id == "nvidia:1"
+    assert fake_probe([]).pick(0, (), computes=False) is None

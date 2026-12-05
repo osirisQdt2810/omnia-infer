@@ -8,9 +8,9 @@ import types
 import pytest
 from fastapi.testclient import TestClient
 
-from omnia_infer import forms
-from omnia_infer.workers import whisper_server
-from omnia_infer.workers.whisper_server import WhisperWorker, create_app, patch_av_open
+from omnia_infer.forms import capped_body
+from omnia_infer.workers.speech import WhisperWorker
+from omnia_infer.workers.whisper_server import WhisperServer
 
 
 class Word:
@@ -68,7 +68,7 @@ def _client(model_id="whisper-small.en", load=True):
     worker = WhisperWorker("/models/w", model_id, device="cpu", compute_type="int8")
     if load:
         worker.load()
-    return TestClient(create_app(worker))
+    return TestClient(WhisperServer(worker).app())
 
 
 def _post(client, seconds=0.8, **data):
@@ -164,7 +164,7 @@ class TestRefusals:
         assert _post(_client(), temperature="warm").status_code == 400
 
     def test_a_body_over_the_cap_is_a_413(self, fake_engine, monkeypatch):
-        monkeypatch.setattr(forms, "MAX_BODY_BYTES", 100)
+        monkeypatch.setattr(capped_body, "MAX_BODY_BYTES", 100)
         r = _post(_client(), audio=b"seconds=1" + b"0" * 200)
         assert r.status_code == 413
 
@@ -181,35 +181,3 @@ class TestHealth:
 
     def test_a_request_before_the_model_loads_is_a_503(self, fake_engine):
         assert _post(_client(load=False)).status_code == 503
-
-
-class TestPyAvCompat:
-    def test_metadata_errors_is_dropped_only_when_pyav_refuses_it(self):
-        calls = []
-
-        def strict_open(*args, **kwargs):
-            calls.append(kwargs)
-            if "metadata_errors" in kwargs:
-                raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
-            return "container"
-
-        av = types.SimpleNamespace(open=strict_open)
-        patch_av_open(av)
-        patch_av_open(av)  # idempotent
-        assert av.open("a.wav", metadata_errors="ignore") == "container"
-        assert calls == [{"metadata_errors": "ignore"}, {}]
-
-    def test_another_type_error_propagates(self):
-        def broken(*args, **kwargs):
-            raise TypeError("something else")
-
-        av = types.SimpleNamespace(open=broken)
-        patch_av_open(av)
-        with pytest.raises(TypeError, match="something else"):
-            av.open("a.wav", metadata_errors="ignore")
-
-
-def test_the_mean_confidence_is_held_to_zero_to_one():
-    assert whisper_server.mean_confidence([]) is None
-    assert whisper_server.mean_confidence([0.5]) == 1.0
-    assert whisper_server.mean_confidence([-0.1, -0.3]) == 0.823

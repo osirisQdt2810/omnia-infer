@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from omnia_infer.devices.base import DeviceError, DeviceProbe
+from omnia_infer.devices.device import DeviceError
+from omnia_infer.devices.probe import DeviceProbe
 from omnia_infer.registry import Registry
 
 DEVICE_PROBES: Registry[DeviceProbe] = Registry("device probe")

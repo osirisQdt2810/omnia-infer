@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Optional, Sequence
 
-from omnia_infer.devices.host import Host
+from omnia_infer.devices import Host
 from omnia_infer.managed.pins.asset import PinnedAsset
 
 #: The llama.cpp release every pinned build comes from (llama.cpp 1.1.1).
