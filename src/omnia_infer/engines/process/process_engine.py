@@ -173,7 +173,7 @@ class ProcessEngine(Engine):
                                  f"for {self.id!r} — nothing was started")
             self._profile, self.options = profile, self.check_options(profile)
             self._say(f"[{self.id}] starting on {device.id} with its {self.profile} settings "
-                 f"({need} MiB): {cpu or 'CPU load unknown'}")
+                 f"({need} MiB){f': {cpu}' if cpu else ''}")
             self._starting = True
             try:
                 await self._wait_until_ready(self._launch(device))

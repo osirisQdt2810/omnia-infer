@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from omnia_infer.devices import CpuLoad
@@ -38,3 +39,12 @@ def test_a_load_it_cannot_read_is_none(monkeypatch):
 
     monkeypatch.setattr(os, "getloadavg", unreadable, raising=False)
     assert CpuLoad.read(0.7) is None
+
+
+def test_a_load_it_cannot_read_is_logged_once_at_debug(monkeypatch, caplog):
+    monkeypatch.delattr(os, "getloadavg", raising=False)  # Windows has none
+    monkeypatch.setattr(CpuLoad, "_unknown_logged", False)
+    with caplog.at_level(logging.DEBUG, logger="omnia_infer.devices.machine.cpu_load"):
+        assert CpuLoad.read(0.7) is None and CpuLoad.read(0.7) is None
+    unknown = [r for r in caplog.records if "CPU load unknown" in r.getMessage()]
+    assert [r.levelno for r in unknown] == [logging.DEBUG]

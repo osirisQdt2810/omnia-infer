@@ -32,6 +32,37 @@ def test_the_percent_counts_every_file_and_stops_short_of_100_until_done():
     assert job.percent == 100 and (job.step, job.name) == ("", "")
 
 
+def _fetch_steps(job: SetupJob, steps: list[tuple[str, list[int]]]) -> list[int]:
+    """Run ``steps`` as the runner does (``begin`` per fetch, then its files), noting every
+    percent a client could poll."""
+    seen = []
+    for step, sizes in steps:
+        job.begin(JobState.FETCHING, step, step)
+        seen.append(job.percent)
+        for index, size in enumerate(sizes):
+            tick = job.progress(f"{step}-{index}")
+            for done in (0, size // 2, size):
+                tick(done, size)
+                seen.append(job.percent)
+    job.begin(JobState.APPLYING, "apply")
+    seen.append(job.percent)
+    job.finish(JobState.DONE)
+    seen.append(job.percent)
+    return seen
+
+
+@pytest.mark.parametrize("steps", [
+    [("engine", [600]), ("model", [400])],
+    [("engine", [300]), ("gpu_libs", [200, 100]), ("model", [400])],
+], ids=["two steps", "three steps"])
+def test_a_step_change_keeps_the_last_files_bytes_so_the_percent_never_goes_back(steps):
+    job = SetupJob.start({}, planned=sum(sum(sizes) for _step, sizes in steps))
+    seen = _fetch_steps(job, steps)
+    assert seen == sorted(seen), seen
+    assert seen[-2:] == [99, 100]  # everything fetched, then done
+    assert job.finished == job.planned
+
+
 def test_a_cancelled_job_ends_its_download_from_the_progress_callback():
     job = SetupJob.start({}, planned=10)
     tick = job.progress("a")
