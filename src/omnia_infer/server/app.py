@@ -9,6 +9,7 @@ https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/serv
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from contextlib import asynccontextmanager
@@ -62,7 +63,8 @@ def create_app(config: AppConfig, probe: Optional[DeviceProbe] = None) -> FastAP
     tokens = TokenStore(config.paths.tokens_file)
     legacy = auth.read_legacy_key(config.paths.legacy_key_file)
     if legacy:
-        tokens.adopt(auth.LEGACY_TOKEN, legacy)
+        with contextlib.suppress(ValueError):  # held under another name: that one stands
+            tokens.adopt(auth.LEGACY_TOKEN, legacy)
     lockout = Lockout()
 
     @asynccontextmanager

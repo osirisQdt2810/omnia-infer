@@ -161,7 +161,8 @@ def _token(args: argparse.Namespace) -> int:
     if args.action == "list":
         rows = store.names()
         for row in rows:
-            print(f"{row['name']:24} issued {row['created']}")
+            scopes = ", ".join(row["scopes"]) or "use only"
+            print(f"{row['name']:24} issued {row['created']}  [{scopes}]")
         if not rows:
             print("(no tokens)")
         return 0
@@ -180,10 +181,12 @@ def _token(args: argparse.Namespace) -> int:
             return 0
         print(f"no token called {args.name!r}", file=sys.stderr)
         return 1
-    token = store.issue(args.name)
+    token = store.issue(args.name, admin=args.admin)
     print(token)
-    print(f"\nIssued for {args.name!r}. Shown this once only — paste it into Omnia as the "
-          "endpoint's API key.", file=sys.stderr)
+    scope = "an admin token: it may also change the server's models and mode" if args.admin \
+        else "it may use the server, not change it (--admin for that)"
+    print(f"\nIssued for {args.name!r}, {scope}. Shown this once only — paste it into the "
+          "client as the endpoint's API key.", file=sys.stderr)
     return 0
 
 
@@ -198,17 +201,12 @@ def _adopt(store, args: argparse.Namespace) -> int:
         print(f"token adopt: stdin must hold one token of at least {MIN_ADOPTED_TOKEN} "
               "characters, with no spaces", file=sys.stderr)
         return 1
-    holder = store.verify(token)
-    if holder == args.name:
-        return 0  # adopted already: running it twice is safe
-    if holder is not None:
-        print(f"token adopt: that token is already adopted as {holder!r}", file=sys.stderr)
+    try:
+        # Safe to run twice; the same token under the same name gains --admin's scope.
+        store.adopt(args.name, token, admin=args.admin)
+    except ValueError as exc:
+        print(f"token adopt: {exc}", file=sys.stderr)
         return 1
-    if any(row["name"] == args.name for row in store.names()):
-        print(f"token adopt: there is already a token called {args.name!r}; revoke it first",
-              file=sys.stderr)
-        return 1
-    store.adopt(args.name, token)
     return 0
 
 
@@ -378,6 +376,8 @@ def main(argv: list[str] | None = None) -> int:
     token.add_argument("-c", "--config")
     token.add_argument("--stdin", action="store_true",
                        help="adopt: read the token from stdin (the only way it is taken)")
+    token.add_argument("--admin", action="store_true",
+                       help="issue/adopt: the token may also change the server (PUT /setup)")
     token.set_defaults(func=_token)
 
     devices = sub.add_parser("devices", help="what this machine can run on")
