@@ -78,9 +78,14 @@ class MultipartForm:
         delimiter = b"--" + boundary.encode("latin-1")
         fields: dict[str, list[str]] = {}
         files: dict[str, bytes] = {}
-        start = body.find(delimiter)
-        if start < 0:
-            raise FormError("malformed multipart body")
+        # The first delimiter opens the body, or follows a preamble's CRLF (RFC 2046).
+        if body.startswith(delimiter):
+            start = 0
+        else:
+            start = body.find(b"\r\n" + delimiter)
+            if start < 0:
+                raise FormError("malformed multipart body")
+            start += 2
         while True:
             start += len(delimiter)
             if body.startswith(b"--", start):

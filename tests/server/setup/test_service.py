@@ -414,6 +414,25 @@ class TestTheJob:
         assert (service.job.state, service.job.error_code) == ("failed", code)
         assert service.job.error
 
+    async def test_a_swap_that_does_not_happen_puts_the_config_file_back(self, make, tmp_path):
+        """A drain that runs out leaves the old models served: the file must say so too, or a
+        restart would bring up what the API reported as not applied."""
+        before = "# the setup being served\n"
+        (tmp_path / "config.toml").write_text(before, encoding="utf-8")
+        service = make(drain=True)
+        await service.request({"text": TEXT})
+        await service.wait()
+        assert service.job.error_code == "drain_timeout"
+        assert (tmp_path / "config.toml").read_text(encoding="utf-8") == before
+        assert not list(tmp_path.glob("config.toml.*"))
+
+    async def test_a_swap_that_does_not_happen_on_a_new_home_leaves_no_config(self, make,
+                                                                               tmp_path):
+        service = make(drain=True)
+        await service.request({"text": TEXT})
+        await service.wait()
+        assert not (tmp_path / "config.toml").exists()
+
     async def test_a_model_still_starting_is_waited_for(self, make):
         """Its process is up before it answers: the job is done only once it does."""
         service = make(slow=5)

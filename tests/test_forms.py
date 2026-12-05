@@ -112,3 +112,9 @@ def test_a_payload_holding_the_delimiter_as_a_prefix_is_not_cut_there():
                               ('Content-Disposition: form-data; name="model"', b"m"))
     form = MultipartForm.parse(content_type, body)
     assert form.files["file"] == payload and form.get("model") == "m"
+
+
+def test_a_preamble_is_skipped_and_a_boundary_inside_it_is_not_taken():
+    content_type, body = _raw(('Content-Disposition: form-data; name="model"', b"m"))
+    form = MultipartForm.parse(content_type, b"preamble mentions --XyZ in passing\r\n" + body)
+    assert form.get("model") == "m"

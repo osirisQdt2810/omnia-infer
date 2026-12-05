@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import os
 import tarfile
 import zipfile
 from typing import Any, Callable, Optional
@@ -233,8 +234,15 @@ class SetupService:
             if job.cancelled:
                 raise SetupCancelled()
             job.begin(JobState.APPLYING, "apply")
+            previous = await asyncio.to_thread(self._saved)
             config = await asyncio.to_thread(self._apply, selection)
-            await self.gateway.reconfigure(config)
+            try:
+                await self.gateway.reconfigure(config)
+            except BaseException:
+                # Not swapped in: the file goes back to what is served, or a restart would
+                # bring up a setup the API reported as not applied.
+                await asyncio.to_thread(self._restore, previous)
+                raise
             if load and config.models:
                 job.begin(JobState.LOADING, "load", ", ".join(m.id for m in config.models))
                 await self._load(config)
@@ -260,6 +268,23 @@ class SetupService:
             if job.running:  # cancelled as the server stops: never left looking busy
                 job.finish(JobState.CANCELLED, "the server stopped during the setup",
                            "cancelled")
+
+    def _saved(self) -> Optional[bytes]:
+        """The home's config as it is now, to put back if the swap fails."""
+        try:
+            return self.home.config_file.read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def _restore(self, saved: Optional[bytes]) -> None:
+        """Put the home's config back as :meth:`_saved` found it (atomically)."""
+        target = self.home.config_file
+        if saved is None:
+            target.unlink(missing_ok=True)
+            return
+        staged = target.with_name(target.name + ".restore")
+        staged.write_bytes(saved)
+        os.replace(staged, target)
 
     def _apply(self, selection: Selection) -> AppConfig:
         init = self._init(self._capabilities())
