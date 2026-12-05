@@ -179,7 +179,7 @@ class TestInitWithTheOperatorsLlamaServer:
 
     @pytest.fixture
     def runs(self, monkeypatch):
-        import omnia_infer.managed.llama_server as llama_server
+        import omnia_infer.managed.llama_server.llama_server_check as llama_server
 
         said = {"output": b"version: 1.0.0-dev (build 1, commit 9183a55)\n", "code": 0}
         calls = []

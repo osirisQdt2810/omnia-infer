@@ -356,7 +356,7 @@ def _init(args: argparse.Namespace) -> int:
     prebuilt build, once its ``--version`` runs here; ``""`` goes back to the prebuilt build."""
     from omnia_infer.managed import Capabilities, ManagedHome, ManagedInit
     from omnia_infer.managed.init import Selection
-    from omnia_infer.managed.llama_server import DEFAULT_CHECK
+    from omnia_infer.managed.llama_server.llama_server_check import DEFAULT_CHECK
 
     home = ManagedHome(resolve_home(args.home))
     binary = args.llamacpp_binary

@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Mapping
 
 from omnia_infer.managed.pins.asset import PinnedAsset
-from omnia_infer.managed.pins.catalog import ModeFit, ModelPin
+from omnia_infer.managed.pins.models.model_pin import ModeFit, ModelPin
 
 
 def _gguf(repo: str, commit: str, file: str, size: int, sha256: str) -> tuple[PinnedAsset, ...]:

@@ -16,6 +16,7 @@ from omnia_infer.managed import (
     ModeFit,
     ModelCatalog,
     ModelPin,
+    ModeSupport,
     PinnedAsset,
 )
 from omnia_infer.managed.llama_server import shown
@@ -328,9 +329,9 @@ class TestTheModelsPerKindAndMode:
     def test_rocm_never_runs_speech_on_the_gpu(self):
         caps = capabilities("linux", "x86_64", cpu())
         pin = caps.catalog.get("whisper-small.en")
-        assert caps._runs_on(pin.engine, "gpu", Support.ready("rocm")) == "cpu"
-        assert caps._runs_on(pin.engine, "gpu", Support.ready("cuda")) == "gpu"
-        assert caps._runs_on("llamacpp", "gpu", Support.ready("vulkan")) == "gpu"
+        assert ModeSupport.runs_on(pin.engine, "gpu", Support.ready("rocm")) == "cpu"
+        assert ModeSupport.runs_on(pin.engine, "gpu", Support.ready("cuda")) == "gpu"
+        assert ModeSupport.runs_on("llamacpp", "gpu", Support.ready("vulkan")) == "gpu"
 
     def test_speech_on_the_cpu_in_gpu_mode_is_judged_by_its_cpu_figures(self):
         """On a Mac, large-v3 runs on the CPU in GPU mode too: not recommended there either."""
