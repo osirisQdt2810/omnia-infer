@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_llm.devices import Device
+from omnia_infer.devices import Device
 from tests.helpers import fake_probe, gpu
 
 
@@ -75,3 +75,12 @@ class TestADesktopsOwnDevice:
         probe.exclusive = True
         assert probe.pick(required_mib=3300).id == "nvidia:0"
         assert probe.pick(required_mib=24000) is None
+
+
+def test_a_model_that_only_takes_a_place_gets_one_held_first_else_any():
+    from tests.helpers import fake_probe, gpu
+
+    probe = fake_probe([gpu(0, busy=True), gpu(1, busy=True)])
+    assert probe.pick(0, ("nvidia:0",), computes=False).id == "nvidia:0"
+    assert probe.pick(0, (), computes=False).id == "nvidia:1"
+    assert fake_probe([]).pick(0, (), computes=False) is None

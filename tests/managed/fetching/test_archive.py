@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from omnia_llm.managed.fetching import Archive, UnsafeArchive
+from omnia_infer.managed.fetching import Archive, UnsafeArchive
 
 
 def tar(path, *members):

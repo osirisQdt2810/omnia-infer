@@ -16,10 +16,10 @@ import types
 
 import pytest
 
-import omnia_llm.platforms  # noqa: F401 - registration
-from omnia_llm.config import ConfigError, CpuBusyOverride
-from omnia_llm.engines import ENGINES, EngineBusy
-from omnia_llm.engines.processes import PosixProcessGroup
+import omnia_infer.platforms  # noqa: F401 - registration
+from omnia_infer.config import ConfigError, CpuBusyOverride
+from omnia_infer.engines import ENGINES, EngineBusy
+from omnia_infer.engines.processes import PosixProcessGroup
 from tests.helpers import (
     IGNORES_SIGTERM,
     cpu,
@@ -585,7 +585,7 @@ class TestThePortCheck:
 
     @pytest.mark.parametrize("os_name, reuses", [("posix", True), ("nt", False)])
     def test_the_address_is_reused_only_off_windows(self, paths, monkeypatch, os_name, reuses):
-        import omnia_llm.engines.base as base
+        import omnia_infer.engines.base as base
 
         monkeypatch.setattr(self._Socket, "options", [])
         monkeypatch.setattr(base, "os", types.SimpleNamespace(name=os_name))
@@ -624,3 +624,16 @@ def test_starting_a_model_leaks_no_file_descriptor(paths, monkeypatch):
     finally:
         leader.kill()
         leader.wait()
+
+
+def test_a_body_that_is_not_a_json_object_is_never_decoded(paths, monkeypatch):
+    """A multipart recording is passed on as it came, without a JSON decode attempt."""
+    import json as json_module
+
+    from omnia_infer.engines import ENGINES
+    from tests.helpers import fake_probe, spec
+
+    engine = ENGINES.get("vllm")(spec(), fake_probe(), paths)
+    monkeypatch.setattr(json_module, "loads", lambda *a, **k: pytest.fail("decoded"))
+    body = b"--boundary\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\n" + b"\0" * 1000
+    assert engine.rewrite(body) is body

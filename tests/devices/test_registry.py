@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_llm.devices import DeviceError, detect
-from omnia_llm.platforms.nvidia.device import NvidiaProbe
+from omnia_infer.devices import DeviceError, detect
+from omnia_infer.platforms.nvidia.device import NvidiaProbe
 
 
 class TestDetect:

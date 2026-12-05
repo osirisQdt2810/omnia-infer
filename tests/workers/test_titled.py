@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from omnia_llm.workers import titled
+from omnia_infer.workers import titled
 
 
 def _run(monkeypatch, module_main):

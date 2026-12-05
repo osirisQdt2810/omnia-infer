@@ -1,0 +1,19 @@
+# A managed install's GPU mode: text models with every layer on the GPU; speech models on the GPU
+# through CUDA, and on the CPU elsewhere (CTranslate2 has no Metal, Vulkan or ROCm build).
+# `omnia-infer init --mode gpu` fills in the probe for the backend found (Metal, CUDA or Vulkan),
+# the ports, the paths under the home, the [managed] selection and one [[models]] per model.
+
+[server]
+host = "127.0.0.1"
+idle_timeout_minutes = 30
+
+[devices]
+exclusive = true
+
+[options.llamacpp]
+ctx_size = 4096
+gpu_layers = 999
+
+[options.faster_whisper]
+# float16 on CUDA; a speech model that runs on the CPU in this mode is written with int8.
+compute_type = "auto"

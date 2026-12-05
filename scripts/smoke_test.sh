@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke-test a self-hosted OpenAI-compatible endpoint the way Omnia uses it.
 #
-#   OMNIA_LLM_BASE=https://<your-domain> OMNIA_LLM_KEY=<token> scripts/smoke_test.sh [--cold] [--stop] [--no-image]
+#   OMNIA_INFER_BASE=https://<your-domain> OMNIA_INFER_KEY=<token> scripts/smoke_test.sh [--cold] [--stop] [--no-image]
 #
 # Layers, in order, stopping at the first failure so it names where to look:
 #   1. /health answers        -> the server is reachable (no key needed)
@@ -15,18 +15,18 @@
 # --no-image  skip step 5
 #
 # Environment (defaults in brackets):
-#   OMNIA_LLM_KEY          the token (from `omnia-llm token issue <name>`)
-#   OMNIA_LLM_BASE         [http://127.0.0.1:8721] the server (https://<your-domain>, or a local tunnel)
-#   OMNIA_LLM_TEXT_MODEL   [the first text model /v1/models lists]
-#   OMNIA_LLM_IMAGE_MODEL  [the first image model; none listed -> the image step is skipped]
+#   OMNIA_INFER_KEY          the token (from `omnia-infer token issue <name>`)
+#   OMNIA_INFER_BASE         [http://127.0.0.1:8721] the server (https://<your-domain>, or a local tunnel)
+#   OMNIA_INFER_TEXT_MODEL   [the first text model /v1/models lists]
+#   OMNIA_INFER_IMAGE_MODEL  [the first image model; none listed -> the image step is skipped]
 #
 # The key is never printed and never put on a command line: it goes into a 0600 temp file that
 # curl reads its header from, deleted on exit. Written for the bash 3.2 macOS ships.
 set -euo pipefail
 
-BASE="${OMNIA_LLM_BASE:-http://127.0.0.1:8721}"
-TEXT_MODEL="${OMNIA_LLM_TEXT_MODEL:-}"
-IMAGE_MODEL="${OMNIA_LLM_IMAGE_MODEL:-}"
+BASE="${OMNIA_INFER_BASE:-http://127.0.0.1:8721}"
+TEXT_MODEL="${OMNIA_INFER_TEXT_MODEL:-}"
+IMAGE_MODEL="${OMNIA_INFER_IMAGE_MODEL:-}"
 COLD=0; STOP=0; IMAGE=1
 for arg in "$@"; do
   case "$arg" in
@@ -77,8 +77,8 @@ pass "auth — a request without the key is refused (401)"
 
 # The key, into a private file -------------------------------------------------------------------
 umask 077
-[ -n "${OMNIA_LLM_KEY:-}" ] || fail "key" "set OMNIA_LLM_KEY=<token> so the script can authenticate"
-KEY="$OMNIA_LLM_KEY"
+[ -n "${OMNIA_INFER_KEY:-}" ] || fail "key" "set OMNIA_INFER_KEY=<token> so the script can authenticate"
+KEY="$OMNIA_INFER_KEY"
 printf 'Authorization: Bearer %s\n' "$KEY" > "$HEADER"
 unset KEY
 

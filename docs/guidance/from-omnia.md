@@ -1,32 +1,37 @@
 # Installed from Omnia
 
-Omnia can install omnia-llm on the computer that runs Anki, start it, and connect to it, so that
+Omnia can install omnia-infer on the computer that runs Anki, start it, and connect to it, so that
 its AI features work without a cloud account. It does this from **AI settings → Native runtimes**
-in Omnia; Omnia's own guide shows the buttons. This page says what omnia-llm does in such an
+in Omnia; Omnia's own guide shows the buttons. This page says what omnia-infer does in such an
 install.
 
 ## What is installed, and where
 
-Everything goes into one folder that Omnia owns: omnia-llm itself, a build of llama.cpp for this
-computer, the model, the access token's fingerprint and the logs. Uninstalling from Omnia removes
-the folder and everything in it. Nothing is installed elsewhere, and nothing needs administrator
-rights.
+Everything goes into one folder that Omnia owns: omnia-infer itself with its speech engine, and
+later the llama.cpp build, the models and the libraries they need, the access token's fingerprint
+and the logs. Installing downloads no model: it takes a few hundred megabytes and a minute or two.
+Uninstalling from Omnia removes the folder and everything in it. Nothing is installed elsewhere,
+and nothing needs administrator rights.
 
-Each download is checked against its known size and fingerprint before it is used. A download
-that is interrupted, or is not the expected file, is thrown away and fetched again on the next
-try.
+An install from omnia-llm 0.3 is moved over by Omnia: its models and key are kept.
 
-## The processor or the GPU
+## Choosing models, and the processor or the GPU
 
-omnia-llm runs the model either on the processor (CPU) or on the GPU. It tells Omnia which this
-computer supports, and which model it recommends for each:
+Once it runs, its endpoint card in Omnia's **Keys** has a **Models & mode** row: the processor
+(CPU) or the GPU, a text model and a speech model. omnia-infer tells Omnia which models suit this
+computer in each mode and lists those first; the others still run, but slowly or with little
+memory to spare. Picking one downloads what it needs, with progress and a Cancel button, and
+starts it. Nothing else is interrupted for long: a request already running finishes first.
 
 - **CPU** works on every computer it supports: Windows, macOS and Linux on 64-bit Intel or AMD
   processors, and Macs with Apple Silicon.
-- **GPU** uses Metal on a Mac with Apple Silicon, CUDA on Windows with an NVIDIA GPU, and Vulkan
-  for other GPUs on Windows (AMD, Intel) and for GPUs on Linux.
+- **GPU** uses Metal on a Mac with Apple Silicon, CUDA with an NVIDIA GPU on Windows and Linux,
+  and Vulkan for other GPUs. Speech recognition uses the GPU through CUDA only: on a Mac, an AMD
+  or an Intel GPU it runs on the processor in GPU mode too.
+- The first speech model picked in GPU mode on an NVIDIA GPU also downloads NVIDIA's cuBLAS
+  libraries (about 600 MB), once.
 
-When the GPU cannot be used, Omnia shows the reason omnia-llm gave:
+When the GPU cannot be used, Omnia shows the reason omnia-infer gave:
 
 | Reason | What to do |
 |---|---|
@@ -36,25 +41,30 @@ When the GPU cannot be used, Omnia shows the reason omnia-llm gave:
 | No Vulkan driver | On Linux, install the Vulkan loader and your GPU's Vulkan driver. |
 | Not supported on this system | An AMD GPU on Windows needs AMD's driver, which brings Vulkan. |
 | An Intel Mac | These Macs have no GPU build: use the CPU. |
-| Nothing built for this computer | omnia-llm has no llama.cpp build for this system; Omnia's other AI providers still work. |
+| Nothing built for this computer | omnia-infer has no llama.cpp build for this system; Omnia's other AI providers still work. |
 
-Switching between CPU and GPU restarts omnia-llm, and downloads the other build first if it is
-not there yet.
+Each download is checked against its known size and fingerprint before it is used. A download
+that is interrupted, cancelled or is not the expected file is thrown away. Before downloading,
+omnia-infer checks there is room on the disk; when there is not, it says how much it needs and how
+much is free, and downloads nothing.
 
 ## While it runs
 
 - It listens on this computer only, at the address Omnia shows, and every request needs the key
   Omnia shows. Other programs on the same computer can use it with that address and key.
-- The model starts with the first request and stops after a while without one, to free memory.
-  omnia-llm itself keeps running, and answers quickly again once the model has loaded.
-- When Anki closes, omnia-llm and its model stop with it, even if Anki was forced to quit. When
+- A model starts with the first request and stops after a while without one, to free memory.
+  omnia-infer itself keeps running, and answers quickly again once the model has loaded.
+- Before a model is chosen, a request for text or speech is answered with "no model is set up on
+  this server yet".
+- When Anki closes, omnia-infer and its models stop with it, even if Anki was forced to quit. When
   Anki starts again, Omnia starts it again, unless you stopped it yourself.
 
 ## If something goes wrong
 
 - **It will not start, or the first answer fails.** Open the log from Omnia. On Windows, an
   antivirus may have blocked `llama-server.exe`: allow it and press Restart.
-- **"Port in use".** Another program took omnia-llm's port. Omnia picks another one and updates
+- **"Not enough disk space".** Free the space the message names, or pick a smaller model.
+- **"Port in use".** Another program took omnia-infer's port. Omnia picks another one and updates
   its connection.
 - **Another program stopped working after a new key.** A new key replaces the old one: give that
   program the new key.

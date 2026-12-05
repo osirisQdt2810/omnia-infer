@@ -1,9 +1,9 @@
 import pytest
 
-import omnia_llm.platforms  # noqa: F401 - registers MLX, which a shipped config uses
-from omnia_llm import config
-from omnia_llm.config import ROOT, AppConfig, ConfigError, resolve_home
-from omnia_llm.engines import ENGINES
+import omnia_infer.platforms  # noqa: F401 - registers MLX, which a shipped config uses
+from omnia_infer import config
+from omnia_infer.config import ROOT, AppConfig, ConfigError, resolve_home
+from omnia_infer.engines import ENGINES
 
 
 def _cfg(**overrides):
@@ -52,6 +52,7 @@ class TestTheHome:
     def test_a_checkout_is_its_own_home(self, monkeypatch):
         """Hand-run checkouts behave as they always did."""
         monkeypatch.delenv(config.HOME_ENV, raising=False)
+        monkeypatch.delenv(config.LEGACY_HOME_ENV, raising=False)
         assert resolve_home() == ROOT
 
     def test_the_flag_wins_over_the_environment(self, tmp_path, monkeypatch):
@@ -62,6 +63,7 @@ class TestTheHome:
     def test_an_installed_package_never_writes_into_site_packages(self, tmp_path, monkeypatch):
         """Its own folder is inside site-packages, where state and downloads do not belong."""
         monkeypatch.delenv(config.HOME_ENV, raising=False)
+        monkeypatch.delenv(config.LEGACY_HOME_ENV, raising=False)
         monkeypatch.setattr(config, "ROOT", tmp_path / "lib")
         assert resolve_home() == config.INSTALLED_HOME.expanduser()
 
@@ -206,3 +208,38 @@ def test_models_of_a_kind():
         {"id": "t", "kind": "text", "engine": "vllm", "port": 1},
         {"id": "i", "kind": "image", "engine": "diffusers", "port": 2}]))
     assert [m.id for m in cfg.models_of("image")] == ["i"]
+
+
+class TestTheManagedTable:
+    def test_a_managed_home_may_serve_no_model_yet(self):
+        config = AppConfig.from_dict({"managed": {"mode": "cpu"}})
+        assert config.models == () and config.managed == config.managed.__class__("cpu")
+
+    def test_a_hand_config_with_no_model_is_still_a_mistake(self):
+        with pytest.raises(ConfigError, match="nothing to serve"):
+            AppConfig.from_dict({"server": {"port": 8721}})
+
+    def test_its_choice_is_read_whole(self):
+        config = AppConfig.from_dict(_cfg(managed={"mode": "gpu", "text": "m",
+                                                    "stt": ["whisper-small.en"],
+                                                    "shared": True}))
+        assert config.managed.to_dict() == {"mode": "gpu", "text": "m",
+                                            "stt": ["whisper-small.en"], "shared": True}
+
+    @pytest.mark.parametrize("managed, message", [
+        ({"mode": "cpu", "bogus": 1}, "unknown key"),
+        ({"mode": "fast"}, "mode must be one of"),
+        ({}, "mode must be one of"),
+        ({"mode": "cpu", "stt": "whisper-small.en"}, "stt must be a list"),
+        ({"mode": "cpu", "text": 3}, "text must be"),
+        ({"mode": "cpu", "shared": "yes"}, "shared must be true or false"),
+    ])
+    def test_anything_else_in_it_is_refused(self, managed, message):
+        with pytest.raises(ConfigError, match=message):
+            AppConfig.from_dict({"managed": managed})
+
+
+def test_a_speech_model_is_a_kind_of_its_own():
+    config = AppConfig.from_dict(_cfg(models=[{"id": "w", "kind": "stt", "engine": "vllm",
+                                               "port": 8722, "options": {"model": "x"}}]))
+    assert [m.id for m in config.models_of("stt")] == ["w"]

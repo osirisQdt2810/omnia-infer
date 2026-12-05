@@ -1,6 +1,6 @@
 import pytest
 
-from omnia_llm.registry import Registry
+from omnia_infer.registry import Registry
 
 
 class _A: ...
@@ -28,9 +28,9 @@ def test_two_classes_cannot_share_a_name():
 
 
 def test_the_built_ins_are_all_registered():
-    import omnia_llm.platforms  # noqa: F401
-    from omnia_llm.devices import DEVICE_PROBES
-    from omnia_llm.engines import ENGINES
+    import omnia_infer.platforms  # noqa: F401
+    from omnia_infer.devices import DEVICE_PROBES
+    from omnia_infer.engines import ENGINES
 
     assert {"nvidia", "rocm", "apple", "cpu"} <= set(DEVICE_PROBES.names())
     assert {"vllm", "diffusers", "mlx", "llamacpp"} <= set(ENGINES.names())

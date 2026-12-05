@@ -11,17 +11,23 @@ import zipfile
 import httpx
 import pytest
 
-from omnia_llm.devices import Host
-from omnia_llm.managed import (
+from omnia_infer.devices import Host
+from omnia_infer.managed import (
+    CudaLibs,
+    CudaLibsPins,
+    DiskFull,
+    DiskSpace,
     FetchError,
     Installer,
     LlamaCppBuild,
     LlamaCppBuilds,
     ManagedHome,
+    ModeFit,
     ModelCatalog,
     ModelPin,
     PinnedAsset,
     PinnedFetch,
+    UnsafeArchive,
 )
 
 HOST = Host("linux", "x86_64")
@@ -74,6 +80,15 @@ ARCHIVE = _tar_gz({"llama-x/llama-server": b"#!/bin/sh\n", "llama-x/libllama.so"
 WINDOWS_ARCHIVE = _zip({"llama-server.exe": b"MZ", "ggml-cuda.dll": b"dll"})
 RUNTIME = _zip({"cudart64_12.dll": b"dll"})
 MODEL = b"gguf-model"
+#: A speech model: a folder of several files.
+SPEECH_FILES = {"config.json": b"{}", "model.bin": b"weights", "tokenizer.json": b"[]"}
+FIT = {"cpu": ModeFit(100), "gpu": ModeFit(100)}
+#: NVIDIA's cuBLAS wheel, in miniature: its libraries, and what is not kept.
+WHEEL = _zip({"nvidia/cublas/lib/libcublas.so.12": b"so", "nvidia/cublas/lib/libcublasLt.so.12":
+              b"so", "nvidia/cublas/bin/cublas64_12.dll": b"dll",
+              "nvidia/cublas/include/cublas.h": b"h", "nvidia/__init__.py": b"",
+              "nvidia_cublas_cu12-12.8.4.1.dist-info/RECORD": b"r",
+              "nvidia/cublas/lib/../../../escape.so": b"x"})
 
 
 @pytest.fixture
@@ -87,13 +102,21 @@ def setup(tmp_path):
                       "llama-server.exe", runtime=(_asset("cudart.zip", RUNTIME),),
                       cuda=(12, 4)),
     ])
-    model = _asset("m.gguf", MODEL)
-    catalog = ModelCatalog([ModelPin("m", "r/r", "0" * 40, "m.gguf", model.size, model.sha256,
-                                     "MIT", 100)], {"cpu": ("m",)})
+    for name, body in SPEECH_FILES.items():
+        server.files[f"https://example.invalid/w/{name}"] = body
+    catalog = ModelCatalog([
+        ModelPin("m", "text", "llamacpp", "MIT", (_asset("m.gguf", MODEL),), FIT),
+        ModelPin("w", "stt", "faster_whisper", "MIT", tuple(
+            PinnedAsset(f"https://example.invalid/w/{name}", len(body),
+                        hashlib.sha256(body).hexdigest(), name)
+            for name, body in SPEECH_FILES.items()), FIT),
+    ], {})
     home = ManagedHome(tmp_path / "home")
-    # The model's URL is Hugging Face's shape: serve it under that name too.
-    server.files[catalog.get("m").asset.url] = MODEL
-    installer = Installer(home, fetch=server.fetch(), host=HOST, builds=builds, catalog=catalog)
+    server.files["https://example.invalid/cublas.whl"] = WHEEL
+    cuda = CudaLibsPins([CudaLibs("linux", "x86_64", (_asset("cublas.whl", WHEEL),),
+                                  tag="cublas-test")])
+    installer = Installer(home, fetch=server.fetch(), host=HOST, builds=builds, catalog=catalog,
+                          disk=DiskSpace(lambda path: 10**12), cuda_libs=cuda)
     return installer, server, home
 
 
@@ -132,6 +155,16 @@ class TestTheEngine:
         assert not (home.root / "bin" / "llama.cpp" / "b12977-cuda").exists()
         assert not (home.root / "bin" / "llama.cpp" / "b12977-cuda.partial").exists()
 
+    def test_an_archive_that_will_not_unpack_is_not_left_behind(self, setup):
+        installer, server, home = setup
+        bad = _tar_gz({"../escape": b"x"})
+        server.files["https://example.invalid/llama.tar.gz"] = bad
+        installer.builds = LlamaCppBuilds([LlamaCppBuild(
+            "linux", "x86_64", "cpu", _asset("llama.tar.gz", bad), "llama-x/llama-server")])
+        with pytest.raises(UnsafeArchive):
+            installer.engine("cpu", _quiet)
+        assert list((home.root / "bin" / ".downloads").iterdir()) == []
+
     def test_a_backend_with_no_pinned_build_is_refused(self, setup):
         installer, _, _ = setup
         with pytest.raises(FetchError, match="no llama.cpp vulkan build is pinned for linux"):
@@ -149,3 +182,109 @@ class TestTheModel:
         installer, _, _ = setup
         with pytest.raises(KeyError, match="known: m"):
             installer.model("nope", _quiet)
+
+
+class TestTheSpeechModel:
+    def test_its_files_land_in_one_folder_whole(self, setup):
+        installer, _, home = setup
+        folder = installer.model("w", _quiet)
+        assert folder == home.root / ".model-cache" / "whisper" / "w"
+        assert {p.name: p.read_bytes() for p in folder.iterdir()} == SPEECH_FILES
+        assert not folder.with_name("w.partial").exists()
+        assert home.has_model(installer.catalog.get("w"))
+
+    def test_a_failed_file_leaves_no_folder(self, setup):
+        installer, server, home = setup
+        server.files["https://example.invalid/w/tokenizer.json"] = b"tampered"
+        with pytest.raises(FetchError, match="tokenizer.json"):
+            installer.model("w", _quiet)
+        assert not (home.root / ".model-cache" / "whisper" / "w").exists()
+        assert not (home.root / ".model-cache" / "whisper" / "w.partial").exists()
+
+    def test_a_cancel_from_the_progress_callback_leaves_nothing(self, setup):
+        installer, _, home = setup
+
+        class Cancelled(Exception):
+            pass
+
+        def progress(name):
+            def tick(done, total):
+                if name == "model.bin":
+                    raise Cancelled()
+            return tick
+
+        with pytest.raises(Cancelled):
+            installer.model("w", progress)
+        whisper = home.root / ".model-cache" / "whisper"
+        assert not whisper.exists() or not any(whisper.rglob("*"))
+
+    def test_a_model_that_is_here_is_not_fetched_again(self, setup):
+        installer, server, _ = setup
+        installer.model("w", _quiet)
+        server.asked.clear()
+        installer.model("w", _quiet)
+        assert server.asked == []
+
+
+class TestTheDisk:
+    def test_a_fetch_with_no_room_downloads_nothing_and_says_how_much(self, setup):
+        installer, server, _ = setup
+        installer.disk = DiskSpace(lambda path: 5)
+        with pytest.raises(DiskFull, match="not enough disk space: need .*, have 0 MB"):
+            installer.model("m", _quiet)
+        with pytest.raises(DiskFull):
+            installer.engine("cpu", _quiet)
+        assert server.asked == []
+
+    def test_only_what_is_missing_counts(self, setup):
+        installer, _, home = setup
+        assert installer.model_bytes("w") == sum(len(b) for b in SPEECH_FILES.values())
+        installer.model("w", _quiet)
+        assert installer.model_bytes("w") == 0
+        # A folder missing one file is fetched whole again: all of it counts.
+        (home.model_path(installer.catalog.get("w")) / "tokenizer.json").unlink()
+        assert installer.model_bytes("w") == sum(len(b) for b in SPEECH_FILES.values())
+        assert installer.engine_bytes("cpu") == len(ARCHIVE) * 3
+        installer.engine("cpu", _quiet)
+        assert installer.engine_bytes("cpu") == 0
+
+    def test_sizes_read_as_a_person_reads_them(self):
+        assert DiskSpace.human(2_600_000_000) == "2.6 GB"
+        assert DiskSpace.human(640_000_000) == "640 MB"
+
+    def test_the_free_space_is_asked_where_the_home_will_be(self, tmp_path):
+        asked = []
+        DiskSpace(lambda path: asked.append(path) or 10**12).require(tmp_path / "a" / "b", 1)
+        assert asked == [tmp_path]
+
+
+class TestTheCudaLibraries:
+    def test_only_the_libraries_are_kept_flat_in_one_folder(self, setup):
+        installer, _, home = setup
+        folder = installer.gpu_libs(_quiet)
+        assert folder == home.root / "bin" / "cuda-libs" / "cublas-test"
+        assert sorted(p.name for p in folder.iterdir()) == [
+            "cublas64_12.dll", "libcublas.so.12", "libcublasLt.so.12"]
+        assert not (home.root / "bin" / ".downloads" / "cublas.whl").exists()
+        assert not (home.root / "escape.so").exists()
+
+    def test_they_are_fetched_once(self, setup):
+        installer, server, _ = setup
+        installer.gpu_libs(_quiet)
+        server.asked.clear()
+        installer.gpu_libs(_quiet)
+        assert server.asked == [] and installer.gpu_libs_bytes() == 0
+
+    def test_a_host_with_none_pinned_is_refused(self, setup):
+        installer, _, _ = setup
+        installer.host = Host("macos", "arm64")
+        with pytest.raises(FetchError, match="no CUDA libraries are pinned for macos"):
+            installer.gpu_libs(_quiet)
+
+
+def test_a_cuda_libs_member_is_kept_only_from_a_library_folder():
+    assert CudaLibs.wanted("nvidia/cublas/lib/libcublasLt.so.12")
+    assert CudaLibs.wanted("nvidia/cublas/bin/cublasLt64_12.dll")
+    assert not CudaLibs.wanted("nvidia/cublas/include/cublas_api.h")
+    assert not CudaLibs.wanted("nvidia/cublas/lib/../../../x.so")
+    assert not CudaLibs.wanted("libcublas.so.12")
