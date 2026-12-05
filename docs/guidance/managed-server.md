@@ -80,8 +80,9 @@ machine (next section). Speech recognition does not use llama.cpp and is not aff
 ### Using your own llama-server
 
 A llama-server you built on the server runs against its own libraries, so it works whatever the
-distribution. Build it with CUDA as in [change or add models](models.md) (the Gemma example), then
-tell omnia-infer to use it:
+distribution. Build it for the GPU the mode uses (with CUDA for an NVIDIA GPU, as in
+[change or add models](models.md), the Gemma example): one built without it runs every model on
+the processor, even in GPU mode. Then tell omnia-infer to use it:
 
 ```
 .venv/bin/omnia-infer init --llamacpp-binary bin/llama-server

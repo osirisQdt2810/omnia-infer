@@ -37,6 +37,11 @@ class TestTheCRuntime:
         monkeypatch.setattr(mod.platform, "libc_ver", lambda: ("glibc", "2.39"))
         assert CRuntime.read_glibc() == (2, 39)
 
+    def test_an_odd_confstr_answer_is_not_a_crash(self, monkeypatch):
+        monkeypatch.setattr(mod.os, "confstr", lambda name: "glibc ", raising=False)
+        monkeypatch.setattr(mod.platform, "libc_ver", lambda: ("", ""))
+        assert CRuntime.read_glibc() is None
+
     def test_a_musl_or_other_libc_is_unknown(self, monkeypatch):
         monkeypatch.setattr(mod.os, "confstr", lambda name: None, raising=False)
         monkeypatch.setattr(mod.platform, "libc_ver", lambda: ("", ""))

@@ -80,11 +80,14 @@ Each entry describes one pinned model in one mode:
   `engine_unusable` (the server's own llama-server is missing or not executable). `no_build`
   stays: nothing is pinned for this machine. A mode a machine lacks something for is reported
   as not supported; it is never run another way instead (an NVIDIA GPU whose driver is too old
-  is not used through Vulkan). Every one of these is decided before anything is downloaded.
+  is not used through Vulkan). An NVIDIA GPU that is found decides GPU mode, even beside another
+  GPU that could run: fix what it reports. Every one of these is decided before anything is
+  downloaded.
 - `engines.llamacpp` is the llama.cpp server of the selected mode (the processor's when none is
   selected). `source` is `pinned` (a prebuilt build: `backend`, `tag`; `installed` once
   downloaded) or `local` (one the operator built and set with `init --llamacpp-binary`: `path`,
-  and `backend` as far as can be told from the file: `cuda`, `rocm`, `metal`, `vulkan` or `cpu`).
+  with the user's home shown as `~`, and `backend` as far as can be told from the file: `cuda`,
+  `rocm`, `metal`, `vulkan` or `cpu`).
   When the mode cannot run, `reason_code` and `reason` say why, as in `modes`.
 - `mode_error`: set when the configured mode could not be served (a GPU whose driver is gone); the
   server then serves on the processor, so it can be switched back.
