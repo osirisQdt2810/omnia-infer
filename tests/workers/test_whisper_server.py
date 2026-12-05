@@ -8,7 +8,7 @@ import types
 import pytest
 from fastapi.testclient import TestClient
 
-from omnia_infer import forms
+from omnia_infer.forms import capped_body
 from omnia_infer.workers.speech import WhisperWorker
 from omnia_infer.workers.whisper_server import WhisperServer
 
@@ -164,7 +164,7 @@ class TestRefusals:
         assert _post(_client(), temperature="warm").status_code == 400
 
     def test_a_body_over_the_cap_is_a_413(self, fake_engine, monkeypatch):
-        monkeypatch.setattr(forms, "MAX_BODY_BYTES", 100)
+        monkeypatch.setattr(capped_body, "MAX_BODY_BYTES", 100)
         r = _post(_client(), audio=b"seconds=1" + b"0" * 200)
         assert r.status_code == 413
 

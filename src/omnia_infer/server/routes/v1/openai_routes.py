@@ -11,7 +11,7 @@ import asyncio
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from omnia_infer.forms import MAX_BODY_BYTES, MultipartForm, read_capped
+from omnia_infer.forms import MAX_BODY_BYTES, CappedBody, MultipartForm
 from omnia_infer.server.error_response import ErrorResponse
 from omnia_infer.server.routes.v1.engine_proxy import EngineProxy
 from omnia_infer.server.routes.v1.requested_model import RequestedModel
@@ -52,7 +52,7 @@ class OpenAIRoutes:
             if refused is not None:
                 return refused
             kind = self.endpoints.kind_of(segments)
-            body = await read_capped(request)
+            body = await CappedBody().read(request)
             if body is None:
                 return ErrorResponse(413, f"the request is over "
                                           f"{MAX_BODY_BYTES // (1024 * 1024)} MB", "too_large")

@@ -37,7 +37,7 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 
-from omnia_infer.forms import MAX_BODY_BYTES, FormError, MultipartForm, read_capped
+from omnia_infer.forms import MAX_BODY_BYTES, CappedBody, FormError, MultipartForm
 from omnia_infer.workers.speech import RequestError, WhisperWorker
 
 
@@ -64,7 +64,7 @@ class WhisperServer:
         worker = self.worker
         if not worker.loaded:
             return self._error(503, "the speech model is still loading", "loading")
-        body = await read_capped(request)
+        body = await CappedBody().read(request)
         if body is None:
             return self._error(413, f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB",
                                "too_large")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from omnia_infer.forms import FormError, MultipartForm, read_capped
+from omnia_infer.forms import FormError, MultipartForm
 
 
 def _encoded(data, files):
@@ -77,31 +77,6 @@ class TestWhatIsAFile:
     def test_a_malformed_body_is_refused(self, content_type, body):
         with pytest.raises(FormError):
             MultipartForm.parse(content_type, body)
-
-
-class _Request:
-    def __init__(self, chunks, length=None):
-        self.headers = {"content-length": str(length)} if length is not None else {}
-        self.chunks = chunks
-        self.read = 0
-
-    async def stream(self):
-        for chunk in self.chunks:
-            self.read += 1
-            yield chunk
-
-
-class TestTheCap:
-    async def test_a_declared_length_over_it_reads_nothing(self):
-        request = _Request([b"x" * 10], length=11)
-        assert await read_capped(request, limit=10) is None and request.read == 0
-
-    async def test_an_undeclared_body_is_read_no_further_than_the_cap(self):
-        request = _Request([b"x" * 6, b"x" * 6, b"x" * 6])
-        assert await read_capped(request, limit=10) is None and request.read == 2
-
-    async def test_a_body_within_it_is_whole(self):
-        assert await read_capped(_Request([b"ab", b"cd"]), limit=10) == b"abcd"
 
 
 def test_a_payload_holding_the_delimiter_as_a_prefix_is_not_cut_there():

@@ -600,9 +600,9 @@ class TestSpeechRecognition:
         assert "no stt model is set up on this server yet" in r.json()["error"]["message"]
 
     def test_a_body_over_the_cap_is_a_413_before_a_model_starts(self, speech, monkeypatch):
-        from omnia_infer import forms
+        from omnia_infer.forms import capped_body
 
-        monkeypatch.setattr(forms, "MAX_BODY_BYTES", 50)
+        monkeypatch.setattr(capped_body, "MAX_BODY_BYTES", 50)
         r = self._transcribe(speech)
         assert r.status_code == 413 and speech.started == []
 

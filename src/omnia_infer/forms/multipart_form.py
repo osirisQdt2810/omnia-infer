@@ -15,38 +15,13 @@ import email.message
 import email.parser
 import email.policy
 import email.utils
-from typing import Any, Optional, cast
+from typing import Optional, cast
 
-#: The largest body a speech request may carry: ten minutes of 48 kHz 16-bit stereo WAV, with
-#: headroom. A larger one is refused before it is read into memory.
-MAX_BODY_BYTES = 120 * 1024 * 1024
 _DISPOSITION = "content-disposition"
 
 
 class FormError(ValueError):
     """The body is not a readable multipart form."""
-
-
-def _param(headers: email.message.Message, name: str) -> Optional[str]:
-    """A Content-Disposition parameter, RFC 2231 encoded (``name*=utf-8''...``) or not."""
-    value = headers.get_param(name, header=_DISPOSITION)
-    if value is None:
-        return None
-    return email.utils.collapse_rfc2231_value(value)
-
-
-def _part_end(body: bytes, delimiter: bytes, start: int) -> int:
-    """Where the part beginning at ``start`` ends: the next CRLF and delimiter that is followed
-    by CRLF, ``--`` or white space (RFC 2046), not merely one the payload happens to contain as
-    a prefix. -1 when there is none."""
-    marker = b"\r\n" + delimiter
-    end = body.find(marker, start)
-    while end >= 0:
-        after = body[end + len(marker):end + len(marker) + 2]
-        if after in (b"\r\n", b"--") or after[:1] in (b" ", b"\t"):
-            return end
-        end = body.find(marker, end + 1)
-    return -1
 
 
 @dataclasses.dataclass(frozen=True)
@@ -90,7 +65,7 @@ class MultipartForm:
             start += len(delimiter)
             if body.startswith(b"--", start):
                 break  # the closing delimiter
-            end = _part_end(body, delimiter, start)
+            end = cls._part_end(body, delimiter, start)
             if end < 0:
                 raise FormError("malformed multipart body: it never closes")
             head_end = body.find(b"\r\n\r\n", start, end + 2)
@@ -99,10 +74,10 @@ class MultipartForm:
             headers = cast(email.message.Message, email.parser.HeaderParser(
                 policy=email.policy.HTTP).parsestr(
                     body[start:head_end].lstrip(b"\r\n").decode("utf-8", "replace")))
-            name = _param(headers, "name")
+            name = cls._param(headers, "name")
             payload_start = head_end + 4
             if name:
-                if _param(headers, "filename") is not None:
+                if cls._param(headers, "filename") is not None:
                     if not fields_only:
                         files[name] = body[payload_start:end]
                 else:
@@ -120,19 +95,24 @@ class MultipartForm:
         """Every value of the field."""
         return list(self.fields.get(name, []))
 
-
-async def read_capped(request: Any, limit: Optional[int] = None) -> Optional[bytes]:
-    """A Starlette request's body, or None when it is over ``limit`` bytes (default
-    :data:`MAX_BODY_BYTES`): refused by its declared length before anything is read, and
-    otherwise read no further than the limit."""
-    limit = MAX_BODY_BYTES if limit is None else limit
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > limit:
-        return None
-    chunks, size = [], 0
-    async for chunk in request.stream():
-        size += len(chunk)
-        if size > limit:
+    @staticmethod
+    def _param(headers: email.message.Message, name: str) -> Optional[str]:
+        """A Content-Disposition parameter, RFC 2231 encoded (``name*=utf-8''...``) or not."""
+        value = headers.get_param(name, header=_DISPOSITION)
+        if value is None:
             return None
-        chunks.append(chunk)
-    return b"".join(chunks)
+        return email.utils.collapse_rfc2231_value(value)
+
+    @staticmethod
+    def _part_end(body: bytes, delimiter: bytes, start: int) -> int:
+        """Where the part beginning at ``start`` ends: the next CRLF and delimiter that is followed
+        by CRLF, ``--`` or white space (RFC 2046), not merely one the payload happens to contain as
+        a prefix. -1 when there is none."""
+        marker = b"\r\n" + delimiter
+        end = body.find(marker, start)
+        while end >= 0:
+            after = body[end + len(marker):end + len(marker) + 2]
+            if after in (b"\r\n", b"--") or after[:1] in (b" ", b"\t"):
+                return end
+            end = body.find(marker, end + 1)
+        return -1
