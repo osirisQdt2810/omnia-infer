@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import os
@@ -11,12 +12,13 @@ import zipfile
 import httpx
 import pytest
 
-from omnia_infer.devices import Host
+from omnia_infer.devices import CRuntime, Host, Reason
 from omnia_infer.managed import (
     CudaLibs,
     CudaLibsPins,
     DiskFull,
     DiskSpace,
+    EngineUnusable,
     FetchError,
     Installer,
     LlamaCppBuild,
@@ -169,6 +171,24 @@ class TestTheEngine:
         installer, _, _ = setup
         with pytest.raises(FetchError, match="no llama.cpp vulkan build is pinned for linux"):
             installer.engine("vulkan", _quiet)
+
+    def test_a_glibc_older_than_the_build_needs_downloads_nothing(self, setup):
+        """Ubuntu 22.04 and a build from 24.04: refused from the versions, before a byte."""
+        installer, server, home = setup
+        installer.host = Host("linux", "x86_64", runtime=CRuntime((2, 35), (3, 4, 30)))
+        installer.builds = LlamaCppBuilds([dataclasses.replace(
+            installer.builds.find(HOST, "cpu"), glibc=(2, 38), glibcxx=(3, 4, 32))])
+        with pytest.raises(EngineUnusable, match="This Linux has glibc 2.35") as refused:
+            installer.engine("cpu", _quiet)
+        assert refused.value.reason_code == Reason.GLIBC_TOO_OLD
+        assert server.asked == [] and not (home.root / "bin").exists()
+
+    def test_a_glibc_new_enough_fetches_as_before(self, setup):
+        installer, _, _ = setup
+        installer.host = Host("linux", "x86_64", runtime=CRuntime((2, 39), (3, 4, 33)))
+        installer.builds = LlamaCppBuilds([dataclasses.replace(
+            installer.builds.find(HOST, "cpu"), glibc=(2, 38), glibcxx=(3, 4, 32))])
+        assert installer.engine("cpu", _quiet).is_file()
 
 
 class TestTheModel:

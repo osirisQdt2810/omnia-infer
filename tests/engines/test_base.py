@@ -512,6 +512,26 @@ class TestItsProcesses:
         assert "see logs/omnia-local.log in the server's state folder" in message
         assert str(paths.state) not in message
 
+    async def test_a_start_that_exits_says_why_in_its_own_words(self, real, paths):
+        """A library the loader could not find is the reason, not "exited with code 1": the
+        lines that say so are in the failure, masked, and none from an earlier run."""
+        loader = ("llama-server: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.38' not "
+                  "found (required by libllama.so.1)")
+        paths.logs.mkdir(parents=True)
+        (paths.logs / "omnia-local.log").write_text("error: an earlier run's failure\n")
+        engine = real([sys.executable, "-c",
+                       f"import sys; print('loading'); print({loader!r}, file=sys.stderr); "
+                       f"print('error: bad token=omnia-{'Ab1' * 12}', file=sys.stderr); "
+                       "raise SystemExit(1)"])
+        with pytest.raises(RuntimeError) as failure:
+            await engine.ensure_running()
+        message = str(failure.value)
+        assert message.startswith("'omnia-local' exited with code 1 during startup: ")
+        assert "version `GLIBC_2.38' not found" in message
+        assert "earlier run" not in message
+        assert "bad token=***" in message and "Ab1Ab1" not in message
+        assert message.endswith("see logs/omnia-local.log in the server's state folder")
+
 
 class TestConfigIsChecked:
     def test_an_engine_refuses_a_platform_it_does_not_run_on(self, paths):

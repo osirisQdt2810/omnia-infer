@@ -11,6 +11,7 @@ It may start with no model at all, and have its models and mode chosen later ove
 setup API, with an admin token) or here:
 
     omnia-infer init --home H [--mode cpu|gpu] [--text <id>] [--stt <id>]... [--shared] [--port P]
+                     [--llamacpp-binary PATH]
     omnia-infer engines fetch llamacpp --home H --backend cpu|metal|cuda|vulkan
     omnia-infer engines fetch cuda-libs --home H
     omnia-infer models fetch <id> --home H
@@ -25,8 +26,9 @@ tokens, logs and downloads live under. Without one, a checkout is its own home, 
 A failure says why twice: an English reason on stderr (``omnia-infer: ...``), and one JSON line
 on stdout, ``{"event": "error", "code": "...", "message": "..."}``, for a program running the
 command (the progress of a fetch is JSON lines on stdout too). The codes: ``usage``, ``config``,
-``unknown_model``, ``fetch_failed``, ``disk_full``, ``device``, ``token``, ``port_in_use``,
-``failed``. Exit codes: 0 done; 1 refused or failed; 2 a usage mistake; 3 ``serve`` found its port
+``unknown_model``, ``fetch_failed``, ``disk_full``, ``engine_unusable`` (a llama-server that
+cannot run here: a glibc older than the prebuilt build needs, or the loader's own words for one
+given with ``--llamacpp-binary``), ``device``, ``token``, ``port_in_use``, ``failed``. Exit codes: 0 done; 1 refused or failed; 2 a usage mistake; 3 ``serve`` found its port
 in use.
 """
 
@@ -61,10 +63,12 @@ def _fail(message: str, *, code: str = "failed", exit_code: int = 1) -> int:
 def _code_of(exc: BaseException) -> str:
     """The error code for an exception a command let out."""
     from omnia_infer.devices import DeviceError
-    from omnia_infer.managed import DiskFull, FetchError, UnsafeArchive
+    from omnia_infer.managed import DiskFull, EngineUnusable, FetchError, UnsafeArchive
 
     if isinstance(exc, DiskFull):
         return "disk_full"
+    if isinstance(exc, EngineUnusable):
+        return "engine_unusable"
     if isinstance(exc, (FetchError, UnsafeArchive)):
         return "fetch_failed"
     if isinstance(exc, ConfigError):
@@ -315,12 +319,12 @@ def _installer(home: Path):
 def _fetching(fetch) -> int:
     """Run ``fetch(progress)``, reporting as JSON lines; a failure is a JSON ``error`` line and
     exit code 1."""
-    from omnia_infer.managed import FetchError, JsonLines, UnsafeArchive
+    from omnia_infer.managed import EngineUnusable, FetchError, JsonLines, UnsafeArchive
 
     lines = JsonLines()
     try:
         path = fetch(lines.downloading)
-    except (FetchError, UnsafeArchive, KeyError, OSError) as exc:
+    except (FetchError, EngineUnusable, UnsafeArchive, KeyError, OSError) as exc:
         return _fail(_message_of(exc), code=_code_of(exc))
     lines.emit("ready", path=str(path))
     return 0
@@ -345,13 +349,23 @@ def _engines(args: argparse.Namespace) -> int:
 
 def _init(args: argparse.Namespace) -> int:
     """Write the home's config. What is given replaces what the home had; what is left out is
-    kept (an existing home's mode and models), so re-running it on a home only picks fresh
-    engine ports. A new home needs ``--mode``."""
+    kept (an existing home's mode, models and llama-server), so re-running it on a home only
+    picks fresh engine ports. A new home needs ``--mode``.
+
+    ``--llamacpp-binary PATH`` runs every llama.cpp model on that llama-server instead of a
+    prebuilt build, once its ``--version`` runs here; ``""`` goes back to the prebuilt build."""
     from omnia_infer.managed import Capabilities, ManagedHome, ManagedInit
     from omnia_infer.managed.init import Selection
+    from omnia_infer.managed.llama_server import DEFAULT_CHECK
 
     home = ManagedHome(resolve_home(args.home))
-    capabilities = Capabilities.here(home)
+    binary = args.llamacpp_binary
+    if binary:
+        binary = str(Path(binary).expanduser().absolute())
+        # Run once, now, as the operator sets it: a server that cannot start says why (the
+        # loader's words) before it is written into the config. Never run again to decide.
+        DEFAULT_CHECK.verify(Path(binary))
+    capabilities = Capabilities.here(home, llamacpp_binary=binary)
     init = ManagedInit(capabilities)
     before = init.selection_of(home)
     mode = args.mode or (before.mode if before else "")
@@ -363,10 +377,14 @@ def _init(args: argparse.Namespace) -> int:
     path = init.write(home, selection, args.port, shared=args.shared)
     config = AppConfig.load(path, home=home.root)
     ports = {spec.id: spec.port for spec in config.models}
+    support = capabilities.support(mode)
+    server = capabilities.llama_server(mode, support)
     print(json.dumps({"event": "ready", "config": str(path), "mode": mode,
-                      "backend": capabilities.support(mode).backend, "text": selection.text,
+                      "backend": support.backend, "text": selection.text,
                       "stt": list(selection.stt), "shared": bool(config.managed.shared),
                       "port": config.server.port, "engine_ports": ports,
+                      "llamacpp": server.to_dict(capabilities.engine_ready(support))
+                      if server else None,
                       # 0.3's names for the text model and its port.
                       "model": selection.text, "engine_port": ports.get(selection.text)}))
     return 0
@@ -458,6 +476,9 @@ def main(argv: list[str] | None = None) -> int:
     init.add_argument("--shared", action=argparse.BooleanOptionalAction, default=None,
                       help="a server other people share: models take turns on one device")
     init.add_argument("--port", type=int, help="the gateway's port (default: kept, or free)")
+    init.add_argument("--llamacpp-binary", metavar="PATH",
+                      help="run llama.cpp models on this llama-server (one you built) instead of "
+                           "a prebuilt build; kept by later runs, \"\" for the prebuilt build")
     init.set_defaults(func=_init)
 
     capabilities = sub.add_parser("capabilities", parents=[homed],

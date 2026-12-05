@@ -222,9 +222,14 @@ class TestTheManagedTable:
     def test_its_choice_is_read_whole(self):
         config = AppConfig.from_dict(_cfg(managed={"mode": "gpu", "text": "m",
                                                     "stt": ["whisper-small.en"],
-                                                    "shared": True}))
+                                                    "shared": True,
+                                                    "llamacpp_binary": "/opt/llama-server"}))
         assert config.managed.to_dict() == {"mode": "gpu", "text": "m",
-                                            "stt": ["whisper-small.en"], "shared": True}
+                                            "stt": ["whisper-small.en"], "shared": True,
+                                            "llamacpp_binary": "/opt/llama-server"}
+
+    def test_no_llama_server_of_its_own_is_the_prebuilt_one(self):
+        assert AppConfig.from_dict({"managed": {"mode": "cpu"}}).managed.llamacpp_binary == ""
 
     @pytest.mark.parametrize("managed, message", [
         ({"mode": "cpu", "bogus": 1}, "unknown key"),
@@ -233,6 +238,7 @@ class TestTheManagedTable:
         ({"mode": "cpu", "stt": "whisper-small.en"}, "stt must be a list"),
         ({"mode": "cpu", "text": 3}, "text must be"),
         ({"mode": "cpu", "shared": "yes"}, "shared must be true or false"),
+        ({"mode": "cpu", "llamacpp_binary": 1}, "llamacpp_binary must be the path"),
     ])
     def test_anything_else_in_it_is_refused(self, managed, message):
         with pytest.raises(ConfigError, match=message):

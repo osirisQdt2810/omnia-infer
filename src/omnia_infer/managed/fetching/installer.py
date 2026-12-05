@@ -11,6 +11,9 @@ are taken out of their pinned wheels the same way: into a folder renamed into pl
 Before anything is downloaded, the disk is asked for the room it will take
 (:class:`~omnia_infer.managed.fetching.disk.DiskSpace`): a fetch that cannot fit fails at once,
 saying how much it needs, rather than part-way with a full disk.
+
+On Linux a build is also refused before the download when this machine's glibc or libstdc++ is
+older than the build needs (its pinned requirement): a build that cannot load is never fetched.
 """
 
 from __future__ import annotations
@@ -22,12 +25,13 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from omnia_infer.devices import Host
+from omnia_infer.devices import Host, Reason
 from omnia_infer.managed.fetching.archive import Archive
 from omnia_infer.managed.fetching.disk import DiskSpace
 from omnia_infer.managed.fetching.fetch import FetchError, PinnedFetch
 from omnia_infer.managed.fetching.progress import Progress
 from omnia_infer.managed.home import ManagedHome
+from omnia_infer.managed.llama_server import EngineUnusable
 from omnia_infer.managed.pins import (
     CudaLibs,
     CudaLibsPins,
@@ -103,8 +107,13 @@ class Installer:
         Raises:
             FetchError: nothing is pinned for this host and backend, a download failed, or the
                 disk has no room for it (:class:`~omnia_infer.managed.fetching.disk.DiskFull`).
+            EngineUnusable: this Linux's glibc or libstdc++ is older than the build needs;
+                nothing is downloaded.
         """
         build = self.build(backend)
+        shortfall = build.runtime_shortfall(self.host)
+        if shortfall:
+            raise EngineUnusable(shortfall, Reason.GLIBC_TOO_OLD)
         if self.home.has_build(build):
             return self.home.binary(build)
         self.disk.require(self.home.root, self.engine_bytes(backend))

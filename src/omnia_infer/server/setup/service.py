@@ -6,8 +6,9 @@ keeps the current choice, ``""`` or ``[]`` clears it. :meth:`SetupService.reques
 against the capabilities, refuses what cannot be done with a stable code, and otherwise starts
 ONE job that:
 
-1. fetches what is missing: the llama.cpp build for the mode (when a text model is chosen), the
-   CUDA libraries (GPU mode on CUDA with a speech model), and each model's files, with progress;
+1. fetches what is missing: the llama.cpp build for the mode (when a text model is chosen and the
+   home runs a prebuilt build, not a llama-server of its own), the CUDA libraries (GPU mode on
+   CUDA with a speech model), and each model's files, with progress;
 2. writes the home's config (``ManagedInit``, keeping the gateway's port and tuning) and swaps
    the gateway onto it (:meth:`~omnia_infer.server.serving.gateway.Gateway.reconfigure`);
 3. with ``load``, starts the chosen models and waits until they answer.
@@ -26,6 +27,7 @@ import zipfile
 from typing import Any, Callable, Optional
 
 from omnia_infer.config import MODES, AppConfig, ConfigError
+from omnia_infer.devices import Reason
 from omnia_infer.managed import (
     Capabilities,
     DiskFull,
@@ -36,6 +38,7 @@ from omnia_infer.managed import (
     UnsafeArchive,
 )
 from omnia_infer.managed.init import Selection
+from omnia_infer.managed.llama_server import EngineUnusable
 from omnia_infer.server.serving.gateway import DrainTimeout, Gateway
 from omnia_infer.server.setup.job import JobState, SetupCancelled, SetupJob
 
@@ -103,7 +106,8 @@ class SetupService:
 
         Raises:
             SetupRefused: ``not_managed``/``busy`` (409), ``bad_request``, ``unsupported_mode``,
-                ``unknown_model``, ``wrong_kind``, ``engine_missing`` (400), ``disk_full`` (507).
+                ``engine_unusable``, ``unknown_model``, ``wrong_kind``, ``engine_missing`` (400),
+                ``disk_full`` (507).
         """
         if self.gateway.config.managed is None:
             raise SetupRefused("not_managed", "this server's models are set in its config "
@@ -183,7 +187,11 @@ class SetupService:
         capabilities = self._capabilities()
         support = capabilities.support(selection.mode)
         if not support.supported:
-            raise SetupRefused("unsupported_mode", f"{selection.mode} mode cannot run here: "
+            # A llama-server that cannot run is refused here, before anything is downloaded:
+            # fetched anyway, the models would fail at their first start, gigabytes later.
+            code = "engine_unusable" if support.reason_code in (
+                Reason.GLIBC_TOO_OLD, Reason.ENGINE_UNUSABLE) else "unsupported_mode"
+            raise SetupRefused(code, f"{selection.mode} mode cannot run here: "
                                f"{support.reason} [{support.reason_code}]")
         wanted = ([(selection.text, "text")] if selection.text else []) + [
             (model_id, "stt") for model_id in selection.stt]
@@ -200,7 +208,8 @@ class SetupService:
                                "server: install omnia-infer with its `stt` extra")
         installer = self._installer()
         fetches = []
-        if selection.text and installer.engine_bytes(support.backend):
+        server = capabilities.servers.choose(support.backend)
+        if selection.text and server.fetches and installer.engine_bytes(support.backend):
             build = installer.build(support.backend)
             fetches.append(Fetch("engine", f"llama.cpp {support.backend}",
                                  sum(a.size for a in build.assets),
@@ -252,6 +261,8 @@ class SetupService:
                        "cancelled")
         except DiskFull as exc:
             job.finish(JobState.FAILED, str(exc), "disk_full")
+        except EngineUnusable as exc:  # the installer's own glibc check (the plan's comes first)
+            job.finish(JobState.FAILED, str(exc), "engine_unusable")
         except (FetchError, UnsafeArchive, zipfile.BadZipFile, tarfile.TarError, OSError) as exc:
             # An OSError while the config is written is the home's disk, not a download.
             code = "apply_failed" if job.state == JobState.APPLYING else "fetch_failed"
