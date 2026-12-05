@@ -155,10 +155,10 @@ jobs:
 
             House rules to enforce (a self-hosted model gateway for the Omnia Anki add-on, in a
             PUBLIC repository):
-            - Layering: registry.py and config.py sit at the bottom. devices/ and engines/ hold
+            - Layering: registry.py and config/ sit at the bottom. devices/ and engines/ hold
               the abstractions, their registries, and the engines that run on several platforms.
               platforms/<platform>/ holds each platform's probe and any engine that runs only
-              there, and imports only from devices/, engines/ and config. server/ and cli.py reach
+              there, and imports only from devices/, engines/ and config/. server/ and cli/ reach
               engines and probes through the registries, never by importing a concrete class.
             - A new engine or probe registers with its decorator, is imported by its package's
               __init__, declares the `backends` it runs on, and gets tests in the mirrored
