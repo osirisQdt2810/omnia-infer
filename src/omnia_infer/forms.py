@@ -1,9 +1,11 @@
 """Reading a ``multipart/form-data`` body, as an OpenAI audio request sends one.
 
-The standard library's MIME parser does it (``cgi`` is gone from 3.13): the body is prefixed with
-the header it was sent under, which is exactly the message that parser expects. The gateway reads
-the ``model`` field out of a transcription request to route it; the speech worker reads the whole
-form. Neither needs a third-party form parser.
+The body is split on its boundary as bytes: a part's payload is sliced out of the body as it is,
+never decoded to text and back (an audio file stays its own bytes, and a 120 MB upload is not
+turned into several copies of itself), and a reader that only wants the text fields
+(``fields_only``, the gateway routing on ``model``) never copies the file at all. Each part's
+headers, a few lines, go through the standard library's header parser. A part is a file when its
+``Content-Disposition`` names a ``filename``, and only then.
 """
 
 from __future__ import annotations
@@ -12,15 +14,25 @@ import dataclasses
 import email.message
 import email.parser
 import email.policy
+import email.utils
 from typing import Any, Optional, cast
 
 #: The largest body a speech request may carry: ten minutes of 48 kHz 16-bit stereo WAV, with
 #: headroom. A larger one is refused before it is read into memory.
 MAX_BODY_BYTES = 120 * 1024 * 1024
+_DISPOSITION = "content-disposition"
 
 
 class FormError(ValueError):
     """The body is not a readable multipart form."""
+
+
+def _param(headers: email.message.Message, name: str) -> Optional[str]:
+    """A Content-Disposition parameter, RFC 2231 encoded (``name*=utf-8''...``) or not."""
+    value = headers.get_param(name, header=_DISPOSITION)
+    if value is None:
+        return None
+    return email.utils.collapse_rfc2231_value(value)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -36,32 +48,48 @@ class MultipartForm:
         return content_type.lower().startswith("multipart/form-data")
 
     @classmethod
-    def parse(cls, content_type: str, body: bytes) -> MultipartForm:
-        """Split ``body`` into its fields and files.
+    def parse(cls, content_type: str, body: bytes, *, fields_only: bool = False) -> MultipartForm:
+        """Split ``body`` into its fields and (unless ``fields_only``) its files.
 
         Raises:
-            FormError: it is not multipart, or not well formed.
+            FormError: it is not multipart, has no boundary, or a part is not well formed.
         """
         if not cls.is_multipart(content_type):
             raise FormError("expected multipart/form-data")
-        message = cast(
-            "email.message.EmailMessage",
-            email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
-                f"Content-Type: {content_type}\r\n\r\n".encode("latin-1") + body))
-        if not message.is_multipart():
-            raise FormError("malformed multipart body")
+        header = email.message.Message()
+        header["content-type"] = content_type
+        boundary = header.get_param("boundary")
+        if not isinstance(boundary, str) or not boundary:
+            raise FormError("the multipart body has no boundary")
+        delimiter = b"--" + boundary.encode("latin-1")
         fields: dict[str, list[str]] = {}
         files: dict[str, bytes] = {}
-        for part in message.iter_parts():
-            name = part.get_param("name", header="content-disposition")
-            if not name:
-                continue
-            raw = part.get_payload(decode=True)
-            payload = raw if isinstance(raw, bytes) else b""
-            if part.get_filename() is not None:
-                files[str(name)] = payload
-            else:
-                fields.setdefault(str(name), []).append(payload.decode("utf-8", "replace"))
+        start = body.find(delimiter)
+        if start < 0:
+            raise FormError("malformed multipart body")
+        while True:
+            start += len(delimiter)
+            if body.startswith(b"--", start):
+                break  # the closing delimiter
+            end = body.find(b"\r\n" + delimiter, start)
+            if end < 0:
+                raise FormError("malformed multipart body: it never closes")
+            head_end = body.find(b"\r\n\r\n", start, end + 2)
+            if head_end < 0:
+                raise FormError("malformed multipart part: no blank line after its headers")
+            headers = cast(email.message.Message, email.parser.HeaderParser(
+                policy=email.policy.HTTP).parsestr(
+                    body[start:head_end].lstrip(b"\r\n").decode("utf-8", "replace")))
+            name = _param(headers, "name")
+            payload_start = head_end + 4
+            if name:
+                if _param(headers, "filename") is not None:
+                    if not fields_only:
+                        files[name] = body[payload_start:end]
+                else:
+                    fields.setdefault(name, []).append(
+                        body[payload_start:end].decode("utf-8", "replace"))
+            start = end + 2
         return cls(fields, files)
 
     def get(self, name: str, default: str = "") -> str:

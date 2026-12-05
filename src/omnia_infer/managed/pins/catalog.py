@@ -87,16 +87,25 @@ class ModelCatalog:
     """The pinned models, and the choice among them for a mode and a memory budget."""
 
     def __init__(self, models: Optional[Sequence[ModelPin]] = None,
-                 preference: Optional[Mapping[tuple[str, str], Sequence[str]]] = None) -> None:
-        if models is None or preference is None:
+                 preference: Optional[Mapping[tuple[str, str], Sequence[str]]] = None,
+                 legacy: Optional[Mapping[str, Sequence[str]]] = None) -> None:
+        """``legacy``: per mode, the only text models 0.3's listing may recommend, in its
+        order (by default 0.3's own); None of them fitting, the smallest."""
+        if models is None or preference is None or legacy is None:
             from omnia_infer.managed.pins.speech_models import SPEECH_MODELS, SPEECH_PREFERENCE
-            from omnia_infer.managed.pins.text_models import TEXT_MODELS, TEXT_PREFERENCE
+            from omnia_infer.managed.pins.text_models import (
+                LEGACY_PREFERENCE,
+                TEXT_MODELS,
+                TEXT_PREFERENCE,
+            )
 
             models = models if models is not None else (*TEXT_MODELS, *SPEECH_MODELS)
             preference = preference if preference is not None else {
                 **TEXT_PREFERENCE, **SPEECH_PREFERENCE}
+            legacy = legacy if legacy is not None else LEGACY_PREFERENCE
         self._models = {m.id: m for m in models}
         self._preference = {key: tuple(ids) for key, ids in preference.items()}
+        self._legacy = {mode: tuple(ids) for mode, ids in legacy.items()}
 
     def get(self, model_id: str) -> ModelPin:
         try:
@@ -170,11 +179,16 @@ class ModelCatalog:
         return out
 
     def legacy_listing(self, mode: str, budget_mib: Optional[int]) -> list[dict]:
-        """0.3's ``recommended_models[mode]``, unchanged in shape: the text pins viable in
-        ``mode``, ``recommended`` being the default."""
+        """0.3's ``recommended_models[mode]``, unchanged in shape and in what it recommends: the
+        text pins viable in ``mode``, ``recommended`` chosen as 0.3 chose it, among 0.3's models
+        only (a 0.3 client that fetches the recommended model never gets a 17 GB surprise)."""
         budget = ModeBudget(mode, budget_mib or None)
         viable = [p for p in self.ordered("text", mode) if p.needs(mode).viable]
-        chosen = self.default("text", mode, budget)
+        legacy = [self._models[i] for i in self._legacy.get(mode, ()) if i in self._models]
+        fitting = [p for p in legacy if budget.mib and self.fits(p, budget)]
+        pool = legacy or viable
+        chosen = fitting[0] if fitting else (
+            min(pool, key=lambda p: p.needs(mode).needs_mib) if pool else None)
         return [{"id": p.id, "size_mb": p.size_mb, "needs_mib": p.needs(mode).needs_mib,
                  "fits": self.fits(p, budget), "licence": p.licence,
                  "recommended": p is chosen} for p in viable]

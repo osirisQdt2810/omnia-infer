@@ -13,6 +13,8 @@ state/
 deploy/omnia-infer.env
 # 0.3's name for it, which a checkout updated in place still holds.
 deploy/omnia-llm.env
+# Any other env file there too: only the *.env.example templates are committed.
+deploy/*.env
 deploy/ngrok.env
 /config.toml
 /config.toml.tmp

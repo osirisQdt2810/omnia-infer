@@ -201,7 +201,14 @@ class Engine(abc.ABC):
     @abc.abstractmethod
     async def forward(self, method: str, path: str, body: bytes, headers: dict,
                       prefer: Iterable[str] = (), *, single_device: bool = False,
-                      cpu: Optional[CpuLoad] = None) -> httpx.Response: ...
+                      cpu: Optional[CpuLoad] = None) -> httpx.Response:
+        """Send one request. A streamed reply (``text/event-stream``) comes back with its body
+        not read yet: the caller passes it on as it arrives, then closes it and calls
+        :meth:`touch`. Any other reply comes back read and closed."""
+
+    @abc.abstractmethod
+    def touch(self) -> None:
+        """A streamed reply has just ended: the model was in use until now."""
 
     @abc.abstractmethod
     async def stop(self, reason: str) -> None: ...
@@ -512,10 +519,22 @@ class ProcessEngine(Engine):
         await self.ensure_running(prefer, single_device=single_device, cpu=cpu)
         self._last_used = time.monotonic()
         try:
-            return await self._client.request(method, f"http://127.0.0.1:{self.spec.port}{path}",
-                                              content=self.rewrite(body), headers=headers)
+            request = self._client.build_request(
+                method, f"http://127.0.0.1:{self.spec.port}{path}", content=self.rewrite(body),
+                headers=headers)
+            response = await self._client.send(request, stream=True)
+            if "text/event-stream" in response.headers.get("content-type", ""):
+                return response  # passed on as it arrives (see Engine.forward)
+            try:
+                await response.aread()
+            finally:
+                await response.aclose()
+            return response
         finally:
             self._last_used = time.monotonic()
+
+    def touch(self) -> None:
+        self._last_used = time.monotonic()
 
     async def stop_if_idle(self, timeout_seconds: float) -> bool:
         """Stop when idle for ``timeout_seconds`` — re-checked under the lock, so a request that

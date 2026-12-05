@@ -71,14 +71,19 @@ def word_row(word: Any) -> dict[str, Any]:
 
 
 def segment_row(index: int, segment: Any) -> dict[str, Any]:
-    """One faster-whisper ``Segment`` as a reply row, with its own mean probability."""
+    """One faster-whisper ``Segment`` as OpenAI's ``verbose_json`` segment, with its own mean
+    probability added."""
     logprob = float(segment.avg_logprob)
     return {
         "id": index,
+        "seek": int(getattr(segment, "seek", 0)),
         "start": round(float(segment.start), 2),
         "end": round(float(segment.end), 2),
         "text": str(segment.text).strip(),
+        "tokens": [int(t) for t in getattr(segment, "tokens", None) or ()],
+        "temperature": float(getattr(segment, "temperature", 0.0) or 0.0),
         "avg_logprob": round(logprob, 4),
+        "compression_ratio": round(float(getattr(segment, "compression_ratio", 0.0) or 0.0), 3),
         "no_speech_prob": round(float(getattr(segment, "no_speech_prob", 0.0)), 3),
         "confidence": mean_confidence([logprob]),
     }
@@ -127,6 +132,8 @@ class WhisperWorker:
         self.beam_size = beam_size
         self.dll_dirs = dll_dirs
         self._model: Any = None
+        #: Windows' handles for the CUDA libraries' folders, kept for the process's life.
+        self._dll_handles: list[Any] = []
         #: One transcription at a time: one model's working memory, not one per request.
         self._lock = threading.Lock()
 
@@ -142,7 +149,7 @@ class WhisperWorker:
         """Load the model (the CUDA libraries' folders first, on Windows)."""
         for folder in self.dll_dirs:
             if hasattr(os, "add_dll_directory") and os.path.isdir(folder):
-                os.add_dll_directory(folder)
+                self._dll_handles.append(os.add_dll_directory(folder))
         import av
         from faster_whisper import WhisperModel
 
@@ -233,7 +240,8 @@ def create_app(worker: WhisperWorker) -> FastAPI:
             return _error(413, f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB",
                           "too_large")
         try:
-            form = MultipartForm.parse(request.headers.get("content-type", ""), body)
+            form = await asyncio.to_thread(MultipartForm.parse,
+                                           request.headers.get("content-type", ""), body)
             response_format, reply = await asyncio.to_thread(worker.transcribe, form)
         except (FormError, RequestError) as exc:
             return _error(400, str(exc))
