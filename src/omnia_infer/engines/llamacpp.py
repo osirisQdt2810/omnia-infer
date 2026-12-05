@@ -9,7 +9,7 @@ from __future__ import annotations
 import dataclasses
 
 from omnia_infer.devices import Device
-from omnia_infer.engines.base import ProcessEngine
+from omnia_infer.engines.base import ProcessEngine, prepend_library_path
 from omnia_infer.engines.registry import register_engine
 
 
@@ -24,6 +24,9 @@ class LlamaCppOptions:
     #: Layers offloaded to the GPU (0 on CPU; a large number offloads everything).
     gpu_layers: int = 0
     extra_args: tuple[str, ...] = ()
+    #: Folders of runtime libraries the server loads that are not beside it (a managed Linux
+    #: CUDA build's runtime): put first on its library path.
+    library_path: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not (self.model or self.hf_repo):
@@ -55,4 +58,4 @@ class LlamaCppEngine(ProcessEngine):
         env = super().environment(device)
         # ``-hf`` downloads into llama.cpp's own cache, not Hugging Face's.
         env["LLAMA_CACHE"] = str(self.paths.llama_cache)
-        return env
+        return prepend_library_path(env, self.options.library_path)

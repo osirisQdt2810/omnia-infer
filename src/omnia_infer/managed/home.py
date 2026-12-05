@@ -2,6 +2,7 @@
 
     <home>/config.toml                      written by ``init``
     <home>/bin/llama.cpp/<tag>-<backend>/   a fetched llama.cpp build
+    <home>/bin/cuda-libs/<tag>/             the CUDA libraries speech recognition loads
     <home>/.model-cache/gguf/<file>         a fetched text model
     <home>/.model-cache/whisper/<id>/       a fetched speech model (several files)
     <home>/state/                           tokens, settings, logs
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from omnia_infer.config import AppConfig, ConfigError, ManagedConfig, PathsConfig
-from omnia_infer.managed.pins import LlamaCppBuild, ModelPin, PinnedAsset
+from omnia_infer.managed.pins import CudaLibs, LlamaCppBuild, ModelPin, PinnedAsset
 
 
 class ManagedHome:
@@ -85,6 +86,13 @@ class ManagedHome:
         if model.engine == "llamacpp":
             return [(model.assets[0], self.model_path(model))]
         return [(asset, self.model_path(model) / asset.path) for asset in model.assets]
+
+    def cuda_libs_dir(self, libs: CudaLibs) -> Path:
+        return self.root / "bin" / "cuda-libs" / libs.tag
+
+    def has_cuda_libs(self, libs: CudaLibs) -> bool:
+        """Fetched whole: the folder is renamed into place only once every library is in it."""
+        return self.cuda_libs_dir(libs).is_dir()
 
     def has_build(self, build: LlamaCppBuild) -> bool:
         return self.binary(build).is_file()

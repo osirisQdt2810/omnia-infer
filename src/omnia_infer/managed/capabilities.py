@@ -25,7 +25,13 @@ from omnia_infer.config import AppConfig
 from omnia_infer.devices import DEVICE_PROBES, DeviceError, DeviceProbe, Host, Reason, Support
 from omnia_infer.managed.fetching.disk import DiskSpace
 from omnia_infer.managed.home import ManagedHome
-from omnia_infer.managed.pins import LlamaCppBuilds, ModeBudget, ModelCatalog, ModelPin
+from omnia_infer.managed.pins import (
+    CudaLibsPins,
+    LlamaCppBuilds,
+    ModeBudget,
+    ModelCatalog,
+    ModelPin,
+)
 from omnia_infer.managed.pins.catalog import KINDS, MODES
 
 #: What a discrete GPU keeps for itself and the desktop beyond a model's own needs.
@@ -59,7 +65,8 @@ class Capabilities:
     def __init__(self, probes: Sequence[type[DeviceProbe]], catalog: ModelCatalog,
                  builds: LlamaCppBuilds, *, host: Optional[Host] = None,
                  home: Optional[ManagedHome] = None, speech: Optional[bool] = None,
-                 disk: Optional[DiskSpace] = None) -> None:
+                 disk: Optional[DiskSpace] = None,
+                 cuda_libs: Optional[CudaLibsPins] = None) -> None:
         self.probes = sorted(probes, key=lambda p: p.priority)
         self.catalog = catalog
         self.builds = builds
@@ -68,6 +75,7 @@ class Capabilities:
         #: Whether the speech engine is installed; asked of this interpreter when not given.
         self.speech = speech_installed() if speech is None else speech
         self.disk = disk or DiskSpace()
+        self.cuda_libs = cuda_libs or CudaLibsPins()
 
     @classmethod
     def here(cls, home: Optional[ManagedHome] = None) -> Capabilities:
@@ -209,8 +217,14 @@ class Capabilities:
         return {
             "llamacpp": {"installed": self._engine_ready(modes[mode])},
             "faster_whisper": {"installed": self.speech,
-                               "gpu": "cuda" if modes["gpu"].backend == "cuda" else ""},
+                               "gpu": "cuda" if modes["gpu"].backend == "cuda" else "",
+                               "gpu_libs_ready": self.gpu_libs_ready()},
         }
+
+    def gpu_libs_ready(self) -> bool:
+        """Whether the CUDA libraries speech recognition loads on NVIDIA are in the home."""
+        libs = self.cuda_libs.find(self.host)
+        return bool(libs and self.home and self.home.has_cuda_libs(libs))
 
     def _free_mib(self) -> Optional[int]:
         if self.home is None:

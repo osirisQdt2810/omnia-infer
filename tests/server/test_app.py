@@ -28,9 +28,9 @@ def client(tmp_path):
 class _Gateway:
     """A text and an image model whose engines only record: every start, every request."""
 
-    def __init__(self, tmp_path):
+    def __init__(self, tmp_path, models=(TEXT, IMAGE)):
         cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"), DevicesConfig(),
-                        (TEXT, IMAGE))
+                        tuple(models))
         self.app = create_app(cfg, fake_probe([gpu(7)]))
         self.token = self.app.state.tokens.issue("tester")
         self.http = TestClient(self.app)
@@ -543,3 +543,69 @@ def test_a_managed_gpu_that_cannot_be_probed_is_served_on_the_cpu(tmp_path, monk
     app = create_app(cfg)
     assert app.state.gateway.mode == "cpu"
     assert app.state.gateway.mode_error["reason_code"] == "probe_failed"
+
+
+STT = ModelSpec("whisper-small.en", "stt", "faster_whisper", 8725,
+                options={"model": "/models/whisper-small.en"})
+
+
+class TestSpeechRecognition:
+    """``/v1/audio/transcriptions``: multipart, routed by its form's ``model`` to a speech
+    model, and nothing else under /v1/audio."""
+
+    @pytest.fixture
+    def speech(self, tmp_path):
+        gateway = _Gateway(tmp_path, models=(TEXT, STT))
+        gateway.answer(STT.id, lambda request: httpx.Response(200, json={"text": "B."}))
+        return gateway
+
+    def _transcribe(self, gateway, path="/v1/audio/transcriptions", **data):
+        return gateway.request("POST", path, data={"model": "whisper-1", **data},
+                               files={"file": ("a.wav", b"RIFF-audio", "audio/wav")})
+
+    def test_a_transcription_reaches_the_speech_model_whatever_model_it_names(self, speech):
+        r = self._transcribe(speech, response_format="verbose_json")
+        assert r.status_code == 200 and r.json() == {"text": "B."}
+        assert speech.started == ["whisper-small.en"]
+        sent = speech.forwarded[0]
+        assert sent.url.path == "/v1/audio/transcriptions"
+        # Forwarded as it came: the multipart body untouched, its boundary kept.
+        assert sent.headers["content-type"].startswith("multipart/form-data; boundary=")
+        assert b"RIFF-audio" in sent.content and b"verbose_json" in sent.content
+
+    def test_the_form_model_picks_the_exact_one(self, tmp_path):
+        other = ModelSpec("whisper-large-v3", "stt", "faster_whisper", 8726,
+                          options={"model": "/models/large"})
+        cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"), DevicesConfig(),
+                        (STT, other))
+        app = create_app(cfg, fake_probe([gpu(7)]))
+        manager = app.state.gateway.manager
+        from omnia_infer.server.app import _model_of
+
+        content_type, body = _form(model="whisper-large-v3")
+        assert manager.route("stt", _model_of(body, content_type)).id == "whisper-large-v3"
+
+    @pytest.mark.parametrize("path", ["/v1/audio/translations", "/v1/audio/speech",
+                                      "/v1/audio"])
+    def test_anything_else_under_audio_is_a_404_not_a_cold_start(self, speech, path):
+        r = self._transcribe(speech, path=path)
+        assert r.status_code == 404 and speech.started == []
+
+    def test_no_speech_model_is_a_501(self, gateway):
+        r = gateway.request("POST", "/v1/audio/transcriptions", data={"model": "whisper-1"},
+                            files={"file": ("a.wav", b"x", "audio/wav")})
+        assert r.status_code == 501
+        assert "no stt model is set up on this server yet" in r.json()["error"]["message"]
+
+    def test_a_body_over_the_cap_is_a_413_before_a_model_starts(self, speech, monkeypatch):
+        from omnia_infer import forms
+
+        monkeypatch.setattr(forms, "MAX_BODY_BYTES", 50)
+        r = self._transcribe(speech)
+        assert r.status_code == 413 and speech.started == []
+
+
+def _form(**data):
+    request = httpx.Request("POST", "http://x/", data=data,
+                            files={"file": ("a.wav", b"x", "audio/wav")})
+    return request.headers["content-type"], request.read()

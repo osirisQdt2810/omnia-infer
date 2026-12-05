@@ -1,5 +1,5 @@
 """A GPU reached through its Vulkan driver, the way a managed install runs AMD and Intel GPUs,
-NVIDIA GPUs on Linux, and NVIDIA GPUs whose driver is too old for the CUDA build.
+and NVIDIA GPUs whose driver is too old for the CUDA build.
 
 Found when the Vulkan loader loads and, on Linux, a hardware driver (an ICD file) is installed.
 Mesa's lavapipe ICD is the CPU pretending to be a GPU, so it does not count. Vulkan says nothing

@@ -22,6 +22,8 @@ from omnia_infer.managed.fetching import (
 from omnia_infer.managed.home import ManagedHome
 from omnia_infer.managed.init import ManagedInit
 from omnia_infer.managed.pins import (
+    CudaLibs,
+    CudaLibsPins,
     LlamaCppBuild,
     LlamaCppBuilds,
     ModeBudget,
@@ -31,7 +33,7 @@ from omnia_infer.managed.pins import (
     PinnedAsset,
 )
 
-__all__ = ["Archive", "Capabilities", "DiskFull", "DiskSpace", "FetchError", "Installer",
+__all__ = ["Archive", "Capabilities", "CudaLibs", "CudaLibsPins", "DiskFull", "DiskSpace", "FetchError", "Installer",
            "JsonLines", "LlamaCppBuild", "LlamaCppBuilds", "ManagedHome", "ManagedInit",
            "ModeBudget", "ModeFit", "ModelCatalog", "ModelPin", "PinnedAsset", "PinnedFetch",
            "UnsafeArchive"]

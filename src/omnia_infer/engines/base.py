@@ -46,6 +46,19 @@ def _say(message: str) -> None:
         print(message, flush=True)
 
 
+def prepend_library_path(env: dict[str, str], folders: Iterable[str]) -> dict[str, str]:
+    """``env`` with ``folders`` first where this OS looks for shared libraries: ``PATH`` on
+    Windows (DLLs), ``DYLD_LIBRARY_PATH`` on macOS, ``LD_LIBRARY_PATH`` elsewhere."""
+    folders = [str(f) for f in folders if f]
+    if not folders:
+        return env
+    name = ("PATH" if sys.platform == "win32" else
+            "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH")
+    existing = env.get(name, "")
+    env[name] = os.pathsep.join([*folders, *([existing] if existing else [])])
+    return env
+
+
 @dataclasses.dataclass(frozen=True)
 class NoOptions:
     """For an engine that takes none."""
@@ -165,7 +178,12 @@ class Engine(abc.ABC):
     def required_mib(self) -> int:
         """Device memory the model declared for the run it is in: its spec's, or its
         ``when_cpu_busy`` profile's when it started with that."""
-        return self.spec.required_mib
+        return self.device_need(self.spec)
+
+    def device_need(self, profile: ModelSpec) -> int:
+        """The device memory ``profile`` takes on this machine's devices: what it declares,
+        unless the engine runs on the CPU here (then 0: the device only holds its place)."""
+        return profile.required_mib
 
     @abc.abstractmethod
     async def ensure_running(self, prefer: Iterable[str] = (), *, single_device: bool = False,
@@ -271,7 +289,7 @@ class ProcessEngine(Engine):
 
     @property
     def required_mib(self) -> int:
-        return self._profile.required_mib
+        return self.device_need(self._profile)
 
     @property
     def profile(self) -> str:
@@ -316,15 +334,16 @@ class ProcessEngine(Engine):
                 await self.stop("exited")
             profile = self.spec.profile(cpu_busy=cpu is not None and cpu.busy)
             prefer = tuple(prefer)
-            device = self.probe.pick(profile.required_mib, prefer, single_device=single_device)
+            need = self.device_need(profile)
+            device = self.probe.pick(need, prefer, single_device=single_device)
             if device is None:
                 where = (f"{prefer[0]}, the device the other models are on, does not have"
                          if single_device and prefer else "no device has")
-                raise EngineBusy(f"{where} {profile.required_mib} MiB free right now "
+                raise EngineBusy(f"{where} {need} MiB free right now "
                                  f"for {self.id!r} — nothing was started")
             self._profile, self.options = profile, self.check_options(profile)
             _say(f"[{self.id}] starting on {device.id} with its {self.profile} settings "
-                 f"({profile.required_mib} MiB): {cpu or 'CPU load unknown'}")
+                 f"({need} MiB): {cpu or 'CPU load unknown'}")
             self._starting = True
             try:
                 await self._wait_until_ready(self._launch(device))

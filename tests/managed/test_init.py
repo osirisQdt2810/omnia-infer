@@ -198,3 +198,53 @@ model = "m.gguf"
 """, encoding="utf-8")
         assert home.mode() == "gpu" and home.selection() is None
         assert ManagedInit(capabilities()).selection_of(home) == Selection("gpu", MODEL)
+
+
+class TestSpeechModels:
+    def test_a_speech_model_runs_its_own_engine_on_its_folder(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities()).write(home, Selection("cpu", MODEL, ("whisper-small.en",)),
+                                          None)
+        config = _load(home)
+        text, speech = config.models
+        assert (speech.kind, speech.engine, speech.required_mib) == ("stt", "faster_whisper", 900)
+        assert speech.options["model"] == str(
+            home.model_path(ModelCatalog().get("whisper-small.en")))
+        assert speech.options["compute_type"] == "int8"
+        assert len({config.server.port, text.port, speech.port}) == 3
+        assert config.managed.stt == ("whisper-small.en",)
+
+    def test_on_cuda_it_takes_the_gpu_figure_and_the_fetched_libraries(self, tmp_path):
+        from omnia_infer.managed.pins import CudaLibsPins
+
+        home = ManagedHome(tmp_path)
+        caps = capabilities(gpu=Support.ready("cuda"))
+        libs = CudaLibsPins().find(caps.host)
+        home.cuda_libs_dir(libs).mkdir(parents=True)
+        ManagedInit(caps).write(home, Selection("gpu", stt=("whisper-small.en",)), None)
+        [speech] = _load(home).models
+        assert speech.required_mib == 1400 and speech.options["compute_type"] == "auto"
+        assert speech.options["cuda_libs"] == str(home.cuda_libs_dir(libs))
+
+    def test_on_metal_it_runs_on_the_cpu(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        caps = capabilities("macos", "arm64", gpu=Support.ready("metal"))
+        ManagedInit(caps).write(home, Selection("gpu", stt=("whisper-large-v3",)), None)
+        [speech] = _load(home).models
+        assert speech.options["compute_type"] == "int8" and speech.required_mib == 3800
+        assert "cuda_libs" not in speech.options
+
+    def test_a_text_model_given_as_speech_is_refused(self, tmp_path):
+        with pytest.raises(ConfigError, match="is a text model, not a stt model"):
+            ManagedInit(capabilities()).write(ManagedHome(tmp_path),
+                                              Selection("cpu", stt=(MODEL,)), None)
+
+
+def test_a_linux_cuda_build_puts_its_runtime_on_the_library_path(tmp_path):
+    home = ManagedHome(tmp_path)
+    caps = capabilities("linux", "x86_64", gpu=Support.ready("cuda"))
+    ManagedInit(caps).write(home, GPU, None)
+    [text] = _load(home).models
+    build = LlamaCppBuilds().find(Host("linux", "x86_64"), "cuda")
+    assert text.options["library_path"] == [str(home.build_dir(build) / build.library_dirs[0])]
+    assert _load(home).devices.probe == "nvidia"

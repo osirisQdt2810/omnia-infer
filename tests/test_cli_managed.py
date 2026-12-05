@@ -82,6 +82,11 @@ class TestFetching:
                 calls.append(("model", model_id))
                 raise FetchError("m.gguf is not the pinned file")
 
+            def gpu_libs(self, progress):
+                calls.append(("gpu_libs",))
+                progress("cublas.whl")(5, 5)
+                return Path("bin") / "cuda-libs" / "cublas-12.8.4.1"
+
         monkeypatch.setattr(cli, "_installer", lambda home: Fake())
         return calls
 
@@ -99,6 +104,15 @@ class TestFetching:
         assert json.loads(out.splitlines()[-1]) == {"event": "error",
                                                     "message": "m.gguf is not the pinned file"}
         assert "not the pinned file" in err
+
+    def test_engines_fetch_cuda_libs_needs_no_backend(self, tmp_path, capsys, installer):
+        assert cli.main(["engines", "fetch", "cuda-libs", "--home", str(tmp_path)]) == 0
+        events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        assert events[-1]["event"] == "ready" and installer == [("gpu_libs",)]
+
+    def test_llamacpp_without_a_backend_is_a_usage_mistake(self, tmp_path, capsys, installer):
+        assert cli.main(["engines", "fetch", "llamacpp", "--home", str(tmp_path)]) == 2
+        assert installer == []
 
     def test_an_unknown_backend_is_a_usage_mistake(self, tmp_path):
         with pytest.raises(SystemExit) as done:

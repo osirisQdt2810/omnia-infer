@@ -72,3 +72,22 @@ required_mib = 7000         # ~7 GB on the card while it draws, though less betw
 model = "stabilityai/sdxl-turbo"
 steps = 4
 cpu_offload = true
+
+# Speech recognition (needs the `stt` extra), on the same card. small.en in float16 takes ~1.5 GB,
+# which fits in what Gemma (15.5 GB) and SDXL (7 GB) leave of the card. Fetch its files first:
+#   omnia-infer models fetch whisper-small.en
+#   omnia-infer engines fetch cuda-libs        (cuBLAS 12, which it loads on CUDA)
+# then uncomment the block, with the folders `models fetch` and `engines fetch` printed.
+# large-v3 is more accurate on one-word answers; with compute_type = "int8_float16" it takes
+# ~3 GB, which only fits when Gemma runs alone on the card.
+#
+# [[models]]
+# id = "whisper-small.en"
+# kind = "stt"
+# engine = "faster_whisper"
+# port = 8724
+# required_mib = 1500
+# [models.options]
+# model = "/absolute/path/to/.model-cache/whisper/whisper-small.en"
+# compute_type = "float16"
+# cuda_libs = "/absolute/path/to/bin/cuda-libs/cublas-12.8.4.1"

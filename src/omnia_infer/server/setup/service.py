@@ -183,6 +183,12 @@ class SetupService:
                                  sum(a.size for a in build.assets),
                                  installer.engine_bytes(support.backend),
                                  lambda progress: installer.engine(support.backend, progress)))
+        if (selection.stt and support.backend == "cuda"
+                and installer.cuda_libs.find(installer.host) is not None
+                and installer.gpu_libs_bytes()):
+            libs = installer.gpu_libs_pin()
+            fetches.append(Fetch("gpu_libs", "CUDA libraries", libs.size,
+                                 installer.gpu_libs_bytes(), installer.gpu_libs))
         for model_id, _kind in wanted:
             missing = installer.model_bytes(model_id)
             if missing:

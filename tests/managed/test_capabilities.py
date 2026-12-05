@@ -309,3 +309,14 @@ class TestTheSelectionAndControl:
         out = report("windows", "x86_64", cpu(), home=ManagedHome(tmp_path))
         assert out["disk"]["free_mib"] > 0
         assert report("windows", "x86_64", cpu())["disk"] == {"free_mib": None}
+
+
+def test_the_cuda_libraries_are_ready_once_fetched_into_the_home(tmp_path):
+    from omnia_infer.managed.pins import CudaLibsPins
+
+    home = ManagedHome(tmp_path)
+    out = report("windows", "x86_64", cpu(), CUDA, home=home)
+    assert out["engines"]["faster_whisper"]["gpu_libs_ready"] is False
+    home.cuda_libs_dir(CudaLibsPins().find(Host("windows", "x86_64"))).mkdir(parents=True)
+    out = report("windows", "x86_64", cpu(), CUDA, home=home)
+    assert out["engines"]["faster_whisper"]["gpu_libs_ready"] is True
