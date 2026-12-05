@@ -49,6 +49,56 @@ downloads what it needs and starts it; Cancel stops the download and keeps what 
 
 With an ordinary token, the card shows the choices but cannot change them.
 
+## When a mode is not supported
+
+`.venv/bin/omnia-infer capabilities` says, for each mode, whether this machine can run it, and if
+not, why. omnia-infer does not try another way on its own: when the machine lacks what a mode
+needs, that mode is reported as not supported, with the reason, and nothing is downloaded for
+it. Omnia shows the same reason on the endpoint card.
+
+| It says | What it means, and what to do |
+|---|---|
+| `no_gpu` | No GPU was found. Use the processor (`--mode cpu`). |
+| `driver_missing` | A GPU is there but its driver is not. Install the driver from the GPU's maker. |
+| `driver_too_old` | The NVIDIA driver is older than the CUDA build needs (it names both versions). Update the driver. The GPU is not used through Vulkan instead. |
+| `glibc_too_old` | This Linux is older than llama.cpp's prebuilt build needs (see below). |
+| `engine_unusable` | The llama-server you set for this server is missing or not executable (see below). |
+| `no_build` | No prebuilt llama.cpp build exists for this system, processor or GPU. |
+
+### Linux distributions older than the prebuilt builds
+
+omnia-infer downloads llama.cpp's prebuilt `llama-server` for the mode you choose. Those builds
+are made on recent Ubuntu releases, and need a C library (glibc) and C++ library at least as new
+as the one they were built on. The CUDA build for NVIDIA GPUs needs glibc 2.38, which Ubuntu 24.04
+has and Ubuntu 22.04 (glibc 2.35) does not; the processor and Vulkan builds also run on 22.04.
+
+On an older distribution the GPU mode is then reported as `glibc_too_old`, with this machine's
+version and the one the build needs, and choosing it from Omnia is refused before anything is
+downloaded. Either upgrade the distribution, or use a llama-server you built yourself on this
+machine (next section). Speech recognition does not use llama.cpp and is not affected.
+
+### Using your own llama-server
+
+A llama-server you built on the server runs against its own libraries, so it works whatever the
+distribution. Build it for the GPU the mode uses (with CUDA for an NVIDIA GPU, as in
+[change or add models](models.md), the Gemma example): one built without it runs every model on
+the processor, even in GPU mode. Then tell omnia-infer to use it:
+
+```
+.venv/bin/omnia-infer init --llamacpp-binary bin/llama-server
+```
+
+`init` runs it once to check it starts, and refuses it with the reason when it does not (for
+example a library it cannot find). Your mode and models are kept. From then on every text model
+runs on it, no prebuilt build is downloaded, and later changes from Omnia keep it. Restart
+omnia-infer afterwards. `capabilities` then shows the engine as `local`, with its path and the
+GPU backend it was built for.
+
+To go back to the prebuilt builds: `.venv/bin/omnia-infer init --llamacpp-binary ""`.
+
+If a model fails to start, the reason Omnia shows ends with the last lines the engine printed
+(such as a missing library), and its full log is in `state/logs/` on the server.
+
 ## Moving from a hand-written config
 
 A server that ran `configs/<name>.toml` keeps working as it was: Omnia shows its models but cannot

@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from omnia_infer.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
-from omnia_infer.devices import Device, DeviceProbe, Host, Reason, Support
+from omnia_infer.devices import CRuntime, Device, DeviceProbe, Host, Reason, Support
 from omnia_infer.managed import (
     Capabilities,
     LlamaCppBuilds,
+    LlamaServerCheck,
     ManagedHome,
     ModeFit,
     ModelCatalog,
     ModelPin,
     PinnedAsset,
 )
+from omnia_infer.managed.llama_server import shown
 
 GIB = 1024
 
@@ -72,12 +76,15 @@ class TestTheGpuMode:
         assert gpu["reason_code"] == Reason.DRIVER_TOO_OLD and "12.4 or newer" in gpu["reason"]
         assert out["recommended_models"]["gpu"] == []
 
-    def test_an_old_driver_falls_back_to_vulkan_when_it_is_there(self):
+    def test_an_old_driver_is_reported_not_run_through_vulkan_instead(self):
+        """What a mode needs is there or the mode is not supported: no silent substitute."""
         out = report("windows", "x86_64", cpu(), probe("nvidia", 10, OLD_DRIVER, 8 * GIB),
                      probe("vulkan", 95, Support.ready("vulkan")))
-        assert out["modes"]["gpu"]["backend"] == "vulkan"
+        gpu = out["modes"]["gpu"]
+        assert (gpu["supported"], gpu["reason_code"]) == (False, Reason.DRIVER_TOO_OLD)
         assert out["detected"] == ["nvidia", "vulkan"]
         assert out["memory"]["vram_mib"] == 8 * GIB  # read through nvidia-smi
+        assert out["models"]["text"]["gpu"] == []
 
     def test_vulkan_only_runs_vulkan(self):
         out = report("windows", "x86_64", cpu(), nothing("nvidia", 10),
@@ -108,6 +115,89 @@ class TestTheGpuMode:
         assert out["modes"]["cpu"]["supported"]
         # Found to say why not, but its RAM is no GPU's memory.
         assert out["memory"]["vram_mib"] == 0
+
+
+#: Ubuntu 22.04's C/C++ runtime: older than the prebuilt Linux CUDA build needs.
+JAMMY = CRuntime(glibc=(2, 35), glibcxx=(3, 4, 30))
+
+
+def _on_linux(*probes, runtime=JAMMY, home=None, binary=None):
+    builds = LlamaCppBuilds()
+    host = Host("linux", "x86_64", cuda_needed=builds.cuda_needed("linux", "x86_64"),
+                runtime=runtime)
+    return Capabilities([cpu(), *probes], ModelCatalog(), builds, host=host, home=home,
+                        speech=True, llamacpp_binary=binary, check=LlamaServerCheck(_never_run))
+
+
+def _never_run(argv, **kw):
+    raise AssertionError(f"a capability report ran {argv}")
+
+
+class TestAnOldLinux:
+    """A GPU server on Ubuntu 22.04: the prebuilt CUDA build needs glibc 2.38."""
+
+    def test_gpu_mode_is_not_supported_and_says_why_and_what_to_do(self):
+        out = _on_linux(probe("nvidia", 10, Support.ready("cuda"), 24 * GIB)).report(
+            current_mode="")
+        gpu = out["modes"]["gpu"]
+        assert (gpu["supported"], gpu["reason_code"]) == (False, Reason.GLIBC_TOO_OLD)
+        assert "glibc 2.35" in gpu["reason"] and "needs glibc 2.38" in gpu["reason"]
+        assert "--llamacpp-binary" in gpu["reason"]
+        assert out["models"]["text"]["gpu"] == [] and out["recommended_models"]["gpu"] == []
+
+    def test_vulkan_is_not_taken_in_the_cuda_builds_place(self):
+        out = _on_linux(probe("nvidia", 10, Support.ready("cuda"), 24 * GIB),
+                        probe("vulkan", 95, Support.ready("vulkan"))).report(current_mode="")
+        assert out["modes"]["gpu"]["reason_code"] == Reason.GLIBC_TOO_OLD
+
+    def test_cpu_mode_still_runs_its_build(self):
+        out = _on_linux(probe("nvidia", 10, Support.ready("cuda"))).report(current_mode="")
+        assert out["modes"]["cpu"]["supported"]
+
+    def test_the_engine_says_why_for_the_gpu_mode_chosen(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        tmp_path.joinpath("config.toml").write_text('[managed]\nmode = "gpu"\n')
+        out = _on_linux(probe("nvidia", 10, Support.ready("cuda")), home=home).report(
+            current_mode="gpu")
+        llamacpp = out["engines"]["llamacpp"]
+        assert (llamacpp["installed"], llamacpp["source"], llamacpp["reason_code"]) == (
+            False, "pinned", Reason.GLIBC_TOO_OLD)
+
+    def test_an_operators_own_llama_server_runs_the_gpu_mode(self, tmp_path):
+        server = tmp_path / "llama-server"
+        server.write_bytes(b"\x7fELF ggml_cuda_init")
+        server.chmod(0o755)
+        caps = _on_linux(probe("nvidia", 10, Support.ready("cuda"), 24 * GIB),
+                         binary=str(server))
+        out = caps.report(current_mode="gpu")
+        assert out["modes"]["gpu"]["supported"] and out["modes"]["gpu"]["backend"] == "cuda"
+        assert out["modes"]["gpu"]["engine_ready"]
+        assert caps.llama_server("gpu").to_dict(True) == {
+            "installed": True, "source": "local", "path": shown(server), "backend": "cuda"}
+
+    def test_the_homes_own_choice_of_server_is_read_from_its_config(self, tmp_path):
+        server = tmp_path / "llama-server"
+        server.write_bytes(b"\x7fELF")
+        server.chmod(0o755)
+        tmp_path.joinpath("config.toml").write_text(
+            f'[managed]\nmode = "gpu"\nllamacpp_binary = {json.dumps(str(server))}\n')
+        out = _on_linux(probe("nvidia", 10, Support.ready("cuda")),
+                        home=ManagedHome(tmp_path)).report(current_mode="gpu")
+        assert out["engines"]["llamacpp"]["source"] == "local"
+        assert out["engines"]["llamacpp"]["path"] == shown(server)
+
+    def test_an_operators_server_that_is_gone_refuses_every_mode(self, tmp_path):
+        out = _on_linux(probe("nvidia", 10, Support.ready("cuda")),
+                        binary=str(tmp_path / "gone")).report(current_mode="")
+        for mode in ("cpu", "gpu"):
+            assert out["modes"][mode]["reason_code"] == Reason.ENGINE_UNUSABLE, mode
+        assert "does not exist" in out["modes"]["cpu"]["reason"]
+
+    def test_a_new_enough_linux_runs_the_prebuilt_build(self):
+        out = _on_linux(probe("nvidia", 10, Support.ready("cuda")),
+                        runtime=CRuntime((2, 39), (3, 4, 33))).report(current_mode="")
+        assert out["modes"]["gpu"]["backend"] == "cuda"
+        assert out["engines"]["llamacpp"]["source"] == "pinned"
 
 
 class TestTheCpuMode:

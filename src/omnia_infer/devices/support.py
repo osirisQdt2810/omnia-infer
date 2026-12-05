@@ -21,6 +21,13 @@ class Reason:
     VULKAN_MISSING = "vulkan_missing"
     #: Nothing is pinned for this OS, architecture and backend.
     NO_BUILD = "no_build"
+    #: A build is pinned, but this Linux's glibc or libstdc++ is older than it needs.
+    GLIBC_TOO_OLD = "glibc_too_old"
+    #: The llama-server set for this home (``[managed] llamacpp_binary``) cannot run.
+    ENGINE_UNUSABLE = "engine_unusable"
+    #: The refusals that are about the llama.cpp server, not the hardware: a mode refused for one
+    #: of them runs once a usable llama-server is given.
+    ENGINE = (NO_BUILD, GLIBC_TOO_OLD, ENGINE_UNUSABLE)
 
 
 @dataclasses.dataclass(frozen=True)

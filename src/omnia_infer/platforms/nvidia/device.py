@@ -64,8 +64,9 @@ class NvidiaProbe(DeviceProbe):
 
     @classmethod
     def support(cls, host: Host) -> Support:
-        """CUDA on Windows and Linux, when the driver runs the pinned build's CUDA. A driver too
-        old for it leaves the card to the Vulkan build, where there is one."""
+        """CUDA on Windows and Linux, when the driver runs the pinned build's CUDA. A GPU found
+        without a driver that does is GPU mode's answer: not supported, and why (the card is not
+        run through the Vulkan build instead)."""
         if host.system in ("windows", "linux"):
             return cls._cuda_support(host)
         return Support.absent()
