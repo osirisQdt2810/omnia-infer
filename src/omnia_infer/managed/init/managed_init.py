@@ -19,17 +19,17 @@ The llama-server is the capabilities' choice
 
 from __future__ import annotations
 
-import dataclasses
-import json
 import os
-import socket
 from importlib import resources
 from pathlib import Path
 from typing import Any, Optional
 
 from omnia_infer.config import AppConfig, ConfigError
+from omnia_infer.engines.process import LoopbackPort
 from omnia_infer.managed.capabilities import Capabilities
 from omnia_infer.managed.home import ManagedHome
+from omnia_infer.managed.init.selection import Selection
+from omnia_infer.managed.init.toml_writer import TomlWriter
 from omnia_infer.managed.pins import LlamaCppBuild, ModelPin
 
 try:  # stdlib from 3.11
@@ -42,28 +42,6 @@ PROBES = {"cpu": "cpu", "metal": "apple", "cuda": "nvidia", "vulkan": "vulkan"}
 #: What a re-``init`` keeps of an existing config, per section.
 _KEPT = {"server": ("host", "port", "idle_timeout_minutes", "cpu_busy_load"),
          "devices": ("exclusive", "single_device")}
-
-
-def _free_port(*, besides: tuple[int, ...] = ()) -> int:
-    """A loopback port nothing listens on now, other than ``besides``."""
-    while True:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        if port not in besides:
-            return port
-
-
-@dataclasses.dataclass(frozen=True)
-class Selection:
-    """What a managed home serves: a mode, and the pinned models chosen for it."""
-
-    mode: str
-    text: str = ""
-    stt: tuple[str, ...] = ()
-
-    def to_dict(self) -> dict[str, Any]:
-        return {"mode": self.mode, "text": self.text, "stt": list(self.stt)}
 
 
 class ManagedInit:
@@ -108,7 +86,7 @@ class ManagedInit:
             data["devices"].update(exclusive=False, single_device=True)
         if port:
             data["server"]["port"] = port
-        data["server"].setdefault("port", _free_port())
+        data["server"].setdefault("port", LoopbackPort.any_free())
         data["managed"] = {"mode": selection.mode, "text": text.id if text else "",
                            "stt": [pin.id for pin in speech], "shared": shared}
         if self.capabilities.servers.configured:
@@ -121,7 +99,7 @@ class ManagedInit:
         models += [self._speech(home, pin, selection.mode, options, taken) for pin in speech]
         data["models"] = models
         names = ", ".join([p.id for p in ([text] if text else []) + speech]) or "no model yet"
-        return self._install(home, self.render(
+        return self._install(home, TomlWriter.render(
             data, f"Written by omnia-infer init: {selection.mode} mode on {support.backend}, "
                   f"{names}."))
 
@@ -151,7 +129,7 @@ class ManagedInit:
     def _text(self, home: ManagedHome, pin: ModelPin, backend: str, options: dict,
               taken: list[int]) -> dict[str, Any]:
         server = self.capabilities.servers.choose(backend)
-        # A supported mode has a llama-server that runs (Capabilities._buildable).
+        # A supported mode has a llama-server that runs (ModeSupport.answers).
         assert server.usable and (server.local is not None or server.build is not None)
         if server.local is not None:
             binary, libraries = server.local.path, {}
@@ -183,7 +161,7 @@ class ManagedInit:
 
     @staticmethod
     def _model(pin: ModelPin, runs_on: str, options: dict, taken: list[int]) -> dict[str, Any]:
-        port = _free_port(besides=tuple(taken))
+        port = LoopbackPort.any_free(besides=tuple(taken))
         taken.append(port)
         return {"id": pin.id, "kind": pin.kind, "engine": pin.engine, "port": port,
                 "required_mib": pin.needs(runs_on).needs_mib, "options": options}
@@ -211,33 +189,3 @@ class ManagedInit:
         finally:
             staged.unlink(missing_ok=True)
         return home.config_file
-
-    @staticmethod
-    def render(data: dict[str, Any], comment: str) -> str:
-        """``data`` (tables of plain values, and ``[[models]]`` with an options table) as TOML."""
-        lines = [f"# {comment}", ""]
-        for section, table in data.items():
-            if section != "models":
-                lines += [f"[{section}]", *(f"{k} = {_value(v)}" for k, v in table.items()), ""]
-        for model in data.get("models", []):
-            lines.append("[[models]]")
-            lines += [f"{k} = {_value(v)}" for k, v in model.items() if not isinstance(v, dict)]
-            for key, table in model.items():
-                if isinstance(table, dict):
-                    lines += [f"[models.{key}]",
-                              *(f"{k} = {_value(v)}" for k, v in table.items())]
-            lines.append("")
-        return "\n".join(lines)
-
-
-def _value(value: Any) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (int, float)):
-        return repr(value)
-    if isinstance(value, str):
-        # A TOML basic string takes JSON's escapes, Windows' backslashes included.
-        return json.dumps(value)
-    if isinstance(value, (list, tuple)):
-        return "[" + ", ".join(_value(item) for item in value) + "]"
-    raise TypeError(f"no TOML for {value!r}")

@@ -1,22 +1,9 @@
-"""Which ``llama-server`` runs a managed home's llama.cpp models, and whether it can run here.
+"""The operator's own ``llama-server`` (``init --llamacpp-binary PATH``): there, executable, and
+built for which backend; and, once, as ``init`` sets it, whether its ``--version`` runs here.
 
-For each backend it is one of two, never a fallback from one to the other:
-
-1. the operator's own, set explicitly with ``init --llamacpp-binary PATH`` (``[managed]
-   llamacpp_binary``): used as it is, and never replaced by a prebuilt build;
-2. otherwise the pinned prebuilt build, unless this Linux's glibc or libstdc++ is older than it
-   needs: the backend then has none (``glibc_too_old``), and nothing is downloaded.
-
-Both are decided from cheap static checks, never by starting anything: the C/C++ runtime's
-versions against the build's pinned requirement, and whether the operator's file is there and
-executable. Only ``init --llamacpp-binary`` runs the operator's server (its ``--version``), once,
-when the operator sets it, so a server that cannot start is refused with the loader's own words
-before it is written into the config.
-
-    LlamaServerCheck   the operator's server: there and executable, its backend; ``--version``
-    LocalLlamaServer   what is known of it
-    LlamaServers       the choice above, per backend
-    LlamaServerChoice  that choice, or why there is none
+Decided from cheap static checks, never by starting anything, except :meth:`LlamaServerCheck.verify`
+(``init`` only), which runs its ``--version`` so a server that cannot start is refused with the
+loader's own words before it is written into the config.
 """
 
 from __future__ import annotations
@@ -26,11 +13,10 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Sequence
 
-from omnia_infer.devices import Host, Reason, Support
+from omnia_infer.devices import Reason
 from omnia_infer.engines.process import FailureOutput, LibraryPath
-from omnia_infer.managed.pins import LlamaCppBuild, LlamaCppBuilds
 
 #: The backend a server's ``--version`` names (a build that loads its backends at runtime says
 #: which it loaded); HIP first, since a HIP build also says CUDA.
@@ -165,74 +151,3 @@ class LlamaServerCheck:
 
 #: The check every capability report shares, so a server's file is read once per change.
 DEFAULT_CHECK = LlamaServerCheck()
-
-
-@dataclasses.dataclass(frozen=True)
-class LlamaServerChoice:
-    """The llama-server for one backend, or why there is none (``refusal``)."""
-
-    backend: str
-    #: ``local`` (the operator's own), ``pinned``, or "" for none.
-    source: str = ""
-    build: Optional[LlamaCppBuild] = None
-    local: Optional[LocalLlamaServer] = None
-    #: The configured path, for an operator's server that is not usable.
-    path: Optional[Path] = None
-    refusal: Optional[Support] = None
-
-    @property
-    def usable(self) -> bool:
-        return self.refusal is None
-
-    @property
-    def fetches(self) -> bool:
-        """Whether this is a prebuilt build to download (when it is not here yet)."""
-        return self.usable and self.source == "pinned"
-
-    def to_dict(self, installed: bool) -> dict[str, Any]:
-        """``engines.llamacpp`` in the capability report, which every token holder reads: a
-        path shows the user's home as ``~``, as every message here does."""
-        out: dict[str, Any] = {"installed": installed and self.usable, "source": self.source}
-        if self.local is not None:
-            out.update(path=shown(self.local.path), backend=self.local.backend)
-        elif self.path is not None:
-            out["path"] = shown(self.path)
-        if self.build is not None:
-            out.update(backend=self.build.backend, tag=self.build.tag)
-        if self.refusal is not None:
-            out.update(reason_code=self.refusal.reason_code, reason=self.refusal.reason)
-        return out
-
-
-class LlamaServers:
-    """Chooses the llama-server for each backend (see the module docstring)."""
-
-    def __init__(self, builds: LlamaCppBuilds, host: Host, configured: str = "",
-                 check: Optional[LlamaServerCheck] = None) -> None:
-        self.builds = builds
-        self.host = host
-        #: ``[managed] llamacpp_binary``: the operator's own server, or "".
-        self.configured = configured
-        self.check = check or DEFAULT_CHECK
-
-    def choose(self, backend: str) -> LlamaServerChoice:
-        if self.configured:
-            return self._configured(backend)
-        build = self.builds.find(self.host, backend)
-        if build is None:
-            return LlamaServerChoice(backend, refusal=Support.refused(
-                Reason.NO_BUILD, f"No llama.cpp {backend} build is pinned for "
-                f"{self.host.system} on {self.host.arch}."))
-        shortfall = build.runtime_shortfall(self.host)
-        refusal = Support.refused(Reason.GLIBC_TOO_OLD, shortfall) if shortfall else None
-        return LlamaServerChoice(backend, "pinned", build=build, refusal=refusal)
-
-    def _configured(self, backend: str) -> LlamaServerChoice:
-        path = Path(self.configured)
-        try:
-            local = self.check.inspect(path)
-        except EngineUnusable as exc:
-            return LlamaServerChoice(backend, "local", path=path, refusal=Support.refused(
-                exc.reason_code, f"The llama-server set for this home cannot run: {exc}. Fix "
-                "it, or set another (init --llamacpp-binary PATH, \"\" for the prebuilt build)."))
-        return LlamaServerChoice(backend, "local", local=local)

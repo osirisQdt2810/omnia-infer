@@ -12,75 +12,21 @@ One rule for every kind of model (text, speech recognition):
   can be. Exactly one is the *default*: the first recommended one in the mode's order of
   preference, else the smallest.
 
-The pins themselves live in :mod:`text_models` and :mod:`speech_models` (every entry's licence is
+The pins themselves (:class:`~.model_pin.ModelPin`) live in :mod:`text_models` and
+:mod:`speech_models` (every entry's licence is
 checked before it is added); the orders of preference are planning choices until a measured
 evaluation sets them.
 """
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Mapping, Optional, Sequence
 
-from omnia_infer.managed.pins.asset import PinnedAsset
+from omnia_infer.managed.pins.models.model_pin import ModeBudget, ModelPin
 
 MODES = ("cpu", "gpu")
 #: The kinds of model the catalog offers: text (llama.cpp) and speech recognition (Whisper).
 KINDS = ("text", "stt")
-
-
-@dataclasses.dataclass(frozen=True)
-class ModeFit:
-    """What a model takes in one mode."""
-
-    #: Memory it needs to run there: RAM on the CPU, the device's memory on a GPU.
-    needs_mib: int
-    #: False: it runs there, but too slowly to recommend.
-    viable: bool = True
-
-
-@dataclasses.dataclass(frozen=True)
-class ModeBudget:
-    """The memory one kind of model has to spare in one mode, and where it runs there."""
-
-    #: ``cpu`` or ``gpu``: a speech model in GPU mode runs on the CPU off CUDA.
-    runs_on: str
-    #: None when it cannot be known (a Vulkan GPU says nothing about its memory).
-    mib: Optional[int]
-
-
-@dataclasses.dataclass(frozen=True, eq=False)
-class ModelPin:
-    """One downloadable model, and what it takes to run in each mode."""
-
-    #: What clients send as ``model``, and its engine's alias.
-    id: str
-    #: ``text`` or ``stt``.
-    kind: str
-    #: The engine that serves it: ``llamacpp`` or ``faster_whisper``.
-    engine: str
-    licence: str
-    #: Every file of the model: one GGUF, or a Whisper model's several.
-    assets: tuple[PinnedAsset, ...]
-    #: Per place it runs (``cpu``, ``gpu``), what it takes there.
-    fit: Mapping[str, ModeFit]
-    #: ``en`` for an English-only model, ``multilingual``; "" for a text model.
-    language: str = ""
-    #: Extra ``llama-server`` arguments it always runs with.
-    server_args: tuple[str, ...] = ()
-
-    @property
-    def size(self) -> int:
-        """Bytes it downloads."""
-        return sum(asset.size for asset in self.assets)
-
-    @property
-    def size_mb(self) -> int:
-        return round(self.size / 1_000_000)
-
-    def needs(self, runs_on: str) -> ModeFit:
-        """What it takes on ``runs_on`` (``cpu`` or ``gpu``)."""
-        return self.fit[runs_on]
 
 
 class ModelCatalog:
@@ -92,8 +38,11 @@ class ModelCatalog:
         """``legacy``: per mode, the only text models 0.3's listing may recommend, in its
         order (by default 0.3's own); None of them fitting, the smallest."""
         if models is None or preference is None or legacy is None:
-            from omnia_infer.managed.pins.speech_models import SPEECH_MODELS, SPEECH_PREFERENCE
-            from omnia_infer.managed.pins.text_models import (
+            from omnia_infer.managed.pins.models.speech_models import (
+                SPEECH_MODELS,
+                SPEECH_PREFERENCE,
+            )
+            from omnia_infer.managed.pins.models.text_models import (
                 LEGACY_PREFERENCE,
                 TEXT_MODELS,
                 TEXT_PREFERENCE,

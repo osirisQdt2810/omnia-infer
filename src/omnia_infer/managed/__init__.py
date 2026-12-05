@@ -2,9 +2,10 @@
 models, set up and served on the user's behalf (by Omnia, say).
 
     home.py          ManagedHome: the home folder's layout
-    capabilities.py  Capabilities: what this machine can run, each mode and its models
-    init.py          ManagedInit: the home's config.toml, from a packaged preset
-    llama_server.py  LlamaServers: the llama-server each backend runs on, and whether it can here
+    capabilities.py  Capabilities: the report of what this machine can run, each mode and model
+    modes/           ModeSupport, HostMemory: whether each mode runs here, and its memory
+    llama_server/    LlamaServers: the llama-server each backend runs on, and whether it can here
+    init/            ManagedInit: the home's config.toml, from a packaged preset
     pins/            what may be downloaded: the llama.cpp builds and the models
     fetching/        getting them onto disk: verified, unpacked safely, installed whole
 """
@@ -21,7 +22,7 @@ from omnia_infer.managed.fetching import (
     UnsafeArchive,
 )
 from omnia_infer.managed.home import ManagedHome
-from omnia_infer.managed.init import ManagedInit
+from omnia_infer.managed.init import ManagedInit, Selection
 from omnia_infer.managed.llama_server import (
     EngineUnusable,
     LlamaServerCheck,
@@ -29,6 +30,7 @@ from omnia_infer.managed.llama_server import (
     LlamaServers,
     LocalLlamaServer,
 )
+from omnia_infer.managed.modes import HostMemory, ModeSupport
 from omnia_infer.managed.pins import (
     CudaLibs,
     CudaLibsPins,
@@ -42,8 +44,8 @@ from omnia_infer.managed.pins import (
 )
 
 __all__ = ["Archive", "Capabilities", "CudaLibs", "CudaLibsPins", "DiskFull", "DiskSpace",
-           "EngineUnusable", "FetchError", "Installer", "JsonLines", "LlamaCppBuild",
-           "LlamaCppBuilds", "LlamaServerCheck", "LlamaServerChoice", "LlamaServers",
-           "LocalLlamaServer", "ManagedHome", "ManagedInit",
-           "ModeBudget", "ModeFit", "ModelCatalog", "ModelPin", "PinnedAsset", "PinnedFetch",
-           "UnsafeArchive"]
+           "EngineUnusable", "FetchError", "HostMemory", "Installer", "JsonLines",
+           "LlamaCppBuild", "LlamaCppBuilds", "LlamaServerCheck", "LlamaServerChoice",
+           "LlamaServers", "LocalLlamaServer", "ManagedHome", "ManagedInit", "ModeBudget",
+           "ModeFit", "ModeSupport", "ModelCatalog", "ModelPin", "PinnedAsset", "PinnedFetch",
+           "Selection", "UnsafeArchive"]

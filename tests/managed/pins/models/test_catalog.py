@@ -9,9 +9,9 @@ import pytest
 
 from omnia_infer.config.reader import _MODEL_ID
 from omnia_infer.managed.pins import ModeBudget, ModeFit, ModelCatalog, ModelPin, PinnedAsset
-from omnia_infer.managed.pins.catalog import KINDS, MODES
-from omnia_infer.managed.pins.speech_models import SPEECH_MODELS, SPEECH_PREFERENCE
-from omnia_infer.managed.pins.text_models import TEXT_MODELS, TEXT_PREFERENCE
+from omnia_infer.managed.pins.models.catalog import KINDS, MODES
+from omnia_infer.managed.pins.models.speech_models import SPEECH_MODELS, SPEECH_PREFERENCE
+from omnia_infer.managed.pins.models.text_models import TEXT_MODELS, TEXT_PREFERENCE
 
 PINS = (*TEXT_MODELS, *SPEECH_MODELS)
 CATALOG = ModelCatalog()

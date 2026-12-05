@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import Mapping
 
 from omnia_infer.managed.pins.asset import PinnedAsset
-from omnia_infer.managed.pins.catalog import ModeFit, ModelPin
+from omnia_infer.managed.pins.models.model_pin import ModeFit, ModelPin
 
 
 def _whisper(name: str, repo: str, revision: str, files: tuple[tuple[str, int, str], ...], *,
