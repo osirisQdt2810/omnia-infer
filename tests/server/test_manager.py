@@ -6,8 +6,8 @@ import time
 
 import httpx
 
-from omnia_llm.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
-from omnia_llm.server.manager import ModelManager
+from omnia_infer.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
+from omnia_infer.server.manager import ModelManager
 from tests.helpers import (
     IGNORES_SIGTERM,
     fake_lifecycle,

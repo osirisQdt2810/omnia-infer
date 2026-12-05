@@ -11,8 +11,8 @@ import time
 
 import pytest
 
-from omnia_llm.config import ModelSpec
-from omnia_llm.devices import CpuLoad, Device, DeviceProbe
+from omnia_infer.config import ModelSpec
+from omnia_infer.devices import CpuLoad, Device, DeviceProbe
 
 #: What only Linux and macOS have: process groups and their signals, file modes, SIGHUP.
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")

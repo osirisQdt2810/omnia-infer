@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Install omnia-llm and ONE platform's engines into a virtualenv.
+# Install omnia-infer and ONE platform's engines into a virtualenv.
 #
 #   scripts/install.sh apple     # Apple Silicon: MLX
 #   scripts/install.sh nvidia    # NVIDIA: vLLM + diffusers (pinned for a CUDA 12.6 driver)
-#   scripts/install.sh cpu       # the gateway only; `omnia-llm engines fetch` downloads llama.cpp
+#   scripts/install.sh cpu       # the gateway only; `omnia-infer engines fetch` downloads llama.cpp
 #
 # Environment: PYTHON (default python3), VENV (default .venv).
 set -euo pipefail
@@ -33,11 +33,11 @@ case "$PLATFORM" in
     ;;
   cpu)
     "$VENV/bin/pip" install -q -e ".[dev]"
-    echo "next: $VENV/bin/omnia-llm capabilities, then the steps in docs/guidance/cpu.md"
+    echo "next: $VENV/bin/omnia-infer capabilities, then the steps in docs/guidance/cpu.md"
     ;;
   *)
     echo "unknown platform: $PLATFORM (apple|nvidia|cpu)" >&2
     exit 2
     ;;
 esac
-echo "installed into $VENV — next: $VENV/bin/omnia-llm devices"
+echo "installed into $VENV — next: $VENV/bin/omnia-infer devices"

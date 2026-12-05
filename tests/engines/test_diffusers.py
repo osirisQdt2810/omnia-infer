@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_llm.engines import ENGINES
+from omnia_infer.engines import ENGINES
 from tests.helpers import fake_probe, gpu, spec
 
 

@@ -11,8 +11,8 @@ import zipfile
 import httpx
 import pytest
 
-from omnia_llm.devices import Host
-from omnia_llm.managed import (
+from omnia_infer.devices import Host
+from omnia_infer.managed import (
     FetchError,
     Installer,
     LlamaCppBuild,

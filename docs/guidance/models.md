@@ -1,6 +1,6 @@
 # Change or add models
 
-What omnia-llm serves is set by a config file in `configs/`. Each `[[models]]` block in it is one
+What omnia-infer serves is set by a config file in `configs/`. Each `[[models]]` block in it is one
 model, and Omnia lists it under its `id`. The ready-made configs name each model after itself,
 such as `qwen2.5-14b-instruct-awq`.
 
@@ -10,7 +10,7 @@ such as `qwen2.5-14b-instruct-awq`.
 | `kind` | `text` or `image` |
 | `engine` | What runs the model (see below) |
 | `port` | A free local port, used by this model only |
-| `required_mib` | GPU memory the model needs, so it only starts where there is room (GPUs only; not checked with `probe = "vulkan"`, whose memory omnia-llm cannot read) |
+| `required_mib` | GPU memory the model needs, so it only starts where there is room (GPUs only; not checked with `probe = "vulkan"`, whose memory omnia-infer cannot read) |
 | `[models.options]` | The engine's own settings. `model` names the model to download |
 | `[models.when_cpu_busy]` | Optional. A different `required_mib`, and different options, for when the machine's CPUs are busy as the model starts (see below) |
 
@@ -43,7 +43,7 @@ such as `qwen2.5-14b-instruct-awq`.
   ln -s llama.cpp/build/bin/llama-server bin/llama-server
   ```
 
-  Then name the config in `deploy/omnia-llm.env`, restart omnia-llm, and pick
+  Then name the config in `deploy/omnia-infer.env`, restart omnia-infer, and pick
   `gemma-4-26b-a4b-it` as the text model in Omnia. The model (about 17 GB) is downloaded on its
   first request. Both models always stay on one card. When the machine's CPUs are idle as Gemma
   starts, part of it is kept in the machine's memory rather than on the card, which leaves room
@@ -54,8 +54,8 @@ such as `qwen2.5-14b-instruct-awq`.
 
 ## After a change
 
-Check the file with `.venv/bin/omnia-llm models -c <config>`, which names any mistake, then
-restart omnia-llm. A newly named model is downloaded on its first request, into `.model-cache/`.
+Check the file with `.venv/bin/omnia-infer models -c <config>`, which names any mistake, then
+restart omnia-infer. A newly named model is downloaded on its first request, into `.model-cache/`.
 
 Other settings worth knowing:
 
@@ -66,7 +66,7 @@ Other settings worth knowing:
 - `[devices] probe`: which hardware to use: `auto`, `nvidia`, `rocm`, `apple`, `cpu` or `vulkan`.
   `auto` never picks `vulkan`: name it to run a llama.cpp Vulkan build on a GPU through its
   Vulkan driver, which is how an AMD or Intel GPU runs on Windows, and any GPU on Linux without a
-  CUDA or ROCm setup. `omnia-llm capabilities` says whether this machine has one.
+  CUDA or ROCm setup. `omnia-infer capabilities` says whether this machine has one.
 - `[devices] single_device`: keep every model on one GPU (default `false`). Off, a model that
   does not fit beside the one already running takes a second free GPU. On, it never does: it
   starts beside the others when there is room, and otherwise waits until they have answered

@@ -1,11 +1,11 @@
 # Windows
 
 Runs a text model on a Windows PC: on an NVIDIA GPU, on an AMD or Intel GPU through its Vulkan
-driver, or on the processor when there is no GPU it can use. omnia-llm downloads the right build
+driver, or on the processor when there is no GPU it can use. omnia-infer downloads the right build
 of llama.cpp itself.
 
-Most people do not need this guide: Omnia can install and run omnia-llm for you, with no
-terminal ([installed from Omnia](from-omnia.md)). Follow it to run omnia-llm on its own.
+Most people do not need this guide: Omnia can install and run omnia-infer for you, with no
+terminal ([installed from Omnia](from-omnia.md)). Follow it to run omnia-infer on its own.
 
 **You need:** Windows 10 or 11 on a 64-bit PC, Python 3.10 or newer from
 [python.org](https://www.python.org/downloads/) (tick "Add python.exe to PATH" when installing),
@@ -17,27 +17,27 @@ Open a Command Prompt in this repository's folder (download it from GitHub as a 
 it, if you do not use git).
 
 1. Create its environment: `py -3 -m venv .venv`
-2. Install omnia-llm into it: `.venv\Scripts\pip install -e .`
-3. See what this PC can run: `.venv\Scripts\omnia-llm capabilities`.
+2. Install omnia-infer into it: `.venv\Scripts\pip install -e .`
+3. See what this PC can run: `.venv\Scripts\omnia-infer capabilities`.
    It says whether the GPU can be used, and on which backend (`cuda` or `vulkan`). When it
    cannot, it says why (see [when the GPU is not used](#when-the-gpu-is-not-used)). It also names
    the recommended model for the processor and for the GPU.
 4. Write the config. For the GPU:
-   `.venv\Scripts\omnia-llm init --mode gpu --model qwen3-4b-instruct-2507-q4_k_m --port 8741`.
-   For the processor: `.venv\Scripts\omnia-llm init --mode cpu --model qwen3-1.7b-q4_k_m --port 8741`.
+   `.venv\Scripts\omnia-infer init --mode gpu --model qwen3-4b-instruct-2507-q4_k_m --port 8741`.
+   For the processor: `.venv\Scripts\omnia-infer init --mode cpu --model qwen3-1.7b-q4_k_m --port 8741`.
 5. Download llama.cpp's server for the backend `capabilities` named (`cpu`, `cuda` or `vulkan`):
-   `.venv\Scripts\omnia-llm engines fetch llamacpp --backend cuda`.
+   `.venv\Scripts\omnia-infer engines fetch llamacpp --backend cuda`.
    The CUDA build is the largest (about 770 MB, with NVIDIA's runtime); the others are under
    40 MB.
-6. Download the model you chose in step 4: `.venv\Scripts\omnia-llm models fetch qwen3-4b-instruct-2507-q4_k_m`
+6. Download the model you chose in step 4: `.venv\Scripts\omnia-infer models fetch qwen3-4b-instruct-2507-q4_k_m`
 7. Create a token for Omnia, and copy it now, because it is shown only once:
-   `.venv\Scripts\omnia-llm token issue my-pc`
+   `.venv\Scripts\omnia-infer token issue my-pc`
 
 Every download is checked against its known size and fingerprint before it is used.
 
 ## Run
 
-`.venv\Scripts\omnia-llm serve` (it serves on `http://127.0.0.1:8741`). Closing the window, or
+`.venv\Scripts\omnia-infer serve` (it serves on `http://127.0.0.1:8741`). Closing the window, or
 Ctrl+C, stops it and the model with it.
 
 ## Use it in Omnia

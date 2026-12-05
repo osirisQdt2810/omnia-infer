@@ -1,0 +1,18 @@
+# A managed install's CPU mode: one llama.cpp text model on the processor.
+# `omnia-infer init --mode cpu` fills in the ports, the paths under the home, the model and the
+# fetched llama.cpp build, and writes the result to <home>/config.toml.
+
+[server]
+host = "127.0.0.1"
+idle_timeout_minutes = 30
+
+[devices]
+probe = "cpu"
+exclusive = true
+
+[[models]]
+kind = "text"
+engine = "llamacpp"
+[models.options]
+ctx_size = 4096
+gpu_layers = 0

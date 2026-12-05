@@ -15,9 +15,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from omnia_llm import cli
-from omnia_llm.managed import FetchError, ManagedHome
-from omnia_llm.server.tokens import TokenStore
+from omnia_infer import cli
+from omnia_infer.managed import FetchError, ManagedHome
+from omnia_infer.server.tokens import TokenStore
 from tests.helpers import free_port
 
 TOKEN = "omnia-" + "k" * 40
@@ -163,7 +163,7 @@ class TestServe:
 
     def test_mode_needs_a_home_that_was_set_up(self, tmp_path, capsys):
         assert cli.main(["serve", "--home", str(tmp_path), "--mode", "cpu"]) == 1
-        assert "omnia-llm init" in capsys.readouterr().err
+        assert "omnia-infer init" in capsys.readouterr().err
 
     def test_a_port_in_use_is_exit_code_3_and_starts_nothing(self, tmp_path, capsys):
         with socket.socket() as squatter:
@@ -185,7 +185,7 @@ class TestServe:
             [str(tmp_path), os.environ.get("PYTHONPATH", "")])}
         with open(tmp_path / "gateway.log", "wb") as log:
             gateway = subprocess.Popen(
-                [sys.executable, "-m", "omnia_llm", "serve", "--home", str(home), "--mode", "cpu",
+                [sys.executable, "-m", "omnia_infer", "serve", "--home", str(home), "--mode", "cpu",
                  "--exit-with-stdin"], stdin=subprocess.PIPE, stdout=log, stderr=log, env=env)
         try:
             base, auth = (f"http://127.0.0.1:{gateway_port}",

@@ -6,7 +6,7 @@ import stat
 
 import pytest
 
-from omnia_llm.server import auth
+from omnia_infer.server import auth
 from tests.helpers import posix_only
 
 

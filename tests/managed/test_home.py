@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from omnia_llm.devices import Host
-from omnia_llm.managed import LlamaCppBuilds, ManagedHome, ModelCatalog
+from omnia_infer.devices import Host
+from omnia_infer.managed import LlamaCppBuilds, ManagedHome, ModelCatalog
 
 
 def _config(home, probe):

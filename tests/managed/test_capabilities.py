@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_llm.devices import Device, DeviceProbe, Host, Reason, Support
-from omnia_llm.managed import Capabilities, LlamaCppBuilds, ManagedHome, ModelCatalog, ModelPin
+from omnia_infer.devices import Device, DeviceProbe, Host, Reason, Support
+from omnia_infer.managed import Capabilities, LlamaCppBuilds, ManagedHome, ModelCatalog, ModelPin
 
 GIB = 1024
 
@@ -188,8 +188,8 @@ def test_the_report_has_the_documented_shape():
 @pytest.mark.parametrize("name", ["nvidia", "rocm", "apple", "vulkan", "cpu"])
 def test_every_registered_probe_answers_for_this_machine(name):
     """Real probes, this machine: whatever it has, each answers without raising."""
-    import omnia_llm.platforms  # noqa: F401
-    from omnia_llm.devices import DEVICE_PROBES
+    import omnia_infer.platforms  # noqa: F401
+    from omnia_infer.devices import DEVICE_PROBES
 
     answer = DEVICE_PROBES.get(name).support(LlamaCppBuilds().host())
     assert isinstance(answer, Support)

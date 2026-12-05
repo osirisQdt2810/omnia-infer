@@ -1,4 +1,4 @@
-# omnia-llm
+# omnia-infer
 
 Your own AI models for [Omnia](https://github.com/osirisQdt2810/omnia), the Anki add-on. Run them
 on a GPU server, a Mac or an ordinary computer, and Omnia writes and illustrates your cards with
@@ -6,7 +6,7 @@ them: no paid API, and your notes only go to machines you chose.
 
 ## What you get
 
-- **One address and one token.** Omnia connects to omnia-llm the way it connects to any other
+- **One address and one token.** Omnia connects to omnia-infer the way it connects to any other
   provider, and lists the models it offers for you to pick.
 - **Text and images.** Definitions, examples and translations from a text model, and pictures for
   your cards from an image model.
@@ -25,7 +25,7 @@ them: no paid API, and your notes only go to machines you chose.
 | A Windows PC | [Windows](docs/guidance/windows.md) | A text model on an NVIDIA, AMD or Intel GPU, or on the processor |
 | Any Mac or Linux computer | [CPU](docs/guidance/cpu.md) | A small text model, no GPU needed |
 
-Omnia can also install omnia-llm on the computer that runs Anki and run it for you:
+Omnia can also install omnia-infer on the computer that runs Anki and run it for you:
 [installed from Omnia](docs/guidance/from-omnia.md).
 
 Each guide ends with the three values to enter in Omnia. After that, you can
@@ -44,5 +44,5 @@ Each guide ends with the three values to enter in Omnia. After that, you can
 | `src/`, `tests/` | The server and its tests |
 
 What it downloads and keeps stays inside this folder: models in `.model-cache/`, llama.cpp
-builds in `bin/`, tokens and logs in `state/`, and a config written by `omnia-llm init` in
+builds in `bin/`, tokens and logs in `state/`, and a config written by `omnia-infer init` in
 `config.toml`. None of them is ever committed.

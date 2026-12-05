@@ -8,7 +8,7 @@ import stat
 
 import pytest
 
-from omnia_llm.server.tokens import TokenStore
+from omnia_infer.server.tokens import TokenStore
 from tests.helpers import posix_only
 
 

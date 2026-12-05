@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_llm.config import PathsConfig
+from omnia_infer.config import PathsConfig
 
 
 @pytest.fixture

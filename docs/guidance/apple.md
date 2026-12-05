@@ -10,7 +10,7 @@ is no image model on the Mac yet.
 1. Install: `scripts/install.sh apple`.
    If your `python3` is older than 3.10, name a newer one: `PYTHON=python3.12 scripts/install.sh apple`.
 2. Create a token for Omnia, and copy it now, because it is shown only once:
-   `.venv/bin/omnia-llm token issue my-mac`
+   `.venv/bin/omnia-infer token issue my-mac`
 
 ## Run
 
