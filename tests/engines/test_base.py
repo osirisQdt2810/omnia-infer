@@ -624,3 +624,16 @@ def test_starting_a_model_leaks_no_file_descriptor(paths, monkeypatch):
     finally:
         leader.kill()
         leader.wait()
+
+
+def test_a_body_that_is_not_a_json_object_is_never_decoded(paths, monkeypatch):
+    """A multipart recording is passed on as it came, without a JSON decode attempt."""
+    import json as json_module
+
+    from omnia_infer.engines import ENGINES
+    from tests.helpers import fake_probe, spec
+
+    engine = ENGINES.get("vllm")(spec(), fake_probe(), paths)
+    monkeypatch.setattr(json_module, "loads", lambda *a, **k: pytest.fail("decoded"))
+    body = b"--boundary\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\n" + b"\0" * 1000
+    assert engine.rewrite(body) is body

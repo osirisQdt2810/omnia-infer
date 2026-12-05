@@ -497,7 +497,9 @@ class ProcessEngine(Engine):
         """Set the request's ``model`` to :attr:`upstream_model`; anything but a JSON object is
         forwarded untouched."""
         target = self.upstream_model
-        if not target or not body:
+        # A JSON object starts with "{": anything else (a multipart recording of 120 MB, say)
+        # is passed on without being decoded first.
+        if not target or body[:256].lstrip()[:1] != b"{":
             return body
         try:
             payload = json.loads(body)

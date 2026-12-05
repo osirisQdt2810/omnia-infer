@@ -237,10 +237,13 @@ class TestTheDisk:
         assert server.asked == []
 
     def test_only_what_is_missing_counts(self, setup):
-        installer, _, _ = setup
+        installer, _, home = setup
         assert installer.model_bytes("w") == sum(len(b) for b in SPEECH_FILES.values())
         installer.model("w", _quiet)
         assert installer.model_bytes("w") == 0
+        # A folder missing one file is fetched whole again: all of it counts.
+        (home.model_path(installer.catalog.get("w")) / "tokenizer.json").unlink()
+        assert installer.model_bytes("w") == sum(len(b) for b in SPEECH_FILES.values())
         assert installer.engine_bytes("cpu") == len(ARCHIVE) * 3
         installer.engine("cpu", _quiet)
         assert installer.engine_bytes("cpu") == 0
