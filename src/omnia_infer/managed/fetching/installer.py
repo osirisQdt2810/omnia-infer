@@ -113,8 +113,10 @@ class Installer:
         try:
             for asset in build.assets:
                 archive = self.fetch.fetch(asset, downloads / asset.name, progress(asset.name))
-                Archive(archive).unpack(staging)
-                archive.unlink()
+                try:
+                    Archive(archive).unpack(staging)
+                finally:  # an archive that would not unpack is not kept either
+                    archive.unlink(missing_ok=True)
             binary = staging / build.binary
             if not binary.is_file():
                 raise FetchError(f"{build.archive.name} has no {build.binary}")
@@ -177,8 +179,10 @@ class Installer:
             staging.mkdir(parents=True)
             for wheel in libs.wheels:
                 path = self.fetch.fetch(wheel, downloads / wheel.name, progress(wheel.name))
-                kept = self._libraries(path, libs, staging)
-                path.unlink()
+                try:
+                    kept = self._libraries(path, libs, staging)
+                finally:
+                    path.unlink(missing_ok=True)
                 if not kept:
                     raise FetchError(f"{wheel.name} holds no library")
             shutil.rmtree(final, ignore_errors=True)

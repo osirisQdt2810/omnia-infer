@@ -62,3 +62,10 @@ TEXT_PREFERENCE: Mapping[tuple[str, str], tuple[str, ...]] = {
     ("text", "gpu"): ("gemma-4-26b-a4b-it", "qwen3-4b-instruct-2507-q4_k_m",
                       "qwen3-1.7b-q4_k_m"),
 }
+
+#: What 0.3's ``recommended_models`` recommended from, per mode, in its order: kept for 0.3
+#: clients, which may fetch the recommended model unasked.
+LEGACY_PREFERENCE: Mapping[str, tuple[str, ...]] = {
+    "cpu": ("qwen3-1.7b-q4_k_m", "qwen3-4b-instruct-2507-q4_k_m"),
+    "gpu": ("qwen3-4b-instruct-2507-q4_k_m", "qwen3-1.7b-q4_k_m"),
+}

@@ -1,5 +1,7 @@
 """The HTTP gateway: what is open, what needs a token, the lockout, and the /v1 paths."""
 
+import asyncio
+import json
 import socket
 import sys
 
@@ -10,7 +12,7 @@ from fastapi.testclient import TestClient
 from omnia_infer.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
 from omnia_infer.server.access.lockout import MAX_FAILURES
 from omnia_infer.server.app import create_app
-from tests.helpers import fake_probe, gpu
+from tests.helpers import fake_probe, gpu, until
 
 TEXT = ModelSpec("omnia-local", "text", "vllm", 8722, options={"model": "t"})
 IMAGE = ModelSpec("sdxl-turbo", "image", "diffusers", 8723, options={"model": "i"})
@@ -609,3 +611,86 @@ def _form(**data):
     request = httpx.Request("POST", "http://x/", data=data,
                             files={"file": ("a.wav", b"x", "audio/wav")})
     return request.headers["content-type"], request.read()
+
+
+class _GatedStream(httpx.AsyncByteStream):
+    """An engine's SSE body that sends each chunk only when the test releases it."""
+
+    def __init__(self, chunks):
+        self.chunks = chunks
+        self.release = [asyncio.Event() for _ in chunks]
+        self.closed = False
+
+    async def __aiter__(self):
+        for chunk, gate in zip(self.chunks, self.release, strict=True):
+            await gate.wait()
+            yield chunk
+
+    async def aclose(self):
+        self.closed = True
+
+
+class TestStreaming:
+    """A ``stream: true`` chat is passed on as the engine sends it, not after the whole reply
+    (0.3 answered such a request with a 200 and an empty body)."""
+
+    CHUNKS = [b'data: {"choices": [{"delta": {"content": "Hel"}}]}\n\n',
+              b'data: {"choices": [{"delta": {"content": "lo"}}]}\n\n', b"data: [DONE]\n\n"]
+
+    async def _drive(self, gateway, stream, *, disconnect_after=None):
+        """Run one streamed request through the ASGI app; the body chunks as they were sent."""
+        gateway.answer("omnia-local", lambda request: httpx.Response(
+            200, headers={"content-type": "text/event-stream"}, stream=stream))
+        sent, done = [], asyncio.Event()
+        body = json.dumps({"model": "omnia-local", "stream": True}).encode()
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                 "method": "POST", "scheme": "http", "path": "/v1/chat/completions",
+                 "raw_path": b"/v1/chat/completions", "query_string": b"", "root_path": "",
+                 "headers": [(b"authorization", f"Bearer {gateway.token}".encode()),
+                             (b"content-type", b"application/json"),
+                             (b"content-length", str(len(body)).encode())],
+                 "client": ("127.0.0.1", 5000), "server": ("127.0.0.1", 8721)}
+        messages = [{"type": "http.request", "body": body, "more_body": False}]
+
+        async def receive():
+            if messages:
+                return messages.pop(0)
+            await done.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                sent.append(("start", message["status"]))
+            elif message["type"] == "http.response.body" and message.get("body"):
+                sent.append(message["body"])
+                if disconnect_after is not None and len(sent) - 1 >= disconnect_after:
+                    done.set()
+
+        task = asyncio.create_task(gateway.app(scope, receive, send))
+        return task, sent, done
+
+    async def test_chunks_arrive_as_the_engine_sends_them(self, gateway):
+        stream = _GatedStream(self.CHUNKS)
+        task, sent, done = await self._drive(gateway, stream)
+        for i, gate in enumerate(stream.release):
+            gate.set()
+            # This chunk reaches the client before the engine has sent the next one.
+            await until(lambda i=i: len(sent) == i + 2, timeout=5)
+            assert sent[-1] == self.CHUNKS[i]
+        done.set()
+        await task
+        assert sent[0] == ("start", 200) and b"".join(sent[1:]) == b"".join(self.CHUNKS)
+        assert stream.closed
+
+    async def test_a_client_that_goes_away_closes_the_engines_stream(self, gateway):
+        stream = _GatedStream(self.CHUNKS)
+        task, sent, done = await self._drive(gateway, stream, disconnect_after=1)
+        stream.release[0].set()
+        await until(lambda: done.is_set(), timeout=5)
+        await asyncio.wait_for(task, 5)
+        assert stream.closed
+
+    def test_a_non_streamed_reply_is_whole(self, gateway):
+        gateway.answer("omnia-local", lambda request: httpx.Response(200, json={"ok": True}))
+        r = gateway.request("POST", "/v1/chat/completions", json={"model": "omnia-local"})
+        assert r.status_code == 200 and r.json() == {"ok": True}

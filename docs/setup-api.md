@@ -93,7 +93,7 @@ Each entry describes one pinned model in one mode:
 | `loading` | Starting the chosen models; done when each answers |
 | `done` | Serving the selection |
 | `failed` | `error_code` and an English `error` say why; the config is unchanged unless the failure came while loading |
-| `cancelled` | Stopped during the download; the config is unchanged |
+| `cancelled` | Stopped during the download (or the server stopped); the config is unchanged unless the server stopped while it was loading |
 
 Poll it about once a second while a job runs. `percent` is `-1` while there is nothing to count.
 
@@ -115,6 +115,7 @@ an error, `{"error": {"message": "...", "type": "<code>"}}`:
 | 400 | `unknown_model` | No model is pinned under that id |
 | 400 | `wrong_kind` | A speech model given as `text`, or a text model in `stt` |
 | 400 | `engine_missing` | Speech asked for, and this install has no speech engine (the `stt` extra) |
+| 400 | `unavailable` | Something the selection needs is not pinned for this machine (a llama.cpp build, say) |
 | 403 | `forbidden` | The token is not an admin token |
 | 409 | `not_managed` | The server runs a hand-written config |
 | 409 | `busy` | A setup is already running: poll it |
@@ -123,14 +124,16 @@ an error, `{"error": {"message": "...", "type": "<code>"}}`:
 A job that fails later reports, in `job.error_code`: `fetch_failed` (a download failed or was not
 the pinned file), `disk_full`, `apply_failed`, `drain_timeout` (requests were still running after
 5 minutes; nothing changed), `load_failed` (a model did not start; the message names it and why),
-`cancelled`.
+`cancelled` (by `DELETE /setup/job`, or the server stopping), and `failed` for anything else
+(the message says what).
 
 The selection is kept in the home's `config.toml`, so a restarted server serves the last one.
 
 ## `DELETE /setup/job` (admin)
 
 Cancels the running job's download: the file being fetched is deleted and the config stays as it
-was. `409` with `no_job` when nothing runs.
+was. `409` with `no_job` when nothing runs, and with `too_late` once the downloads are done and
+the new setup is being applied or loaded (it can no longer be stopped half-way).
 
 ## Speech recognition: `POST /v1/audio/transcriptions`
 

@@ -1,0 +1,19 @@
+# A managed install's CPU mode: every model on the processor.
+# `omnia-infer init --mode cpu` fills in the ports, the paths under the home, the [managed]
+# selection and one [[models]] per chosen model, and writes the result to <home>/config.toml.
+# [options.<engine>] are each engine's settings for every model it serves here.
+
+[server]
+host = "127.0.0.1"
+idle_timeout_minutes = 30
+
+[devices]
+probe = "cpu"
+exclusive = true
+
+[options.llamacpp]
+ctx_size = 4096
+gpu_layers = 0
+
+[options.faster_whisper]
+compute_type = "int8"

@@ -338,6 +338,58 @@ class TestTheJob:
         assert service.inits == [] or service.inits[0].written == []
         assert service.gateway.swapped == []
 
+    async def test_a_cancel_once_the_downloads_are_done_is_too_late(self, make):
+        """Past the downloads the config is being swapped in: a 200 there would be a lie."""
+        service = make(slow=10_000)
+        await service.request({"text": TEXT})
+        await until(lambda: service.job.state == JobState.LOADING)
+        with pytest.raises(SetupRefused) as refused:
+            service.cancel()
+        assert (refused.value.code, refused.value.status) == ("too_late", 409)
+        service.gateway.manager.slow = 0
+        await service.wait()
+        assert service.job.state == JobState.DONE
+
+    async def test_the_server_stopping_ends_the_job_and_leaves_it_not_busy(self, make):
+        service = make(slow=10_000)
+        await service.request({"text": TEXT})
+        await until(lambda: service.job.state == JobState.LOADING)
+        await service.shutdown()
+        assert (service.job.state, service.job.error_code) == ("cancelled", "cancelled")
+        assert not service.job.running
+
+    async def test_the_server_stopping_mid_download_swaps_nothing_in(self, make):
+        service = make()
+        service.installer.gate.clear()
+        await service.request({"text": TEXT})
+        await until(lambda: service.job.done == 500)
+        stopping = asyncio.create_task(service.shutdown())
+        service.installer.gate.set()
+        await stopping
+        assert service.job.state == "cancelled" and service.gateway.swapped == []
+
+    async def test_a_machine_with_nothing_pinned_is_unavailable_not_a_500(self, make):
+        installer = FakeInstaller()
+
+        def no_build(backend):
+            raise FetchError("no llama.cpp cpu build is pinned for linux on riscv64")
+
+        installer.engine_bytes = no_build
+        refused = await _refused(make(installer=installer), {"text": TEXT})
+        assert (refused.code, refused.status) == ("unavailable", 400)
+        assert "riscv64" in str(refused)
+
+    async def test_a_disk_error_while_writing_the_config_is_apply_failed(self, make):
+        service = make()
+
+        def broken(selection):
+            raise OSError(30, "Read-only file system")
+
+        service._apply = broken
+        await service.request({"text": TEXT})
+        await service.wait()
+        assert (service.job.state, service.job.error_code) == ("failed", "apply_failed")
+
     async def test_cancelling_with_nothing_running_is_a_409(self, make):
         with pytest.raises(SetupRefused) as refused:
             make().cancel()

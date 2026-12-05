@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import tarfile
+import zipfile
 from typing import Any, Callable, Optional
 
 from omnia_infer.config import MODES, AppConfig, ConfigError
@@ -109,7 +111,11 @@ class SetupService:
             raise SetupRefused("busy", "a setup is already running; poll GET /setup", 409)
         selection, load = self._asked(body)
         # Probing runs tools (nvidia-smi) and reads the disk: off the event loop.
-        fetches = await asyncio.to_thread(self._plan, selection)
+        try:
+            fetches = await asyncio.to_thread(self._plan, selection)
+        except (FetchError, KeyError) as exc:  # nothing pinned for this machine, say
+            message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
+            raise SetupRefused("unavailable", message) from None
         if self.job.running:  # another request started one while this one was planning
             raise SetupRefused("busy", "a setup is already running; poll GET /setup", 409)
         self.job = SetupJob.start({**selection.to_dict(), "load": load},
@@ -121,12 +127,28 @@ class SetupService:
         """``DELETE /setup/job``: end the running job's download; the config stays as it was.
 
         Raises:
-            SetupRefused: ``no_job`` (409) when none is running.
+            SetupRefused: ``no_job`` (409) when none is running, ``too_late`` (409) once its
+                downloads are done.
         """
         if not self.job.running:
             raise SetupRefused("no_job", "no setup is running", 409)
+        if self.job.state != JobState.FETCHING:
+            # Past the downloads the new config is being put in place: stopping half-way would
+            # leave the server in neither setup.
+            raise SetupRefused("too_late", "the setup has finished downloading and is being "
+                               "applied; it can no longer be cancelled", 409)
         self.job.cancel()
         return self.status()
+
+    async def shutdown(self) -> None:
+        """End a running job (the server is stopping): its download is cancelled, and a job past
+        it is stopped where it is, before the gateway stops the models."""
+        task = self._task
+        if task is None or task.done():
+            return
+        self.job.cancel()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
     async def wait(self) -> None:
         """Until the running job, if any, has ended (for tests and shutdown)."""
@@ -222,8 +244,10 @@ class SetupService:
                        "cancelled")
         except DiskFull as exc:
             job.finish(JobState.FAILED, str(exc), "disk_full")
-        except (FetchError, UnsafeArchive, OSError) as exc:
-            job.finish(JobState.FAILED, str(exc) or type(exc).__name__, "fetch_failed")
+        except (FetchError, UnsafeArchive, zipfile.BadZipFile, tarfile.TarError, OSError) as exc:
+            # An OSError while the config is written is the home's disk, not a download.
+            code = "apply_failed" if job.state == JobState.APPLYING else "fetch_failed"
+            job.finish(JobState.FAILED, str(exc) or type(exc).__name__, code)
         except ConfigError as exc:
             job.finish(JobState.FAILED, str(exc), "apply_failed")
         except DrainTimeout as exc:
@@ -232,6 +256,10 @@ class SetupService:
             job.finish(JobState.FAILED, str(exc), "load_failed")
         except Exception as exc:  # noqa: BLE001 - boundary: the job reports, the loop goes on
             job.finish(JobState.FAILED, f"{type(exc).__name__}: {exc}", "failed")
+        finally:
+            if job.running:  # cancelled as the server stops: never left looking busy
+                job.finish(JobState.CANCELLED, "the server stopped during the setup",
+                           "cancelled")
 
     def _apply(self, selection: Selection) -> AppConfig:
         init = self._init(self._capabilities())

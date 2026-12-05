@@ -13,7 +13,7 @@ import contextlib
 import json
 import time
 from contextlib import asynccontextmanager
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
 
 import httpx
 from fastapi import FastAPI, Request, Response
@@ -87,7 +87,9 @@ def create_app(config: AppConfig, probe: Optional[DeviceProbe] = None) -> FastAP
         try:
             yield
         finally:
-            # Never leave a device held by a gateway that is going away.
+            # A setup job first: left running, it would swap in and start models after the
+            # gateway had stopped them. Then never leave a device held by a gateway going away.
+            await setup.shutdown()
             await gateway.shutdown()
 
     # No schema and no docs pages: no client needs them, and they would be one more route to
@@ -258,8 +260,13 @@ def create_app(config: AppConfig, probe: Optional[DeviceProbe] = None) -> FastAP
             if body is None:
                 return _error(413, f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB",
                               "too_large")
-            engine = manager.route(kind, _model_of(body, request.headers.get("content-type",
-                                                                             "")))
+            content_type = request.headers.get("content-type", "")
+            if MultipartForm.is_multipart(content_type):
+                # A form may be a 120 MB recording: read off the event loop.
+                model = await asyncio.to_thread(_model_of, body, content_type)
+            else:
+                model = _model_of(body, content_type)
+            engine = manager.route(kind, model)
             if engine is None:
                 return _error(501, f"no {kind} model is set up on this server yet; an admin can "
                                    "choose one (PUT /setup, or omnia-infer init)",
@@ -305,7 +312,7 @@ def _model_of(body: bytes, content_type: str = "") -> str:
     """The ``model`` a request names: a JSON body's, or a multipart form's (a transcription)."""
     if MultipartForm.is_multipart(content_type):
         try:
-            return MultipartForm.parse(content_type, body).get("model")
+            return MultipartForm.parse(content_type, body, fields_only=True).get("model")
         except FormError:
             return ""
     try:
@@ -339,8 +346,22 @@ async def _forward(manager: ModelManager, engine: Engine, request: Request, body
         return _error(502, f"local engine failed to start: {_described(exc)}", "engine_error")
     passthrough = {k: v for k, v in upstream.headers.items() if k.lower() not in _SKIP_HEADERS}
     if "text/event-stream" in upstream.headers.get("content-type", ""):
-        return StreamingResponse(upstream.aiter_raw(), status_code=upstream.status_code,
+        return StreamingResponse(_relay(engine, upstream), status_code=upstream.status_code,
                                  headers=passthrough,
                                  media_type=upstream.headers.get("content-type"))
     return Response(content=upstream.content, status_code=upstream.status_code,
                     headers=passthrough)
+
+
+async def _relay(engine: Engine, upstream: httpx.Response) -> AsyncIterator[bytes]:
+    """A streamed reply, chunk by chunk as the engine sends it. The engine's response is closed
+    when the stream ends, fails, or the client goes away (Starlette then cancels this), and
+    the model's idle clock restarts from that moment."""
+    try:
+        async for chunk in upstream.aiter_raw():
+            yield chunk
+    except httpx.HTTPError:
+        return  # the engine went away mid-stream: the client sees the stream end
+    finally:
+        await upstream.aclose()
+        engine.touch()

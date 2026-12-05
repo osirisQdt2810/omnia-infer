@@ -27,6 +27,7 @@ from omnia_infer.managed import (
     ModelPin,
     PinnedAsset,
     PinnedFetch,
+    UnsafeArchive,
 )
 
 HOST = Host("linux", "x86_64")
@@ -153,6 +154,16 @@ class TestTheEngine:
             installer.engine("cuda", _quiet)
         assert not (home.root / "bin" / "llama.cpp" / "b12977-cuda").exists()
         assert not (home.root / "bin" / "llama.cpp" / "b12977-cuda.partial").exists()
+
+    def test_an_archive_that_will_not_unpack_is_not_left_behind(self, setup):
+        installer, server, home = setup
+        bad = _tar_gz({"../escape": b"x"})
+        server.files["https://example.invalid/llama.tar.gz"] = bad
+        installer.builds = LlamaCppBuilds([LlamaCppBuild(
+            "linux", "x86_64", "cpu", _asset("llama.tar.gz", bad), "llama-x/llama-server")])
+        with pytest.raises(UnsafeArchive):
+            installer.engine("cpu", _quiet)
+        assert list((home.root / "bin" / ".downloads").iterdir()) == []
 
     def test_a_backend_with_no_pinned_build_is_refused(self, setup):
         installer, _, _ = setup

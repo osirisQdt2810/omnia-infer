@@ -134,6 +134,13 @@ class TestTheLegacyListing:
             assert all(CATALOG.get(m["id"]).kind == "text" for m in listing)
             assert sum(m["recommended"] for m in listing) == 1
 
+    def test_a_big_gpu_still_recommends_what_0_3_recommended(self):
+        """A 0.3 client may fetch the recommended model unasked: never Gemma's 17 GB."""
+        listing = {m["id"]: m for m in CATALOG.legacy_listing("gpu", 23 * GIB)}
+        assert listing["gemma-4-26b-a4b-it"]["fits"] and not listing[
+            "gemma-4-26b-a4b-it"]["recommended"]
+        assert listing["qwen3-4b-instruct-2507-q4_k_m"]["recommended"]
+
     def test_a_gpu_lists_gemma_where_it_does_not_fit(self):
         listing = {m["id"]: m for m in CATALOG.legacy_listing("gpu", 11 * GIB)}
         assert listing["gemma-4-26b-a4b-it"]["fits"] is False

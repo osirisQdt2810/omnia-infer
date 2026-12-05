@@ -22,6 +22,8 @@ class Segment:
     def __init__(self, text, start, end, avg_logprob, words=(), no_speech_prob=0.01):
         self.text, self.start, self.end, self.avg_logprob = text, start, end, avg_logprob
         self.words, self.no_speech_prob = list(words), no_speech_prob
+        self.seek, self.tokens, self.temperature, self.compression_ratio = (
+            0, [50363, 33, 13], 0.0, 0.4)
 
 
 class FakeModel:
@@ -91,8 +93,10 @@ class TestTheReply:
                   **{"timestamp_granularities[]": ["word", "segment"]})
         body = r.json()
         assert body["task"] == "transcribe" and body["text"] == "B."
-        assert body["segments"] == [{"id": 0, "start": 0.0, "end": 0.6, "text": "B.",
-                                     "avg_logprob": -0.1, "no_speech_prob": 0.01,
+        assert body["segments"] == [{"id": 0, "seek": 0, "start": 0.0, "end": 0.6,
+                                     "text": "B.", "tokens": [50363, 33, 13],
+                                     "temperature": 0.0, "avg_logprob": -0.1,
+                                     "compression_ratio": 0.4, "no_speech_prob": 0.01,
                                      "confidence": 0.905}]
         # The same row as Omnia's local speech server, so one reader parses both.
         assert body["words"] == [{"word": "B.", "start": 0.1, "end": 0.5,
