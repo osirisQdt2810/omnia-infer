@@ -10,7 +10,7 @@ import subprocess
 import time
 from typing import IO, Optional, Sequence
 
-from omnia_infer.engines.processes.tree import ProcessTree
+from omnia_infer.engines.process.trees.tree import ProcessTree
 
 
 class PosixProcessGroup(ProcessTree):

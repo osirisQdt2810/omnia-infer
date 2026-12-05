@@ -29,8 +29,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
 from omnia_infer.devices import Host, Reason, Support
-from omnia_infer.engines.base import prepend_library_path
-from omnia_infer.engines.diagnostics import FailureOutput
+from omnia_infer.engines.process import FailureOutput, LibraryPath
 from omnia_infer.managed.pins import LlamaCppBuild, LlamaCppBuilds
 
 #: The backend a server's ``--version`` names (a build that loads its backends at runtime says
@@ -108,7 +107,7 @@ class LlamaServerCheck:
                 glibc or libstdc++ is ``glibc_too_old``.
         """
         server = self.inspect(binary)
-        env = prepend_library_path(dict(os.environ), [str(p) for p in library_path])
+        env = LibraryPath.prepend(dict(os.environ), [str(p) for p in library_path])
         name = shown(server.path)
         try:
             done = self._run([str(server.path), "--version"], stdin=subprocess.DEVNULL,

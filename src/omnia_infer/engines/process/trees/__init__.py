@@ -5,8 +5,8 @@
     windows.py  Windows: a job object that kills its processes when it is closed
 """
 
-from omnia_infer.engines.processes.posix import PosixProcessGroup
-from omnia_infer.engines.processes.tree import ProcessTree
-from omnia_infer.engines.processes.windows import WindowsJob
+from omnia_infer.engines.process.trees.posix import PosixProcessGroup
+from omnia_infer.engines.process.trees.tree import ProcessTree
+from omnia_infer.engines.process.trees.windows import WindowsJob
 
 __all__ = ["PosixProcessGroup", "ProcessTree", "WindowsJob"]

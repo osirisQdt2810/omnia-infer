@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_infer.engines.diagnostics import FailureOutput
+from omnia_infer.engines.process import FailureOutput
 
 #: What llama.cpp's prebuilt CUDA build printed on Ubuntu 22.04, as the gateway's user saw it.
 LOADER = """\

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from omnia_infer.config import ConfigError, ModelSpec
 from omnia_infer.devices import Device
-from omnia_infer.engines.base import ProcessEngine, prepend_library_path
+from omnia_infer.engines.process import LibraryPath, ProcessEngine
 from omnia_infer.engines.registry import register_engine
 
 #: What CTranslate2 takes for ``compute_type``, and ``auto`` (float16 on CUDA, int8 on a CPU).
@@ -78,7 +78,7 @@ class FasterWhisperEngine(ProcessEngine):
     def environment(self, device: Device) -> dict[str, str]:
         env = super().environment(device)
         if self.on_cuda(device) and self.options.cuda_libs:
-            env = prepend_library_path(env, [self.options.cuda_libs])
+            env = LibraryPath.prepend(env, [self.options.cuda_libs])
         return env
 
     def computes_on_device(self) -> bool:
