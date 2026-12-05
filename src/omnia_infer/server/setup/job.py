@@ -70,7 +70,13 @@ class SetupJob:
         return min(99, int((self.finished + self.done) * 100 / self.planned))
 
     def begin(self, state: str, step: str, name: str = "") -> None:
+        self._carry()
         self.state, self.step, self.name = state, step, name
+
+    def _carry(self) -> None:
+        """Count the current file's bytes as finished, before the next file or step clears
+        them; without it, a step change would drop its last file and the percent go back."""
+        self.finished += self.total
         self.done = self.total = 0
 
     def progress(self, name: str) -> Progress:
@@ -79,9 +85,8 @@ class SetupJob:
         Raises (from the callback):
             SetupCancelled: the job was cancelled; the download ends and leaves nothing.
         """
-        if self.total:
-            self.finished += self.total
-        self.name, self.done, self.total = name, 0, 0
+        self._carry()
+        self.name = name
 
         def tick(done: int, total: int) -> None:
             if self.cancelled:

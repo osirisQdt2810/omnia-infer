@@ -148,10 +148,11 @@ class TestTheCpuDecidesHowItStarts:
         await engine.ensure_running(cpu=cpu(73))
         assert engine.required_mib == 15500 and engine.status()["profile"] == "default"
 
-    async def test_an_unknown_cpu_load_is_taken_as_free(self, paths):
+    async def test_an_unknown_cpu_load_is_taken_as_free(self, paths, capsys):
         engine, _ = _engine(paths, when_cpu_busy=WHOLE, **OFFLOADED)
         await engine.ensure_running(cpu=None)
         assert engine.required_mib == 15500
+        assert "CPU load unknown" not in capsys.readouterr().out  # logged once, at DEBUG
 
     async def test_the_log_says_which_settings_and_why(self, paths, capsys):
         engine, _ = _engine(paths, when_cpu_busy=WHOLE, **OFFLOADED)
