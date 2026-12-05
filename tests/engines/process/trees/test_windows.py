@@ -14,8 +14,8 @@ import time
 import pytest
 
 from omnia_infer.engines import ENGINES
-from omnia_infer.engines.processes import WindowsJob
-from omnia_infer.engines.processes import windows as windows_module
+from omnia_infer.engines.process.trees import WindowsJob
+from omnia_infer.engines.process.trees import windows as windows_module
 from tests.helpers import fake_probe, gpu, spec, windows_only
 
 

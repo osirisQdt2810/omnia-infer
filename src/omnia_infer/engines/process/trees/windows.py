@@ -19,7 +19,7 @@ import subprocess
 import time
 from typing import IO, Any, Optional, Sequence
 
-from omnia_infer.engines.processes.tree import ProcessTree
+from omnia_infer.engines.process.trees.tree import ProcessTree
 
 #: The process gets no console window of its own (it has none to share).
 CREATE_NO_WINDOW = 0x08000000

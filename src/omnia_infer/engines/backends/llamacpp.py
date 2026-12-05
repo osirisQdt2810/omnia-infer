@@ -9,7 +9,7 @@ from __future__ import annotations
 import dataclasses
 
 from omnia_infer.devices import Device
-from omnia_infer.engines.base import ProcessEngine, prepend_library_path
+from omnia_infer.engines.process import LibraryPath, ProcessEngine
 from omnia_infer.engines.registry import register_engine
 
 
@@ -58,4 +58,4 @@ class LlamaCppEngine(ProcessEngine):
         env = super().environment(device)
         # ``-hf`` downloads into llama.cpp's own cache, not Hugging Face's.
         env["LLAMA_CACHE"] = str(self.paths.llama_cache)
-        return prepend_library_path(env, self.options.library_path)
+        return LibraryPath.prepend(env, self.options.library_path)

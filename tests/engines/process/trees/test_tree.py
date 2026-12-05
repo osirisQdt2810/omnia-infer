@@ -6,9 +6,9 @@ import types
 
 import pytest
 
-from omnia_infer.engines.base import ProcessEngine
-from omnia_infer.engines.processes import PosixProcessGroup, ProcessTree, WindowsJob
-from omnia_infer.engines.processes import tree as tree_module
+from omnia_infer.engines.process import ProcessEngine
+from omnia_infer.engines.process.trees import PosixProcessGroup, ProcessTree, WindowsJob
+from omnia_infer.engines.process.trees import tree as tree_module
 
 
 @pytest.mark.parametrize("name, expected", [("nt", WindowsJob), ("posix", PosixProcessGroup)])

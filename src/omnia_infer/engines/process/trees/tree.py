@@ -4,11 +4,12 @@ A model server is rarely one process. vLLM's EngineCore outlives its launcher ho
 and a worker forked after the leader bound its port holds that port. Stopping a model therefore
 means ending its whole tree, and each operating system has its own way to hold a tree:
 
-* POSIX: a process group of its own (:class:`~omnia_infer.engines.processes.posix.PosixProcessGroup`).
+* POSIX: a process group of its own
+  (:class:`~omnia_infer.engines.process.trees.posix.PosixProcessGroup`).
 * Windows: a job object that kills its processes when it is closed
-  (:class:`~omnia_infer.engines.processes.windows.WindowsJob`).
+  (:class:`~omnia_infer.engines.process.trees.windows.WindowsJob`).
 
-:class:`~omnia_infer.engines.base.ProcessEngine` only ever talks to this interface.
+:class:`~omnia_infer.engines.process.ProcessEngine` only ever talks to this interface.
 """
 
 from __future__ import annotations
@@ -33,10 +34,10 @@ class ProcessTree(abc.ABC):
     def for_platform(cls) -> type[ProcessTree]:
         """The tree that holds processes on this operating system."""
         if os.name == "nt":
-            from omnia_infer.engines.processes.windows import WindowsJob
+            from omnia_infer.engines.process.trees.windows import WindowsJob
 
             return WindowsJob
-        from omnia_infer.engines.processes.posix import PosixProcessGroup
+        from omnia_infer.engines.process.trees.posix import PosixProcessGroup
 
         return PosixProcessGroup
 

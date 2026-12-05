@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-from omnia_infer.engines.processes import PosixProcessGroup
+from omnia_infer.engines.process.trees import PosixProcessGroup
 from tests.helpers import posix_only
 
 
