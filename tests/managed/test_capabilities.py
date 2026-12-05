@@ -249,6 +249,13 @@ class TestTheModelsPerKindAndMode:
         large = _entry(out, "stt", "gpu", "whisper-large-v3")
         assert (large["runs_on"], large["viable"], large["recommended"]) == ("cpu", False, False)
 
+    def test_speech_on_the_cpu_in_gpu_mode_follows_the_cpus_order(self):
+        out = report("macos", "arm64", cpu(16 * GIB),
+                     probe("apple", 30, Support.ready("metal"), 16 * GIB))
+        gpu_mode = [e["id"] for e in out["models"]["stt"]["gpu"]]
+        assert gpu_mode == [e["id"] for e in out["models"]["stt"]["cpu"]]
+        assert _entry(out, "stt", "gpu", "whisper-small.en")["default"]
+
     def test_a_cuda_card_recommends_large_v3_beside_the_default_text_model(self):
         out = report("windows", "x86_64", cpu(32 * GIB), CUDA)
         assert _entry(out, "stt", "gpu", "whisper-large-v3")["recommended"]
