@@ -34,7 +34,7 @@ class TestTokenAdopt:
         out, err = capsys.readouterr()
         assert out == "" and err == ""
         store = TokenStore(tmp_path / "state" / "tokens.json")
-        assert store.verify(TOKEN) == "omnia"
+        assert store.verify(TOKEN).name == "omnia" and not store.verify(TOKEN).admin
         assert TOKEN not in (tmp_path / "state" / "tokens.json").read_text(encoding="utf-8")
 
     def test_the_token_is_never_taken_from_the_command_line(self, tmp_path, monkeypatch, capsys):
@@ -50,6 +50,13 @@ class TestTokenAdopt:
     def test_adopting_the_same_token_twice_is_safe(self, tmp_path, monkeypatch):
         assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
         assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+
+    def test_admin_upgrades_the_same_token_in_place(self, tmp_path, monkeypatch):
+        """How a client gives its existing key the admin scope: the same name, the same token."""
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin") == 0
+        assert _adopt(tmp_path, monkeypatch, TOKEN, "--stdin", "--admin") == 0
+        store = TokenStore(tmp_path / "state" / "tokens.json")
+        assert store.verify(TOKEN).admin and len(store.names()) == 1
 
     def test_a_name_already_taken_must_be_revoked_first(self, tmp_path, monkeypatch, capsys):
         """Silently kept, the old token would answer, and the new one get a 401."""

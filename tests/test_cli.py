@@ -11,6 +11,17 @@ from omnia_infer import cli, config
 from tests.helpers import free_port, posix_only
 
 
+def test_an_admin_token_is_issued_and_listed_with_its_scope(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)
+    assert cli.main(["token", "issue", "owner", "--admin", "--home", str(tmp_path)]) == 0
+    assert "admin token" in capsys.readouterr().err
+    assert cli.main(["token", "issue", "friend", "--home", str(tmp_path)]) == 0
+    capsys.readouterr()
+    assert cli.main(["token", "list", "--home", str(tmp_path)]) == 0
+    listed = capsys.readouterr().out
+    assert "[admin]" in listed and "[use only]" in listed
+
+
 def test_tokens_need_no_config_while_state_is_where_it_always_is(tmp_path, monkeypatch, capsys):
     """Every shipped config leaves state/ at its default, so asking for one is only friction."""
     monkeypatch.delenv("OMNIA_INFER_CONFIG", raising=False)

@@ -10,10 +10,15 @@ and read access to this directory — and it is made safe by four properties:
   printed once, at issue, and nowhere else. Reading the file grants nothing.
 * **Named, one per client**, so a leaked one is revoked without disturbing the others.
 * **Revocation is immediate**: the file is re-read whenever it changes, no restart needed.
+
+A token may also carry the ``admin`` scope: it may then change the server itself (which models
+and mode it serves, ``PUT /setup``), not only use it. An entry without ``scopes`` (every token
+0.3 wrote) is use-only.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -24,6 +29,16 @@ from typing import Optional
 
 _TOKEN_BYTES = 32
 PREFIX = "omnia-"
+#: The scope that may change the server, not only use it.
+ADMIN = "admin"
+
+
+@dataclasses.dataclass(frozen=True)
+class TokenHolder:
+    """Who presented a token: its name, and whether it may change the server."""
+
+    name: str
+    admin: bool
 
 
 def _digest(token: str) -> str:
@@ -55,11 +70,12 @@ class TokenStore:
         return self._entries
 
     def names(self) -> list[dict]:
-        """Every live token without its hash: name and when it was issued."""
-        return [{"name": e["name"], "created": e.get("created", "")} for e in self._load()]
+        """Every live token without its hash: name, when it was issued, and its scopes."""
+        return [{"name": e["name"], "created": e.get("created", ""),
+                 "scopes": list(e.get("scopes", []))} for e in self._load()]
 
-    def verify(self, presented: str) -> Optional[str]:
-        """The name of the token ``presented`` is, or None."""
+    def verify(self, presented: str) -> Optional[TokenHolder]:
+        """Who holds the token ``presented``, or None."""
         if not presented:
             return None
         digest = _digest(presented)
@@ -68,7 +84,7 @@ class TokenStore:
             # Every entry is compared, not stopping at the first hit, so timing does not tell
             # where in the list a token sits.
             if secrets.compare_digest(digest, entry["sha256"]):
-                match = entry["name"]
+                match = TokenHolder(entry["name"], ADMIN in entry.get("scopes", []))
         return match
 
     def _save(self, entries: list[dict]) -> None:
@@ -81,8 +97,9 @@ class TokenStore:
         os.replace(tmp, self._path)
         self._mtime = None
 
-    def issue(self, name: str) -> str:
-        """Create a token called ``name``; return its plaintext — the only time it exists."""
+    def issue(self, name: str, *, admin: bool = False) -> str:
+        """Create a token called ``name`` (with the ``admin`` scope when asked); return its
+        plaintext — the only time it exists."""
         name = name.strip()
         if not name:
             raise ValueError("a token needs a name (who or what it is for)")
@@ -90,17 +107,39 @@ class TokenStore:
         if any(e["name"] == name for e in entries):
             raise ValueError(f"there is already a token called {name!r}; revoke it first")
         token = PREFIX + secrets.token_urlsafe(_TOKEN_BYTES)
-        entry = {"name": name, "sha256": _digest(token), "created": time.strftime("%F %T")}
-        self._save(entries + [entry])
+        self._save(entries + [self._entry(name, token, admin)])
         return token
 
-    def adopt(self, name: str, token: str) -> None:
-        """Record an EXISTING token under ``name`` (carries the old single key across)."""
+    def adopt(self, name: str, token: str, *, admin: bool = False) -> None:
+        """Record an EXISTING token under ``name`` (a client's own, or the old single key).
+
+        Adopting the same token under the same name again is safe, and with ``admin`` adds that
+        scope to it (a scope is never taken away here: revoke and adopt again for that).
+
+        Raises:
+            ValueError: ``name`` holds another token, or the token is held under another name.
+        """
         entries = self._load()
-        if any(e["name"] == name or e["sha256"] == _digest(token) for e in entries):
-            return
+        digest = _digest(token)
+        for entry in entries:
+            same_name, same_token = entry["name"] == name, entry["sha256"] == digest
+            if same_name and same_token:
+                if admin and ADMIN not in entry.get("scopes", []):
+                    entry["scopes"] = sorted({*entry.get("scopes", []), ADMIN})
+                    self._save(entries)
+                return
+            if same_name:
+                raise ValueError(f"there is already a token called {name!r}; revoke it first")
+            if same_token:
+                raise ValueError(f"that token is already adopted as {entry['name']!r}")
+        self._save(entries + [self._entry(name, token, admin)])
+
+    @staticmethod
+    def _entry(name: str, token: str, admin: bool) -> dict:
         entry = {"name": name, "sha256": _digest(token), "created": time.strftime("%F %T")}
-        self._save(entries + [entry])
+        if admin:
+            entry["scopes"] = [ADMIN]
+        return entry
 
     def revoke(self, name: str) -> bool:
         """Remove ``name``; effective on the gateway's next request. False if unknown."""
