@@ -1,27 +1,33 @@
 """``omnia-infer`` — serve models, manage tokens, and inspect what this machine can run.
 
     omnia-infer serve   -c configs/<name>.toml
-    omnia-infer token   issue <name> | list | revoke <name>   [-c configs/<name>.toml]
+    omnia-infer token   issue <name> [--admin] | list | revoke <name>   [-c configs/<name>.toml]
     omnia-infer devices [--probe auto|nvidia|rocm|apple|cpu|vulkan]
     omnia-infer models  -c configs/<name>.toml
     omnia-infer capabilities [--json]
 
-A managed install (set up and run on someone's behalf, by Omnia say) lives in one home folder:
+A managed install (set up and run on someone's behalf, by Omnia say) lives in one home folder.
+It may start with no model at all, and have its models and mode chosen later over HTTP (the
+setup API, with an admin token) or here:
 
-    omnia-infer init --home H --mode cpu|gpu --model <id> [--port P]
+    omnia-infer init --home H [--mode cpu|gpu] [--text <id>] [--stt <id>]... [--shared] [--port P]
     omnia-infer engines fetch llamacpp --home H --backend cpu|metal|cuda|vulkan
+    omnia-infer engines fetch cuda-libs --home H
     omnia-infer models fetch <id> --home H
-    omnia-infer token adopt <name> --home H --stdin
-    omnia-infer serve --home H --mode cpu|gpu [--exit-with-stdin]
+    omnia-infer token adopt <name> --home H --stdin [--admin]
+    omnia-infer serve --home H [--exit-with-stdin]
 
-The config can also come from ``OMNIA_INFER_CONFIG`` (0.3's ``OMNIA_LLM_CONFIG`` is still read), and is the home's own ``config.toml`` when
-nothing names one. Every command but ``devices`` takes ``--home H`` (or ``OMNIA_INFER_HOME``): the
-folder relative paths, tokens, logs and downloads live under. Without one, a checkout is its own
-home, as it always was.
+The config can also come from ``OMNIA_INFER_CONFIG`` (0.3's ``OMNIA_LLM_CONFIG`` is still read),
+and is the home's own ``config.toml`` when nothing names one. Every command but ``devices`` takes
+``--home H`` (or ``OMNIA_INFER_HOME``, 0.3's ``OMNIA_LLM_HOME``): the folder relative paths,
+tokens, logs and downloads live under. Without one, a checkout is its own home, as it always was.
 
-Exit codes: 0 done; 1 refused or failed (the reason on stderr, and as a JSON ``error`` line on
-stdout for the commands that report progress); 2 a usage mistake; 3 ``serve`` found its port in
-use.
+A failure says why twice: an English reason on stderr (``omnia-infer: ...``), and one JSON line
+on stdout, ``{"event": "error", "code": "...", "message": "..."}``, for a program running the
+command (the progress of a fetch is JSON lines on stdout too). The codes: ``usage``, ``config``,
+``unknown_model``, ``fetch_failed``, ``disk_full``, ``device``, ``token``, ``port_in_use``,
+``failed``. Exit codes: 0 done; 1 refused or failed; 2 a usage mistake; 3 ``serve`` found its port
+in use.
 """
 
 from __future__ import annotations
@@ -41,6 +47,47 @@ from omnia_infer.config import AppConfig, ConfigError, PathsConfig, resolve_home
 PORT_IN_USE = 3
 #: The shortest token ``token adopt`` takes: a client generates it, and a short one is guessable.
 MIN_ADOPTED_TOKEN = 24
+#: ``main``'s exit code for a usage mistake, as argparse's own.
+USAGE = 2
+
+
+def _fail(message: str, *, code: str = "failed", exit_code: int = 1) -> int:
+    """Report a failure both ways (see the module docstring); the exit code to return."""
+    print(json.dumps({"event": "error", "code": code, "message": message}), flush=True)
+    print(f"omnia-infer: {message}", file=sys.stderr, flush=True)
+    return exit_code
+
+
+def _code_of(exc: BaseException) -> str:
+    """The error code for an exception a command let out."""
+    from omnia_infer.devices import DeviceError
+    from omnia_infer.managed import DiskFull, FetchError, UnsafeArchive
+
+    if isinstance(exc, DiskFull):
+        return "disk_full"
+    if isinstance(exc, (FetchError, UnsafeArchive)):
+        return "fetch_failed"
+    if isinstance(exc, ConfigError):
+        return "config"
+    if isinstance(exc, DeviceError):
+        return "device"
+    if isinstance(exc, KeyError):
+        return "unknown_model"
+    return "failed"
+
+
+def _message_of(exc: BaseException) -> str:
+    """An exception's message: a KeyError's own words, not their repr; the type when empty."""
+    message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
+    return str(message) or type(exc).__name__
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse, whose usage mistakes are also a JSON ``error`` line."""
+
+    def error(self, message: str):  # type: ignore[override]
+        print(json.dumps({"event": "error", "code": "usage", "message": message}), flush=True)
+        super().error(message)
 
 
 def _config_env() -> str | None:
@@ -130,8 +177,8 @@ def _serve(args: argparse.Namespace) -> int:
     config = _serve_config(args, resolve_home(args.home))
     host, port = args.host or config.server.host, args.port or config.server.port
     if not _port_is_free(host, port):
-        print(f"omnia-infer: port {port} on {host} is in use; nothing was started", file=sys.stderr)
-        return PORT_IN_USE
+        return _fail(f"port {port} on {host} is in use; nothing was started",
+                     code="port_in_use", exit_code=PORT_IN_USE)
     server = uvicorn.Server(uvicorn.Config(create_app(config), host=host, port=port,
                                            log_level="info"))
     if args.exit_with_stdin:
@@ -167,8 +214,8 @@ def _token(args: argparse.Namespace) -> int:
             print("(no tokens)")
         return 0
     if not args.name:
-        print(f"token {args.action}: a name is required", file=sys.stderr)
-        return 2
+        return _fail(f"token {args.action}: a name is required", code="usage",
+                     exit_code=USAGE)
     if args.action == "adopt":
         return _adopt(store, args)
     if args.action == "revoke":
@@ -179,8 +226,7 @@ def _token(args: argparse.Namespace) -> int:
         if revoked or retired:
             print(f"revoked {args.name!r} — effective on the next request")
             return 0
-        print(f"no token called {args.name!r}", file=sys.stderr)
-        return 1
+        return _fail(f"no token called {args.name!r}", code="token")
     token = store.issue(args.name, admin=args.admin)
     print(token)
     scope = "an admin token: it may also change the server's models and mode" if args.admin \
@@ -194,19 +240,17 @@ def _adopt(store, args: argparse.Namespace) -> int:
     """Store the hash of a token a client generated, read from stdin and never printed: a token
     on the command line is in every process listing, and in a log it is in every backup."""
     if not args.stdin:
-        print("token adopt: the token is read from stdin only: pass --stdin", file=sys.stderr)
-        return 2
+        return _fail("token adopt: the token is read from stdin only: pass --stdin",
+                     code="usage", exit_code=USAGE)
     token = sys.stdin.read().strip()
     if len(token) < MIN_ADOPTED_TOKEN or any(c.isspace() for c in token):
-        print(f"token adopt: stdin must hold one token of at least {MIN_ADOPTED_TOKEN} "
-              "characters, with no spaces", file=sys.stderr)
-        return 1
+        return _fail(f"token adopt: stdin must hold one token of at least {MIN_ADOPTED_TOKEN} "
+                     "characters, with no spaces", code="token")
     try:
         # Safe to run twice; the same token under the same name gains --admin's scope.
         store.adopt(args.name, token, admin=args.admin)
     except ValueError as exc:
-        print(f"token adopt: {exc}", file=sys.stderr)
-        return 1
+        return _fail(f"token adopt: {exc}", code="token")
     return 0
 
 
@@ -249,9 +293,9 @@ def _models(args: argparse.Namespace) -> int:
             mistakes.append(str(exc))
         print(f"  {spec.id:{width}} {spec.kind:6} {spec.engine:10} port {spec.port}  "
               f"[{', '.join(wrong) or 'ok'}]")
-    for mistake in mistakes:
-        print(f"omnia-infer: {mistake}", file=sys.stderr)
-    return 1 if mistakes else 0
+    if mistakes:
+        return _fail("; ".join(mistakes), code="config")
+    return 0
 
 
 def _installer(home: Path):
@@ -277,18 +321,14 @@ def _fetching(fetch) -> int:
     try:
         path = fetch(lines.downloading)
     except (FetchError, UnsafeArchive, KeyError, OSError) as exc:
-        message = exc.args[0] if isinstance(exc, KeyError) else str(exc)
-        lines.emit("error", message=message)
-        print(f"omnia-infer: {message}", file=sys.stderr)
-        return 1
+        return _fail(_message_of(exc), code=_code_of(exc))
     lines.emit("ready", path=str(path))
     return 0
 
 
 def _models_fetch(args: argparse.Namespace) -> int:
     if not args.model_id:
-        print("models fetch: a model id is required", file=sys.stderr)
-        return 2
+        return _fail("models fetch: a model id is required", code="usage", exit_code=USAGE)
     installer = _installer(resolve_home(args.home))
     return _fetching(lambda progress: installer.model(args.model_id, progress))
 
@@ -298,9 +338,8 @@ def _engines(args: argparse.Namespace) -> int:
     if args.engine == "cuda-libs":
         return _fetching(installer.gpu_libs)
     if not args.backend:
-        print("engines fetch llamacpp: --backend cpu|metal|cuda|vulkan is required",
-              file=sys.stderr)
-        return 2
+        return _fail("engines fetch llamacpp: --backend cpu|metal|cuda|vulkan is required",
+                     code="usage", exit_code=USAGE)
     return _fetching(lambda progress: installer.engine(args.backend, progress))
 
 
@@ -359,8 +398,9 @@ def _capabilities(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="omnia-infer", description="Serve self-hosted models to Omnia.")
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser = _Parser(prog="omnia-infer",
+                     description="Serve self-hosted models through one token-guarded gateway.")
+    sub = parser.add_subparsers(dest="command", required=True, parser_class=_Parser)
     homed = argparse.ArgumentParser(add_help=False)
     homed.add_argument("--home", help="the folder state, logs and downloads live under "
                                       "(default: $OMNIA_INFER_HOME, or this checkout)")
@@ -428,9 +468,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (ConfigError, KeyError, ValueError, RuntimeError) as exc:
-        print(f"omnia-infer: {exc}", file=sys.stderr)
-        return 1
+    except (ConfigError, KeyError, ValueError, RuntimeError, OSError) as exc:
+        return _fail(_message_of(exc), code=_code_of(exc))
 
 
 if __name__ == "__main__":
