@@ -52,5 +52,13 @@ These are measured timings. After a pause, the first text answer takes about 1.5
 model loads, and the answers after it about half a second. The first image takes about
 25 seconds, and the next ones about 7.
 
-In `nvidia-smi`, the text model shows as `VLLM::EngineCore` and the image model as
-`image-engine`, with no file paths.
+In `nvidia-smi`, the text model shows as `VLLM::EngineCore`, the image model as `image-engine`
+and a speech model as `speech-engine`, with no file paths.
+
+## Speech recognition, and choosing models from Omnia
+
+To add speech recognition to this setup, see [speech recognition](models.md#speech-recognition):
+a Whisper model fits on the same card beside the others. To have Omnia choose the text and speech
+models and switch between the GPU and the processor instead of editing a config, set the server
+up as [a server you set up from Omnia](managed-server.md); omnia-infer then runs llama.cpp's own
+CUDA build, which needs a driver for CUDA 12.4 or newer.

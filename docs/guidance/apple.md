@@ -35,3 +35,11 @@ with:
 | Text model | `qwen2.5-1.5b-instruct-4bit` (press ↻ Load models and pick it) |
 
 For better answers from a larger model, see [change or add models](models.md).
+
+## Speech recognition
+
+The setup in the [CPU guide](cpu.md) works on a Mac too, and adds a speech model (Whisper) to a
+text model. With `--mode gpu` there, the text model runs on the Mac's GPU (Metal) and the speech
+model on its processor: Whisper's engine has no Mac GPU build, and `small.en` answers a few words
+in two to three seconds on an M4 processor. Omnia can also install and run it for you:
+[installed from Omnia](from-omnia.md).
