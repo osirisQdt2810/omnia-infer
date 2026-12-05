@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import omnia_infer.devices.adapters as mod
+import omnia_infer.devices.machine.adapters as mod
 from omnia_infer.devices import DisplayAdapters
 
 

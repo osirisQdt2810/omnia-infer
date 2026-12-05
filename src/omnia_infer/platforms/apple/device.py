@@ -5,10 +5,15 @@ from __future__ import annotations
 import platform
 import subprocess
 
-from omnia_infer.devices.base import Device, DeviceError, DeviceProbe
-from omnia_infer.devices.host import Host
-from omnia_infer.devices.registry import register_device_probe
-from omnia_infer.devices.support import Reason, Support
+from omnia_infer.devices import (
+    Device,
+    DeviceError,
+    DeviceProbe,
+    Host,
+    Reason,
+    Support,
+    register_device_probe,
+)
 
 
 @register_device_probe("apple")
