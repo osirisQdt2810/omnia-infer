@@ -1,0 +1,91 @@
+"""``AvailabilityResolver``: the one place that decides available / blocked / no_build / filtered
+(§2.4), used by ``ModelLibraryService`` and the 0.5 capability report alike.
+
+Judged against CAPACITY, never current use: whether a model can ever run somewhere does not
+change by the minute the way free memory does (momentary contention is ``Placement``'s job).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import enum
+from typing import TYPE_CHECKING, Optional
+
+from omnia_infer_client.schemas.common import Mode
+
+from omnia_infer.catalog.offer.host_memory import HostMemory
+from omnia_infer.catalog.offer.recommender import Recommender
+from omnia_infer.engines import ENGINES
+
+if TYPE_CHECKING:
+    from omnia_infer.catalog.model_spec import ModelSpec
+    from omnia_infer.catalog.offer.backend_resolver import BackendResolver
+    from omnia_infer.catalog.offer.model_filter import ModelFilter
+    from omnia_infer.environment import Environment
+
+
+class Availability(str, enum.Enum):
+    AVAILABLE = "available"
+    BLOCKED = "blocked"
+    NO_BUILD = "no_build"
+    FILTERED = "filtered"
+
+
+@dataclasses.dataclass(frozen=True)
+class AvailabilityResult:
+    availability: Availability
+    reason_code: str = ""
+    reason: str = ""
+    viable: bool = True
+    needs_mib: int = 0
+    #: The resolved engine's registry name, diagnostics only (D6).
+    backend: str = ""
+
+
+class AvailabilityResolver:
+    def __init__(self, resolver: "BackendResolver",
+                model_filter: Optional["ModelFilter"] = None) -> None:
+        self._resolver = resolver
+        self._filter = model_filter
+
+    def resolve(self, model: "ModelSpec", mode: Mode, env: "Environment") -> AvailabilityResult:
+        if self._filter is not None and not self._filter.offered(model, mode):
+            return AvailabilityResult(Availability.FILTERED)
+        declared = [v for v in model.variants if mode in v.modes
+                   and any(env.platform.matches(p) for p in v.platforms)]
+        if not declared:
+            return AvailabilityResult(Availability.NO_BUILD, reason_code="no_build",
+                                      reason="no build of this for this machine")
+        variant = self._resolver.variant(model, mode, env)
+        if variant is None:
+            # Every declared variant's engine refused this platform/mode: report the last one's
+            # reason (they are normally all the same machine-level fact: glibc, a driver...). A
+            # genuine no_build (no engine has a build row at all here) is reported as such, not
+            # as "blocked" — nothing on this machine would change it.
+            last = ENGINES.get(declared[-1].engine)().support(mode, env)
+            if last.reason_code == "no_build":
+                return AvailabilityResult(Availability.NO_BUILD, reason_code="no_build",
+                                          reason=last.reason)
+            return AvailabilityResult(Availability.BLOCKED, reason_code=last.reason_code
+                                      or "blocked", reason=last.reason or "blocked on this "
+                                      "machine", viable=False,
+                                      needs_mib=declared[-1].needs(mode).needs_mib)
+        fit = variant.needs(mode)
+        support = ENGINES.get(variant.engine)().support(mode, env)
+        budget = HostMemory.budget(env, mode)
+        fits = Recommender.fits(fit, budget)
+        viable = support.viable and fit.viable and fits is not False
+        if viable:
+            return AvailabilityResult(Availability.AVAILABLE, viable=True,
+                                      needs_mib=fit.needs_mib, backend=support.backend)
+        if not support.viable:
+            reason, reason_code = support.reason, support.reason_code
+        elif not fit.viable:
+            reason, reason_code = fit.speed_hint or "too slow here", "not_viable"
+        else:
+            device_word = "this GPU" if budget.runs_on == "gpu" else "this computer"
+            reason = (f"needs {fit.needs_mib} MiB, {device_word} can give "
+                      f"{budget.mib if budget.mib is not None else 'an unknown amount of'} MiB")
+            reason_code = "insufficient_memory"
+        return AvailabilityResult(Availability.BLOCKED, reason_code=reason_code, reason=reason,
+                                  viable=False, needs_mib=fit.needs_mib, backend=support.backend)
