@@ -64,9 +64,14 @@ class VllmEngine(TextEngine):
                "--gpu-memory-utilization", str(options.gpu_memory_utilization),
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
                *model.server_args, *options.extra_args)
-        launch_env = {"HF_HUB_CACHE": str(env.model_cache / "huggingface" / "hub")}
+        # Only a catalog pick (``offline``) gets an HF_HUB_CACHE of ours: a hand config's own
+        # HF repo id self-fetches exactly as before, into whatever cache (or none) the
+        # gateway's own environment already names — never overridden here.
+        launch_env = {}
         if options.offline:
-            launch_env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+            launch_env["HF_HUB_CACHE"] = str(env.model_cache / "huggingface" / "hub")
+            launch_env["HF_HUB_OFFLINE"] = "1"
+            launch_env["TRANSFORMERS_OFFLINE"] = "1"
         return WorkerLaunch(argv=argv, env=launch_env)
 
     def weights_options(self, weights_dir, variant) -> dict:
