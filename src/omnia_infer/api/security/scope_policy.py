@@ -24,6 +24,15 @@ _TABLE: tuple[tuple[str, str, Scope], ...] = (
     ("DELETE", "/admin/models/*", Scope.ADMIN),
     ("PUT", "/admin/selection", Scope.ADMIN),
     ("DELETE", "/admin/jobs/*", Scope.ADMIN),
+    # 0.5's aliases (api/legacy/): the same rule as their 0.6 equivalents above.
+    ("GET", "/capabilities", Scope.USE),
+    ("GET", "/setup", Scope.USE),
+    ("PUT", "/setup", Scope.ADMIN),
+    ("DELETE", "/setup/job", Scope.ADMIN),
+    ("GET", "/status", Scope.USE),
+    ("GET", "/settings", Scope.USE),
+    ("PUT", "/settings", Scope.USE),              # 0.5's rule: PUT /settings stays any token
+    ("POST", "/stop", Scope.USE),
 )
 
 
