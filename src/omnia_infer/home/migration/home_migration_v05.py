@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from omnia_infer.home.migration.legacy_home import LegacyHome
@@ -50,12 +51,13 @@ class HomeMigrationV05:
             return False  # already migrated; the backup is the one durable marker
         config = legacy.load()
         shutil.copy2(legacy.config_file, backup)
-        self._migrate_selection(config, env)
-        self._adopt_llama_cpp(legacy)
+        text = self._migrate_selection(config, env)
+        self._adopt_llama_cpp(legacy, text, env)
         self._adopt_faster_whisper(legacy, config, env)
+        self._write_schema_version()
         return True
 
-    def _migrate_selection(self, config, env: "Environment") -> None:
+    def _migrate_selection(self, config, env: "Environment") -> Optional["LegacyModelChoice"]:
         managed = config.managed
         if managed is not None:
             text, stt = managed.text, managed.stt
@@ -70,6 +72,7 @@ class HomeMigrationV05:
             cuda = env.platform.accelerator == "cuda"
             table["stt"] = [{"model": c.model, "mode": c.mode if cuda else "cpu"} for c in stt]
         self.selection_store.write(table)
+        return text
 
     @staticmethod
     def _selection_of_a_03_home(config) -> Optional["LegacyModelChoice"]:
@@ -83,10 +86,39 @@ class HomeMigrationV05:
         mode = "cpu" if config.devices.probe == "cpu" else "gpu"
         return LegacyModelChoice(models[0].id, mode)
 
-    def _adopt_llama_cpp(self, legacy: LegacyHome) -> None:
+    def _adopt_llama_cpp(self, legacy: LegacyHome, text: Optional["LegacyModelChoice"],
+                        env: "Environment") -> None:
         binary = legacy.llama_cpp_binary()
         if binary is not None:
             self.devices_store.set_operator_binary(_TEXT_ENGINE, str(binary))
+            # The operator binary itself waives a prepare's own install (EnsureEngineStep);
+            # recorded too so a listing shows it prepared, not merely offered.
+            self.install_record.adopt(_TEXT_ENGINE, (text.mode,) if text else (),
+                                      self.server_version, env="operator")
+        if text is None:
+            return
+        try:
+            spec = self.catalog.get(text.model)
+        except KeyError:
+            return  # a model this build no longer pins; nothing to adopt
+        variant = next((v for v in spec.variants if v.engine == _TEXT_ENGINE), None)
+        if variant is None or not variant.assets:
+            return  # an hf_repo-only variant (none pinned today): nothing fetched to find
+        asset = variant.assets[0]
+        old_file = legacy.root / ".model-cache" / "gguf" / (asset.path or asset.name)
+        if not old_file.is_file():
+            return  # never fetched here either; prepare+fetch as normal
+        new_file = self.home.model_dir("text", spec.id) / (asset.path or asset.name)
+        self._hard_link(old_file, new_file)
+        self.model_library.mark_weights(spec.id, present=True,
+                                        weights_mib=round(asset.size / 1_000_000))
+        self.model_library.mark_prepared(spec.id, text.mode, _TEXT_ENGINE)
+
+    def _write_schema_version(self) -> None:
+        text = self.home.config_file.read_text(encoding="utf-8")
+        if "schema_version" in text:
+            return
+        self.home.config_file.write_text(f"schema_version = 6\n\n{text}", encoding="utf-8")
 
     def _adopt_faster_whisper(self, legacy: LegacyHome, config, env: "Environment") -> None:
         if not legacy.gateway_has_faster_whisper():
@@ -118,13 +150,19 @@ class HomeMigrationV05:
         for source in old_dir.rglob("*"):
             if not source.is_file():
                 continue
-            target = new_dir / source.relative_to(old_dir)
             total += source.stat().st_size
-            if target.is_file():
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                os.link(source, target)
-            except OSError:
-                shutil.copy2(source, target)  # cross-device fallback; same disk in practice
+            self._hard_link(source, new_dir / source.relative_to(old_dir))
         return round(total / 1_000_000)
+
+    @staticmethod
+    def _hard_link(source: Path, target: Path) -> None:
+        """``target`` the same bytes as ``source``, without moving or copying it over the
+        network: a hard link where the filesystem allows one, a plain copy (same disk, in
+        practice) where it does not."""
+        if target.is_file():
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(source, target)
+        except OSError:
+            shutil.copy2(source, target)

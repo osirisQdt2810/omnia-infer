@@ -19,11 +19,24 @@ if TYPE_CHECKING:
 
 
 def lock_fingerprint(plan) -> str:
-    """A stand-in "lock hash" for an install plan: stable across runs, changes when the plan's
-    own requirements do (a new lock, a new pinned size). Good enough to tell "nothing changed"
-    from "something did" without reading the lock file's own bytes here."""
+    """The install plan's own fingerprint: a ``PipLockRequirement`` step's real lock file,
+    hashed by its own bytes (so regenerating the SAME lock with ``scripts/lock_engines.py``
+    never looks like an update, and a changed one always does); any other step (a binary, GPU
+    libraries, a Python range) is pinned by its own URL and SHA-256 already, so its ``repr`` is
+    as stable a fingerprint as the lock file's bytes would be."""
+    from omnia_infer.engines.requirements import PipLockRequirement
+    from omnia_infer.install.env.lock_selector import LockSelector
+
+    selector = LockSelector()
     digest = hashlib.sha256()
     for step in plan.steps:
+        if isinstance(step, PipLockRequirement):
+            path = selector.path_for(step.engine, step.os, step.arch, step.accelerator)
+            try:
+                digest.update(path.read_bytes())
+                continue
+            except OSError:
+                pass  # no lock on disk (a fake selector in a test): fall back to repr, below
         digest.update(repr(step).encode("utf-8"))
     return digest.hexdigest()
 
@@ -48,6 +61,15 @@ class EnsureEngineStep(JobStep):
         from omnia_infer.engines import ENGINES
 
         engine = ENGINES.get(self.engine_name)()
+        if self.env.operator_binaries.get(self.engine_name):
+            # An operator's own binary (D7) waives this engine's own install entirely — not
+            # only its "needs" (PlatformBuild.overridable_by): there is nothing left to build.
+            self.install_record.adopt(self.engine_name, (self.mode,), self.server_version,
+                                      env="operator")
+            progress.set(100.0)
+            if self.on_success is not None:
+                self.on_success()
+            return
         plan = engine.requirements(Mode(self.mode), self.env)
         fingerprint = lock_fingerprint(plan)
         if not self.install_record.is_installed(self.engine_name, self.mode, fingerprint):
