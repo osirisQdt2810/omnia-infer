@@ -57,4 +57,7 @@ class VietTtsEngine(TextToSpeechEngine):
         argv = (str(env.python), "-m", "omnia_infer.workers.tts.tts_main", "--engine",
                "viet_tts", "--model-dir", str(model_dir), "--model-id", model.id, "--host",
                "127.0.0.1", "--port", str(port))
-        return WorkerLaunch(argv=argv)
+        # ``model_dir`` is always a catalog pick's own cache folder (never a hand config, §7):
+        # ``FetchWeightsStep`` already pinned the weights there, so the worker's own
+        # ``download_model()`` fallback must never run.
+        return WorkerLaunch(argv=argv, env={"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})

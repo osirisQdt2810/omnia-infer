@@ -33,11 +33,16 @@ def _cpu_plan(env: "Environment") -> InstallPlan:
 
 @dataclasses.dataclass(frozen=True)
 class DiffusersOptions:
-    #: e.g. "stabilityai/sdxl-turbo".
+    #: A catalog pick's local weights directory (``weights_options``, below) or a hand config's
+    #: own HF repo id, e.g. "stabilityai/sdxl-turbo" (self-fetched by diffusers, unmanaged, §7).
     model: str
     steps: int = 4
     #: Components live in system RAM and move to the card only for their step (CUDA only).
     cpu_offload: bool = True
+    #: Set only by ``WorkerPoolFactory`` for a catalog pick, never by hand (``weights_options``):
+    #: ``model`` is already the weights ``FetchWeightsStep`` wrote, so the worker is forced
+    #: offline instead of re-resolving it through the hub on every launch.
+    offline: bool = False
 
 
 @register_engine("diffusers")
@@ -59,8 +64,10 @@ class DiffusersEngine(ImageEngine):
                options.model, "--host", "127.0.0.1", "--port", str(port),
                "--steps", str(options.steps), "--device", device.backend,
                *(() if options.cpu_offload else ("--no-cpu-offload",)))
-        return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
-                                                                / "hub")})
+        launch_env = {"HF_HUB_CACHE": str(env.model_cache / "huggingface" / "hub")}
+        if options.offline:
+            launch_env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+        return WorkerLaunch(argv=argv, env=launch_env)
 
     def weights_options(self, weights_dir, variant) -> dict:
-        return {"model": weights_dir.name}
+        return {"model": str(weights_dir), "offline": True}

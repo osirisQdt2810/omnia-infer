@@ -112,9 +112,19 @@ class TestWeightsOptions:
         variant = ModelVariant("llamacpp", (Mode.CPU,), fit={Mode.CPU: ModeFit(1)})
         assert ENGINES.get("llamacpp")().weights_options(Path("/weights/m"), variant) == {}
 
-    @pytest.mark.parametrize("engine_name", ["vllm", "diffusers", "faster_whisper"])
-    def test_an_hf_resolving_engine_names_the_weights_dir(self, engine_name):
+    def test_faster_whisper_names_the_weights_dir(self):
+        variant = ModelVariant("faster_whisper", (Mode.GPU,), fit={Mode.GPU: ModeFit(1)})
+        options = ENGINES.get("faster_whisper")().weights_options(Path("/weights/some-model"),
+                                                                  variant)
+        assert options == {"model": "some-model"}
+
+    @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
+    def test_an_hf_resolving_engine_names_the_weights_dir_and_forces_offline(self, engine_name):
+        """Unlike faster-whisper's bare folder name (resolved under ``model_cache`` again by
+        its own ``launch()``), vLLM/diffusers' ``model`` option doubles as a hand config's real
+        HF repo id (§7): a catalog pick's weights must be the full path instead, with
+        ``offline`` set so the worker never re-fetches it."""
         variant = ModelVariant(engine_name, (Mode.GPU,), fit={Mode.GPU: ModeFit(1)})
         options = ENGINES.get(engine_name)().weights_options(Path("/weights/some-model"),
                                                              variant)
-        assert options == {"model": "some-model"}
+        assert options == {"model": str(Path("/weights/some-model")), "offline": True}
