@@ -45,19 +45,28 @@ class InferenceService:
         model_id = self.model_manager.route(kind, ModelResolver.requested_model(
             call.body, call.headers.get("content-type", "")))
         if model_id is None:
-            if self._reconfiguring():
+            if self._reconfiguring(kind):
                 raise ModelNotReady(f"no {kind} model is set up yet; a job is still applying "
                                    "a selection", model="", mode="", missing="selection")
             raise NotConfigured(f"no {kind} model is set up on this server yet; an admin can "
                                "choose one (PUT /admin/selection)")
-        entry = self.model_library.entry(model_id)
-        if not entry.weights_present or self._reconfiguring():
+        # A hand-config [[models]] model (operator-managed, never prepared/fetched through
+        # here) has no library entry at all; only a catalog-tracked model's weights are ever
+        # checked (§2.9: a hand model is ready the moment it is registered).
+        if self.model_library.tracks(model_id):
+            entry = self.model_library.entry(model_id)
+            if not entry.weights_present:
+                raise ModelNotReady(f"{model_id!r} is still being prepared; try again shortly",
+                                   model=model_id, mode="", missing="weights")
+        if self._reconfiguring(kind):
             raise ModelNotReady(f"{model_id!r} is still being prepared; try again shortly",
                                model=model_id, mode="", missing="weights")
         return await self.model_manager.forward(model_id, call.method, call.path, call.body,
                                                 dict(call.headers))
 
-    def _reconfiguring(self) -> bool:
-        """Whether a ``selection``/``migrate`` job is queued or running right now."""
+    def _reconfiguring(self, kind: str) -> bool:
+        """Whether a ``selection``/``migrate`` job queued or running right now may leave
+        ``kind`` not-ready — never an unrelated kind another job happens to be mid-flight on."""
         return any(job.kind in _RECONFIGURING_JOB_KINDS and job.state in ("queued", "running")
+                  and (job.affected_kinds is None or kind in job.affected_kinds)
                   for job in self.job_board.list())

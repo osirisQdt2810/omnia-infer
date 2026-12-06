@@ -183,7 +183,10 @@ class Container:
         unchanged since 0.5: its own ``engine``, ``port`` and ``[models.options]`` are read
         as-is, never resolved through the catalog. Empty where there is none (a config.toml
         with ``[selection]`` only, the common case)."""
-        import tomllib
+        try:  # stdlib from 3.11
+            import tomllib
+        except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
+            import tomli as tomllib  # type: ignore[no-redef]
 
         from omnia_infer.config.errors import ConfigError
         from omnia_infer.config.reader import SectionReader
