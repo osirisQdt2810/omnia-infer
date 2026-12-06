@@ -67,7 +67,8 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
         variants=(ModelVariant(
             engine="vllm", modes=(Mode.GPU,), platforms=(PlatformPattern("linux", "x86_64",
                                                                         "cuda"),),
-            fit={Mode.GPU: ModeFit(15000)}),),
+            fit={Mode.GPU: ModeFit(15000)},
+            options={"model": "Qwen/Qwen2.5-14B-Instruct-AWQ"}),),
     ),
 )
 

@@ -1,0 +1,97 @@
+"""``Container.restore_selection()``: the real bug this is for — ``/v1/models`` answering
+``[]`` and chat answering 501 after a restart, because nothing re-registered the saved
+``[selection]`` (or a hand config's own ``[[models]]``) into a fresh ``ModelManager``."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from omnia_infer.api import ApiApp
+from omnia_infer.bootstrap import Container
+
+
+def _prepare_and_select(home_root: Path, model_id: str, mode: str) -> None:
+    """Exactly what a real ``PUT /admin/selection`` leaves on disk, without running one — the
+    SAME files a restart reads back."""
+    container = Container(home_root)
+    container.model_library.mark_prepared(model_id, mode, "llamacpp")
+    container.model_library.mark_weights(model_id, present=True, weights_mib=1)
+    container.selection_store.write({"text": {"model": model_id, "mode": mode}})
+
+
+def test_a_restarted_gateway_serves_the_same_selection_again(tmp_path):
+    _prepare_and_select(tmp_path, "qwen3-1.7b-q4_k_m", "cpu")
+
+    restarted = Container(tmp_path)  # a brand new process, same home: a real restart
+    assert restarted.model_manager.model_ids_of("text") == []  # nothing registered yet
+
+    restarted.restore_selection()
+
+    assert restarted.model_manager.route("text", "") == "qwen3-1.7b-q4_k_m"
+
+
+def test_an_unchosen_home_restores_nothing_and_does_not_fail(tmp_path):
+    Container(tmp_path).restore_selection()  # no [selection] at all: a no-op, not an error
+
+
+def test_v1_models_lists_it_again_after_a_real_restart(tmp_path):
+    """The exact review complaint, through the real HTTP stack: /v1/models answered [] after
+    a restart, because nothing ran this on startup. ApiApp's own on_startup hook is what a real
+    `omnia-infer serve` runs — TestClient's context manager fires it the same way uvicorn
+    would."""
+    _prepare_and_select(tmp_path, "qwen3-1.7b-q4_k_m", "cpu")
+
+    restarted = Container(tmp_path)
+    app = ApiApp(restarted).build()
+    with TestClient(app) as client:
+        token = restarted.tokens.issue("t")
+        response = client.get("/v1/models", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 200
+    ids = [m["id"] for m in response.json()["data"]]
+    assert ids == ["qwen3-1.7b-q4_k_m"]
+
+
+def test_a_hand_config_model_registers_on_its_own_engine_and_port(tmp_path):
+    (tmp_path / "config.toml").write_text("""
+[[models]]
+id = "my-vllm-model"
+kind = "text"
+engine = "vllm"
+port = 9100
+
+[models.options]
+model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
+""", encoding="utf-8")
+
+    container = Container(tmp_path)
+    container.restore_selection()
+
+    assert container.model_manager.route("text", "") == "my-vllm-model"
+
+
+def test_a_hand_config_model_naming_an_unknown_engine_is_skipped_not_fatal(tmp_path, caplog):
+    (tmp_path / "config.toml").write_text("""
+[[models]]
+id = "ghost"
+kind = "text"
+engine = "no-such-engine"
+port = 9101
+""", encoding="utf-8")
+
+    container = Container(tmp_path)
+    container.restore_selection()  # must not raise
+
+    assert container.model_manager.model_ids_of("text") == []
+
+
+def test_a_selected_model_whose_engine_cannot_run_here_is_skipped_not_fatal(tmp_path, monkeypatch):
+    _prepare_and_select(tmp_path, "qwen3-1.7b-q4_k_m", "cpu")
+    container = Container(tmp_path)
+    monkeypatch.setattr(container.model_offer, "try_resolve", lambda *a, **k: None)
+
+    container.restore_selection()  # must not raise
+
+    assert container.model_manager.model_ids_of("text") == []

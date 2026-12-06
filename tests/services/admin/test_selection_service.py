@@ -7,12 +7,14 @@ import pytest
 from omnia_infer_client.schemas.admin.selection import ModelChoice, SelectionUpdate
 from omnia_infer_client.schemas.common import Kind, Mode
 
+from omnia_infer.bootstrap.worker_pool_factory import WorkerPoolFactory
 from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
-from omnia_infer.catalog.offer import BackendResolver, ModelFilter
+from omnia_infer.catalog.offer import BackendResolver, ModelFilter, ModelOffer
 from omnia_infer.environment import Environment, MemoryModel, Platform
 from omnia_infer.home import HomeLayout, SelectionStore
+from omnia_infer.install.install_record import InstallRecord
 from omnia_infer.install.model_library import ModelLibrary
 from omnia_infer.services.admin.selection_service import SelectionService
 from omnia_infer.services.failures import ModelNotOffered, ModelNotPrepared
@@ -22,17 +24,27 @@ from tests.helpers import until
 
 
 def _catalog():
-    model = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
-                      variants=(ModelVariant("llamacpp", (Mode.CPU,),
-                                             fit={Mode.CPU: ModeFit(1)}),))
-    return ModelCatalog([model])
+    text = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                     variants=(ModelVariant("llamacpp", (Mode.CPU,),
+                                            fit={Mode.CPU: ModeFit(1)}),))
+    stt = ModelSpec(id="s", kind=Kind.STT, name="s", licence="MIT",
+                    variants=(ModelVariant("faster_whisper", (Mode.CPU,),
+                                          fit={Mode.CPU: ModeFit(1)}),))
+    return ModelCatalog([text, stt])
+
+
+def _worker_pool_factory(tmp_path, env):
+    home = HomeLayout(tmp_path)
+    return WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), env)
 
 
 def _service(tmp_path, *, model_filter=None):
     home = HomeLayout(tmp_path)
-    return SelectionService(_catalog(), BackendResolver(), ModelLibrary(tmp_path / "library.json"),
-                            home, ModelManager({}), ConfigSwap(),
+    resolver = BackendResolver()
+    return SelectionService(_catalog(), ModelOffer(resolver), ModelLibrary(tmp_path /
+                            "library.json"), home, ModelManager({}), ConfigSwap(),
                             SelectionStore(home.config_file), model_installer=None,
+                            worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
                             job_board=JobBoard(), model_filter=model_filter)
 
 
@@ -59,14 +71,48 @@ async def test_a_prepared_model_with_weights_already_present_updates_with_no_fet
     library.mark_prepared("m", "cpu", "llamacpp")
     library.mark_weights("m", present=True, weights_mib=0)
     home = HomeLayout(tmp_path)
-    service = SelectionService(_catalog(), BackendResolver(), library, home,
+    resolver = BackendResolver()
+    service = SelectionService(_catalog(), ModelOffer(resolver), library, home,
                                ModelManager({"cpu": _FakeProbe()}), ConfigSwap(),
-                               SelectionStore(home.config_file), model_installer=_PoisonInstaller(),
+                               SelectionStore(home.config_file),
+                               model_installer=_PoisonInstaller(),
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
                                job_board=JobBoard())
     job = service.update(SelectionUpdate(text=ModelChoice("m", "cpu"), load=False), _env())
     await until(lambda: job.state in ("done", "failed"))
     assert job.state == "done"
     assert service.selection_store.read()["text"] == {"model": "m", "mode": "cpu"}
+    assert "m" in service.model_manager.model_ids_of("text")
+
+
+async def test_a_second_put_never_writes_back_the_first_puts_stale_table(tmp_path):
+    """The real bug this guards: PUT text, then PUT stt, used to write the table each request
+    built from a snapshot taken BEFORE the first PUT applied — so the second PUT's table had no
+    "text" key yet, and overwrote the first choice with nothing. Both jobs are run for real
+    here (the single-consumer JobBoard, ApplySelectionStep building its own table at apply
+    time), not asserted on in isolation."""
+    library = ModelLibrary(tmp_path / "library.json")
+    for model_id, _kind, engine in (("m", "text", "llamacpp"), ("s", "stt", "faster_whisper")):
+        library.mark_prepared(model_id, "cpu", engine)
+        library.mark_weights(model_id, present=True, weights_mib=0)
+    home = HomeLayout(tmp_path)
+    resolver = BackendResolver()
+    job_board = JobBoard()
+    service = SelectionService(_catalog(), ModelOffer(resolver), library, home,
+                               ModelManager({"cpu": _FakeProbe()}), ConfigSwap(),
+                               SelectionStore(home.config_file), model_installer=None,
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=job_board)
+
+    first = service.update(SelectionUpdate(text=ModelChoice("m", "cpu"), load=False), _env())
+    second = service.update(SelectionUpdate(stt=(ModelChoice("s", "cpu"),), load=False), _env())
+    await until(lambda: first.state == "done" and second.state == "done")
+
+    table = service.selection_store.read()
+    assert table["text"] == {"model": "m", "mode": "cpu"}
+    assert table["stt"] == [{"model": "s", "mode": "cpu"}]
+    assert service.model_manager.model_ids_of("text") == ["m"]
+    assert service.model_manager.model_ids_of("stt") == ["s"]
 
 
 class _PoisonInstaller:

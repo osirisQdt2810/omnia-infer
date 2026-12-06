@@ -15,17 +15,20 @@ from omnia_infer_client.schemas.admin.library import (
 )
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.catalog.offer import Availability
+from omnia_infer.catalog.offer import Availability, NoVariantForMode
 from omnia_infer.engines import ENGINES
 from omnia_infer.install.disk_space import DiskSpace
-from omnia_infer.services.failures import ModelNotOffered, ModeUnsupported
+from omnia_infer.services.failures import BadRequest, ModelNotOffered, ModeUnsupported, NotFound
 from omnia_infer.services.jobs.steps.ensure_engine_step import EnsureEngineStep, lock_fingerprint
 from omnia_infer.services.jobs.steps.fetch_weights_step import FetchWeightsStep
 from omnia_infer.services.jobs.steps.remove_model_step import RemoveModelStep
 
+#: ``RemoveModelStep``'s own ``part`` values; anything else is a usage mistake, not "done".
+_REMOVE_PARTS = frozenset({"all", "env", "weights"})
+
 if TYPE_CHECKING:
     from omnia_infer.catalog import ModelCatalog
-    from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelFilter
+    from omnia_infer.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
     from omnia_infer.environment import Environment
     from omnia_infer.home import HomeLayout
     from omnia_infer.install import EngineInstaller, InstallRecord, ModelInstaller, ModelLibrary
@@ -35,7 +38,7 @@ if TYPE_CHECKING:
 
 
 class ModelLibraryService:
-    def __init__(self, catalog: "ModelCatalog", backend_resolver: "BackendResolver",
+    def __init__(self, catalog: "ModelCatalog", model_offer: "ModelOffer",
                 availability: "AvailabilityResolver", install_record: "InstallRecord",
                 model_library: "ModelLibrary", home: "HomeLayout",
                 engine_installer: "EngineInstaller", job_board: "JobBoard",
@@ -43,7 +46,7 @@ class ModelLibraryService:
                 server_version: str, model_filter: Optional["ModelFilter"] = None, *,
                 model_installer: Optional["ModelInstaller"] = None) -> None:
         self.catalog = catalog
-        self.backend_resolver = backend_resolver
+        self.model_offer = model_offer
         self.availability = availability
         self.install_record = install_record
         self.model_library = model_library
@@ -94,7 +97,7 @@ class ModelLibraryService:
                 continue
             if result.availability == Availability.FILTERED and not diagnostics:
                 continue
-            variant = self.backend_resolver.variant(spec, m, env)
+            variant = self.model_offer.try_resolve(spec, m, env)
             env_state, env_mib, backend = "not_prepared", 0, None
             weights, weights_mib = "absent", 0
             if variant is not None:
@@ -102,10 +105,16 @@ class ModelLibraryService:
                 env_mib = plan.total_mib
                 entry = self.model_library.entry(spec.id)
                 if m.value in entry.prepared_modes:
-                    fingerprint = lock_fingerprint(plan)
-                    installed = self.install_record.is_installed(variant.engine, m.value,
-                                                                  fingerprint)
-                    env_state = "prepared" if installed else "update_available"
+                    engine_entry = self.install_record.read().get(variant.engine)
+                    if engine_entry is not None and engine_entry.env in ("operator", "gateway"):
+                        # Adopted (an operator's own binary, or a 0.5 install beside the
+                        # gateway's interpreter): there is no lock to compare against.
+                        env_state = "prepared"
+                    else:
+                        fingerprint = lock_fingerprint(plan)
+                        installed = self.install_record.is_installed(variant.engine, m.value,
+                                                                      fingerprint)
+                        env_state = "prepared" if installed else "update_available"
                 weights = "present" if entry.weights_present else "absent"
                 weights_mib = round(sum(a.size for a in variant.assets) / 1_000_000)
                 if diagnostics:
@@ -123,23 +132,25 @@ class ModelLibraryService:
         return sum(entry.weights_mib for entry in self.model_library.read().values())
 
     def _envs_mib(self) -> int:
-        return 0  # a planning value (§2.6); real disk use needs walking every engine's env
+        """Real disk use, one ``du`` of every installed engine's own env (§2.6)."""
+        total = 0
+        for path in self.home.engines_dir.rglob("*"):
+            if path.is_file():
+                total += path.stat().st_size
+        return round(total / 1_000_000)
 
     def prepare(self, model_id: str, modes: Sequence[str], env: "Environment") -> "Job":
         """Raises :class:`~omnia_infer.services.failures.ModelNotOffered`/``ModeUnsupported``
         at once, before any job starts."""
-        spec = self.catalog.get(model_id)
+        spec = self._spec(model_id)
         steps = []
         for mode_str in modes:
-            mode = Mode(mode_str)
+            mode = self._mode(mode_str)
             if self.model_filter is not None and not self.model_filter.offered(spec, mode):
                 raise ModelNotOffered(f"{model_id!r} is not offered on this server",
                                      model=model_id, mode=mode_str,
                                      filter=self.model_filter.raw)
-            variant = self.backend_resolver.variant(spec, mode, env)
-            if variant is None:
-                raise ModeUnsupported(f"{model_id!r} has no build for {mode_str} here",
-                                     reason_code="no_build", model=model_id, mode=mode_str)
+            variant = self._resolve(spec, mode, env)
 
             def mark(model_id=model_id, mode_str=mode_str, engine=variant.engine) -> None:
                 self.model_library.mark_prepared(model_id, mode_str, engine)
@@ -154,21 +165,41 @@ class ModelLibraryService:
         :class:`~omnia_infer.services.failures.ModelNotOffered`/``ModeUnsupported`` at once,
         before any download starts."""
         assert self.model_installer is not None, "fetch() needs a ModelInstaller"
-        spec = self.catalog.get(model_id)
-        mode_enum = Mode(mode)
+        spec = self._spec(model_id)
+        mode_enum = self._mode(mode)
         if self.model_filter is not None and not self.model_filter.offered(spec, mode_enum):
             raise ModelNotOffered(f"{model_id!r} is not offered on this server", model=model_id,
                                  mode=mode, filter=self.model_filter.raw)
-        variant = self.backend_resolver.variant(spec, mode_enum, env)
-        if variant is None:
-            raise ModeUnsupported(f"{model_id!r} has no build for {mode} here",
-                                 reason_code="no_build", model=model_id, mode=mode)
+        variant = self._resolve(spec, mode_enum, env)
         dest = self.home.model_dir(spec.kind.value, model_id)
         step = FetchWeightsStep(model_id, mode, variant, dest, self.model_installer,
                                self.model_library)
         return self.job_board.submit("fetch", model_id, [step])
 
     def remove(self, model_id: str, *, mode: Optional[str] = None, part: str = "all") -> "Job":
+        if part not in _REMOVE_PARTS:
+            raise BadRequest(f"part must be one of {sorted(_REMOVE_PARTS)}, not {part!r}")
+        spec = self._spec(model_id)
         step = RemoveModelStep(model_id, mode, part, self.model_manager, self.model_library,
-                              self.engine_service, self.home.model_cache / model_id)
+                              self.engine_service, self.home.model_dir(spec.kind.value, model_id))
         return self.job_board.submit("remove", model_id, [step])
+
+    def _spec(self, model_id: str):
+        try:
+            return self.catalog.get(model_id)
+        except KeyError:
+            raise NotFound(f"no model called {model_id!r}") from None
+
+    def _resolve(self, spec, mode: Mode, env: "Environment"):
+        try:
+            return self.model_offer.resolve(spec, mode, env)
+        except NoVariantForMode as exc:
+            raise ModeUnsupported(str(exc), reason_code="no_build", model=exc.model_id,
+                                 mode=exc.mode) from exc
+
+    @staticmethod
+    def _mode(mode_str: str) -> Mode:
+        try:
+            return Mode(mode_str)
+        except ValueError:
+            raise BadRequest(f"mode must be \"cpu\" or \"gpu\", not {mode_str!r}") from None

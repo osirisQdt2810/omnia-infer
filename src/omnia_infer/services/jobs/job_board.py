@@ -1,7 +1,10 @@
-"""``JobBoard``: FIFO, one running, at most 8 queued, the last 20 finished kept.
+"""``JobBoard``: FIFO, one running AT A TIME, at most 8 queued, the last 20 finished kept.
 
-Jobs are admin-only and rare (§4): one board, process-wide, is enough — no shared queue is
-needed even with several gateways (each home's jobs are its own).
+One job runs at once (a single consumer task), not one task per submission: two ``prepare``s of
+the same engine racing to build the same venv, or a ``selection`` applying against a
+``ModelManager`` another ``selection`` is mid-swap on, are not "jobs are admin-only and rare"
+(§4) — they are a new design hazard a FIFO already rules out. Jobs are still cheap to queue
+(submission never blocks), only their WORK is now one-at-a-time.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ class JobBoard:
         self._jobs: dict[str, Job] = {}
         self._live: list[str] = []  # queued + running, FIFO
         self._done: list[str] = []  # finished, oldest first
+        self._queue: "asyncio.Queue[tuple[Job, Sequence[JobStep]]]" = asyncio.Queue()
+        self._consumer: Optional[asyncio.Task] = None
 
     def submit(self, kind: str, target: str, steps: Sequence[JobStep]) -> Job:
         """Raises :class:`~omnia_infer.services.failures.Busy` when the queue is already full."""
@@ -32,8 +37,16 @@ class JobBoard:
         job = Job(kind=kind, target=target)
         self._jobs[job.id] = job
         self._live.append(job.id)
-        asyncio.ensure_future(self._run(job, steps))
+        if self._consumer is None or self._consumer.done():
+            self._consumer = asyncio.ensure_future(self._consume())
+        self._queue.put_nowait((job, steps))
         return job
+
+    async def _consume(self) -> None:
+        """The one worker of every job this board is ever given, in submission order."""
+        while True:
+            job, steps = await self._queue.get()
+            await self._run(job, steps)
 
     async def _run(self, job: Job, steps: Sequence[JobStep]) -> None:
         try:

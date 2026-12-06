@@ -74,3 +74,34 @@ async def test_list_and_get():
     job = board.submit("prepare", "m", [StepTo(100)])
     await until(lambda: board.get(job.id).state == "done")
     assert job.id in [j.id for j in board.list()]
+
+
+class RecordingStep:
+    """Appends ``name`` to ``order`` while it runs, after a short delay — long enough that a
+    second job submitted right after would start concurrently if the board let it."""
+
+    def __init__(self, name: str, order: list[str], delay: float = 0.02) -> None:
+        self.name = name
+        self.order = order
+        self.delay = delay
+
+    async def run(self, progress, cancel):
+        self.order.append(f"{self.name}:start")
+        await asyncio.sleep(self.delay)
+        self.order.append(f"{self.name}:end")
+        progress.set(100.0)
+
+
+async def test_two_jobs_never_run_at_once():
+    """The real bug this guards: two prepares of one engine building the same venv
+    concurrently — proven here by two jobs whose steps would interleave if run as separate
+    tasks, and must not."""
+    board = JobBoard()
+    order: list[str] = []
+    first = board.submit("prepare", "a", [RecordingStep("a", order)])
+    second = board.submit("prepare", "b", [RecordingStep("b", order)])
+
+    await until(lambda: board.get(first.id).state == "done")
+    await until(lambda: board.get(second.id).state == "done")
+
+    assert order == ["a:start", "a:end", "b:start", "b:end"]

@@ -63,9 +63,15 @@ class ApiApp:
         ):
             app.include_router(routes.router())
         app.add_api_route("/health", self._health, methods=["GET"])
+        # A restarted gateway otherwise serves nothing until the next PUT /admin/selection
+        # (§2.6): the saved selection, and a hand config's own [[models]], register again here.
+        app.router.on_startup.append(self._restore_selection)
         app.router.on_startup.append(c.model_manager_start_reaper)
         app.router.on_shutdown.append(c.model_manager_shutdown)
         return app
+
+    async def _restore_selection(self) -> None:
+        self.container.restore_selection()
 
     @staticmethod
     async def _health() -> dict:

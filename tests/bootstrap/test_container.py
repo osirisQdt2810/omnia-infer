@@ -48,3 +48,16 @@ def test_every_model_manager_probe_is_a_real_device_probe(tmp_path):
     its registration)."""
     container = Container(tmp_path)
     assert "cpu" in container.model_manager.probes
+
+
+def test_diagnostics_needs_an_admin_token(tmp_path):
+    container = Container(tmp_path)
+    use_only = container.tokens.issue("u")
+    admin = container.tokens.issue("a", admin=True)
+    with TestClient(ApiApp(container).build()) as client:
+        refused = client.get("/admin/models", params={"diagnostics": "true"},
+                             headers={"Authorization": f"Bearer {use_only}"})
+        allowed = client.get("/admin/models", params={"diagnostics": "true"},
+                             headers={"Authorization": f"Bearer {admin}"})
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "forbidden"
+    assert allowed.status_code == 200
