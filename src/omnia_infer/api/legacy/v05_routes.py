@@ -1,6 +1,7 @@
 """``V05Routes``: 0.3-0.5 Omnia's own paths — ``/capabilities``, ``GET``/``PUT /setup``,
-``DELETE /setup/job``, ``/status``, ``/settings``, ``/stop`` — kept for one release (§2.8,
-``docs/setup-api.md``'s successor serves every current client under ``/admin/*``/``/v1/*``).
+``DELETE /setup/job``, ``/status``, ``/settings``, ``/warm``, ``/stop`` — kept for one release
+(§2.8, ``docs/setup-api.md``'s successor serves every current client under
+``/admin/*``/``/v1/*``).
 
 Nothing here is a second source of truth: every route reads the SAME services ``/admin/*``
 does, through the translations in :mod:`v05_capabilities`/:mod:`v05_setup`. 0.5's own ``/v1``
@@ -55,6 +56,7 @@ class V05Routes:
         router.add_api_route("/status", self.status, methods=["GET"])
         router.add_api_route("/settings", self.get_settings, methods=["GET"])
         router.add_api_route("/settings", self.put_settings, methods=["PUT"])
+        router.add_api_route("/warm", self.warm, methods=["POST"], status_code=202)
         router.add_api_route("/stop", self.stop, methods=["POST"])
         return router
 
@@ -118,6 +120,11 @@ class V05Routes:
         except InferFailure as exc:
             return ErrorResponse(exc.status, exc.message, exc.code)
         return self._settings_payload()
+
+    async def warm(self, body: Optional[dict] = None) -> dict:
+        models = (body or {}).get("models")
+        warming = await self.control.warm(models if isinstance(models, list) else [])
+        return {"warming": warming}
 
     async def stop(self, body: Optional[dict] = None) -> dict:
         device = (body or {}).get("device")
