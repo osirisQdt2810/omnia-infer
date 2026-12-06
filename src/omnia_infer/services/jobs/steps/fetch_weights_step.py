@@ -29,6 +29,8 @@ class FetchWeightsStep(JobStep):
         self.library = library
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
+        from omnia_infer.install.fetch.pinned_fetch import FetchCancelled
+
         if self.library.entry(self.model_id).weights_present:
             progress.set(100.0)
             return
@@ -36,8 +38,15 @@ class FetchWeightsStep(JobStep):
         def fetch() -> None:
             self.installer.fetch(
                 self.variant, self.mode, self.dest_dir,
-                progress=lambda done, total: progress.weighted(done, total, base=0, span=100))
+                progress=lambda done, total: progress.weighted(done, total, base=0, span=100),
+                cancelled=lambda: cancel.cancelled)
 
-        await asyncio.to_thread(fetch)
+        try:
+            await asyncio.to_thread(fetch)
+        except FetchCancelled:
+            # The .part file is kept for the next attempt to resume from; JobRunner's own
+            # cancel check (before the next step, or after the last one) marks the job
+            # "cancelled" — this is not a failure to report.
+            return
         weights_mib = round(sum(a.size for a in self.variant.assets) / 1_000_000)
         self.library.mark_weights(self.model_id, present=True, weights_mib=weights_mib)

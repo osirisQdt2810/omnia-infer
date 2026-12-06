@@ -11,7 +11,7 @@ from omnia_infer_client.schemas.admin.library import LibraryListing, LibraryMode
 from omnia_infer_client.schemas.common import Scope
 
 from omnia_infer.api.dependencies import ApiDependencies
-from omnia_infer.services.failures import NotFound
+from omnia_infer.services.failures import Forbidden, NotFound
 
 if TYPE_CHECKING:
     from omnia_infer.environment import Environment
@@ -37,17 +37,27 @@ class ModelLibraryRouter:
                              dependencies=[ApiDependencies.require(Scope.ADMIN)])
         return router
 
-    async def list_models(self, kind: str = "", mode: str = "", prepared: Optional[bool] = None,
-                          all: bool = False, diagnostics: bool = False  # noqa: A002
-                          ) -> LibraryListing:
+    async def list_models(self, request: Request, kind: str = "", mode: str = "",
+                          prepared: Optional[bool] = None, all: bool = False,  # noqa: A002
+                          diagnostics: bool = False) -> LibraryListing:
+        self._require_admin_for_diagnostics(request, diagnostics)
         return self.library.list(self.environment, kind=kind, mode=mode, prepared=prepared,
                                  show_all=all, diagnostics=diagnostics)
 
-    async def one_model(self, model_id: str, diagnostics: bool = False) -> LibraryModel:
+    async def one_model(self, model_id: str, request: Request,
+                        diagnostics: bool = False) -> LibraryModel:
+        self._require_admin_for_diagnostics(request, diagnostics)
         try:
             return self.library.model(model_id, self.environment, diagnostics=diagnostics)
         except KeyError:
             raise NotFound(f"no model called {model_id!r}") from None
+
+    @staticmethod
+    def _require_admin_for_diagnostics(request: Request, diagnostics: bool) -> None:
+        """``?diagnostics=true`` names an engine (``BackendInfo``, D6): only an admin token
+        may ask for it."""
+        if diagnostics and not request.state.holder.admin:
+            raise Forbidden("diagnostics needs an admin token")
 
     async def prepare(self, model_id: str, body: PrepareRequest, _request: Request) -> Job:
         return self.library.prepare(model_id, body.modes, self.environment).to_schema()

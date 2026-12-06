@@ -15,7 +15,7 @@ import contextlib
 import hashlib
 import os
 from pathlib import Path
-from typing import Optional, Protocol
+from typing import Callable, Optional, Protocol
 
 from omnia_infer.catalog import PinnedAsset
 from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
@@ -26,6 +26,11 @@ _CHUNK = 1024 * 1024
 
 class FetchError(RuntimeError):
     """The file could not be fetched, or was not the pinned one. Nothing was left in place."""
+
+
+class FetchCancelled(FetchError):
+    """Stopped by its own ``cancelled`` callable, mid-download — the ``.part`` file is kept for
+    the next attempt to resume from (§2.4's own "download economy"), never a failure to show."""
 
 
 class Fetcher(Protocol):
@@ -63,12 +68,13 @@ class PinnedFetch:
     def __init__(self, fetcher: Optional[Fetcher] = None) -> None:
         self._fetcher = fetcher or _HttpxFetcher()
 
-    def fetch(self, asset: PinnedAsset, dest: Path,
-             progress: FetchProgress = no_progress) -> Path:
+    def fetch(self, asset: PinnedAsset, dest: Path, progress: FetchProgress = no_progress,
+             cancelled: Callable[[], bool] = lambda: False) -> Path:
         """``asset`` at ``dest``, downloaded unless a verified copy is already there.
 
         Raises:
             FetchError: on an HTTP error, or a file of another size or digest.
+            FetchCancelled: ``cancelled()`` turned true mid-download.
         """
         dest = Path(dest)
         if dest.is_file() and dest.stat().st_size == asset.size and \
@@ -78,15 +84,13 @@ class PinnedFetch:
         dest.parent.mkdir(parents=True, exist_ok=True)
         part = dest.with_name(dest.name + ".part")
         digest_so_far, done = self._resume_point(part, asset)
-        try:
-            self._download(asset, part, progress, start=done, digest=digest_so_far)
-            if _sha256_of(part) != asset.sha256:
-                part.unlink(missing_ok=True)
-                raise FetchError(f"{asset.name} is not the pinned file: its SHA-256 did not "
-                                 f"match {asset.sha256}")
-            os.replace(part, dest)
-        except BaseException:
-            raise
+        self._download(asset, part, progress, start=done, digest=digest_so_far,
+                       cancelled=cancelled)
+        if _sha256_of(part) != asset.sha256:
+            part.unlink(missing_ok=True)
+            raise FetchError(f"{asset.name} is not the pinned file: its SHA-256 did not "
+                             f"match {asset.sha256}")
+        os.replace(part, dest)
         return dest
 
     def _resume_point(self, part: Path, asset: PinnedAsset) -> tuple["hashlib._Hash", int]:
@@ -105,7 +109,7 @@ class PinnedFetch:
         return digest, size
 
     def _download(self, asset: PinnedAsset, part: Path, progress: FetchProgress, *, start: int,
-                 digest) -> None:
+                 digest, cancelled: Callable[[], bool] = lambda: False) -> None:
         done = start
         progress(done, asset.size)
         try:
@@ -119,6 +123,9 @@ class PinnedFetch:
                     raise FetchError(f"{asset.name}: the server answered {status}")
                 with open(part, mode) as out:
                     for chunk in chunks:
+                        if cancelled():
+                            raise FetchCancelled(f"{asset.name}: cancelled at {done} of "
+                                                 f"{asset.size} bytes")
                         done += len(chunk)
                         if done > asset.size:
                             raise FetchError(f"{asset.name} is larger than the pinned "

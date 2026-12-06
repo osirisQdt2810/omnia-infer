@@ -43,11 +43,12 @@ class ModelInstaller:
                                               cancelled=cancelled)
 
     def fetch(self, variant: "ModelVariant", mode, dest_dir: Path, *,
-             progress: FetchProgress = no_progress) -> None:
+             progress: FetchProgress = no_progress,
+             cancelled: Callable[[], bool] = lambda: False) -> None:
         """``variant``'s pinned assets into ``dest_dir`` — never an engine's environment."""
         assert self._fetch is not None, "fetch() needs a PinnedFetch"
         total_bytes = sum(asset.size for asset in variant.assets)
         self._disk_space.require(dest_dir, total_bytes)
         for asset in variant.assets:
             dest = dest_dir / (asset.path or asset.name)
-            self._fetch.fetch(asset, dest, progress)
+            self._fetch.fetch(asset, dest, progress, cancelled=cancelled)

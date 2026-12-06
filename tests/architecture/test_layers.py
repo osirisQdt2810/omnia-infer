@@ -130,3 +130,40 @@ def test_a_worker_imports_only_forms_and_its_own_kind(path: Path):
     assert not stray, (
         f"{path.relative_to(SOURCE.parent)} imports {stray} — a worker process is started by a "
         "pinned lock that may predate a server-side change, so it must not depend on one")
+
+
+def test_api_never_imports_serving_directly():
+    """``api`` reaches a worker only through ``services`` (§3.2): a route that imported
+    ``serving`` itself would have its own copy of what a worker is, not one seam for it."""
+    for path in SOURCE_FILES:
+        if _top_package(path) != "api":
+            continue
+        hit = "serving" in _module_level_omnia_imports(path)
+        assert not hit, f"{path.relative_to(SOURCE.parent)} imports serving directly"
+
+
+def test_fastapi_is_imported_only_in_api_and_bootstrap():
+    """§3.2's own rule, named directly: FastAPI is an HTTP-layer concern, never a service's or
+    a catalog's own — a service that imported it could not be driven from the CLI without one."""
+    allowed = {"api", "bootstrap"}
+    for path in SOURCE_FILES:
+        pkg = _top_package(path)
+        if pkg in allowed or pkg is None:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        skip = _type_checking_node_ids(tree)
+        for node in tree.body:
+            if id(node) in skip:
+                continue
+            names = ([a.name for a in node.names] if isinstance(node, ast.Import)
+                    else [node.module] if isinstance(node, ast.ImportFrom) and node.module
+                    else [])
+            hit = any(name == "fastapi" or name.startswith("fastapi.") for name in names)
+            assert not hit, f"{path.relative_to(SOURCE.parent)} imports fastapi"
+
+
+def test_selection_service_has_no_engine_installer():
+    """§2.6's own separation, named directly: preparing an engine's environment and choosing a
+    model are different jobs (D7) — ``SelectionService`` must never be ABLE to install one."""
+    path = SOURCE / "services" / "admin" / "selection_service.py"
+    assert "EngineInstaller" not in path.read_text(encoding="utf-8")
