@@ -280,6 +280,42 @@ text = {{model = "{_TEXT_MODEL}", mode = "cpu"}}
         library = ModelLibrary(home.library_file).entry(_TEXT_MODEL)
         assert library.weights_present and "cpu" in library.prepared_modes
 
+    def test_a_0_5_paths_model_cache_override_is_honoured(self, tmp_path, monkeypatch):
+        """The review's own named NIT: a 0.5 home that moved its weights cache (``[paths]
+        model_cache``, e.g. to a bigger drive) must still have them found, not assumed to sit
+        at the default ``.model-cache/``."""
+        custom_cache = tmp_path / "elsewhere"
+        (tmp_path / "config.toml").write_text(f"""
+[devices]
+probe = "cpu"
+
+[paths]
+model_cache = "{custom_cache.as_posix()}"
+
+[[models]]
+id = "{_TEXT_MODEL}"
+kind = "text"
+engine = "llamacpp"
+port = 9001
+
+[managed]
+shared = false
+[managed.selection]
+text = {{model = "{_TEXT_MODEL}", mode = "cpu"}}
+""", encoding="utf-8")
+        gguf_dir = custom_cache / "gguf"
+        gguf_dir.mkdir(parents=True)
+        (gguf_dir / "Qwen3-1.7B-Q4_K_M.gguf").write_bytes(b"x" * 1000)
+
+        migrated, home = _migrate(tmp_path, monkeypatch=monkeypatch, patch_faster_whisper=False)
+
+        assert migrated
+        new_file = home.model_dir("text", _TEXT_MODEL) / "Qwen3-1.7B-Q4_K_M.gguf"
+        old_file = gguf_dir / "Qwen3-1.7B-Q4_K_M.gguf"
+        assert new_file.is_file() and os.path.samefile(new_file, old_file)
+        library = ModelLibrary(home.library_file).entry(_TEXT_MODEL)
+        assert library.weights_present and "cpu" in library.prepared_modes
+
     def test_schema_version_is_written_once(self, tmp_path, monkeypatch):
         (tmp_path / "config.toml").write_text(f"""
 [devices]
