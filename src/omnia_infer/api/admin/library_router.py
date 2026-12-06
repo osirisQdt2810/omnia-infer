@@ -1,0 +1,66 @@
+"""``ModelLibraryRouter``: ``GET /admin/models[/{id}]``, ``POST .../prepare``,
+``DELETE /admin/models/{id}``."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Optional
+
+from fastapi import APIRouter, Request
+from omnia_infer_client.schemas.admin.jobs import Job
+from omnia_infer_client.schemas.admin.library import LibraryListing, LibraryModel, PrepareRequest
+from omnia_infer_client.schemas.common import Scope
+
+from omnia_infer.api.dependencies import ApiDependencies
+from omnia_infer.services.failures import Forbidden, NotFound
+
+if TYPE_CHECKING:
+    from omnia_infer.environment import Environment
+    from omnia_infer.services.admin import ModelLibraryService
+
+
+class ModelLibraryRouter:
+    def __init__(self, library: "ModelLibraryService", environment: "Environment") -> None:
+        self.library = library
+        self.environment = environment
+
+    def router(self) -> APIRouter:
+        router = APIRouter()
+        router.add_api_route("/admin/models", self.list_models, methods=["GET"],
+                             response_model=LibraryListing)
+        router.add_api_route("/admin/models/{model_id}", self.one_model, methods=["GET"],
+                             response_model=LibraryModel)
+        router.add_api_route("/admin/models/{model_id}/prepare", self.prepare, methods=["POST"],
+                             response_model=Job, status_code=202,
+                             dependencies=[ApiDependencies.require(Scope.ADMIN)])
+        router.add_api_route("/admin/models/{model_id}", self.remove, methods=["DELETE"],
+                             response_model=Job, status_code=202,
+                             dependencies=[ApiDependencies.require(Scope.ADMIN)])
+        return router
+
+    async def list_models(self, request: Request, kind: str = "", mode: str = "",
+                          prepared: Optional[bool] = None, all: bool = False,  # noqa: A002
+                          diagnostics: bool = False) -> LibraryListing:
+        self._require_admin_for_diagnostics(request, diagnostics)
+        return self.library.list(self.environment, kind=kind, mode=mode, prepared=prepared,
+                                 show_all=all, diagnostics=diagnostics)
+
+    async def one_model(self, model_id: str, request: Request,
+                        diagnostics: bool = False) -> LibraryModel:
+        self._require_admin_for_diagnostics(request, diagnostics)
+        try:
+            return self.library.model(model_id, self.environment, diagnostics=diagnostics)
+        except KeyError:
+            raise NotFound(f"no model called {model_id!r}") from None
+
+    @staticmethod
+    def _require_admin_for_diagnostics(request: Request, diagnostics: bool) -> None:
+        """``?diagnostics=true`` names an engine (``BackendInfo``, D6): only an admin token
+        may ask for it."""
+        if diagnostics and not request.state.holder.admin:
+            raise Forbidden("diagnostics needs an admin token")
+
+    async def prepare(self, model_id: str, body: PrepareRequest, _request: Request) -> Job:
+        return self.library.prepare(model_id, body.modes, self.environment).to_schema()
+
+    async def remove(self, model_id: str, mode: str = "", part: str = "all") -> Job:
+        return self.library.remove(model_id, mode=mode or None, part=part).to_schema()

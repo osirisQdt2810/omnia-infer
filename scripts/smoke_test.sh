@@ -5,13 +5,13 @@
 #
 # Layers, in order, stopping at the first failure so it names where to look:
 #   1. /health answers        -> the server is reachable (no key needed)
-#   2. /status refuses no key -> auth is enforced
-#   3. /status with the key   -> engine + GPU state
+#   2. /admin/status refuses no key -> auth is enforced
+#   3. /admin/status with the key   -> engine + GPU state
 #   4. a chat completion      -> the text engine starts (if cold) and answers
 #   5. an image, 1024x1024    -> the image engine, at the size Omnia requests
 #
-# --cold      POST /stop first, so step 4 measures a real cold start
-# --stop      POST /stop at the end, handing the GPU back at once
+# --cold      POST /admin/stop first, so step 4 measures a real cold start
+# --stop      POST /admin/stop at the end, handing the GPU back at once
 # --no-image  skip step 5
 #
 # Environment (defaults in brackets):
@@ -71,8 +71,8 @@ call GET /health
 pass "health — the server is reachable"
 
 # 2 ---------------------------------------------------------------------------------------------
-call GET /status
-[ "$CODE" = "401" ] || fail "auth" "/status answered HTTP $CODE without a key; expected 401. Stop and check the gateway's auth."
+call GET /admin/status
+[ "$CODE" = "401" ] || fail "auth" "/admin/status answered HTTP $CODE without a key; expected 401. Stop and check the gateway's auth."
 pass "auth — a request without the key is refused (401)"
 
 # The key, into a private file -------------------------------------------------------------------
@@ -87,21 +87,21 @@ engines() {
   python3 - "$WORK/body" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
-for model_id, e in d["models"].items():
-    state = f"running on {e['device']}, idle {e['idle_seconds']:.0f}s" if e["running"] else "stopped"
-    print(f"        {e['kind']:5} {model_id}: {state}")
-free = [g["id"] for g in d["devices"] if g.get("free")]
+for w in d["workers"]:
+    state = f"running on {w['device']}, idle {w['idle_seconds']:.0f}s" if w["running"] else "stopped"
+    print(f"        {w['kind']:5} {w['model']}: {state}")
+free = [dev["id"] for dev in d["devices"] if not dev.get("busy")]
 print(f"        free devices: {free if free else 'none'}")
 PY
 }
-call GET /status
+call GET /admin/status
 [ "$CODE" = "200" ] || fail "status" "HTTP $CODE with the key — is it the current one? $(head -c 200 "$WORK/body")"
 pass "status — the key is accepted"
 engines
 
 if [ "$COLD" = "1" ]; then
-  call POST /stop
-  [ "$CODE" = "200" ] || fail "stop" "HTTP $CODE from /stop"
+  call POST /admin/stop
+  [ "$CODE" = "200" ] || fail "stop" "HTTP $CODE from /admin/stop"
   pass "stopped both engines, so the next request is a cold start"
 fi
 
@@ -144,18 +144,18 @@ PY
   pass "image in ${TIME}s — $DIMS, saved to $OUT"
 fi
 
-call GET /status
+call GET /admin/status
 if [ "$CODE" = "200" ]; then
   engines
 else
-  echo "        (could not read /status afterwards: HTTP $CODE — the layers above still passed)"
+  echo "        (could not read /admin/status afterwards: HTTP $CODE — the layers above still passed)"
 fi
 
 if [ "$STOP" = "1" ]; then
   # Loud, not best-effort: --stop is how a colleague gets the card back, and a silent failure
   # here would report "passed" while the GPU stayed taken.
-  call POST /stop
-  [ "$CODE" = "200" ] || fail "stop" "HTTP $CODE from /stop — the GPU may still be held; check /status"
-  pass "handed the GPU back (/stop)"
+  call POST /admin/stop
+  [ "$CODE" = "200" ] || fail "stop" "HTTP $CODE from /admin/stop — the GPU may still be held; check /admin/status"
+  pass "handed the GPU back (/admin/stop)"
 fi
 echo "All layers passed."

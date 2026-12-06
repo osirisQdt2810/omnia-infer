@@ -27,44 +27,44 @@ MODULES = sorted(m.name for m in pkgutil.walk_packages(omnia_infer.__path__, "om
 
 @pytest.mark.parametrize("name, target", sorted(PYPROJECT["project"]["scripts"].items()))
 def test_each_installed_command_names_a_callable(name, target):
-    """``omnia-infer`` and 0.3's ``omnia-llm``: what a deployed unit file or alias runs."""
+    """``omnia-infer``: what a deployed unit file or alias runs."""
     module, _, attribute = target.partition(":")
-    assert (name, target) in {("omnia-infer", "omnia_infer.cli:main"),
-                              ("omnia-llm", "omnia_infer.cli:main")}
+    assert (name, target) == ("omnia-infer", "omnia_infer.cli:main")
     assert callable(getattr(importlib.import_module(module), attribute))
 
 
-@pytest.mark.parametrize("module", ["omnia_infer", "omnia_llm", "omnia_infer.cli"])
+@pytest.mark.parametrize("module", ["omnia_infer", "omnia_infer.cli"])
 def test_python_m_runs_the_command(module):
     done = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True,
                           text=True, timeout=60)
     assert done.returncode == 0 and "usage: omnia-infer" in done.stdout
 
 
-@pytest.mark.parametrize("module", ["omnia_infer.workers.titled",
-                                    "omnia_infer.workers.whisper_server",
-                                    "omnia_infer.workers.diffusers_server"])
+@pytest.mark.parametrize("module", ["omnia_infer.workers.stt.whisper_main",
+                                    "omnia_infer.workers.tts.tts_main",
+                                    "omnia_infer.workers.embeddings.embeddings_main",
+                                    "omnia_infer.workers.image.image_main"])
 def test_the_worker_modules_the_engines_start_have_a_main(module):
-    """An engine's command names its worker by module path (``workers.titled`` runs its
-    ``main()``): a moved worker is a model that never starts."""
+    """An engine's command names its worker by module path: a moved worker is a model that
+    never starts."""
     assert callable(importlib.import_module(module).main)
 
 
 def test_the_engines_still_name_those_workers():
-    from omnia_infer.engines.backends import diffusers, faster_whisper
-    from omnia_infer.engines.process import process_engine
+    from omnia_infer.engines.image import diffusers
+    from omnia_infer.engines.stt import faster_whisper
+    from omnia_infer.engines.tts import kokoro, piper, viet_tts
 
     sources = [Path(m.__file__).read_text(encoding="utf-8")
-               for m in (diffusers, faster_whisper, process_engine)]
-    for module in ("omnia_infer.workers.titled", "omnia_infer.workers.whisper_server",
-                   "omnia_infer.workers.diffusers_server"):
+               for m in (diffusers, faster_whisper, kokoro, piper, viet_tts)]
+    for module in ("omnia_infer.workers.stt.whisper_main", "omnia_infer.workers.tts.tts_main",
+                   "omnia_infer.workers.image.image_main"):
         assert any(f'"{module}"' in source for source in sources), module
 
 
-def test_the_presets_init_reads_are_packaged():
-    assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == ["presets/*.toml"]
-    presets = Path(omnia_infer.__file__).parent / "presets"
-    assert {p.name for p in presets.glob("*.toml")} == {"cpu.toml", "gpu.toml"}
+def test_the_engine_locks_are_packaged():
+    assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == [
+        "engines/locks/*/*.txt"]
 
 
 @pytest.mark.parametrize("module", MODULES)
@@ -82,8 +82,7 @@ def test_every_module_imports_first_without_a_cycle():
         "import importlib, sys, traceback\n"
         "failed = []\n"
         f"for name in {MODULES!r}:\n"
-        "    for loaded in [m for m in sys.modules if m.split('.')[0] in "
-        "('omnia_infer', 'omnia_llm')]:\n"
+        "    for loaded in [m for m in sys.modules if m.split('.')[0] == 'omnia_infer']:\n"
         "        del sys.modules[loaded]\n"
         "    try:\n"
         "        importlib.import_module(name)\n"
