@@ -9,10 +9,17 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from omnia_infer.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
+from omnia_infer.config import (
+    AppConfig,
+    DevicesConfig,
+    ModelChoice,
+    ModelSpec,
+    PathsConfig,
+    ServerConfig,
+)
 from omnia_infer.server.access.lockout import MAX_FAILURES
 from omnia_infer.server.app import create_app
-from tests.helpers import fake_probe, gpu, until
+from tests.helpers import fake_lifecycle, fake_probe, gpu, until
 
 TEXT = ModelSpec("omnia-local", "text", "vllm", 8722, options={"model": "t"})
 IMAGE = ModelSpec("sdxl-turbo", "image", "diffusers", 8723, options={"model": "i"})
@@ -350,7 +357,8 @@ def test_the_idle_timeout_defaults_to_the_config_value(tmp_path):
     c, auth_header = _settings_gateway(tmp_path, minutes=45)
     r = c.get("/settings", headers=auth_header)
     assert r.status_code == 200
-    assert r.json() == {"idle_timeout_minutes": 45, "default_idle_timeout_minutes": 45}
+    assert r.json() == {"idle_timeout_minutes": 45, "default_idle_timeout_minutes": 45,
+                        "device_idle_timeout_minutes": {"cpu": 45, "gpu": 45}}
     assert c.get("/status", headers=auth_header).json()["idle_timeout_minutes"] == 45
 
 
@@ -358,7 +366,8 @@ def test_a_changed_idle_timeout_is_kept_across_a_restart(tmp_path):
     c, auth_header = _settings_gateway(tmp_path)
     r = c.put("/settings", json={"idle_timeout_minutes": 5.5}, headers=auth_header)
     assert r.status_code == 200
-    assert r.json() == {"idle_timeout_minutes": 5.5, "default_idle_timeout_minutes": 30}
+    assert r.json() == {"idle_timeout_minutes": 5.5, "default_idle_timeout_minutes": 30,
+                        "device_idle_timeout_minutes": {"cpu": 5.5, "gpu": 5.5}}
     assert c.get("/status", headers=auth_header).json()["idle_timeout_minutes"] == 5.5
 
     restarted, auth_header = _settings_gateway(tmp_path, client="after-restart")
@@ -405,7 +414,8 @@ class TestCapabilities:
             def __init__(self, home):
                 self.home = home
 
-            def report(self, *, current_mode, admin=None, mode_error=None, served=None):
+            def report(self, *, current_mode, admin=None, mode_error=None, served=None,
+                       on_gpu=None):
                 asked.append((self.home.root, current_mode))
                 return {"current_mode": current_mode, "modes": {}, "admin": admin,
                         "mode_error": mode_error}
@@ -469,7 +479,7 @@ class TestTheSetupApi:
         from omnia_infer.config import ManagedConfig
 
         cfg = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="cpu"),
-                        (), home=tmp_path, managed=ManagedConfig("cpu"))
+                        (), home=tmp_path, managed=ManagedConfig.of_mode("cpu"))
         app = create_app(cfg, fake_probe([gpu(0, backend="cpu")], backend="cpu"))
         tokens = app.state.tokens
         return (TestClient(app), {"Authorization": f"Bearer {tokens.issue('owner', admin=True)}"},
@@ -479,7 +489,8 @@ class TestTheSetupApi:
         c, _admin, plain = managed
         r = c.get("/setup", headers=plain)
         assert r.status_code == 200
-        assert r.json() == {"selection": {"mode": "cpu", "text": "", "stt": []},
+        assert r.json() == {"selection": {"mode": "cpu", "text": "", "stt": [],
+                                          "choices": {"text": None, "stt": []}, "on_gpu": []},
                             "job": {"id": "", "state": "idle", "request": {}, "step": "",
                                     "name": "", "done": 0, "total": 0, "percent": -1,
                                     "error": "", "error_code": ""}}
@@ -519,7 +530,7 @@ def test_no_model_set_up_yet_is_a_501_that_says_how_to_choose_one(tmp_path):
     from omnia_infer.config import ManagedConfig
 
     cfg = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="cpu"), (),
-                    home=tmp_path, managed=ManagedConfig("cpu"))
+                    home=tmp_path, managed=ManagedConfig.of_mode("cpu"))
     app = create_app(cfg, fake_probe([gpu(0, backend="cpu")], backend="cpu"))
     token = app.state.tokens.issue("tester")
     r = TestClient(app).post("/v1/chat/completions", json={"model": "x"},
@@ -541,7 +552,7 @@ def test_a_managed_gpu_that_cannot_be_probed_is_served_on_the_cpu(tmp_path, monk
 
     monkeypatch.setattr(gateway_module, "detect", detect)
     cfg = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="nvidia"),
-                    (), home=tmp_path, managed=ManagedConfig("gpu"))
+                    (), home=tmp_path, managed=ManagedConfig.of_mode("gpu"))
     app = create_app(cfg)
     assert app.state.gateway.mode == "cpu"
     assert app.state.gateway.mode_error["reason_code"] == "probe_failed"
@@ -716,13 +727,85 @@ model = "m.gguf"
 """, encoding="utf-8")
     app = create_app(AppConfig.load(config_file, home=tmp_path),
                      fake_probe([gpu(0, backend="cpu")], backend="cpu"))
-    assert app.state.gateway.config.managed.text == "qwen3-1.7b-q4_k_m"
+    assert app.state.gateway.config.managed.text == ModelChoice("qwen3-1.7b-q4_k_m", "cpu")
     owner = app.state.tokens.issue("owner", admin=True)
     r = TestClient(app).get("/setup", headers={"Authorization": f"Bearer {owner}"})
-    assert r.json()["selection"] == {"mode": "cpu", "text": "qwen3-1.7b-q4_k_m", "stt": []}
+    selection = r.json()["selection"]
+    assert (selection["mode"], selection["text"], selection["stt"]) == (
+        "cpu", "qwen3-1.7b-q4_k_m", [])
 
 
 def test_a_hand_config_elsewhere_is_not_mistaken_for_a_0_3_home(tmp_path):
     app = create_app(AppConfig.load(_config_file(tmp_path), home=tmp_path),
                      fake_probe([gpu(7)]))
     assert app.state.gateway.config.managed is None
+
+
+class TestTheGpuAlone:
+    """0.5: a text model on the GPU and a speech model on the CPU, in one gateway: what is on
+    the GPU is reported, stopped and timed out apart."""
+
+    @pytest.fixture
+    async def mixed(self, tmp_path):
+        text = ModelSpec("gemma", "text", "llamacpp", 8722, options={"model": "g.gguf"})
+        speech = ModelSpec("whisper", "stt", "faster_whisper", 8725, options={"model": "w"},
+                           probe="cpu")
+        cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path / "state"), DevicesConfig(),
+                        (text, speech))
+        app = create_app(cfg, fake_probe([gpu(7)]))
+        manager = app.state.gateway.manager
+        for engine in manager.engines.values():
+            fake_lifecycle(engine)
+            await engine.ensure_running()
+        headers = {"Authorization": f"Bearer {app.state.tokens.issue('tester')}"}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="http://gateway", headers=headers) as client:
+            yield client, manager
+
+    async def test_status_says_which_models_are_on_the_gpu(self, mixed):
+        client, _manager = mixed
+        status = (await client.get("/status")).json()
+        assert status["gpu"] == {"models": ["gemma"], "running": ["gemma"],
+                                 "idle_timeout_minutes": 30}
+        assert (status["models"]["gemma"]["on_gpu"], status["models"]["whisper"]["on_gpu"]) == (
+            True, False)
+        assert status["models"]["whisper"]["device"] == "cpu:0"
+        assert {"nvidia:7", "cpu:0"} <= {d["id"] for d in status["devices"]}
+
+    async def test_stopping_the_gpu_leaves_the_cpu_model_serving(self, mixed):
+        client, manager = mixed
+        r = await client.post("/stop", json={"device": "gpu"})
+        assert r.json() == {"stopped": True, "device": "gpu", "models": ["gemma"]}
+        assert manager.engines["whisper"].running and not manager.engines["gemma"].running
+        r = await client.post("/stop")  # 0.4's: every model
+        assert r.json() == {"stopped": True, "device": "all", "models": ["whisper"]}
+
+    async def test_a_device_that_is_not_one_is_a_400(self, mixed):
+        client, manager = mixed
+        r = await client.post("/stop", json={"device": "tpu"})
+        assert r.status_code == 400 and r.json()["error"]["type"] == "bad_request"
+        assert all(engine.running for engine in manager.engines.values())
+
+    async def test_the_gpu_gets_an_idle_timeout_of_its_own(self, mixed):
+        client, _manager = mixed
+        r = await client.put("/settings", json={"idle_timeout_minutes": 10, "device": "gpu"})
+        assert r.json()["device_idle_timeout_minutes"] == {"cpu": 30, "gpu": 10}
+        status = (await client.get("/status")).json()
+        assert (status["idle_timeout_minutes"], status["gpu"]["idle_timeout_minutes"]) == (30, 10)
+
+
+def test_a_prompt_longer_than_the_context_is_said_plainly(tmp_path):
+    """llama-server's own words were "try increasing it"; Omnia shows this one to the user."""
+    qwen = ModelSpec("qwen", "text", "llamacpp", 8722, options={"model": "q.gguf"})
+    gw = _Gateway(tmp_path, models=(qwen,))
+    gw.answer("qwen", lambda request: httpx.Response(400, json={"error": {
+        "code": 400, "message": "the request exceeds the available context size, try "
+        "increasing it", "type": "exceed_context_size_error", "n_prompt_tokens": 3012,
+        "n_ctx": 2048}}))
+    r = gw.request("POST", "/v1/chat/completions", json={"model": "qwen", "messages": []})
+    assert r.status_code == 400
+    error = r.json()["error"]
+    assert (error["type"], error["n_prompt_tokens"], error["n_ctx"]) == (
+        "exceed_context_size_error", 3012, 2048)
+    assert "3012 tokens long" in error["message"] and "holds 2048 tokens" in error["message"]
+    assert "ctx_size" in error["message"]

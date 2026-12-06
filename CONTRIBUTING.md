@@ -35,10 +35,10 @@ src/omnia_infer/
 │   ├── process/          ProcessEngine, LoopbackPort, RunLog, FailureOutput, LibraryPath
 │   │   └── trees/        a model's processes as one tree: POSIX group, Windows job object
 │   └── backends/         vllm, diffusers, llamacpp, faster_whisper
-├── managed/              a managed install: ManagedHome, Capabilities (the report)
+├── managed/              a managed install: ManagedHome, Capabilities (the report), SelectionReport
 │   ├── modes/            ModeSupport (does a mode run here, on what), HostMemory
 │   ├── llama_server/     which llama-server runs each backend, and whether it can
-│   ├── init/             ManagedInit: the home's config.toml; Selection; TomlWriter
+│   ├── init/             ManagedInit: the home's config.toml; Selection (a mode per model); TomlWriter
 │   ├── pins/             what may be downloaded: llama.cpp builds, CUDA libraries
 │   │   └── models/       ModelPin, ModelCatalog, the pinned text and speech models
 │   └── fetching/         Installer, PinnedFetch, Archive, DiskSpace, JsonLines

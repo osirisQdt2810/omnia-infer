@@ -46,8 +46,8 @@ class EngineProxy:
             return StreamingResponse(self._relay(engine, upstream),
                                      status_code=upstream.status_code, headers=passthrough,
                                      media_type=upstream.headers.get("content-type"))
-        return Response(content=upstream.content, status_code=upstream.status_code,
-                        headers=passthrough)
+        return Response(content=engine.clarified(upstream.status_code, upstream.content),
+                        status_code=upstream.status_code, headers=passthrough)
 
     @staticmethod
     async def _relay(engine: Engine, upstream: httpx.Response) -> AsyncIterator[bytes]:

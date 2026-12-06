@@ -28,12 +28,22 @@ class StatusRoutes:
         return JSONResponse({"ok": True})
 
     async def status(self) -> JSONResponse:
-        """Every model's state, the devices, and the idle timeout in force."""
+        """Every model's state (``on_gpu``: it computes on a GPU), the devices of every probe
+        in use, the idle timeout in force, and the models on the GPU (``gpu``)."""
         gateway = self.gateway
-        try:
-            devices = [d.to_dict() for d in gateway.probe.effective_devices()]
-        except DeviceError as exc:
-            devices = [{"error": str(exc)}]
-        return JSONResponse({"models": gateway.manager.status(), "devices": devices,
-                             "idle_timeout_minutes": gateway.settings.idle_timeout_minutes,
-                             "time": time.strftime("%F %T")})
+        manager, settings = gateway.manager, gateway.settings
+        devices = []
+        for probe in manager.probes.values():
+            try:
+                devices += [d.to_dict() for d in probe.effective_devices()]
+            except DeviceError as exc:
+                devices.append({"error": str(exc)})
+        models = manager.status()
+        on_gpu = [engine_id for engine_id, state in models.items() if state["on_gpu"]]
+        return JSONResponse({
+            "models": models, "devices": devices,
+            "idle_timeout_minutes": settings.idle_timeout_minutes,
+            "gpu": {"models": on_gpu,
+                    "running": [i for i in on_gpu if models[i]["running"]],
+                    "idle_timeout_minutes": settings.idle_timeout_minutes_on("gpu")},
+            "time": time.strftime("%F %T")})

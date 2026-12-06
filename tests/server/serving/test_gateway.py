@@ -11,6 +11,7 @@ from omnia_infer.config import (
     ConfigError,
     DevicesConfig,
     ManagedConfig,
+    ModelChoice,
     ModelSpec,
     PathsConfig,
     ServerConfig,
@@ -135,7 +136,7 @@ async def test_a_config_that_cannot_be_served_changes_nothing(gateway, tmp_path)
 
 class TestAGpuThatCannotBeProbed:
     def test_a_managed_home_is_served_on_the_cpu_and_says_why(self, tmp_path):
-        config = _config(tmp_path, probe="nvidia", managed=ManagedConfig("gpu"))
+        config = _config(tmp_path, probe="nvidia", managed=ManagedConfig.of_mode("gpu"))
         gateway = Gateway(config, probe_factory=_probes(
             cpu=fake_probe([gpu(0, backend="cpu")], "cpu")))
         assert gateway.mode == "cpu"
@@ -149,8 +150,33 @@ class TestAGpuThatCannotBeProbed:
 
     async def test_switching_back_to_the_cpu_clears_the_error(self, tmp_path):
         cpu = fake_probe([gpu(0, backend="cpu")], "cpu")
-        gateway = Gateway(_config(tmp_path, probe="nvidia", managed=ManagedConfig("gpu")),
+        gateway = Gateway(_config(tmp_path, probe="nvidia", managed=ManagedConfig.of_mode("gpu")),
                           probe_factory=_probes(cpu=cpu))
-        await gateway.reconfigure(_config(tmp_path, probe="cpu", managed=ManagedConfig("cpu")))
+        await gateway.reconfigure(_config(tmp_path, probe="cpu",
+                                          managed=ManagedConfig.of_mode("cpu")))
         assert gateway.mode_error is None and gateway.mode == "cpu"
         await gateway.shutdown()
+
+
+#: A speech model chosen in CPU mode beside a GPU text model (0.5).
+CPU_SPEECH = ModelSpec("whisper", "stt", "faster_whisper", 8725, options={"model": "w"},
+                       probe="cpu")
+
+
+class TestAModelOnItsOwnProbe:
+    def test_it_is_placed_by_the_probe_it_names(self, tmp_path):
+        nvidia, cpu = fake_probe([gpu(7)]), fake_probe([gpu(0, backend="cpu")], "cpu")
+        gateway = Gateway(_config(tmp_path, OTHER, CPU_SPEECH),
+                          probe_factory=_probes(nvidia=nvidia, cpu=cpu))
+        engines = gateway.manager.engines
+        assert (engines["other"].probe, engines["whisper"].probe) == (nvidia, cpu)
+        assert gateway.mode == "gpu" and gateway.manager.on_gpu() == {"other": True,
+                                                                       "whisper": False}
+
+    def test_with_the_gpu_gone_every_model_runs_on_the_one_cpu_probe(self, tmp_path):
+        cpu = fake_probe([gpu(0, backend="cpu")], "cpu")
+        managed = ManagedConfig(ModelChoice("other", "gpu"), (ModelChoice("whisper", "cpu"),))
+        gateway = Gateway(_config(tmp_path, OTHER, CPU_SPEECH, managed=managed),
+                          probe_factory=_probes(cpu=cpu))
+        assert gateway.mode_error["mode"] == "gpu"
+        assert {engine.probe for engine in gateway.manager.engines.values()} == {cpu}

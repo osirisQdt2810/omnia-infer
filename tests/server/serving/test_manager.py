@@ -136,6 +136,29 @@ async def test_the_reaper_uses_an_idle_timeout_changed_while_it_runs(tmp_path):
         await m.shutdown()
 
 
+async def test_the_gpus_own_idle_timeout_stops_its_models_alone(tmp_path):
+    """0.5: the GPU handed back after its own timeout; a speech model on the CPU stays up."""
+    speech = ModelSpec("whisper", "stt", "faster_whisper", 8725, options={"model": "w"},
+                       probe="cpu")
+    cfg = AppConfig(ServerConfig(idle_timeout_minutes=30, reaper_interval_seconds=0.01),
+                    PathsConfig(state=tmp_path, model_cache=tmp_path / "model-cache"),
+                    DevicesConfig(), (TEXT, speech))
+    cpus = fake_probe([gpu(0, backend="cpu")], backend="cpu")
+    m = ModelManager(cfg, fake_probe([gpu(7)]), probe_factory={"cpu": cpus}.__getitem__)
+    for engine in m.engines.values():
+        fake_lifecycle(engine)
+        await engine.ensure_running()
+        engine._last_used = time.monotonic() - 120  # idle past one minute, not past thirty
+    m.settings.update({"idle_timeout_minutes": 1, "device": "gpu"})
+    m.start_reaper()
+    try:
+        await until(lambda: not m.engines["omnia-local"].running, timeout=5)
+        await asyncio.sleep(0.05)  # several more ticks
+        assert m.engines["whisper"].running
+    finally:
+        await m.shutdown()
+
+
 @posix_only
 async def test_a_shutdown_during_the_reapers_stop_still_ends_the_model(tmp_path):
     """The shutdown cancels the reaper. Cancelled mid-stop, the stop used to take the group with

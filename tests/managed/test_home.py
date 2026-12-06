@@ -73,11 +73,19 @@ class TestTheMode:
         _config(home, "auto")
         assert home.managed and home.mode() == ""
 
-    def test_a_managed_table_names_the_mode_whatever_the_probe(self, tmp_path):
+    def test_a_model_chosen_in_gpu_mode_makes_it_gpu_whatever_the_probe(self, tmp_path):
         home = ManagedHome(tmp_path)
-        home.config_file.write_text('[devices]\nprobe = "cpu"\n\n[managed]\nmode = "gpu"\n',
-                                    encoding="utf-8")
+        home.config_file.write_text(
+            '[devices]\nprobe = "cpu"\n\n[managed.selection]\n'
+            'text = {model = "m", mode = "cpu"}\nstt = [{model = "w", mode = "gpu"}]\n',
+            encoding="utf-8")
         assert home.mode() == "gpu" and home.selection().mode == "gpu"
+
+    def test_with_no_model_chosen_the_probe_says(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        home.config_file.write_text('[devices]\nprobe = "vulkan"\n\n[managed]\nmode = "cpu"\n',
+                                    encoding="utf-8")
+        assert home.mode() == "gpu" and home.selection().mode == ""
 
     def test_an_unreadable_config_serves_nothing(self, tmp_path):
         home = ManagedHome(tmp_path)

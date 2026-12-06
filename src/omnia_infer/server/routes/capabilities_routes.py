@@ -29,7 +29,8 @@ class CapabilitiesRoutes:
         Probing runs tools (nvidia-smi), so off the event loop."""
         admin = request.state.holder.admin
         gateway = self.gateway
+        on_gpu = gateway.manager.on_gpu()
         report = await asyncio.to_thread(lambda: Capabilities.here(self.home).report(
             current_mode=gateway.mode, admin=admin, mode_error=gateway.mode_error,
-            served=gateway.config))
+            served=gateway.config, on_gpu=on_gpu))
         return JSONResponse(report)

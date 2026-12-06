@@ -17,11 +17,13 @@ An install from omnia-llm 0.3 is moved over by Omnia: its models and key are kep
 
 ## Choosing models, and the processor or the GPU
 
-Once it runs, its endpoint card in Omnia's **Keys** has a **Models & mode** row: the processor
-(CPU) or the GPU, a text model and a speech model. omnia-infer tells Omnia which models suit this
-computer in each mode and lists those first; the others still run, but slowly or with little
-memory to spare. Picking one downloads what it needs, with progress and a Cancel button, and
-starts it. Nothing else is interrupted for long: a request already running finishes first.
+Once it runs, its endpoint card in Omnia's **Keys** has a row for each kind of model (text, speech
+recognition): a model, and **CPU** or **GPU** for it. Each model has its own mode, so the text
+model can use the GPU while speech recognition runs on the processor. omnia-infer tells Omnia
+which models suit this computer in each mode and lists those first; the others still run, but
+slowly or with little memory to spare. Picking one downloads what it needs, with progress and a
+Cancel button, and starts it. Nothing else is interrupted for long: a request already running
+finishes first.
 
 - **CPU** works on every computer it supports: Windows, macOS and Linux on 64-bit Intel or AMD
   processors, and Macs with Apple Silicon.
@@ -30,6 +32,8 @@ starts it. Nothing else is interrupted for long: a request already running finis
   or an Intel GPU it runs on the processor in GPU mode too.
 - The first speech model picked in GPU mode on an NVIDIA GPU also downloads NVIDIA's cuBLAS
   libraries (about 600 MB), once.
+- A text model's first pick in a mode downloads llama.cpp for that mode. Switching it to the other
+  mode later downloads the other one too; both are kept.
 
 When the GPU cannot be used, Omnia shows the reason omnia-infer gave:
 

@@ -16,6 +16,7 @@ import httpx
 import pytest
 
 from omnia_infer import cli
+from omnia_infer.config import ModelChoice
 from omnia_infer.managed import FetchError, Installer, ManagedHome
 from omnia_infer.managed.llama_server import shown
 from omnia_infer.server.access.tokens import TokenStore
@@ -139,7 +140,8 @@ class TestInit:
         assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu"]) == 0
         said = json.loads(capsys.readouterr().out)
         assert (said["text"], said["stt"], said["engine_ports"]) == ("", [], {})
-        assert ManagedHome(tmp_path).selection().mode == "cpu"
+        assert ManagedHome(tmp_path).selection().mode == ""  # no model: its probe says
+        assert ManagedHome(tmp_path).mode() == "cpu"
 
     def test_a_new_home_needs_a_mode(self, tmp_path, capsys):
         assert cli.main(["init", "--home", str(tmp_path)]) == 1
@@ -162,7 +164,22 @@ class TestInit:
         assert cli.main(["init", "--home", home, "--mode", "cpu", "--text",
                          "qwen3-1.7b-q4_k_m"]) == 0
         assert cli.main(["init", "--home", home, "--text", ""]) == 0
-        assert ManagedHome(tmp_path).selection().text == ""
+        assert ManagedHome(tmp_path).selection().text is None
+
+    def test_a_model_may_be_given_with_its_mode(self, tmp_path, capsys):
+        """CPU only here: CI runners have no GPU (the GPU side is ManagedInit's tests)."""
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m:cpu", "--stt", "whisper-small.en:cpu"]) == 0
+        said = json.loads(capsys.readouterr().out)
+        assert said["choices"] == {"text": {"model": "qwen3-1.7b-q4_k_m", "mode": "cpu"},
+                                   "stt": [{"model": "whisper-small.en", "mode": "cpu"}]}
+        assert (said["mode"], said["text"], said["stt"]) == ("cpu", "qwen3-1.7b-q4_k_m",
+                                                             ["whisper-small.en"])
+
+    def test_a_mode_that_is_not_one_is_refused(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path), "--mode", "cpu", "--text",
+                         "qwen3-1.7b-q4_k_m:fast"]) == 1
+        assert "must be cpu or gpu" in capsys.readouterr().err
 
     def test_a_0_3_home_is_upgraded_keeping_its_mode_and_model(self, tmp_path, capsys):
         _write_home(tmp_path, free_port(), free_port())
@@ -171,7 +188,8 @@ class TestInit:
         (tmp_path / "config.toml").write_text(text, encoding="utf-8")
         assert cli.main(["init", "--home", str(tmp_path)]) == 0
         selection = ManagedHome(tmp_path).selection()
-        assert (selection.mode, selection.text) == ("cpu", "qwen3-1.7b-q4_k_m")
+        assert (selection.mode, selection.text) == ("cpu", ModelChoice("qwen3-1.7b-q4_k_m",
+                                                                       "cpu"))
 
 
 class TestInitWithTheOperatorsLlamaServer:
@@ -218,7 +236,7 @@ class TestInitWithTheOperatorsLlamaServer:
         assert cli.main(["init", "--home", home, "--stt", "whisper-small.en"]) == 0
         config = ManagedHome(tmp_path).config()
         assert config.managed.llamacpp_binary == str(server)
-        assert config.managed.text == "qwen3-1.7b-q4_k_m"  # the mode and models kept too
+        assert config.managed.text == ModelChoice("qwen3-1.7b-q4_k_m", "cpu")  # kept too
         assert config.models[0].options["binary"] == str(server)
         assert cli.main(["init", "--home", home, "--llamacpp-binary", ""]) == 0
         assert ManagedHome(tmp_path).config().managed.llamacpp_binary == ""
