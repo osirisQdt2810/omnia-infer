@@ -12,7 +12,9 @@ from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.environment import Environment, MemoryModel, Platform
 from omnia_infer.install.install_record import InstallRecord
+from omnia_infer.install.model_installer import ModelInstaller
 from omnia_infer.install.model_library import ModelLibrary
+from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
 from omnia_infer.services.admin.library_service import ModelLibraryService
 from omnia_infer.services.jobs import JobBoard
 from tests.helpers import until
@@ -34,7 +36,7 @@ def _catalog():
     return ModelCatalog([model])
 
 
-def _service(tmp_path, engine_installer):
+def _service(tmp_path, engine_installer, model_installer=None):
     catalog = _catalog()
     resolver = BackendResolver()
     model_offer = ModelOffer(resolver)
@@ -51,9 +53,11 @@ def _service(tmp_path, engine_installer):
                                    home.engines_dir)
     model_manager = ModelManager({})
     job_board = JobBoard()
-    return ModelLibraryService(catalog, model_offer, availability, install_record, model_library,
-                               home, engine_installer, job_board, engine_service, model_manager,
-                               "0.6.0")
+    catalog_lookup = CatalogLookup(catalog, model_offer, availability)
+    engine_installation = EngineInstallation(engine_installer, install_record,
+                                             model_installer or ModelInstaller(), "0.6.0")
+    return ModelLibraryService(catalog_lookup, engine_installation, model_library, home,
+                               job_board, engine_service, model_manager)
 
 
 def _env():
@@ -76,3 +80,36 @@ async def test_prepare_marks_the_model_prepared_in_that_mode(tmp_path):
     await until(lambda: job.state in ("done", "failed"))
     entry = service.model_library.entry("m")
     assert "cpu" in entry.prepared_modes
+
+
+async def test_fetch_runs_through_the_model_installer_every_container_actually_wires(tmp_path):
+    """``EngineInstallation.model_installer`` is a required field, not an assert-guarded
+    optional: a real fetch reaches the weights through it, end to end."""
+    from omnia_infer.catalog.pinned_asset import PinnedAsset
+
+    model = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                      variants=(ModelVariant(
+                          "llamacpp", (Mode.CPU,),
+                          assets=(PinnedAsset("http://x/w.gguf", 4, "deadbeef", "w.gguf"),),
+                          fit={Mode.CPU: ModeFit(1)}),))
+    fetched = []
+
+    class FakeFetch:
+        def fetch(self, asset, dest, progress, cancelled=None):
+            fetched.append(asset.name)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(b"x" * asset.size)
+            return dest
+
+    installer = FakeEngineInstaller()
+    model_installer = ModelInstaller(engine_installer=installer, fetch=FakeFetch())
+    service = _service(tmp_path, installer, model_installer)
+    # Patch the catalog to carry this test's own pinned asset.
+    lookup = service.catalog_lookup
+    service.catalog_lookup = CatalogLookup(ModelCatalog([model]), lookup.model_offer,
+                                           lookup.availability)
+    job = service.fetch("m", "cpu", _env())
+    await until(lambda: job.state in ("done", "failed"))
+    assert job.state == "done"
+    assert fetched == ["w.gguf"]
+    assert service.model_library.entry("m").weights_present
