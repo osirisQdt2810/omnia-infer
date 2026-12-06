@@ -70,7 +70,8 @@ class ApplySelectionStep(JobStep):
                 for spec, mode, variant in entries:
                     registration = self.worker_pool_factory.build(spec, mode, variant)
                     self.model_manager.register(registration.model_id, kind, registration.pool,
-                                                registration.probe_name, registration.on_gpu)
+                                                registration.probe_name, registration.on_gpu,
+                                                registration.engine_name)
 
         await self.config_swap.swap(apply)
         progress.set(100.0)

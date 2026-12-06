@@ -25,15 +25,16 @@ class ModelNotServed(LookupError):
 
 
 class _Entry:
-    __slots__ = ("model_id", "kind", "pool", "probe_name", "on_gpu")
+    __slots__ = ("model_id", "kind", "pool", "probe_name", "on_gpu", "engine_name")
 
     def __init__(self, model_id: str, kind: str, pool: "WorkerPool", probe_name: str,
-                on_gpu: bool) -> None:
+                on_gpu: bool, engine_name: str) -> None:
         self.model_id = model_id
         self.kind = kind
         self.pool = pool
         self.probe_name = probe_name
         self.on_gpu = on_gpu
+        self.engine_name = engine_name
 
 
 class ModelManager:
@@ -47,9 +48,9 @@ class ModelManager:
         self._entries: dict[str, _Entry] = {}
 
     def register(self, model_id: str, kind: str, pool: "WorkerPool", probe_name: str,
-                on_gpu: bool) -> None:
+                on_gpu: bool, engine_name: str) -> None:
         self.probes.setdefault(probe_name, self.probes.get(probe_name))
-        self._entries[model_id] = _Entry(model_id, kind, pool, probe_name, on_gpu)
+        self._entries[model_id] = _Entry(model_id, kind, pool, probe_name, on_gpu, engine_name)
 
     def unregister(self, model_id: str) -> Optional["WorkerPool"]:
         entry = self._entries.pop(model_id, None)
@@ -57,6 +58,12 @@ class ModelManager:
 
     def model_ids_of(self, kind: str) -> list[str]:
         return [e.model_id for e in self._entries.values() if e.kind == kind]
+
+    def engines_in_use(self) -> frozenset[str]:
+        """Every engine a live pool uses right now — catalog-tracked or a hand config alike
+        (``EngineService.prune()``'s own check, so it never deletes an env a running worker
+        still needs, prepared-library bookkeeping or not)."""
+        return frozenset(e.engine_name for e in self._entries.values())
 
     # --- routing -----------------------------------------------------------------------------
     def route(self, kind: str, requested: str = "") -> Optional[str]:

@@ -49,9 +49,9 @@ def _service(tmp_path, engine_installer, model_installer=None):
     from omnia_infer.serving import ModelManager
 
     home = HomeLayout(tmp_path)
-    engine_service = EngineService(install_record, model_library, EngineUninstaller(),
-                                   home.engines_dir)
     model_manager = ModelManager({})
+    engine_service = EngineService(install_record, model_library, EngineUninstaller(),
+                                   home.engines_dir, model_manager)
     job_board = JobBoard()
     catalog_lookup = CatalogLookup(catalog, model_offer, availability)
     engine_installation = EngineInstallation(engine_installer, install_record,
