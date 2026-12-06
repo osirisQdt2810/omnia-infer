@@ -175,6 +175,21 @@ def test_repeated_slashes_collapse_before_a_request_is_routed(gateway, path, mod
     assert gateway.started == [model] and gateway.forwarded[0].url.path == upstream
 
 
+@pytest.mark.parametrize("path, kind, served", [
+    ("/v1/chat/completions", "text", "omnia-local"),
+    ("/v1/images/generations", "image", "sdxl-turbo"),
+])
+def test_a_model_not_served_is_a_404_for_every_kind(gateway, path, kind, served):
+    """The text and image routes refuse an unserved model as speech does; nothing starts."""
+    r = gateway.request("POST", path, json={"model": "gemma-4-26b-a4b-it"})
+    assert r.status_code == 404 and gateway.started == []
+    error = r.json()["error"]
+    assert error["type"] == "model_not_served"
+    assert error["message"].startswith(
+        f"this server does not serve 'gemma-4-26b-a4b-it' as a {kind} model; "
+        f"it serves {served!r}.")
+
+
 def test_an_engine_that_does_not_answer_is_not_called_a_failed_start(gateway):
     """httpx's timeouts carry no message; the type is then the only clue there is."""
     def times_out(request):
@@ -573,10 +588,10 @@ class TestSpeechRecognition:
         return gateway
 
     def _transcribe(self, gateway, path="/v1/audio/transcriptions", **data):
-        return gateway.request("POST", path, data={"model": "whisper-1", **data},
+        return gateway.request("POST", path, data={"model": STT.id, **data},
                                files={"file": ("a.wav", b"RIFF-audio", "audio/wav")})
 
-    def test_a_transcription_reaches_the_speech_model_whatever_model_it_names(self, speech):
+    def test_a_transcription_reaches_the_speech_model_it_names(self, speech):
         r = self._transcribe(speech, response_format="verbose_json")
         assert r.status_code == 200 and r.json() == {"text": "B."}
         assert speech.started == ["whisper-small.en"]
@@ -585,6 +600,22 @@ class TestSpeechRecognition:
         # Forwarded as it came: the multipart body untouched, its boundary kept.
         assert sent.headers["content-type"].startswith("multipart/form-data; boundary=")
         assert b"RIFF-audio" in sent.content and b"verbose_json" in sent.content
+
+    @pytest.mark.parametrize("model", ["whisper-large-v3-turbo", "whisper-1", "omnia-local"])
+    def test_a_model_not_served_is_a_404_not_another_model(self, speech, model):
+        """A learner picked a speech model the server does not serve: refused, naming the one
+        it serves, instead of answered by that one under the picked name."""
+        r = self._transcribe(speech, model=model)
+        assert r.status_code == 404 and speech.started == []
+        error = r.json()["error"]
+        assert error["type"] == "model_not_served"
+        assert f"does not serve {model!r} as a stt model" in error["message"]
+        assert "it serves 'whisper-small.en'" in error["message"]
+
+    def test_a_form_naming_no_model_reaches_the_speech_model(self, speech):
+        r = speech.request("POST", "/v1/audio/transcriptions",
+                           files={"file": ("a.wav", b"RIFF-audio", "audio/wav")})
+        assert r.status_code == 200 and speech.started == ["whisper-small.en"]
 
     def test_the_form_model_picks_the_exact_one(self, tmp_path):
         other = ModelSpec("whisper-large-v3", "stt", "faster_whisper", 8726,
