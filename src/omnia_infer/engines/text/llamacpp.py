@@ -110,13 +110,14 @@ class LlamaCppEngine(TextEngine):
                                                                       "vulkan")),
     )
 
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
         options = self.check_options(model)
         source = (["-hf", options.hf_repo, *(["-hff", options.model] if options.model else [])]
                  if options.hf_repo else ["-m", options.model])
         binary = options.binary or str(env.bin_path("llama-server"))
         argv = (binary, *source, "--host", "127.0.0.1", "--port",
-               str(device.port), "--alias", model.id, "-c",
+               str(port), "--alias", model.id, "-c",
                str(model.ctx_size or options.ctx_size),
                "-ngl", str(0 if device.backend == "cpu" else options.gpu_layers),
                *model.server_args, *options.extra_args)

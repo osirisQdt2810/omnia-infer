@@ -42,11 +42,12 @@ class PiperEngine(TextToSpeechEngine):
         PlatformBuild(Mode.CPU, _plan, PlatformPattern.ANY),
     )
 
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
         options = self.check_options(model)
         voice = options.voice or model.id
         voice_path = env.model_cache / "tts" / "piper" / voice / f"{voice}.onnx"
         argv = (str(env.python), "-m", "omnia_infer.workers.tts.tts_main", "--engine", "piper",
                "--model-dir", str(voice_path), "--model-id", model.id, "--host", "127.0.0.1",
-               "--port", str(device.port))
+               "--port", str(port))
         return WorkerLaunch(argv=argv)

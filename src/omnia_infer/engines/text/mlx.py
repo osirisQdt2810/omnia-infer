@@ -46,10 +46,11 @@ class MlxEngine(TextEngine):
         PlatformBuild(Mode.GPU, _plan, PlatformPattern("macos", "arm64", "metal")),
     )
 
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
         options = self.check_options(model)
         argv = (str(env.python), "-m", "mlx_lm.server", "--model", options.model,
-               "--host", "127.0.0.1", "--port", str(device.port),
+               "--host", "127.0.0.1", "--port", str(port),
                "--max-tokens", str(options.max_tokens))
         return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
                                                                 / "hub")})

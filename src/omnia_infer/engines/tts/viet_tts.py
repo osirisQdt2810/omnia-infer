@@ -49,9 +49,10 @@ class VietTtsEngine(TextToSpeechEngine):
         PlatformBuild(Mode.GPU, _gpu_plan, PlatformPattern(accelerator="cuda")),
     )
 
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
         model_dir = env.model_cache / "tts" / "viet_tts"
         argv = (str(env.python), "-m", "omnia_infer.workers.tts.tts_main", "--engine",
                "viet_tts", "--model-dir", str(model_dir), "--model-id", model.id, "--host",
-               "127.0.0.1", "--port", str(device.port))
+               "127.0.0.1", "--port", str(port))
         return WorkerLaunch(argv=argv)

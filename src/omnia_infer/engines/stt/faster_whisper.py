@@ -87,7 +87,8 @@ class FasterWhisperEngine(SpeechToTextEngine):
         PlatformBuild(Mode.GPU, _gpu_plan, PlatformPattern(accelerator="cuda")),
     )
 
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
         options = self.check_options(model)
         cuda = device.backend == "nvidia"
         compute = options.compute_type
@@ -99,6 +100,6 @@ class FasterWhisperEngine(SpeechToTextEngine):
         model_dir = given if given.is_absolute() else env.model_cache / "whisper" / given
         argv = (str(env.python), "-m", "omnia_infer.workers.stt.whisper_main", "--model-dir",
                str(model_dir), "--model-id", model.id, "--device", "cuda" if cuda else "cpu",
-               "--compute-type", compute, "--host", "127.0.0.1", "--port", str(device.port),
+               "--compute-type", compute, "--host", "127.0.0.1", "--port", str(port),
                "--cpu-threads", str(options.cpu_threads), "--beam-size", str(options.beam_size))
         return WorkerLaunch(argv=argv, library_dirs=env.library_dirs if cuda else ())

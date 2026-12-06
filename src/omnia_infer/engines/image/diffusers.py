@@ -52,10 +52,11 @@ class DiffusersEngine(ImageEngine):
         PlatformBuild(Mode.GPU, _plan, PlatformPattern(accelerator="metal")),
     )
 
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
         options = self.check_options(model)
         argv = (str(env.python), "-m", "omnia_infer.workers.image.image_main", "--model",
-               options.model, "--host", "127.0.0.1", "--port", str(device.port),
+               options.model, "--host", "127.0.0.1", "--port", str(port),
                "--steps", str(options.steps), "--device", device.backend,
                *(() if options.cpu_offload else ("--no-cpu-offload",)))
         return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
