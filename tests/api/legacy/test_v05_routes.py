@@ -30,6 +30,27 @@ def server():
             yield client, admin, use_only
 
 
+@pytest.fixture
+def server_and_container():
+    """Like ``server``, but also hands back the ``Container`` itself — for a test that needs
+    to mark a model prepared directly, the same way a real ``prepare`` job would leave it."""
+    with tempfile.TemporaryDirectory() as d:
+        container = Container(Path(d))
+        admin = container.tokens.issue("admin", admin=True)
+        app = ApiApp(container).build()
+        with TestClient(app) as client:
+            yield client, admin, container
+
+
+def _prepare(container, model_id: str, mode: str) -> None:
+    container.model_library.mark_prepared(model_id, mode, "llamacpp")
+    container.model_library.mark_weights(model_id, present=True, weights_mib=1)
+    # "prepared" (not "update_available") needs the engine's own install_record entry too;
+    # env="operator" skips the lock-fingerprint comparison entirely (the same shortcut
+    # EnsureEngineStep itself takes for an operator's own binary).
+    container.install_record.adopt("llamacpp", (mode,), container.version, env="operator")
+
+
 def _auth(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
@@ -59,8 +80,20 @@ class TestCapabilities:
         assert use_caps["control"]["can_setup"] is False
         assert use_caps["control"]["reason_code"] == "not_admin"
 
-    def test_a_050_model_entry_has_every_field_the_reader_reads(self, server):
-        client, admin, _use = server
+    def test_control_admin_also_reflects_the_tokens_scope_not_a_hardcoded_true(self, server):
+        """The review's own named bug: ``control.admin`` was ``True`` for every token, even a
+        use-only one."""
+        client, admin, use_only = server
+
+        admin_caps = client.get("/capabilities", headers=_auth(admin)).json()
+        use_caps = client.get("/capabilities", headers=_auth(use_only)).json()
+
+        assert admin_caps["control"]["admin"] is True
+        assert use_caps["control"]["admin"] is False
+
+    def test_a_050_model_entry_has_every_field_the_reader_reads(self, server_and_container):
+        client, admin, container = server_and_container
+        _prepare(container, "qwen3-1.7b-q4_k_m", "cpu")
 
         body = client.get("/capabilities", headers=_auth(admin)).json()
         entry = body["models"]["text"]["cpu"][0]
@@ -68,6 +101,24 @@ class TestCapabilities:
         assert set(entry) >= {"id", "kind", "size_mb", "needs_mib", "fits", "viable",
                               "recommended", "default", "present", "runs_on", "licence",
                               "language"}
+
+    def test_an_unprepared_model_is_not_listed_at_all(self, server):
+        """The review's own named NIT: /capabilities lists prepared models only — picking one
+        it lists must never answer model_not_prepared."""
+        client, admin, _use = server
+
+        body = client.get("/capabilities", headers=_auth(admin)).json()
+
+        assert body["models"]["text"]["cpu"] == [] and body["kinds"] == []
+
+    def test_a_prepared_model_is_listed_once_it_is(self, server_and_container):
+        client, admin, container = server_and_container
+        _prepare(container, "qwen3-1.7b-q4_k_m", "cpu")
+
+        body = client.get("/capabilities", headers=_auth(admin)).json()
+
+        assert [m["id"] for m in body["models"]["text"]["cpu"]] == ["qwen3-1.7b-q4_k_m"]
+        assert "text" in body["kinds"]
 
     def test_the_050_selection_choices_shape_is_there(self, server):
         client, admin, _use = server
@@ -184,6 +235,14 @@ class TestStatusSettingsStop:
         response = client.post("/stop", headers=_auth(admin), json={})
 
         assert response.status_code == 200 and response.json() == {"stopped": True}
+
+    def test_warm_is_aliased_too(self, server):
+        """The review's own named NIT: 0.5 never had /admin/warm's own path."""
+        client, admin, _use = server
+
+        response = client.post("/warm", headers=_auth(admin), json={})
+
+        assert response.status_code == 202 and response.json() == {"warming": []}
 
     def test_put_settings_refuses_an_out_of_range_idle_timeout(self, server):
         """A use-only key's own denial of service otherwise: 0 stops every model at the next

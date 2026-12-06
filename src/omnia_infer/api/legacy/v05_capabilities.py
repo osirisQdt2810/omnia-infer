@@ -34,15 +34,20 @@ class V05Capabilities:
 
     def build(self, env: "Environment", holder: Optional["TokenHolder"]) -> dict[str, Any]:
         report = self.machine.report()
+        # Every model this machine could run (for models_present/disk — weights present is a
+        # different question from env-prepared, §2.6) vs. only what is actually choosable
+        # right now (0.5's own "models": picking an unprepared one is model_not_prepared).
         listing = self.library.list(env, show_all=True)
+        prepared_listing = self.library.list(env, show_all=True, prepared=True)
         by_kind: dict[str, dict[str, list]] = {kind: {m: [] for m in _MODES} for kind in _KINDS}
-        for model in listing.models:
+        for model in prepared_listing.models:
             if model.kind not in by_kind:
                 continue
             for mode_name, state in model.modes.items():
                 by_kind[model.kind][mode_name].append(self._entry(model, mode_name, state))
         text_engine = self._text_engine_modes(env)
         current = self.selection.current()
+        is_admin = bool(holder and holder.admin)
         return {
             "version": self.version,
             "managed": True,
@@ -56,9 +61,9 @@ class V05Capabilities:
                                if any(s.weights == "present" for s in m.modes.values())],
             "engines": {"faster_whisper": {"installed": self._faster_whisper_installed(env)}},
             "selection": self.selection_payload(current),
-            "control": {"can_setup": bool(holder and holder.admin), "admin": True,
-                       "reason_code": "" if holder and holder.admin else "not_admin",
-                       "reason": "" if holder and holder.admin else
+            "control": {"can_setup": is_admin, "admin": is_admin,
+                       "reason_code": "" if is_admin else "not_admin",
+                       "reason": "" if is_admin else
                        "This key cannot change the server; paste an admin key."},
             "disk": {"free_mib": listing.disk.free_mib},
         }
