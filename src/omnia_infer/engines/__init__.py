@@ -1,31 +1,25 @@
-"""Engines: how a model is served.
+"""The domain: what an engine is. Never imports ``api``, ``services``, ``serving`` or
+``install`` at runtime (§3.2) — only under ``TYPE_CHECKING``, for an annotation.
 
-    engine.py    Engine: the interface the gateway talks to; EngineBusy
-    options.py   EngineOptions: a model's ``[models.options]`` read into its engine's ``Options``
-    registry.py  ENGINES and ``@register_engine``: ``[[models]] engine = "<name>"``
-    process/     ProcessEngine: a model as a child process on a loopback port, and its parts
-    backends/    the engines that run on more than one platform:
-
-    vllm            text   NVIDIA (CUDA), AMD (ROCm build of vLLM)
-    diffusers       image  NVIDIA, AMD, Apple (MPS), CPU
-    llamacpp        text   every platform (GGUF; llama.cpp's own server)
-    faster_whisper  stt    every platform; the GPU through CUDA, the CPU elsewhere
-
-An engine that runs on ONE platform only lives with that platform, in
-``omnia_infer.platforms.<platform>`` (MLX, under ``apple``). Either way it registers by name with
-``@register_engine`` and says where it runs in ``backends``.
+    engine.py          Engine (ABC): stateless — the running thing is a Worker
+    registry.py         EngineRegistry + ENGINES + @register_engine
+    engine_support.py   EngineSupport: per mode supported | viable | reason_code | backend
+    worker_launch.py    WorkerLaunch: argv, env, health path, ready timeout, concurrency
+    options.py          EngineOptions: a model's ``[models.options]`` -> its engine's Options
+    platform_build.py   PlatformBuild: mode × PlatformPattern -> InstallPlan, checks
+    requirements/        what an engine needs installed, per mode (value objects)
+    text/, stt/, tts/, embeddings/, image/   the concrete engines, by kind
+    locks/               package data: ``<engine>/<os>-<arch>-<accel>.txt``
 """
 
-from omnia_infer.engines.engine import Engine, EngineBusy
+# Importing every kind package runs its engines' @register_engine decorators.
+from omnia_infer.engines import embeddings, image, stt, text, tts  # noqa: E402,F401
+from omnia_infer.engines.engine import Engine
+from omnia_infer.engines.engine_support import EngineSupport
 from omnia_infer.engines.options import EngineOptions, NoOptions
+from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.registry import ENGINES, register_engine
+from omnia_infer.engines.worker_launch import WorkerLaunch
 
-# isort: split
-from omnia_infer.engines.process import ProcessEngine
-
-# isort: split
-# The portable engines register themselves on import, after the names they subclass exist.
-from omnia_infer.engines import backends  # noqa: E402, F401 - registration
-
-__all__ = ["ENGINES", "Engine", "EngineBusy", "EngineOptions", "NoOptions", "ProcessEngine",
-           "register_engine"]
+__all__ = ["ENGINES", "Engine", "EngineOptions", "EngineSupport", "NoOptions", "PlatformBuild",
+           "WorkerLaunch", "register_engine"]

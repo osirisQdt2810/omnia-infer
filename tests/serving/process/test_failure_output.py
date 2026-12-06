@@ -1,0 +1,71 @@
+"""What a failed process said, cut down to the lines that say why, and masked."""
+
+from __future__ import annotations
+
+from omnia_infer.serving.process import FailureOutput
+
+#: What llama.cpp's prebuilt CUDA build printed on Ubuntu 22.04, as the gateway's user saw it.
+LOADER = """\
+/home/someone/omnia-infer/bin/llama.cpp/b12977-cuda/llama-b12977/llama-server: \
+/lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.38' not found (required by \
+/home/someone/omnia-infer/bin/llama.cpp/b12977-cuda/llama-b12977/libllama.so.1)
+llama-server: /lib/x86_64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.32' not found
+"""
+
+
+def test_the_loaders_lines_are_kept_with_the_home_shown_as_a_tilde():
+    lines = FailureOutput(LOADER, home="/home/someone").lines()
+    assert len(lines) == 2
+    assert lines[0].startswith("~/omnia-infer/bin/llama.cpp/b12977-cuda/")
+    assert "version `GLIBC_2.38' not found" in lines[0]
+    assert "GLIBCXX_3.4.32' not found" in lines[1]
+    assert "/home/someone" not in " ".join(lines)
+
+
+def test_an_old_runtime_is_recognised():
+    assert FailureOutput(LOADER).runtime_too_old
+    assert not FailureOutput("CUDA error: out of memory").runtime_too_old
+
+
+def test_the_telling_lines_win_over_the_chatter_after_them():
+    text = "loading model\nerror: failed to open model.gguf\nmain: exiting\nbye\n"
+    assert FailureOutput(text, home="").lines() == ["error: failed to open model.gguf"]
+
+
+def test_with_no_telling_line_the_last_lines_are_kept():
+    text = "\n".join(f"line {i}" for i in range(10))
+    assert FailureOutput(text, home="").lines(limit=2) == ["line 8", "line 9"]
+
+
+def test_nothing_said_is_an_empty_summary():
+    assert FailureOutput("\n\n", home="").summary() == ""
+
+
+def test_tokens_and_keys_are_masked():
+    token = "omnia-" + "Ab1" * 14
+    text = (f"error: Authorization: Bearer {token}\n"
+            f"failed: api_key=sk-{'x' * 30} hf_{'Q' * 30} and a random {'aZ9' * 12}\n")
+    said = FailureOutput(text, home="").summary()
+    assert token not in said and "sk-" not in said and "hf_" not in said
+    assert "aZ9aZ9" not in said and "***" in said
+
+
+def test_file_names_and_digests_are_not_taken_for_tokens():
+    name = "cudart-llama-b12977-bin-ubuntu-cuda-12.8-x64"
+    digest = "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9"
+    said = FailureOutput(f"error: {name}/libcudart.so.12 {digest}", home="").summary()
+    assert name in said and digest in said
+
+
+def test_only_this_runs_lines_are_read_from_a_log(tmp_path):
+    log = tmp_path / "m.log"
+    log.write_bytes(b"=== m on cpu ===\nerror: an earlier run's failure\n=== m on cpu ===\n")
+    offset = log.stat().st_size
+    with open(log, "ab") as out:
+        out.write(LOADER.encode())
+    lines = FailureOutput.from_log(log, offset).lines()
+    assert len(lines) == 2 and not any("earlier" in line for line in lines)
+
+
+def test_a_missing_log_says_nothing(tmp_path):
+    assert FailureOutput.from_log(tmp_path / "none.log").summary() == ""

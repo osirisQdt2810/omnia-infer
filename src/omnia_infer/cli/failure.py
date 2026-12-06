@@ -52,12 +52,14 @@ class Failure:
 
     @staticmethod
     def _codes() -> tuple[tuple[type[BaseException] | tuple[type[BaseException], ...], str], ...]:
-        """Exception types and their codes, most specific first (DiskFull is a FetchError).
-        Imported here, not at the top: ``--help`` should not load the managed install."""
+        """Exception types and their codes, most specific first.
+
+        Imported here, not at the top: ``--help`` should not load the install layer. The
+        install-time failures (``services.failures``: ``DiskFullError``, ``FetchFailedError``)
+        are added once ``install/`` exists (PR A step 3); until then their CLI commands raise
+        plain ``RuntimeError``, caught below like any other.
+        """
         from omnia_infer.config import ConfigError
         from omnia_infer.devices import DeviceError
-        from omnia_infer.managed import DiskFull, EngineUnusable, FetchError, UnsafeArchive
 
-        return ((DiskFull, "disk_full"), (EngineUnusable, "engine_unusable"),
-                ((FetchError, UnsafeArchive), "fetch_failed"), (ConfigError, "config"),
-                (DeviceError, "device"), (KeyError, "unknown_model"))
+        return ((ConfigError, "config"), (DeviceError, "device"), (KeyError, "unknown_model"))

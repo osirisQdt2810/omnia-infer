@@ -41,23 +41,25 @@ def test_python_m_runs_the_command(module):
     assert done.returncode == 0 and "usage: omnia-infer" in done.stdout
 
 
-@pytest.mark.parametrize("module", ["omnia_infer.workers.titled",
-                                    "omnia_infer.workers.whisper_server",
-                                    "omnia_infer.workers.diffusers_server"])
+@pytest.mark.parametrize("module", ["omnia_infer.workers.stt.whisper_main",
+                                    "omnia_infer.workers.tts.tts_main",
+                                    "omnia_infer.workers.embeddings.embeddings_main",
+                                    "omnia_infer.workers.image.image_main"])
 def test_the_worker_modules_the_engines_start_have_a_main(module):
-    """An engine's command names its worker by module path (``workers.titled`` runs its
-    ``main()``): a moved worker is a model that never starts."""
+    """An engine's command names its worker by module path: a moved worker is a model that
+    never starts."""
     assert callable(importlib.import_module(module).main)
 
 
 def test_the_engines_still_name_those_workers():
-    from omnia_infer.engines.backends import diffusers, faster_whisper
-    from omnia_infer.engines.process import process_engine
+    from omnia_infer.engines.image import diffusers
+    from omnia_infer.engines.stt import faster_whisper
+    from omnia_infer.engines.tts import kokoro, piper, viet_tts
 
     sources = [Path(m.__file__).read_text(encoding="utf-8")
-               for m in (diffusers, faster_whisper, process_engine)]
-    for module in ("omnia_infer.workers.titled", "omnia_infer.workers.whisper_server",
-                   "omnia_infer.workers.diffusers_server"):
+               for m in (diffusers, faster_whisper, kokoro, piper, viet_tts)]
+    for module in ("omnia_infer.workers.stt.whisper_main", "omnia_infer.workers.tts.tts_main",
+                   "omnia_infer.workers.image.image_main"):
         assert any(f'"{module}"' in source for source in sources), module
 
 

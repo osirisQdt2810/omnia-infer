@@ -32,10 +32,11 @@ from omnia_infer.config.sections import (
     ModelChoice,
     ModelSpec,
     PathsConfig,
+    ServedModel,
     ServerConfig,
 )
 
 __all__ = ["HOME_ENV", "INSTALLED_HOME", "KINDS", "LEGACY_HOME_ENV", "LEGACY_INSTALLED_HOME",
            "MODES", "ROOT", "AppConfig", "ConfigError", "CpuBusyOverride", "DevicesConfig",
            "HomeResolver", "ManagedConfig", "ModelChoice", "ModelSpec", "PathsConfig",
-           "SectionReader", "ServerConfig", "resolve_home"]
+           "SectionReader", "ServedModel", "ServerConfig", "resolve_home"]

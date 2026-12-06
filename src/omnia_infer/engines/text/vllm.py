@@ -1,0 +1,62 @@
+"""vLLM: Linux CUDA only, serving catalog *variants* rather than models of its own (D6, §2.5).
+
+Verify on a real GPU host before the catalog prefers it over llama.cpp for a shared model
+(§2.4): ``gpu_memory_utilization`` under the "one free device" rule, and the wheels on glibc
+2.35 (noted; not verifiable in CI without a GPU).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from typing import TYPE_CHECKING, ClassVar
+
+from omnia_infer_client.schemas.common import Mode
+
+from omnia_infer.engines.platform_build import PlatformBuild
+from omnia_infer.engines.registry import register_engine
+from omnia_infer.engines.requirements import InstallPlan, PipLockRequirement
+from omnia_infer.engines.text.base import TextEngine
+from omnia_infer.engines.worker_launch import WorkerLaunch
+from omnia_infer.environment import PlatformPattern
+
+if TYPE_CHECKING:
+    from omnia_infer.config.sections.served_model import ServedModel
+    from omnia_infer.devices import Device
+    from omnia_infer.environment import Environment
+    from omnia_infer.install.env.engine_env import EngineEnv
+
+
+def _plan(env: "Environment") -> InstallPlan:
+    return InstallPlan((PipLockRequirement("vllm", env.platform.os, env.platform.arch,
+                                          env.platform.accelerator, download_mib=4200),))
+
+
+@dataclasses.dataclass(frozen=True)
+class VllmOptions:
+    #: A local path or a Hugging Face repo id.
+    model: str
+    #: vLLM PREALLOCATES this share of the card; keep headroom on a shared GPU.
+    gpu_memory_utilization: float = 0.9
+    max_model_len: int = 4096
+    extra_args: tuple[str, ...] = ()
+
+
+@register_engine("vllm")
+class VllmEngine(TextEngine):
+    label: ClassVar[str] = "vLLM"
+    Options = VllmOptions
+
+    builds: ClassVar[tuple[PlatformBuild, ...]] = (
+        PlatformBuild(Mode.GPU, _plan, PlatformPattern("linux", "x86_64", "cuda")),
+    )
+
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+        options = self.check_options(model)
+        argv = (str(env.bin_path("vllm")), "serve", options.model, "--host",
+               "127.0.0.1", "--port", str(device.port), "--served-model-name", model.id,
+               "--max-model-len", str(options.max_model_len),
+               "--gpu-memory-utilization", str(options.gpu_memory_utilization),
+               "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
+               *model.server_args, *options.extra_args)
+        return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
+                                                                / "hub")})

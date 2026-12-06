@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import dataclasses
 import typing
-from typing import Any
+from typing import Any, Mapping, Protocol
 
-from omnia_infer.config import ConfigError, ModelSpec
+from omnia_infer.config import ConfigError
 
 #: What an option of each type takes, in the words an error uses.
 _WANTED = {bool: "true or false", int: "a whole number", float: "a number", str: "a string"}
+
+
+class _HasOptions(Protocol):
+    """Anything with an engine-specific options table — a hand config's ``ModelSpec`` (0.5) or
+    the catalog's ``ServedModel`` (0.6): :class:`EngineOptions` only ever reads ``.options``."""
+
+    options: Mapping[str, Any]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -23,8 +30,8 @@ class EngineOptions:
     def __init__(self, options_type: type) -> None:
         self.options_type = options_type
 
-    def read(self, spec: ModelSpec, where: str) -> Any:
-        """``spec``'s options as an ``Options`` instance.
+    def read(self, model: _HasOptions, where: str) -> Any:
+        """``model``'s options as an ``Options`` instance.
 
         Raises:
             ConfigError: an unknown option, one of the wrong type, a required one missing, or a
@@ -32,14 +39,14 @@ class EngineOptions:
         """
         hints = typing.get_type_hints(self.options_type)
         known = {f.name: hints[f.name] for f in dataclasses.fields(self.options_type)}
-        unknown = set(spec.options) - set(known)
+        unknown = set(model.options) - set(known)
         if unknown:
             raise ConfigError(
                 f"{where}: unknown option(s) {', '.join(sorted(unknown))}; "
                 f"known: {', '.join(sorted(known)) or 'none'}"
             )
         values = {name: self._value(where, name, known[name], value)
-                  for name, value in spec.options.items()}
+                  for name, value in model.options.items()}
         try:
             return self.options_type(**values)
         except (TypeError, ValueError) as exc:  # a required option missing; a bad combination

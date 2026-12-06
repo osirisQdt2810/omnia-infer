@@ -1,33 +1,40 @@
-"""What every engine checks before it runs: the platform, and each option's name and type."""
+"""What every engine checks: each option's name and type (``check_options``), and whether it
+can serve a mode on a given ``Environment`` (``support``/``requirements``)."""
 
 from __future__ import annotations
 
 import pytest
+from omnia_infer_client.schemas.common import Mode
 
-import omnia_infer.platforms  # noqa: F401 - registration
-from omnia_infer.config import ConfigError, CpuBusyOverride
+from omnia_infer.config import ConfigError
+from omnia_infer.config.sections.served_model import ServedModel
 from omnia_infer.engines import ENGINES
-from tests.helpers import fake_probe, spec
+from omnia_infer.environment import Environment, MemoryModel, Platform
+
+
+def _model(**options):
+    options.setdefault("model", "x")
+    return ServedModel(id="m", kind="text", mode="gpu", options=options)
+
+
+def _env(os="linux", arch="x86_64", accelerator="cuda", glibc="2.35"):
+    return Environment(Platform(os, arch, accelerator), MemoryModel("discrete", 32768),
+                       glibc=glibc if os == "linux" else None)
 
 
 class TestConfigIsChecked:
-    def test_an_engine_refuses_a_platform_it_does_not_run_on(self, paths):
-        with pytest.raises(ConfigError, match="runs on apple"):
-            ENGINES.get("mlx")(spec(engine="mlx"), fake_probe(backend="nvidia"), paths)
-
-    def test_an_unknown_option_is_refused(self, paths):
+    def test_an_unknown_option_is_refused(self):
         with pytest.raises(ConfigError, match="unknown option"):
-            ENGINES.get("vllm")(spec(max_len=9), fake_probe(), paths)
+            ENGINES.get("vllm")().check_options(_model(max_len=9))
 
-    def test_a_missing_required_option_is_refused(self, paths):
-        s = spec()
-        s.options.pop("model")
+    def test_a_missing_required_option_is_refused(self):
+        model = ServedModel(id="m", kind="text", mode="gpu", options={})
         with pytest.raises(ConfigError):
-            ENGINES.get("vllm")(s, fake_probe(), paths)
+            ENGINES.get("vllm")().check_options(model)
 
-    def test_a_list_option_is_read_as_a_tuple(self, paths):
-        engine = ENGINES.get("vllm")(spec(extra_args=["--enforce-eager"]), fake_probe(), paths)
-        assert engine.options.extra_args == ("--enforce-eager",)
+    def test_a_list_option_is_read_as_a_tuple(self):
+        options = ENGINES.get("vllm")().check_options(_model(extra_args=["--enforce-eager"]))
+        assert options.extra_args == ("--enforce-eager",)
 
     @pytest.mark.parametrize("options", [
         {"extra_args": "--threads 4"},  # split into characters, it would pass eleven arguments
@@ -38,21 +45,44 @@ class TestConfigIsChecked:
         {"gpu_memory_utilization": "0.5"},
         {"model": 14},
     ])
-    def test_an_option_of_the_wrong_type_is_refused(self, paths, options):
+    def test_an_option_of_the_wrong_type_is_refused(self, options):
         with pytest.raises(ConfigError, match=f"option {next(iter(options))!r} must be"):
-            ENGINES.get("vllm")(spec(**options), fake_probe(), paths)
+            ENGINES.get("vllm")().check_options(_model(**options))
 
-    def test_a_switch_takes_true_or_false_only(self, paths):
+    def test_a_switch_takes_true_or_false_only(self):
+        model = ServedModel(id="m", kind="image", mode="gpu",
+                            options={"model": "x", "cpu_offload": "no"})
         with pytest.raises(ConfigError, match="true or false"):
-            ENGINES.get("diffusers")(spec(kind="image", engine="diffusers", cpu_offload="no"),
-                                     fake_probe(), paths)
+            ENGINES.get("diffusers")().check_options(model)
 
-    def test_a_busy_cpu_option_is_checked_with_the_others(self, paths):
-        """At startup, not at the first start on a busy CPU, hours later."""
-        bad = CpuBusyOverride(options={"max_len": 9})
-        with pytest.raises(ConfigError, match="when_cpu_busy: unknown option"):
-            ENGINES.get("vllm")(spec(when_cpu_busy=bad), fake_probe(), paths)
+    def test_a_whole_number_is_a_fine_fraction(self):
+        options = ENGINES.get("vllm")().check_options(_model(gpu_memory_utilization=1))
+        assert isinstance(options.gpu_memory_utilization, float)
 
-    def test_a_whole_number_is_a_fine_fraction(self, paths):
-        engine = ENGINES.get("vllm")(spec(gpu_memory_utilization=1), fake_probe(), paths)
-        assert isinstance(engine.options.gpu_memory_utilization, float)
+
+class TestSupport:
+    def test_an_engine_with_no_build_here_is_not_supported(self):
+        support = ENGINES.get("mlx")().support(Mode.GPU, _env("linux", "x86_64", "cuda"))
+        assert support.supported is False and support.reason_code == "no_build"
+
+    def test_an_engine_with_a_matching_build_is_supported(self):
+        support = ENGINES.get("vllm")().support(Mode.GPU, _env("linux", "x86_64", "cuda"))
+        assert support.supported is True and support.viable is True
+
+    def test_a_build_that_exists_but_is_blocked_names_the_reason(self):
+        support = ENGINES.get("llamacpp")().support(Mode.GPU, _env("linux", "x86_64", "cuda"))
+        assert support.supported is False and "glibc" in support.reason
+
+    def test_an_operator_binary_waives_the_blocked_build(self):
+        env = Environment(Platform("linux", "x86_64", "cuda"), MemoryModel("discrete", 32768),
+                          operator_binaries={"llamacpp": "/opt/llama.cpp/llama-server"})
+        support = ENGINES.get("llamacpp")().support(Mode.GPU, env)
+        assert support.supported is True
+
+    def test_requirements_is_empty_with_no_matching_build(self):
+        plan = ENGINES.get("mlx")().requirements(Mode.GPU, _env("linux", "x86_64", "cuda"))
+        assert plan.steps == () and plan.total_mib == 0
+
+    def test_requirements_names_a_real_install_plan(self):
+        plan = ENGINES.get("vllm")().requirements(Mode.GPU, _env("linux", "x86_64", "cuda"))
+        assert plan.total_mib > 0 and plan.describe() == ["the runtime"]
