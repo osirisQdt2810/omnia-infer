@@ -132,7 +132,8 @@ class Container:
 
         self.model_resolver = ModelResolver(self.model_manager)
         self.inference_service = InferenceService(self.model_manager, self.model_resolver,
-                                                   self.model_library, self.job_board)
+                                                   self.model_library, self.job_board,
+                                                   self.config_swap)
         self.voice_directory = VoiceDirectory(self.catalog, self.model_manager)
 
         self.tokens = TokenStore(self.home.tokens_file)

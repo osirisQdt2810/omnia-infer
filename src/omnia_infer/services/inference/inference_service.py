@@ -16,7 +16,7 @@ from omnia_infer.services.inference.upstream_call import UpstreamCall
 if TYPE_CHECKING:
     from omnia_infer.install import ModelLibrary
     from omnia_infer.services.jobs import JobBoard
-    from omnia_infer.serving import ModelManager
+    from omnia_infer.serving import ConfigSwap, ModelManager
 
 #: A job of this kind, still queued or running, means "nothing of this kind yet" is a
 #: mid-flight state (``model_not_ready``), never "never configured" (``not_configured``).
@@ -25,11 +25,13 @@ _RECONFIGURING_JOB_KINDS = frozenset({"selection", "migrate"})
 
 class InferenceService:
     def __init__(self, model_manager: "ModelManager", resolver: ModelResolver,
-                model_library: "ModelLibrary", job_board: "JobBoard") -> None:
+                model_library: "ModelLibrary", job_board: "JobBoard",
+                config_swap: "ConfigSwap") -> None:
         self.model_manager = model_manager
         self.resolver = resolver
         self.model_library = model_library
         self.job_board = job_board
+        self.config_swap = config_swap
 
     async def call(self, kind: str, call: UpstreamCall) -> tuple:
         """Forward ``call`` to the model ``call.body`` names (or the kind's first).
@@ -58,9 +60,12 @@ class InferenceService:
             if not entry.weights_present:
                 raise ModelNotReady(f"{model_id!r} is still being prepared; try again shortly",
                                    model=model_id, mode="", missing="weights")
-        if self._reconfiguring(kind):
-            raise ModelNotReady(f"{model_id!r} is still being prepared; try again shortly",
-                               model=model_id, mode="", missing="weights")
+        # A served model keeps answering while a selection/prepare job for its own kind is
+        # merely queued or running — only the brief ApplySelectionStep swap itself (the old
+        # pool stopped, the new one registered) makes it genuinely not-ready for a moment.
+        if self.config_swap.swapping:
+            raise ModelNotReady(f"{model_id!r} is being swapped for a new selection; try "
+                               "again shortly", model=model_id, mode="", missing="selection")
         return await self.model_manager.forward(model_id, call.method, call.path, call.body,
                                                 dict(call.headers))
 

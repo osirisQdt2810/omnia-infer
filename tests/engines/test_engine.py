@@ -128,3 +128,38 @@ class TestWeightsOptions:
         options = ENGINES.get(engine_name)().weights_options(Path("/weights/some-model"),
                                                              variant)
         assert options == {"model": str(Path("/weights/some-model")), "offline": True}
+
+
+class TestHfHubCacheOnlyForACatalogPick:
+    """vLLM/diffusers' own ``HF_HUB_CACHE``: a hand config's HF repo id must keep self-fetching
+    into whatever cache (or none) the gateway's own environment already names, never ours and
+    never forced offline — only a catalog pick (``offline=True``) gets either."""
+
+    @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
+    def test_a_hand_config_sets_no_hf_hub_env_at_all(self, engine_name, tmp_path):
+        from omnia_infer.devices.device import Device
+        from omnia_infer.install.env.engine_env import EngineEnv
+
+        model = ServedModel(id="m", kind="text", mode="gpu", options={"model": "some/repo"})
+        env = EngineEnv(tmp_path / "env", tmp_path / "models")
+        device = Device(backend="nvidia", index=0, name="nvidia", memory_total_mib=24000)
+
+        launch = ENGINES.get(engine_name)().launch(model, device, env, 9000)
+
+        assert launch.env == {}
+
+    @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
+    def test_a_catalog_pick_sets_hf_hub_cache_and_forces_offline(self, engine_name, tmp_path):
+        from omnia_infer.devices.device import Device
+        from omnia_infer.install.env.engine_env import EngineEnv
+
+        model = ServedModel(id="m", kind="text", mode="gpu",
+                            options={"model": str(tmp_path / "weights" / "m"), "offline": True})
+        env = EngineEnv(tmp_path / "env", tmp_path / "models")
+        device = Device(backend="nvidia", index=0, name="nvidia", memory_total_mib=24000)
+
+        launch = ENGINES.get(engine_name)().launch(model, device, env, 9000)
+
+        assert launch.env["HF_HUB_CACHE"] == str(tmp_path / "models" / "huggingface" / "hub")
+        assert launch.env["HF_HUB_OFFLINE"] == "1"
+        assert launch.env["TRANSFORMERS_OFFLINE"] == "1"

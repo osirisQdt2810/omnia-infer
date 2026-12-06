@@ -33,6 +33,14 @@ class ConfigSwap:
     def in_flight(self) -> int:
         return self._in_flight
 
+    @property
+    def swapping(self) -> bool:
+        """Whether :meth:`swap` is inside ``apply`` right now — the only window
+        ``InferenceService`` answers ``model_not_ready`` for a model that IS registered (a
+        selection/prepare job merely running or queued, with the old model still served, is
+        not this)."""
+        return self._swapping
+
     @contextlib.asynccontextmanager
     async def using(self) -> AsyncIterator[None]:
         """One request: counted, so a swap waits for it, and held back while a swap runs."""

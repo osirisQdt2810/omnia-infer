@@ -1,6 +1,8 @@
 """``InferenceService.call()``: a hand-config model is ready the moment it is registered (it
-has no library entry to wait on); a ``selection`` job in flight only makes the kinds it
-actually touches not-ready, never an unrelated one already being served."""
+has no library entry to wait on); a ``selection`` job merely queued or running never makes an
+ALREADY-SERVED model not-ready, for its own kind or any other — only the brief
+``ApplySelectionStep`` swap itself (the old pool stopped, the new one registered) does, and only
+for as long as that swap actually runs."""
 
 from __future__ import annotations
 
@@ -10,7 +12,7 @@ from omnia_infer.services.failures import ModelNotReady, NotConfigured
 from omnia_infer.services.inference.inference_service import InferenceService
 from omnia_infer.services.inference.model_resolver import ModelResolver
 from omnia_infer.services.inference.upstream_call import UpstreamCall
-from omnia_infer.serving import ModelManager
+from omnia_infer.serving import ConfigSwap, ModelManager
 from omnia_infer.serving.worker_pool import WorkerPool
 
 
@@ -58,9 +60,9 @@ def _manager(model_id="hand-model", kind="text"):
     return manager
 
 
-def _service(model_manager, model_library, job_board):
+def _service(model_manager, model_library, job_board, config_swap=None):
     return InferenceService(model_manager, ModelResolver(model_manager), model_library,
-                            job_board)
+                            job_board, config_swap or ConfigSwap())
 
 
 async def test_a_hand_config_model_answers_with_no_library_entry_at_all():
@@ -94,22 +96,58 @@ async def test_a_selection_job_for_a_different_kind_never_blocks_this_one():
     assert response == "ok"
 
 
-async def test_a_selection_job_for_the_same_kind_does_block_it():
+async def test_a_selection_job_for_the_same_kind_does_not_block_an_already_served_model():
+    """The review's own named bug: picking B for a kind must not 503 A for the whole of B's
+    download — A keeps answering until the apply step actually swaps it out."""
     jobs = FakeJobBoard([_Job("selection", "running", affected_kinds=frozenset({"text"}))])
     service = _service(_manager(kind="text"), FakeModelLibrary(), jobs)
 
-    with pytest.raises(ModelNotReady):
-        await service.call("text", UpstreamCall("POST", "/v1/chat", b"{}"))
+    response, _worker = await service.call("text", UpstreamCall("POST", "/v1/chat", b"{}"))
+
+    assert response == "ok"
 
 
-async def test_a_selection_job_with_no_affected_kinds_recorded_blocks_everything():
-    """``affected_kinds=None`` (a ``migrate`` job, or anything that never set it) is the
-    conservative "every kind" default."""
+async def test_a_migrate_job_with_no_affected_kinds_recorded_does_not_block_it_either():
+    """``affected_kinds=None`` (a ``migrate`` job, or anything that never set it) still never
+    blocks a model that is ALREADY served — only ``model_id is None`` (below) reads it at
+    all."""
     jobs = FakeJobBoard([_Job("migrate", "running")])
     service = _service(_manager(kind="text"), FakeModelLibrary(), jobs)
 
+    response, _worker = await service.call("text", UpstreamCall("POST", "/v1/chat", b"{}"))
+
+    assert response == "ok"
+
+
+async def test_a_migrate_job_blocks_a_kind_with_no_model_registered_yet():
+    """The conservative "every kind" default still applies to the one case it is for: nothing
+    of this kind is registered yet, and a job with no ``affected_kinds`` of its own might be
+    about to set one up."""
+    manager = ModelManager({})
+    jobs = FakeJobBoard([_Job("migrate", "running")])
+    service = _service(manager, FakeModelLibrary(), jobs)
+
     with pytest.raises(ModelNotReady):
         await service.call("text", UpstreamCall("POST", "/v1/chat", b"{}"))
+
+
+async def test_the_apply_step_itself_blocks_an_already_served_model():
+    """The one window a served model DOES answer ``model_not_ready``: the real
+    ``ConfigSwap.swap()`` while its own ``apply`` runs (old pool stopped, new one not
+    registered yet) — proven through the real primitive, not a flag poked by hand."""
+    config_swap = ConfigSwap()
+    service = _service(_manager(kind="text"), FakeModelLibrary(), FakeJobBoard([]), config_swap)
+    raised = []
+
+    async def apply():
+        try:
+            await service.call("text", UpstreamCall("POST", "/v1/chat", b"{}"))
+        except ModelNotReady:
+            raised.append(True)
+
+    await config_swap.swap(apply)
+
+    assert raised == [True]
 
 
 async def test_no_model_of_this_kind_and_no_job_touching_it_is_not_configured():

@@ -74,13 +74,18 @@ class WorkerPoolFactory:
         ``engine`` and ``[models.options]`` are used as-is, never resolved through the catalog
         — but its environment falls back to the gateway's own interpreter the SAME way a
         catalog pick's does (§2.9), through the one place that already knows how
-        (:meth:`_env_root`), so the two can never drift apart either.
+        (:meth:`_env_root`), so the two can never drift apart either. Unlike a catalog pick
+        (always ``prepare()``-d first, so its dedicated venv is there or ``requirements()``
+        already said why not), a hand model's own engine may never have gone through
+        ``EngineInstaller`` at all — e.g. vLLM pip-installed beside the gateway, 0.5's own
+        convention, with no ``install_record`` entry either — so this also falls back to the
+        gateway's own interpreter when nothing was ever installed into a dedicated venv.
 
         Raises:
             KeyError: ``spec.engine`` names no registered engine.
         """
         engine = ENGINES.get(spec.engine)()
-        env_root = self._env_root(spec.engine)
+        env_root = self._env_root(spec.engine, fallback_if_uninstalled=True)
         # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
         # [devices] probe = "cpu" rule), "gpu" otherwise — every hand config on record is GPU.
         mode = "cpu" if spec.probe == "cpu" else "gpu"
@@ -97,13 +102,19 @@ class WorkerPoolFactory:
         return PendingRegistration(spec.id, spec.kind, pool, probe_name, mode == "gpu",
                                    spec.engine)
 
-    def _env_root(self, engine_name: str) -> Path:
+    def _env_root(self, engine_name: str, *, fallback_if_uninstalled: bool = False) -> Path:
         entry = self.install_record.read().get(engine_name)
         if entry is not None and entry.env == "gateway":
             # A 0.5 install adopted in place (migration): the gateway's own interpreter, not a
             # dedicated venv that was never built.
             return Path(sys.exec_prefix)
-        return self.home.engine_dir(engine_name) / "env"
+        dedicated = self.home.engine_dir(engine_name) / "env"
+        if fallback_if_uninstalled and entry is None and not EngineEnv(
+                dedicated, self.home.model_cache).installed:
+            # build_hand() only (§2.9): no install record at all, and no dedicated venv on disk
+            # either — the gateway's own interpreter is the only place this engine could be.
+            return Path(sys.exec_prefix)
+        return dedicated
 
     def _library_dirs(self, engine, mode: Mode) -> tuple[str, ...]:
         plan = engine.requirements(mode, self.environment)

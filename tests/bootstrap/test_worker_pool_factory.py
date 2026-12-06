@@ -7,6 +7,9 @@ forced offline, never the real HF repo id a hand config still self-fetches."""
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 from omnia_infer_client.schemas.common import Mode
 
@@ -164,3 +167,58 @@ class TestVllm:
                                         env=_env("cuda"))
         assert launch.env["HF_HUB_OFFLINE"] == "1"
         assert launch.env["TRANSFORMERS_OFFLINE"] == "1"
+
+
+class TestBuildHand:
+    """``build_hand()``'s own env-resolution promise (§2.9): unlike a catalog pick's
+    ``build()`` (always ``prepare()``-d first), a hand config's engine may have no
+    install-record entry AND no dedicated venv on disk at all — a vLLM/diffusers model pip-
+    installed beside the gateway the way 0.5 ran it — so it falls back to the gateway's own
+    interpreter too, not just an explicitly adopted ``env="gateway"`` engine."""
+
+    def _hand_spec(self, **options):
+        from omnia_infer.config.sections.model import ModelSpec as HandModelSpec
+
+        return HandModelSpec(id="my-vllm-model", kind="text", engine="vllm",
+                             options={"model": "Qwen/Qwen2.5-14B-Instruct-AWQ", **options})
+
+    def test_no_install_record_and_no_dedicated_venv_falls_back_to_the_gateway(self, tmp_path):
+        factory = _factory(tmp_path, _env("cuda"))
+
+        registration = factory.build_hand(self._hand_spec())
+        launch = registration.pool._launch_factory(9000, _device("cuda"))
+
+        assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "vllm")
+
+    def test_a_dedicated_venv_already_on_disk_is_still_preferred(self, tmp_path):
+        """The fallback is for "nothing was ever installed", not a blanket preference for the
+        gateway's own interpreter — a hand model whose engine WAS installed into its own venv
+        (``EngineInstaller`` ran for it, e.g. because a catalog pick shares the same engine)
+        keeps using that venv."""
+        home = _home(tmp_path)
+        env_dir = home.engine_dir("vllm") / "env" / "bin"
+        env_dir.mkdir(parents=True)
+        (env_dir / "python").write_text("#!/bin/sh\n", encoding="utf-8")  # EngineEnv.installed
+        (env_dir / "vllm").write_text("#!/bin/sh\n", encoding="utf-8")
+        factory = _factory(tmp_path, _env("cuda"))
+
+        registration = factory.build_hand(self._hand_spec())
+        launch = registration.pool._launch_factory(9000, _device("cuda"))
+
+        assert launch.argv[0] == str(env_dir / "vllm")
+
+    def test_an_install_record_with_no_dedicated_venv_yet_still_names_it(self, tmp_path):
+        """An engine genuinely managed (an install record exists, just not adopted in place)
+        must still be refused with the real "missing venv" error a real launch would raise —
+        the fallback is only for an engine ``install_record`` has never heard of at all."""
+        from omnia_infer.install.install_record import InstallRecord
+
+        install_record = InstallRecord(tmp_path / "installed.json")
+        install_record.adopt("vllm", ("gpu",), "0.6.0", env="default")
+        home = _home(tmp_path)
+        factory = WorkerPoolFactory(home, install_record, _env("cuda"))
+
+        registration = factory.build_hand(self._hand_spec())
+        launch = registration.pool._launch_factory(9000, _device("cuda"))
+
+        assert launch.argv[0] == str(home.engine_dir("vllm") / "env" / "bin" / "vllm")
