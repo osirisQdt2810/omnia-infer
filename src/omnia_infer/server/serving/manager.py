@@ -19,6 +19,19 @@ from omnia_infer.server.serving.placement import Placement
 from omnia_infer.server.settings import RuntimeSettings
 
 
+class ModelNotServed(LookupError):
+    """A request named a model this server does not serve as a model of its kind."""
+
+    def __init__(self, kind: str, requested: str, served: list[str]) -> None:
+        self.kind = kind
+        self.requested = requested
+        self.served = list(served)
+        super().__init__(
+            f"this server does not serve {requested!r} as a {kind} model; it serves "
+            f"{', '.join(repr(s) for s in self.served)}. Ask for one of those, or an admin can "
+            f"set {requested!r} up (PUT /setup, or omnia-infer init)")
+
+
 class ModelManager:
     """One engine per configured model, and the rules for which one answers a request."""
 
@@ -67,16 +80,28 @@ class ModelManager:
 
     # --- routing -----------------------------------------------------------------------------
     def route(self, kind: str, requested: str = "") -> Optional[Engine]:
-        """The engine for ``kind`` that serves ``requested``; the first of that kind otherwise.
+        """The engine for ``kind`` that serves ``requested``; the first of that kind when the
+        request names no model.
 
-        Lenient on purpose: a client configured with an older or shorter name ("sdxl" for
-        "sdxl-turbo") keeps working, and a server with one model of a kind has no ambiguity to
-        resolve. Exact ids win when they match.
+        Strict on purpose: a request that names a model is answered by that model or refused.
+        Answered by another, the client shows the reply as the model it picked (a learner who
+        chose whisper-small.en got whisper-large-v3-turbo's transcript, and nothing said so).
+
+        Returns:
+            None when no model of ``kind`` is set up here.
+
+        Raises:
+            ModelNotServed: ``requested`` is not a model of ``kind`` this server serves.
         """
-        engine = self.engines.get(requested)
-        if engine is not None and engine.kind == kind:
-            return engine
-        return next((e for e in self.engines.values() if e.kind == kind), None)
+        engines = [e for e in self.engines.values() if e.kind == kind]
+        if not engines:
+            return None
+        if not requested:
+            return engines[0]
+        engine = next((e for e in engines if e.id == requested), None)
+        if engine is None:
+            raise ModelNotServed(kind, requested, [e.id for e in engines])
+        return engine
 
     def listing(self) -> list[dict]:
         """``GET /v1/models``: from config, without starting anything."""

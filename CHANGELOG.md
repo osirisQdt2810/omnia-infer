@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.1
+
+Found in Omnia's speech recognition test: a learner picked whisper-small.en, which the server
+did not serve, and the transcript came back from whisper-large-v3-turbo, the speech model it did
+serve. Nothing said the model had been swapped.
+
+- **A model this server does not serve is refused, never answered by another.** A `/v1` request
+  whose `model` names no model of its kind served here (speech, text or image alike) is a `404`
+  with `type` `model_not_served`, naming the models of that kind it serves and how an admin sets
+  the asked one up. Nothing starts. Until now it went to the first model of the kind, so a client
+  that showed the reply as the model it asked for showed the wrong one. A request that names no
+  model is still answered by the first model of its kind, and one for a kind with no model set up
+  is still `501` (`not_configured`).
+
+**Moving to 0.5.1.** A client that sent a name the server does not serve (OpenAI's `whisper-1`,
+a shorter name such as `sdxl` for `sdxl-turbo`, or `omnia-local`, the id used before the shipped
+ids were renamed after their models) now gets the `404`: send an id from `GET /v1/models`, or no
+`model` at all.
+
 ## 0.5.0
 
 Each model now has its own mode. On a GPU server the maintainer wanted the large text model on the
