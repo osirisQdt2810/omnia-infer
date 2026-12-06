@@ -125,3 +125,32 @@ class TestSelection:
         from omnia_infer.home import HomeLayout, SelectionStore
 
         assert SelectionStore(HomeLayout(tmp_path).config_file).read() == {}
+
+    def test_set_never_launches_a_worker_in_this_process(self, tmp_path, capsys, monkeypatch):
+        """This CLI process has no supervisor to keep a warmed worker alive, nor is it the
+        same ``ModelManager`` a live gateway serves from: ``set`` only ever writes the
+        selection, never reaches the launcher."""
+        _init(tmp_path, capsys)
+        from omnia_infer.install.model_library import ModelLibrary
+        from omnia_infer.serving.process.worker_launcher import LocalProcessLauncher
+
+        # WarmStep suppresses whatever a warm-up raises (it only reports in /status), so an
+        # assertion inside the patched launcher would never surface: record every call instead.
+        calls = []
+
+        def record(self, launch, *, env, log):
+            calls.append(launch)
+            raise RuntimeError("blocked for this test")
+
+        monkeypatch.setattr(LocalProcessLauncher, "start", record)
+        library = ModelLibrary(tmp_path / "state" / "library.json")
+        library.mark_prepared("qwen3-1.7b-q4_k_m", "cpu", "llamacpp")
+        library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100)
+
+        code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
+                         "--home", str(tmp_path)])
+
+        assert code == 0
+        out = capsys.readouterr().out
+        assert "selection: done" in out and "restart the service" in out
+        assert calls == []

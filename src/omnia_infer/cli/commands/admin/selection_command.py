@@ -1,6 +1,11 @@
 """``omnia-infer selection``: show or change what this server serves, over the SAME
 ``SelectionService`` ``PUT /admin/selection`` uses (D7: refuses an unprepared model, never
-installs one)."""
+installs one).
+
+``set`` never loads what it picks: this CLI process has no supervisor to keep a warmed worker
+alive or clean it up once the command exits, and a running gateway (if any) has its own,
+separate ``ModelManager`` this process never touches — only ``restart`` (or ``PUT /admin/
+selection`` against the live gateway) actually serves a new pick."""
 
 from __future__ import annotations
 
@@ -25,8 +30,6 @@ class SelectionCommand(Command):
         put.add_argument("--text", help="<model>:<cpu|gpu>")
         put.add_argument("--stt", action="append", default=[], help="<model>:<cpu|gpu>")
         put.add_argument("--image", help="<model>:<cpu|gpu>")
-        put.add_argument("--no-load", action="store_true",
-                         help="fetch missing weights, but do not load the models")
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.bootstrap import Container
@@ -55,7 +58,7 @@ class SelectionCommand(Command):
         try:
             update = SelectionUpdate(
                 text=self._choice(args.text), stt=tuple(self._choice(c) for c in args.stt),
-                image=self._choice(args.image), load=not args.no_load)
+                image=self._choice(args.image), load=False)
         except ValueError as exc:
             return Failure.usage(str(exc)).report()
         try:
@@ -67,6 +70,8 @@ class SelectionCommand(Command):
             return Failure(done.message or "the selection failed",
                           code=done.error_code or "failed").report()
         print(f"selection: {done.state}")
+        if done.state == "done":
+            print("restart the service for this selection to take effect")
         return 0 if done.state == "done" else 1
 
     @staticmethod
