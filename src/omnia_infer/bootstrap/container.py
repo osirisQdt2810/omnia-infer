@@ -95,14 +95,15 @@ class Container:
         self.model_installer = ModelInstaller(self.engine_installer, PinnedFetch())
 
         self.job_board = JobBoard()
-        self.engine_service = EngineService(self.install_record, self.model_library,
-                                            self.engine_uninstaller, self.home.engines_dir)
         gpu_probe_name = _ACCELERATOR_PROBES.get(self.environment.platform.accelerator)
         probes = {"cpu": DEVICE_PROBES.get("cpu")()}
         if gpu_probe_name is not None:
             probes[gpu_probe_name] = DEVICE_PROBES.get(gpu_probe_name)()
         self.model_manager = ModelManager(probes, single_device=single_device,
                                           exclusive=not shared_gpus)
+        self.engine_service = EngineService(self.install_record, self.model_library,
+                                            self.engine_uninstaller, self.home.engines_dir,
+                                            self.model_manager)
         self.machine_service = MachineService(MachineProbe())
         self.config_swap = ConfigSwap()
         self.selection_store = SelectionStore(self.home.config_file)
@@ -228,7 +229,8 @@ class Container:
 
         pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
                           launch_factory=launch_factory, max_concurrency=engine.max_concurrency)
-        self.model_manager.register(spec.id, spec.kind, pool, probe_name, mode == "gpu")
+        self.model_manager.register(spec.id, spec.kind, pool, probe_name, mode == "gpu",
+                                    spec.engine)
 
     def _selected_choices(self) -> list:
         selection = self.selection_service.current()
@@ -255,7 +257,8 @@ class Container:
             return
         registration = self.worker_pool_factory.build(spec, mode, variant)
         self.model_manager.register(registration.model_id, kind, registration.pool,
-                                    registration.probe_name, registration.on_gpu)
+                                    registration.probe_name, registration.on_gpu,
+                                    registration.engine_name)
 
     async def model_manager_start_reaper(self) -> None:
         from omnia_infer.serving import IdleReaper

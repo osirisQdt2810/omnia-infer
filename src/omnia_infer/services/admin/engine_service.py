@@ -17,15 +17,18 @@ if TYPE_CHECKING:
 
     from omnia_infer.environment import Environment
     from omnia_infer.install import EngineUninstaller, InstallRecord, ModelLibrary
+    from omnia_infer.serving import ModelManager
 
 
 class EngineService:
     def __init__(self, install_record: "InstallRecord", model_library: "ModelLibrary",
-                uninstaller: "EngineUninstaller", engines_root: "Path") -> None:
+                uninstaller: "EngineUninstaller", engines_root: "Path",
+                model_manager: "ModelManager") -> None:
         self.install_record = install_record
         self.model_library = model_library
         self.uninstaller = uninstaller
         self.engines_root = engines_root
+        self.model_manager = model_manager
 
     def list(self, env: "Environment") -> list[EngineInfo]:
         records = self.install_record.read()
@@ -44,8 +47,13 @@ class EngineService:
         return out
 
     def prune(self) -> list[str]:
-        """Delete every engine env no prepared model needs any more; the engine names removed."""
-        in_use = self.model_library.engines_in_use()
+        """Delete every engine env no prepared model needs any more; the engine names removed.
+
+        "In use" is the prepared library's own bookkeeping OR a pool live in ``ModelManager``
+        right now: a hand-config model (§2.9) is served without ever touching the library, so
+        the library alone would miss it and prune its running worker's own env out from
+        under it."""
+        in_use = self.model_library.engines_in_use() | self.model_manager.engines_in_use()
         removed = []
         for name in self.install_record.read():
             if name not in in_use:

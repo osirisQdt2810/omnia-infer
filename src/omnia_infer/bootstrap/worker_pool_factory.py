@@ -46,6 +46,9 @@ class PendingRegistration:
     pool: WorkerPool
     probe_name: str
     on_gpu: bool
+    #: Which engine this pool launches through (``EngineService.prune()``'s own check, D7: an
+    #: env a live pool still needs must never be deleted, catalog-tracked or not).
+    engine_name: str
 
 
 class WorkerPoolFactory:
@@ -77,7 +80,8 @@ class WorkerPoolFactory:
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
                           max_concurrency=engine.max_concurrency)
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
-        return PendingRegistration(spec.id, kind, pool, probe_name, mode is Mode.GPU)
+        return PendingRegistration(spec.id, kind, pool, probe_name, mode is Mode.GPU,
+                                   variant.engine)
 
     def _env_root(self, engine_name: str) -> Path:
         entry = self.install_record.read().get(engine_name)
