@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (in progress)
+## 0.6.0 (2026-12-07)
 
 The server's admin routes move under one `/admin` prefix, each now a typed resource instead of
 a handful of ad hoc endpoints: `/status` → `GET /admin/status`; `/capabilities` → `GET
