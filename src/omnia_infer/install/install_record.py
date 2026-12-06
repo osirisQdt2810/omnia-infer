@@ -17,6 +17,10 @@ class EngineInstallEntry:
     lock_sha256: str
     server_version: str
     installed_at: str
+    #: ``"default"`` (``<home>/engines/<name>/env/``) or ``"gateway"`` — a 0.5 migration that
+    #: adopted the gateway's own interpreter rather than build a fresh venv (§2.9's faster-
+    #: whisper adoption: 0.5 installed it beside the gateway, via its ``[stt]`` extra).
+    env: str = "default"
 
 
 class InstallRecord:
@@ -29,7 +33,8 @@ class InstallRecord:
         except (FileNotFoundError, ValueError):
             return {}
         return {name: EngineInstallEntry(tuple(entry["modes"]), entry["lock_sha256"],
-                                        entry["server_version"], entry["installed_at"])
+                                        entry["server_version"], entry["installed_at"],
+                                        entry.get("env", "default"))
                for name, entry in data.items()}
 
     def is_installed(self, engine: str, mode: str, lock_sha256: str) -> bool:
@@ -45,6 +50,15 @@ class InstallRecord:
         modes = tuple(sorted({*(existing.modes if existing else ()), mode}))
         records[engine] = EngineInstallEntry(modes, lock_sha256, server_version,
                                              time.strftime("%Y-%m-%dT%H:%M:%S"))
+        self._write(records)
+
+    def adopt(self, engine: str, modes: tuple[str, ...], server_version: str, *,
+             env: str = "gateway") -> None:
+        """Record ``engine`` as already installed for ``modes`` (a migration: nothing was
+        installed, so there is no lock to check it against — only :attr:`env` matters)."""
+        records = self.read()
+        records[engine] = EngineInstallEntry(modes, "", server_version,
+                                             time.strftime("%Y-%m-%dT%H:%M:%S"), env)
         self._write(records)
 
     def remove(self, engine: str, mode: Optional[str] = None) -> None:
@@ -66,7 +80,8 @@ class InstallRecord:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         data = {name: {"modes": list(entry.modes), "lock_sha256": entry.lock_sha256,
-                      "server_version": entry.server_version, "installed_at": entry.installed_at}
+                      "server_version": entry.server_version, "installed_at": entry.installed_at,
+                      "env": entry.env}
                for name, entry in records.items()}
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)

@@ -15,7 +15,7 @@ from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelFilter
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
 from omnia_infer.environment import Environment
-from omnia_infer.home import HomeLayout, SelectionStore
+from omnia_infer.home import DevicesStore, HomeLayout, SelectionStore
 from omnia_infer.install import (
     EngineInstaller,
     EngineUninstaller,
@@ -43,18 +43,23 @@ _ACCELERATOR_PROBES = {"cuda": "nvidia", "metal": "apple", "rocm": "rocm", "vulk
 class Container:
     def __init__(self, home_root: Path, *, server_source: Optional[Path] = None,
                 client_source: Optional[Path] = None, public_docs: bool = True,
-                model_filter_raw: str = "", operator_binaries: Mapping[str, str] = (),
+                model_filter_raw: str = "", operator_binaries: Optional[Mapping[str, str]] = None,
                 shared_gpus: bool = False, single_device: bool = False) -> None:
         self.home = HomeLayout(home_root)
         self.home.ensure()
         self.version = omnia_infer.__version__
         self.public_docs = public_docs
+        self.devices_store = DevicesStore(self.home.config_file)
 
         from omnia_infer import platforms as _platforms  # noqa: F401 - registers device probes
 
         report = MachineProbe().report()
+        # The home's own [devices] operator_binaries (init --llamacpp-binary, or a migration
+        # that adopted one already on disk) unless the caller is explicit (tests, mainly).
+        binaries = (self.devices_store.operator_binaries() if operator_binaries is None
+                   else dict(operator_binaries))
         self.environment = Environment.from_report(report, shared_gpus=shared_gpus,
-                                                    operator_binaries=dict(operator_binaries))
+                                                    operator_binaries=binaries)
 
         self.catalog = ModelCatalog()
         self.model_filter = ModelFilter.from_env_or_config(model_filter_raw)
