@@ -16,7 +16,7 @@ from omnia_infer.server.error_response import ErrorResponse
 from omnia_infer.server.routes.v1.engine_proxy import EngineProxy
 from omnia_infer.server.routes.v1.requested_model import RequestedModel
 from omnia_infer.server.routes.v1.v1_endpoints import V1Endpoints
-from omnia_infer.server.serving import Gateway, ModelManager
+from omnia_infer.server.serving import Gateway, ModelManager, ModelNotServed
 
 
 class OpenAIRoutes:
@@ -62,7 +62,12 @@ class OpenAIRoutes:
                 model = await asyncio.to_thread(RequestedModel.of, body, content_type)
             else:
                 model = RequestedModel.of(body, content_type)
-            engine = manager.route(kind, model)
+            try:
+                engine = manager.route(kind, model)
+            except ModelNotServed as exc:
+                # Never another model in its place: the client would show its answer as the
+                # model it asked for.
+                return ErrorResponse(404, str(exc), "model_not_served")
             if engine is None:
                 return ErrorResponse(501, f"no {kind} model is set up on this server yet; an "
                                           "admin can choose one (PUT /setup, or omnia-infer "
