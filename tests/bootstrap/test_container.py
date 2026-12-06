@@ -1,0 +1,50 @@
+"""``Container`` really wires a home into a serving ``FastAPI`` app: every router, the error
+model, and the access guard, not just the pieces in isolation their own unit tests already
+cover."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from omnia_infer.api import ApiApp
+from omnia_infer.bootstrap import Container
+
+
+def _app(tmp_path):
+    return ApiApp(Container(tmp_path)).build()
+
+
+def test_health_needs_no_token(tmp_path):
+    with TestClient(_app(tmp_path)) as client:
+        response = client.get("/health")
+    assert response.status_code == 200 and response.json() == {"ok": True}
+
+
+def test_the_openapi_schema_builds_for_every_wired_router(tmp_path):
+    """Every route's dependant must resolve (the FastAPI/pydantic failure mode this guards
+    against: a ``Request``-typed parameter whose import lives only under ``TYPE_CHECKING``,
+    which builds the app but blows up generating its schema)."""
+    with TestClient(_app(tmp_path)) as client:
+        response = client.get("/openapi.json")
+    assert response.status_code == 200
+    paths = response.json()["paths"]
+    for route in ("/health", "/v1/chat/completions", "/v1/models", "/admin/machine",
+                  "/admin/models", "/admin/selection", "/admin/jobs", "/admin/settings",
+                  "/admin/status"):
+        assert route in paths, f"{route} missing from the OpenAPI schema"
+
+
+def test_an_admin_route_without_a_token_is_refused(tmp_path):
+    with TestClient(_app(tmp_path)) as client:
+        response = client.get("/v1/models")
+    assert response.status_code == 401
+    body = response.json()["error"]
+    assert body["code"] == "unauthorized"
+
+
+def test_every_model_manager_probe_is_a_real_device_probe(tmp_path):
+    """``ModelManager`` must hold a real ``cpu`` probe (not the old constructor-time crash this
+    guards against: ``DEVICE_PROBES.get("cpu")`` raising before the platforms package has run
+    its registration)."""
+    container = Container(tmp_path)
+    assert "cpu" in container.model_manager.probes

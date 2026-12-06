@@ -1,0 +1,42 @@
+"""``omnia-infer serve``: run the gateway from this home's own selection (§2.9)."""
+
+from __future__ import annotations
+
+import argparse
+
+from omnia_infer.cli.commands.command import Command
+from omnia_infer.cli.failure import Failure
+
+#: ``[server] port`` default, unchanged since 0.3 (``config/sections/server.py``).
+DEFAULT_PORT = 8721
+
+
+class ServeCommand(Command):
+    """Serves this home's current selection until told to stop."""
+
+    name = "serve"
+    help = "run the gateway"
+
+    def configure(self, parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--host", default="127.0.0.1")
+        parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+        parser.add_argument("--no-docs", action="store_true",
+                            help="serve with /docs and /openapi.json turned off")
+        parser.add_argument("--exit-with-stdin", action="store_true",
+                            help="stop gracefully, models first, when stdin reaches its end")
+
+    def run(self, args: argparse.Namespace) -> int:
+        from omnia_infer.bootstrap import HOME_IN_USE, PORT_IN_USE, Container, ServerRunner
+        from omnia_infer.config import resolve_home
+
+        container = Container(resolve_home(args.home), public_docs=not args.no_docs)
+        runner = ServerRunner(container, host=args.host, port=args.port,
+                              exit_with_stdin=args.exit_with_stdin)
+        code = runner.run()
+        if code == PORT_IN_USE:
+            return Failure(f"port {args.port} on {args.host} is in use; nothing was started",
+                           code="port_in_use", exit_code=code).report()
+        if code == HOME_IN_USE:
+            return Failure(f"{container.home.root} is already served by another gateway",
+                           code="home_in_use", exit_code=code).report()
+        return code
