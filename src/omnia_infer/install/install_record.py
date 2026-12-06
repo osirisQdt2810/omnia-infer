@@ -54,9 +54,12 @@ class InstallRecord:
 
     def adopt(self, engine: str, modes: tuple[str, ...], server_version: str, *,
              env: str = "gateway") -> None:
-        """Record ``engine`` as already installed for ``modes`` (a migration: nothing was
-        installed, so there is no lock to check it against — only :attr:`env` matters)."""
+        """Record ``engine`` as already installed for ``modes``, ADDED to any it already has
+        (a migration or an operator binary: nothing was installed, so there is no lock to check
+        it against — only :attr:`env` matters)."""
         records = self.read()
+        existing = records.get(engine)
+        modes = tuple(sorted({*(existing.modes if existing else ()), *modes}))
         records[engine] = EngineInstallEntry(modes, "", server_version,
                                              time.strftime("%Y-%m-%dT%H:%M:%S"), env)
         self._write(records)

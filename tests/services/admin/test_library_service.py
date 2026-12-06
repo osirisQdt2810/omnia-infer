@@ -9,7 +9,7 @@ from omnia_infer_client.schemas.common import Kind, Mode
 from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
-from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver
+from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.environment import Environment, MemoryModel, Platform
 from omnia_infer.install.install_record import InstallRecord
 from omnia_infer.install.model_library import ModelLibrary
@@ -37,6 +37,7 @@ def _catalog():
 def _service(tmp_path, engine_installer):
     catalog = _catalog()
     resolver = BackendResolver()
+    model_offer = ModelOffer(resolver)
     availability = AvailabilityResolver(resolver)
     install_record = InstallRecord(tmp_path / "installed.json")
     model_library = ModelLibrary(tmp_path / "library.json")
@@ -50,7 +51,7 @@ def _service(tmp_path, engine_installer):
                                    home.engines_dir)
     model_manager = ModelManager({})
     job_board = JobBoard()
-    return ModelLibraryService(catalog, resolver, availability, install_record, model_library,
+    return ModelLibraryService(catalog, model_offer, availability, install_record, model_library,
                                home, engine_installer, job_board, engine_service, model_manager,
                                "0.6.0")
 

@@ -21,6 +21,7 @@ IMAGE_MODELS: tuple[ModelSpec, ...] = (
             # declared not viable — but AvailabilityResolver still needs it to report "too slow"
             # rather than hiding it.
             fit={Mode.CPU: ModeFit(9000, viable=False, speed_hint="too slow on a processor"),
-                Mode.GPU: ModeFit(9000)}),),
+                Mode.GPU: ModeFit(9000)},
+            options={"model": "stabilityai/sdxl-turbo"}),),
     ),
 )

@@ -45,8 +45,11 @@ class PiperEngine(TextToSpeechEngine):
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
-        voice = options.voice or model.id
-        voice_path = env.model_cache / "tts" / "piper" / voice / f"{voice}.onnx"
+        # The catalog id is "piper-<voice>" (one Piper voice = one catalog model, §2.5); the
+        # fetched files are named by the bare voice, under "tts"/<model.id> (the same
+        # kind-named folder a fetch actually fills) — never a hardcoded "piper"/<voice>/ nest.
+        stem = options.voice or model.id.removeprefix("piper-")
+        voice_path = env.model_cache / "tts" / model.id / f"{stem}.onnx"
         argv = (str(env.python), "-m", "omnia_infer.workers.tts.tts_main", "--engine", "piper",
                "--model-dir", str(voice_path), "--model-id", model.id, "--host", "127.0.0.1",
                "--port", str(port))

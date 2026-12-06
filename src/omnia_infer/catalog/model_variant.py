@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType
-from typing import Mapping
+from typing import Any, Mapping
 
 from omnia_infer_client.schemas.common import Mode
 
@@ -30,6 +30,12 @@ class ModelVariant:
     fit: Mapping[Mode, ModeFit] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
     server_args: tuple[str, ...] = ()
     ctx_size: int = 0
+    #: Fixed engine options this variant always runs with — a vLLM/diffusers model's real HF
+    #: repo id (``assets`` is empty for those: huggingface_hub fetches and verifies it itself),
+    #: never the catalog id a learner sees (D6). ``WorkerPoolFactory`` layers the weights path
+    #: it resolves (a pinned asset's engine) or a device's own options (GPU layers, an operator
+    #: binary) over this, never the other way — a fixed option here always wins.
+    options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
 
     @property
     def size(self) -> int:
