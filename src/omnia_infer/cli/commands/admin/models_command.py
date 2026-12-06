@@ -7,6 +7,7 @@ import argparse
 import asyncio
 
 from omnia_infer.cli.commands.admin.job_wait import JobWait
+from omnia_infer.cli.commands.admin.write_lock import WriteLock
 from omnia_infer.cli.commands.command import Command
 from omnia_infer.cli.failure import Failure
 
@@ -61,21 +62,25 @@ class ModelsCommand(Command):
         return 0
 
     async def _run_job(self, container, args: argparse.Namespace) -> int:
+        from omnia_infer.home import HomeInUse
         from omnia_infer.services.failures import InferFailure
 
         try:
-            if args.action == "prepare":
-                job = container.library_service.prepare(args.model_id, args.mode,
-                                                        container.environment)
-            elif args.action == "fetch":
-                job = container.library_service.fetch(args.model_id, args.mode,
-                                                       container.environment)
-            else:
-                job = container.library_service.remove(args.model_id, mode=args.mode,
-                                                        part=args.part)
+            with WriteLock(container.home.gateway_lock_file).held():
+                if args.action == "prepare":
+                    job = container.library_service.prepare(args.model_id, args.mode,
+                                                            container.environment)
+                elif args.action == "fetch":
+                    job = container.library_service.fetch(args.model_id, args.mode,
+                                                           container.environment)
+                else:
+                    job = container.library_service.remove(args.model_id, mode=args.mode,
+                                                            part=args.part)
+                done = await JobWait(container.job_board).run(job)
+        except HomeInUse as exc:
+            return Failure(str(exc), code="home_in_use").report()
         except InferFailure as exc:
             return Failure(exc.message, code=exc.code).report()
-        done = await JobWait(container.job_board).run(job)
         if done.state == "failed":
             return Failure(done.message or "the job failed", code=done.error_code or "failed"
                           ).report()

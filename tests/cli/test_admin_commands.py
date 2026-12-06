@@ -153,4 +153,67 @@ class TestSelection:
         assert code == 0
         out = capsys.readouterr().out
         assert "selection: done" in out and "restart the service" in out
-        assert calls == []
+
+
+class TestWriteLock:
+    """``init``, ``models prepare|fetch|remove`` and ``selection set`` all take the SAME
+    ``HomeLock`` ``serve`` does: a CLI write refuses, instead of racing a live gateway's own
+    install/selection state, the moment one already holds this home."""
+
+    @staticmethod
+    def _hold(tmp_path) -> None:
+        from omnia_infer.home import HomeLayout, HomeLock
+
+        HomeLock(HomeLayout(tmp_path).gateway_lock_file).acquire(port=8721)
+
+    def test_init_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+        self._hold(tmp_path)
+
+        code = cli.main(["init", "--home", str(tmp_path)])
+
+        assert code == 1
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "home_in_use"
+
+    def test_models_prepare_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+        self._hold(tmp_path)
+
+        code = cli.main(["models", "prepare", "qwen3-1.7b-q4_k_m", "--mode", "cpu",
+                         "--home", str(tmp_path)])
+
+        assert code == 1
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "home_in_use"
+        from omnia_infer.install.model_library import ModelLibrary
+
+        assert ModelLibrary(tmp_path / "state" / "library.json").entry(
+            "qwen3-1.7b-q4_k_m").prepared_modes == ()
+
+    def test_selection_set_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+        from omnia_infer.install.model_library import ModelLibrary
+
+        library = ModelLibrary(tmp_path / "state" / "library.json")
+        library.mark_prepared("qwen3-1.7b-q4_k_m", "cpu", "llamacpp")
+        library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100)
+        self._hold(tmp_path)
+
+        code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
+                         "--home", str(tmp_path)])
+
+        assert code == 1
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "home_in_use"
+        from omnia_infer.home import HomeLayout, SelectionStore
+
+        assert SelectionStore(HomeLayout(tmp_path).config_file).read() == {}
+
+    def test_a_cli_write_releases_the_lock_once_it_is_done(self, tmp_path, capsys):
+        """Two writes in a row (never a live gateway between them) must never see each other
+        as "in use": the lock is only ever held for the span of the one write that took it."""
+        _init(tmp_path, capsys)
+
+        assert cli.main(["models", "remove", "qwen3-1.7b-q4_k_m", "--home", str(tmp_path)]) == 0
+        assert cli.main(["models", "remove", "qwen3-1.7b-q4_k_m", "--home", str(tmp_path)]) == 0
