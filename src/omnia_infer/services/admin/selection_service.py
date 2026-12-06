@@ -21,13 +21,13 @@ from omnia_infer.services.jobs.steps.fetch_weights_step import FetchWeightsStep
 from omnia_infer.services.jobs.steps.warm_step import WarmStep
 
 if TYPE_CHECKING:
-    from omnia_infer.bootstrap.worker_pool_factory import WorkerPoolFactory
     from omnia_infer.catalog import ModelCatalog
     from omnia_infer.catalog.offer import ModelFilter, ModelOffer
     from omnia_infer.environment import Environment
     from omnia_infer.home import HomeLayout, SelectionStore
     from omnia_infer.install import ModelInstaller, ModelLibrary
     from omnia_infer.services.jobs import Job, JobBoard
+    from omnia_infer.services.pool_builder import WorkerPoolBuilder
     from omnia_infer.serving import ConfigSwap, ModelManager
 
 
@@ -36,7 +36,7 @@ class SelectionService:
                 model_library: "ModelLibrary", home: "HomeLayout",
                 model_manager: "ModelManager", config_swap: "ConfigSwap",
                 selection_store: "SelectionStore", model_installer: "ModelInstaller",
-                worker_pool_factory: "WorkerPoolFactory", job_board: "JobBoard", *,
+                worker_pool_factory: "WorkerPoolBuilder", job_board: "JobBoard", *,
                 model_filter: Optional["ModelFilter"] = None) -> None:
         self.catalog = catalog
         self.model_offer = model_offer

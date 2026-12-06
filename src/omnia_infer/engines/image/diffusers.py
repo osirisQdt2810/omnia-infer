@@ -61,3 +61,6 @@ class DiffusersEngine(ImageEngine):
                *(() if options.cpu_offload else ("--no-cpu-offload",)))
         return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
                                                                 / "hub")})
+
+    def weights_options(self, weights_dir, variant) -> dict:
+        return {"model": weights_dir.name}

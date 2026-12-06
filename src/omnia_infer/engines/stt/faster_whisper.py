@@ -105,3 +105,6 @@ class FasterWhisperEngine(SpeechToTextEngine):
                "--compute-type", compute, "--host", "127.0.0.1", "--port", str(port),
                "--cpu-threads", str(options.cpu_threads), "--beam-size", str(options.beam_size))
         return WorkerLaunch(argv=argv, library_dirs=env.library_dirs if cuda else ())
+
+    def weights_options(self, weights_dir, variant) -> dict:
+        return {"model": weights_dir.name}

@@ -21,6 +21,8 @@ from omnia_infer.engines.options import EngineOptions, NoOptions
 from omnia_infer.engines.requirements import InstallPlan
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from omnia_infer.config.sections.served_model import ServedModel
     from omnia_infer.devices import Device
     from omnia_infer.engines.platform_build import PlatformBuild
@@ -86,6 +88,20 @@ class Engine(abc.ABC):
         """A reply's body as the client is to see it; unchanged unless an engine words its own
         errors oddly (llama.cpp's context-overflow message, ``text.context_overflow``)."""
         return body
+
+    def weights_options(self, weights_dir: "Path", variant: Any) -> dict[str, Any]:
+        """The ``[models.options]`` this engine needs to find its weights at ``weights_dir``
+        (``FetchWeightsStep`` wrote there, or it is to be found there once an operator's own
+        download lands) — empty for an engine whose ``Options`` names nothing of the sort (it
+        resolves its own weights path some other way, e.g. from ``EngineEnv.model_cache``
+        inside :meth:`launch` itself). Never overrides an option ``variant.options`` already
+        fixed (the catalog's own, e.g. a real HF repo id).
+
+        ``variant`` is read structurally (``.assets``), never imported by type: a catalog
+        ``ModelVariant`` is the only caller today, but ``engines`` stays free of any
+        dependency on ``catalog`` either way (§3.2, same reason ``launch()`` takes a plain
+        ``ServedModel`` instead)."""
+        return {}
 
     def check_options(self, model: "ServedModel") -> Any:
         """``model``'s options as this engine's ``Options``, or ``ConfigError`` naming the

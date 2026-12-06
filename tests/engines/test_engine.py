@@ -3,9 +3,13 @@ can serve a mode on a given ``Environment`` (``support``/``requirements``)."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from omnia_infer_client.schemas.common import Mode
 
+from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
+from omnia_infer.catalog.pinned_asset import PinnedAsset
 from omnia_infer.config import ConfigError
 from omnia_infer.config.sections.served_model import ServedModel
 from omnia_infer.engines import ENGINES
@@ -86,3 +90,31 @@ class TestSupport:
     def test_requirements_names_a_real_install_plan(self):
         plan = ENGINES.get("vllm")().requirements(Mode.GPU, _env("linux", "x86_64", "cuda"))
         assert plan.total_mib > 0 and plan.describe() == ["the runtime"]
+
+
+class TestWeightsOptions:
+    """``Engine.weights_options()``: what each engine needs to find its own weights, with no
+    name of any engine known to ``WorkerPoolFactory`` any more."""
+
+    def test_an_engine_with_no_such_option_names_nothing(self):
+        variant = ModelVariant("piper", (Mode.CPU,), fit={Mode.CPU: ModeFit(1)})
+        assert ENGINES.get("piper")().weights_options(Path("/weights/x"), variant) == {}
+
+    def test_llamacpp_names_the_local_gguf_path(self):
+        variant = ModelVariant(
+            "llamacpp", (Mode.CPU,),
+            assets=(PinnedAsset("http://x/a.gguf", 4, "deadbeef", "a.gguf"),),
+            fit={Mode.CPU: ModeFit(1)})
+        options = ENGINES.get("llamacpp")().weights_options(Path("/weights/m"), variant)
+        assert options == {"model": str(Path("/weights/m/a.gguf"))}
+
+    def test_llamacpp_names_nothing_with_no_pinned_asset(self):
+        variant = ModelVariant("llamacpp", (Mode.CPU,), fit={Mode.CPU: ModeFit(1)})
+        assert ENGINES.get("llamacpp")().weights_options(Path("/weights/m"), variant) == {}
+
+    @pytest.mark.parametrize("engine_name", ["vllm", "diffusers", "faster_whisper"])
+    def test_an_hf_resolving_engine_names_the_weights_dir(self, engine_name):
+        variant = ModelVariant(engine_name, (Mode.GPU,), fit={Mode.GPU: ModeFit(1)})
+        options = ENGINES.get(engine_name)().weights_options(Path("/weights/some-model"),
+                                                             variant)
+        assert options == {"model": "some-model"}
