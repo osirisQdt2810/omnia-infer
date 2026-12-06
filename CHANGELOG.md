@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 (in progress)
+
+The server's admin routes move under one `/admin` prefix, each now a typed resource instead of
+a handful of ad hoc endpoints: `/status` → `GET /admin/status`; `/capabilities` → `GET
+/admin/machine` (this machine), `GET /admin/engines` (what each engine can run), `GET
+/admin/models` (the catalog, prepared or not); `/setup` and `/setup/job` → `GET`/`PUT
+/admin/selection` and `GET /admin/jobs[/{id}]`; `/settings`, `/warm` and `/stop` keep their
+names, under `/admin/`. `/health` and every `/v1/...` route are unchanged. A token's scope
+(`admin` or not) is checked the same way as before; an existing token keeps working.
+
+What a `/v1` request sees (model ids, modes, errors) is unchanged by this release; what runs a
+model underneath — which engine, which build — is an internal detail this release does not
+change the shape of, only where its own code lives.
+
+**Still ahead before this is a finished release:** CLI commands for `/admin/models`,
+`/admin/engines` and `/admin/selection` (an operator reaches them directly over HTTP, with a
+token, in the meantime); carrying a 0.3/0.4/0.5 managed home onto this layout.
+
 ## 0.5.1
 
 Found in Omnia's speech recognition test: a learner picked whisper-small.en, which the server
