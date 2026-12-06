@@ -33,6 +33,7 @@ from omnia_infer.services.admin import (
     EngineService,
     MachineService,
     ModelLibraryService,
+    SelectionRestorer,
     SelectionService,
     SettingsService,
 )
@@ -115,6 +116,9 @@ class Container:
             self.catalog, self.model_offer, self.model_library, self.home, self.model_manager,
             self.config_swap, self.selection_store, self.model_installer,
             self.worker_pool_factory, self.job_board, model_filter=self.model_filter)
+        self.selection_restorer = SelectionRestorer(
+            self.catalog, self.model_offer, self.selection_service, self.model_manager,
+            self.worker_pool_factory, self.home)
         catalog_lookup = CatalogLookup(self.catalog, self.model_offer, self.availability,
                                        self.model_filter)
         engine_installation = EngineInstallation(self.engine_installer, self.install_record,
@@ -168,100 +172,10 @@ class Container:
 
     def restore_selection(self) -> None:
         """Register every served model into :attr:`model_manager` again — a restarted gateway
-        otherwise serves nothing until the next ``PUT /admin/selection`` (§2.6). Hand-config
-        ``[[models]]`` (vLLM/SDXL, unchanged since 0.5) register first, each on its own port
-        with its own engine; the catalog's own ``[selection]`` follows, through the SAME
-        ``WorkerPoolFactory`` a pick uses.
-        """
-        for spec in self._hand_config_models():
-            self._register_hand_model(spec)
-        for kind, choice in self._selected_choices():
-            self._register_selected(kind, choice)
-
-    def _hand_config_models(self) -> list:
-        """A hand-written ``[[models]]`` list from this home's own ``config.toml`` — vLLM/SDXL,
-        unchanged since 0.5: its own ``engine``, ``port`` and ``[models.options]`` are read
-        as-is, never resolved through the catalog. Empty where there is none (a config.toml
-        with ``[selection]`` only, the common case)."""
-        try:  # stdlib from 3.11
-            import tomllib
-        except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
-            import tomli as tomllib  # type: ignore[no-redef]
-
-        from omnia_infer.config.errors import ConfigError
-        from omnia_infer.config.reader import SectionReader
-
-        try:
-            data = tomllib.loads(self.home.config_file.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
-            return []
-        reader = SectionReader()
-        specs = []
-        for index, entry in enumerate(data.get("models", [])):
-            try:
-                specs.append(reader.model(entry, index))
-            except ConfigError as exc:
-                _LOG.warning("restore: skipping a hand [[models]] entry: %s", exc)
-        return specs
-
-    def _register_hand_model(self, spec) -> None:
-        from omnia_infer.config.sections.served_model import ServedModel
-        from omnia_infer.engines import ENGINES
-        from omnia_infer.install.env.engine_env import EngineEnv
-        from omnia_infer.serving.worker_pool import WorkerPool
-
-        try:
-            engine_cls = ENGINES.get(spec.engine)
-        except KeyError:
-            _LOG.warning("restore: %r names an unknown engine %r; not served", spec.id,
-                        spec.engine)
-            return
-        engine = engine_cls()
-        env_root = self.home.engine_dir(spec.engine) / "env"
-        # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
-        # [devices] probe = "cpu" rule), "gpu" otherwise — every hand config on record is GPU.
-        mode = "cpu" if spec.probe == "cpu" else "gpu"
-        served_model = ServedModel(id=spec.id, kind=spec.kind, mode=mode,
-                                   required_mib=spec.required_mib, options=spec.options)
-        probe_name = spec.probe or (self.worker_pool_factory.gpu_probe_name if mode == "gpu"
-                                    else self.worker_pool_factory.cpu_probe_name)
-
-        def launch_factory(port, device):
-            env_obj = EngineEnv(env_root, self.home.model_cache)
-            return engine.launch(served_model, device, env_obj, port)
-
-        pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
-                          launch_factory=launch_factory, max_concurrency=engine.max_concurrency)
-        self.model_manager.register(spec.id, spec.kind, pool, probe_name, mode == "gpu",
-                                    spec.engine)
-
-    def _selected_choices(self) -> list:
-        selection = self.selection_service.current()
-        out = []
-        if selection.text is not None:
-            out.append(("text", selection.text))
-        if selection.embeddings is not None:
-            out.append(("embeddings", selection.embeddings))
-        if selection.image is not None:
-            out.append(("image", selection.image))
-        out += [("stt", c) for c in selection.stt]
-        out += [("tts", c) for c in selection.tts]
-        return out
-
-    def _register_selected(self, kind: str, choice) -> None:
-        from omnia_infer_client.schemas.common import Mode
-
-        spec = self.catalog.get(choice.model)
-        mode = Mode(choice.mode)
-        variant = self.model_offer.try_resolve(spec, mode, self.environment)
-        if variant is None:
-            _LOG.warning("restore: %r has no engine for %s here; not served", spec.id,
-                        choice.mode)
-            return
-        registration = self.worker_pool_factory.build(spec, mode, variant)
-        self.model_manager.register(registration.model_id, kind, registration.pool,
-                                    registration.probe_name, registration.on_gpu,
-                                    registration.engine_name)
+        otherwise serves nothing until the next ``PUT /admin/selection`` (§2.6). The actual
+        logic is :class:`~omnia_infer.services.admin.restore.SelectionRestorer`'s own; this is
+        only where :attr:`environment` (fresh after :meth:`migrate`) is handed to it."""
+        self.selection_restorer.restore(self.environment)
 
     async def model_manager_start_reaper(self) -> None:
         from omnia_infer.serving import IdleReaper

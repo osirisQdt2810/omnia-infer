@@ -59,7 +59,7 @@ class SectionReader:
 
     def model(self, raw: dict[str, Any], index: int) -> ModelSpec:
         where = f"[[models]] #{index + 1}"
-        for key in ("id", "kind", "engine", "port"):
+        for key in ("id", "kind", "engine"):
             if key not in raw:
                 raise ConfigError(f"{where}: missing {key!r}")
         model_id = raw["id"]
@@ -70,7 +70,10 @@ class SectionReader:
                               "log file")
         if raw["kind"] not in KINDS:
             raise ConfigError(f"{where}: kind must be one of {KINDS}, not {raw['kind']!r}")
-        self._check_whole(raw["port"], where, "port", 1, 65535)
+        # 0.6 never reads this back (WorkerPool always picks its own free port): checked only
+        # when an old config still names one, so a real typo there is still caught.
+        if "port" in raw:
+            self._check_whole(raw["port"], where, "port", 1, 65535)
         # Compared with each device's free memory at every start: a string there fails them all.
         self._check_whole(raw.get("required_mib", 0), where, "required_mib", 0)
         if "when_cpu_busy" in raw:

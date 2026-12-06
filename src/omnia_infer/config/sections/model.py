@@ -28,8 +28,10 @@ class ModelSpec:
     id: str
     kind: str
     engine: str
-    #: Where the engine process listens (loopback only). Each model needs its own.
-    port: int
+    #: 0.5's own fixed listen port — no longer read by anything that starts a worker (0.6's
+    #: own WorkerPool always picks its own free loopback port); kept only so an old config
+    #: naming one is not a config error, and defaults to 0 (unset) for one that never did.
+    port: int = 0
     #: Device memory the model needs, so a device without the room is never chosen.
     required_mib: int = 0
     #: Engine-specific settings, validated by the engine's own ``Options`` type.

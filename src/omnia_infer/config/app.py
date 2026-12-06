@@ -74,16 +74,18 @@ class AppConfig:
 
     @staticmethod
     def _check_unique(models: tuple[ModelSpec, ...], gateway_port: int) -> None:
-        """No two models share an id, and no two listeners a port."""
+        """No two models share an id, and no two listeners a port — 0 (unset: nothing reads a
+        hand model's own port any more) names no listener, so it is never a collision."""
         seen: set[str] = set()
         ports: set[int] = {gateway_port}
         for model in models:
             if model.id in seen:
                 raise ConfigError(f"two models are called {model.id!r}")
-            if model.port in ports:
+            if model.port and model.port in ports:
                 raise ConfigError(f"model {model.id!r}: port {model.port} is already in use")
             seen.add(model.id)
-            ports.add(model.port)
+            if model.port:
+                ports.add(model.port)
 
     def models_of(self, kind: str) -> list[ModelSpec]:
         return [m for m in self.models if m.kind == kind]

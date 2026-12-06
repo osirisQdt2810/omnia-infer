@@ -67,7 +67,7 @@ class TestTheHome:
     ({"server": {"prot": 1}}, "unknown key"),
     ({"models": []}, "nothing to serve"),
     ({"models": [{"id": "m", "kind": "audio", "engine": "vllm", "port": 1}]}, "kind"),
-    ({"models": [{"id": "m", "kind": "text", "engine": "vllm"}]}, "missing 'port'"),
+    ({"models": [{"id": "m", "kind": "text", "port": 1}]}, "missing 'engine'"),
     ({"models": [{"id": "m", "kind": "text", "engine": "e", "port": 9},
                  {"id": "m", "kind": "text", "engine": "e", "port": 10}]}, "two models"),
     ({"models": [{"id": "m", "kind": "text", "engine": "e", "port": 8721}]}, "already in use"),
@@ -75,6 +75,19 @@ class TestTheHome:
 def test_a_config_that_cannot_run_is_refused_at_startup(bad, message):
     with pytest.raises(ConfigError, match=message):
         AppConfig.from_dict(_cfg(**bad))
+
+
+def test_a_model_names_no_port_at_all_is_fine():
+    """0.6's own WorkerPool always picks its own free loopback port; 0.5's own fixed one is no
+    longer read back by anything, so a config that never names one is not a mistake."""
+    config = AppConfig.from_dict(_cfg(models=[{"id": "m", "kind": "text", "engine": "vllm"}]))
+    assert config.models[0].port == 0
+
+
+def test_two_models_with_no_port_each_are_not_a_collision():
+    config = AppConfig.from_dict(_cfg(models=[{"id": "a", "kind": "text", "engine": "e"},
+                                              {"id": "b", "kind": "text", "engine": "e"}]))
+    assert [m.port for m in config.models] == [0, 0]
 
 
 def _model(**fields):
