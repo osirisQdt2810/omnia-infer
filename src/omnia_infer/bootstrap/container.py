@@ -146,13 +146,20 @@ class Container:
         self.lockout = Lockout()
 
     def _warn_if_filter_matches_nothing(self) -> None:
+        """Every pattern of a multi-pattern filter is checked (never short-circuited the way
+        ``any(... offered ...)`` would — that would stop at the first pattern that matched
+        ANYTHING, leaving a later, genuinely dead pattern unreported): one warning per pattern
+        nothing in the catalog ever matches, not one all-or-nothing warning for the whole
+        filter string."""
         from omnia_infer_client.schemas.common import Mode
 
         if not self.model_filter.raw:
             return
-        if not any(self.model_filter.offered(spec, mode) for spec in self.catalog.models()
-                  for mode in (Mode.CPU, Mode.GPU)):
-            _LOG.warning("the model filter %r matches no pinned model", self.model_filter.raw)
+        for spec in self.catalog.models():
+            for mode in (Mode.CPU, Mode.GPU):
+                self.model_filter.offered(spec, mode)
+        for pattern in self.model_filter.unmatched_patterns():
+            _LOG.warning("the model filter pattern %r matches no pinned model", pattern)
 
     def migrate(self) -> bool:
         """Run :class:`~omnia_infer.home.migration.HomeMigrationV05` on this home once
