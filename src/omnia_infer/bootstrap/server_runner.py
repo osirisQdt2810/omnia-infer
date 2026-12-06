@@ -1,18 +1,16 @@
 """``ServerRunner``: one home's :class:`~omnia_infer.bootstrap.container.Container` -> a running
-gateway — the home lock, the port check, SIGHUP, ``--exit-with-stdin``, uvicorn (§2.9).
-
-``home/migration/`` (an existing 0.3/0.4/0.5 *managed* home onto the 0.6 layout) is not part of
-this PR (see ``home/__init__.py``); ``ServerRunner`` serves a 0.6 home as ``omnia-infer init``
-leaves it today.
-"""
+gateway — the home lock, the migration, the port check, SIGHUP, ``--exit-with-stdin``, uvicorn
+(§2.9)."""
 
 from __future__ import annotations
 
+import dataclasses
 import signal
 from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.bootstrap.stdin_watch import StdinWatch
 from omnia_infer.home import HomeInUse, HomeLock
+from omnia_infer.home.migration import HomeMigrationV05
 from omnia_infer.serving.process.loopback_port import LoopbackPort
 
 if TYPE_CHECKING:
@@ -49,6 +47,7 @@ class ServerRunner:
         except HomeInUse:
             return HOME_IN_USE
         try:
+            self._migrate_if_needed()
             app = ApiApp(self.container).build()
             server = uvicorn.Server(uvicorn.Config(app, host=self.host, port=self.port,
                                                    log_level="info"))
@@ -66,6 +65,17 @@ class ServerRunner:
         finally:
             self._lock.release()
         return 0
+
+    def _migrate_if_needed(self) -> None:
+        c = self.container
+        migration = HomeMigrationV05(c.home, c.selection_store, c.devices_store,
+                                     c.install_record, c.model_library, c.catalog,
+                                     c.backend_resolver, c.version)
+        if migration.run(c.environment):
+            # operator_binaries may have just changed (an adopted llama-server): the
+            # Environment built before the lock was held is otherwise stale for this run.
+            c.environment = dataclasses.replace(
+                c.environment, operator_binaries=c.devices_store.operator_binaries())
 
     @staticmethod
     def _on_hangup(handler) -> Optional[object]:

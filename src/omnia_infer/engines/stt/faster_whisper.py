@@ -97,7 +97,9 @@ class FasterWhisperEngine(SpeechToTextEngine):
         from pathlib import Path
 
         given = Path(options.model).expanduser()
-        model_dir = given if given.is_absolute() else env.model_cache / "whisper" / given
+        # "stt": the same kind-named folder every other engine's own cache sits under
+        # (env.model_cache / <kind> / ...), and ``HomeLayout.model_dir("stt", id)`` fetches into.
+        model_dir = given if given.is_absolute() else env.model_cache / "stt" / given
         argv = (str(env.python), "-m", "omnia_infer.workers.stt.whisper_main", "--model-dir",
                str(model_dir), "--model-id", model.id, "--device", "cuda" if cuda else "cpu",
                "--compute-type", compute, "--host", "127.0.0.1", "--port", str(port),
