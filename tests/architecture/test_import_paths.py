@@ -64,7 +64,8 @@ def test_the_engines_still_name_those_workers():
 
 
 def test_the_presets_init_reads_are_packaged():
-    assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == ["presets/*.toml"]
+    assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == [
+        "presets/*.toml", "engines/locks/*/*.txt"]
     presets = Path(omnia_infer.__file__).parent / "presets"
     assert {p.name for p in presets.glob("*.toml")} == {"cpu.toml", "gpu.toml"}
 

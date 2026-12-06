@@ -25,14 +25,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Each platform's engines, installed by scripts/install.sh <platform>. Versions for NVIDIA are
-# pinned in the script: they depend on the machine's CUDA driver, not on this package.
-apple = ["mlx-lm>=0.31"]
-image = ["diffusers>=0.35", "transformers>=4.45", "accelerate", "torch", "pillow"]
-# Speech recognition (Whisper). Compiled wheels for macOS, Windows and Linux; CTranslate2 4.7+
-# needs only cuBLAS on CUDA, which a managed home fetches itself (engines fetch cuda-libs).
-# av stays uncapped: the worker adapts to PyAV 19's API.
-stt = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5"]
+# 0.5's apple/image/stt extras are gone (§2.1, §6 step 7): an engine's own requirements install
+# into ITS OWN venv (install/env/EnvBuilder, from engines/locks/), never the gateway's — `pip
+# install omnia-infer` is now just the gateway.
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
 [project.scripts]
@@ -44,8 +39,9 @@ omnia-llm = "omnia_infer.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-# The managed install's presets, which `omnia-infer init` reads from the installed package.
-omnia_infer = ["presets/*.toml"]
+# The managed install's presets, and every engine's checked-in pip lock (§2.6, scripts/
+# lock_engines.py).
+omnia_infer = ["presets/*.toml", "engines/locks/*/*.txt"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
