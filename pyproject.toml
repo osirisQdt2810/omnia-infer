@@ -32,16 +32,13 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
 [project.scripts]
 omnia-infer = "omnia_infer.cli:main"
-# 0.3's name, kept for one release so a deployed unit file or alias keeps working.
-omnia-llm = "omnia_infer.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-# The managed install's presets, and every engine's checked-in pip lock (§2.6, scripts/
-# lock_engines.py).
-omnia_infer = ["presets/*.toml", "engines/locks/*/*.txt"]
+# Every engine's checked-in pip lock (§2.6, scripts/lock_engines.py).
+omnia_infer = ["engines/locks/*/*.txt"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
