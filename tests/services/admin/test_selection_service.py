@@ -85,6 +85,39 @@ async def test_a_prepared_model_with_weights_already_present_updates_with_no_fet
     assert "m" in service.model_manager.model_ids_of("text")
 
 
+def test_current_flags_an_already_selected_model_the_filter_now_excludes(tmp_path):
+    """D8: a model chosen before the filter narrowed is still served, but shown filtered —
+    never because choosing it is refused now (that is model_not_offered, a different path)."""
+    home = HomeLayout(tmp_path)
+    home.ensure()
+    SelectionStore(home.config_file).write({"text": {"model": "m", "mode": "cpu"}})
+    service = SelectionService(_catalog(), ModelOffer(BackendResolver()),
+                               ModelLibrary(tmp_path / "library.json"), home, ModelManager({}),
+                               ConfigSwap(), SelectionStore(home.config_file),
+                               model_installer=None,
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=JobBoard(),
+                               model_filter=ModelFilter("text:nothing-*"))
+
+    selection = service.current()
+
+    assert selection.text.model == "m" and selection.text.filtered is True
+
+
+def test_current_does_not_flag_a_model_the_filter_still_offers(tmp_path):
+    home = HomeLayout(tmp_path)
+    home.ensure()
+    SelectionStore(home.config_file).write({"text": {"model": "m", "mode": "cpu"}})
+    service = SelectionService(_catalog(), ModelOffer(BackendResolver()),
+                               ModelLibrary(tmp_path / "library.json"), home, ModelManager({}),
+                               ConfigSwap(), SelectionStore(home.config_file),
+                               model_installer=None,
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=JobBoard(), model_filter=ModelFilter("text:m"))
+
+    assert service.current().text.filtered is False
+
+
 async def test_a_second_put_never_writes_back_the_first_puts_stale_table(tmp_path):
     """The real bug this guards: PUT text, then PUT stt, used to write the table each request
     built from a snapshot taken BEFORE the first PUT applied — so the second PUT's table had no

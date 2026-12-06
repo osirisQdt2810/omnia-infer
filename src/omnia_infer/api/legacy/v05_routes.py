@@ -96,7 +96,7 @@ class V05Routes:
     async def get_settings(self) -> dict:
         return self._settings_payload()
 
-    async def put_settings(self, body: dict) -> dict:
+    async def put_settings(self, body: dict) -> Any:
         import dataclasses
 
         from omnia_infer_client.schemas.admin.settings import IdlePolicy
@@ -111,7 +111,12 @@ class V05Routes:
             idle = IdlePolicy(minutes=settings.idle.minutes, by_device=by_device)
         else:
             idle = IdlePolicy(minutes=float(minutes), by_device=settings.idle.by_device)
-        self.settings.update(dataclasses.replace(settings, idle=idle))
+        try:
+            # SettingsService.update() itself refuses 1..1440 (a use-only key's own denial of
+            # service, D7): no code translation needed, bad_request is already 0.5's own word.
+            self.settings.update(dataclasses.replace(settings, idle=idle))
+        except InferFailure as exc:
+            return ErrorResponse(exc.status, exc.message, exc.code)
         return self._settings_payload()
 
     async def stop(self, body: Optional[dict] = None) -> dict:
