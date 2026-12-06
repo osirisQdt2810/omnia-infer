@@ -15,7 +15,8 @@ def test_without_a_file_the_config_value_is_used(tmp_path):
     settings = RuntimeSettings(tmp_path / "settings.json", 30)
     assert settings.idle_timeout_minutes == 30
     assert settings.idle_timeout_seconds == 1800
-    assert settings.to_dict() == {"idle_timeout_minutes": 30, "default_idle_timeout_minutes": 30}
+    assert settings.to_dict() == {"idle_timeout_minutes": 30, "default_idle_timeout_minutes": 30,
+                                  "device_idle_timeout_minutes": {"cpu": 30, "gpu": 30}}
 
 
 @posix_only
@@ -59,3 +60,44 @@ def test_the_range_ends_and_fractions_are_allowed(tmp_path, minutes):
     settings = RuntimeSettings(tmp_path / "settings.json", 30)
     settings.update({"idle_timeout_minutes": minutes})
     assert settings.idle_timeout_minutes == minutes
+
+
+class TestOneDeviceAlone:
+    """0.5: the models on the GPU may hand it back sooner than a speech model on the CPU."""
+
+    def test_a_device_gets_its_own_and_the_other_keeps_every_models(self, tmp_path):
+        path = tmp_path / "settings.json"
+        settings = RuntimeSettings(path, 30)
+        settings.update({"idle_timeout_minutes": 10, "device": "gpu"})
+        assert settings.idle_timeout_minutes_on("gpu") == 10
+        assert settings.idle_timeout_seconds_on("gpu") == 600
+        assert settings.idle_timeout_minutes_on("cpu") == settings.idle_timeout_minutes == 30
+        assert json.loads(path.read_text()) == {
+            "idle_timeout_minutes": 30, "device_idle_timeout_minutes": {"gpu": 10}}
+        assert RuntimeSettings(path, 30).idle_timeout_minutes_on("gpu") == 10
+
+    def test_every_models_timeout_replaces_a_devices_own(self, tmp_path):
+        """What a 0.4 client sets is the whole server's, as it was then."""
+        settings = RuntimeSettings(tmp_path / "settings.json", 30)
+        settings.update({"idle_timeout_minutes": 10, "device": "gpu"})
+        settings.update({"idle_timeout_minutes": 45})
+        assert settings.to_dict()["device_idle_timeout_minutes"] == {"cpu": 45, "gpu": 45}
+        assert json.loads((tmp_path / "settings.json").read_text()) == {
+            "idle_timeout_minutes": 45}
+
+    @pytest.mark.parametrize("body", [{"idle_timeout_minutes": 10, "device": "tpu"},
+                                      {"device": "gpu"},
+                                      {"idle_timeout_minutes": 0, "device": "gpu"}])
+    def test_anything_else_is_refused_and_changes_nothing(self, tmp_path, body):
+        settings = RuntimeSettings(tmp_path / "settings.json", 30)
+        with pytest.raises(ValueError, match="between 1 and 1440"):
+            settings.update(body)
+        assert not (tmp_path / "settings.json").exists()
+
+    def test_a_bad_devices_entry_in_the_file_is_ignored(self, tmp_path):
+        path = tmp_path / "settings.json"
+        path.write_text(json.dumps({"idle_timeout_minutes": 20, "device_idle_timeout_minutes":
+                                    {"gpu": 0, "tpu": 5, "cpu": 7}}))
+        settings = RuntimeSettings(path, 30)
+        assert (settings.idle_timeout_minutes_on("gpu"), settings.idle_timeout_minutes_on("cpu")
+                ) == (20, 7)

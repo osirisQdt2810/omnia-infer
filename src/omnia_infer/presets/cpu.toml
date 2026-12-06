@@ -12,7 +12,7 @@ probe = "cpu"
 exclusive = true
 
 [options.llamacpp]
-ctx_size = 4096
+# The context size is each pinned model's own (its ctx_size).
 gpu_layers = 0
 
 [options.faster_whisper]

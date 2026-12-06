@@ -110,3 +110,13 @@ def test_on_the_cpu_beside_a_busy_shared_gpu_it_still_starts(paths, backend):
     assert not engine.computes_on_device()
     assert engine.probe.pick(0, (), computes=False) == busy
     assert engine.probe.pick(0, ()) is None  # what a model computing there would get
+
+
+@pytest.mark.parametrize("probe, on_gpu", [("nvidia", True), ("apple", False), ("rocm", False),
+                                           ("vulkan", False), ("cpu", False)])
+def test_it_computes_on_a_gpu_only_through_cuda(paths, probe, on_gpu):
+    """What a GPU stop stops: on a Mac it is placed on the one device, and computes on its
+    CPU."""
+    engine = ENGINES.get("faster_whisper")(spec(kind="stt", engine="faster_whisper", model="w"),
+                                           fake_probe(backend=probe), paths)
+    assert engine.on_gpu is on_gpu

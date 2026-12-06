@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.config import AppConfig, ConfigError
+from omnia_infer.config import AppConfig, ConfigError, ModelChoice
 from omnia_infer.devices import CRuntime, Device, DeviceProbe, Host, Reason, Support
 from omnia_infer.engines import ENGINES
 from omnia_infer.managed import Capabilities, LlamaCppBuilds, ManagedHome, ManagedInit, ModelCatalog
@@ -35,8 +35,8 @@ def capabilities(system="windows", arch="x86_64", gpu=None):
 
 
 MODEL = "qwen3-1.7b-q4_k_m"
-TEXT = Selection("cpu", MODEL)
-GPU = Selection("gpu", MODEL)
+TEXT = Selection.of_mode("cpu", MODEL)
+GPU = Selection.of_mode("gpu", MODEL)
 
 
 def _load(home):
@@ -52,7 +52,7 @@ class TestTheConfig:
         ENGINES.get(spec.engine).check_platform(spec, config.devices.probe)
         ENGINES.get(spec.engine).check_options(spec)
         assert (config.devices.probe, config.devices.exclusive) == ("cpu", True)
-        assert (spec.id, spec.engine, spec.required_mib) == (MODEL, "llamacpp", 1700)
+        assert (spec.id, spec.engine, spec.required_mib) == (MODEL, "llamacpp", 2300)
 
     def test_its_ports_are_free_and_distinct(self, tmp_path):
         home = ManagedHome(tmp_path)
@@ -106,7 +106,7 @@ class TestTheGpuMode:
         """A Vulkan GPU's memory is unknown, which never keeps a model from it."""
         home = ManagedHome(tmp_path)
         ManagedInit(capabilities(gpu=Support.ready("vulkan"))).write(home, GPU, None)
-        assert _load(home).models[0].required_mib == 1700
+        assert _load(home).models[0].required_mib == 2300
 
     def test_an_unsupported_gpu_is_refused_with_its_reason(self, tmp_path):
         home = ManagedHome(tmp_path)
@@ -120,7 +120,8 @@ class TestTheGpuMode:
 class TestRefusals:
     def test_an_unknown_model_is_refused(self, tmp_path):
         with pytest.raises(ConfigError, match="no pinned model 'nope'"):
-            ManagedInit(capabilities()).write(ManagedHome(tmp_path), Selection("cpu", "nope"),
+            ManagedInit(capabilities()).write(ManagedHome(tmp_path),
+                                              Selection.of_mode("cpu", "nope"),
                                               None)
 
     def test_a_config_that_would_not_load_is_never_put_in_place(self, tmp_path, monkeypatch):
@@ -140,10 +141,10 @@ class TestRefusals:
 class TestTheSelection:
     def test_a_home_with_no_model_yet_validates_and_serves_nothing(self, tmp_path):
         home = ManagedHome(tmp_path)
-        ManagedInit(capabilities()).write(home, Selection("cpu"), None)
+        ManagedInit(capabilities()).write(home, Selection.of_mode("cpu"), None)
         config = _load(home)
-        assert config.models == () and config.managed.mode == "cpu"
-        assert (config.managed.text, config.managed.stt) == ("", ())
+        assert config.models == () and config.managed.mode == ""
+        assert (config.managed.text, config.managed.stt) == (None, ())
         assert home.mode() == "cpu" and home.selection() == config.managed
 
     def test_keep_preserves_what_an_operator_tuned(self, tmp_path):
@@ -154,7 +155,7 @@ class TestTheSelection:
             "idle_timeout_minutes = 30", "idle_timeout_minutes = 5").replace(
             "exclusive = true", "exclusive = false\nsingle_device = true")
         home.config_file.write_text(text, encoding="utf-8")
-        ManagedInit(capabilities()).write(home, Selection("cpu"), None)
+        ManagedInit(capabilities()).write(home, Selection.of_mode("cpu"), None)
         config = _load(home)
         assert (config.server.host, config.server.port) == ("0.0.0.0", 18741)
         assert config.server.idle_timeout_minutes == 5
@@ -174,13 +175,13 @@ class TestTheSelection:
         assert (config.devices.exclusive, config.devices.single_device) == (False, True)
         assert config.managed.shared
         # Kept by a later init that does not say.
-        ManagedInit(capabilities()).write(home, Selection("cpu"), None)
+        ManagedInit(capabilities()).write(home, Selection.of_mode("cpu"), None)
         assert _load(home).managed.shared
 
     def test_a_model_of_the_wrong_kind_is_refused(self, tmp_path):
         with pytest.raises(ConfigError, match="is a stt model, not a text model"):
             ManagedInit(capabilities()).write(ManagedHome(tmp_path),
-                                              Selection("cpu", "whisper-small.en"), None)
+                                              Selection.of_mode("cpu", "whisper-small.en"), None)
 
     def test_a_0_3_config_reads_its_mode_from_the_probe_and_its_model(self, tmp_path):
         home = ManagedHome(tmp_path)
@@ -197,13 +198,14 @@ port = 8742
 model = "m.gguf"
 """, encoding="utf-8")
         assert home.mode() == "gpu" and home.selection() is None
-        assert ManagedInit(capabilities()).selection_of(home) == Selection("gpu", MODEL)
+        assert ManagedInit(capabilities()).selection_of(home) == Selection.of_mode("gpu", MODEL)
 
 
 class TestSpeechModels:
     def test_a_speech_model_runs_its_own_engine_on_its_folder(self, tmp_path):
         home = ManagedHome(tmp_path)
-        ManagedInit(capabilities()).write(home, Selection("cpu", MODEL, ("whisper-small.en",)),
+        ManagedInit(capabilities()).write(home, Selection.of_mode("cpu", MODEL,
+                                                                  ("whisper-small.en",)),
                                           None)
         config = _load(home)
         text, speech = config.models
@@ -212,7 +214,7 @@ class TestSpeechModels:
             home.model_path(ModelCatalog().get("whisper-small.en")))
         assert speech.options["compute_type"] == "int8"
         assert len({config.server.port, text.port, speech.port}) == 3
-        assert config.managed.stt == ("whisper-small.en",)
+        assert config.managed.stt == (ModelChoice("whisper-small.en", "cpu"),)
 
     def test_on_cuda_it_takes_the_gpu_figure_and_the_fetched_libraries(self, tmp_path):
         from omnia_infer.managed.pins import CudaLibsPins
@@ -221,7 +223,7 @@ class TestSpeechModels:
         caps = capabilities(gpu=Support.ready("cuda"))
         libs = CudaLibsPins().find(caps.host)
         home.cuda_libs_dir(libs).mkdir(parents=True)
-        ManagedInit(caps).write(home, Selection("gpu", stt=("whisper-small.en",)), None)
+        ManagedInit(caps).write(home, Selection.of_mode("gpu", stt=("whisper-small.en",)), None)
         [speech] = _load(home).models
         assert speech.required_mib == 1400 and speech.options["compute_type"] == "auto"
         assert speech.options["cuda_libs"] == str(home.cuda_libs_dir(libs))
@@ -229,7 +231,7 @@ class TestSpeechModels:
     def test_on_metal_it_runs_on_the_cpu(self, tmp_path):
         home = ManagedHome(tmp_path)
         caps = capabilities("macos", "arm64", gpu=Support.ready("metal"))
-        ManagedInit(caps).write(home, Selection("gpu", stt=("whisper-large-v3",)), None)
+        ManagedInit(caps).write(home, Selection.of_mode("gpu", stt=("whisper-large-v3",)), None)
         [speech] = _load(home).models
         assert speech.options["compute_type"] == "int8" and speech.required_mib == 3800
         assert "cuda_libs" not in speech.options
@@ -237,7 +239,7 @@ class TestSpeechModels:
     def test_a_text_model_given_as_speech_is_refused(self, tmp_path):
         with pytest.raises(ConfigError, match="is a text model, not a stt model"):
             ManagedInit(capabilities()).write(ManagedHome(tmp_path),
-                                              Selection("cpu", stt=(MODEL,)), None)
+                                              Selection.of_mode("cpu", stt=(MODEL,)), None)
 
 
 def test_a_linux_cuda_build_puts_its_runtime_on_the_library_path(tmp_path):
@@ -285,7 +287,8 @@ class TestTheOperatorsLlamaServer:
         """As PUT /setup rewrites the config: the capabilities read it from the home."""
         home, server = ManagedHome(tmp_path), self._server(tmp_path)
         ManagedInit(self._caps(home, str(server))).write(home, GPU, None)
-        ManagedInit(self._caps(home)).write(home, Selection("gpu", MODEL, ("whisper-small.en",)),
+        ManagedInit(self._caps(home)).write(home, Selection.of_mode("gpu", MODEL,
+                                                                    ("whisper-small.en",)),
                                             None)
         config = _load(home)
         assert config.managed.llamacpp_binary == str(server)
@@ -293,8 +296,9 @@ class TestTheOperatorsLlamaServer:
 
     def test_an_empty_one_goes_back_to_the_prebuilt_build(self, tmp_path):
         home, server = ManagedHome(tmp_path), self._server(tmp_path)
-        ManagedInit(self._caps(home, str(server))).write(home, Selection("cpu", MODEL), None)
-        ManagedInit(self._caps(home, "")).write(home, Selection("cpu", MODEL), None)
+        ManagedInit(self._caps(home, str(server))).write(home, Selection.of_mode("cpu", MODEL),
+                                                         None)
+        ManagedInit(self._caps(home, "")).write(home, Selection.of_mode("cpu", MODEL), None)
         config = _load(home)
         assert config.managed.llamacpp_binary == ""
         assert "llamacpp_binary" not in home.config_file.read_text(encoding="utf-8")
@@ -306,3 +310,123 @@ class TestTheOperatorsLlamaServer:
         with pytest.raises(ConfigError, match=r"glibc 2\.35.*\[glibc_too_old\]"):
             ManagedInit(self._caps(home)).write(home, GPU, None)
         assert not home.config_file.exists()
+
+
+TURBO = "whisper-large-v3-turbo"
+GEMMA = "gemma-4-26b-a4b-it"
+
+
+def _mixed(text_mode, stt_mode, text=GEMMA, stt=TURBO):
+    return Selection(ModelChoice(text, text_mode), (ModelChoice(stt, stt_mode),))
+
+
+class TestEachModelInItsOwnMode:
+    """0.5: the maintainer's example, the text model on the GPU and speech on the CPU."""
+
+    def test_text_on_the_gpu_and_speech_on_the_cpu(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities("linux", "x86_64", gpu=Support.ready("cuda"))).write(
+            home, _mixed("gpu", "cpu"), None)
+        config = _load(home)
+        text, speech = config.models
+        assert config.devices.probe == "nvidia"
+        assert (text.probe, text.options["gpu_layers"], text.required_mib) == ("", 999, 19000)
+        assert (speech.probe, speech.options["compute_type"]) == ("cpu", "int8")
+        assert speech.required_mib == 2000  # its CPU figure
+        assert "cuda_libs" not in speech.options
+        assert config.managed.text == ModelChoice(GEMMA, "gpu")
+        assert config.managed.stt == (ModelChoice(TURBO, "cpu"),)
+
+    def test_text_on_the_cpu_runs_the_cpu_build_beside_speech_on_the_gpu(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities("linux", "x86_64", gpu=Support.ready("cuda"))).write(
+            home, _mixed("cpu", "gpu", text=MODEL), None)
+        config = _load(home)
+        text, speech = config.models
+        cpu_build = LlamaCppBuilds().find(Host("linux", "x86_64"), "cpu")
+        assert config.devices.probe == "nvidia"
+        assert (text.probe, text.options["gpu_layers"]) == ("cpu", 0)
+        assert text.options["binary"] == str(home.binary(cpu_build))
+        assert "library_path" not in text.options
+        assert (speech.probe, speech.options["compute_type"]) == ("", "auto")
+
+    def test_every_model_on_the_cpu_is_the_cpu_probe_with_no_override(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities(gpu=Support.ready("cuda"))).write(
+            home, _mixed("cpu", "cpu", text=MODEL, stt="whisper-small.en"), None)
+        config = _load(home)
+        assert config.devices.probe == "cpu" and {m.probe for m in config.models} == {""}
+
+    def test_speech_in_gpu_mode_on_metal_stays_on_the_macs_one_device(self, tmp_path):
+        """As 0.4 placed it: unified memory stays one pool. It computes on the CPU there
+        (CTranslate2 has no Metal build), which the engine reports, so a GPU stop leaves it."""
+        home = ManagedHome(tmp_path)
+        caps = capabilities("macos", "arm64", gpu=Support.ready("metal"))
+        ManagedInit(caps).write(home, _mixed("gpu", "gpu", text=MODEL,
+                                             stt="whisper-small.en"), None)
+        config = _load(home)
+        text, speech = config.models
+        assert config.devices.probe == "apple"
+        assert (text.probe, speech.probe) == ("", "")
+        assert speech.options["compute_type"] == "int8"
+
+    def test_an_unsupported_mode_names_the_kind_it_was_chosen_for(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        with pytest.raises(ConfigError, match="the stt model's gpu mode cannot run here"):
+            ManagedInit(capabilities()).write(home, _mixed("cpu", "gpu", text=MODEL), None)
+        assert not home.config_file.exists()
+
+    def test_it_is_written_in_the_new_shape(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities("linux", "x86_64", gpu=Support.ready("cuda"))).write(
+            home, _mixed("gpu", "cpu"), None)
+        written = tomllib.loads(home.config_file.read_text(encoding="utf-8"))["managed"]
+        assert written == {"shared": False, "selection": {
+            "text": {"model": GEMMA, "mode": "gpu"},
+            "stt": [{"model": TURBO, "mode": "cpu"}]}}
+
+    def test_a_0_4_home_is_rewritten_in_the_new_shape_on_the_next_write(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        home.config_file.write_text('[devices]\nprobe = "cpu"\n\n[managed]\nmode = "cpu"\n'
+                                    f'text = "{MODEL}"\nstt = ["whisper-small.en"]\n',
+                                    encoding="utf-8")
+        init = ManagedInit(capabilities())
+        before = init.selection_of(home)
+        assert before == Selection.of_mode("cpu", MODEL, ("whisper-small.en",))
+        init.write(home, before, None)
+        written = tomllib.loads(home.config_file.read_text(encoding="utf-8"))["managed"]
+        assert written["selection"]["text"] == {"model": MODEL, "mode": "cpu"}
+        assert "mode" not in written
+
+
+class TestTheContextSize:
+    def test_each_text_model_is_served_with_its_own(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities()).write(home, TEXT, None)
+        assert _load(home).models[0].options["ctx_size"] == 8192
+        ManagedInit(capabilities(gpu=Support.ready("cuda"))).write(
+            home, Selection.of_mode("gpu", GEMMA), None)
+        [gemma] = _load(home).models
+        assert gemma.options["ctx_size"] == 16384  # two slots of 8192
+        assert gemma.options["extra_args"][:2] == ["-np", "2"]
+
+    def test_one_an_operator_raised_by_hand_is_kept(self, tmp_path):
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities()).write(home, TEXT, None)
+        text = home.config_file.read_text(encoding="utf-8")
+        home.config_file.write_text(text.replace("ctx_size = 8192", "ctx_size = 32768"),
+                                    encoding="utf-8")
+        ManagedInit(capabilities()).write(home, TEXT, None)
+        assert _load(home).models[0].options["ctx_size"] == 32768
+        ManagedInit(capabilities()).write(home, TEXT, None, keep=False)
+        assert _load(home).models[0].options["ctx_size"] == 8192
+
+    def test_one_smaller_than_the_pins_is_raised_to_it(self, tmp_path):
+        """A home 0.4 wrote with 4096: the next write gives the model its 8192."""
+        home = ManagedHome(tmp_path)
+        ManagedInit(capabilities()).write(home, TEXT, None)
+        text = home.config_file.read_text(encoding="utf-8")
+        home.config_file.write_text(text.replace("ctx_size = 8192", "ctx_size = 4096"),
+                                    encoding="utf-8")
+        ManagedInit(capabilities()).write(home, TEXT, None)
+        assert _load(home).models[0].options["ctx_size"] == 8192

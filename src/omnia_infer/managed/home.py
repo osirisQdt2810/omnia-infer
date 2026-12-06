@@ -65,18 +65,24 @@ class ManagedHome:
                 or config.devices.probe == "auto"):
             return None
         text = next((m.id for m in config.models_of("text") if m.id in text_ids), "")
-        return ManagedConfig("cpu" if config.devices.probe == "cpu" else "gpu", text)
+        return ManagedConfig.of_mode(self.probe_mode(config), text)
 
     def mode(self) -> str:
-        """The mode this home's config serves: its ``[managed]`` mode, or for a 0.3 config, by
-        its probe: ``cpu`` when it names the CPU probe, ``gpu`` when it names another. "" when
-        there is no config, one that cannot be read, or one that leaves the probe to ``auto``:
-        that is decided on the machine that serves it, and ``init`` never writes it."""
+        """The mode this home's config serves, as 0.4 had one for the whole home: ``gpu`` when
+        any chosen model runs in GPU mode, ``cpu`` when every one runs on the CPU; with none
+        chosen (or for a 0.3 config), by its probe (:meth:`probe_mode`). "" when there is no
+        config, or one that cannot be read."""
         config = self.config()
         if config is None:
             return ""
-        if config.managed is not None:
-            return config.managed.mode
+        chosen = config.managed.mode if config.managed is not None else ""
+        return chosen or self.probe_mode(config)
+
+    @staticmethod
+    def probe_mode(config: AppConfig) -> str:
+        """The mode of a config's ``[devices]`` probe: ``cpu`` for the CPU's, ``gpu`` for
+        another, "" for ``auto`` (decided on the machine that serves it; ``init`` never writes
+        it)."""
         probe = config.devices.probe
         if probe == "auto":
             return ""

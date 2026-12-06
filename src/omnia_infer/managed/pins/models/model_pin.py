@@ -47,6 +47,10 @@ class ModelPin:
     language: str = ""
     #: Extra ``llama-server`` arguments it always runs with.
     server_args: tuple[str, ...] = ()
+    #: The context a text model is served with, in tokens, every slot's together (llama.cpp's
+    #: ``-c``): with ``-np N`` each request gets a 1/N share, without it one request may use it
+    #: all. ``fit`` counts its KV cache. 0 for a model that has none (speech).
+    ctx_size: int = 0
 
     @property
     def size(self) -> int:

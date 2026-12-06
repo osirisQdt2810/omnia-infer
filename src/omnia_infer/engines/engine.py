@@ -99,6 +99,18 @@ class Engine(abc.ABC):
         beside a GPU it cannot use, and so needs neither its memory nor that it be free."""
         return True
 
+    @classmethod
+    def computes_on_gpu(cls, backend: str) -> bool:
+        """Whether a model placed by the ``backend`` probe computes on a GPU: on any but the
+        CPU's, unless the engine has no build for that GPU (see faster-whisper)."""
+        return backend != "cpu"
+
+    @property
+    def on_gpu(self) -> bool:
+        """Whether this model computes on a GPU: what ``POST /stop {"device": "gpu"}`` stops,
+        and what the GPU's idle timeout applies to."""
+        return self.computes_on_gpu(type(self.probe).registry_name)
+
     @abc.abstractmethod
     async def ensure_running(self, prefer: Iterable[str] = (), *, single_device: bool = False,
                              cpu: Optional[CpuLoad] = None) -> None:
@@ -119,6 +131,11 @@ class Engine(abc.ABC):
         """Send one request. A streamed reply (``text/event-stream``) comes back with its body
         not read yet: the caller passes it on as it arrives, then closes it and calls
         :meth:`touch`. Any other reply comes back read and closed."""
+
+    def clarified(self, status: int, body: bytes) -> bytes:
+        """A reply's body as the client is to see it: an error this engine's server words for
+        itself, said plainly (see llama.cpp's). Anything else, unchanged."""
+        return body
 
     @abc.abstractmethod
     def touch(self) -> None:

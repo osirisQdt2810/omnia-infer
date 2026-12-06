@@ -1,7 +1,7 @@
 import pytest
 
 import omnia_infer.platforms  # noqa: F401 - registers MLX, which a shipped config uses
-from omnia_infer.config import ROOT, AppConfig, ConfigError
+from omnia_infer.config import ROOT, AppConfig, ConfigError, ManagedConfig, ModelChoice
 from omnia_infer.engines import ENGINES
 
 
@@ -194,20 +194,43 @@ def test_models_of_a_kind():
 class TestTheManagedTable:
     def test_a_managed_home_may_serve_no_model_yet(self):
         config = AppConfig.from_dict({"managed": {"mode": "cpu"}})
-        assert config.models == () and config.managed == config.managed.__class__("cpu")
+        assert config.models == () and config.managed == ManagedConfig()
+        assert config.managed.mode == ""  # with no model, the home's devices say
 
     def test_a_hand_config_with_no_model_is_still_a_mistake(self):
         with pytest.raises(ConfigError, match="nothing to serve"):
             AppConfig.from_dict({"server": {"port": 8721}})
 
-    def test_its_choice_is_read_whole(self):
+    def test_a_0_4_choice_is_read_as_every_model_in_its_mode(self):
         config = AppConfig.from_dict(_cfg(managed={"mode": "gpu", "text": "m",
                                                     "stt": ["whisper-small.en"],
                                                     "shared": True,
                                                     "llamacpp_binary": "/opt/llama-server"}))
-        assert config.managed.to_dict() == {"mode": "gpu", "text": "m",
-                                            "stt": ["whisper-small.en"], "shared": True,
-                                            "llamacpp_binary": "/opt/llama-server"}
+        assert config.managed == ManagedConfig(
+            ModelChoice("m", "gpu"), (ModelChoice("whisper-small.en", "gpu"),), True,
+            "/opt/llama-server")
+        assert config.managed.mode == "gpu"
+        # ...and written in 0.5's shape.
+        assert config.managed.to_dict() == {
+            "shared": True, "llamacpp_binary": "/opt/llama-server",
+            "selection": {"text": {"model": "m", "mode": "gpu"},
+                          "stt": [{"model": "whisper-small.en", "mode": "gpu"}]}}
+
+    def test_each_model_has_its_own_mode(self):
+        config = AppConfig.from_dict(_cfg(managed={"shared": True, "selection": {
+            "text": {"model": "m", "mode": "gpu"},
+            "stt": [{"model": "whisper-small.en", "mode": "cpu"}]}}))
+        assert config.managed == ManagedConfig(
+            ModelChoice("m", "gpu"), (ModelChoice("whisper-small.en", "cpu"),), True)
+        assert config.managed.mode == "gpu"
+        assert AppConfig.from_dict(_cfg(managed={"selection": {}})).managed == ManagedConfig()
+
+    def test_a_model_may_name_its_own_probe(self):
+        config = AppConfig.from_dict(_cfg(models=[_model(probe="cpu")]))
+        assert config.models[0].probe == "cpu"
+        assert AppConfig.from_dict(_cfg(models=[_model()])).models[0].probe == ""
+        with pytest.raises(ConfigError, match="probe must be"):
+            AppConfig.from_dict(_cfg(models=[_model(probe=3)]))
 
     def test_no_llama_server_of_its_own_is_the_prebuilt_one(self):
         assert AppConfig.from_dict({"managed": {"mode": "cpu"}}).managed.llamacpp_binary == ""
@@ -220,6 +243,14 @@ class TestTheManagedTable:
         ({"mode": "cpu", "text": 3}, "text must be"),
         ({"mode": "cpu", "shared": "yes"}, "shared must be true or false"),
         ({"mode": "cpu", "llamacpp_binary": 1}, "llamacpp_binary must be the path"),
+        ({"mode": "cpu", "selection": {}}, "must go"),
+        ({"selection": {"text": "m"}}, "must be {model"),
+        ({"selection": {"text": {"model": "m", "mode": "fast"}}}, "mode must be one of"),
+        ({"selection": {"text": {"model": "", "mode": "cpu"}}}, "model must be a model id"),
+        ({"selection": {"stt": {"model": "w", "mode": "cpu"}}}, "stt must be a list"),
+        ({"selection": {"stt": [{"model": "w", "mode": "cpu"}, {"model": "w", "mode": "gpu"}]}},
+         "chosen twice"),
+        ({"selection": {"image": {"model": "w", "mode": "cpu"}}}, "a table of text and stt"),
     ])
     def test_anything_else_in_it_is_refused(self, managed, message):
         with pytest.raises(ConfigError, match=message):

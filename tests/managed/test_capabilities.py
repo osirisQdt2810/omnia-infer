@@ -16,6 +16,7 @@ from omnia_infer.managed import (
     ModeFit,
     ModelCatalog,
     ModelPin,
+    ModeRefused,
     ModeSupport,
     PinnedAsset,
 )
@@ -223,7 +224,7 @@ class TestTheRecommendedModels:
         assert all(m["fits"] for m in roomy)
 
     def test_a_small_machine_is_told_what_does_not_fit(self):
-        small = report("windows", "x86_64", cpu(4 * GIB))["recommended_models"]["cpu"]
+        small = report("windows", "x86_64", cpu(6 * GIB))["recommended_models"]["cpu"]
         assert self._recommended(small) == ["qwen3-1.7b-q4_k_m"]
         assert {m["id"]: m["fits"] for m in small} == {
             "qwen3-1.7b-q4_k_m": True, "qwen3-4b-instruct-2507-q4_k_m": False}
@@ -245,7 +246,7 @@ class TestTheRecommendedModels:
 
     def test_each_entry_says_its_size_and_needs(self):
         [entry, _] = report("windows", "x86_64", cpu())["recommended_models"]["cpu"]
-        assert entry == {"id": "qwen3-1.7b-q4_k_m", "size_mb": 1107, "needs_mib": 1700,
+        assert entry == {"id": "qwen3-1.7b-q4_k_m", "size_mb": 1107, "needs_mib": 2300,
                          "fits": True, "licence": "Apache-2.0", "recommended": True}
 
 
@@ -372,19 +373,24 @@ class TestTheSelectionAndControl:
     def test_a_managed_server_reports_its_choice_and_lets_an_admin_change_it(self, tmp_path):
         from omnia_infer.config import ManagedConfig
 
-        served = self._served(tmp_path, ManagedConfig("cpu", "qwen3-1.7b-q4_k_m",
+        served = self._served(tmp_path, ManagedConfig.of_mode("cpu", "qwen3-1.7b-q4_k_m",
                                                       ("whisper-small.en",)))
         out = report("windows", "x86_64", cpu(), mode="cpu", admin=True, served=served)
         assert out["managed"] is True
-        assert out["selection"] == {"mode": "cpu", "text": "qwen3-1.7b-q4_k_m",
-                                    "stt": ["whisper-small.en"]}
+        assert out["selection"] == {
+            "mode": "cpu", "text": "qwen3-1.7b-q4_k_m", "stt": ["whisper-small.en"],
+            "choices": {"text": {"model": "qwen3-1.7b-q4_k_m", "mode": "cpu", "runs_on": "cpu",
+                                 "viable": True},
+                        "stt": [{"model": "whisper-small.en", "mode": "cpu", "runs_on": "cpu",
+                                 "viable": True}]},
+            "on_gpu": []}
         assert out["control"] == {"can_setup": True, "admin": True, "reason_code": "",
                                   "reason": ""}
 
     def test_a_token_that_is_not_admin_may_not(self, tmp_path):
         from omnia_infer.config import ManagedConfig
 
-        served = self._served(tmp_path, ManagedConfig("cpu"))
+        served = self._served(tmp_path, ManagedConfig.of_mode("cpu"))
         control = report("windows", "x86_64", cpu(), admin=False, served=served)["control"]
         assert (control["can_setup"], control["reason_code"]) == (False, "not_admin")
         assert control["reason"]
@@ -395,7 +401,13 @@ class TestTheSelectionAndControl:
             ModelSpec("whisper", "stt", "faster_whisper", 9002, options={"model": "w"})])
         out = report("windows", "x86_64", cpu(), mode="cpu", admin=True, served=served)
         assert out["managed"] is False
-        assert out["selection"] == {"mode": "cpu", "text": "gemma", "stt": ["whisper"]}
+        assert out["selection"] == {
+            "mode": "cpu", "text": "gemma", "stt": ["whisper"],
+            "choices": {"text": {"model": "gemma", "mode": "cpu", "runs_on": "cpu",
+                                 "viable": None},
+                        "stt": [{"model": "whisper", "mode": "cpu", "runs_on": "cpu",
+                                 "viable": None}]},
+            "on_gpu": []}
         assert out["control"]["reason_code"] == "not_managed"
 
     def test_the_cli_report_has_no_control_and_a_mode_error_is_passed_through(self):
@@ -426,20 +438,50 @@ def test_on_a_small_mac_speech_in_gpu_mode_shares_ram_with_the_text_model(tmp_pa
 
     served = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="apple"),
                        (), home=tmp_path,
-                       managed=ManagedConfig("gpu", "qwen3-4b-instruct-2507-q4_k_m"))
+                       managed=ManagedConfig.of_mode("gpu", "qwen3-1.7b-q4_k_m"))
     out = report("macos", "arm64", cpu(8 * GIB),
                  probe("apple", 30, Support.ready("metal"), 8 * GIB), served=served)
     medium = _entry(out, "stt", "gpu", "whisper-medium.en")
-    assert (medium["fits"], medium["recommended"]) == (False, False)  # 3300 + 2000 > 4096
-    assert _entry(out, "stt", "gpu", "whisper-small.en")["fits"] is False  # 3300 + 900 > 4096
-    assert _entry(out, "stt", "gpu", "whisper-base.en")["fits"] is True
+    assert (medium["fits"], medium["recommended"]) == (False, False)  # 2300 + 2000 > 4096
+    assert _entry(out, "stt", "gpu", "whisper-small.en")["fits"] is True  # 2300 + 900
+    # Chosen in CPU mode beside the text model on Metal: the same RAM all the same.
+    assert _entry(out, "stt", "cpu", "whisper-medium.en")["fits"] is False
 
 
 def test_a_selected_gpu_text_model_is_not_counted_against_the_cpu_mode(tmp_path):
     from omnia_infer.config import ManagedConfig
 
     served = AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="nvidia"),
-                       (), home=tmp_path, managed=ManagedConfig("gpu", "gemma-4-26b-a4b-it"))
+                       (), home=tmp_path,
+                       managed=ManagedConfig.of_mode("gpu", "gemma-4-26b-a4b-it"))
     out = report("windows", "x86_64", cpu(32 * GIB), probe("nvidia", 10, Support.ready("cuda"),
                                                            24 * GIB), served=served)
     assert _entry(out, "stt", "cpu", "whisper-small.en")["fits"] is True
+
+
+class TestEachModesSupport:
+    """``supports``: every mode a selection uses is asked once, and a refusal names the kind of
+    model it was chosen for."""
+
+    def test_every_mode_it_names_is_answered(self):
+        caps = capabilities("windows", "x86_64", cpu(), CUDA)
+        supports = caps.supports([("text", "gpu"), ("stt", "cpu"), ("", "gpu")])
+        assert (supports["gpu"].backend, supports["cpu"].backend) == ("cuda", "cpu")
+
+    def test_a_refusal_names_the_kind_and_says_why(self):
+        caps = capabilities("windows", "x86_64", cpu(), nothing("nvidia", 10))
+        with pytest.raises(ModeRefused, match=r"^the stt model's gpu mode cannot run here: "
+                                              r".*\[no_gpu\]") as refused:
+            caps.supports([("text", "cpu"), ("stt", "gpu")])
+        assert (refused.value.kind, refused.value.mode) == ("stt", "gpu")
+
+    def test_the_text_models_mode_picks_the_llama_server_reported(self, tmp_path):
+        from omnia_infer.config import ManagedConfig, ModelChoice
+
+        managed = ManagedConfig(ModelChoice("qwen3-1.7b-q4_k_m", "cpu"),
+                                (ModelChoice("whisper-small.en", "gpu"),))
+        served = AppConfig(ServerConfig(), PathsConfig.under(tmp_path),
+                           DevicesConfig(probe="nvidia"), (), home=tmp_path, managed=managed)
+        out = report("windows", "x86_64", cpu(), CUDA, served=served)
+        assert out["selection"]["mode"] == "gpu"
+        assert out["engines"]["llamacpp"]["backend"] == "cpu"

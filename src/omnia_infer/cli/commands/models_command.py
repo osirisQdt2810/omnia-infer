@@ -39,10 +39,11 @@ class ModelsCommand(Command):
             cls = ENGINES.get(spec.engine)
             # As `serve` will check it: a mistake shows here, not in a service's restart loop.
             wrong = []
+            placed_by = spec.probe or backend  # a model may name its own probe (the CPU's)
             try:
-                cls.check_platform(spec, backend)
+                cls.check_platform(spec, placed_by)
             except ConfigError as exc:
-                wrong.append(f"NOT on {backend}")
+                wrong.append(f"NOT on {placed_by}")
                 mistakes.append(str(exc))
             try:
                 cls.check_options(spec)

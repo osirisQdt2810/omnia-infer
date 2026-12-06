@@ -1,4 +1,8 @@
-"""``/settings``, ``/warm`` and ``/stop``: what any token may change while the gateway runs."""
+"""``/settings``, ``/warm`` and ``/stop``: what any token may change while the gateway runs.
+
+``/stop`` and the idle timeout act on every model, or on one kind of device's alone: ``gpu`` is
+the models that compute on a GPU (:attr:`~omnia_infer.engines.Engine.on_gpu`), ``cpu`` the rest.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ from fastapi.responses import JSONResponse
 from omnia_infer.server.error_response import ErrorResponse
 from omnia_infer.server.routes.json_body import JsonBody
 from omnia_infer.server.serving import Gateway
+from omnia_infer.server.settings import DEVICES
 
 
 class ControlRoutes:
@@ -29,7 +34,8 @@ class ControlRoutes:
         return JSONResponse(self.gateway.settings.to_dict())
 
     async def put_settings(self, request: Request) -> JSONResponse:
-        """Set ``{"idle_timeout_minutes": N}``, 1 <= N <= 1440, fractions allowed.
+        """Set ``{"idle_timeout_minutes": N}``, 1 <= N <= 1440, fractions allowed: every
+        model's; with ``"device": "gpu"`` (or ``"cpu"``), only the models on that device's.
 
         Takes effect on the reaper's next tick, no restart, and is kept in
         ``state/settings.json`` across one. Anything else in the body is a 400 naming the range.
@@ -55,9 +61,16 @@ class ControlRoutes:
             return JSONResponse({"warming": manager.warm(kinds), "models": manager.status()},
                                 status_code=202)
 
-    async def stop(self) -> JSONResponse:
-        """Hand every device back now, without waiting out the idle timer. The idle timeout
-        itself is unchanged: the next request starts its model again."""
+    async def stop(self, request: Request) -> JSONResponse:
+        """Hand the devices back now, without waiting out the idle timer: every one, or with
+        ``{"device": "gpu"}`` only the GPU (the models that compute there; a speech model on
+        the CPU keeps serving), or ``"cpu"`` only the others. The idle timeout itself is
+        unchanged: the next request starts its model again."""
+        body = await JsonBody.read(request)
+        device = body.get("device")
+        if device not in (None, *DEVICES):
+            return ErrorResponse(400, '"device" must be "gpu" or "cpu", or left out for every '
+                                 "model", "bad_request")
         async with self.gateway.using() as manager:
-            await manager.stop_all("asked to stop")
-        return JSONResponse({"stopped": True})
+            stopped = await manager.stop_all("asked to stop", device=device)
+        return JSONResponse({"stopped": True, "device": device or "all", "models": stopped})

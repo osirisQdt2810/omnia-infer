@@ -1,4 +1,9 @@
-"""The models this gateway serves: building their engines, routing to them, sharing devices."""
+"""The models this gateway serves: building their engines, routing to them, sharing devices.
+
+Each model is placed by the probe its ``[[models]]`` entry names, or the config's ``[devices]``
+probe: a managed home runs a model chosen in CPU mode on the CPU's while its others run on the
+GPU's, and the two kinds of device are handed back (``/stop``) and timed out apart.
+"""
 
 from __future__ import annotations
 
@@ -7,8 +12,8 @@ import contextlib
 import functools
 from typing import Callable, Iterable, Optional
 
-from omnia_infer.config import AppConfig
-from omnia_infer.devices import CpuLoad, DeviceProbe
+from omnia_infer.config import AppConfig, ModelSpec
+from omnia_infer.devices import CpuLoad, DeviceProbe, detect
 from omnia_infer.engines import ENGINES, Engine
 from omnia_infer.server.serving.placement import Placement
 from omnia_infer.server.settings import RuntimeSettings
@@ -19,24 +24,46 @@ class ModelManager:
 
     def __init__(self, config: AppConfig, probe: DeviceProbe,
                  settings: Optional[RuntimeSettings] = None, *,
-                 cpu_load: Optional[Callable[[], Optional[CpuLoad]]] = None) -> None:
+                 cpu_load: Optional[Callable[[], Optional[CpuLoad]]] = None,
+                 probe_factory: Optional[Callable[[str], DeviceProbe]] = None) -> None:
+        """``probe`` places every model that names none of its own (``[devices] probe``);
+        ``probe_factory`` builds the probe a model names (``[[models]] probe``), once each."""
         import omnia_infer.platforms  # noqa: F401 - registers the platform-only engines
 
         self.config = config
         self.probe = probe
+        self._probe_factory = probe_factory or detect
+        #: Every probe in use by name, the config's own first.
+        self.probes: dict[str, DeviceProbe] = {type(probe).registry_name: probe}
         # Where placement asks for a device: the config says whether this machine is shared.
         probe.exclusive = config.devices.exclusive
         self.settings = settings or RuntimeSettings.from_config(config)
         self.engines: dict[str, Engine] = {
-            spec.id: ENGINES.get(spec.engine)(spec, probe, config.paths) for spec in config.models
+            spec.id: ENGINES.get(spec.engine)(spec, self._probe_of(spec), config.paths)
+            for spec in config.models
         }
         self.placement = Placement(
-            self.engines, probe, single_device=config.devices.single_device,
+            self.engines, single_device=config.devices.single_device,
             cpu_load=cpu_load or functools.partial(CpuLoad.read, config.server.cpu_busy_load))
         self._warming: dict[str, asyncio.Task] = {}
         #: Why the last warm-up of a model failed, until one succeeds.
         self.warm_failures: dict[str, str] = {}
         self._reaper: Optional[asyncio.Task] = None
+
+    def _probe_of(self, spec: ModelSpec) -> DeviceProbe:
+        """The probe that places ``spec``: the one it names, or the config's.
+
+        Raises:
+            DeviceError: the probe it names is not available here.
+        """
+        name = spec.probe
+        if not name or name == type(self.probe).registry_name:
+            return self.probe
+        if name not in self.probes:
+            probe = self._probe_factory(name)
+            probe.exclusive = self.config.devices.exclusive
+            self.probes[name] = probe
+        return self.probes[name]
 
     # --- routing -----------------------------------------------------------------------------
     def route(self, kind: str, requested: str = "") -> Optional[Engine]:
@@ -85,17 +112,37 @@ class ModelManager:
             state = engine.status()
             state["starting"] = bool(state.get("starting")) or engine_id in self._warming
             state["in_flight"] = self.placement.in_flight(engine)
+            state["on_gpu"] = engine.on_gpu
             out[engine_id] = state
         return out
 
-    async def stop_all(self, reason: str) -> None:
+    def on_gpu(self) -> dict[str, bool]:
+        """Each model's id, and whether it computes on a GPU."""
+        return {engine_id: engine.on_gpu for engine_id, engine in self.engines.items()}
+
+    async def stop_all(self, reason: str, *, device: Optional[str] = None) -> list[str]:
         """Stop every engine at once, so a shutdown takes as long as the slowest stop rather than
-        the sum of them all, and one that fails does not leave the others running."""
-        engines = list(self.engines.values())
+        the sum of them all, and one that fails does not leave the others running.
+
+        Args:
+            device: ``gpu`` stops only the models that compute on a GPU, ``cpu`` only the
+                others; None stops every one.
+
+        Returns:
+            The ids of the models that were running, and were stopped.
+        """
+        engines = [e for e in self.engines.values() if self._on(e, device)]
+        running = [e.id for e in engines if e.running]
         results = await asyncio.gather(*(e.stop(reason) for e in engines), return_exceptions=True)
         for engine, result in zip(engines, results, strict=True):
             if isinstance(result, BaseException):
                 print(f"[{engine.id}] stop failed: {result!r}", flush=True)
+        return running
+
+    @staticmethod
+    def _on(engine: Engine, device: Optional[str]) -> bool:
+        """Whether ``engine`` is on ``device`` (``gpu`` or ``cpu``); every engine is on None."""
+        return device is None or engine.on_gpu == (device == "gpu")
 
     def start_reaper(self) -> None:
         self._reaper = asyncio.create_task(self._reap_forever())
@@ -103,12 +150,12 @@ class ModelManager:
     async def _reap_forever(self) -> None:
         while True:
             await asyncio.sleep(self.config.server.reaper_interval_seconds)
-            # Read on every tick: a client may change the timeout while the gateway runs.
-            timeout = self.settings.idle_timeout_seconds
             for engine in self.engines.values():
                 stop_if_idle = getattr(engine, "stop_if_idle", None)
                 if stop_if_idle is not None:
-                    await stop_if_idle(timeout)
+                    # Read on every tick: a client may change it while the gateway runs.
+                    await stop_if_idle(self.settings.idle_timeout_seconds_on(
+                        "gpu" if engine.on_gpu else "cpu"))
 
     async def shutdown(self, reason: str = "gateway shutting down") -> None:
         """Stop the reaper, any warm-up, and every model (``reason`` goes to the log)."""
