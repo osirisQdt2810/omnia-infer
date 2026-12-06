@@ -29,3 +29,6 @@ __pycache__/
 build/
 dist/
 *.bak
+
+# Dev venv (host tooling for this worktree)
+/.venv/
