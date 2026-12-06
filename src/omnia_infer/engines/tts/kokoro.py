@@ -54,9 +54,10 @@ class KokoroEngine(TextToSpeechEngine):
         PlatformBuild(Mode.GPU, _gpu_plan, PlatformPattern(accelerator="metal"), viable=False),
     )
 
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> WorkerLaunch:
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
         model_dir = env.model_cache / "tts" / "kokoro"
         argv = (str(env.python), "-m", "omnia_infer.workers.tts.tts_main", "--engine", "kokoro",
                "--model-dir", str(model_dir), "--model-id", model.id, "--host", "127.0.0.1",
-               "--port", str(device.port))
+               "--port", str(port))
         return WorkerLaunch(argv=argv)

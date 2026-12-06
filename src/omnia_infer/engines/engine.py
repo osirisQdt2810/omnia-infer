@@ -67,8 +67,10 @@ class Engine(abc.ABC):
         return next((b for b in self.builds if b.matches(mode, env.platform)), None)
 
     @abc.abstractmethod
-    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv") -> "WorkerLaunch":
-        """The argv/env that serves ``model`` on ``device``, inside the engine's own ``env``."""
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+              port: int) -> "WorkerLaunch":
+        """The argv/env that serves ``model`` on ``device``, inside the engine's own ``env``,
+        listening on the loopback ``port`` the caller already picked for this replica."""
 
     def device_need(self, model: "ServedModel", mode: Mode) -> int:
         """Device memory ``model`` takes in ``mode``: what it declares, unless this engine

@@ -12,5 +12,7 @@ from omnia_infer.serving.process.failure_output import FailureOutput
 from omnia_infer.serving.process.library_path import LibraryPath
 from omnia_infer.serving.process.loopback_port import LoopbackPort
 from omnia_infer.serving.process.run_log import RunLog
+from omnia_infer.serving.process.worker_launcher import LocalProcessLauncher, WorkerLauncher
 
-__all__ = ["FailureOutput", "LibraryPath", "LoopbackPort", "RunLog"]
+__all__ = ["FailureOutput", "LibraryPath", "LocalProcessLauncher", "LoopbackPort", "RunLog",
+           "WorkerLauncher"]
