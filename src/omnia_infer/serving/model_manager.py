@@ -55,6 +55,9 @@ class ModelManager:
         entry = self._entries.pop(model_id, None)
         return entry.pool if entry is not None else None
 
+    def model_ids_of(self, kind: str) -> list[str]:
+        return [e.model_id for e in self._entries.values() if e.kind == kind]
+
     # --- routing -----------------------------------------------------------------------------
     def route(self, kind: str, requested: str = "") -> Optional[str]:
         """The model id for ``kind`` that serves ``requested``; the first of that kind with no

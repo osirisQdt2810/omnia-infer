@@ -13,7 +13,7 @@ import contextlib
 import json
 import os
 import time
-from typing import TYPE_CHECKING, ClassVar, Optional
+from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 import httpx
 
@@ -40,10 +40,13 @@ class Worker:
     shutdown_grace_seconds: ClassVar[float] = 20.0
     kill_wait_seconds: ClassVar[float] = 5.0
 
-    def __init__(self, model_id: str, launch: "WorkerLaunch", port: int, logs_dir,
-                launcher: Optional[WorkerLauncher] = None) -> None:
+    def __init__(self, model_id: str, launch_factory: Callable[[int, "Device"], "WorkerLaunch"],
+                port: int, logs_dir, launcher: Optional[WorkerLauncher] = None) -> None:
+        """``launch_factory(port, device)`` builds the :class:`WorkerLaunch` once the device is
+        known — an engine's ``launch()`` needs it (CPU offload, the device's backend)."""
         self.model_id = model_id
-        self.launch_spec = launch
+        self._launch_factory = launch_factory
+        self.launch_spec: Optional["WorkerLaunch"] = None
         self.port = port
         self.launcher = launcher or LocalProcessLauncher()
         self._log = RunLog(logs_dir, model_id)
@@ -105,6 +108,7 @@ class Worker:
         if not self._port.is_free():
             raise WorkerStartFailed(f"port {self.port} is in use (a leftover worker?); "
                                     f"nothing was started for {self.model_id!r}")
+        self.launch_spec = self._launch_factory(self.port, device)
         env = dict(os.environ)
         env.update(self.launch_spec.env)
         env.update(dict(device.env))

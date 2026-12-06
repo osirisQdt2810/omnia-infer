@@ -1,0 +1,76 @@
+"""``JobBoard``: runs steps in order, progress never goes back, a job can be cancelled, and a
+full queue raises ``Busy`` immediately."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from omnia_infer.services.failures import Busy, InferFailure
+from omnia_infer.services.jobs.job_board import JobBoard
+from tests.helpers import until
+
+
+class StepTo:
+    def __init__(self, percent, delay=0.0):
+        self.percent = percent
+        self.delay = delay
+
+    async def run(self, progress, cancel):
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        progress.set(self.percent)
+
+
+class FailingStep:
+    async def run(self, progress, cancel):
+        raise InferFailure("boom", extra=1)
+
+
+class CancellableStep:
+    async def run(self, progress, cancel):
+        while not cancel.cancelled:
+            await asyncio.sleep(0.005)
+
+
+async def test_a_job_runs_its_steps_in_order_and_finishes_done():
+    board = JobBoard()
+    job = board.submit("prepare", "m", [StepTo(30), StepTo(70)])
+    await until(lambda: board.get(job.id).state in ("done", "failed"))
+    assert job.state == "done" and job.percent == 100.0
+
+
+async def test_a_failed_step_marks_the_job_failed_with_its_code():
+    board = JobBoard()
+    job = board.submit("prepare", "m", [FailingStep()])
+    await until(lambda: board.get(job.id).state == "failed")
+    assert job.error_code == "engine_error" and job.message == "boom"
+
+
+async def test_cancelling_stops_a_running_job():
+    board = JobBoard()
+    job = board.submit("prepare", "m", [CancellableStep()])
+    await asyncio.sleep(0.01)
+    board.cancel(job.id)
+    await until(lambda: board.get(job.id).state == "cancelled")
+
+
+async def test_the_queue_refuses_past_its_depth():
+    board = JobBoard()
+    board.max_queued = 1
+    first = board.submit("prepare", "a", [CancellableStep()])
+    second = board.submit("prepare", "b", [CancellableStep()])
+    with pytest.raises(Busy):
+        board.submit("prepare", "c", [CancellableStep()])
+    board.cancel(first.id)
+    board.cancel(second.id)
+    await until(lambda: board.get(first.id).state == "cancelled")
+    await until(lambda: board.get(second.id).state == "cancelled")
+
+
+async def test_list_and_get():
+    board = JobBoard()
+    job = board.submit("prepare", "m", [StepTo(100)])
+    await until(lambda: board.get(job.id).state == "done")
+    assert job.id in [j.id for j in board.list()]
