@@ -56,7 +56,7 @@ class SetupRequest:
             raise SetupRefused("unavailable", "this server has no image engine to set up: a "
                                "managed home serves text and speech models")
         text = cls._text(body["text"]) if "text" in body else None
-        stt = body.get("stt")
+        stt = [] if "stt" in body and body["stt"] is None else body.get("stt")
         if stt is not None:
             if not isinstance(stt, list):
                 raise SetupRefused("bad_request", '"stt" must be a list of models')

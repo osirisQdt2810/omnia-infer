@@ -136,7 +136,6 @@ async def test_the_reaper_uses_an_idle_timeout_changed_while_it_runs(tmp_path):
         await m.shutdown()
 
 
-@posix_only
 async def test_the_gpus_own_idle_timeout_stops_its_models_alone(tmp_path):
     """0.5: the GPU handed back after its own timeout; a speech model on the CPU stays up."""
     speech = ModelSpec("whisper", "stt", "faster_whisper", 8725, options={"model": "w"},
@@ -160,6 +159,7 @@ async def test_the_gpus_own_idle_timeout_stops_its_models_alone(tmp_path):
         await m.shutdown()
 
 
+@posix_only
 async def test_a_shutdown_during_the_reapers_stop_still_ends_the_model(tmp_path):
     """The shutdown cancels the reaper. Cancelled mid-stop, the stop used to take the group with
     it, and a model that ignores SIGTERM outlived the gateway, holding its memory and port."""

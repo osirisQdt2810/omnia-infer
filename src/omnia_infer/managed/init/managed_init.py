@@ -171,10 +171,11 @@ class ManagedInit:
         libs = self.capabilities.cuda_libs.find(self.capabilities.host)
         if runs_on == "gpu" and libs is not None and home.has_cuda_libs(libs):
             engine["cuda_libs"] = str(home.cuda_libs_dir(libs))
-        # On the CPU wherever it runs there, even in GPU mode (Metal, Vulkan, ROCm): it takes
-        # none of the GPU's memory, and a GPU stop leaves it serving.
-        return self._model(pin, runs_on, engine, taken, "cpu" if runs_on == "cpu"
-                           else PROBES[support.backend])
+        # Chosen in CPU mode, on the CPU's probe: beside GPU models, it never takes their turn.
+        # In GPU mode it stays on the GPU's probe, as 0.4 placed it, even where it computes on
+        # the CPU (Metal, Vulkan, ROCm): Apple's unified memory is then still counted as one
+        # pool, and the engine reports it as not on the GPU, so a GPU stop leaves it serving.
+        return self._model(pin, runs_on, engine, taken, PROBES[support.backend])
 
     @staticmethod
     def _library_path(home: ManagedHome, build: LlamaCppBuild) -> dict[str, Any]:

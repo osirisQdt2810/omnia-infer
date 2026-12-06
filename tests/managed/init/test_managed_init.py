@@ -357,8 +357,9 @@ class TestEachModelInItsOwnMode:
         config = _load(home)
         assert config.devices.probe == "cpu" and {m.probe for m in config.models} == {""}
 
-    def test_speech_in_gpu_mode_on_metal_is_placed_on_the_cpu(self, tmp_path):
-        """CTranslate2 has no Metal build: it computes on the CPU, and a GPU stop leaves it."""
+    def test_speech_in_gpu_mode_on_metal_stays_on_the_macs_one_device(self, tmp_path):
+        """As 0.4 placed it: unified memory stays one pool. It computes on the CPU there
+        (CTranslate2 has no Metal build), which the engine reports, so a GPU stop leaves it."""
         home = ManagedHome(tmp_path)
         caps = capabilities("macos", "arm64", gpu=Support.ready("metal"))
         ManagedInit(caps).write(home, _mixed("gpu", "gpu", text=MODEL,
@@ -366,7 +367,8 @@ class TestEachModelInItsOwnMode:
         config = _load(home)
         text, speech = config.models
         assert config.devices.probe == "apple"
-        assert (text.probe, speech.probe) == ("", "cpu")
+        assert (text.probe, speech.probe) == ("", "")
+        assert speech.options["compute_type"] == "int8"
 
     def test_an_unsupported_mode_names_the_kind_it_was_chosen_for(self, tmp_path):
         home = ManagedHome(tmp_path)
