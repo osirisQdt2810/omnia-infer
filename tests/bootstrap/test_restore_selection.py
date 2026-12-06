@@ -149,6 +149,33 @@ port = 9101
     assert container.model_manager.model_ids_of("text") == []
 
 
+def test_a_selection_sharing_a_hand_configs_id_wins_with_a_logged_warning(tmp_path, caplog):
+    """The review's own named NIT: a hand [[models]] entry and the catalog's own [selection]
+    must never silently clobber each other when they share an id — the selection wins (it
+    registers second), but an operator must be told, not left to notice a vLLM model quietly
+    answering as something else."""
+    (tmp_path / "config.toml").write_text("""
+[[models]]
+id = "qwen3-1.7b-q4_k_m"
+kind = "text"
+engine = "vllm"
+
+[models.options]
+model = "some/other-repo"
+""", encoding="utf-8")
+    _prepare_and_select(tmp_path, "qwen3-1.7b-q4_k_m", "cpu")
+    container = Container(tmp_path)
+
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        container.restore_selection()
+
+    assert container.model_manager.engines_in_use() == {"llamacpp"}  # the selection's own
+    assert any("qwen3-1.7b-q4_k_m" in r.getMessage() and "selection wins" in r.getMessage()
+              for r in caplog.records)
+
+
 def test_a_selected_model_whose_engine_cannot_run_here_is_skipped_not_fatal(tmp_path, monkeypatch):
     _prepare_and_select(tmp_path, "qwen3-1.7b-q4_k_m", "cpu")
     container = Container(tmp_path)
