@@ -8,9 +8,6 @@ managed.py`` was removed in the same commit that removed ``server/``/``managed/`
 
 from __future__ import annotations
 
-import subprocess
-import sys
-
 from omnia_infer import cli, config
 
 
@@ -49,10 +46,3 @@ class TestTheHome:
         monkeypatch.setenv(config.HOME_ENV, str(tmp_path))
         assert cli.main(["token", "issue", "laptop"]) == 0
         assert (tmp_path / "state" / "tokens.json").is_file()
-
-
-def test_python_m_omnia_llm_still_runs_the_cli():
-    """0.3's module name, kept for one release so a deployed unit file keeps working."""
-    done = subprocess.run([sys.executable, "-m", "omnia_llm", "--help"], capture_output=True,
-                          text=True, timeout=60)
-    assert done.returncode == 0 and "omnia-infer" in done.stdout

@@ -63,7 +63,6 @@ src/omnia_infer/
 ├── workers/              the engines' own server processes, started by module path
 │   ├── common/           WorkerServer, WorkerArgs, AudioEncoder, PinnedFiles: shared by every kind
 │   └── stt/, tts/, embeddings/, image/   one worker per kind
-├── presets/              the packaged presets a managed home starts from
 └── registry.py           Registry: the one name → class mechanism engines and probes use
 ```
 
@@ -87,6 +86,6 @@ The rules, checked by `tests/architecture/`:
 
 What never moves without a release note: the commands and their flags, JSON lines and exit
 codes; the HTTP routes, scopes, bodies and error codes; config keys; environment variables; the
-`omnia_infer.cli:main` entry point (and `python -m omnia_infer`, `python -m omnia_llm`); and the
+`omnia_infer.cli:main` entry point (and `python -m omnia_infer`); and the
 worker module paths the engines start (`omnia_infer.workers.stt.whisper_main`,
 `.workers.tts.tts_main`, `.workers.embeddings.embeddings_main`, `.workers.image.image_main`).
