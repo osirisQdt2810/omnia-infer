@@ -72,6 +72,55 @@ model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
     assert container.model_manager.route("text", "") == "my-vllm-model"
 
 
+def test_a_hand_config_model_with_no_port_at_all_still_registers(tmp_path):
+    """The review's own named bug: a hand entry naming no port used to be refused by the
+    reader as "missing 'port'" and silently skipped here — 0.6 never reads it back (WorkerPool
+    always picks its own free one), so there is nothing to require."""
+    (tmp_path / "config.toml").write_text("""
+[[models]]
+id = "my-vllm-model"
+kind = "text"
+engine = "vllm"
+
+[models.options]
+model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
+""", encoding="utf-8")
+
+    container = Container(tmp_path)
+    container.restore_selection()
+
+    assert container.model_manager.route("text", "") == "my-vllm-model"
+
+
+def test_a_hand_config_model_whose_engine_was_adopted_beside_the_gateway(tmp_path):
+    """§2.9: a hand model's own env falls back to the gateway's own interpreter the SAME way a
+    catalog pick's does, when that engine was adopted in place (a 0.5 install beside the
+    gateway) — it used to always read ``<home>/engines/<engine>/env``, built or not."""
+    import sys
+
+    (tmp_path / "config.toml").write_text("""
+[[models]]
+id = "my-vllm-model"
+kind = "text"
+engine = "vllm"
+
+[models.options]
+model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
+""", encoding="utf-8")
+
+    container = Container(tmp_path)
+    container.install_record.adopt("vllm", ("gpu",), container.version, env="gateway")
+
+    container.restore_selection()
+
+    from omnia_infer.devices.device import Device
+
+    (pool, _on_gpu), = container.model_manager.pools()
+    device = Device(backend="nvidia", index=0, name="nvidia", memory_total_mib=24000)
+    launch = pool._launch_factory(9999, device)
+    assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "vllm")
+
+
 def test_a_hand_config_model_naming_an_unknown_engine_is_skipped_not_fatal(tmp_path, caplog):
     (tmp_path / "config.toml").write_text("""
 [[models]]
