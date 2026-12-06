@@ -55,9 +55,10 @@ class Placement:
         #: measurement and overfill it.
         self._locks: dict[int, asyncio.Lock] = collections.defaultdict(asyncio.Lock)
         self._in_flight: collections.Counter[str] = collections.Counter()
-        #: Models a start is waiting to stop. Their new requests queue behind that start: let
-        #: in, a steady stream of them would keep the waiting model from ever getting its turn.
-        self._draining: set[str] = set()
+        #: Per probe, as the locks are: the models a start is waiting to stop. Their new requests
+        #: queue behind that start: let in, a steady stream of them would keep the waiting model
+        #: from ever getting its turn. A start on another probe never touches them.
+        self._draining: dict[int, set[str]] = collections.defaultdict(set)
 
     def held_devices(self, exclude: Engine) -> list[str]:
         """Devices other running models of ``exclude``'s probe hold — tried first, so models
@@ -82,7 +83,8 @@ class Placement:
         start and the count: a start queued behind this one cannot stop the model before the
         request that started it is sent. Otherwise the engine starts itself, as it always has.
         """
-        if self.single_device and (not engine.running or engine.id in self._draining):
+        if self.single_device and (not engine.running
+                                   or engine.id in self._draining[id(engine.probe)]):
             await self.start(engine, make_room=True)
         self._in_flight[engine.id] += 1
         try:
@@ -135,7 +137,7 @@ class Placement:
                 if not make_room:
                     raise EngineBusy(f"{engine.id!r} does not fit beside {names} on {device_id}; "
                                      "it starts when it is asked for")
-                self._draining.update(e.id for e in residents)
+                self._draining[id(engine.probe)].update(e.id for e in residents)
                 # Waiting, only the requests in flight change, not what the card holds: watch
                 # them, and measure the card again only once a model has left it. Measured on
                 # every poll, a long request kept the GPU tool forking on the event loop, which
@@ -159,7 +161,7 @@ class Placement:
                     # No wait between the check and the stop: no request can slip in between.
                     await idle.stop(f"making room for {engine.id!r}")
         finally:
-            self._draining.clear()
+            self._draining[id(engine.probe)].clear()
 
     def _room(self, probe: DeviceProbe, device_id: str, residents: list[Engine]) -> int:
         """MiB a new model can count on there: what is free now, and no more than the models on

@@ -59,8 +59,9 @@ class TestThe05Form:
         assert selection.text == ModelChoice("gemma", "cpu")
         assert selection.stt == (ModelChoice("whisper", "gpu"),)
 
-    def test_null_clears_the_text_model_and_an_image_may_only_be_cleared(self):
-        assert _parse({"text": None, "image": None}).text is None
+    def test_null_clears_and_an_image_may_only_be_cleared(self):
+        selection = _parse({"text": None, "stt": None, "image": None})
+        assert (selection.text, selection.stt) == (None, ())
 
     def test_the_same_speech_model_in_two_modes_is_a_bad_request(self):
         with pytest.raises(SetupRefused, match="chosen twice") as refused:

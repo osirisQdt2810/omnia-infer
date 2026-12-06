@@ -1,8 +1,8 @@
 # A server you set up from Omnia
 
 Run omnia-infer on a server, and choose its models from Omnia's endpoint card, each on the
-processor (CPU) or the GPU, with downloads and progress shown there. The server keeps no hand-written list of
-models: it serves what was chosen last, and keeps it across restarts.
+processor (CPU) or the GPU, with downloads and progress shown there. The server keeps no
+hand-written list of models: it serves what was chosen last, and keeps it across restarts.
 
 Use the [NVIDIA](nvidia.md), [Windows](windows.md) or [CPU](cpu.md) guide first to install
 omnia-infer with its speech engine on the server. This guide replaces their "write the config"

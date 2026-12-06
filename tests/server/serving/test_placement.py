@@ -315,3 +315,15 @@ class TestAModelOnTheCpuBesideTheGpu:
         manager, _launched = self._manager(tmp_path)
         assert list(manager.probes) == ["nvidia", "cpu"]
         assert manager.engines["whisper"].probe is manager.probes["cpu"]
+
+    async def test_a_start_on_the_cpu_leaves_the_gpus_drain_in_place(self, tmp_path):
+        """A GPU start waiting for its resident to finish holds back that resident's new
+        requests. A CPU start finishing meanwhile must not let them through again: the GPU's
+        newcomer would never get its turn."""
+        manager, _launched = self._manager(tmp_path)
+        placement = manager.placement
+        gemma, whisper = manager.engines["gemma"], manager.engines["whisper"]
+        placement._draining[id(gemma.probe)].add("other-gpu-model")
+        await placement.start(whisper, make_room=True)
+        assert whisper.running
+        assert placement._draining[id(gemma.probe)] == {"other-gpu-model"}
