@@ -1,3 +1,3 @@
-"""Apple Silicon: the probe, and MLX, the engine that runs only here."""
+"""Apple Silicon: the device probe. MLX (the engine) moved to ``engines.text.mlx`` (§2.2)."""
 
-from omnia_infer.platforms.apple import device, mlx  # noqa: F401 - registration
+from omnia_infer.platforms.apple import device  # noqa: F401 - registration

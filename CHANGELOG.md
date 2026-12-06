@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.0 (2026-12-07)
+
+The server's admin routes move under one `/admin` prefix, each now a typed resource instead of
+a handful of ad hoc endpoints: `/status` → `GET /admin/status`; `/capabilities` → `GET
+/admin/machine` (this machine), `GET /admin/engines` (what each engine can run), `GET
+/admin/models` (the catalog, prepared or not); `/setup` and `/setup/job` → `GET`/`PUT
+/admin/selection` and `GET /admin/jobs[/{id}]`; `/settings`, `/warm` and `/stop` keep their
+names, under `/admin/`. `/health` and every `/v1/...` route are unchanged. A token's scope
+(`admin` or not) is checked the same way as before; an existing token keeps working.
+
+What a `/v1` request sees (model ids, modes, errors) is unchanged by this release; what runs a
+model underneath — which engine, which build — is an internal detail this release does not
+change the shape of, only where its own code lives.
+
+- **A server still reachable from a 0.3-0.5 Omnia.** `/capabilities`, `GET`/`PUT /setup`,
+  `DELETE /setup/job`, `/status`, `/settings` and `/stop` keep answering, translated onto the
+  new services underneath, so an Omnia still pinned to an older release keeps working against a
+  re-initialised 0.6 server (one release; both sides move to the new paths together, §6).
+- **An existing 0.3/0.4/0.5 home migrates on its own.** The first `serve` or `init` of an
+  existing home carries its selection, its llama.cpp build and a faster-whisper install beside
+  the gateway's own interpreter forward, with nothing re-downloaded; the old `config.toml` is
+  kept as `config.toml.v05.bak`.
+- **`omnia-infer init`/`models`/`engines`/`selection`** join `serve`/`token`/`devices`: an
+  operator prepares, fetches, removes and chooses models from the command line, over the same
+  services `/admin/*` uses — no running server or token needed.
+
+**Still ahead before this is a finished release:** a 0.3/0.4/0.5 home's own text model weights
+(0.6's llama.cpp integration resolves them through a different cache format) still re-fetch
+once rather than being found in place; `omnia-infer openapi` (dumping `docs/openapi.json`).
+
 ## 0.5.1
 
 Found in Omnia's speech recognition test: a learner picked whisper-small.en, which the server
