@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 
+from omnia_infer.cli.commands.admin.write_lock import WriteLock
 from omnia_infer.cli.commands.command import Command
+from omnia_infer.cli.failure import Failure
 
 
 class InitCommand(Command):
@@ -25,11 +27,17 @@ class InitCommand(Command):
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.bootstrap import Container
         from omnia_infer.config import resolve_home
+        from omnia_infer.home import HomeInUse
 
         container = Container(resolve_home(args.home))
-        migrated = container.migrate()
-        if args.llamacpp_binary:
-            container.devices_store.set_operator_binary("llamacpp", args.llamacpp_binary)
+        try:
+            with WriteLock(container.home.gateway_lock_file).held():
+                migrated = container.migrate()
+                if args.llamacpp_binary:
+                    container.devices_store.set_operator_binary("llamacpp",
+                                                                 args.llamacpp_binary)
+        except HomeInUse as exc:
+            return Failure(str(exc), code="home_in_use").report()
         if migrated:
             print(f"migrated an existing home at {container.home.root} "
                   "(its old config.toml is kept as config.toml.v05.bak)")

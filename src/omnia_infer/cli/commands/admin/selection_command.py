@@ -13,6 +13,7 @@ import argparse
 import asyncio
 
 from omnia_infer.cli.commands.admin.job_wait import JobWait
+from omnia_infer.cli.commands.admin.write_lock import WriteLock
 from omnia_infer.cli.commands.command import Command
 from omnia_infer.cli.failure import Failure
 
@@ -53,6 +54,7 @@ class SelectionCommand(Command):
     async def _set(self, container, args: argparse.Namespace) -> int:
         from omnia_infer_client.schemas.admin.selection import SelectionUpdate
 
+        from omnia_infer.home import HomeInUse
         from omnia_infer.services.failures import InferFailure
 
         try:
@@ -62,10 +64,13 @@ class SelectionCommand(Command):
         except ValueError as exc:
             return Failure.usage(str(exc)).report()
         try:
-            job = container.selection_service.update(update, container.environment)
+            with WriteLock(container.home.gateway_lock_file).held():
+                job = container.selection_service.update(update, container.environment)
+                done = await JobWait(container.job_board).run(job)
+        except HomeInUse as exc:
+            return Failure(str(exc), code="home_in_use").report()
         except InferFailure as exc:
             return Failure(exc.message, code=exc.code).report()
-        done = await JobWait(container.job_board).run(job)
         if done.state == "failed":
             return Failure(done.message or "the selection failed",
                           code=done.error_code or "failed").report()
