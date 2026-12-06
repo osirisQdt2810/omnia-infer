@@ -70,6 +70,20 @@ def test_admin_stop_refuses_an_unknown_device(tmp_path):
     assert response.json()["error"]["code"] == "bad_request"
 
 
+def test_the_filter_warning_names_only_the_pattern_that_matches_nothing(tmp_path, caplog):
+    """Two patterns, one real and one bogus: only the bogus one is ever warned about — a blunt
+    "the whole filter matches nothing" check would have missed this (the real pattern makes
+    `any(... offered ...)` short-circuit before the bogus one is even tried)."""
+    import logging
+
+    with caplog.at_level(logging.WARNING, logger="omnia_infer.bootstrap.container"):
+        Container(tmp_path, model_filter_raw="text:qwen3-1.7b-q4_k_m text:totally-bogus-*")
+
+    warnings = [r.getMessage() for r in caplog.records]
+    assert any("totally-bogus-*" in w for w in warnings)
+    assert not any("qwen3-1.7b-q4_k_m" in w for w in warnings)
+
+
 def test_diagnostics_needs_an_admin_token(tmp_path):
     container = Container(tmp_path)
     use_only = container.tokens.issue("u")
