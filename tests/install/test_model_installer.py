@@ -44,7 +44,7 @@ def test_fetch_never_touches_an_engine_installer(tmp_path):
     fetched = []
 
     class FakeFetch:
-        def fetch(self, asset, dest, progress):
+        def fetch(self, asset, dest, progress, cancelled=None):
             fetched.append(asset.name)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(b"x" * asset.size)
