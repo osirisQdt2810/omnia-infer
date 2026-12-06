@@ -1,9 +1,9 @@
 """``token`` and ``devices``, the commands that still stand through the 0.6 cutover.
 
-``serve``, ``models``, ``capabilities``, ``init`` and ``engines`` are rebuilt on the new
-``api``/``services``/``install``/``home`` layers later in this PR (§6 steps 3-6); their 0.5
-tests moved with them (``tests/cli/test_command_line_managed.py`` removed in the same commit
-that removed ``server/``/``managed/``).
+``serve`` is rebuilt on the new ``api``/``services``/``install``/``home`` layers; see
+``tests/cli/test_serve_command.py``. ``models``, ``capabilities``, ``init`` and ``engines``
+are not part of this PR (their 0.5 tests moved with them: ``tests/cli/test_command_line_
+managed.py`` was removed in the same commit that removed ``server/``/``managed/``).
 """
 
 from __future__ import annotations

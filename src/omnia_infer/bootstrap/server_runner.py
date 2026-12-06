@@ -28,7 +28,7 @@ class ServerAlreadyRunning(RuntimeError):
 
 
 class ServerRunner:
-    def __init__(self, container: "Container", *, host: str = "127.0.0.1", port: int = 11535,
+    def __init__(self, container: "Container", *, host: str = "127.0.0.1", port: int = 8721,
                 exit_with_stdin: bool = False) -> None:
         self.container = container
         self.host = host

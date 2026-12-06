@@ -1,11 +1,12 @@
-"""``omnia-infer`` — manage tokens, and inspect what this machine can run.
+"""``omnia-infer`` — run the gateway, manage tokens, and inspect what this machine can run.
 
+    omnia-infer serve   [--host H] [--port P] [--exit-with-stdin] [--no-docs]
     omnia-infer token   issue <name> [--admin] | list | revoke <name> | adopt <name> --stdin
     omnia-infer devices [--probe auto|nvidia|rocm|apple|cpu|vulkan]
 
-``serve``, ``models``, ``engines``, ``selection``, ``init`` and ``openapi`` are being rebuilt on
-the 0.6 ``api``/``services``/``install``/``home``/``catalog`` layers within this PR (§6 steps
-3-6, under ``cli/commands/admin/``); this docstring is updated again once they land.
+``models``, ``engines``, ``selection``, ``init`` and ``openapi`` (thin CLI wrappers around the
+admin API ``serve`` already exposes over HTTP) and ``init``/home migration are not part of this
+PR; see ``cli/commands/__init__.py``.
 
 Every command but ``devices`` takes ``--home H`` (or ``OMNIA_INFER_HOME``, 0.3's
 ``OMNIA_LLM_HOME``): the folder relative paths, tokens, logs and downloads live under. Without
