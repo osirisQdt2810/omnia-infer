@@ -250,9 +250,18 @@ one (0.4 wrote 4096) is raised to the model's own.
 
 OpenAI's multipart request: `file`, `model`, and optionally `language`, `prompt`, `temperature`,
 `response_format` (`json`, `text`, `verbose_json`) and `timestamp_granularities[]` (`word`,
-`segment`); `word_timestamps=true` asks for words too. `model` picks a speech model by id; any
-other name (`whisper-1`) gets the first one. With none set up, the answer is `501`
-(`not_configured`).
+`segment`); `word_timestamps=true` asks for words too. `model` picks a speech model by id; left
+out, the first one answers. With none set up, the answer is `501` (`not_configured`).
+
+A `model` this server does not serve (`whisper-1`, or a pinned model not chosen in `/setup`) is a
+`404` whose `type` is `model_not_served`, naming the models of that kind it does serve; no other
+model answers in its place, so a client never shows one model's answer under another's name. The
+text and image routes refuse an unserved `model` the same way:
+
+```json
+{"error": {"message": "this server does not serve 'whisper-small.en' as a stt model; it serves 'whisper-large-v3-turbo'. Ask for one of those, or an admin can set 'whisper-small.en' up (PUT /setup, or omnia-infer init)",
+           "type": "model_not_served"}}
+```
 
 - `json`: `{"text", "language", "confidence", "model", "duration"}`
 - `text`: the text alone

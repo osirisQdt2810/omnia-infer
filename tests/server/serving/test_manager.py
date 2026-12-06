@@ -5,9 +5,10 @@ import subprocess
 import time
 
 import httpx
+import pytest
 
 from omnia_infer.config import AppConfig, DevicesConfig, ModelSpec, PathsConfig, ServerConfig
-from omnia_infer.server.serving.manager import ModelManager
+from omnia_infer.server.serving.manager import ModelManager, ModelNotServed
 from tests.helpers import (
     IGNORES_SIGTERM,
     fake_lifecycle,
@@ -37,16 +38,32 @@ def test_a_model_is_routed_by_its_id(tmp_path):
     assert m.route("text", "small").id == "small"
 
 
-def test_an_unknown_id_falls_back_to_the_first_of_its_kind(tmp_path):
-    """An older client config ("sdxl" for "sdxl-turbo") keeps working."""
-    m = _manager(tmp_path, TEXT, IMAGE)
-    assert m.route("image", "sdxl").id == "sdxl-turbo"
+def test_a_request_naming_no_model_gets_the_first_of_its_kind(tmp_path):
+    m = _manager(tmp_path, TEXT, TEXT2, IMAGE)
     assert m.route("text", "").id == "omnia-local"
+    assert m.route("image").id == "sdxl-turbo"
+
+
+def test_a_model_not_served_is_refused_naming_what_is_served(tmp_path):
+    """Never another model in its place: the client shows the answer as the one it asked for
+    (whisper-small.en picked, whisper-large-v3-turbo's transcript shown under that pick)."""
+    m = _manager(tmp_path, TEXT, TEXT2, IMAGE)
+    with pytest.raises(ModelNotServed) as refused:
+        m.route("text", "qwen3-4b")
+    assert (refused.value.kind, refused.value.requested) == ("text", "qwen3-4b")
+    assert refused.value.served == ["omnia-local", "small"]
+    assert "'omnia-local', 'small'" in str(refused.value)
+
+
+def test_a_shorter_name_is_not_taken_for_the_model_it_prefixes(tmp_path):
+    with pytest.raises(ModelNotServed):
+        _manager(tmp_path, TEXT, IMAGE).route("image", "sdxl")
 
 
 def test_an_id_of_the_wrong_kind_is_not_used_for_the_other(tmp_path):
-    m = _manager(tmp_path, TEXT, IMAGE)
-    assert m.route("text", "sdxl-turbo").id == "omnia-local"
+    with pytest.raises(ModelNotServed) as refused:
+        _manager(tmp_path, TEXT, IMAGE).route("text", "sdxl-turbo")
+    assert refused.value.served == ["omnia-local"]
 
 
 def test_no_model_of_a_kind_is_none(tmp_path):
@@ -60,12 +77,21 @@ def test_the_listing_carries_each_kind_and_starts_nothing(tmp_path):
     assert not any(e.running for e in m.engines.values())
 
 
-async def test_a_client_still_using_an_old_id_is_answered(tmp_path):
-    """The shipped ids were renamed after their models. A client configured before that is
-    routed to the first text model, and must reach it under the name vLLM serves it as."""
+def test_a_client_still_using_an_old_id_is_told_the_one_served(tmp_path):
+    """The shipped ids were renamed after their models: a client configured before that is
+    refused naming the model to ask for, not answered by whichever model is served."""
     served = "qwen2.5-14b-instruct-awq"
     m = _manager(tmp_path, ModelSpec(served, "text", "vllm", 8722, options={"model": "t"}))
-    engine = m.route("text", "omnia-local")
+    with pytest.raises(ModelNotServed) as refused:
+        m.route("text", "omnia-local")
+    assert refused.value.served == [served]
+
+
+async def test_a_request_naming_no_model_reaches_it_under_its_served_name(tmp_path):
+    """No model named: the first text model answers, under the name vLLM serves it as."""
+    served = "qwen2.5-14b-instruct-awq"
+    m = _manager(tmp_path, ModelSpec(served, "text", "vllm", 8722, options={"model": "t"}))
+    engine = m.route("text", "")
 
     async def running(prefer=(), **start):
         pass
@@ -78,7 +104,7 @@ async def test_a_client_still_using_an_old_id_is_answered(tmp_path):
 
     engine.ensure_running = running
     engine._client = httpx.AsyncClient(transport=httpx.MockTransport(vllm))
-    body = json.dumps({"model": "omnia-local", "messages": []}).encode()
+    body = json.dumps({"messages": []}).encode()
     response = await m.forward(engine, "POST", "/v1/chat/completions", body, {})
     assert response.status_code == 200
 
