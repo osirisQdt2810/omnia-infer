@@ -38,6 +38,12 @@ def _fake_whisper_weights(root, model_id: str) -> None:
     (folder / "model.bin").write_bytes(b"x" * 1_000_000)
 
 
+def _fake_cuda_libs(root) -> None:
+    folder = root / "bin" / "cuda-libs" / "cublas-12.8.4.1"
+    folder.mkdir(parents=True)
+    (folder / "cublas64_12.dll").write_bytes(b"x" * 1000)
+
+
 def _migrate(tmp_path, *, env=None, patch_faster_whisper=True, monkeypatch=None):
     if patch_faster_whisper:
         monkeypatch.setattr(LegacyHome, "gateway_has_faster_whisper", staticmethod(lambda: True))
@@ -324,6 +330,63 @@ stt = [{{model = "{_STT_MODEL}", mode = "cpu"}}]
         old_file = tmp_path / ".model-cache" / "whisper" / _STT_MODEL / "model.bin"
         assert new_file.is_file() and old_file.is_file()
         assert os.path.samefile(new_file, old_file)
+
+    def test_a_migrated_cuda_whisper_adopts_0_5s_own_cublas_with_no_network(self, tmp_path,
+                                                                            monkeypatch):
+        """The review's own named bug: a 0.5 home kept cuBLAS at bin/cuda-libs/<tag>/, which
+        0.6's WorkerPoolFactory never looks at (only bin/cuda/<version>/) — an adopted
+        faster-whisper's GPU mode launched with no cuBLAS on its library path at all (Windows:
+        "cublas64_12.dll not found")."""
+        (tmp_path / "config.toml").write_text(f"""
+[devices]
+probe = "cuda"
+
+[[models]]
+id = "{_STT_MODEL}"
+kind = "stt"
+engine = "faster_whisper"
+port = 9002
+
+[managed]
+shared = false
+[managed.selection]
+stt = [{{model = "{_STT_MODEL}", mode = "gpu"}}]
+""", encoding="utf-8")
+        _fake_whisper_weights(tmp_path, _STT_MODEL)
+        _fake_cuda_libs(tmp_path)
+
+        migrated, home = _migrate(tmp_path, env=_env("cuda"), monkeypatch=monkeypatch)
+
+        assert migrated
+        new_file = home.cuda_dir / "12.8" / "cublas64_12.dll"
+        old_file = tmp_path / "bin" / "cuda-libs" / "cublas-12.8.4.1" / "cublas64_12.dll"
+        assert new_file.is_file() and old_file.is_file()
+        assert os.path.samefile(new_file, old_file)
+
+    def test_no_cuda_libs_here_either_is_left_for_prepare(self, tmp_path, monkeypatch):
+        """CUDA mode, but 0.5 never actually fetched cuBLAS (e.g. it only ever ran CPU mode
+        locally): nothing to adopt, no crash — `prepare` fetches it fresh, as normal."""
+        (tmp_path / "config.toml").write_text(f"""
+[devices]
+probe = "cuda"
+
+[[models]]
+id = "{_STT_MODEL}"
+kind = "stt"
+engine = "faster_whisper"
+port = 9002
+
+[managed]
+shared = false
+[managed.selection]
+stt = [{{model = "{_STT_MODEL}", mode = "gpu"}}]
+""", encoding="utf-8")
+        _fake_whisper_weights(tmp_path, _STT_MODEL)
+
+        migrated, home = _migrate(tmp_path, env=_env("cuda"), monkeypatch=monkeypatch)
+
+        assert migrated
+        assert not home.cuda_dir.exists()
 
     def test_faster_whisper_not_installed_beside_the_gateway_is_left_for_prepare(self, tmp_path,
                                                                                  monkeypatch):

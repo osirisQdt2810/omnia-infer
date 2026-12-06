@@ -71,3 +71,14 @@ class LegacyHome:
         files in it — adopted in place, never moved (§2.9)."""
         folder = self.root / ".model-cache" / "whisper" / model_id
         return folder.is_dir() and any(folder.iterdir())
+
+    def cuda_libs_dir(self) -> Optional[Path]:
+        """0.5's own cuBLAS folder (``managed/home.py``'s ``bin/cuda-libs/<tag>/``, ``tag`` a
+        pinned cuBLAS version, e.g. ``cublas-12.8.4.1``) — the first one with files in it, the
+        same way :meth:`llama_cpp_binary` picks a build; None where there is none (CUDA never
+        ran here, or faster-whisper's GPU mode never did)."""
+        base = self.root / "bin" / "cuda-libs"
+        if not base.is_dir():
+            return None
+        return next((d for d in sorted(base.iterdir()) if d.is_dir() and any(d.iterdir())),
+                   None)
