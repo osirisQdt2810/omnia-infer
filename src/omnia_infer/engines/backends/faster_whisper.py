@@ -85,6 +85,12 @@ class FasterWhisperEngine(ProcessEngine):
         """Not where it runs on the CPU beside a GPU it cannot use."""
         return type(self.probe).registry_name not in self.cpu_only_on
 
+    @classmethod
+    def computes_on_gpu(cls, backend: str) -> bool:
+        """Only through CUDA: on Apple's unified memory it is placed on the Mac's one device,
+        and still computes on its CPU."""
+        return backend == "nvidia"
+
     def device_need(self, profile: ModelSpec) -> int:
         """None of the device's memory where it runs on the CPU beside a GPU it cannot use."""
         return profile.required_mib if self.computes_on_device() else 0

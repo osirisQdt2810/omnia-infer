@@ -5,9 +5,11 @@ Both are decided at the moment a model starts, never before:
 - Its settings: its ``when_cpu_busy`` profile when the host's CPU is busy then, its own otherwise
   (:class:`~omnia_infer.devices.CpuLoad`). A model that computes part of itself on the CPU is fast
   on an idle one and crawls on a saturated one.
-- Its device: as the probe picks it, or with ``[devices] single_device`` the one the running
-  models hold and no other. A model that does not fit there waits until the models on it have
-  no request in flight, stops them, and takes their place: the models take turns on the device.
+- Its device: as its probe picks it, or with ``[devices] single_device`` the one the running
+  models of the same probe hold and no other. A model that does not fit there waits until the
+  models on it have no request in flight, stops them, and takes their place: the models take
+  turns on the device. Models placed by another probe (a speech model on the CPU beside a text
+  model on the GPU) are on another device, and never in each other's way.
 """
 
 from __future__ import annotations
@@ -42,26 +44,31 @@ class Placement:
     #: How often a waiting start asks whether they have.
     drain_poll_seconds: ClassVar[float] = 0.1
 
-    def __init__(self, engines: Mapping[str, Engine], probe: DeviceProbe, *,
-                 single_device: bool, cpu_load: Callable[[], Optional[CpuLoad]]) -> None:
+    def __init__(self, engines: Mapping[str, Engine], *, single_device: bool,
+                 cpu_load: Callable[[], Optional[CpuLoad]]) -> None:
         self.engines = engines
-        self.probe = probe
         self.single_device = single_device
         #: The host's CPU load now; injectable, so a test decides whether the CPU is busy.
         self.cpu_load = cpu_load
-        #: One start at a time on the single device. Two models racing for it would each find
-        #: the other in the way and wait for it to stop, or both fit by the same measurement
-        #: and overfill it.
-        self._lock = asyncio.Lock()
+        #: One start at a time on each probe's single device. Two models racing for it would
+        #: each find the other in the way and wait for it to stop, or both fit by the same
+        #: measurement and overfill it.
+        self._locks: dict[int, asyncio.Lock] = collections.defaultdict(asyncio.Lock)
         self._in_flight: collections.Counter[str] = collections.Counter()
         #: Models a start is waiting to stop. Their new requests queue behind that start: let
         #: in, a steady stream of them would keep the waiting model from ever getting its turn.
         self._draining: set[str] = set()
 
     def held_devices(self, exclude: Engine) -> list[str]:
-        """Devices other running models hold — tried first, so models share one device."""
-        return [e.device.id for e in self.engines.values()
-                if e is not exclude and e.running and e.device is not None]
+        """Devices other running models of ``exclude``'s probe hold — tried first, so models
+        share one device."""
+        return [e.device.id for e in self._residents(exclude)]
+
+    def _residents(self, engine: Engine) -> list[Engine]:
+        """The other running models placed by ``engine``'s probe, holding a device."""
+        return [e for e in self.engines.values()
+                if e is not engine and e.probe is engine.probe and e.running
+                and e.device is not None]
 
     def in_flight(self, engine: Engine) -> int:
         return self._in_flight[engine.id]
@@ -97,7 +104,7 @@ class Placement:
             if not engine.running:
                 await engine.ensure_running(self.held_devices(engine), cpu=self.cpu_load())
             return
-        async with self._lock:
+        async with self._locks[id(engine.probe)]:
             if engine.running:
                 return
             cpu = self.cpu_load()
@@ -107,9 +114,9 @@ class Placement:
 
     async def _room_for(self, engine: Engine, need: int, make_room: bool) -> tuple[str, ...]:
         """The device ``engine`` must start on, as ``prefer``, with ``need`` MiB there for it:
-        the one the running models hold, emptied of them as far as it takes (all of them
-        included), or none when no model held one as the start began (the engine then picks a
-        free device)."""
+        the one the running models of its probe hold, emptied of them as far as it takes (all
+        of them included), or none when no model held one as the start began (the engine then
+        picks a free device)."""
         deadline = time.monotonic() + self.drain_timeout_seconds
         told = False
         #: The device this start stopped models on. Emptied by it, it is still the one device:
@@ -117,13 +124,12 @@ class Placement:
         emptied: Optional[str] = None
         try:
             while True:
-                residents = [e for e in self.engines.values()
-                             if e is not engine and e.running and e.device is not None]
+                residents = self._residents(engine)
                 if not residents:
                     return (emptied,) if emptied else ()
                 device_id = residents[0].device.id
                 residents = [e for e in residents if e.device.id == device_id]
-                if self._room(device_id, residents) >= need:
+                if self._room(engine.probe, device_id, residents) >= need:
                     return (device_id,)
                 names = ", ".join(repr(e.id) for e in residents)
                 if not make_room:
@@ -155,11 +161,11 @@ class Placement:
         finally:
             self._draining.clear()
 
-    def _room(self, device_id: str, residents: list[Engine]) -> int:
+    def _room(self, probe: DeviceProbe, device_id: str, residents: list[Engine]) -> int:
         """MiB a new model can count on there: what is free now, and no more than the models on
         it leave of what they declared. A model holding less than that now (an image model
         between images) grows back into it, and a newcomer packed into the gap runs it out."""
-        device = next((d for d in self.probe.list_devices() if d.id == device_id), None)
+        device = next((d for d in probe.list_devices() if d.id == device_id), None)
         if device is None:
             return 0
         if not device.memory_known:  # a Vulkan GPU: room for whatever asks

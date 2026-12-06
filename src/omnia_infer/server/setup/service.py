@@ -1,15 +1,16 @@
-"""The setup API: choose a managed home's mode and models over HTTP, fetch what they need, and
-serve them, without a restart.
+"""The setup API: choose a managed home's models, each in its own mode, over HTTP, fetch what
+they need, and serve them, without a restart.
 
-``PUT /setup`` (an admin token) takes ``{"mode"?, "text"?, "stt"?, "load"?}``: an omitted key
-keeps the current choice, ``""`` or ``[]`` clears it (:class:`~.request.SetupRequest`).
+``PUT /setup`` (an admin token) takes ``{"text"?, "stt"?, "mode"?, "load"?}``, each model as
+``{"model", "mode"}`` or (0.4's form) an id in ``mode``: an omitted key keeps the current
+choice, ``""`` or ``[]`` clears it (:class:`~.request.SetupRequest`).
 :meth:`SetupService.request` validates it against the capabilities, refuses what cannot be done
 with a stable code (:class:`~.planner.SetupPlanner`), and otherwise starts ONE job
 (:class:`~.runner.SetupRunner`) that:
 
-1. fetches what is missing: the llama.cpp build for the mode (when a text model is chosen and the
-   home runs a prebuilt build, not a llama-server of its own), the CUDA libraries (GPU mode on
-   CUDA with a speech model), and each model's files, with progress;
+1. fetches what is missing: the llama.cpp build of the text model's mode (when the home runs a
+   prebuilt build, not a llama-server of its own), the CUDA libraries (a speech model in GPU mode
+   on CUDA), and each model's files, with progress;
 2. writes the home's config (``ManagedInit``, keeping the gateway's port and tuning) and swaps
    the gateway onto it (:meth:`~omnia_infer.server.serving.gateway.Gateway.reconfigure`);
 3. with ``load``, starts the chosen models and waits until they answer.
@@ -30,6 +31,7 @@ from omnia_infer.managed import (
     ManagedHome,
     ManagedInit,
     Selection,
+    SelectionReport,
 )
 from omnia_infer.server.serving.gateway import Gateway
 from omnia_infer.server.setup.errors import SetupRefused
@@ -59,13 +61,10 @@ class SetupService:
         return {"selection": self.selection(), "job": self.job.to_dict()}
 
     def selection(self) -> dict[str, Any]:
-        config = self.gateway.config
-        if config.managed is not None:
-            return Selection(config.managed.mode, config.managed.text,
-                             config.managed.stt).to_dict()
-        texts = [m.id for m in config.models_of("text")]
-        return {"mode": self.gateway.mode, "text": texts[0] if texts else "",
-                "stt": [m.id for m in config.models_of("stt")]}
+        """What is served (:class:`~omnia_infer.managed.SelectionReport`)."""
+        gateway = self.gateway
+        return SelectionReport().report(gateway.config, gateway.mode,
+                                        gateway.manager.on_gpu())[1]
 
     async def request(self, body: Any) -> dict[str, Any]:
         """``PUT /setup``: validate, then start the job; its status at once.
@@ -81,7 +80,7 @@ class SetupService:
                                "file; the setup API changes a managed home only", 409)
         if self.job.running:
             raise SetupRefused("busy", "a setup is already running; poll GET /setup", 409)
-        asked = SetupRequest.parse(body, current)
+        asked = SetupRequest.parse(body, Selection.of(current, self.gateway.mode))
         # Probing runs tools (nvidia-smi) and reads the disk: off the event loop.
         try:
             fetches = await asyncio.to_thread(self.planner.plan, asked.selection)

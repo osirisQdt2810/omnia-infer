@@ -36,6 +36,9 @@ class ModelSpec:
     options: dict[str, Any] = dataclasses.field(default_factory=dict)
     #: What changes when the host's CPU is busy at the moment the model starts.
     when_cpu_busy: Optional[CpuBusyOverride] = None
+    #: The device probe that places this model; "" for ``[devices] probe``. A managed home
+    #: puts a model chosen in CPU mode on ``cpu`` while its others run on the GPU.
+    probe: str = ""
 
     def profile(self, cpu_busy: bool) -> "ModelSpec":
         """This model as it starts with the CPU busy or not: itself, or with ``when_cpu_busy``

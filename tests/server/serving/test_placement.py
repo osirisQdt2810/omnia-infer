@@ -268,3 +268,50 @@ async def test_on_a_device_whose_memory_is_unknown_the_models_start_side_by_side
     await manager.placement.start(manager.engines["small"])
     assert launched == {"gemma": ["vulkan:0"], "small": ["vulkan:0"]}
     assert manager.engines["gemma"].running and manager.engines["small"].running
+
+
+#: A speech model chosen in CPU mode on the shared GPU server: placed by the CPU's probe.
+SPEECH = ModelSpec("whisper", "stt", "faster_whisper", 8725, required_mib=2000,
+                   options={"model": "w"}, probe="cpu")
+
+
+class TestAModelOnTheCpuBesideTheGpu:
+    """0.5: text on the GPU and speech on the CPU, on a server whose models take turns on one
+    GPU. The CPU model is on another device: never in the GPU's queue, never stopped for it."""
+
+    @staticmethod
+    def _manager(tmp_path):
+        cfg = AppConfig(ServerConfig(), PathsConfig(state=tmp_path, model_cache=tmp_path / "mc"),
+                        DevicesConfig(single_device=True), (TEXT, SPEECH))
+        cpus = fake_probe([gpu(0, backend="cpu", total=65536)], backend="cpu")
+        manager = ModelManager(cfg, fake_probe([gpu(7)]), cpu_load=lambda: cpu(BUSY),
+                               probe_factory={"cpu": cpus}.__getitem__)
+        launched = []
+        for engine in manager.engines.values():
+            fake_lifecycle(engine, on_launch=lambda d, e=engine: launched.append((e.id, d.id)))
+            engine._client = httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"ok": True})))
+        return manager, launched
+
+    @pytest.mark.parametrize("order", [("whisper", "gemma"), ("gemma", "whisper")])
+    async def test_both_run_at_once_in_either_order(self, tmp_path, order):
+        manager, launched = self._manager(tmp_path)
+        for model_id in order:
+            engine = manager.engines[model_id]
+            assert (await manager.forward(engine, "POST", "/v1/x", b"{}", {})).status_code == 200
+        assert dict(launched) == {"whisper": "cpu:0", "gemma": "nvidia:7"}
+        assert all(e.running for e in manager.engines.values())
+        assert manager.on_gpu() == {"gemma": True, "whisper": False}
+
+    async def test_stopping_the_gpu_leaves_the_cpu_model_serving(self, tmp_path):
+        manager, _launched = self._manager(tmp_path)
+        for engine in manager.engines.values():
+            await manager.forward(engine, "POST", "/v1/x", b"{}", {})
+        assert await manager.stop_all("asked to stop", device="gpu") == ["gemma"]
+        assert manager.engines["whisper"].running and not manager.engines["gemma"].running
+        assert await manager.stop_all("asked to stop", device="cpu") == ["whisper"]
+
+    def test_each_named_probe_is_built_once_and_shared(self, tmp_path):
+        manager, _launched = self._manager(tmp_path)
+        assert list(manager.probes) == ["nvidia", "cpu"]
+        assert manager.engines["whisper"].probe is manager.probes["cpu"]

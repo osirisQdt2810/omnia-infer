@@ -12,6 +12,7 @@ from omnia_infer.config import (
     ConfigError,
     DevicesConfig,
     ManagedConfig,
+    ModelChoice,
     ModelSpec,
     PathsConfig,
     ServerConfig,
@@ -24,7 +25,9 @@ from omnia_infer.managed import (
     LlamaCppBuilds,
     ManagedHome,
     ModelCatalog,
+    Selection,
 )
+from omnia_infer.managed.init import TomlWriter
 from omnia_infer.server.serving.gateway import DrainTimeout
 from omnia_infer.server.setup import JobState, SetupRefused, SetupService
 from tests.helpers import until
@@ -130,19 +133,12 @@ engine = "llamacpp"
 port = {9100 + i}
 [models.options]
 model = "m.gguf"
-""" for i, (model_id, kind) in enumerate(
-            ([(selection.text, "text")] if selection.text else [])
-            + [(m, "stt") for m in selection.stt]))
+""" for i, (kind, model_id) in enumerate(
+            (kind, choice.model) for kind, choice in selection.choices))
         home.root.mkdir(parents=True, exist_ok=True)
-        home.config_file.write_text(f"""
-[devices]
-probe = "cpu"
-
-[managed]
-mode = "{selection.mode}"
-text = "{selection.text}"
-stt = {list(selection.stt)!r}
-""".replace("'", '"') + models, encoding="utf-8")
+        home.config_file.write_text(TomlWriter.render(
+            {"devices": {"probe": "cpu"}, "managed": selection.managed().to_dict()}, "fake")
+            + models, encoding="utf-8")
         return home.config_file
 
 
@@ -152,12 +148,16 @@ class FakeEngine:
 
 
 class FakeManager:
-    def __init__(self, config, *, starts=True, slow=0):
+    def __init__(self, config, *, starts=True, slow=0, on_gpu=None):
         self.engines = {m.id: FakeEngine() for m in config.models}
         self.warm_failures = {}
         self.warmed = []
         self.starts = starts
         self.slow = slow
+        self._on_gpu = on_gpu or {}
+
+    def on_gpu(self):
+        return dict(self._on_gpu)
 
     def warm(self, kinds):
         self.warmed.append(kinds)
@@ -194,9 +194,10 @@ class FakeGateway:
         self.swapped.append(config)
 
 
-def _managed(tmp_path, mode="cpu", text="", stt=()):
+def _managed(tmp_path, mode="cpu", text="", stt=(), managed=None):
     return AppConfig(ServerConfig(), PathsConfig.under(tmp_path), DevicesConfig(probe="cpu"),
-                     (), home=tmp_path, managed=ManagedConfig(mode, text, tuple(stt)))
+                     (), home=tmp_path,
+                     managed=managed or ManagedConfig.of_mode(mode, text, tuple(stt)))
 
 
 @pytest.fixture
@@ -300,13 +301,18 @@ class TestTheJob:
         assert service.installer.fetched == ["llama.cpp cpu", TEXT, STT]
         [init] = service.inits
         [(selection, port, keep)] = init.written
-        assert (selection.mode, selection.text, selection.stt) == ("cpu", TEXT, (STT,))
+        assert selection == Selection.of_mode("cpu", TEXT, (STT,))
         assert port is None and keep is True
-        assert service.gateway.config.managed.text == TEXT
+        assert service.gateway.config.managed.text == ModelChoice(TEXT, "cpu")
         assert service.gateway.manager.warmed == [["stt", "text"]]
         job = service.status()["job"]
         assert (job["state"], job["percent"], job["error_code"]) == ("done", 100, "")
-        assert service.status()["selection"] == {"mode": "cpu", "text": TEXT, "stt": [STT]}
+        selection = service.status()["selection"]
+        assert (selection["mode"], selection["text"], selection["stt"]) == ("cpu", TEXT, [STT])
+        assert selection["choices"]["text"] == {"model": TEXT, "mode": "cpu", "runs_on": "cpu",
+                                                "viable": True}
+        assert service.status()["job"]["request"]["choices"]["stt"] == [
+            {"model": STT, "mode": "cpu"}]
 
     async def test_speech_in_gpu_mode_on_cuda_fetches_the_cuda_libraries_first(self, make,
                                                                                tmp_path):
@@ -339,7 +345,7 @@ class TestTheJob:
         assert status["job"]["state"] == JobState.APPLYING and status["job"]["percent"] == -1
         await service.wait()
         assert service.installer.fetched == []
-        assert service.gateway.config.managed.text == TEXT
+        assert service.gateway.config.managed.text == ModelChoice(TEXT, "cpu")
 
     async def test_an_empty_text_or_list_clears_it_and_load_false_starts_nothing(self, make,
                                                                                  tmp_path):
@@ -481,6 +487,58 @@ class TestTheJob:
         await service.wait()
         assert service.job.error == (f"{TEXT} did not start: exited with code 1 during "
                                      "startup")
+
+
+class TestEachModelInItsOwnMode:
+    """0.5's form: the text model on the GPU and speech on the CPU, or the other way round."""
+
+    async def test_text_on_the_gpu_speech_on_the_cpu_fetches_the_gpu_build_alone(self, make):
+        service = make(capabilities=_capabilities(gpu=Support.ready("cuda")))
+        await service.request({"text": {"model": TEXT, "mode": "gpu"},
+                               "stt": [{"model": STT, "mode": "cpu"}]})
+        await service.wait()
+        assert service.installer.fetched == ["llama.cpp cuda", TEXT, STT]  # no CUDA libraries
+        [(selection, _port, _keep)] = service.inits[0].written
+        assert selection.text == ModelChoice(TEXT, "gpu")
+        assert selection.stt == (ModelChoice(STT, "cpu"),)
+        assert service.job.request["choices"] == {"text": {"model": TEXT, "mode": "gpu"},
+                                                  "stt": [{"model": STT, "mode": "cpu"}]}
+        assert service.job.state == JobState.DONE
+
+    async def test_text_on_the_cpu_speech_on_cuda_fetches_the_cpu_build_and_the_libraries(
+            self, make):
+        service = make(capabilities=_capabilities(gpu=Support.ready("cuda")))
+        await service.request({"text": {"model": TEXT, "mode": "cpu"},
+                               "stt": [{"model": STT, "mode": "gpu"}]})
+        await service.wait()
+        assert service.installer.fetched == ["llama.cpp cpu", "CUDA libraries", TEXT, STT]
+
+    async def test_an_unsupported_mode_is_refused_naming_its_kind(self, make):
+        refused = await _refused(make(), {"text": {"model": TEXT, "mode": "cpu"},
+                                          "stt": [{"model": STT, "mode": "gpu"}]})
+        assert (refused.code, refused.status) == ("unsupported_mode", 400)
+        assert str(refused).startswith("the stt model's gpu mode cannot run here")
+
+    async def test_a_glibc_too_old_for_the_gpu_text_model_leaves_the_cpu_one_possible(self,
+                                                                                    make):
+        service = make(capabilities=_on_old_linux())
+        refused = await _refused(service, {"text": {"model": TEXT, "mode": "gpu"}})
+        assert refused.code == "engine_unusable" and "the text model's gpu mode" in str(refused)
+        await service.request({"text": {"model": TEXT, "mode": "cpu"},
+                               "stt": [{"model": STT, "mode": "cpu"}]})
+        await service.wait()
+        assert service.job.state == JobState.DONE
+
+    async def test_the_selection_reports_where_each_model_runs(self, make, tmp_path):
+        managed = ManagedConfig(ModelChoice(TEXT, "gpu"), (ModelChoice(STT, "cpu"),))
+        service = make(config=_managed(tmp_path, managed=managed))
+        service.gateway.manager = FakeManager(service.gateway.config,
+                                              on_gpu={TEXT: True, STT: False})
+        selection = service.status()["selection"]
+        assert (selection["mode"], selection["text"], selection["stt"]) == ("gpu", TEXT, [STT])
+        assert selection["choices"]["text"]["runs_on"] == "gpu"
+        assert selection["choices"]["stt"][0]["runs_on"] == "cpu"
+        assert selection["on_gpu"] == [TEXT]
 
 
 async def test_a_job_runs_its_downloads_off_the_event_loop(make):

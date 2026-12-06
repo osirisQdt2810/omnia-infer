@@ -118,11 +118,12 @@ class TestThePerModeRule:
 
 
 class TestTheLegacyListing:
-    #: 0.3's recommended_models["cpu"] on a 16 GB machine, byte for byte.
+    #: 0.3's recommended_models["cpu"] on a 16 GB machine, byte for byte (the needs as 0.5
+    #: counts them, with the larger context).
     GOLDEN_CPU = (
-        '[{"id": "qwen3-1.7b-q4_k_m", "size_mb": 1107, "needs_mib": 1700, "fits": true, '
+        '[{"id": "qwen3-1.7b-q4_k_m", "size_mb": 1107, "needs_mib": 2300, "fits": true, '
         '"licence": "Apache-2.0", "recommended": true}, '
-        '{"id": "qwen3-4b-instruct-2507-q4_k_m", "size_mb": 2497, "needs_mib": 3300, '
+        '{"id": "qwen3-4b-instruct-2507-q4_k_m", "size_mb": 2497, "needs_mib": 3900, '
         '"fits": true, "licence": "Apache-2.0", "recommended": false}]')
 
     def test_it_is_byte_identical_to_0_3_and_drops_gemma_on_the_cpu(self):
