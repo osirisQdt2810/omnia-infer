@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.5.0
+
+Each model now has its own mode. On a GPU server the maintainer wanted the large text model on the
+GPU and speech recognition on the processor at the same time; 0.4 had one mode for the whole
+server, so both went to the GPU or both to the processor. Omnia's endpoint card puts a CPU | GPU
+choice on each model row from this release on.
+
+- **A mode per model.** `PUT /setup` takes `{"text": {"model", "mode"}, "stt": [{"model",
+  "mode"}]}`. 0.4's form (`mode` and plain ids) is still taken, and the two mix: `mode` alone
+  moves every model to it, an id alone keeps the mode its kind had. A mode that cannot run here
+  is refused naming the kind of model it was chosen for (`the stt model's gpu mode cannot run
+  here: ...`), with the same codes as before; the other models' modes stay possible. Only what
+  the chosen models need is fetched: the llama.cpp build of the text model's mode (the CPU and
+  GPU builds may both be installed), cuBLAS when a speech model runs in GPU mode on CUDA.
+- **Text on the GPU and speech on the processor, side by side.** A model may name its own device
+  probe (`probe = "cpu"` in its `[[models]]` entry); a managed home writes it for a model in CPU
+  mode beside models on the GPU. On a shared server whose models take turns on one GPU, a model
+  on the processor is no longer in that queue: it is never stopped to make room on the GPU, nor
+  waits for it.
+- **What is on the GPU is reported, stopped and timed out apart.** `/capabilities` and
+  `GET /setup` keep 0.4's `selection.mode/text/stt` and add `selection.choices` (each model with
+  its `mode`, where it `runs_on`, and whether it is `viable` there) and `selection.on_gpu`.
+  `POST /stop {"device": "gpu"}` stops only the models on a GPU; `PUT /settings` takes
+  `"device": "gpu"|"cpu"` for an idle timeout of that device's alone; `/status` adds each model's
+  `on_gpu` and a `gpu` summary. Without `device`, both act on every model, as in 0.4.
+- **Room for long prompts.** Each pinned text model carries its own context size: 8192 tokens
+  for the Qwen models (one request may use it whole) and 16384 for Gemma (two parallel requests
+  of 8192). 0.4 wrote 4096 for all of them, which Gemma's two slots split into 2048, and Omnia's
+  assistant (about 3,000 tokens a prompt) was refused. `needs_mib` now counts the KV cache of that
+  context (Qwen3 1.7B: 2300 MiB, measured at about 2.0 GB on an M4; Qwen3 4B: 3900 MiB), so a
+  small machine is told sooner that a model does not fit. A `ctx_size` raised by hand in
+  `config.toml` is kept by later `init` runs and setup changes.
+- **A prompt longer than the context says so.** llama.cpp's `400 exceed_context_size_error` ("try
+  increasing it") reaches the client with the prompt's length, the model's context and what to
+  change, under the same `type`, with `n_prompt_tokens` and `n_ctx`.
+- `omnia-infer init` takes `--text ID:MODE` and `--stt ID:MODE`; its JSON line adds `choices`.
+
+**Moving to 0.5.** Nothing to do by hand. A 0.4 home's `[managed]` table (one `mode`, `text`,
+`stt`) is read as its models, each in that mode, and written in the new shape
+(`[managed.selection]`) by the next `init` or setup change; 0.4's clients keep working. A 0.5 home
+cannot be read by 0.4: going back needs 0.4's `init --mode <mode> --port <port>` to write the
+home again (its tokens and downloads stay).
+
 ## 0.4.2
 
 Found on a Windows PC with an NVIDIA GPU: during `PUT /setup`, the job's `percent` went back at

@@ -47,7 +47,8 @@ class Gateway:
         self.mode_error: Optional[dict] = None
         self.config = config
         self.settings = settings or RuntimeSettings.from_config(config)
-        self._manager = ModelManager(config, probe or self._probe_for(config), self.settings)
+        self._manager = ModelManager(config, probe or self._probe_for(config), self.settings,
+                                     probe_factory=self._probe_factory)
         self._in_flight = 0
         self._swapping = False
         self._lock = asyncio.Lock()
@@ -62,7 +63,8 @@ class Gateway:
 
     @property
     def mode(self) -> str:
-        """The mode being served: ``cpu`` on the CPU probe, ``gpu`` on any other."""
+        """The mode of the config's own probe: ``cpu`` on the CPU's, ``gpu`` on any other (a
+        model may name another, see :class:`ModelManager`)."""
         return "cpu" if type(self.probe).registry_name == "cpu" else "gpu"
 
     @property
@@ -81,7 +83,8 @@ class Gateway:
         except DeviceError as exc:
             if config.managed is None:
                 raise
-            self.mode_error = {"mode": config.managed.mode, "reason_code": "probe_failed",
+            self.mode_error = {"mode": config.managed.mode or "gpu",
+                               "reason_code": "probe_failed",
                                "reason": f"{exc}; serving on the CPU instead"}
             return self._probe_factory("cpu")
         self.mode_error = None
@@ -113,7 +116,8 @@ class Gateway:
         async with self._lock:
             previous_error = self.mode_error
             try:
-                manager = ModelManager(config, self._probe_for(config), self.settings)
+                manager = ModelManager(config, self._probe_for(config), self.settings,
+                                       probe_factory=self._probe_factory)
             except Exception:
                 self.mode_error = previous_error
                 raise

@@ -1,7 +1,7 @@
 # A server you set up from Omnia
 
-Run omnia-infer on a server, and choose its models and its mode (processor or GPU) from Omnia's
-endpoint card, with downloads and progress shown there. The server keeps no hand-written list of
+Run omnia-infer on a server, and choose its models from Omnia's endpoint card, each on the
+processor (CPU) or the GPU, with downloads and progress shown there. The server keeps no hand-written list of
 models: it serves what was chosen last, and keeps it across restarts.
 
 Use the [NVIDIA](nvidia.md), [Windows](windows.md) or [CPU](cpu.md) guide first to install
@@ -23,7 +23,7 @@ steps.
    the NVIDIA guide's [Run](nvidia.md#run) section, leaving `OMNIA_INFER_CONFIG` out of
    `deploy/omnia-infer.env`: it then serves the config `init` wrote in this folder.
 
-Run it without `--mode`: the mode is in its config, and Omnia changes it there.
+Run it without `--mode`: each model's mode is in its config, and Omnia changes it there.
 
 ## Reach it privately
 
@@ -42,12 +42,26 @@ ordinary tokens. Avoid giving an admin token to an address anyone can reach.
 ## Use it in Omnia
 
 Add an endpoint with the server's address (`http://<address>:8721/v1`) and the admin token. Its
-card in Keys then shows **Models & mode**: the processor or the GPU, a text model and a speech
-model. Each list puts the recommended models first, then the ones that also run there but are
-slow or may not fit, with their sizes and whether they are already downloaded. Picking one
-downloads what it needs and starts it; Cancel stops the download and keeps what was there.
+card in Keys then has one row per kind of model (text, speech recognition): a model, and **CPU**
+or **GPU** for it. Each mode has its own list, the recommended models first, then the ones that
+also run there but are slow or may not fit, with their sizes and whether they are already
+downloaded. Picking one downloads what it needs and starts it; Cancel stops the download and
+keeps what was there.
+
+The models do not have to share a mode. On a GPU server, a large text model on the GPU and speech
+recognition on the processor run side by side: the speech model then takes none of the GPU's
+memory and never waits for its turn there. **Stop GPU now** and the auto-stop time on the card act
+on the models on the GPU only; a model on the processor keeps serving.
 
 With an ordinary token, the card shows the choices but cannot change them.
+
+### Long prompts
+
+Each text model is set up with room for long prompts: 8192 tokens for the Qwen models and for
+each of Gemma's two parallel requests. A request longer than that is refused with a message that
+says how long it was and how much the model holds. To give a model more room, raise `ctx_size`
+under its `[models.options]` in `config.toml` and restart omnia-infer: it then needs more memory,
+and later changes from Omnia keep the larger value.
 
 ## When a mode is not supported
 

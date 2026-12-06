@@ -1,8 +1,9 @@
 # The setup API
 
-How a program chooses what a managed omnia-infer serves: its mode (the processor or the GPU) and
-its text and speech models, fetched on demand with progress, over the same address and token
-scheme as everything else. Omnia uses it for an install on the learner's computer and for a
+How a program chooses what a managed omnia-infer serves: its text and speech models, each on the
+processor (CPU mode) or the GPU (GPU mode), fetched on demand with progress, over the same address
+and token scheme as everything else. Since 0.5 the mode belongs to each model, not to the server:
+a text model on the GPU and a speech model on the processor run side by side. Omnia uses it for an install on the learner's computer and for a
 server it was given an admin token for; any client may.
 
 Everything here needs a token (`Authorization: Bearer <token>`). Reading needs any token; a change
@@ -14,7 +15,7 @@ rather than publishing an admin token's reach to the internet.
 
 | Scope | May |
 |---|---|
-| (none) | Use the models, read `/status`, `/capabilities`, `/setup`; set the idle timeout; stop and warm the models |
+| (none) | Use the models, read `/status`, `/capabilities`, `/setup`; set the idle timeouts; stop and warm the models |
 | `admin` | All of that, and `PUT /setup`, `DELETE /setup/job` |
 
 `omnia-infer token issue <name> --admin` makes an admin token. `omnia-infer token adopt <name>
@@ -42,7 +43,12 @@ worth running in a mode. 0.4 adds:
   "engines": {"llamacpp": {"installed": true, "source": "pinned", "backend": "cuda",
                            "tag": "b12977"},
               "faster_whisper": {"installed": true, "gpu": "cuda", "gpu_libs_ready": false}},
-  "selection": {"mode": "gpu", "text": "qwen3-4b-instruct-2507-q4_k_m", "stt": ["whisper-small.en"]},
+  "selection": {"mode": "gpu", "text": "gemma-4-26b-a4b-it", "stt": ["whisper-large-v3-turbo"],
+                "choices": {"text": {"model": "gemma-4-26b-a4b-it", "mode": "gpu",
+                                     "runs_on": "gpu", "viable": true},
+                            "stt": [{"model": "whisper-large-v3-turbo", "mode": "cpu",
+                                     "runs_on": "cpu", "viable": false}]},
+                "on_gpu": ["gemma-4-26b-a4b-it"]},
   "control": {"can_setup": true, "admin": true, "reason_code": "", "reason": ""},
   "mode_error": null,
   "disk": {"free_mib": 120000}
@@ -83,8 +89,17 @@ Each entry describes one pinned model in one mode:
   is not used through Vulkan). An NVIDIA GPU that is found decides GPU mode, even beside another
   GPU that could run: fix what it reports. Every one of these is decided before anything is
   downloaded.
-- `engines.llamacpp` is the llama.cpp server of the selected mode (the processor's when none is
-  selected). `source` is `pinned` (a prebuilt build: `backend`, `tag`; `installed` once
+- `selection` is what is served. `mode`, `text` and `stt` are 0.4's keys, kept for its clients:
+  `mode` is `gpu` when any model runs in GPU mode, `cpu` when every one runs on the processor, and
+  with no model chosen, the mode of the server's devices. 0.5 adds `choices`: each chosen model
+  with its own `mode`, where it computes (`runs_on`: a speech model chosen in GPU mode runs on the
+  processor off CUDA), and `viable` (false: it runs there, but too slowly to recommend; null for a
+  model that is not pinned). `on_gpu` lists the models that compute on a GPU: what
+  `POST /stop {"device": "gpu"}` stops. A server whose models are set in a hand-written config
+  reports them the same way, an image model too (`choices.image`).
+- `engines.llamacpp` is the llama.cpp server of the text model's mode (the selection's mode when
+  no text model is chosen). Both builds may be installed at once: a text model in CPU mode runs
+  the processor build, one in GPU mode the GPU build. `source` is `pinned` (a prebuilt build: `backend`, `tag`; `installed` once
   downloaded) or `local` (one the operator built and set with `init --llamacpp-binary`: `path`,
   with the user's home shown as `~`, and `backend` as far as can be told from the file: `cuda`,
   `rocm`, `metal`, `vulkan` or `cpu`).
@@ -95,9 +110,11 @@ Each entry describes one pinned model in one mode:
 ## `GET /setup`
 
 ```json
-{"selection": {"mode": "cpu", "text": "qwen3-1.7b-q4_k_m", "stt": ["whisper-small.en"]},
+{"selection": {"mode": "cpu", "text": "qwen3-1.7b-q4_k_m", "stt": ["whisper-small.en"],
+               "choices": {"...": "as in /capabilities"}, "on_gpu": []},
  "job": {"id": "e055cc57fdba", "state": "fetching", "request": {"mode": "cpu", "text": "...",
-         "stt": ["..."], "load": true},
+         "stt": ["..."], "choices": {"text": {"model": "...", "mode": "cpu"},
+         "stt": [{"model": "...", "mode": "cpu"}]}, "load": true},
          "step": "model", "name": "model.bin", "done": 244318208, "total": 483545366,
          "percent": 50, "error": "", "error_code": ""}}
 ```
@@ -117,20 +134,44 @@ Poll it about once a second while a job runs. `percent` is `-1` while there is n
 
 ## `PUT /setup` (admin)
 
+Each model with its own mode (0.5):
+
+```json
+{"text": {"model": "gemma-4-26b-a4b-it", "mode": "gpu"},
+ "stt": [{"model": "whisper-large-v3-turbo", "mode": "cpu"}],
+ "load": true}
+```
+
+0.4's form, one mode for every model, is still taken:
+
 ```json
 {"mode": "gpu", "text": "qwen3-4b-instruct-2507-q4_k_m", "stt": ["whisper-large-v3-turbo"],
  "load": true}
 ```
 
-Every key is optional: one left out keeps the current choice, `""` or `[]` clears it. `load`
-(default `true`) starts the models once applied. The answer is `202` with `GET /setup`'s body, or
-an error, `{"error": {"message": "...", "type": "<code>"}}`:
+Every key is optional: one left out keeps the current choice, `""`, `null` or `[]` clears it.
+`load` (default `true`) starts the models once applied. The two forms mix:
+
+- A model given as `{"model", "mode"}` runs in that mode. Given as an id alone (or without its
+  `mode`), it takes `mode` when the body has one, else the mode its kind had (a speech model
+  already chosen keeps its own).
+- `mode` alone moves every model kept to it, as 0.4's mode switch did; with no model chosen it is
+  the mode the server's devices are set up for.
+- A speech model may be chosen once: the same id in two modes is a `bad_request`.
+- `image` may only be cleared: a managed home has no image engine (`unavailable`).
+
+Only what the chosen models and modes need is fetched: the llama.cpp build of the text model's
+mode, NVIDIA's cuBLAS when a speech model runs in GPU mode on CUDA, and each model. Switching a
+model between the modes keeps the other build: both may be installed.
+
+The answer is `202` with `GET /setup`'s body, or an error,
+`{"error": {"message": "...", "type": "<code>"}}`:
 
 | Status | `type` | When |
 |---|---|---|
 | 400 | `bad_request` | The body is not the shape above |
-| 400 | `unsupported_mode` | The mode cannot run here; the message gives the reason and its code |
-| 400 | `engine_unusable` | The mode's llama.cpp server cannot run here: a glibc too old for the prebuilt build (`glibc_too_old`), or the server's own llama-server missing (`engine_unusable`). Refused before anything is downloaded |
+| 400 | `unsupported_mode` | A model's mode cannot run here; the message names the kind of model (`the stt model's gpu mode cannot run here: ...`) and gives the reason and its code. The other models' modes may still be chosen |
+| 400 | `engine_unusable` | A text model's mode has no llama.cpp server that runs here: a glibc too old for the prebuilt build (`glibc_too_old`), or the server's own llama-server missing (`engine_unusable`). Named as above, refused before anything is downloaded |
 | 400 | `unknown_model` | No model is pinned under that id |
 | 400 | `wrong_kind` | A speech model given as `text`, or a text model in `stt` |
 | 400 | `engine_missing` | Speech asked for, and this install has no speech engine (the `stt` extra) |
@@ -148,15 +189,62 @@ server's home folder masked), `engine_unusable` (the llama.cpp build cannot run 
 `cancelled` (by `DELETE /setup/job`, or the server stopping), and `failed` for anything else
 (the message says what).
 
-The selection is kept in the home's `config.toml`, so a restarted server serves the last one. A
-home set up by omnia-llm 0.3's `init` counts as managed too: its mode and text model are its
-selection until the first change writes the new form.
+The selection is kept in the home's `config.toml`, so a restarted server serves the last one:
+
+```toml
+[managed]
+shared = true
+
+[managed.selection]
+text = {model = "gemma-4-26b-a4b-it", mode = "gpu"}
+stt = [{model = "whisper-large-v3-turbo", mode = "cpu"}]
+```
+
+A home 0.4 set up (`[managed]` with one `mode`, `text` and `stt`) is read as its models, each in
+that mode, and written in this shape by the next change. A home set up by omnia-llm 0.3's `init`
+counts as managed too: its mode and text model are its selection until the first change writes
+the new form.
 
 ## `DELETE /setup/job` (admin)
 
 Cancels the running job's download: the file being fetched is deleted and the config stays as it
 was. `409` with `no_job` when nothing runs, and with `too_late` once the downloads are done and
 the new setup is being applied or loaded (it can no longer be stopped half-way).
+
+## The GPU alone: `/stop`, the idle timeout, `/status`
+
+What any token may do to hand the GPU back while a model on the processor keeps serving:
+
+- `POST /stop` stops every model, as before. `{"device": "gpu"}` stops only the models that
+  compute on a GPU, `{"device": "cpu"}` only the others; anything else is `400 bad_request`. The
+  answer: `{"stopped": true, "device": "gpu", "models": ["gemma-4-26b-a4b-it"]}`, the models that
+  were running and were stopped. The next request starts its model again.
+- `PUT /settings {"idle_timeout_minutes": N}` sets every model's idle timeout, as before (and
+  drops one set for a device alone). With `"device": "gpu"` (or `"cpu"`), only the models on that
+  kind of device get N. `GET /settings` adds `device_idle_timeout_minutes: {"cpu": 30, "gpu": 10}`,
+  each device's timeout in force.
+- `GET /status` adds `on_gpu` to each model, and `"gpu": {"models": [...], "running": [...],
+  "idle_timeout_minutes": N}`: the models that compute on a GPU, those of them running now, and
+  their timeout. Its `devices` lists every device a model is placed on, the processor included
+  when a model runs there.
+
+A client offers GPU controls only while some model is on the GPU (`selection.on_gpu` in
+`/capabilities`, or `gpu.models` in `/status`).
+
+## A prompt longer than the model's context
+
+Each pinned text model runs with a context of its own (`ctx_size` in its `[models.options]`):
+8192 tokens for the Qwen models, which one request may use whole, and 16384 for Gemma, which runs
+two slots of 8192. A request longer than that is a `400` whose `type` is llama.cpp's own,
+`exceed_context_size_error`, with the numbers and what to change:
+
+```json
+{"error": {"message": "the request is 10513 tokens long; 'qwen3-1.7b-q4_k_m' holds 8192 tokens for one request. Send less (a shorter prompt or history), or raise the model's ctx_size in the server's config.toml",
+           "type": "exceed_context_size_error", "n_prompt_tokens": 10513, "n_ctx": 8192}}
+```
+
+A `ctx_size` raised by hand in `config.toml` is kept when the setup is changed again; a smaller
+one (0.4 wrote 4096) is raised to the model's own.
 
 ## Speech recognition: `POST /v1/audio/transcriptions`
 
@@ -178,10 +266,13 @@ file, an unknown format or a file that is not audio is `400`.
 
 ## The command line
 
-The same choices without a server: `omnia-infer init --home H [--mode cpu|gpu] [--text <id>]
-[--stt <id>]... [--shared] [--llamacpp-binary PATH]` writes the config (what is left out is kept,
-the llama-server set with `--llamacpp-binary` included; `""` goes back to the prebuilt build;
-its JSON line has the chosen server as `llamacpp`), and `models fetch`,
+The same choices without a server: `omnia-infer init --home H [--mode cpu|gpu]
+[--text <id>[:cpu|gpu]] [--stt <id>[:cpu|gpu]]... [--shared] [--llamacpp-binary PATH]` writes the
+config. A model given as `id:mode` runs in that mode; an id alone takes `--mode`, or the mode it
+had; `--mode` alone moves every model to it. What is left out is kept, the llama-server set with
+`--llamacpp-binary` included (`""` goes back to the prebuilt build). Its JSON line has the chosen
+models in 0.4's `mode`, `text` and `stt`, each with its mode in `choices`, and the text model's
+llama.cpp server as `llamacpp`; and `models fetch`,
 `engines fetch llamacpp --backend <backend>` and `engines fetch cuda-libs` download what it needs.
 Every command that fails prints one JSON line on stdout, `{"event": "error", "code": "...",
 "message": "..."}`, beside its reason on stderr. The codes are `usage`, `config`, `unknown_model`,

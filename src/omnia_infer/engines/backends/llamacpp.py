@@ -7,6 +7,7 @@ Needs the ``llama-server`` binary (a llama.cpp release, or ``brew install llama.
 from __future__ import annotations
 
 import dataclasses
+import json
 
 from omnia_infer.devices import Device
 from omnia_infer.engines.process import LibraryPath, ProcessEngine
@@ -53,6 +54,23 @@ class LlamaCppEngine(ProcessEngine):
             "-ngl", str(0 if device.backend == "cpu" else o.gpu_layers),
             *o.extra_args,
         ]
+
+    def clarified(self, status: int, body: bytes) -> bytes:
+        """A prompt longer than the model's context is llama-server's 400
+        ``exceed_context_size_error``, worded for its own developers ("try increasing it"):
+        said here with the numbers and what to change, under the same type."""
+        try:
+            error = json.loads(body)["error"] if status == 400 else None
+        except (ValueError, KeyError, TypeError):
+            return body
+        if not isinstance(error, dict) or error.get("type") != "exceed_context_size_error":
+            return body
+        prompt, ctx = error.get("n_prompt_tokens"), error.get("n_ctx")
+        message = (f"the request is {prompt} tokens long; {self.id!r} holds {ctx} tokens for "
+                   "one request. Send less (a shorter prompt or history), or raise the model's "
+                   "ctx_size in the server's config.toml")
+        return json.dumps({"error": {"message": message, "type": "exceed_context_size_error",
+                                     "n_prompt_tokens": prompt, "n_ctx": ctx}}).encode()
 
     def environment(self, device: Device) -> dict[str, str]:
         env = super().environment(device)

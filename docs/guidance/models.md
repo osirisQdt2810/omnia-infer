@@ -88,7 +88,10 @@ Other settings worth knowing:
 - `[server] idle_timeout_minutes`: how long a model may sit unused before it stops (default 30).
   This file setting is only the default: the idle time can also be changed, between 1 minute and
   one day, from the endpoint card in Omnia, without a restart, and that choice is kept until it
-  is changed again.
+  is changed again. The card's GPU row sets it for the models on the GPU alone.
+- `probe` in a `[[models]]` entry: the hardware that one model uses, instead of `[devices] probe`.
+  `probe = "cpu"` runs a model on the processor while the others use the GPU (a speech model
+  beside a large text model, say).
 - `[devices] probe`: which hardware to use: `auto`, `nvidia`, `rocm`, `apple`, `cpu` or `vulkan`.
   `auto` never picks `vulkan`: name it to run a llama.cpp Vulkan build on a GPU through its
   Vulkan driver, which is how an AMD or Intel GPU runs on Windows, and any GPU on Linux without a

@@ -10,12 +10,14 @@
   through CUDA: in GPU mode on Metal, Vulkan or ROCm it runs on the CPU, and is judged by its CPU
   figures.
 * ``recommended_models`` is 0.3's text-only listing, unchanged in shape, for older clients.
+* ``selection`` is what is served, each model with its own mode
+  (:class:`~omnia_infer.managed.selection_report.SelectionReport`).
 """
 
 from __future__ import annotations
 
 import importlib.util
-from typing import Any, Optional, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from omnia_infer import __version__
 from omnia_infer.config import AppConfig
@@ -32,6 +34,7 @@ from omnia_infer.managed.pins import (
     ModelPin,
 )
 from omnia_infer.managed.pins.models import KINDS, MODES
+from omnia_infer.managed.selection_report import SelectionReport
 
 _MIB = 1024 * 1024
 #: The engine each kind of pinned model runs on.
@@ -49,6 +52,17 @@ class ControlReason:
                      "API.",
         NOT_ADMIN: "This token may use the server but not change it; an admin token can.",
     }
+
+
+class ModeRefused(Exception):
+    """A mode a selection uses cannot run here: the kind of model it was chosen for ("" for the
+    selection's own, with no model), the mode, and the support that says why."""
+
+    def __init__(self, kind: str, mode: str, support: Support) -> None:
+        where = f"the {kind} model's " if kind else ""
+        super().__init__(f"{where}{mode} mode cannot run here: {support.reason} "
+                         f"[{support.reason_code}]")
+        self.kind, self.mode, self.support = kind, mode, support
 
 
 class Capabilities:
@@ -97,13 +111,28 @@ class Capabilities:
         """Whether ``mode`` (``cpu`` or ``gpu``) can run here, on which backend, or why not."""
         return self.modes.support(mode)
 
+    def supports(self, wanted: Iterable[tuple[str, str]]) -> dict[str, Support]:
+        """Each mode ``wanted`` names (``(kind, mode)`` pairs, a selection's
+        :meth:`~omnia_infer.managed.Selection.modes`), asked once each, all supported here.
+
+        Raises:
+            ModeRefused: the first that is not, with its kind and why.
+        """
+        supports: dict[str, Support] = {}
+        for kind, mode in wanted:
+            if mode not in supports:
+                supports[mode] = self.support(mode)
+            if not supports[mode].supported:
+                raise ModeRefused(kind, mode, supports[mode])
+        return supports
+
     def runs_on(self, pin: ModelPin, mode: str, gpu: Optional[Support] = None) -> str:
         """Where ``pin`` runs in ``mode`` (see :meth:`ModeSupport.runs_on`)."""
         return ModeSupport.runs_on(pin.engine, mode, gpu or self.support("gpu"))
 
     def report(self, *, current_mode: str, admin: Optional[bool] = None,
-               mode_error: Optional[dict] = None,
-               served: Optional[AppConfig] = None) -> dict[str, Any]:
+               mode_error: Optional[dict] = None, served: Optional[AppConfig] = None,
+               on_gpu: Optional[Mapping[str, bool]] = None) -> dict[str, Any]:
         """The capability report (see the module docstring).
 
         Args:
@@ -113,6 +142,7 @@ class Capabilities:
             mode_error: Why the configured mode could not be served, when the gateway fell back
                 to the CPU.
             served: The config a gateway serves; without it, the home's own.
+            on_gpu: Whether each model the gateway serves computes on a GPU, as it placed it.
         """
         answers = self.modes.answers()
         gpu = self.modes.gpu(answers)
@@ -124,7 +154,8 @@ class Capabilities:
                   else HostMemory.gpu_budget(vram)}
         present = frozenset(m.id for m in self.catalog.models()
                             if self.home and self.home.has_model(m))
-        managed, selection = self._selection(served, current_mode)
+        config = served if served is not None else (self.home.config() if self.home else None)
+        managed, selection = SelectionReport(self.catalog).report(config, current_mode, on_gpu)
         report: dict[str, Any] = {
             "version": __version__,
             "managed": managed,
@@ -160,21 +191,7 @@ class Capabilities:
         return {"can_setup": not code, "admin": admin, "reason_code": code,
                 "reason": ControlReason.TEXT.get(code, "")}
 
-    # --- the selection and the models ----------------------------------------------------------
-    def _selection(self, served: Optional[AppConfig],
-                   current_mode: str) -> tuple[bool, dict[str, Any]]:
-        """Whether the server is managed, and what it serves: its ``[managed]`` choice, or for
-        a config written by hand, its models' ids."""
-        config = served if served is not None else (self.home.config() if self.home else None)
-        if config is None:
-            return False, {"mode": current_mode, "text": "", "stt": []}
-        if config.managed is not None:
-            return True, {"mode": config.managed.mode, "text": config.managed.text,
-                          "stt": list(config.managed.stt)}
-        texts = [m.id for m in config.models_of("text")]
-        return False, {"mode": current_mode, "text": texts[0] if texts else "",
-                       "stt": [m.id for m in config.models_of("stt")]}
-
+    # --- the models ----------------------------------------------------------------------------
     def budget(self, kind: str, mode: str, gpu: Support, ram: int, vram: int) -> ModeBudget:
         """The memory ``kind`` has to spare in ``mode``, and where it runs there."""
         runs_on = ModeSupport.runs_on(ENGINES[kind], mode, gpu)
@@ -189,30 +206,36 @@ class Capabilities:
         budget = self.budget(kind, mode, modes["gpu"], ram, vram)
         beside = 0
         if kind != "text":
-            text = self._text_model(mode, selection, modes["gpu"], ram, vram)
-            text_budget = self.budget("text", mode, modes["gpu"], ram, vram)
+            text, text_mode = self._text_model(mode, selection, modes["gpu"], ram, vram)
+            text_budget = self.budget("text", text_mode, modes["gpu"], ram, vram)
             # One pool when both run on the same device, and always on Apple's unified memory,
             # where the GPU's text model and the CPU's speech model share the same RAM.
             shared = text_budget.runs_on == budget.runs_on or (
-                mode == "gpu" and modes["gpu"].backend == "metal")
+                "gpu" in (mode, text_mode) and modes["gpu"].backend == "metal")
             if text is not None and shared:
                 beside = text.needs(text_budget.runs_on).needs_mib
         usable = self.speech if kind == "stt" else True
         return self.catalog.entries(kind, mode, budget, beside, present, usable=usable)
 
     def _text_model(self, mode: str, selection: dict[str, Any], gpu: Support, ram: int,
-                    vram: int) -> Optional[ModelPin]:
-        """The text model that would run beside a speech model in ``mode``: the one selected
-        for that mode, else the mode's default."""
-        try:
-            if selection.get("text") and selection.get("mode") == mode:
-                return self.catalog.get(selection["text"])
-        except KeyError:
-            pass  # a hand config's own model: not one of ours to measure
-        return self.catalog.default("text", mode, self.budget("text", mode, gpu, ram, vram))
+                    vram: int) -> tuple[Optional[ModelPin], str]:
+        """The text model that would run beside a speech model in ``mode``, and its own mode:
+        the one selected, in the mode chosen for it, else ``mode``'s default."""
+        chosen = selection["choices"]["text"]
+        if chosen is not None:
+            try:
+                return self.catalog.get(chosen["model"]), chosen["mode"]
+            except KeyError:
+                pass  # a hand config's own model: not one of ours to measure
+        budget = self.budget("text", mode, gpu, ram, vram)
+        return self.catalog.default("text", mode, budget), mode
 
     def _engines(self, modes: dict[str, Support], selection: dict[str, Any]) -> dict[str, Any]:
-        mode = selection.get("mode") if selection.get("mode") in MODES else "cpu"
+        """``llamacpp`` is the llama.cpp server of the text model's mode (the selection's mode
+        with none chosen)."""
+        text = selection["choices"]["text"]
+        mode = text["mode"] if text is not None else selection.get("mode")
+        mode = mode if mode in MODES else "cpu"
         llamacpp = self.llama_server(mode, modes[mode])
         return {
             "llamacpp": llamacpp.to_dict(self.engine_ready(modes[mode])) if llamacpp

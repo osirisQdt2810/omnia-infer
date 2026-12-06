@@ -18,11 +18,14 @@ from omnia_infer.config.sections import (
     CpuBusyOverride,
     DevicesConfig,
     ManagedConfig,
+    ModelChoice,
     ModelSpec,
     PathsConfig,
     ServerConfig,
 )
 
+#: 0.4's ``[managed]`` keys for its one-mode selection, read as a fallback.
+_LEGACY_MANAGED = ("mode", "text", "stt")
 #: A model's id names its log file, so it is held to what is safe in one.
 _MODEL_ID = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 
@@ -72,6 +75,9 @@ class SectionReader:
         self._check_whole(raw.get("required_mib", 0), where, "required_mib", 0)
         if "when_cpu_busy" in raw:
             raw = {**raw, "when_cpu_busy": self._cpu_busy_override(raw["when_cpu_busy"], where)}
+        if not isinstance(raw.get("probe", ""), str):
+            raise ConfigError(f"{where}: probe must be a device probe's name, not "
+                              f"{raw['probe']!r}")
         spec = self._build(ModelSpec, raw, where)
         return dataclasses.replace(spec, options=dict(spec.options))
 
@@ -80,20 +86,62 @@ class SectionReader:
         else in it is a hand edit gone wrong."""
         if not isinstance(raw, dict):
             raise ConfigError(f"[managed]: must be a table, not {raw!r}")
-        managed = self._build(ManagedConfig, {"mode": "", **raw}, "managed")
-        if managed.mode not in MODES:
-            raise ConfigError(f"[managed]: mode must be one of {MODES}, not {managed.mode!r}")
-        if not isinstance(managed.text, str):
-            raise ConfigError(f"[managed]: text must be a model id or \"\", not {managed.text!r}")
-        stt = managed.stt
-        if not isinstance(stt, (list, tuple)) or not all(isinstance(i, str) and i for i in stt):
-            raise ConfigError(f"[managed]: stt must be a list of model ids, not {stt!r}")
+        rest = {key: value for key, value in raw.items()
+                if key not in ("selection", *_LEGACY_MANAGED)}
+        managed = self._build(ManagedConfig, rest, "managed")
         if not isinstance(managed.shared, bool):
             raise ConfigError(f"[managed]: shared must be true or false, not {managed.shared!r}")
         if not isinstance(managed.llamacpp_binary, str):
             raise ConfigError("[managed]: llamacpp_binary must be the path to a llama-server, "
                               f"not {managed.llamacpp_binary!r}")
-        return dataclasses.replace(managed, stt=tuple(stt))
+        if "selection" in raw:
+            if set(raw) & set(_LEGACY_MANAGED):
+                raise ConfigError("[managed]: mode, text and stt are 0.4's selection; with "
+                                  "[managed.selection] they must go")
+            text, stt = self._selection(raw["selection"])
+        else:
+            text, stt = self._legacy_selection(raw)
+        return dataclasses.replace(managed, text=text, stt=stt)
+
+    def _selection(self, raw: Any) -> tuple[Optional[ModelChoice], tuple[ModelChoice, ...]]:
+        """``[managed.selection]``: the text model and the speech models, each with its mode."""
+        where = "[managed.selection]"
+        if not isinstance(raw, dict) or set(raw) - {"text", "stt"}:
+            raise ConfigError(f"{where}: must be a table of text and stt, not {raw!r}")
+        text = self._choice(raw["text"], f"{where} text") if "text" in raw else None
+        stt = raw.get("stt", [])
+        if not isinstance(stt, list):
+            raise ConfigError(f"{where}: stt must be a list of {{model, mode}}, not {stt!r}")
+        choices = tuple(self._choice(item, f"{where} stt") for item in stt)
+        models = [choice.model for choice in choices]
+        if len(set(models)) != len(models):
+            raise ConfigError(f"{where}: a speech model is chosen twice in {models!r}")
+        return text, choices
+
+    @staticmethod
+    def _choice(raw: Any, where: str) -> ModelChoice:
+        if not isinstance(raw, dict) or set(raw) != {"model", "mode"}:
+            raise ConfigError(f"{where}: must be {{model = \"<id>\", mode = \"cpu\"|\"gpu\"}}, "
+                              f"not {raw!r}")
+        if not isinstance(raw["model"], str) or not raw["model"]:
+            raise ConfigError(f"{where}: model must be a model id, not {raw['model']!r}")
+        if raw["mode"] not in MODES:
+            raise ConfigError(f"{where}: mode must be one of {MODES}, not {raw['mode']!r}")
+        return ModelChoice(raw["model"], raw["mode"])
+
+    @staticmethod
+    def _legacy_selection(raw: dict[str, Any]) -> tuple[Optional[ModelChoice],
+                                                        tuple[ModelChoice, ...]]:
+        """0.4's ``mode``, ``text`` and ``stt``: every model in that one mode."""
+        mode, text, stt = raw.get("mode", ""), raw.get("text", ""), raw.get("stt", [])
+        if mode not in MODES:
+            raise ConfigError(f"[managed]: mode must be one of {MODES}, not {mode!r}")
+        if not isinstance(text, str):
+            raise ConfigError(f"[managed]: text must be a model id or \"\", not {text!r}")
+        if not isinstance(stt, (list, tuple)) or not all(isinstance(i, str) and i for i in stt):
+            raise ConfigError(f"[managed]: stt must be a list of model ids, not {stt!r}")
+        return (ModelChoice(text, mode) if text else None,
+                tuple(ModelChoice(model, mode) for model in dict.fromkeys(stt)))
 
     def _cpu_busy_override(self, raw: Any, where: str) -> CpuBusyOverride:
         """A ``[models.when_cpu_busy]`` table. Its options are checked by the model's engine, as
