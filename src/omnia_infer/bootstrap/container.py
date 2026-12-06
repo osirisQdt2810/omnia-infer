@@ -36,6 +36,7 @@ from omnia_infer.services.admin import (
     SelectionService,
     SettingsService,
 )
+from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
 from omnia_infer.services.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.services.jobs import JobBoard
 from omnia_infer.serving import ConfigSwap, ModelManager
@@ -113,11 +114,13 @@ class Container:
             self.catalog, self.model_offer, self.model_library, self.home, self.model_manager,
             self.config_swap, self.selection_store, self.model_installer,
             self.worker_pool_factory, self.job_board, model_filter=self.model_filter)
+        catalog_lookup = CatalogLookup(self.catalog, self.model_offer, self.availability,
+                                       self.model_filter)
+        engine_installation = EngineInstallation(self.engine_installer, self.install_record,
+                                                 self.model_installer, self.version)
         self.library_service = ModelLibraryService(
-            self.catalog, self.model_offer, self.availability, self.install_record,
-            self.model_library, self.home, self.engine_installer, self.job_board,
-            self.engine_service, self.model_manager, self.version, self.model_filter,
-            model_installer=self.model_installer)
+            catalog_lookup, engine_installation, self.model_library, self.home, self.job_board,
+            self.engine_service, self.model_manager)
         self.settings_service = SettingsService(self.home.settings_file)
         self.control_service = ControlService(self.model_manager, self.job_board, self.version,
                                               self.model_filter.raw)

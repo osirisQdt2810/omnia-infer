@@ -3,6 +3,8 @@
     machine_service.py    MachineService: MachineReport, cached for 30 s, off the loop
     library_service.py    ModelLibraryService: catalog x mode -> support/env/weights/disk;
                           prepare/remove -> Job
+    library_dependencies.py  CatalogLookup, EngineInstallation: ModelLibraryService's own
+                          constructor collaborators, grouped so its signature stays short
     engine_service.py     EngineService: engines' support + install records (read-only);
                           prune() removes an unused engine env
     selection_service.py  SelectionService: validates a choice (offered, prepared, has an
