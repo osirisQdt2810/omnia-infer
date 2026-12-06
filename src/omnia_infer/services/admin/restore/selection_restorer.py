@@ -39,9 +39,11 @@ class SelectionRestorer:
     def restore(self, environment: "Environment") -> None:
         """``environment`` is taken fresh every call (never stored): a home's own
         ``operator_binaries`` may change at ``migrate()`` time, after this restorer was built."""
-        for spec in self._hand_config_models():
-            self._register_hand(spec)
+        hand_ids = {spec.id for spec in self._hand_config_models() if self._register_hand(spec)}
         for kind, choice in self._selected_choices():
+            if choice.model in hand_ids:
+                _LOG.warning("restore: %r is both a hand [[models]] entry and this "
+                            "selection's own choice; the selection wins", choice.model)
             self._register_selected(kind, choice, environment)
 
     def _hand_config_models(self) -> list:
@@ -70,16 +72,19 @@ class SelectionRestorer:
                 _LOG.warning("restore: skipping a hand [[models]] entry: %s", exc)
         return specs
 
-    def _register_hand(self, spec) -> None:
+    def _register_hand(self, spec) -> bool:
+        """Whether ``spec`` actually got registered (an unknown engine never does) — so
+        :meth:`restore` knows which ids a selection choice sharing one is really replacing."""
         try:
             registration = self.worker_pool_builder.build_hand(spec)
         except KeyError:
             _LOG.warning("restore: %r names an unknown engine %r; not served", spec.id,
                         spec.engine)
-            return
+            return False
         self.model_manager.register(registration.model_id, registration.kind, registration.pool,
                                     registration.probe_name, registration.on_gpu,
                                     registration.engine_name)
+        return True
 
     def _selected_choices(self) -> list:
         selection = self.selection_service.current()
