@@ -99,7 +99,8 @@ class Container:
         self.library_service = ModelLibraryService(
             self.catalog, self.backend_resolver, self.availability, self.install_record,
             self.model_library, self.home, self.engine_installer, self.job_board,
-            self.engine_service, self.model_manager, self.version, self.model_filter)
+            self.engine_service, self.model_manager, self.version, self.model_filter,
+            model_installer=self.model_installer)
         self.settings_service = SettingsService(self.home.settings_file)
         self.control_service = ControlService(self.model_manager, self.job_board, self.version,
                                               self.model_filter.raw)
@@ -118,6 +119,24 @@ class Container:
                 # 0.5's single key did everything a token can; adopted with both scopes.
                 self.tokens.adopt(LegacyKey.TOKEN_NAME, legacy_key, admin=True)
         self.lockout = Lockout()
+
+    def migrate(self) -> bool:
+        """Run :class:`~omnia_infer.home.migration.HomeMigrationV05` on this home once
+        (``serve``, after ``HomeLock``; ``init``, on a home that already exists): whether it
+        did anything. ``operator_binaries`` may have just changed (an adopted llama-server),
+        so :attr:`environment` is refreshed from the home's own ``[devices]`` table either way.
+        """
+        import dataclasses
+
+        from omnia_infer.home.migration import HomeMigrationV05
+
+        migration = HomeMigrationV05(self.home, self.selection_store, self.devices_store,
+                                     self.install_record, self.model_library, self.catalog,
+                                     self.backend_resolver, self.version)
+        migrated = migration.run(self.environment)
+        self.environment = dataclasses.replace(
+            self.environment, operator_binaries=self.devices_store.operator_binaries())
+        return migrated
 
     async def model_manager_start_reaper(self) -> None:
         from omnia_infer.serving import IdleReaper

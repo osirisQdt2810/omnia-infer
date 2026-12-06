@@ -20,6 +20,7 @@ from omnia_infer.engines import ENGINES
 from omnia_infer.install.disk_space import DiskSpace
 from omnia_infer.services.failures import ModelNotOffered, ModeUnsupported
 from omnia_infer.services.jobs.steps.ensure_engine_step import EnsureEngineStep, lock_fingerprint
+from omnia_infer.services.jobs.steps.fetch_weights_step import FetchWeightsStep
 from omnia_infer.services.jobs.steps.remove_model_step import RemoveModelStep
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
     from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelFilter
     from omnia_infer.environment import Environment
     from omnia_infer.home import HomeLayout
-    from omnia_infer.install import EngineInstaller, InstallRecord, ModelLibrary
+    from omnia_infer.install import EngineInstaller, InstallRecord, ModelInstaller, ModelLibrary
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.services.jobs import Job, JobBoard
     from omnia_infer.serving import ModelManager
@@ -39,7 +40,8 @@ class ModelLibraryService:
                 model_library: "ModelLibrary", home: "HomeLayout",
                 engine_installer: "EngineInstaller", job_board: "JobBoard",
                 engine_service: "EngineService", model_manager: "ModelManager",
-                server_version: str, model_filter: Optional["ModelFilter"] = None) -> None:
+                server_version: str, model_filter: Optional["ModelFilter"] = None, *,
+                model_installer: Optional["ModelInstaller"] = None) -> None:
         self.catalog = catalog
         self.backend_resolver = backend_resolver
         self.availability = availability
@@ -50,6 +52,7 @@ class ModelLibraryService:
         self.job_board = job_board
         self.engine_service = engine_service
         self.model_manager = model_manager
+        self.model_installer = model_installer
         self.server_version = server_version
         self.model_filter = model_filter
 
@@ -145,6 +148,25 @@ class ModelLibraryService:
                                           self.install_record, self.server_version,
                                           on_success=mark))
         return self.job_board.submit("prepare", model_id, steps)
+
+    def fetch(self, model_id: str, mode: str, env: "Environment") -> "Job":
+        """Weights ahead of a pick (D7's own ``fetch``, never an environment): raises
+        :class:`~omnia_infer.services.failures.ModelNotOffered`/``ModeUnsupported`` at once,
+        before any download starts."""
+        assert self.model_installer is not None, "fetch() needs a ModelInstaller"
+        spec = self.catalog.get(model_id)
+        mode_enum = Mode(mode)
+        if self.model_filter is not None and not self.model_filter.offered(spec, mode_enum):
+            raise ModelNotOffered(f"{model_id!r} is not offered on this server", model=model_id,
+                                 mode=mode, filter=self.model_filter.raw)
+        variant = self.backend_resolver.variant(spec, mode_enum, env)
+        if variant is None:
+            raise ModeUnsupported(f"{model_id!r} has no build for {mode} here",
+                                 reason_code="no_build", model=model_id, mode=mode)
+        dest = self.home.model_dir(spec.kind.value, model_id)
+        step = FetchWeightsStep(model_id, mode, variant, dest, self.model_installer,
+                               self.model_library)
+        return self.job_board.submit("fetch", model_id, [step])
 
     def remove(self, model_id: str, *, mode: Optional[str] = None, part: str = "all") -> "Job":
         step = RemoveModelStep(model_id, mode, part, self.model_manager, self.model_library,

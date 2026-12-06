@@ -19,6 +19,17 @@ class Command(abc.ABC):
     #: Whether it takes ``--home`` (every command but ``devices``).
     homed: ClassVar[bool] = True
 
+    @staticmethod
+    def home_parent() -> argparse.ArgumentParser:
+        """``--home``, as a parent parser: ``CommandLine`` attaches it to every homed command's
+        own subparser; a command whose OWN action is a nested subparser (``models``,
+        ``selection``) attaches it again to each action, so ``--home`` is accepted either side
+        of the action name (argparse does not look past it otherwise)."""
+        parent = argparse.ArgumentParser(add_help=False)
+        parent.add_argument("--home", help="the folder state, logs and downloads live under "
+                                           "(default: $OMNIA_INFER_HOME, or this checkout)")
+        return parent
+
     @abc.abstractmethod
     def configure(self, parser: argparse.ArgumentParser) -> None:
         """Add this command's own arguments to its subparser."""
