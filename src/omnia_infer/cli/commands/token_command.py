@@ -30,7 +30,7 @@ class TokenCommand(Command):
                             help="issue/adopt: the token may also change the server (PUT /setup)")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.server.access import LegacyKey, TokenStore
+        from omnia_infer.auth import LegacyKey, TokenStore
 
         # Tokens depend only on where state/ is, which every shipped config leaves at its
         # default: a config is needed only by a deployment that moved it.

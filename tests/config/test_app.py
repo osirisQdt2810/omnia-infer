@@ -21,7 +21,7 @@ def test_every_shipped_config_loads():
         models = AppConfig.load(path).models
         assert models
         for spec in models:
-            ENGINES.get(spec.engine).check_options(spec)
+            ENGINES.get(spec.engine)().check_options(spec)
 
 
 def test_downloaded_models_stay_inside_the_repo_by_default():
