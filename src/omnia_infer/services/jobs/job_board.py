@@ -30,11 +30,12 @@ class JobBoard:
         self._queue: "asyncio.Queue[tuple[Job, Sequence[JobStep]]]" = asyncio.Queue()
         self._consumer: Optional[asyncio.Task] = None
 
-    def submit(self, kind: str, target: str, steps: Sequence[JobStep]) -> Job:
+    def submit(self, kind: str, target: str, steps: Sequence[JobStep], *,
+              affected_kinds: Optional[frozenset] = None) -> Job:
         """Raises :class:`~omnia_infer.services.failures.Busy` when the queue is already full."""
         if len(self._live) >= 1 + self.max_queued:
             raise Busy("the job queue is full; try again shortly")
-        job = Job(kind=kind, target=target)
+        job = Job(kind=kind, target=target, affected_kinds=affected_kinds)
         self._jobs[job.id] = job
         self._live.append(job.id)
         if self._consumer is None or self._consumer.done():

@@ -103,7 +103,8 @@ class SelectionService:
         if update.load:
             model_ids = [spec.id for entries in choices.values() for spec, _mode, _v in entries]
             steps.append(WarmStep(self.model_manager, model_ids))
-        return self.job_board.submit("selection", "", steps)
+        return self.job_board.submit("selection", "", steps,
+                                     affected_kinds=frozenset(choices))
 
     def _validate(self, kind: str, choice: ModelChoice, env: "Environment",
                  fetch_steps: list) -> ChosenEntry:

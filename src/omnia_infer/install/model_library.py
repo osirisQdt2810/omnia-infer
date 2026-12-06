@@ -39,6 +39,13 @@ class ModelLibrary:
     def entry(self, model_id: str) -> LibraryEntry:
         return self.read().get(model_id, LibraryEntry())
 
+    def tracks(self, model_id: str) -> bool:
+        """Whether this model has an entry at all — a hand-config ``[[models]]`` model is
+        served without ever being prepared/fetched through here, so it never gets one
+        (``InferenceService``'s own "is this ready" check only applies to a model this
+        tracks)."""
+        return model_id in self.read()
+
     def mark_prepared(self, model_id: str, mode: str, engine: str) -> None:
         records = self.read()
         existing = records.get(model_id, LibraryEntry())

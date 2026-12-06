@@ -34,6 +34,10 @@ class Job:
     error_code: Optional[str] = None
     progress: MonotonicProgress = dataclasses.field(default_factory=MonotonicProgress)
     cancel: CancelToken = dataclasses.field(default_factory=CancelToken)
+    #: Which kinds this job may leave not-ready (``InferenceService``'s own check, so an
+    #: unrelated kind keeps answering while this one is mid-pick); None means "every kind"
+    #: (a ``migrate`` job, or any other kind this is never set for).
+    affected_kinds: Optional[frozenset] = None
 
     @property
     def percent(self) -> float:
