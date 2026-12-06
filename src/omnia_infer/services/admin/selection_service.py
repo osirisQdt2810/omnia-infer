@@ -15,7 +15,12 @@ from omnia_infer_client.schemas.admin.selection import ModelChoice, Selection, S
 from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.catalog.offer import NoVariantForMode
-from omnia_infer.services.failures import ModelNotOffered, ModelNotPrepared, ModeUnsupported
+from omnia_infer.services.failures import (
+    ModelNotOffered,
+    ModelNotPrepared,
+    ModeUnsupported,
+    UnknownModel,
+)
 from omnia_infer.services.jobs.steps.apply_selection_step import ApplySelectionStep, ChosenEntry
 from omnia_infer.services.jobs.steps.fetch_weights_step import FetchWeightsStep
 from omnia_infer.services.jobs.steps.warm_step import WarmStep
@@ -108,7 +113,11 @@ class SelectionService:
 
     def _validate(self, kind: str, choice: ModelChoice, env: "Environment",
                  fetch_steps: list) -> ChosenEntry:
-        spec = self.catalog.get(choice.model)
+        try:
+            spec = self.catalog.get(choice.model)
+        except KeyError:
+            raise UnknownModel(f"{choice.model!r} is not a model this server has ever heard "
+                              "of", model=choice.model) from None
         mode = Mode(choice.mode)
         if self.model_filter is not None and not self.model_filter.offered(spec, mode):
             raise ModelNotOffered(f"{choice.model!r} is not offered on this server",

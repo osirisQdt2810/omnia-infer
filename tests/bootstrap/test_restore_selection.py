@@ -36,6 +36,19 @@ def test_an_unchosen_home_restores_nothing_and_does_not_fail(tmp_path):
     Container(tmp_path).restore_selection()  # no [selection] at all: a no-op, not an error
 
 
+def test_a_selected_model_this_catalog_no_longer_knows_is_skipped_not_fatal(tmp_path):
+    """A saved [selection] naming a model id a newer/older catalog dropped must not crash
+    startup — restore_selection() runs as an on_startup hook, so an uncaught KeyError here
+    would take the whole gateway down."""
+    _prepare_and_select(tmp_path, "qwen3-1.7b-q4_k_m", "cpu")
+    container = Container(tmp_path)
+    container.selection_store.write({"text": {"model": "no-such-model", "mode": "cpu"}})
+
+    container.restore_selection()  # must not raise
+
+    assert container.model_manager.model_ids_of("text") == []
+
+
 def test_v1_models_lists_it_again_after_a_real_restart(tmp_path):
     """The exact review complaint, through the real HTTP stack: /v1/models answered [] after
     a restart, because nothing ran this on startup. ApiApp's own on_startup hook is what a real

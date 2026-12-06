@@ -17,7 +17,7 @@ from omnia_infer.home import HomeLayout, SelectionStore
 from omnia_infer.install.install_record import InstallRecord
 from omnia_infer.install.model_library import ModelLibrary
 from omnia_infer.services.admin.selection_service import SelectionService
-from omnia_infer.services.failures import ModelNotOffered, ModelNotPrepared
+from omnia_infer.services.failures import ModelNotOffered, ModelNotPrepared, UnknownModel
 from omnia_infer.services.jobs import JobBoard
 from omnia_infer.serving import ConfigSwap, ModelManager
 from tests.helpers import until
@@ -56,6 +56,17 @@ async def test_an_unprepared_model_is_refused_with_nothing_changed(tmp_path):
     service = _service(tmp_path)
     with pytest.raises(ModelNotPrepared):
         service.update(SelectionUpdate(text=ModelChoice("m", "cpu")), _env())
+    assert service.selection_store.read() == {}
+
+
+async def test_an_unknown_model_id_is_a_400_not_a_crash(tmp_path):
+    """Nothing pinned has ever heard of this id — a usage mistake (``PUT /admin/selection``'s
+    and ``PUT /setup``'s own wire shape alike), never an uncaught ``KeyError`` turning into a
+    bare 500."""
+    service = _service(tmp_path)
+    with pytest.raises(UnknownModel) as excinfo:
+        service.update(SelectionUpdate(text=ModelChoice("no-such-model", "cpu")), _env())
+    assert excinfo.value.status == 400
     assert service.selection_store.read() == {}
 
 
