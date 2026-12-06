@@ -50,6 +50,26 @@ def test_every_model_manager_probe_is_a_real_device_probe(tmp_path):
     assert "cpu" in container.model_manager.probes
 
 
+def test_admin_settings_refuses_an_out_of_range_idle_timeout(tmp_path):
+    container = Container(tmp_path)
+    token = container.tokens.issue("t")
+    with TestClient(ApiApp(container).build()) as client:
+        response = client.put("/admin/settings", headers={"Authorization": f"Bearer {token}"},
+                              json={"idle": {"minutes": 1500}, "queue": {}})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "bad_request"
+
+
+def test_admin_stop_refuses_an_unknown_device(tmp_path):
+    container = Container(tmp_path)
+    token = container.tokens.issue("t")  # /admin/stop stays any token, 0.5's own rule
+    with TestClient(ApiApp(container).build()) as client:
+        response = client.post("/admin/stop", headers={"Authorization": f"Bearer {token}"},
+                               json={"device": "nvidia"})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "bad_request"
+
+
 def test_diagnostics_needs_an_admin_token(tmp_path):
     container = Container(tmp_path)
     use_only = container.tokens.issue("u")

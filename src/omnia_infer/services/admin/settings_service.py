@@ -10,6 +10,15 @@ from pathlib import Path
 
 from omnia_infer_client.schemas.admin.settings import IdlePolicy, QueuePolicy, ServerSettings
 
+from omnia_infer.services.failures import BadRequest
+
+#: ``PUT /admin/settings`` (and its 0.5 alias, ``PUT /settings``) is reachable with any token
+#: (0.5's own rule); an idle timeout outside this range is a real hazard, not a preference — 0
+#: stops every model at the next idle check (a use-only key's own denial of service), and the
+#: reaper only ever runs once a minute anyway.
+_MIN_IDLE_MINUTES = 1.0
+_MAX_IDLE_MINUTES = 1440.0
+
 
 class SettingsService:
     def __init__(self, path: Path, default: ServerSettings = None) -> None:  # noqa: RUF013
@@ -21,9 +30,20 @@ class SettingsService:
         return self._settings
 
     def update(self, settings: ServerSettings) -> ServerSettings:
+        """Raises :class:`~omnia_infer.services.failures.BadRequest` for an idle timeout
+        outside 1..1440 minutes — the whole ``[idle]`` table, nothing applied otherwise."""
+        self._check_minutes("idle_timeout_minutes", settings.idle.minutes)
+        for device, minutes in settings.idle.by_device.items():
+            self._check_minutes(f"idle_timeout_minutes (device={device!r})", minutes)
         self._settings = settings
         self._write(settings)
         return self._settings
+
+    @staticmethod
+    def _check_minutes(where: str, minutes: float) -> None:
+        if not _MIN_IDLE_MINUTES <= minutes <= _MAX_IDLE_MINUTES:
+            raise BadRequest(f"{where} must be {_MIN_IDLE_MINUTES:.0f}..{_MAX_IDLE_MINUTES:.0f}, "
+                             f"not {minutes!r}")
 
     def idle_timeout_seconds_on(self, device: str) -> float:
         minutes = self._settings.idle.by_device.get(device, self._settings.idle.minutes)

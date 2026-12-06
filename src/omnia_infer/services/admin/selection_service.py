@@ -59,9 +59,22 @@ class SelectionService:
             embeddings=self._choice(table.get("embeddings")),
             image=self._choice(table.get("image")))
 
-    @staticmethod
-    def _choice(raw) -> Optional[ModelChoice]:
-        return ModelChoice(raw["model"], raw["mode"]) if raw else None
+    def _choice(self, raw) -> Optional[ModelChoice]:
+        if not raw:
+            return None
+        return ModelChoice(raw["model"], raw["mode"], filtered=self._is_filtered(raw["model"]))
+
+    def _is_filtered(self, model_id: str) -> bool:
+        """Whether this already-selected model would no longer be offered: gone from the
+        catalog entirely, or excluded by the server's own filter now (D8) — still served,
+        never re-selectable once it is cleared."""
+        if self.model_filter is None:
+            return False
+        try:
+            spec = self.catalog.get(model_id)
+        except KeyError:
+            return True
+        return not any(self.model_filter.offered(spec, mode) for mode in Mode)
 
     def update(self, update: SelectionUpdate, env: "Environment") -> "Job":
         """Raises :class:`~omnia_infer.services.failures.ModelNotOffered`/``ModelNotPrepared``/

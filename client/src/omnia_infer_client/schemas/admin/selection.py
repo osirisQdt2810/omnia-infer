@@ -14,6 +14,9 @@ class ModelChoice:
     viable: bool = True
     on_gpu: bool = False
     loaded: bool = False
+    #: Already selected, but the server's own filter (D8, OMNIA_INFER_MODELS/[catalog] models)
+    #: would no longer offer it — still served, never re-selectable once cleared.
+    filtered: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

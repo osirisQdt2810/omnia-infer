@@ -176,6 +176,25 @@ class TestStatusSettingsStop:
 
         assert response.status_code == 200 and response.json() == {"stopped": True}
 
+    def test_put_settings_refuses_an_out_of_range_idle_timeout(self, server):
+        """A use-only key's own denial of service otherwise: 0 stops every model at the next
+        idle check (PUT /settings stays any token, 0.5's own rule)."""
+        client, _admin, use_only = server
+
+        response = client.put("/settings", headers=_auth(use_only),
+                              json={"idle_timeout_minutes": 0})
+
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "bad_request"
+
+    def test_stop_refuses_an_unknown_device(self, server):
+        client, admin, _use = server
+
+        response = client.post("/stop", headers=_auth(admin), json={"device": "nvidia"})
+
+        assert response.status_code == 400
+        assert response.json()["error"]["code"] == "bad_request"
+
     def test_status_has_the_030_shape(self, server):
         client, admin, _use = server
 

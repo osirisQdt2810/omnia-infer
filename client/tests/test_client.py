@@ -58,3 +58,27 @@ def test_models_lists_what_is_served_without_starting_anything():
     client = InferClient("http://127.0.0.1:8721", transport=transport)
     listing = client.models()
     assert listing.data[0].id == "qwen3-4b" and listing.data[0].kind == "text"
+
+
+def test_stream_chat_yields_raw_sse_bytes_on_success():
+    transport = FakeTransport([(200, [b"data: one\n\n", b"data: two\n\n"])])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    chunks = list(client.stream_chat(ChatCompletionRequest("qwen3-4b")))
+
+    assert chunks == [b"data: one\n\n", b"data: two\n\n"]
+
+
+def test_stream_chat_raises_infer_error_on_an_http_error_before_any_chunk():
+    """The real bug this is for: a caller iterating stream_chat() for chat chunks must never
+    see the error JSON body as if it were one — PR B's own relay to the reviewer webview
+    depends on this."""
+    transport = FakeTransport([(503, {"error": {"message": "loading",
+                                                "type": "model_not_ready",
+                                                "code": "model_not_ready", "model": "qwen3-4b"}})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    with pytest.raises(InferError) as excinfo:
+        next(client.stream_chat(ChatCompletionRequest("qwen3-4b")))
+
+    assert excinfo.value.status == 503 and excinfo.value.code == "model_not_ready"

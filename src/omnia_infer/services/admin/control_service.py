@@ -7,9 +7,15 @@ from typing import TYPE_CHECKING, Optional, Sequence
 
 from omnia_infer_client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
 
+from omnia_infer.services.failures import BadRequest
+
 if TYPE_CHECKING:
     from omnia_infer.services.jobs import JobBoard
     from omnia_infer.serving import ModelManager
+
+#: What ``stop``'s own ``device`` means (``ModelManager.stop_all``'s own rule): every model on
+#: the CPU, or every model on the GPU — never a probe's own backend name.
+_DEVICES = frozenset({"cpu", "gpu"})
 
 
 class ControlService:
@@ -41,4 +47,8 @@ class ControlService:
         return list(model_ids)
 
     async def stop(self, device: Optional[str] = None) -> list[str]:
+        """Raises :class:`~omnia_infer.services.failures.BadRequest` for a ``device`` that is
+        not ``cpu``/``gpu``/unset."""
+        if device is not None and device not in _DEVICES:
+            raise BadRequest(f"device must be \"cpu\" or \"gpu\", not {device!r}")
         return await self.model_manager.stop_all("asked to stop", device=device)

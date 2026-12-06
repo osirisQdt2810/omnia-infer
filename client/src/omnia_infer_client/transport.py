@@ -25,6 +25,16 @@ class TransportResponse:
     body: bytes
 
 
+@dataclasses.dataclass(frozen=True)
+class StreamResponse:
+    """A streamed reply's own status, known before its body is: an HTTP error on a stream must
+    be raised as :class:`~omnia_infer_client.errors.InferError`, the same as a buffered one —
+    never a body of error-JSON bytes handed to a caller expecting chat chunks."""
+
+    status: int
+    chunks: Iterator[bytes]
+
+
 class Transport(Protocol):
     """What the client needs of an HTTP client: one buffered request, one streamed one."""
 
@@ -33,7 +43,7 @@ class Transport(Protocol):
         ...
 
     def stream(self, method: str, url: str, *, headers: Mapping[str, str],
-              body: Optional[bytes], timeout: float) -> Iterator[bytes]:
+              body: Optional[bytes], timeout: float) -> StreamResponse:
         ...
 
 
@@ -56,7 +66,7 @@ class UrllibTransport:
             return TransportResponse(exc.code, dict(exc.headers.items()), exc.read())
 
     def stream(self, method: str, url: str, *, headers: Mapping[str, str] = (),
-              body: Optional[bytes] = None, timeout: float = 60.0) -> Iterator[bytes]:
+              body: Optional[bytes] = None, timeout: float = 60.0) -> StreamResponse:
         import urllib.error
         import urllib.request
 
@@ -64,8 +74,10 @@ class UrllibTransport:
         try:
             response = urllib.request.urlopen(request, timeout=timeout)
         except urllib.error.HTTPError as exc:
-            yield exc.read()
-            return
+            return StreamResponse(exc.code, iter((exc.read(),)))
+        return StreamResponse(response.status, self._chunks(response))
+
+    def _chunks(self, response) -> Iterator[bytes]:
         try:
             while True:
                 chunk = response.read(self.chunk_size)
@@ -129,9 +141,14 @@ class JsonExchange:
         return response
 
     def stream_post(self, path: str, payload: Any) -> Iterator[bytes]:
+        """Raises :class:`~omnia_infer_client.errors.InferError` at once for an HTTP error —
+        before a caller ever starts iterating what it expects to be chat chunks."""
         body = json.dumps(Codec.encode(payload)).encode("utf-8")
-        return self.transport.stream("POST", self.base_url + path, headers=self.headers(),
-                                     body=body, timeout=self.timeout)
+        response = self.transport.stream("POST", self.base_url + path, headers=self.headers(),
+                                         body=body, timeout=self.timeout)
+        if response.status >= 400:
+            self._decoded(TransportResponse(response.status, {}, b"".join(response.chunks)))
+        return response.chunks
 
     def read_json(self, response: TransportResponse) -> Any:
         """``response``'s body as JSON, raising :class:`InferError` for a 4xx/5xx status.
