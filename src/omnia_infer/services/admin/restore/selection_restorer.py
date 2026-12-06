@@ -97,7 +97,12 @@ class SelectionRestorer:
     def _register_selected(self, kind: str, choice, environment: "Environment") -> None:
         from omnia_infer_client.schemas.common import Mode
 
-        spec = self.catalog.get(choice.model)
+        try:
+            spec = self.catalog.get(choice.model)
+        except KeyError:
+            _LOG.warning("restore: %r is not a model this server knows any more; not served",
+                        choice.model)
+            return
         mode = Mode(choice.mode)
         variant = self.model_offer.try_resolve(spec, mode, environment)
         if variant is None:

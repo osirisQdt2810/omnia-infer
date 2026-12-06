@@ -50,6 +50,16 @@ class NotConfigured(InferFailure):
     code = ErrorCode.NOT_CONFIGURED
 
 
+class UnknownModel(InferFailure):
+    """A choice names a model id nothing pinned has ever heard of (``PUT /admin/selection``,
+    ``PUT /setup``) — a usage mistake, never a server fault."""
+
+    code = ErrorCode.UNKNOWN_MODEL
+
+    def __init__(self, message: str, *, model: str, **extra: Any) -> None:
+        super().__init__(message, model=model, **extra)
+
+
 class ModelNotReady(InferFailure):
     code = ErrorCode.MODEL_NOT_READY
 

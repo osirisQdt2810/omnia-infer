@@ -24,6 +24,7 @@ _CASES: tuple[tuple[type, dict], ...] = (
     (failures.NotFound, {}),
     (failures.TooLarge, {}),
     (failures.NotConfigured, {}),
+    (failures.UnknownModel, {"model": "m"}),
     (failures.ModelNotReady, {"model": "m", "mode": "cpu", "missing": "weights"}),
     (failures.ModelNotPrepared, {"model": "m", "mode": "cpu"}),
     (failures.ModelNotOffered, {"model": "m", "mode": "cpu", "filter": "text:*"}),

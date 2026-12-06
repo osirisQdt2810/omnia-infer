@@ -132,6 +132,15 @@ class TestSetup:
 
         assert response.status_code == 400
 
+    def test_an_unknown_model_id_is_a_400_not_a_crash(self, server):
+        client, admin, _use = server
+
+        response = client.put("/setup", headers=_auth(admin),
+                              json={"text": {"model": "no-such-model", "mode": "cpu"}})
+
+        assert response.status_code == 400
+        assert response.json()["error"]["type"] == "unknown_model"
+
     def test_cancelling_with_nothing_running_is_no_job(self, server):
         client, admin, _use = server
 

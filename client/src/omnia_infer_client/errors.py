@@ -19,6 +19,9 @@ class ErrorCode:
     NOT_FOUND = "not_found"
     TOO_LARGE = "too_large"
     NOT_CONFIGURED = "not_configured"
+    #: A model id nothing pinned has ever heard of — never offered, never prepared, just not
+    #: a real model (a typo, or an id from a newer/older catalog).
+    UNKNOWN_MODEL = "unknown_model"
     MODEL_NOT_READY = "model_not_ready"
     MODEL_NOT_PREPARED = "model_not_prepared"
     MODEL_NOT_OFFERED = "model_not_offered"
@@ -44,6 +47,7 @@ STATUS_OF: Mapping[str, int] = {
     ErrorCode.NOT_FOUND: 404,
     ErrorCode.TOO_LARGE: 413,
     ErrorCode.NOT_CONFIGURED: 501,
+    ErrorCode.UNKNOWN_MODEL: 400,
     ErrorCode.MODEL_NOT_READY: 503,
     ErrorCode.MODEL_NOT_PREPARED: 409,
     ErrorCode.MODEL_NOT_OFFERED: 400,
