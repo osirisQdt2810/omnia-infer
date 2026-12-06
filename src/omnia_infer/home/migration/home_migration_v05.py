@@ -57,7 +57,7 @@ class HomeMigrationV05:
         config = legacy.load()
         shutil.copy2(legacy.config_file, backup)
         text = self._migrate_selection(config, env)
-        self._adopt_llama_cpp(legacy, text, env)
+        self._adopt_llama_cpp(legacy, config, text, env)
         self._adopt_faster_whisper(legacy, config, env)
         self._write_schema_version()
         return True
@@ -91,7 +91,7 @@ class HomeMigrationV05:
         mode = "cpu" if config.devices.probe == "cpu" else "gpu"
         return LegacyModelChoice(models[0].id, mode)
 
-    def _adopt_llama_cpp(self, legacy: LegacyHome, text: Optional["LegacyModelChoice"],
+    def _adopt_llama_cpp(self, legacy: LegacyHome, config, text: Optional["LegacyModelChoice"],
                         env: "Environment") -> None:
         binary = legacy.llama_cpp_binary()
         if binary is not None:
@@ -110,7 +110,7 @@ class HomeMigrationV05:
         if variant is None or not variant.assets:
             return  # an hf_repo-only variant (none pinned today): nothing fetched to find
         asset = variant.assets[0]
-        old_file = legacy.root / ".model-cache" / "gguf" / (asset.path or asset.name)
+        old_file = config.paths.model_cache / "gguf" / (asset.path or asset.name)
         if not old_file.is_file():
             return  # never fetched here either; prepare+fetch as normal
         new_file = self.home.model_dir("text", spec.id) / (asset.path or asset.name)
@@ -132,10 +132,11 @@ class HomeMigrationV05:
         if "gpu" in modes:
             self._adopt_cuda_libs(legacy)
         self.install_record.adopt(_STT_ENGINE, modes, self.server_version, env="gateway")
+        model_cache = config.paths.model_cache
         for model_id in self._selected_stt_ids(config):
-            if not legacy.whisper_weights_present(model_id):
+            if not legacy.whisper_weights_present(model_cache, model_id):
                 continue  # selected, but its files are gone too; prepare+fetch as normal
-            weights_mib = self._adopt_weights_in_place(legacy, model_id)
+            weights_mib = self._adopt_weights_in_place(model_cache, model_id)
             self.model_library.mark_weights(model_id, present=True, weights_mib=weights_mib)
             for mode in modes:
                 self.model_library.mark_prepared(model_id, mode, _STT_ENGINE)
@@ -161,11 +162,11 @@ class HomeMigrationV05:
             return [choice.model for choice in managed.stt]
         return [m.id for m in config.models_of("stt")]  # a 0.3 home, if it named one by hand
 
-    def _adopt_weights_in_place(self, legacy: LegacyHome, model_id: str) -> int:
-        """0.5's own ``.model-cache/whisper/<id>/`` hard-linked into 0.6's own
+    def _adopt_weights_in_place(self, model_cache: Path, model_id: str) -> int:
+        """0.5's own ``<model_cache>/whisper/<id>/`` hard-linked into 0.6's own
         ``models/stt/<id>/`` — the same bytes, reachable from both paths; nothing downloaded,
         nothing moved (§2.9)."""
-        old_dir = legacy.root / ".model-cache" / "whisper" / model_id
+        old_dir = model_cache / "whisper" / model_id
         new_dir = self.home.model_dir("stt", model_id)
         total = 0
         for source in old_dir.rglob("*"):

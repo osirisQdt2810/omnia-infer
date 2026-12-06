@@ -66,10 +66,11 @@ class LegacyHome:
         0.5 installed it beside the gateway, via its ``[stt]`` extra (§2.9)."""
         return importlib.util.find_spec("faster_whisper") is not None
 
-    def whisper_weights_present(self, model_id: str) -> bool:
-        """Whether 0.5's own speech-model folder (``.model-cache/whisper/<id>/``) already has
-        files in it — adopted in place, never moved (§2.9)."""
-        folder = self.root / ".model-cache" / "whisper" / model_id
+    def whisper_weights_present(self, model_cache: Path, model_id: str) -> bool:
+        """Whether 0.5's own speech-model folder (``<model_cache>/whisper/<id>/`` — a 0.5
+        ``[paths] model_cache`` override honoured, never assumed to be the default
+        ``.model-cache/``) already has files in it — adopted in place, never moved (§2.9)."""
+        folder = model_cache / "whisper" / model_id
         return folder.is_dir() and any(folder.iterdir())
 
     def cuda_libs_dir(self) -> Optional[Path]:
