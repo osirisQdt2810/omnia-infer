@@ -240,6 +240,56 @@ text = {{model = "{_TEXT_MODEL}", mode = "gpu"}}
         adopted = DevicesStore(home.config_file).operator_binaries()
         assert adopted["llamacpp"] == str(tmp_path / "bin" / "llama.cpp" / "b1234-cuda" /
                                           "llama-server")
+        record = InstallRecord(home.install_record_file).read()
+        assert record["llamacpp"].env == "operator" and "gpu" in record["llamacpp"].modes
+
+    def test_an_existing_gguf_file_is_adopted_with_no_network(self, tmp_path, monkeypatch):
+        """0.5's own flat .model-cache/gguf/<file> — the same pinned filename a fetch writes
+        today, found and hard-linked into models/text/<id>/<file>, never re-fetched."""
+        (tmp_path / "config.toml").write_text(f"""
+[devices]
+probe = "cpu"
+
+[[models]]
+id = "{_TEXT_MODEL}"
+kind = "text"
+engine = "llamacpp"
+port = 9001
+
+[managed]
+shared = false
+[managed.selection]
+text = {{model = "{_TEXT_MODEL}", mode = "cpu"}}
+""", encoding="utf-8")
+        gguf_dir = tmp_path / ".model-cache" / "gguf"
+        gguf_dir.mkdir(parents=True)
+        (gguf_dir / "Qwen3-1.7B-Q4_K_M.gguf").write_bytes(b"x" * 1000)
+
+        migrated, home = _migrate(tmp_path, monkeypatch=monkeypatch, patch_faster_whisper=False)
+
+        assert migrated
+        new_file = home.model_dir("text", _TEXT_MODEL) / "Qwen3-1.7B-Q4_K_M.gguf"
+        old_file = gguf_dir / "Qwen3-1.7B-Q4_K_M.gguf"
+        assert new_file.is_file() and os.path.samefile(new_file, old_file)
+        library = ModelLibrary(home.library_file).entry(_TEXT_MODEL)
+        assert library.weights_present and "cpu" in library.prepared_modes
+
+    def test_schema_version_is_written_once(self, tmp_path, monkeypatch):
+        (tmp_path / "config.toml").write_text(f"""
+[devices]
+probe = "cpu"
+
+[[models]]
+id = "{_TEXT_MODEL}"
+kind = "text"
+engine = "llamacpp"
+port = 9001
+""", encoding="utf-8")
+
+        migrated, home = _migrate(tmp_path, monkeypatch=monkeypatch, patch_faster_whisper=False)
+
+        assert migrated
+        assert home.config_file.read_text(encoding="utf-8").startswith("schema_version = 6")
 
     def test_faster_whisper_beside_the_gateway_is_adopted_with_its_weights(self, tmp_path,
                                                                            monkeypatch):
