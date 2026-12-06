@@ -24,6 +24,11 @@ if TYPE_CHECKING:
 #: which must write an ``InstallRecord`` entry under its real name).
 _TEXT_ENGINE = "llamacpp"
 _STT_ENGINE = "faster_whisper"
+#: The folder ``WorkerPoolFactory`` loads cuBLAS from (``<home>/bin/cuda/<version>``) — the
+#: SAME pinned cuBLAS 0.5 fetched for faster-whisper's GPU mode (``engines/stt/faster_whisper.
+#: py``'s own ``_CUBLAS``), so this is the one place both now agree a 0.6 install (or this
+#: migration) ever puts it.
+_CUDA_LIBS_VERSION = "12.8"
 
 
 class HomeMigrationV05:
@@ -124,6 +129,8 @@ class HomeMigrationV05:
         if not legacy.gateway_has_faster_whisper():
             return  # not installed there either; a `prepare` installs it fresh, as normal
         modes = ("cpu", "gpu") if env.platform.accelerator == "cuda" else ("cpu",)
+        if "gpu" in modes:
+            self._adopt_cuda_libs(legacy)
         self.install_record.adopt(_STT_ENGINE, modes, self.server_version, env="gateway")
         for model_id in self._selected_stt_ids(config):
             if not legacy.whisper_weights_present(model_id):
@@ -132,6 +139,20 @@ class HomeMigrationV05:
             self.model_library.mark_weights(model_id, present=True, weights_mib=weights_mib)
             for mode in modes:
                 self.model_library.mark_prepared(model_id, mode, _STT_ENGINE)
+
+    def _adopt_cuda_libs(self, legacy: LegacyHome) -> None:
+        """0.5 kept cuBLAS at ``bin/cuda-libs/<tag>/`` (one install, shared by every CUDA
+        engine); 0.6's ``WorkerPoolFactory`` only ever looks under ``bin/cuda/<version>``
+        (``EnsureEngineStep``'s own fetch, which an adopted ``env="gateway"`` engine never
+        runs) — without this, an adopted faster-whisper's GPU mode launches with no cuBLAS on
+        its library path at all (Windows: "cublas64_12.dll not found")."""
+        old_dir = legacy.cuda_libs_dir()
+        if old_dir is None:
+            return  # CUDA never ran here either; `prepare` fetches it fresh, as normal
+        new_dir = self.home.cuda_dir / _CUDA_LIBS_VERSION
+        for source in old_dir.rglob("*"):
+            if source.is_file():
+                self._hard_link(source, new_dir / source.relative_to(old_dir))
 
     @staticmethod
     def _selected_stt_ids(config) -> list[str]:
