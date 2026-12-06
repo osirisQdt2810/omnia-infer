@@ -33,12 +33,17 @@ def _plan(env: "Environment") -> InstallPlan:
 
 @dataclasses.dataclass(frozen=True)
 class VllmOptions:
-    #: A local path or a Hugging Face repo id.
+    #: A catalog pick's local weights directory (``weights_options``, below) or a hand config's
+    #: own HF repo id (self-fetched by vLLM, unmanaged, §7).
     model: str
     #: vLLM PREALLOCATES this share of the card; keep headroom on a shared GPU.
     gpu_memory_utilization: float = 0.9
     max_model_len: int = 4096
     extra_args: tuple[str, ...] = ()
+    #: Set only by ``WorkerPoolFactory`` for a catalog pick, never by hand (``weights_options``):
+    #: ``model`` is already the weights ``FetchWeightsStep`` wrote, so the worker is forced
+    #: offline instead of re-resolving it through the hub on every launch.
+    offline: bool = False
 
 
 @register_engine("vllm")
@@ -59,8 +64,10 @@ class VllmEngine(TextEngine):
                "--gpu-memory-utilization", str(options.gpu_memory_utilization),
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
                *model.server_args, *options.extra_args)
-        return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
-                                                                / "hub")})
+        launch_env = {"HF_HUB_CACHE": str(env.model_cache / "huggingface" / "hub")}
+        if options.offline:
+            launch_env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+        return WorkerLaunch(argv=argv, env=launch_env)
 
     def weights_options(self, weights_dir, variant) -> dict:
-        return {"model": weights_dir.name}
+        return {"model": str(weights_dir), "offline": True}

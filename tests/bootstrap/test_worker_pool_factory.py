@@ -2,8 +2,8 @@
 produces, with its weights where ``ModelInstaller.fetch``/``FetchWeightsStep`` actually write
 them — the launch bug per engine this factory exists to fix, each proven for real (no fake
 engine, no fake path math): llama.cpp's absolute GGUF path (and an operator binary, and real
-GPU layers), piper/kokoro/viet-tts's own model-cache folder, and vLLM/diffusers' real HF repo
-id, never the catalog id."""
+GPU layers), piper/kokoro/viet-tts/vLLM/diffusers' own model-cache folder — the last two
+forced offline, never the real HF repo id a hand config still self-fetches."""
 
 from __future__ import annotations
 
@@ -114,6 +114,11 @@ class TestVietTts:
         expected = _home(tmp_path).model_dir("tts", spec.id)
         assert launch.argv[launch.argv.index("--model-dir") + 1] == str(expected)
 
+    def test_the_worker_is_forced_offline(self, tmp_path):
+        _spec, _variant, launch = _launch(tmp_path, "viet-tts", Mode.CPU)
+        assert launch.env["HF_HUB_OFFLINE"] == "1"
+        assert launch.env["TRANSFORMERS_OFFLINE"] == "1"
+
 
 class TestFasterWhisper:
     def test_the_model_dir_is_where_fetch_writes_it(self, tmp_path):
@@ -131,15 +136,31 @@ class TestSentenceOnnx:
 
 
 class TestDiffusers:
-    def test_the_real_hf_repo_id_is_used_not_the_catalog_id(self, tmp_path):
-        spec, variant, launch = _launch(tmp_path, "sdxl-turbo", Mode.GPU, env=_env("cuda"))
-        assert variant.options["model"] != spec.id
-        assert launch.argv[launch.argv.index("--model") + 1] == variant.options["model"]
+    def test_the_weights_dir_is_where_fetch_writes_it_not_a_repo_id(self, tmp_path):
+        spec, _variant, launch = _launch(tmp_path, "sdxl-turbo", Mode.GPU, env=_env("cuda"))
+        expected = str(_home(tmp_path).model_dir("image", spec.id))
+        assert launch.argv[launch.argv.index("--model") + 1] == expected
+
+    def test_the_worker_is_forced_offline(self, tmp_path):
+        _spec, _variant, launch = _launch(tmp_path, "sdxl-turbo", Mode.GPU, env=_env("cuda"))
+        assert launch.env["HF_HUB_OFFLINE"] == "1"
+        assert launch.env["TRANSFORMERS_OFFLINE"] == "1"
 
 
 class TestVllm:
-    def test_the_real_hf_repo_id_is_used_not_the_catalog_id(self, tmp_path):
-        spec, variant, launch = _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU,
+    def test_the_weights_dir_is_where_fetch_writes_it_not_a_repo_id(self, tmp_path):
+        spec, _variant, launch = _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU,
                                         env=_env("cuda"))
-        assert variant.options["model"] != spec.id
-        assert launch.argv[2] == variant.options["model"]  # "vllm", "serve", <model>
+        expected = str(_home(tmp_path).model_dir("text", spec.id))
+        assert launch.argv[2] == expected  # "vllm", "serve", <weights dir>
+
+    def test_the_served_model_name_is_still_the_catalog_id(self, tmp_path):
+        spec, _variant, launch = _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU,
+                                        env=_env("cuda"))
+        assert launch.argv[launch.argv.index("--served-model-name") + 1] == spec.id
+
+    def test_the_worker_is_forced_offline(self, tmp_path):
+        _spec, _variant, launch = _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU,
+                                        env=_env("cuda"))
+        assert launch.env["HF_HUB_OFFLINE"] == "1"
+        assert launch.env["TRANSFORMERS_OFFLINE"] == "1"

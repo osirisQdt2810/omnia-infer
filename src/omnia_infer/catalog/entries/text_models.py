@@ -20,6 +20,30 @@ def _both(needs_mib: int) -> dict:
     return {Mode.CPU: ModeFit(needs_mib), Mode.GPU: ModeFit(needs_mib)}
 
 
+#: Qwen/Qwen2.5-14B-Instruct-AWQ, pinned at its current HEAD commit (§7: read from the HF API,
+#: not invented): the configs, tokenizer files and every safetensors shard vLLM loads — the same
+#: treatment a GGUF single file gets, only many files instead of one.
+_QWEN_AWQ_REVISION = "539535859b135b0244c91f3e59816150c8056698"
+_QWEN_AWQ_FILES: tuple[tuple[str, int, str], ...] = (
+    ("config.json", 841, "0c174aa8d52f5dec4c2e0d4b3ec4b1ff261d16bb80b58f03c1c06528e6ed6640"),
+    ("generation_config.json", 243,
+    "9df8ac8558514924f3481a609f1e5590ab4416efc600b12ad805155d79581c59"),
+    ("merges.txt", 1671839, "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"),
+    ("model.safetensors.index.json", 107402,
+    "ffa9ad9dba1428d7e924ab03ab51b28865ddfad58b60f4d3d786f4f811a723cc"),
+    ("model-00001-of-00003.safetensors", 3988804408,
+    "4e874dc3b1febb5b22fe74a8793066ae430d90cdbc51765d0a4eb44a82a1fbbd"),
+    ("model-00002-of-00003.safetensors", 3968309440,
+    "b3b25da74cc854cdc726956f8152f1dda8519c7bb7d4724ac12c1312463e61c8"),
+    ("model-00003-of-00003.safetensors", 2023056736,
+    "25b97bf28033ed4560387293ce76bd3dc55a22882fea005a10c137b6478dae85"),
+    ("tokenizer.json", 7031645, "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"),
+    ("tokenizer_config.json", 7305,
+    "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"),
+    ("vocab.json", 2776833, "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
+)
+
+
 TEXT_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
         id="qwen3-1.7b-q4_k_m", kind=Kind.TEXT, name="Qwen3 1.7B Instruct",
@@ -59,16 +83,15 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
         id="qwen2.5-14b-instruct", kind=Kind.TEXT, name="Qwen2.5 14B Instruct (AWQ)",
         licence="Apache-2.0",
-        # vLLM's only, Linux CUDA only (D6, §2.4): no_build everywhere else. Unlike a GGUF
-        # single file, an HF-repo model (today's qdt-server hand config: "Qwen/Qwen2.5-14B-
-        # Instruct-AWQ") is a snapshot of many files that vLLM/huggingface_hub fetches and
-        # verifies itself; it carries no PinnedAsset here (nothing for PinnedFetch to do), so
-        # its download size is informational only. §6: verify on qdt-server before this ships.
+        # vLLM's only, Linux CUDA only (D6, §2.4): no_build everywhere else. §6: verify on
+        # qdt-server before this ships.
         variants=(ModelVariant(
             engine="vllm", modes=(Mode.GPU,), platforms=(PlatformPattern("linux", "x86_64",
                                                                         "cuda"),),
-            fit={Mode.GPU: ModeFit(15000)},
-            options={"model": "Qwen/Qwen2.5-14B-Instruct-AWQ"}),),
+            assets=tuple(PinnedAsset.huggingface("Qwen/Qwen2.5-14B-Instruct-AWQ",
+                                                _QWEN_AWQ_REVISION, path, size, sha256)
+                        for path, size, sha256 in _QWEN_AWQ_FILES),
+            fit={Mode.GPU: ModeFit(15000)}),),
     ),
 )
 
