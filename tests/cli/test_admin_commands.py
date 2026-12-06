@@ -1,0 +1,127 @@
+"""``omnia-infer init|models|engines|selection``: the operator's server-side CLI (D7), over the
+SAME services the admin API uses — no server needs to be running."""
+
+from __future__ import annotations
+
+import json
+
+from omnia_infer import cli
+
+
+def _init(tmp_path, capsys, **extra_args):
+    argv = ["init", "--home", str(tmp_path)]
+    for flag, value in extra_args.items():
+        argv += [f"--{flag.replace('_', '-')}", value]
+    assert cli.main(argv) == 0
+    capsys.readouterr()
+
+
+class TestInit:
+    def test_a_fresh_home_is_ready(self, tmp_path, capsys):
+        assert cli.main(["init", "--home", str(tmp_path)]) == 0
+        assert "home ready" in capsys.readouterr().out
+        assert (tmp_path / "config.toml").exists() or (tmp_path / "state").is_dir()
+
+    def test_an_llamacpp_binary_is_recorded_as_an_operator_binary(self, tmp_path, capsys):
+        binary = tmp_path / "my-llama-server"
+        binary.write_text("#!/bin/sh\n", encoding="utf-8")
+
+        assert cli.main(["init", "--home", str(tmp_path),
+                         "--llamacpp-binary", str(binary)]) == 0
+
+        from omnia_infer.home import DevicesStore, HomeLayout
+
+        store = DevicesStore(HomeLayout(tmp_path).config_file)
+        assert store.operator_binaries() == {"llamacpp": str(binary)}
+
+    def test_re_running_init_on_an_already_0_6_home_does_not_re_migrate(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+        assert cli.main(["init", "--home", str(tmp_path)]) == 0
+        assert "migrated" not in capsys.readouterr().out
+
+
+class TestModels:
+    def test_list_shows_the_catalog(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+
+        assert cli.main(["models", "list", "--home", str(tmp_path), "--kind", "text"]) == 0
+        out = capsys.readouterr().out
+        assert "qwen3-1.7b-q4_k_m" in out and "disk:" in out
+
+    def test_home_is_also_accepted_before_the_action(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+
+        assert cli.main(["models", "--home", str(tmp_path), "list"]) == 0
+        assert capsys.readouterr().out
+
+    def test_prepare_an_offered_model_refuses_without_touching_the_network(self, tmp_path,
+                                                                           capsys, monkeypatch):
+        """A model this server's own filter excludes is refused at once (model_not_offered):
+        proof nothing downloads for a model that was never offered."""
+        _init(tmp_path, capsys)
+        monkeypatch.setenv("OMNIA_INFER_MODELS", "text:qwen3-4b-*")
+
+        code = cli.main(["models", "prepare", "qwen3-1.7b-q4_k_m", "--mode", "cpu",
+                         "--home", str(tmp_path)])
+
+        assert code == 1
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "model_not_offered"
+
+    def test_remove_on_a_model_never_prepared_is_a_quiet_no_op(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+
+        code = cli.main(["models", "remove", "qwen3-1.7b-q4_k_m", "--home", str(tmp_path)])
+
+        assert code == 0
+        assert "done" in capsys.readouterr().out
+
+    def test_fetch_an_unsupported_mode_is_refused(self, tmp_path, capsys):
+        """sentence-onnx (all-minilm-l6-v2) has no GPU build at all (CPU only)."""
+        _init(tmp_path, capsys)
+
+        code = cli.main(["models", "fetch", "all-minilm-l6-v2", "--mode", "gpu",
+                         "--home", str(tmp_path)])
+
+        assert code == 1
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "mode_unsupported"
+
+
+class TestEngines:
+    def test_lists_every_engine_and_its_modes(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+
+        assert cli.main(["engines", "--home", str(tmp_path)]) == 0
+        out = capsys.readouterr().out
+        assert "llamacpp" in out and ("cpu" in out and "gpu" in out)
+
+
+class TestSelection:
+    def test_show_on_a_fresh_home_prints_nothing(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+
+        assert cli.main(["selection", "show", "--home", str(tmp_path)]) == 0
+        assert capsys.readouterr().out == ""
+
+    def test_set_with_a_bad_format_is_a_usage_mistake(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+
+        code = cli.main(["selection", "set", "--text", "no-colon-here", "--home", str(tmp_path)])
+
+        assert code == 2
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "usage"
+
+    def test_set_on_an_unprepared_model_is_refused_with_nothing_changed(self, tmp_path, capsys):
+        _init(tmp_path, capsys)
+
+        code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
+                         "--home", str(tmp_path)])
+
+        assert code == 1
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "model_not_prepared"
+        from omnia_infer.home import HomeLayout, SelectionStore
+
+        assert SelectionStore(HomeLayout(tmp_path).config_file).read() == {}

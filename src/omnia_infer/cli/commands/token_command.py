@@ -6,9 +6,8 @@ import argparse
 import sys
 
 from omnia_infer.cli.commands.command import Command
-from omnia_infer.cli.config_source import ConfigSource
 from omnia_infer.cli.failure import Failure
-from omnia_infer.config import PathsConfig, resolve_home
+from omnia_infer.config import resolve_home
 
 #: The shortest token ``token adopt`` takes: a client generates it, and a short one is guessable.
 MIN_ADOPTED_TOKEN = 24
@@ -23,21 +22,21 @@ class TokenCommand(Command):
     def configure(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("action", choices=("issue", "list", "revoke", "adopt"))
         parser.add_argument("name", nargs="?")
-        parser.add_argument("-c", "--config")
         parser.add_argument("--stdin", action="store_true",
                             help="adopt: read the token from stdin (the only way it is taken)")
         parser.add_argument("--admin", action="store_true",
-                            help="issue/adopt: the token may also change the server (PUT /setup)")
+                            help="issue/adopt: the token may also change the server "
+                                 "(PUT /admin/selection and the rest)")
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.auth import LegacyKey, TokenStore
+        from omnia_infer.home import HomeLayout
 
-        # Tokens depend only on where state/ is, which every shipped config leaves at its
-        # default: a config is needed only by a deployment that moved it.
-        home = resolve_home(args.home)
-        given = args.config or ConfigSource.from_environment()
-        paths = ConfigSource(home).load(given).paths if given else PathsConfig.under(home)
-        store = TokenStore(paths.tokens_file)
+        # The ONE place tokens.json/api-key.txt live: HomeLayout, the same `serve` reads (a
+        # token issued here under a hand config's own [paths] override used to go somewhere
+        # `serve` never looked).
+        home = HomeLayout(resolve_home(args.home))
+        store = TokenStore(home.tokens_file)
         if args.action == "list":
             return self._list(store)
         if not args.name:
@@ -49,7 +48,7 @@ class TokenCommand(Command):
             # The gateway adopts the old key file at every start: leave it and a restart
             # un-revokes.
             retired = (args.name == LegacyKey.TOKEN_NAME
-                       and LegacyKey(paths.legacy_key_file).retire())
+                       and LegacyKey(home.state_dir / "api-key.txt").retire())
             if revoked or retired:
                 print(f"revoked {args.name!r} — effective on the next request")
                 return 0

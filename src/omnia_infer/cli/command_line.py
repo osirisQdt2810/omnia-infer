@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from typing import Optional, Sequence
 
 from omnia_infer.cli.commands import COMMANDS, Command
@@ -22,9 +21,7 @@ class CommandLine:
             prog="omnia-infer",
             description="Serve self-hosted models through one token-guarded gateway.")
         sub = parser.add_subparsers(dest="command", required=True, parser_class=JsonErrorParser)
-        homed = argparse.ArgumentParser(add_help=False)
-        homed.add_argument("--home", help="the folder state, logs and downloads live under "
-                                          "(default: $OMNIA_INFER_HOME, or this checkout)")
+        homed = Command.home_parent()
         for command in self.commands:
             child = sub.add_parser(command.name, parents=[homed] if command.homed else [],
                                    help=command.help)
