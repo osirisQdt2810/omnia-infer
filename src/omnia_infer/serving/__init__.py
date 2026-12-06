@@ -16,8 +16,8 @@ from omnia_infer.serving.model_manager import ModelManager, ModelNotServed
 from omnia_infer.serving.placement import EngineBusy, Placement, Resident
 from omnia_infer.serving.request_queue import QueueFull, RequestQueue
 from omnia_infer.serving.worker import Worker, WorkerStartFailed
-from omnia_infer.serving.worker_pool import WorkerPool
+from omnia_infer.serving.worker_pool import PendingRegistration, WorkerPool
 
 __all__ = ["ConfigSwap", "DrainTimeout", "EngineBusy", "IdleReaper", "ModelManager",
-           "ModelNotServed", "Placement", "QueueFull", "RequestQueue", "Resident", "Worker",
-           "WorkerPool", "WorkerStartFailed"]
+           "ModelNotServed", "PendingRegistration", "Placement", "QueueFull", "RequestQueue",
+           "Resident", "Worker", "WorkerPool", "WorkerStartFailed"]

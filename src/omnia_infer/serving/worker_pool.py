@@ -7,6 +7,7 @@ behaves exactly like 0.5 and the mechanism already exists for later (§4).
 
 from __future__ import annotations
 
+import dataclasses
 from typing import TYPE_CHECKING, Callable
 
 from omnia_infer.serving.process.loopback_port import LoopbackPort
@@ -18,6 +19,23 @@ if TYPE_CHECKING:
 
     from omnia_infer.devices import Device
     from omnia_infer.engines.worker_launch import WorkerLaunch
+
+
+@dataclasses.dataclass(frozen=True)
+class PendingRegistration:
+    """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.serving.model_manager.
+    ModelManager.register`: what a :class:`~omnia_infer.services.pool_builder.WorkerPoolBuilder`
+    (a catalog pick's factory, or a hand config's) hands back, so the caller never has to know
+    how either was built."""
+
+    model_id: str
+    kind: str
+    pool: "WorkerPool"
+    probe_name: str
+    on_gpu: bool
+    #: Which engine this pool launches through (``EngineService.prune()``'s own check, D7: an
+    #: env a live pool still needs must never be deleted, catalog-tracked or not).
+    engine_name: str
 
 
 class WorkerPool:

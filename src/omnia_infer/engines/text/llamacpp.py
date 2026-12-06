@@ -129,3 +129,9 @@ class LlamaCppEngine(TextEngine):
         from omnia_infer.engines.text.context_overflow import ContextOverflow
 
         return ContextOverflow.adapt(status, body)
+
+    def weights_options(self, weights_dir, variant) -> dict:
+        if not variant.assets:
+            return {}
+        asset = variant.assets[0]
+        return {"model": str(weights_dir / (asset.path or asset.name))}

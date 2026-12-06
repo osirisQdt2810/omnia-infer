@@ -167,3 +167,36 @@ def test_selection_service_has_no_engine_installer():
     model are different jobs (D7) — ``SelectionService`` must never be ABLE to install one."""
     path = SOURCE / "services" / "admin" / "selection_service.py"
     assert "EngineInstaller" not in path.read_text(encoding="utf-8")
+
+
+def _imports_bootstrap_anywhere(path: Path) -> bool:
+    """Every ``omnia_infer.bootstrap`` import this module has, INCLUDING one that only sits
+    inside ``if TYPE_CHECKING:`` (unlike :func:`_module_level_omnia_imports`, which is for the
+    generic layer-order check above — a type-only reference costs nothing at runtime, so that
+    one rightly exempts it; this one is strict on purpose, see the test that uses it)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names = [node.module]
+        else:
+            continue
+        if any(name == "omnia_infer.bootstrap" or name.startswith("omnia_infer.bootstrap.")
+              for name in names):
+            return True
+    return False
+
+
+def test_services_never_names_bootstrap_even_under_type_checking():
+    """A review's own finding, named directly: ``services`` depends on
+    ``services.pool_builder.WorkerPoolBuilder`` (a ``Protocol``), never on
+    ``bootstrap.WorkerPoolFactory`` itself — not even as a ``TYPE_CHECKING``-only forward
+    reference, which the generic layering check above does not catch (a type-only import costs
+    nothing at runtime, so it is exempt there) but still means a human — or a Protocol's own
+    structural check — has to look two layers up to find the shape "services" leans on."""
+    for path in SOURCE_FILES:
+        if _top_package(path) != "services":
+            continue
+        assert not _imports_bootstrap_anywhere(path), (
+            f"{path.relative_to(SOURCE.parent)} imports bootstrap")
