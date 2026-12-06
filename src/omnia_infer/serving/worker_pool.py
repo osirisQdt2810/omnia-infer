@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 
 class WorkerPool:
     def __init__(self, model_id: str, required_mib: int, logs_dir: "Path", *,
-                launch_factory: Callable[[int], "WorkerLaunch"], max_concurrency: int = 1,
-                max_replicas: int = 1) -> None:
+                launch_factory: Callable[[int, "Device"], "WorkerLaunch"],
+                max_concurrency: int = 1, max_replicas: int = 1) -> None:
         self.model_id = model_id
         self.required_mib = required_mib
         self._logs_dir = logs_dir
@@ -45,8 +45,7 @@ class WorkerPool:
 
     def _new_replica(self) -> tuple[Worker, RequestQueue]:
         port = LoopbackPort.any_free()
-        launch = self._launch_factory(port)
-        worker = Worker(self.model_id, launch, port, self._logs_dir)
+        worker = Worker(self.model_id, self._launch_factory, port, self._logs_dir)
         queue = RequestQueue(max_concurrency=self.max_concurrency)
         self._workers.append(worker)
         self._queues.append(queue)
@@ -72,11 +71,17 @@ class WorkerPool:
         return worker, queue
 
     async def forward(self, device: "Device", method: str, path: str, body: bytes,
-                      headers: dict):
-        """One request: admitted through the replica's queue, forwarded, or ``QueueFull``."""
+                      headers: dict) -> tuple:
+        """One request: admitted through the replica's queue, forwarded, or ``QueueFull``.
+
+        Returns ``(response, worker)`` — the caller touches ``worker`` once a streamed reply
+        ends (:class:`~omnia_infer.api.stream_relay.StreamRelay`), so the idle clock reflects
+        when the stream really finished, not when its headers arrived.
+        """
         worker, queue = await self.pick(device)
         async with queue.admit():
-            return await worker.send(method, path, body, headers)
+            response = await worker.send(method, path, body, headers)
+        return response, worker
 
     def status(self) -> dict:
         return {"model": self.model_id, "replicas": [w.status() for w in self._workers],

@@ -51,8 +51,11 @@ class FakeResponse:
 
 
 def _worker(tmp_path, launcher=None):
-    launch = WorkerLaunch(argv=("fake", "--port", str(free_port())))
-    worker = Worker("m", launch, free_port(), tmp_path, launcher=launcher or FakeLauncher())
+    def launch_factory(port, device):
+        return WorkerLaunch(argv=("fake", "--port", str(port)))
+
+    worker = Worker("m", launch_factory, free_port(), tmp_path,
+                    launcher=launcher or FakeLauncher())
     return worker
 
 

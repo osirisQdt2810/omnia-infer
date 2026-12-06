@@ -75,7 +75,7 @@ class EngineInstaller:
             elif isinstance(step, BinaryRequirement):
                 env_root = self._install_binary(engine_root, env_root, step, progress)
             elif isinstance(step, GpuLibsRequirement):
-                library_dirs.append(str(self._install_gpu_libs(engine_root, step, progress)))
+                library_dirs.append(str(self._install_gpu_libs(step, progress)))
         return EngineEnv(env_root, self._model_cache, tuple(library_dirs))
 
     def _build_pip_env(self, step, env_root: Path, python_executable: Path,
@@ -97,8 +97,14 @@ class EngineInstaller:
         LlamaCppBuilds.install(step.binary_path, archive_path, env_root)
         return env_root
 
-    def _install_gpu_libs(self, engine_root: Path, step, progress: FetchProgress) -> Path:
-        archive_path = engine_root / "download" / self._filename(step.url)
+    def _install_gpu_libs(self, step, progress: FetchProgress) -> Path:
+        # Shared across every engine that needs it (§2.4 "Download economy"): preparing a
+        # second engine that needs the same CUDA runtime must not re-download or re-fetch it.
+        target = self._home_root / "bin" / "cuda" / step.version
+        if target.is_dir() and any(target.iterdir()):
+            progress(step.size_mib * 1_000_000, step.size_mib * 1_000_000)
+            return target
+        archive_path = self._home_root / "bin" / "cuda" / "download" / self._filename(step.url)
         self._fetch.fetch(PinnedAsset(step.url, step.size_mib * 1_000_000, step.sha256),
                           archive_path, progress)
         return CudaLibsPins.install(step.version, archive_path, self._home_root / "bin" / "cuda")
