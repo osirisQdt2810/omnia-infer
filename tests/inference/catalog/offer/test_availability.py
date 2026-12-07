@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.client.schemas.common import Mode
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver

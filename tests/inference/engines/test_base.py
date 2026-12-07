@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.client.schemas.common import Mode
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog.models import ModeFit, ModelVariant, PinnedAsset

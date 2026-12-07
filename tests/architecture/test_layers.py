@@ -200,10 +200,10 @@ def test_each_layer_check_reports_a_planted_violation(rule, tmp_path):
 def test_every_layer_may_import_the_client(rule, tmp_path):
     """Even the strictest units (``core``, ``devices``) take the shared schemas and error codes
     from ``client/``: no layer check reports it."""
-    importer = "from omnia_infer.client.schemas.common import Mode\n"
+    importer = "from omnia_infer.client.schemas.values import Mode\n"
     tree = synthetic_tree(tmp_path, {
         "__init__.py": "", "client/__init__.py": "", "client/schemas/__init__.py": "",
-        "client/schemas/common.py": "", "core/__init__.py": "", "core/x.py": importer,
+        "client/schemas/values.py": "", "core/__init__.py": "", "core/x.py": importer,
         "devices/__init__.py": "", "devices/machine/__init__.py": "",
         "devices/machine/host.py": importer, "inference/__init__.py": "",
         "inference/engines/__init__.py": "", "inference/engines/base.py": importer})

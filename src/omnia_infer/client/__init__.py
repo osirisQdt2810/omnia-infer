@@ -10,16 +10,16 @@ the stdlib and itself; the gateway imports it for the shared schemas, never the 
     codec.py       Codec: decode(cls, data) / encode(obj), tolerant, recursive dataclasses
     errors.py      ErrorCode, ErrorBody, InferError
     transport.py   Transport (Protocol), UrllibTransport, JsonExchange
-    client.py      InferClient: the ``/v1`` surface
-    admin_client.py AdminClient: the ``/admin`` surface
+    inference.py   InferClient: the ``/v1`` surface
+    admin.py       AdminClient: the ``/admin`` surface
     schemas/       every request/response shape, by area
 """
 
 from __future__ import annotations
 
-from omnia_infer.client.admin_client import AdminClient
-from omnia_infer.client.client import InferClient
+from omnia_infer.client.admin import AdminClient
 from omnia_infer.client.errors import ErrorBody, ErrorCode, InferError
+from omnia_infer.client.inference import InferClient
 from omnia_infer.client.transport import Transport, TransportResponse, UrllibTransport
 
 __all__ = ["AdminClient", "ErrorBody", "ErrorCode", "InferClient", "InferError", "Transport",

@@ -15,7 +15,7 @@ import os
 import re
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer.client.schemas.common import Kind, Mode
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.errors import ConfigError
 
 if TYPE_CHECKING:

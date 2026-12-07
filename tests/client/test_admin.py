@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from omnia_infer.client.admin_client import AdminClient
+from omnia_infer.client import AdminClient
 from omnia_infer.client.schemas.admin.selection import ModelChoice, SelectionUpdate
 from tests.client.helpers import FakeTransport
 

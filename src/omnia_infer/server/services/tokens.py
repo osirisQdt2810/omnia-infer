@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from omnia_infer.client.schemas.common import Scope
+from omnia_infer.client.schemas.values import Scope
 
 
 @dataclasses.dataclass(frozen=True)

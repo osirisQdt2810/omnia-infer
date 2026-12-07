@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.client.schemas.common import Kind, Mode
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer.model_filter import ModelFilter

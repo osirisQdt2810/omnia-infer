@@ -1,6 +1,6 @@
 """Every request/response shape of omnia-infer's API, as frozen stdlib dataclasses.
 
-    common.py    Kind, Mode, Scope, Health
+    values.py    Kind, Mode, Scope, Health
     openai/      chat, completions, embeddings, transcription, speech, images, models
     admin/       machine, library, engines, selection, jobs, settings, status
 

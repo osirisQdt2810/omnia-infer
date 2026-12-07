@@ -4,7 +4,7 @@ first (being proven); an operator may flip it with ``[backends]`` (§2.5)."""
 
 from __future__ import annotations
 
-from omnia_infer.client.schemas.common import Kind, Mode
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant, PinnedAsset
 

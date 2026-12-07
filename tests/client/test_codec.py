@@ -6,8 +6,8 @@ from typing import Optional
 from omnia_infer.client.codec import Codec
 from omnia_infer.client.schemas.admin.selection import ModelChoice, Selection
 from omnia_infer.client.schemas.admin.status import ServerStatus
-from omnia_infer.client.schemas.common import Mode
 from omnia_infer.client.schemas.openai.chat import ChatCompletion, ChatMessage
+from omnia_infer.client.schemas.values import Mode
 
 
 def test_decodes_a_nested_dataclass():

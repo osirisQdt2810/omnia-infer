@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.client.schemas.common import Kind
+from omnia_infer.client.schemas.values import Kind
 from omnia_infer.inference.catalog import ModelCatalog
 
 
@@ -24,7 +24,7 @@ def test_of_kind_filters():
 
 
 def test_an_alias_resolves_to_its_model():
-    from omnia_infer.client.schemas.common import Mode
+    from omnia_infer.client.schemas.values import Mode
     from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 
     model = ModelSpec(id="new-id", kind=Kind.TEXT, name="x", licence="MIT",

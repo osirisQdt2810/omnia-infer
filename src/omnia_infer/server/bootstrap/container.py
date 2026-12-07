@@ -142,7 +142,7 @@ class Container:
         ANYTHING, leaving a later, genuinely dead pattern unreported): one warning per pattern
         nothing in the catalog ever matches, not one all-or-nothing warning for the whole
         filter string."""
-        from omnia_infer.client.schemas.common import Mode
+        from omnia_infer.client.schemas.values import Mode
 
         if not self.model_filter.raw:
             return

@@ -6,7 +6,6 @@ from typing import Any, Iterator, Optional
 
 from omnia_infer.client.api_paths import ApiPaths
 from omnia_infer.client.codec import Codec
-from omnia_infer.client.schemas.common import Health
 from omnia_infer.client.schemas.openai.chat import ChatCompletion, ChatCompletionRequest
 from omnia_infer.client.schemas.openai.completions import Completion, CompletionRequest
 from omnia_infer.client.schemas.openai.embeddings import EmbeddingList, EmbeddingRequest
@@ -14,6 +13,7 @@ from omnia_infer.client.schemas.openai.images import ImageList, ImageRequest
 from omnia_infer.client.schemas.openai.models import ModelList, ModelObject
 from omnia_infer.client.schemas.openai.speech import SpeechRequest, VoiceList
 from omnia_infer.client.schemas.openai.transcription import Transcription, VerboseTranscription
+from omnia_infer.client.schemas.values import Health
 from omnia_infer.client.transport import JsonExchange, Transport, UrllibTransport
 
 

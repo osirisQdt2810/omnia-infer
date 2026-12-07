@@ -9,7 +9,7 @@ import dataclasses
 from typing import TYPE_CHECKING, Mapping, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.client.schemas.common import Mode
+    from omnia_infer.client.schemas.values import Mode
 
 
 @dataclasses.dataclass(frozen=True)
@@ -71,6 +71,6 @@ class MachineReport:
     def mode_support(self) -> Mapping["Mode", bool]:
         """Whether each mode is "usable for something" here — a machine-level fact; whether a
         particular ENGINE can use it is that engine's own ``support()`` (§2.4)."""
-        from omnia_infer.client.schemas.common import Mode
+        from omnia_infer.client.schemas.values import Mode
 
         return {Mode.CPU: True, Mode.GPU: self.accelerators.primary() != "cpu"}

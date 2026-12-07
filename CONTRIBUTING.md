@@ -19,7 +19,9 @@ import nothing at all, below); callers import from the package or from the modul
 the thing.
 
 One package, one distribution. `omnia_infer.client` is the stdlib-only wire contract
-(dataclasses, a `Codec`, `InferClient`/`AdminClient`); everything else is the gateway, built on it.
+(dataclasses, a `Codec`, `InferClient`/`AdminClient`, imported as
+`from omnia_infer.client import InferClient, AdminClient`); everything else is the gateway, built
+on it.
 
 **What Omnia vendors:** exactly `omnia_infer/__init__.py` plus `omnia_infer/client/`, copied into
 the add-on, where Anki's interpreter has none of the gateway's dependencies. So those files import
@@ -38,9 +40,9 @@ src/omnia_infer/
 │   ├── codec.py           Codec, CodecError: tolerant dataclass <-> JSON
 │   ├── errors.py          ErrorCode, ErrorBody, InferError: the stable error codes and body
 │   ├── transport.py       Transport (Protocol), UrllibTransport, JsonExchange
-│   ├── client.py          InferClient: the /v1 surface
-│   ├── admin_client.py    AdminClient: the /admin surface
-│   └── schemas/           common; openai/ and admin/ (every request/response shape)
+│   ├── inference.py       InferClient: the /v1 surface
+│   ├── admin.py           AdminClient: the /admin surface
+│   └── schemas/           values; openai/ and admin/ (every request/response shape)
 ├── core/                  L0 · infrastructure; imports nothing in omnia_infer outside core and client
 │   ├── registry.py        Registry[T]: the one name → class mechanism
 │   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
@@ -83,9 +85,7 @@ tree, that it reports a planted violation):
   `misc`, `common`, `lib`, `shared`), and `base.py` only for the ABCs a package's extensions
   subclass; a registered extension's module is named after its key (`engines/text/llamacpp.py`
   for `"llamacpp"`, `commands/serve.py` for `serve`; `tts/viettts.py` for `"viet_tts"` and
-  `commands/tokens.py` for `token` are the two forced exceptions). The client keeps
-  `client/client.py`, `client/admin_client.py` and `schemas/common.py`: its module paths are
-  what Omnia imports.
+  `commands/tokens.py` for `token` are the two forced exceptions).
 - **Size** (`test_package_size.py`, `test_module_length.py`). At most 7 modules per package
   (`__main__.py` counts, `__init__.py` does not) and 6 subpackages; at most 4 package levels
   below `omnia_infer/`; at most 600 lines per module; a leaf package holds a single module only

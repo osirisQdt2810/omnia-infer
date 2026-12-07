@@ -37,7 +37,7 @@ def test_prepare_never_touches_a_fetcher():
 
 
 def test_fetch_never_touches_an_engine_installer(tmp_path):
-    from omnia_infer.client.schemas.common import Mode
+    from omnia_infer.client.schemas.values import Mode
     from omnia_infer.inference.catalog.models import ModeFit, ModelVariant
 
     fetched = []

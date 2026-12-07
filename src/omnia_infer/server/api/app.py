@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 
-from omnia_infer.client.schemas.common import Health
+from omnia_infer.client.schemas.values import Health
 from omnia_infer.server.api.policy import AccessGuard
 from omnia_infer.server.api.policy.errors import ErrorHandlers
 from omnia_infer.server.api.routes.admin import (

@@ -32,7 +32,10 @@ worker may import — are now checked by `tests/architecture/`. See CONTRIBUTING
   still starts.
 - **The client now ships inside `omnia_infer`** as `omnia_infer.client` (no separate
   `omnia-infer-client` distribution): install one package; a consumer vendors
-  `omnia_infer/__init__.py` plus `omnia_infer/client/`.
+  `omnia_infer/__init__.py` plus `omnia_infer/client/`, and imports
+  `from omnia_infer.client import InferClient, AdminClient`. Three modules are renamed:
+  `client.py` is `inference.py`, `admin_client.py` is `admin.py`, `schemas/common.py` is
+  `schemas/values.py`.
 - **`python -m omnia_infer.cli` is dropped**; `omnia-infer` and `python -m omnia_infer` stay.
 - **Module paths moved** for anything importing the package directly (the gateway's own
   modules are not a public API): for example `omnia_infer.api` is `omnia_infer.server.api`,

@@ -14,7 +14,7 @@ import dataclasses
 from types import MappingProxyType
 from typing import Any, Mapping, Optional, Sequence
 
-from omnia_infer.client.schemas.common import Kind, Mode
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import PlatformPattern
 
 
