@@ -80,3 +80,26 @@ def test_progress_reports_bytes_done_and_total(tmp_path):
     PinnedFetch(FakeFetcher()).fetch(_asset(), tmp_path / "model.bin",
                                      progress=lambda done, total: seen.append((done, total)))
     assert seen[-1] == (len(_BODY), len(_BODY))
+
+
+def test_combined_progress_fills_each_part_by_its_weight():
+    from omnia_infer.inference.install.fetch.pinned import CombinedProgress
+
+    seen = []
+    overall = CombinedProgress(lambda done, total: seen.append(done / total), [100, 300])
+    first, second = overall.part(0), overall.part(1)
+    first(0, 10)
+    first(10, 10)       # the first file done: a quarter, not the whole bar
+    second(0, 3000)
+    second(1500, 3000)
+    second(3000, 3000)
+    assert seen == [0.0, 0.25, 0.25, 0.625, 1.0]
+
+
+def test_a_part_of_no_known_size_still_moves_the_bar_a_little():
+    from omnia_infer.inference.install.fetch.pinned import CombinedProgress
+
+    seen = []
+    overall = CombinedProgress(lambda done, total: seen.append((done, total)), [0, 999])
+    overall.part(0)(1, 1)
+    assert seen == [(1, 1000)]

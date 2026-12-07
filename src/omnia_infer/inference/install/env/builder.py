@@ -49,16 +49,30 @@ class PipRunner(Protocol):
 class SubprocessPipRunner:
     """Runs ``<python> -m pip install --require-hashes --no-deps -r <lock>`` as a child process.
 
-    Progress is coarse (0 at the start, its total on success): pip gives no reliable byte-level
-    stream without ``--report``, which only lands once the whole install is done. Cancellable:
-    between output lines, ``cancelled()`` is polled, and the process is killed when it returns
-    True.
+    Progress counts pip's own steps: one per package the lock names (pip says ``Collecting``
+    as it reaches each), then the install itself, so ``(done, total)`` is packages reached over
+    packages + 1. pip gives no reliable byte-level stream without ``--report``, which only lands
+    once the whole install is done. Cancellable: between output lines, ``cancelled()`` is
+    polled, and the process is killed when it returns True.
     """
 
     #: How many of pip's own non-empty lines a failure keeps, to say why instead of only an
     #: exit code (§3.1): long enough to catch an "ERROR: ..." a few lines above pip's own
     #: summary, short enough to stay readable in a job's one-line failure message.
     _TAIL_LINES = 20
+    #: The lines pip prints as it reaches one requirement of the lock.
+    _STEP_PREFIXES = ("Collecting ", "Processing ")
+    _INSTALLING = "Installing collected packages"
+
+    @staticmethod
+    def packages_in(lock_file: Path) -> int:
+        """How many requirements ``lock_file`` names: its lines that start a requirement
+        (``name==version \\``, ``name @ url``), not a comment, an option or a hash."""
+        try:
+            lines = lock_file.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return 0
+        return sum(1 for line in lines if line[:1].isalnum())
 
     def install(self, python: Path, lock_file: Path, *, cwd: Optional[Path] = None,
                progress: FetchProgress = no_progress,
@@ -67,7 +81,9 @@ class SubprocessPipRunner:
             [str(python), "-m", "pip", "install", "--require-hashes", "--no-deps", "-r",
              str(lock_file)], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True)
-        progress(0, 100)
+        packages = self.packages_in(lock_file)
+        total, done = packages + 1, 0
+        progress(done, total)
         tail: list[str] = []
         try:
             if process.stdout is not None:
@@ -75,6 +91,12 @@ class SubprocessPipRunner:
                     if line.strip():
                         tail.append(line.strip())
                         del tail[:-self._TAIL_LINES]
+                    if line.startswith(self._STEP_PREFIXES) and done < packages:
+                        done += 1
+                        progress(done - 1, total)  # reached, not yet downloaded
+                    elif line.startswith(self._INSTALLING):
+                        done = packages
+                        progress(done, total)
                     if cancelled():
                         process.terminate()
                         raise EnvBuildCancelled("the install was cancelled")
@@ -87,7 +109,7 @@ class SubprocessPipRunner:
             detail = "\n".join(tail)
             raise EnvBuildError(f"pip exited with code {code}:\n{detail}" if detail else
                                 f"pip exited with code {code}")
-        progress(100, 100)
+        progress(total, total)
 
 
 class EnvBuilder:

@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from omnia_infer_client.schemas.common import Mode
-
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.engines.base import EmbeddingEngine, register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch

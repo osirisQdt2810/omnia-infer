@@ -6,7 +6,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
-from omnia_infer_client.schemas.admin.engines import EngineInfo
+
+from omnia_infer.client.schemas.admin.engines import EngineInfo
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment

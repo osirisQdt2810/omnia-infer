@@ -7,8 +7,8 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
-from omnia_infer_client.schemas.admin.settings import IdlePolicy, ServerSettings
 
+from omnia_infer.client.schemas.admin.settings import IdlePolicy, ServerSettings
 from omnia_infer.core.errors import BadRequest
 from omnia_infer.server.services.admin.settings import SettingsService
 

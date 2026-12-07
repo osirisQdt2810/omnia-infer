@@ -31,7 +31,8 @@ GROUPING_PACKAGES = frozenset({("inference",), ("server",), ("server", "api", "r
 #: S7: ``__init__.py`` files that import nothing: copied into engine envs, keeping ``--help``
 #: cheap, or holding modules each imported by its own path.
 IMPORT_NOTHING = frozenset({(), ("core",), ("server", "bootstrap"), ("server", "services"),
-                            ("workers",)})
+                            ("workers",), ("client", "schemas"), ("client", "schemas", "admin"),
+                            ("client", "schemas", "openai")})
 
 
 def _rel(tree: SourceTree, package) -> str:

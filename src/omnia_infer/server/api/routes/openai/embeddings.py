@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 
 from fastapi import APIRouter, Request
-from omnia_infer_client.schemas.openai.embeddings import EmbeddingList, EmbeddingRequest
 
+from omnia_infer.client.schemas.openai.embeddings import EmbeddingList, EmbeddingRequest
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 
 
@@ -24,6 +24,6 @@ class EmbeddingsRouter:
         raw = await request.body()
         response, _worker = await self.inference.call(
             "embeddings", UpstreamCall("POST", "/v1/embeddings", raw, dict(request.headers)))
-        from omnia_infer_client.codec import Codec
+        from omnia_infer.client.codec import Codec
 
         return Codec.decode(EmbeddingList, json.loads(response.content or b"{}"))

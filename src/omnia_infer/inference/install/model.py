@@ -16,7 +16,12 @@ from typing import TYPE_CHECKING, Callable, Optional
 from omnia_infer.inference.engines.launch import EngineEnv
 from omnia_infer.inference.install.disk_space import DiskSpace
 from omnia_infer.inference.install.engine import EngineInstaller
-from omnia_infer.inference.install.fetch.pinned import FetchProgress, PinnedFetch, no_progress
+from omnia_infer.inference.install.fetch.pinned import (
+    CombinedProgress,
+    FetchProgress,
+    PinnedFetch,
+    no_progress,
+)
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
@@ -48,6 +53,7 @@ class ModelInstaller:
         assert self._fetch is not None, "fetch() needs a PinnedFetch"
         total_bytes = sum(asset.size for asset in variant.assets)
         self._disk_space.require(dest_dir, total_bytes)
-        for asset in variant.assets:
+        overall = CombinedProgress(progress, [asset.size for asset in variant.assets])
+        for index, asset in enumerate(variant.assets):
             dest = dest_dir / (asset.path or asset.name)
-            self._fetch.fetch(asset, dest, progress, cancelled=cancelled)
+            self._fetch.fetch(asset, dest, overall.part(index), cancelled=cancelled)

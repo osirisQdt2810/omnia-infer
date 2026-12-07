@@ -3,8 +3,7 @@
 
 from __future__ import annotations
 
-from omnia_infer_client.schemas.common import Kind, Mode
-
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant, PinnedAsset
 
 EMBEDDING_MODELS: tuple[ModelSpec, ...] = (

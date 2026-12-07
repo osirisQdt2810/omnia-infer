@@ -12,8 +12,8 @@ import json
 
 import pytest
 from fastapi.exceptions import RequestValidationError
-from omnia_infer_client.errors import STATUS_OF, ErrorCode
 
+from omnia_infer.client.errors import STATUS_OF, ErrorCode
 from omnia_infer.core import errors
 from omnia_infer.server.api.policy.errors import ErrorHandlers
 from omnia_infer.server.services import failures

@@ -151,11 +151,13 @@ model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
     container.restore_selection()
 
     from omnia_infer.devices.probe import Device
+    from omnia_infer.inference.engines.launch import EngineEnv
 
     (pool, _on_gpu), = container.model_manager.pools()
     device = Device(backend="nvidia", index=0, name="nvidia", memory_total_mib=24000)
     launch = pool._launch_factory(9999, device)
-    assert launch.argv[0] == str(container.home.engine_dir("vllm") / "env" / "bin" / "python")
+    env = EngineEnv(container.home.engine_dir("vllm") / "env", container.home.model_cache)
+    assert launch.argv[0] == str(env.python)
 
 
 def test_a_hand_config_model_naming_an_unknown_engine_is_skipped_not_fatal(tmp_path, caplog):

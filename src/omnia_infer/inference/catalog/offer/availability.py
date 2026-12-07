@@ -13,8 +13,7 @@ import dataclasses
 import enum
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer_client.schemas.common import Mode
-
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.inference.catalog.offer.recommender import HostMemory, Recommender
 from omnia_infer.inference.engines import ENGINES
 

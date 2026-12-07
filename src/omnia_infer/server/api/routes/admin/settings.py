@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
-from omnia_infer_client.schemas.admin.settings import ServerSettings
+
+from omnia_infer.client.schemas.admin.settings import ServerSettings
 
 if TYPE_CHECKING:
     from omnia_infer.server.services.admin import SettingsService

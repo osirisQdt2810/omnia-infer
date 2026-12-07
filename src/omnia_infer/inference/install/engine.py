@@ -30,11 +30,16 @@ from omnia_infer.devices.support import Reason
 from omnia_infer.inference.catalog import PinnedAsset
 from omnia_infer.inference.engines.launch import EngineEnv
 from omnia_infer.inference.install.disk_space import DiskSpace
-from omnia_infer.inference.install.env.builder import EnvBuilder, LockSelector
+from omnia_infer.inference.install.env.builder import EnvBuildCancelled, EnvBuilder, LockSelector
 from omnia_infer.inference.install.env.python_provisioner import PythonProvisioner
 from omnia_infer.inference.install.env.worker_package import WorkerPackage
 from omnia_infer.inference.install.fetch.archive import Archive
-from omnia_infer.inference.install.fetch.pinned import FetchProgress, PinnedFetch, no_progress
+from omnia_infer.inference.install.fetch.pinned import (
+    CombinedProgress,
+    FetchProgress,
+    PinnedFetch,
+    no_progress,
+)
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
@@ -98,7 +103,7 @@ class LockMissing(RuntimeError):
 
 class EngineInstaller:
     def __init__(self, home_root: Path, model_cache: Path, server_version: str,
-                server_source: Path, client_source: Path, *,
+                server_source: Path, *,
                 env_builder: Optional[EnvBuilder] = None,
                 provisioner: Optional[PythonProvisioner] = None,
                 lock_selector: Optional[LockSelector] = None,
@@ -106,7 +111,7 @@ class EngineInstaller:
                 disk_space: Optional[DiskSpace] = None) -> None:
         self._home_root = home_root
         self._model_cache = model_cache
-        self._worker_package = WorkerPackage(server_version, server_source, client_source)
+        self._worker_package = WorkerPackage(server_version, server_source)
         self._env_builder = env_builder or EnvBuilder()
         self._provisioner = provisioner or PythonProvisioner()
         self._lock_selector = lock_selector or LockSelector()
@@ -129,16 +134,22 @@ class EngineInstaller:
         env_root = engine_root / "env"
         library_dirs: list[str] = []
         python_executable = Path(sys.executable)
-        for step in plan.steps:
+        # One bar over the whole plan, each step's share by its download size: the first step
+        # finishing (a Python already present, say) is not the whole install.
+        overall = CombinedProgress(progress, [step.size_mib for step in plan.steps])
+        for index, step in enumerate(plan.steps):
+            if cancelled():
+                raise EnvBuildCancelled("the install was cancelled")
+            part = overall.part(index)
             if isinstance(step, PythonRequirement):
                 python_executable = self._provisioner.provision(
-                    step, env, self._home_root / "runtime", progress=progress)
+                    step, env, self._home_root / "runtime", progress=part)
             elif isinstance(step, PipLockRequirement):
-                self._build_pip_env(step, env_root, python_executable, progress, cancelled)
+                self._build_pip_env(step, env_root, python_executable, part, cancelled)
             elif isinstance(step, BinaryRequirement):
-                env_root = self._install_binary(engine_root, env_root, step, progress)
+                env_root = self._install_binary(engine_root, env_root, step, part, cancelled)
             elif isinstance(step, GpuLibsRequirement):
-                library_dirs.append(str(self._install_gpu_libs(step, progress)))
+                library_dirs.append(str(self._install_gpu_libs(step, part, cancelled)))
         return EngineEnv(env_root, self._model_cache, tuple(library_dirs))
 
     def refresh_worker_package(self, engine_names: Iterable[str]) -> list[str]:
@@ -167,23 +178,24 @@ class EngineInstaller:
                                           self._home_root / "runtime")
 
     def _install_binary(self, engine_root: Path, env_root: Path, step,
-                       progress: FetchProgress) -> Path:
+                       progress: FetchProgress, cancelled: Callable[[], bool]) -> Path:
         archive_path = engine_root / "download" / self._filename(step.url)
-        self._fetch.fetch(PinnedAsset(step.url, step.size_mib * 1_000_000, step.sha256),
-                          archive_path, progress)
+        self._fetch.fetch(PinnedAsset(step.url, step.archive_bytes, step.sha256),
+                          archive_path, progress, cancelled=cancelled)
         LlamaCppBuilds.install(step.binary_path, archive_path, env_root)
         return env_root
 
-    def _install_gpu_libs(self, step, progress: FetchProgress) -> Path:
+    def _install_gpu_libs(self, step, progress: FetchProgress,
+                         cancelled: Callable[[], bool]) -> Path:
         # Shared across every engine that needs it (§2.4 "Download economy"): preparing a
         # second engine that needs the same CUDA runtime must not re-download or re-fetch it.
         target = self._home_root / "bin" / "cuda" / step.version
         if target.is_dir() and any(target.iterdir()):
-            progress(step.size_mib * 1_000_000, step.size_mib * 1_000_000)
+            progress(step.wheel_bytes, step.wheel_bytes)
             return target
         archive_path = self._home_root / "bin" / "cuda" / "download" / self._filename(step.url)
-        self._fetch.fetch(PinnedAsset(step.url, step.size_mib * 1_000_000, step.sha256),
-                          archive_path, progress)
+        self._fetch.fetch(PinnedAsset(step.url, step.wheel_bytes, step.sha256),
+                          archive_path, progress, cancelled=cancelled)
         return CudaLibsPins.install(step.version, archive_path, self._home_root / "bin" / "cuda")
 
     @staticmethod

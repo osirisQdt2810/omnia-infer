@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_infer_client.schemas.common import Kind, Mode
-
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer.backend_resolver import BackendResolver
