@@ -1,10 +1,15 @@
-"""AMD GPUs, read with ``rocm-smi --json``; a process is pinned with HIP_VISIBLE_DEVICES."""
+"""AMD GPUs, read with ``rocm-smi --json``; a process is pinned with HIP_VISIBLE_DEVICES.
+
+``--showpids`` lists each process as ``"PID<pid>": "<name>, <gpu indices>, ..."``: its owner is
+read as on NVIDIA, for ``[devices] exclusive``."""
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
+from typing import Optional
 
 from omnia_infer.devices import (
     Device,
@@ -15,13 +20,17 @@ from omnia_infer.devices import (
     register_device_probe,
 )
 from omnia_infer.devices.machine import Host
+from omnia_infer.devices.ownership import ProcessOwners
 
 _MIB = 1024 * 1024
+_PID = re.compile(r"PID\s*(\d+)")
 
 
 @register_device_probe("rocm")
 class RocmProbe(DeviceProbe):
     priority = 20
+    #: Who owns each process; this platform's reader unless a test sets its own.
+    owners: Optional[ProcessOwners] = None
 
     @classmethod
     def available(cls) -> bool:
@@ -50,24 +59,28 @@ class RocmProbe(DeviceProbe):
             ).stdout
         except Exception as exc:  # noqa: BLE001
             raise DeviceError(f"could not read rocm-smi: {exc}") from exc
-        return self.parse(raw)
+        return self.parse(raw, self.owners or ProcessOwners.for_platform())
 
     @staticmethod
-    def parse(raw: str) -> list[Device]:
+    def parse(raw: str, owners: Optional[ProcessOwners] = None) -> list[Device]:
         """rocm-smi's JSON: one ``cardN`` object per GPU, VRAM in bytes, use in percent.
 
         Keys vary a little across ROCm releases, so each is read defensively; a card whose
-        memory cannot be read is reported as busy rather than guessed free.
+        memory cannot be read is reported as busy rather than guessed free. With ``owners``,
+        each card's processes are counted as ours or another's (a key with no pid in it is
+        another's).
         """
         data = json.loads(raw or "{}")
-        busy_cards = set()
+        pids: dict[str, list[int]] = {}
         for key, value in data.items():
             if key == "system" and isinstance(value, dict):
-                for proc in value.values():
+                for name, proc in value.items():
                     if isinstance(proc, str) and "," in proc:
                         # "name, gpu(s), vram, sdma, cu" — the second field lists card indices
+                        found = _PID.search(str(name))
                         for idx in proc.split(",")[1].split():
-                            busy_cards.add(idx.strip())
+                            pids.setdefault(idx.strip(), []).append(
+                                int(found.group(1)) if found else -1)
         devices = []
         for key in sorted((k for k in data if k.startswith("card")), key=lambda k: int(k[4:])):
             card = data[key]
@@ -75,6 +88,7 @@ class RocmProbe(DeviceProbe):
             total = int(card.get("VRAM Total Memory (B)", 0)) // _MIB
             used = int(card.get("VRAM Total Used Memory (B)", 0)) // _MIB
             util = int(float(str(card.get("GPU use (%)", "0")).strip("%") or 0))
+            own, foreign = owners.count(pids.get(str(index), [])) if owners else (0, 0)
             devices.append(Device(
                 backend="rocm",
                 index=index,
@@ -82,7 +96,10 @@ class RocmProbe(DeviceProbe):
                 memory_total_mib=total,
                 memory_used_mib=used if total else 1 << 30,
                 utilization_pct=util,
-                has_compute_apps=str(index) in busy_cards,
+                has_compute_apps=str(index) in pids,
+                owners_known=owners is not None,
+                own_apps=own,
+                foreign_apps=foreign,
                 env=(("HIP_VISIBLE_DEVICES", str(index)),),
             ))
         return devices

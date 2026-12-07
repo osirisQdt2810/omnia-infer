@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from omnia_infer.core.home.tables import SelectionStore
+import pytest
+
+from omnia_infer.core.errors import ConfigError
+from omnia_infer.core.home.tables import DevicesStore, SelectionStore
 
 
 def test_writing_then_reading_round_trips(tmp_path):
@@ -32,3 +35,21 @@ def test_a_second_write_replaces_the_first(tmp_path):
 def test_no_file_reads_as_empty(tmp_path):
     store = SelectionStore(tmp_path / "config.toml")
     assert store.read() == {}
+
+
+class TestDevicesExclusive:
+    """``[devices] exclusive``: on unless the operator writes ``false``."""
+
+    def test_it_is_on_by_default(self, tmp_path):
+        assert DevicesStore(tmp_path / "config.toml").exclusive() is True
+
+    def test_the_operator_can_turn_it_off(self, tmp_path):
+        config = tmp_path / "config.toml"
+        config.write_text("[devices]\nexclusive = false\n", encoding="utf-8")
+        assert DevicesStore(config).exclusive() is False
+
+    def test_anything_but_true_or_false_is_a_config_error(self, tmp_path):
+        config = tmp_path / "config.toml"
+        config.write_text('[devices]\nexclusive = "no"\n', encoding="utf-8")
+        with pytest.raises(ConfigError, match="exclusive"):
+            DevicesStore(config).exclusive()

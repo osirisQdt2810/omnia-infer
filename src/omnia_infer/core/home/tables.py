@@ -3,7 +3,8 @@
     TomlTable       read/replace ONE top-level ``[name]`` table, every other section untouched —
                     the one hand-rolled TOML writer every store here shares
     SelectionStore  ``[selection]``: what is chosen, surviving a restart (§2.5, §2.9)
-    DevicesStore    ``[devices]``: ``operator_binaries`` and the probe settings (§2.4)
+    DevicesStore    ``[devices]``: ``operator_binaries``, ``exclusive`` and the probe settings
+                    (§2.4)
 """
 
 from __future__ import annotations
@@ -11,6 +12,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any
+
+from omnia_infer.core.errors import ConfigError
 
 try:  # stdlib from 3.11
     import tomllib
@@ -117,6 +120,18 @@ class DevicesStore:
     def operator_binaries(self) -> dict[str, str]:
         raw = self.read().get("operator_binaries", {})
         return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+    def exclusive(self) -> bool:
+        """``[devices] exclusive``: a model computes only on a GPU no other OS user runs a
+        process on. True unless the operator wrote ``false``.
+
+        Raises:
+            ConfigError: it is not ``true`` or ``false``.
+        """
+        value = self.read().get("exclusive", True)
+        if not isinstance(value, bool):
+            raise ConfigError(f"[devices] exclusive must be true or false, not {value!r}")
+        return value
 
     def set_operator_binary(self, engine: str, path: str) -> None:
         """Record ``path`` as the operator's own binary for ``engine`` (``init

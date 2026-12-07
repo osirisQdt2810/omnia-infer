@@ -104,3 +104,28 @@ async def test_unload_terminates_then_releases_the_port(tmp_path, monkeypatch):
 async def test_idle_seconds_is_zero_until_used(tmp_path):
     worker = _worker(tmp_path)
     assert worker.idle_seconds() == 0.0
+
+
+async def test_running_out_of_gpu_memory_while_starting_is_insufficient_memory(tmp_path,
+                                                                               monkeypatch):
+    """vLLM's warm-up dies of a CUDA OOM: ``insufficient_memory``, not a generic failure."""
+    from omnia_infer.inference.engines.launch import InsufficientMemory
+
+    class OomLauncher(FakeLauncher):
+        def start(self, launch, *, env, log):
+            log.write(b"INFO profiling\ntorch.OutOfMemoryError: CUDA out of memory. Tried to "
+                      b"allocate 2.00 GiB\n")
+            self.tree.code = 1
+            return super().start(launch, env=env, log=log)
+
+    worker = _worker(tmp_path, launcher=OomLauncher())
+
+    async def fake_get(url, timeout=5.0):
+        raise OSError("not up")
+
+    monkeypatch.setattr(worker, "_client", SimpleNamespace(get=fake_get))
+    with pytest.raises(InsufficientMemory, match="ran out of GPU memory while starting on "
+                                                 "nvidia:3") as raised:
+        await worker.load(gpu(3))
+    assert raised.value.reason_code == "insufficient_memory"
+    assert not worker.running

@@ -23,7 +23,7 @@ from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
 from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.inference.engines.launch import WorkerLaunch
+from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
@@ -148,12 +148,23 @@ class Worker:
                 raise WorkerStartFailed(f"{self.model_id!r} was stopped while starting")
             code = group.poll()
             if code is not None:
+                self._raise_out_of_memory()
                 raise WorkerStartFailed(self._exit_message(code))
             if ready:
                 return
             await asyncio.sleep(self.startup_poll_seconds)
         raise WorkerStartFailed(f"{self.model_id!r} did not become ready within "
                                 f"{self.startup_timeout_seconds:.0f}s")
+
+    def _raise_out_of_memory(self) -> None:
+        """A start (warm-up included) that died of a CUDA out-of-memory is ``InsufficientMemory``
+        (``gpu_unavailable``, ``insufficient_memory``), not a generic engine failure."""
+        failure = self._log.failure()
+        if failure.out_of_device_memory:
+            where = self._device.id if self._device is not None else "its device"
+            raise InsufficientMemory(
+                f"{self.model_id!r} ran out of GPU memory while starting on {where}: "
+                f"{failure.summary()}; see logs/{self.model_id}.log")
 
     def _exit_message(self, code: int) -> str:
         said = self._log.failure_summary()

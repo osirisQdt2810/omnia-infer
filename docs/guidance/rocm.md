@@ -24,4 +24,6 @@ into `.venv` following AMD's instructions for your ROCm version; see
 ## Run and use it
 
 Run it as on NVIDIA, with `scripts/run.sh`, then [connect Omnia](nvidia.md#use-it-in-omnia) the
-same way.
+same way. As on NVIDIA, a GPU another user computes on is never used
+([other settings](models.md#other-settings)): `rocm-smi --showpids` names the programs on each
+GPU.
