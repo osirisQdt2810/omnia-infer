@@ -155,7 +155,14 @@ class TestVllm:
         spec, _variant, launch = _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU,
                                         env=_env("cuda"))
         expected = str(_home(tmp_path).model_dir("text", spec.id))
-        assert launch.argv[2] == expected  # "vllm", "serve", <weights dir>
+        assert launch.argv[launch.argv.index("serve") + 1] == expected
+
+    def test_it_runs_through_the_envs_python_not_a_console_script(self, tmp_path):
+        # pip's console scripts carry the staging venv's shebang, gone after the rename.
+        _spec, _variant, launch = _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU,
+                                         env=_env("cuda"))
+        assert launch.argv[0].endswith(("python", "python.exe"))
+        assert launch.argv[1:4] == ("-m", "vllm.entrypoints.cli.main", "serve")
 
     def test_the_served_model_name_is_still_the_catalog_id(self, tmp_path):
         spec, _variant, launch = _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU,
@@ -188,7 +195,7 @@ class TestBuildHand:
         registration = factory.build_hand(self._hand_spec())
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
-        assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "vllm")
+        assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "python")
 
     def test_a_dedicated_venv_already_on_disk_is_still_preferred(self, tmp_path):
         """The fallback is for "nothing was ever installed", not a blanket preference for the
@@ -205,7 +212,7 @@ class TestBuildHand:
         registration = factory.build_hand(self._hand_spec())
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
-        assert launch.argv[0] == str(env_dir / "vllm")
+        assert launch.argv[0] == str(env_dir / "python")
 
     def test_an_install_record_with_no_dedicated_venv_yet_still_names_it(self, tmp_path):
         """An engine genuinely managed (an install record exists, just not adopted in place)
@@ -221,4 +228,4 @@ class TestBuildHand:
         registration = factory.build_hand(self._hand_spec())
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
-        assert launch.argv[0] == str(home.engine_dir("vllm") / "env" / "bin" / "vllm")
+        assert launch.argv[0] == str(home.engine_dir("vllm") / "env" / "bin" / "python")

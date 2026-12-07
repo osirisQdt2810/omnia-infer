@@ -65,8 +65,10 @@ class VllmEngine(TextEngine):
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
-        argv = (str(env.bin_path("vllm")), "serve", options.model, "--host",
-               "127.0.0.1", "--port", str(port), "--served-model-name", model.id,
+        # ``python -m``, never the ``vllm`` console script: pip writes that script's shebang
+        # with the staging venv's path, which is gone once the env is renamed into place.
+        argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
+               "--host", "127.0.0.1", "--port", str(port), "--served-model-name", model.id,
                "--max-model-len", str(options.max_model_len),
                "--gpu-memory-utilization", str(options.gpu_memory_utilization),
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
