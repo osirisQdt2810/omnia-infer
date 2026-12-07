@@ -75,7 +75,7 @@ async def test_a_hand_config_model_answers_with_no_library_entry_at_all():
 
 
 async def test_a_catalog_tracked_model_with_no_weights_yet_is_not_ready():
-    from omnia_infer.install.model_library import ModelLibrary
+    from omnia_infer.inference.install.state.models import ModelLibrary
 
     library = ModelLibrary(None)
     library.entry = lambda model_id: type("E", (), {"weights_present": False})()

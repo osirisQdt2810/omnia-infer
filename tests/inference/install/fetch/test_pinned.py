@@ -8,7 +8,7 @@ import hashlib
 import pytest
 
 from omnia_infer.inference.catalog import PinnedAsset
-from omnia_infer.install.fetch.pinned_fetch import FetchError, PinnedFetch
+from omnia_infer.inference.install.fetch.pinned import FetchError, PinnedFetch
 
 _BODY = b"0123456789" * 100  # 1000 bytes
 _SHA256 = hashlib.sha256(_BODY).hexdigest()

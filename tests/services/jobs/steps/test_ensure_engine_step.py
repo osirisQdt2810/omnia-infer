@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
-from omnia_infer.install.install_record import InstallRecord
+from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.services.jobs.job import CancelToken
 from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress
 from omnia_infer.services.jobs.steps.ensure_engine_step import EnsureEngineStep
@@ -86,10 +86,9 @@ async def test_a_pip_based_install_reports_progress_through_env_builder_and_pip_
     import omnia_infer_client
 
     import omnia_infer
-    from omnia_infer.install.engine_installer import EngineInstaller
-    from omnia_infer.install.env import env_builder as env_builder_module
-    from omnia_infer.install.env.env_builder import EnvBuilder
-    from omnia_infer.install.env.lock_selector import LockSelector
+    from omnia_infer.inference.install.engine import EngineInstaller
+    from omnia_infer.inference.install.env import builder as env_builder_module
+    from omnia_infer.inference.install.env.builder import EnvBuilder, LockSelector
 
     monkeypatch.setattr(env_builder_module.subprocess, "Popen",
                         lambda *a, **k: _FakePipProcess())

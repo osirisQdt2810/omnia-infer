@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.install.model_installer import ModelInstaller
+from omnia_infer.inference.install.model import ModelInstaller
 
 
 class PoisonFetch:

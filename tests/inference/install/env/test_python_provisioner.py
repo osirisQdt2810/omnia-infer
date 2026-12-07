@@ -11,8 +11,11 @@ import pytest
 
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.engines.requirements import PythonRequirement
-from omnia_infer.install.binaries.python_builds import ARCHIVE_ROOT, StandalonePythonPins
-from omnia_infer.install.env.python_provisioner import NoPythonAvailable, PythonProvisioner
+from omnia_infer.inference.install.env.python_builds import ARCHIVE_ROOT, StandalonePythonPins
+from omnia_infer.inference.install.env.python_provisioner import (
+    NoPythonAvailable,
+    PythonProvisioner,
+)
 
 
 class _Done:
@@ -55,7 +58,7 @@ def _fake_archive(monkeypatch):
                 binary.parent.mkdir(parents=True, exist_ok=True)
                 binary.write_text("fake")
 
-    monkeypatch.setattr("omnia_infer.install.env.python_provisioner.Archive", FakeArchive)
+    monkeypatch.setattr("omnia_infer.inference.install.env.python_provisioner.Archive", FakeArchive)
 
 
 def _env(os_name="linux", arch="x86_64") -> Environment:

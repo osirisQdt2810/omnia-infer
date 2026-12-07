@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, Optional
 if TYPE_CHECKING:
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
-    from omnia_infer.install import EngineInstaller, InstallRecord, ModelInstaller
+    from omnia_infer.inference.install import EngineInstaller, ModelInstaller
+    from omnia_infer.inference.install.state import InstallRecord
 
 
 @dataclasses.dataclass(frozen=True)

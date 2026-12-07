@@ -18,7 +18,7 @@ from omnia_infer_client.schemas.common import Mode
 from omnia_infer.core.errors import BadRequest, NotFound
 from omnia_infer.inference.catalog.offer import Availability, NoVariantForMode
 from omnia_infer.inference.engines import ENGINES
-from omnia_infer.install.disk_space import DiskSpace
+from omnia_infer.inference.install.disk_space import DiskSpace
 from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
 from omnia_infer.services.failures import ModelNotOffered, ModeUnsupported
 from omnia_infer.services.jobs.steps.ensure_engine_step import EnsureEngineStep, lock_fingerprint
@@ -31,7 +31,7 @@ _REMOVE_PARTS = frozenset({"all", "env", "weights"})
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.install import ModelLibrary
+    from omnia_infer.inference.install.state import ModelLibrary
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.services.jobs import Job, JobBoard
     from omnia_infer.serving import ModelManager

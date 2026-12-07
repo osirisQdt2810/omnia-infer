@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.install.disk_space import DiskFullError, DiskSpace
+from omnia_infer.inference.install.disk_space import DiskFullError, DiskSpace
 
 
 def test_require_raises_before_anything_is_fetched(tmp_path):

@@ -2,9 +2,9 @@
 GPU runtime) and for ``fetch`` (weights, at selection).
 
 The two are deliberately separate methods with disjoint collaborators (§2.6, D7):
-:meth:`prepare` only ever touches an :class:`~omnia_infer.install.engine_installer.
+:meth:`prepare` only ever touches an :class:`~omnia_infer.inference.install.engine.
 EngineInstaller`, never a fetcher; :meth:`fetch` only ever touches a
-:class:`~omnia_infer.install.fetch.pinned_fetch.PinnedFetch`, never an installer. A test can
+:class:`~omnia_infer.inference.install.fetch.pinned.PinnedFetch`, never an installer. A test can
 inject a "fails if touched" fake for either and prove the other path never reaches it.
 """
 
@@ -14,10 +14,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
 from omnia_infer.inference.engines.launch import EngineEnv
-from omnia_infer.install.disk_space import DiskSpace
-from omnia_infer.install.engine_installer import EngineInstaller
-from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
-from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
+from omnia_infer.inference.install.disk_space import DiskSpace
+from omnia_infer.inference.install.engine import EngineInstaller
+from omnia_infer.inference.install.fetch.pinned import FetchProgress, PinnedFetch, no_progress
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment

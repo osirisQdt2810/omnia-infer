@@ -12,8 +12,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.inference.catalog.models import ModelVariant
-    from omnia_infer.install.model_installer import ModelInstaller
-    from omnia_infer.install.model_library import ModelLibrary
+    from omnia_infer.inference.install.model import ModelInstaller
+    from omnia_infer.inference.install.state.models import ModelLibrary
     from omnia_infer.services.jobs.job import CancelToken
     from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress
 
@@ -29,7 +29,7 @@ class FetchWeightsStep(JobStep):
         self.library = library
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
-        from omnia_infer.install.fetch.pinned_fetch import FetchCancelled
+        from omnia_infer.inference.install.fetch.pinned import FetchCancelled
 
         if self.library.entry(self.model_id).weights_present:
             progress.set(100.0)

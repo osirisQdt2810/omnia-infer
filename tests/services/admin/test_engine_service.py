@@ -4,9 +4,9 @@ model (§2.9) is served without ever touching the library, so the library alone 
 
 from __future__ import annotations
 
-from omnia_infer.install.engine_uninstaller import EngineUninstaller
-from omnia_infer.install.install_record import InstallRecord
-from omnia_infer.install.model_library import ModelLibrary
+from omnia_infer.inference.install.engine import EngineUninstaller
+from omnia_infer.inference.install.state.engines import InstallRecord
+from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.services.admin.engine_service import EngineService
 from omnia_infer.serving import ModelManager
 from omnia_infer.serving.worker_pool import WorkerPool

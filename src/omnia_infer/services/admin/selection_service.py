@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.catalog.offer import ModelFilter, ModelOffer
-    from omnia_infer.install import ModelInstaller, ModelLibrary
+    from omnia_infer.inference.install import ModelInstaller
+    from omnia_infer.inference.install.state import ModelLibrary
     from omnia_infer.services.jobs import Job, JobBoard
     from omnia_infer.services.pool_builder import WorkerPoolBuilder
     from omnia_infer.serving import ConfigSwap, ModelManager

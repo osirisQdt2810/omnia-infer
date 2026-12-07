@@ -8,8 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.install.fetch import archive as archive_module
-from omnia_infer.install.fetch.archive import Archive, UnsafeArchive, _data_filter_is_sound
+from omnia_infer.inference.install.fetch import archive as archive_module
+from omnia_infer.inference.install.fetch.archive import (
+    Archive,
+    UnsafeArchive,
+    _data_filter_is_sound,
+)
 
 
 def _tar(path: Path, members: list[tuple[str, str | None, bytes]]) -> Path:

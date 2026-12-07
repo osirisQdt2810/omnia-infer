@@ -1,32 +1,95 @@
-"""``EngineInstaller``: an :class:`~omnia_infer.inference.engines.requirements.InstallPlan` -> an installed
-:class:`~omnia_infer.install.env.EngineEnv`.
+"""Preparing one engine: an :class:`~omnia_infer.inference.engines.requirements.InstallPlan` -> an
+installed :class:`~omnia_infer.inference.engines.launch.EngineEnv`, and removing it again.
 
-Runs ONLY inside ``prepare`` (§2.6): it never fetches a model's weights (``PinnedFetch`` is
-used only for the install plan's OWN requirements — a binary archive, GPU libraries — never a
-model's assets), so no client of a server can trigger an environment install through a pick.
+    EngineInstaller    runs a plan: Python, the locked pip install, binaries, GPU libraries
+    EngineUninstaller  deletes an engine's own env (Windows waits for files to unlock)
+    LockMissing        no lock file for this (engine, platform, accelerator)
+    EngineUnusable     an engine's build that cannot run here, with a stable reason code
+    LlamaCppBuilds     unpacks a fetched llama.cpp release archive, finds its binary
+    CudaLibsPins       unpacks the shared CUDA runtime's wheel, keeping only its libraries
+
+Runs ONLY inside ``prepare`` (§2.6): it never fetches a model's weights (``PinnedFetch`` is used
+only for the install plan's OWN requirements — a binary archive, GPU libraries — never a model's
+assets), so no client of a server can trigger an environment install through a pick. The pin
+data itself (URL, size, SHA-256) lives with the engine that declared it; the CUDA runtime is
+fetched once under ``bin/cuda/<ver>/`` and shared (§2.4 "Download economy").
 """
 
 from __future__ import annotations
 
+import os
+import shutil
+import stat
 import sys
-from pathlib import Path
+import time
+import zipfile
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Callable, Optional
 
+from omnia_infer.devices.support import Reason
 from omnia_infer.inference.catalog import PinnedAsset
 from omnia_infer.inference.engines.launch import EngineEnv
-from omnia_infer.install.binaries.cuda_libs import CudaLibsPins
-from omnia_infer.install.binaries.llamacpp_builds import LlamaCppBuilds
-from omnia_infer.install.disk_space import DiskSpace
-from omnia_infer.install.env.env_builder import EnvBuilder
-from omnia_infer.install.env.lock_selector import LockSelector
-from omnia_infer.install.env.python_provisioner import PythonProvisioner
-from omnia_infer.install.env.worker_package import WorkerPackage
-from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
-from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
+from omnia_infer.inference.install.disk_space import DiskSpace
+from omnia_infer.inference.install.env.builder import EnvBuilder, LockSelector
+from omnia_infer.inference.install.env.python_provisioner import PythonProvisioner
+from omnia_infer.inference.install.env.worker_package import WorkerPackage
+from omnia_infer.inference.install.fetch.archive import Archive
+from omnia_infer.inference.install.fetch.pinned import FetchProgress, PinnedFetch, no_progress
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.engines.requirements import InstallPlan
+
+
+class EngineUnusable(RuntimeError):
+    """A llama-server that cannot run here: a stable ``reason_code`` (``glibc_too_old`` or
+    ``engine_unusable``) and an English message saying why."""
+
+    def __init__(self, message: str, reason_code: str = Reason.ENGINE_UNUSABLE) -> None:
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
+class LlamaCppBuilds:
+    @staticmethod
+    def install(binary_path: str, archive: Path, dest: Path) -> Path:
+        """Unpack ``archive`` (already fetched and verified) into ``dest``; the runnable
+        binary's own path, made executable.
+
+        Raises:
+            EngineUnusable: the unpacked archive has no file at ``binary_path``.
+        """
+        Archive(archive).unpack(dest)
+        binary = dest / binary_path
+        if not binary.is_file():
+            raise EngineUnusable(f"the unpacked build has no {binary_path}")
+        if os.name != "nt":
+            mode = binary.stat().st_mode
+            binary.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        return binary
+
+
+class CudaLibsPins:
+    @staticmethod
+    def wanted(member: str) -> bool:
+        """Whether a wheel's ``member`` is one of the libraries kept: a shared library in an
+        ``nvidia/<package>/lib`` or ``bin`` folder."""
+        parts = PurePosixPath(member).parts
+        if len(parts) != 4 or parts[0] != "nvidia" or parts[2] not in ("lib", "bin"):
+            return False
+        name = parts[3]
+        return name.endswith(".dll") or ".so" in name
+
+    @classmethod
+    def install(cls, version: str, wheel: Path, dest: Path) -> Path:
+        """Unpack ``wheel``'s wanted members into ``dest/<version>/``; that folder's path."""
+        target = dest / version
+        target.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(wheel) as bundle:
+            for name in bundle.namelist():
+                if cls.wanted(name):
+                    (target / Path(name).name).write_bytes(bundle.read(name))
+        return target
 
 
 class LockMissing(RuntimeError):
@@ -112,3 +175,23 @@ class EngineInstaller:
     @staticmethod
     def _filename(url: str) -> str:
         return url.split("?")[0].rsplit("/", 1)[-1]
+
+
+class EngineUninstaller:
+    #: How long a removal retries on Windows, where a just-stopped worker's DLLs can still be
+    #: briefly locked by the OS after the process has exited.
+    retry_seconds: float = 5.0
+
+    def uninstall(self, engine_root: Path) -> None:
+        deadline = time.monotonic() + self.retry_seconds
+        while True:
+            try:
+                shutil.rmtree(engine_root, ignore_errors=False)
+                return
+            except FileNotFoundError:
+                return
+            except OSError:
+                if time.monotonic() >= deadline:
+                    shutil.rmtree(engine_root, ignore_errors=True)
+                    return
+                time.sleep(0.2)
