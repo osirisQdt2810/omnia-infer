@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import tarfile
 from pathlib import Path
 
@@ -49,6 +50,10 @@ def filter_branch(request, monkeypatch):
 
 
 class TestUntar:
+    @pytest.mark.skipif(
+        os.name == "nt", reason="Windows: a tar symlink with a POSIX relative target lands as a "
+        "link Windows cannot open (OSError 22), or not at all without the symlink privilege; "
+        "python-build-standalone's Windows build carries no share/terminfo links")
     def test_a_link_to_a_sibling_folder_unpacks(self, tmp_path, filter_branch):
         # python-build-standalone's own layout: share/terminfo/1/1178 -> ../a/adm1178
         archive = _tar(tmp_path / "py.tar.gz", [

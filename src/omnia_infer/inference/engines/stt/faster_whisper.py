@@ -44,12 +44,12 @@ _CUBLAS = {
         "12.8",
         "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e"
         "5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
-        "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142", 567),
+        "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142", 594346921),
     ("windows", "x86_64"): GpuLibsRequirement(
         "12.8",
         "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd5"
         "8f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl",
-        "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af", 541),
+        "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af", 567544208),
 }
 
 

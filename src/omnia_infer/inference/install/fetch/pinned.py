@@ -1,6 +1,7 @@
 """Fetching one pinned asset: verified by size and SHA-256, resumable.
 
     FetchProgress, no_progress  ``progress(done, total)`` in bytes — the one callback shape
+    CombinedProgress            several parts' own progress as one, weighted by size
     FetchError, FetchCancelled  why a fetch stopped
     Fetcher                     the transport seam
     PinnedFetch                 one asset, verified, resumable
@@ -12,7 +13,7 @@ import contextlib
 import hashlib
 import os
 from pathlib import Path
-from typing import Callable, Optional, Protocol
+from typing import Callable, Optional, Protocol, Sequence
 
 from omnia_infer.inference.catalog import PinnedAsset
 
@@ -21,6 +22,29 @@ FetchProgress = Callable[[int, int], None]
 
 def no_progress(_done: int, _total: int) -> None:
     """A fetch that nobody is watching."""
+
+
+class CombinedProgress:
+    """Several parts done one after another (a plan's steps, a model's files), each reporting
+    its own ``(done, total)``, as one ``(done, total)`` over all of them: each part fills its
+    own share, weighted by its size, so the first part finishing is not the whole bar."""
+
+    def __init__(self, progress: FetchProgress, weights: Sequence[int]) -> None:
+        self._progress = progress
+        #: A part of no known size (a Python range) still moves the bar a little.
+        self._weights = [max(1, int(w)) for w in weights]
+        self._total = sum(self._weights)
+
+    def part(self, index: int) -> FetchProgress:
+        """The callback for part ``index``: its own ``(done, total)``, of any unit."""
+        base = sum(self._weights[:index])
+        weight = self._weights[index]
+
+        def report(done: int, total: int) -> None:
+            share = weight if total <= 0 else weight * min(max(done, 0), total) // total
+            self._progress(base + share, self._total)
+
+        return report
 
 
 #: How much is read and hashed at a time.

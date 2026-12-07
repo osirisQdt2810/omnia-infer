@@ -48,6 +48,25 @@ worker may import — are now checked by `tests/architecture/`. See CONTRIBUTING
 
 ### Fixed
 
+- **A cancelled prepare ends `cancelled`, not `failed`.** Cancelling a prepare job mid-install
+  ended it `failed` with `engine_error`; it now ends `cancelled` with no error code, and the
+  half-built environment is removed. A cancel also reaches a llama.cpp or CUDA download, and
+  stops the plan before its next step.
+- **The runtime size is right.** The llama.cpp archives and the CUDA wheel were pinned in bytes
+  but read as MiB, so a Mac's llama.cpp runtime showed as about 17,066 GB (`env_mib=17066377`).
+  Both now carry their exact byte size (which the download is verified against) and show it in
+  whole MiB: 18 MiB for that archive. The CUDA runtime download, which would have failed its
+  size check, now passes it.
+- **Prepare and download progress moves.** A prepare job's bar jumped from 0% to 100% (the
+  first step finishing filled it), and a model with several files did the same. One bar now
+  covers the whole plan, or all the files, each part weighted by its size; pip's install
+  advances it package by package. It never goes back.
+- **Kokoro and Piper speak from a deep home.** espeak-ng truncates its data path at 159
+  characters, so Kokoro failed every request with a 500 when the home was deep (a macOS home
+  inside Omnia's add-on folder runs to about 185). Both now hand espeak-ng a copy of its data
+  under a short per-user temp folder.
+- **The test suite passes on Windows.** Tests expect the platform's interpreter path
+  (`Scripts\python.exe`), and the tar-symlink test is skipped there.
 - **vLLM no longer asks for more GPU memory than its device has free.** The catalog's
   `gpu_memory_utilization=0.9` asked a 24 GB card for ~21 GiB even when only ~14.6 GiB was
   free on a shared card, so vLLM refused to start. Each launch now asks for
