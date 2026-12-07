@@ -65,18 +65,16 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Install
-        # Both distributions (§2.1): the client first (stdlib only), then the gateway, which
-        # depends on it. No GPU stack and no weights: the engines are exercised through fake
-        # probes and fake processes, so this needs no hardware.
-        run: pip install -e "client[dev]" -e ".[dev]" "ruff==0.15.20"
+        # One package; its client (omnia_infer.client) ships inside it. No GPU stack and no
+        # weights: the engines are exercised through fake probes and fake processes, so this
+        # needs no hardware.
+        run: pip install -e ".[dev]" "ruff==0.15.20"
       - name: Lint
-        # One lint leg is enough; the rules live in pyproject.toml (and client/pyproject.toml).
+        # One lint leg is enough; the rules live in pyproject.toml.
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         run: ruff check .
       - name: Run test suite
-        run: |
-          python -m pytest -q
-          python -m pytest -q client/tests
+        run: python -m pytest -q
 
   pr-body:
     name: PR description
@@ -195,7 +193,8 @@ jobs:
             `echo BLOCKING > "$RUNNER_TEMP/verdict"`.
             If neither the marker nor the file exists, the pipeline treats the review as BLOCKING.
           # The reviewer is the only thing between a bad diff and an automatic merge.
-          claude_args: '--model claude-opus-5 --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(echo:*)"'
+          # The maintainer lowered the review effort to save tokens; Opus stays the model.
+          claude_args: '--model claude-opus-5 --effort medium --allowedTools "Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(echo:*)"'
       - name: Publish verdict
         id: verdict
         env:

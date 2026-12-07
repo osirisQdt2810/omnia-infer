@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from omnia_infer_client.errors import STATUS_OF, ErrorCode
+from omnia_infer.client.errors import STATUS_OF, ErrorCode
 
 
 class ConfigError(ValueError):
@@ -21,7 +21,7 @@ class ConfigError(ValueError):
 
 
 class InferFailure(Exception):
-    """One route's refusal: a stable ``code`` (:class:`~omnia_infer_client.errors.ErrorCode`),
+    """One route's refusal: a stable ``code`` (:class:`~omnia_infer.client.errors.ErrorCode`),
     its HTTP status, and whatever extra fields the body carries alongside ``message``."""
 
     code: str = ErrorCode.ENGINE_ERROR

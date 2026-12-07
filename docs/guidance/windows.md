@@ -18,7 +18,7 @@ Open a Command Prompt in this repository's folder (download it from GitHub as a 
 it, if you do not use git).
 
 1. Create its environment: `py -3 -m venv .venv`
-2. Install omnia-infer into it: `.venv\Scripts\pip install -e client -e .`
+2. Install omnia-infer into it: `.venv\Scripts\pip install -e .`
 3. Create the server's home in this folder: `.venv\Scripts\omnia-infer init`
 4. See what this PC can run: `.venv\Scripts\omnia-infer models list`.
    Each model is listed with each mode (`cpu`, `gpu`): `available`, `blocked` or `no_build`, and

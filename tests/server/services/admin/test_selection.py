@@ -4,9 +4,9 @@ with nothing changed, never touching a fetcher or ``EngineInstaller`` in that ca
 from __future__ import annotations
 
 import pytest
-from omnia_infer_client.schemas.admin.selection import ModelChoice, SelectionUpdate
-from omnia_infer_client.schemas.common import Kind, Mode
 
+from omnia_infer.client.schemas.admin.selection import ModelChoice, SelectionUpdate
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.home import HomeLayout, SelectionStore
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog

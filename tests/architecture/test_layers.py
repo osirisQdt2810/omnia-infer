@@ -3,7 +3,9 @@ a low-level package reaching up, is how "the engine knows about the API" slips i
 time; these checks fail the build the day it does.
 
 A module's unit is its top-level package; for the grouping packages ``inference`` and
-``server``, their second-level package. ``workers/`` is outside the chain (``test_workers.py``).
+``server``, their second-level package. ``workers/`` is outside the chain (``test_workers.py``),
+and so is ``client/``, the API contract every layer may import and which imports none of them
+(``test_client.py``).
 
 Every check is a function over a :class:`~tests.architecture.source_tree.SourceTree`; each is run
 once on the real tree and once on a synthetic tree with a planted violation, which it must
@@ -37,6 +39,8 @@ LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"cli", "__main__"}),
 )
 LAYER_OF = {unit: index for index, layer in enumerate(LAYERS) for unit in layer}
+#: Units outside the chain that every layer may import: the package root and the API contract.
+SHARED = frozenset({"__init__", "client"})
 EVERYWHERE = (MODULE, TYPE_CHECKING, DEFERRED)
 #: Strict rules (every import, wherever it sits): unit -> the units it may import (L2-L7).
 ONLY = {
@@ -95,7 +99,7 @@ def strict_unit_rules(tree: SourceTree) -> list[str]:
         unit = _unit(module)
         for target in tree.reached(module, *EVERYWHERE):
             reached = unit_of(target)
-            if _allowed(module, target) or reached == "__init__":
+            if _allowed(module, target) or reached in SHARED:
                 continue
             if unit in ONLY and reached not in ONLY[unit]:
                 bad.append(f"{module.rel}: {unit} may not import {target}")
@@ -103,7 +107,8 @@ def strict_unit_rules(tree: SourceTree) -> list[str]:
                 bad.append(f"{module.rel}: {unit} never imports {target}")
         if module.package_parts[:2] == ("devices", "machine"):
             stray = [t for t in tree.reached(module, *EVERYWHERE)
-                     if unit_of(t) != "core" and not t.startswith("omnia_infer.devices.machine")]
+                     if unit_of(t) not in {"core", *SHARED}
+                     and not t.startswith("omnia_infer.devices.machine")]
             bad += [f"{module.rel}: devices/machine imports only core, not {t}" for t in stray]
     return bad
 
@@ -150,7 +155,7 @@ CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_i
 
 
 def test_every_unit_has_a_layer():
-    units = {_unit(m) for m in TREE.modules} - {"__init__", "workers", "inference", "server"}
+    units = {_unit(m) for m in TREE.modules} - SHARED - {"workers", "inference", "server"}
     assert units - set(LAYER_OF) == set()
 
 
@@ -189,3 +194,17 @@ _EXPECTED_HITS = {"L1": 1, "L2-L7": 4, "L8": 1, "L9": 2, "L10": 1, "L11": 1}
 def test_each_layer_check_reports_a_planted_violation(rule, tmp_path):
     tree = synthetic_tree(tmp_path, _VIOLATIONS[rule])
     assert len(CHECKS[rule](tree)) == _EXPECTED_HITS[rule], CHECKS[rule](tree)
+
+
+@pytest.mark.parametrize("rule", sorted(CHECKS))
+def test_every_layer_may_import_the_client(rule, tmp_path):
+    """Even the strictest units (``core``, ``devices``) take the shared schemas and error codes
+    from ``client/``: no layer check reports it."""
+    importer = "from omnia_infer.client.schemas.values import Mode\n"
+    tree = synthetic_tree(tmp_path, {
+        "__init__.py": "", "client/__init__.py": "", "client/schemas/__init__.py": "",
+        "client/schemas/values.py": "", "core/__init__.py": "", "core/x.py": importer,
+        "devices/__init__.py": "", "devices/machine/__init__.py": "",
+        "devices/machine/host.py": importer, "inference/__init__.py": "",
+        "inference/engines/__init__.py": "", "inference/engines/base.py": importer})
+    assert CHECKS[rule](tree) == []

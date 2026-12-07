@@ -4,18 +4,19 @@
     __main__.py       the process entry point: ``app.main()``
     app.py            TtsApp, Synthesizer, main(): the ``POST /v1/audio/speech`` front
     encoder.py        AudioEncoder: PCM -> wav/mp3/opus/flac (``wave`` always; ``av`` lazily)
-    synthesizers.py   KokoroWorker, PiperWorker, VietTtsWorker, RequestError
+    synthesizers.py   KokoroWorker, PiperWorker, VietTtsWorker, RequestError, EspeakDataPath
     pins.py           Kokoro's pin tables (data; the catalog reads them too)
 """
 
 from omnia_infer.workers.tts.app import Synthesizer, TtsApp, main
 from omnia_infer.workers.tts.encoder import AudioEncoder
 from omnia_infer.workers.tts.synthesizers import (
+    EspeakDataPath,
     KokoroWorker,
     PiperWorker,
     RequestError,
     VietTtsWorker,
 )
 
-__all__ = ["AudioEncoder", "KokoroWorker", "PiperWorker", "RequestError", "Synthesizer", "TtsApp",
+__all__ = ["AudioEncoder", "EspeakDataPath", "KokoroWorker", "PiperWorker", "RequestError", "Synthesizer", "TtsApp",
            "VietTtsWorker", "main"]

@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 
 from fastapi import APIRouter, Request
-from omnia_infer_client.codec import Codec
-from omnia_infer_client.schemas.openai.images import ImageList, ImageRequest
 
+from omnia_infer.client.codec import Codec
+from omnia_infer.client.schemas.openai.images import ImageList, ImageRequest
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 
 

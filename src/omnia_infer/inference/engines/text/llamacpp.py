@@ -15,8 +15,7 @@ import dataclasses
 import json
 from typing import TYPE_CHECKING, ClassVar
 
-from omnia_infer_client.schemas.common import Mode
-
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import GlibcAtLeast, PlatformPattern
 from omnia_infer.inference.engines.base import TextEngine, register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch
@@ -41,17 +40,17 @@ _CUBLAS = {
         "12.8",
         "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e"
         "5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
-        "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142", 567),
+        "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142", 594346921),
     ("windows", "x86_64"): GpuLibsRequirement(
         "12.8",
         "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd5"
         "8f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl",
-        "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af", 541),
+        "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af", 567544208),
 }
 
 
-def _binary(name: str, archive_mib: int, sha256: str) -> BinaryRequirement:
-    return BinaryRequirement(f"{_RELEASE}/{name}", sha256, archive_mib, _UNPACKED)
+def _binary(name: str, archive_bytes: int, sha256: str) -> BinaryRequirement:
+    return BinaryRequirement(f"{_RELEASE}/{name}", sha256, archive_bytes, _UNPACKED)
 
 
 _MAC_ARM_CPU = _binary("llama-b12977-bin-macos-arm64.tar.gz", 17066377,

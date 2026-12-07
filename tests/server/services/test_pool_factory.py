@@ -11,12 +11,13 @@ import sys
 from pathlib import Path
 
 import pytest
-from omnia_infer_client.schemas.common import Mode
 
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelOffer
+from omnia_infer.inference.engines.launch import EngineEnv
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 
@@ -195,7 +196,7 @@ class TestBuildHand:
         registration = factory.build_hand(self._hand_spec())
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
-        assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "python")
+        assert launch.argv[0] == str(EngineEnv(Path(sys.exec_prefix), Path()).python)
 
     def test_a_dedicated_venv_already_on_disk_is_still_preferred(self, tmp_path):
         """The fallback is for "nothing was ever installed", not a blanket preference for the
@@ -203,16 +204,16 @@ class TestBuildHand:
         (``EngineInstaller`` ran for it, e.g. because a catalog pick shares the same engine)
         keeps using that venv."""
         home = _home(tmp_path)
-        env_dir = home.engine_dir("vllm") / "env" / "bin"
-        env_dir.mkdir(parents=True)
-        (env_dir / "python").write_text("#!/bin/sh\n", encoding="utf-8")  # EngineEnv.installed
-        (env_dir / "vllm").write_text("#!/bin/sh\n", encoding="utf-8")
+        env = EngineEnv(home.engine_dir("vllm") / "env", home.model_cache)
+        env.python.parent.mkdir(parents=True)
+        env.python.write_text("#!/bin/sh\n", encoding="utf-8")  # EngineEnv.installed
+        env.bin_path("vllm").write_text("#!/bin/sh\n", encoding="utf-8")
         factory = _factory(tmp_path, _env("cuda"))
 
         registration = factory.build_hand(self._hand_spec())
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
-        assert launch.argv[0] == str(env_dir / "python")
+        assert launch.argv[0] == str(env.python)
 
     def test_an_install_record_with_no_dedicated_venv_yet_still_names_it(self, tmp_path):
         """An engine genuinely managed (an install record exists)
@@ -228,4 +229,4 @@ class TestBuildHand:
         registration = factory.build_hand(self._hand_spec())
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
-        assert launch.argv[0] == str(home.engine_dir("vllm") / "env" / "bin" / "python")
+        assert launch.argv[0] == str(EngineEnv(home.engine_dir("vllm") / "env", Path()).python)

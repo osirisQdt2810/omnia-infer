@@ -5,8 +5,7 @@ directly from the ported worker so the pins exist in exactly one place, §2.5).
 
 from __future__ import annotations
 
-from omnia_infer_client.schemas.common import Kind, Mode
-
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.catalog.models import (
     ModeFit,

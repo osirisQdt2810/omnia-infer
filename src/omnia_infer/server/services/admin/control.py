@@ -5,8 +5,7 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Optional, Sequence
 
-from omnia_infer_client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
-
+from omnia_infer.client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
 from omnia_infer.core.errors import BadRequest
 
 if TYPE_CHECKING:

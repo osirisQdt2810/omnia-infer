@@ -50,7 +50,16 @@ use the admin API (`/admin/*`, its contract in [docs/openapi.json](docs/openapi.
 | `scripts/` | Install and run |
 | `deploy/` | Run it as a background service, and publish it over HTTPS |
 | `docs/` | The guides above, and the API contract (`openapi.json`) |
-| `src/`, `tests/` | The server and its tests; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
+| `src/`, `tests/` | The server, its Python client and their tests; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
+
+## The Python client
+
+`omnia_infer.client` is the API contract as plain Python: every request and response shape
+(`omnia_infer.client.schemas`), the stable error codes (`.errors`), a tolerant codec (`.codec`),
+every path (`.api_paths`) and a small HTTP client (`InferClient` for `/v1`, `AdminClient` for
+`/admin`) behind a `Transport` you can replace. It ships inside the `omnia-infer` package but uses
+nothing beyond the Python standard library, so a program that cannot install FastAPI or httpx can
+copy it instead: Omnia copies `omnia_infer/__init__.py` and `omnia_infer/client/` into the add-on.
 
 What it downloads and keeps stays inside its home folder (this one, for a checkout): engines and
 llama.cpp builds in `engines/`, models in `models/`, CUDA libraries in `bin/`, tokens and logs in

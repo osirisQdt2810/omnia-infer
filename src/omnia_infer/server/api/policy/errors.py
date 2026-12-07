@@ -10,8 +10,8 @@ from typing import Optional
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from omnia_infer_client.errors import ErrorBody, ErrorCode, ErrorDetail
 
+from omnia_infer.client.errors import ErrorBody, ErrorCode, ErrorDetail
 from omnia_infer.core.errors import InferFailure, retry_after_of
 
 

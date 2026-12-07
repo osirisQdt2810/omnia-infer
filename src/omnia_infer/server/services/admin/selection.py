@@ -11,9 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer_client.schemas.admin.selection import ModelChoice, Selection, SelectionUpdate
-from omnia_infer_client.schemas.common import Mode
-
+from omnia_infer.client.schemas.admin.selection import ModelChoice, Selection, SelectionUpdate
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.inference.catalog.offer import NoVariantForMode
 from omnia_infer.server.services.failures import (
     ModelNotOffered,

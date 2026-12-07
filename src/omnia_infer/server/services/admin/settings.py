@@ -8,8 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from omnia_infer_client.schemas.admin.settings import IdlePolicy, QueuePolicy, ServerSettings
-
+from omnia_infer.client.schemas.admin.settings import IdlePolicy, QueuePolicy, ServerSettings
 from omnia_infer.core.errors import BadRequest
 
 #: ``PUT /admin/settings`` (and its 0.5 alias, ``PUT /settings``) is reachable with any token

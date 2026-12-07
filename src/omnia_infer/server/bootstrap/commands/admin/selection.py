@@ -50,8 +50,7 @@ class SelectionCommand(Command):
         return 0
 
     async def _set(self, container, args: argparse.Namespace) -> int:
-        from omnia_infer_client.schemas.admin.selection import SelectionUpdate
-
+        from omnia_infer.client.schemas.admin.selection import SelectionUpdate
         from omnia_infer.core.errors import InferFailure
         from omnia_infer.core.home import HomeInUse
 
@@ -81,7 +80,7 @@ class SelectionCommand(Command):
     def _choice(raw):
         if not raw:
             return None
-        from omnia_infer_client.schemas.admin.selection import ModelChoice
+        from omnia_infer.client.schemas.admin.selection import ModelChoice
 
         model, sep, mode = raw.rpartition(":")
         if not sep or mode not in ("cpu", "gpu"):

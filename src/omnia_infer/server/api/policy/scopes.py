@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from omnia_infer_client.schemas.common import Scope
+from omnia_infer.client.schemas.values import Scope
 
 #: ``(method, pattern, scope)``. ``*`` matches exactly one path segment; a pattern ending in
 #: ``/*`` matches that segment and everything after it.

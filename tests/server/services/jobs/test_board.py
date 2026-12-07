@@ -105,3 +105,21 @@ async def test_two_jobs_never_run_at_once():
     await until(lambda: board.get(second.id).state == "done")
 
     assert order == ["a:start", "a:end", "b:start", "b:end"]
+
+
+class StopsWhenCancelled:
+    """A step that stops by raising once it is cancelled, as an env build or a download does."""
+
+    async def run(self, progress, cancel):
+        while not cancel.cancelled:
+            await asyncio.sleep(0.005)
+        raise RuntimeError("the install was cancelled")
+
+
+async def test_a_step_that_raises_because_it_was_cancelled_ends_cancelled_not_failed():
+    board = JobBoard()
+    job = board.submit("prepare", "m", [StopsWhenCancelled()])
+    await asyncio.sleep(0.01)
+    board.cancel(job.id)
+    await until(lambda: board.get(job.id).state not in ("queued", "running"))
+    assert (job.state, job.error_code, job.message) == ("cancelled", None, "")
