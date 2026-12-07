@@ -31,7 +31,8 @@
 
 - `GET /admin/machine` reports, per GPU, `eligible` and `eligibility` (why: "no processes",
   "only this server's own processes", "in use by another user", ...), naming no other user.
-  `omnia-infer devices` prints the same reason per device.
+  `omnia-infer devices` prints the same reason per device, under the home's own
+  `[devices] exclusive` (the command now takes `--home`, as every other command does).
 
 ## 0.7.1 (2026-12-07)
 
