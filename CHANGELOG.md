@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.1 (2026-12-07)
+
+0.6.0's first real deployment, on a Linux GPU server, found that every `/v1/*` call and every
+pip-based engine install were broken — no test drove a real HTTP request through the gateway
+proxy to a real worker process, or called `EnvBuilder`/`PipRunner` with their real callback.
+
+- **Every `/v1/*` call is reachable again.** `Worker.send()` no longer replays the inbound
+  request's hop-by-hop headers (RFC 7230 §6.1) nor its `Host`/`Content-Length` onto the local
+  worker: a rewritten (so differently sized) body used to reach a real worker under a stale,
+  mismatched `Content-Length`, crashing a vLLM/uvicorn worker with "Too much data for declared
+  Content-Length".
+- **Transcription works again.** The speech worker's own `Content-Type` lookup is
+  case-insensitive now — the gateway forwards headers lowercase (ASGI-style), so the worker's
+  capitalised lookup always missed, refusing every transcription as "expected
+  multipart/form-data".
+- **Every pip-based engine install (vLLM, diffusers, a fresh faster-whisper) works again.**
+  `EnvBuilder`/`PipRunner`'s own progress callback now takes `(done, total)`, the one shape
+  every install step already reports through, instead of a single percent no real caller ever
+  passed.
+- **vLLM, diffusers and faster-whisper each declare the Python their checked-in lock was
+  resolved for.** A gateway running a different interpreter now gets a provisioned, matching
+  CPython instead of handing its own to pip, which exited 1 on packages resolved for another
+  version.
+- **A model served in GPU mode reports it.** `GET /v1/models` answered `"mode": ""` and
+  `"on_gpu": false` for a model restored or picked in GPU mode (`ModelManager.listing()` never
+  surfaced either); both now reflect the model's real mode.
+
 ## 0.6.0 (2026-12-07)
 
 The server's admin routes move under one `/admin` prefix, each now a typed resource instead of
