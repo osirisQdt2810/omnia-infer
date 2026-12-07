@@ -43,6 +43,11 @@ class SubprocessPipRunner:
     True.
     """
 
+    #: How many of pip's own non-empty lines a failure keeps, to say why instead of only an
+    #: exit code (§3.1): long enough to catch an "ERROR: ..." a few lines above pip's own
+    #: summary, short enough to stay readable in a job's one-line failure message.
+    _TAIL_LINES = 20
+
     def install(self, python: Path, lock_file: Path, *, cwd: Optional[Path] = None,
                progress: FetchProgress = no_progress,
                cancelled: Callable[[], bool] = lambda: False) -> None:
@@ -51,9 +56,13 @@ class SubprocessPipRunner:
              str(lock_file)], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True)
         progress(0, 100)
+        tail: list[str] = []
         try:
             if process.stdout is not None:
-                for _line in process.stdout:
+                for line in process.stdout:
+                    if line.strip():
+                        tail.append(line.strip())
+                        del tail[:-self._TAIL_LINES]
                     if cancelled():
                         process.terminate()
                         raise EnvBuildCancelled("the install was cancelled")
@@ -63,7 +72,9 @@ class SubprocessPipRunner:
                 process.kill()
                 process.wait()
         if code != 0:
-            raise EnvBuildError(f"pip exited with code {code}")
+            detail = "\n".join(tail)
+            raise EnvBuildError(f"pip exited with code {code}:\n{detail}" if detail else
+                                f"pip exited with code {code}")
         progress(100, 100)
 
 

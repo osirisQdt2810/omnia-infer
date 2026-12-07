@@ -129,13 +129,23 @@ def lock_one(engine: str, key: str, python_version: str, requirements: tuple[str
     target = _TARGETS[key]
     dest = LOCKS / engine / f"{target.os_name}-{target.arch}-{target.accelerator}.txt"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    args = ["uv", "pip", "compile", "--generate-hashes", "--python-version", python_version,
+    # The header names how to reproduce this file, never the machine that compiled it: without
+    # --custom-compile-command, uv's own header embeds this invocation's absolute -o path — this
+    # repo is public.
+    args = ["uv", "pip", "compile", "--generate-hashes", "--custom-compile-command",
+           f"python scripts/lock_engines.py {engine}", "--python-version", python_version,
            "--python-platform", target.uv_platform, "-o", str(dest), "-"]
     if extra_index:
         # Several packages (e.g. "packaging") exist on PyTorch's own index too, at a version
         # older than PyPI's; without this, uv's dependency-confusion guard picks the first
         # index's (stale) copy and refuses a dependency that needs the newer one.
-        args[3:3] = ["--extra-index-url", extra_index, "--index-strategy", "unsafe-best-match"]
+        #
+        # --emit-index-url writes the --extra-index-url into the lock file itself: without it,
+        # the installer's pip -- restricted to the lock's own requirements file -- only sees
+        # PyPI, where a "+cu126"/"+cpu" local version pinned here does not exist ("No matching
+        # distribution found").
+        args[4:4] = ["--emit-index-url", "--extra-index-url", extra_index,
+                     "--index-strategy", "unsafe-best-match"]
     _run(args, input="\n".join(requirements) + "\n", text=True, capture_output=True)
     print(f"  -> {dest.relative_to(ROOT)}")
 
