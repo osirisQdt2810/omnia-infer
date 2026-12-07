@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Optional
 from omnia_infer_client.schemas.admin.selection import ModelChoice, Selection, SelectionUpdate
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.catalog.offer import NoVariantForMode
+from omnia_infer.inference.catalog.offer import NoVariantForMode
 from omnia_infer.services.failures import (
     ModelNotOffered,
     ModelNotPrepared,
@@ -26,10 +26,10 @@ from omnia_infer.services.jobs.steps.fetch_weights_step import FetchWeightsStep
 from omnia_infer.services.jobs.steps.warm_step import WarmStep
 
 if TYPE_CHECKING:
-    from omnia_infer.catalog import ModelCatalog
-    from omnia_infer.catalog.offer import ModelFilter, ModelOffer
     from omnia_infer.core.home import HomeLayout, SelectionStore
     from omnia_infer.devices.machine import Environment
+    from omnia_infer.inference.catalog import ModelCatalog
+    from omnia_infer.inference.catalog.offer import ModelFilter, ModelOffer
     from omnia_infer.install import ModelInstaller, ModelLibrary
     from omnia_infer.services.jobs import Job, JobBoard
     from omnia_infer.services.pool_builder import WorkerPoolBuilder

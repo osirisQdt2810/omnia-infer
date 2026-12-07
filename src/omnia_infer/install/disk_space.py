@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from omnia_infer.catalog import PinnedAsset
+from omnia_infer.inference.catalog import PinnedAsset
 from omnia_infer.install.fetch.pinned_fetch import FetchError
 
 #: Headroom over what a fetch takes: a disk filled to the last byte is a broken machine.

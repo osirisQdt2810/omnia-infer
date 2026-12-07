@@ -24,12 +24,11 @@ from omnia_infer.inference.engines.requirements import GpuLibsRequirement
 from omnia_infer.serving.worker_pool import PendingRegistration, WorkerPool
 
 if TYPE_CHECKING:
-    from omnia_infer.catalog.model_spec import ModelSpec
-    from omnia_infer.catalog.model_variant import ModelVariant
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
     from omnia_infer.devices import Device
     from omnia_infer.devices.machine import Environment
+    from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.install import InstallRecord
 
 #: Offloads every layer to the GPU; llama.cpp clamps to what the model actually has.

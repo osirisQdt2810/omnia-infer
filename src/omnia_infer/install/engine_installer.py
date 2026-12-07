@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
-from omnia_infer.catalog import PinnedAsset
+from omnia_infer.inference.catalog import PinnedAsset
 from omnia_infer.inference.engines.launch import EngineEnv
 from omnia_infer.install.binaries.cuda_libs import CudaLibsPins
 from omnia_infer.install.binaries.llamacpp_builds import LlamaCppBuilds

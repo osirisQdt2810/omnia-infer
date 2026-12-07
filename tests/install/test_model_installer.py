@@ -39,7 +39,7 @@ def test_prepare_never_touches_a_fetcher():
 def test_fetch_never_touches_an_engine_installer(tmp_path):
     from omnia_infer_client.schemas.common import Mode
 
-    from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
+    from omnia_infer.inference.catalog.models import ModeFit, ModelVariant
 
     fetched = []
 
@@ -50,7 +50,7 @@ def test_fetch_never_touches_an_engine_installer(tmp_path):
             dest.write_bytes(b"x" * asset.size)
             return dest
 
-    from omnia_infer.catalog.pinned_asset import PinnedAsset
+    from omnia_infer.inference.catalog.models import PinnedAsset
 
     variant = ModelVariant("piper", (Mode.CPU,),
                           assets=(PinnedAsset("http://x/a.onnx", 4, "deadbeef", "a.onnx"),),
