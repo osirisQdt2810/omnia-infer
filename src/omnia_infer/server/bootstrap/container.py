@@ -51,7 +51,7 @@ _ACCELERATOR_PROBES = {"cuda": "nvidia", "metal": "apple", "rocm": "rocm", "vulk
 
 class Container:
     def __init__(self, home_root: Path, *, server_source: Optional[Path] = None,
-                client_source: Optional[Path] = None, public_docs: bool = True,
+                public_docs: bool = True,
                 model_filter_raw: Optional[str] = None,
                 operator_binaries: Optional[Mapping[str, str]] = None,
                 shared_gpus: bool = False, single_device: bool = False) -> None:
@@ -87,12 +87,9 @@ class Container:
         self.model_library = ModelLibrary(self.home.library_file)
         self.engine_uninstaller = EngineUninstaller()
 
-        import omnia_infer_client
-
         server_source = server_source or Path(omnia_infer.__file__).parent
-        client_source = client_source or Path(omnia_infer_client.__file__).parent
         self.engine_installer = EngineInstaller(self.home.root, self.home.model_cache,
-                                                self.version, server_source, client_source)
+                                                self.version, server_source)
         self.model_installer = ModelInstaller(self.engine_installer, PinnedFetch())
 
         self.job_board = JobBoard()
@@ -145,7 +142,7 @@ class Container:
         ANYTHING, leaving a later, genuinely dead pattern unreported): one warning per pattern
         nothing in the catalog ever matches, not one all-or-nothing warning for the whole
         filter string."""
-        from omnia_infer_client.schemas.common import Mode
+        from omnia_infer.client.schemas.common import Mode
 
         if not self.model_filter.raw:
             return

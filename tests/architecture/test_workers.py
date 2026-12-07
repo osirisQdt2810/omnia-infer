@@ -1,7 +1,7 @@
 """Worker rules (W1-W4): ``workers/`` runs inside an engine's own venv, which holds a copy of
-exactly ``omnia_infer/__init__.py``, ``core/__init__.py``, ``core/multipart_form.py`` and
-``workers/`` (``WorkerPackage``) — so a worker that reached any further would fail there, and the
-gateway never reaches into a worker either.
+exactly ``omnia_infer/__init__.py``, ``core/__init__.py``, ``core/multipart_form.py``,
+``workers/`` and ``client/`` (``WorkerPackage``) — so a worker that reached any further would fail
+there, and the gateway never reaches into a worker either.
 
 Every check is a function over a :class:`~tests.architecture.source_tree.SourceTree`; each is run
 once on the real tree and once on a synthetic tree with a planted violation, which it must
@@ -20,7 +20,8 @@ from tests.architecture.source_tree import SOURCE, SourceTree, stdlib, synthetic
 
 TREE = SourceTree()
 #: W1: what a worker may import from ``omnia_infer``.
-WORKER_MAY_IMPORT = ("omnia_infer.workers", "omnia_infer.core.multipart_form")
+WORKER_MAY_IMPORT = ("omnia_infer.workers", "omnia_infer.core.multipart_form",
+                     "omnia_infer.client")
 #: W1: what a worker never imports, wherever the statement sits.
 GATEWAY_ONLY = frozenset({"fastapi", "uvicorn", "httpx"})
 #: W2: the one reach into ``workers/`` from outside it (L5: Kokoro's pins, data only).
@@ -72,17 +73,16 @@ def test_the_tree_keeps_the_worker_rule(rule):
 
 def test_the_worker_package_copies_exactly_what_workers_may_import(tmp_path):
     """W3: ``WorkerPackage``'s copy list is ``__init__.py``, ``core/__init__.py``,
-    ``core/multipart_form.py`` and ``workers/`` — no more, no less."""
-    import omnia_infer_client
-
+    ``core/multipart_form.py``, ``workers/`` and ``client/`` — no more, no less."""
     from omnia_infer.inference.install.env.worker_package import WorkerPackage
 
-    target = WorkerPackage("test", SOURCE, Path(omnia_infer_client.__file__).parent).ensure(
-        tmp_path)
-    copied = {p.relative_to(target / "omnia_infer").as_posix()
-              for p in (target / "omnia_infer").rglob("*.py") if "__pycache__" not in p.parts}
-    expected = {"__init__.py", "core/__init__.py", "core/multipart_form.py"} | {
-        p.relative_to(SOURCE).as_posix() for p in (SOURCE / "workers").rglob("*.py")
+    target = WorkerPackage("test", SOURCE).ensure(tmp_path)
+    copied = {p.relative_to(target).as_posix()
+              for p in target.rglob("*.py") if "__pycache__" not in p.parts}
+    expected = {"omnia_infer/__init__.py", "omnia_infer/core/__init__.py",
+                "omnia_infer/core/multipart_form.py"} | {
+        f"omnia_infer/{p.relative_to(SOURCE).as_posix()}"
+        for package in ("workers", "client") for p in (SOURCE / package).rglob("*.py")
         if "__pycache__" not in p.parts}
     assert copied == expected
 

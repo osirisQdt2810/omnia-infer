@@ -12,8 +12,7 @@ import dataclasses
 import json
 from typing import TYPE_CHECKING, Mapping, Optional
 
-from omnia_infer_client.schemas.openai.speech import VoiceInfo, VoiceList
-
+from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.core.errors import NotConfigured
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.inference.engines.launch import InsufficientMemory

@@ -8,7 +8,7 @@
     retitle()      a neutral process title on a shared box (``setproctitle``, where installed)
 
 ENGINE-SIDE code runs inside an engine's own venv, which has none of the gateway's own
-dependencies (FastAPI, uvicorn) installed — only the stdlib, ``omnia_infer_client``,
+dependencies (FastAPI, uvicorn) installed — only the stdlib, ``omnia_infer.client``,
 ``omnia_infer.core.multipart_form``, ``omnia_infer.workers`` and the engine's own packages
 (§2.2). So every worker speaks HTTP through the stdlib's own ``http.server``.
 

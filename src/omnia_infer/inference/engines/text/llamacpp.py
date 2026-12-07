@@ -15,8 +15,7 @@ import dataclasses
 import json
 from typing import TYPE_CHECKING, ClassVar
 
-from omnia_infer_client.schemas.common import Mode
-
+from omnia_infer.client.schemas.common import Mode
 from omnia_infer.devices.machine import GlibcAtLeast, PlatformPattern
 from omnia_infer.inference.engines.base import TextEngine, register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch

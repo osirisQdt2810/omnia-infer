@@ -6,7 +6,8 @@ import asyncio
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
-from omnia_infer_client.schemas.admin.machine import (
+
+from omnia_infer.client.schemas.admin.machine import (
     Accelerators,
     CpuInfo,
     GpuInfo,

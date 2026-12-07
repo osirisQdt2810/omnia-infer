@@ -4,8 +4,7 @@ duplicates or the ONNX split pipeline the worker never asks for."""
 
 from __future__ import annotations
 
-from omnia_infer_client.schemas.common import Kind, Mode
-
+from omnia_infer.client.schemas.common import Kind, Mode
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant, PinnedAsset
 

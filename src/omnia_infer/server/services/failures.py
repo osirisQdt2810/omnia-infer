@@ -13,8 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from omnia_infer_client.errors import ErrorCode
-
+from omnia_infer.client.errors import ErrorCode
 from omnia_infer.core.errors import InferFailure
 
 

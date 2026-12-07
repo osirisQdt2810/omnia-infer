@@ -4,8 +4,7 @@ byte from 0.5's ``managed/pins/models/speech_models.py`` (itself identical to Om
 
 from __future__ import annotations
 
-from omnia_infer_client.schemas.common import Kind, Mode
-
+from omnia_infer.client.schemas.common import Kind, Mode
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant, PinnedAsset
 
 

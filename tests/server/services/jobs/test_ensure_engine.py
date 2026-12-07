@@ -82,8 +82,6 @@ async def test_a_pip_based_install_reports_progress_through_env_builder_and_pip_
     diffusers, a fresh faster-whisper) crashed with a ``TypeError`` before a single package was
     even downloaded. Only the OS process is faked here (``subprocess.Popen``); ``EnvBuilder``
     and the real ``SubprocessPipRunner`` run unchanged, so the actual contract is exercised."""
-    import omnia_infer_client
-
     import omnia_infer
     from omnia_infer.inference.install.engine import EngineInstaller
     from omnia_infer.inference.install.env import builder as env_builder_module
@@ -98,7 +96,7 @@ async def test_a_pip_based_install_reports_progress_through_env_builder_and_pip_
 
     installer = EngineInstaller(
         tmp_path / "home", tmp_path / "models", "0.6.1",
-        Path(omnia_infer.__file__).parent, Path(omnia_infer_client.__file__).parent,
+        Path(omnia_infer.__file__).parent,
         env_builder=EnvBuilder(create_venv=_fake_venv),
         provisioner=_FakeProvisioner(),
         lock_selector=LockSelector(tmp_path / "locks"))

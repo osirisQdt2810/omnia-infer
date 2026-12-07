@@ -98,7 +98,7 @@ class LockMissing(RuntimeError):
 
 class EngineInstaller:
     def __init__(self, home_root: Path, model_cache: Path, server_version: str,
-                server_source: Path, client_source: Path, *,
+                server_source: Path, *,
                 env_builder: Optional[EnvBuilder] = None,
                 provisioner: Optional[PythonProvisioner] = None,
                 lock_selector: Optional[LockSelector] = None,
@@ -106,7 +106,7 @@ class EngineInstaller:
                 disk_space: Optional[DiskSpace] = None) -> None:
         self._home_root = home_root
         self._model_cache = model_cache
-        self._worker_package = WorkerPackage(server_version, server_source, client_source)
+        self._worker_package = WorkerPackage(server_version, server_source)
         self._env_builder = env_builder or EnvBuilder()
         self._provisioner = provisioner or PythonProvisioner()
         self._lock_selector = lock_selector or LockSelector()
