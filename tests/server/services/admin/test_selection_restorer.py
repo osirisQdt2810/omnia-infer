@@ -8,8 +8,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from omnia_infer.bootstrap import Container
 from omnia_infer.server.api import ApiApp
+from omnia_infer.server.bootstrap.container import Container
 
 
 def _prepare_and_select(home_root: Path, model_id: str, mode: str) -> None:

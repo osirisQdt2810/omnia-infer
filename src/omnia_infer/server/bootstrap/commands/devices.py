@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from omnia_infer.cli.commands.command import Command
+from omnia_infer.server.bootstrap.commands.base import Command
 
 
 class DevicesCommand(Command):

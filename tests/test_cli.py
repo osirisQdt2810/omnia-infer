@@ -35,7 +35,7 @@ def test_tokens_need_no_config_while_state_is_where_it_always_is(tmp_path, monke
 
 
 def test_devices_names_no_home():
-    from omnia_infer.cli.commands import DevicesCommand
+    from omnia_infer.server.bootstrap.commands import DevicesCommand
 
     assert DevicesCommand.homed is False
 

@@ -33,9 +33,8 @@ def test_each_installed_command_names_a_callable(name, target):
     assert callable(getattr(importlib.import_module(module), attribute))
 
 
-@pytest.mark.parametrize("module", ["omnia_infer", "omnia_infer.cli"])
-def test_python_m_runs_the_command(module):
-    done = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True,
+def test_python_m_runs_the_command():
+    done = subprocess.run([sys.executable, "-m", "omnia_infer", "--help"], capture_output=True,
                           text=True, timeout=60)
     assert done.returncode == 0 and "usage: omnia-infer" in done.stdout
 

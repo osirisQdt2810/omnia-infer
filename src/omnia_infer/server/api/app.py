@@ -27,7 +27,7 @@ from omnia_infer.server.api.routes.openai import (
 )
 
 if TYPE_CHECKING:
-    from omnia_infer.bootstrap.container import Container
+    from omnia_infer.server.bootstrap.container import Container
 
 
 class ApiApp:

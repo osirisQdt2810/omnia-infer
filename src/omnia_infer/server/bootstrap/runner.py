@@ -1,18 +1,48 @@
-"""``ServerRunner``: one home's :class:`~omnia_infer.bootstrap.container.Container` -> a running
-gateway — the home lock, the port check, SIGHUP, ``--exit-with-stdin``, uvicorn
-(§2.9)."""
+"""``ServerRunner``: one home's ``Container`` -> a running gateway — the home lock, the port
+check, SIGHUP, ``--exit-with-stdin``, uvicorn (§2.9).
+
+    ServerRunner          serves until told to stop; returns the exit code
+    ServerAlreadyRunning  another gateway holds this home, or its port is taken
+    StdinWatch            stops the server gracefully, models first, once stdin reaches its end
+    PORT_IN_USE, HOME_IN_USE  ``serve``'s exit codes for those two refusals
+
+``--exit-with-stdin`` is how a parent that may die without a word (killed from a task manager)
+ends the gateway: its end of the pipe closes with it, whatever killed it.
+"""
 
 from __future__ import annotations
 
+import os
 import signal
+import sys
+import threading
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer.bootstrap.stdin_watch import StdinWatch
 from omnia_infer.core.home import HomeInUse, HomeLock
 from omnia_infer.core.process.loopback_port import LoopbackPort
 
 if TYPE_CHECKING:
-    from omnia_infer.bootstrap.container import Container
+    import uvicorn
+
+    from omnia_infer.server.bootstrap.container import Container
+
+
+class StdinWatch:
+    def __init__(self, server: "uvicorn.Server") -> None:
+        self._server = server
+
+    def start(self) -> None:
+        threading.Thread(target=self._watch, name="exit-with-stdin", daemon=True).start()
+
+    def _watch(self) -> None:
+        try:
+            fd = sys.stdin.fileno() if sys.stdin is not None else -1
+            while fd >= 0 and os.read(fd, 4096):
+                pass
+        except (OSError, ValueError):
+            pass
+        self._server.should_exit = True
+
 
 #: ``serve``'s exit code when something already listens on its port, or the home is in use.
 PORT_IN_USE = 3
