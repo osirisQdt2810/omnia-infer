@@ -97,9 +97,9 @@ class ModelLibraryService:
                 if m.value in entry.prepared_modes:
                     install_record = self.engine_installation.install_record
                     engine_entry = install_record.read().get(variant.engine)
-                    if engine_entry is not None and engine_entry.env in ("operator", "gateway"):
-                        # Adopted (an operator's own binary, or a 0.5 install beside the
-                        # gateway's interpreter): there is no lock to compare against.
+                    if engine_entry is not None and engine_entry.env == "operator":
+                        # Adopted (an operator's own binary): there is no lock to compare
+                        # against.
                         env_state = "prepared"
                     else:
                         fingerprint = lock_fingerprint(plan)

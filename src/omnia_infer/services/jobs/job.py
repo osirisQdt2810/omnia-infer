@@ -26,8 +26,8 @@ class CancelToken:
 
 @dataclasses.dataclass
 class Job:
-    kind: str  # "prepare" | "fetch" | "selection" | "remove" | "migrate"
-    target: str  # a model id, or "" (selection, migrate)
+    kind: str  # "prepare" | "fetch" | "selection" | "remove"
+    target: str  # a model id, or "" (selection)
     id: str = dataclasses.field(default_factory=lambda: uuid.uuid4().hex)
     state: str = "queued"
     message: str = ""
@@ -36,7 +36,7 @@ class Job:
     cancel: CancelToken = dataclasses.field(default_factory=CancelToken)
     #: Which kinds this job may leave not-ready (``InferenceService``'s own check, so an
     #: unrelated kind keeps answering while this one is mid-pick); None means "every kind"
-    #: (a ``migrate`` job, or any other kind this is never set for).
+    #: (any job this is never set for).
     affected_kinds: Optional[frozenset] = None
 
     @property

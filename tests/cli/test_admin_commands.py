@@ -34,10 +34,10 @@ class TestInit:
         store = DevicesStore(HomeLayout(tmp_path).config_file)
         assert store.operator_binaries() == {"llamacpp": str(binary)}
 
-    def test_re_running_init_on_an_already_0_6_home_does_not_re_migrate(self, tmp_path, capsys):
+    def test_re_running_init_on_an_existing_home_is_harmless(self, tmp_path, capsys):
         _init(tmp_path, capsys)
         assert cli.main(["init", "--home", str(tmp_path)]) == 0
-        assert "migrated" not in capsys.readouterr().out
+        assert "home ready" in capsys.readouterr().out
 
 
 class TestModels:

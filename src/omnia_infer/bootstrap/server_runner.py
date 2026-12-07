@@ -1,5 +1,5 @@
 """``ServerRunner``: one home's :class:`~omnia_infer.bootstrap.container.Container` -> a running
-gateway — the home lock, the migration, the port check, SIGHUP, ``--exit-with-stdin``, uvicorn
+gateway — the home lock, the port check, SIGHUP, ``--exit-with-stdin``, uvicorn
 (§2.9)."""
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class ServerRunner:
         except HomeInUse:
             return HOME_IN_USE
         try:
-            self.container.migrate()
+            self.container.refresh_environment()
             app = ApiApp(self.container).build()
             server = uvicorn.Server(uvicorn.Config(app, host=self.host, port=self.port,
                                                    log_level="info"))

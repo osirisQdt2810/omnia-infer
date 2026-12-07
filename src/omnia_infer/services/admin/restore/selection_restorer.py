@@ -38,7 +38,7 @@ class SelectionRestorer:
 
     def restore(self, environment: "Environment") -> None:
         """``environment`` is taken fresh every call (never stored): a home's own
-        ``operator_binaries`` may change at ``migrate()`` time, after this restorer was built."""
+        ``operator_binaries`` may change at ``refresh_environment()`` time, after this restorer was built."""
         hand_ids = {spec.id for spec in self._hand_config_models() if self._register_hand(spec)}
         for kind, choice in self._selected_choices():
             if choice.model in hand_ids:

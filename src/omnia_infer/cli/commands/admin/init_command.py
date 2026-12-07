@@ -10,7 +10,7 @@ from omnia_infer.cli.failure import Failure
 
 
 class InitCommand(Command):
-    """Creates this home's own ``config.toml``/state, migrating an existing 0.3-0.5 one first.
+    """Creates this home's own folders and state.
 
     An operator's own ``llama-server`` (``--llamacpp-binary``) waives llama.cpp's own
     environment for every mode it can serve (D7); the Rollout's own server step.
@@ -32,15 +32,10 @@ class InitCommand(Command):
         container = Container(resolve_home(args.home))
         try:
             with WriteLock(container.home.gateway_lock_file).held():
-                migrated = container.migrate()
                 if args.llamacpp_binary:
                     container.devices_store.set_operator_binary("llamacpp",
                                                                  args.llamacpp_binary)
         except HomeInUse as exc:
             return Failure(str(exc), code="home_in_use").report()
-        if migrated:
-            print(f"migrated an existing home at {container.home.root} "
-                  "(its old config.toml is kept as config.toml.v05.bak)")
-        else:
-            print(f"home ready at {container.home.root}")
+        print(f"home ready at {container.home.root}")
         return 0

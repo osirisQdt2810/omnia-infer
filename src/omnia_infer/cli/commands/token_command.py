@@ -29,10 +29,10 @@ class TokenCommand(Command):
                                  "(PUT /admin/selection and the rest)")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.auth import LegacyKey, TokenStore
+        from omnia_infer.auth import TokenStore
         from omnia_infer.home import HomeLayout
 
-        # The ONE place tokens.json/api-key.txt live: HomeLayout, the same `serve` reads (a
+        # The ONE place tokens.json lives: HomeLayout, the same `serve` reads (a
         # token issued here under a hand config's own [paths] override used to go somewhere
         # `serve` never looked).
         home = HomeLayout(resolve_home(args.home))
@@ -44,12 +44,7 @@ class TokenCommand(Command):
         if args.action == "adopt":
             return self._adopt(store, args)
         if args.action == "revoke":
-            revoked = store.revoke(args.name)
-            # The gateway adopts the old key file at every start: leave it and a restart
-            # un-revokes.
-            retired = (args.name == LegacyKey.TOKEN_NAME
-                       and LegacyKey(home.state_dir / "api-key.txt").retire())
-            if revoked or retired:
+            if store.revoke(args.name):
                 print(f"revoked {args.name!r} — effective on the next request")
                 return 0
             return Failure(f"no token called {args.name!r}", code="token").report()

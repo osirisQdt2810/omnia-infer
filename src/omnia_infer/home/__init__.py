@@ -5,7 +5,6 @@
     toml_table.py      TomlTable: read/replace one [name] table in config.toml
     selection_store.py SelectionStore: [selection] <-> a selection table
     devices_store.py   DevicesStore: [devices] <-> operator_binaries and the probe settings
-    migration/         HomeMigrationV05: an existing 0.3/0.4/0.5 home onto this layout
 """
 
 from omnia_infer.home.devices_store import DevicesStore
