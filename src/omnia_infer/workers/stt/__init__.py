@@ -1,4 +1,4 @@
-"""The speech-recognition worker (faster-whisper), run by ``omnia_infer.engines.stt``.
+"""The speech-recognition worker (faster-whisper), run by ``omnia_infer.inference.engines.stt``.
 
     whisper_worker.py   WhisperWorker: one model, loaded once, one transcription at a time
     transcript_rows.py  TranscriptRows: segments and words as OpenAI-shaped rows

@@ -17,7 +17,7 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.catalog.offer import Availability, NoVariantForMode
 from omnia_infer.core.errors import BadRequest, NotFound
-from omnia_infer.engines import ENGINES
+from omnia_infer.inference.engines import ENGINES
 from omnia_infer.install.disk_space import DiskSpace
 from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
 from omnia_infer.services.failures import ModelNotOffered, ModeUnsupported

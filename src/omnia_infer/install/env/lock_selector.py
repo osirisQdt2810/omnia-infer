@@ -1,6 +1,6 @@
 """``LockSelector``: ``(engine, os, arch, accelerator) -> its lock file``.
 
-Locks live as package data under ``engines/locks/<engine>/<os>-<arch>-<accel>.txt``, generated
+Locks live as package data under ``inference/engines/locks/<engine>/<os>-<arch>-<accel>.txt``, generated
 by ``scripts/lock_engines.py`` and checked in. A missing lock means the mode is unsupported
 (``no_lock_for_platform``), never an unhashed install.
 """
@@ -10,8 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-#: ``engines/locks/`` relative to this package's own root.
-_DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "engines" / "locks"
+import omnia_infer.inference.engines
+
+#: ``locks/`` inside the engines package (package data).
+_DEFAULT_ROOT = Path(omnia_infer.inference.engines.__file__).resolve().parent / "locks"
 
 
 class LockSelector:

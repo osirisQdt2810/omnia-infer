@@ -3,7 +3,7 @@ not satisfy a 3.13-only engine's requirement at all)."""
 
 from __future__ import annotations
 
-from omnia_infer.engines.requirements import PythonRequirement
+from omnia_infer.inference.engines.requirements import PythonRequirement
 from omnia_infer.install.binaries.python_builds import StandalonePythonPins
 
 _TRIPLE_PLATFORMS = (("macos", "arm64"), ("macos", "x86_64"), ("windows", "x86_64"),

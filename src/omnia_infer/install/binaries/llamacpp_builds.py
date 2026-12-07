@@ -1,4 +1,4 @@
-"""``LlamaCppBuilds``: unpacking a fetched :class:`~omnia_infer.engines.requirements.
+"""``LlamaCppBuilds``: unpacking a fetched :class:`~omnia_infer.inference.engines.requirements.
 BinaryRequirement` (a llama.cpp release archive) into place.
 
 The pin data itself (URL, size, SHA-256, where the binary sits once unpacked) lives with the

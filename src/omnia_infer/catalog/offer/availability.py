@@ -15,7 +15,7 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.catalog.offer.host_memory import HostMemory
 from omnia_infer.catalog.offer.recommender import Recommender
-from omnia_infer.engines import ENGINES
+from omnia_infer.inference.engines import ENGINES
 
 if TYPE_CHECKING:
     from omnia_infer.catalog.model_spec import ModelSpec

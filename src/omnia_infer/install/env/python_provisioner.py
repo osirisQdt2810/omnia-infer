@@ -19,7 +19,7 @@ from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.engines.requirements import PythonRequirement
+    from omnia_infer.inference.engines.requirements import PythonRequirement
 
 #: Candidate host interpreter names, newest first (matched against ``PythonRequirement``).
 _HOST_CANDIDATES = ("python3.13", "python3.12", "python3.11", "python3.10", "python3", "python")

@@ -5,7 +5,7 @@ Moved server-side from Omnia's ``core/runtime/native_runtime/standalone_python.p
 range is found. ONE pin cannot serve every engine (vllm/kokoro's own locks are 3.12;
 diffusers/faster_whisper/piper/sentence_onnx's are 3.13, mlx's is 3.13 too), so this pins one
 build per MINOR version instead — :meth:`StandalonePythonPins.best_for` picks whichever
-satisfies a given :class:`~omnia_infer.engines.requirements.PythonRequirement`.
+satisfies a given :class:`~omnia_infer.inference.engines.requirements.PythonRequirement`.
 
 One pinned release (python-build-standalone 20261201), one archive per (minor version,
 platform), each by exact byte count and SHA-256 — read from that release's own published
@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Optional
 from omnia_infer.catalog import PinnedAsset
 
 if TYPE_CHECKING:
-    from omnia_infer.engines.requirements import PythonRequirement
+    from omnia_infer.inference.engines.requirements import PythonRequirement
 
 RELEASE = "20261201"
 _DOWNLOAD_BASE = ("https://github.com/astral-sh/python-build-standalone/releases/download/"

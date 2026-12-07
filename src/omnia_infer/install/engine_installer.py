@@ -1,4 +1,4 @@
-"""``EngineInstaller``: an :class:`~omnia_infer.engines.requirements.InstallPlan` -> an installed
+"""``EngineInstaller``: an :class:`~omnia_infer.inference.engines.requirements.InstallPlan` -> an installed
 :class:`~omnia_infer.install.env.EngineEnv`.
 
 Runs ONLY inside ``prepare`` (§2.6): it never fetches a model's weights (``PinnedFetch`` is
@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
 from omnia_infer.catalog import PinnedAsset
+from omnia_infer.inference.engines.launch import EngineEnv
 from omnia_infer.install.binaries.cuda_libs import CudaLibsPins
 from omnia_infer.install.binaries.llamacpp_builds import LlamaCppBuilds
 from omnia_infer.install.disk_space import DiskSpace
-from omnia_infer.install.env.engine_env import EngineEnv
 from omnia_infer.install.env.env_builder import EnvBuilder
 from omnia_infer.install.env.lock_selector import LockSelector
 from omnia_infer.install.env.python_provisioner import PythonProvisioner
@@ -26,7 +26,7 @@ from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.engines.requirements import InstallPlan
+    from omnia_infer.inference.engines.requirements import InstallPlan
 
 
 class LockMissing(RuntimeError):
@@ -54,7 +54,7 @@ class EngineInstaller:
                progress: FetchProgress = no_progress,
                cancelled: Callable[[], bool] = lambda: False) -> EngineEnv:
         """Build (or reuse) ``engine_name``'s own venv/binary from ``plan``'s requirements."""
-        from omnia_infer.engines.requirements import (
+        from omnia_infer.inference.engines.requirements import (
             BinaryRequirement,
             GpuLibsRequirement,
             PipLockRequirement,

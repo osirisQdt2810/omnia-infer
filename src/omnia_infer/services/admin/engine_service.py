@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from omnia_infer_client.schemas.admin.engines import EngineInfo, EngineModeSupport
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.engines import ENGINES
+from omnia_infer.inference.engines import ENGINES
 
 if TYPE_CHECKING:
     from pathlib import Path

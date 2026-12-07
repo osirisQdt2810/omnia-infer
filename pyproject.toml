@@ -26,7 +26,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # 0.5's apple/image/stt extras are gone (§2.1, §6 step 7): an engine's own requirements install
-# into ITS OWN venv (install/env/EnvBuilder, from engines/locks/), never the gateway's — `pip
+# into ITS OWN venv (inference/install/env/EnvBuilder, from inference/engines/locks/), never the gateway's — `pip
 # install omnia-infer` is now just the gateway.
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
@@ -38,7 +38,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 # Every engine's checked-in pip lock (§2.6, scripts/lock_engines.py).
-omnia_infer = ["engines/locks/*/*.txt"]
+omnia_infer = ["inference/engines/locks/*/*.txt"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

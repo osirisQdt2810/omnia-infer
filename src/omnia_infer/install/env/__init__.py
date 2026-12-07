@@ -8,7 +8,7 @@
     lock_selector.py      LockSelector: (engine, os, arch, accel) -> its lock file
 """
 
-from omnia_infer.install.env.engine_env import EngineEnv
+from omnia_infer.inference.engines.launch import EngineEnv
 from omnia_infer.install.env.env_builder import EnvBuildCancelled, EnvBuilder, EnvBuildError
 from omnia_infer.install.env.lock_selector import LockSelector
 from omnia_infer.install.env.python_provisioner import NoPythonAvailable, PythonProvisioner

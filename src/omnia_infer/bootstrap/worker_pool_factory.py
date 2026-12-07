@@ -18,10 +18,9 @@ from typing import TYPE_CHECKING
 
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.config.sections.served_model import ServedModel
-from omnia_infer.engines import ENGINES
-from omnia_infer.engines.requirements import GpuLibsRequirement
-from omnia_infer.install.env.engine_env import EngineEnv
+from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
+from omnia_infer.inference.engines.requirements import GpuLibsRequirement
 from omnia_infer.serving.worker_pool import PendingRegistration, WorkerPool
 
 if TYPE_CHECKING:
