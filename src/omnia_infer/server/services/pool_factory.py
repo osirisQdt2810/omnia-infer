@@ -8,6 +8,10 @@ restore (``services.admin.restore.SelectionRestorer``) both build the SAME pool 
 (:meth:`~WorkerPoolFactory.build`), so a model served right after a pick and one re-served
 after a restart cannot drift apart; :meth:`~WorkerPoolFactory.build_hand` is the same promise
 for a hand-config ``[[models]]`` model.
+
+Both read ``config.toml``'s ``[engines.<engine>]`` table as defaults for that engine's options
+(``[engines.vllm] memory_margin_gib``): a model's own option wins, and the table is read again
+whenever a pool is built.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from omnia_infer.client.schemas.values import Mode
+from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import GpuLibsRequirement
@@ -87,7 +92,8 @@ class WorkerPoolFactory:
         # [devices] probe = "cpu" rule), "gpu" otherwise — every hand config on record is GPU.
         mode = "cpu" if spec.probe == "cpu" else "gpu"
         served_model = ServedModel(id=spec.id, kind=spec.kind, mode=mode,
-                                   required_mib=spec.required_mib, options=spec.options)
+                                   required_mib=spec.required_mib,
+                                   options={**self._engine_defaults(spec.engine), **spec.options})
         probe_name = spec.probe or (self.gpu_probe_name if mode == "gpu" else self.cpu_probe_name)
 
         def launch_factory(port: int, device: "Device"):
@@ -127,7 +133,14 @@ class WorkerPoolFactory:
                 options.setdefault(key, value)
         if variant.engine == "llamacpp":
             self._llamacpp_extras(mode, options)
+        for key, value in self._engine_defaults(variant.engine).items():
+            options.setdefault(key, value)
         return options
+
+    def _engine_defaults(self, engine_name: str) -> dict:
+        """``[engines.<engine_name>]`` in ``config.toml``: defaults for that engine's options."""
+        table = TomlTable(self.home.config_file, "engines").read().get(engine_name, {})
+        return dict(table) if isinstance(table, dict) else {}
 
     def _llamacpp_extras(self, mode: Mode, options: dict) -> None:
         operator_binary = self.environment.operator_binaries.get("llamacpp", "")

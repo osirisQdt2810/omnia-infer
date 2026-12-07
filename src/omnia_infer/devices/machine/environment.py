@@ -81,7 +81,8 @@ class Environment:
     cuda_driver: Optional[str] = None
     #: Linux only; None elsewhere or when it could not be read.
     glibc: Optional[str] = None
-    #: ``[devices] exclusive = false``: a shared box, where "one free device" applies.
+    #: The Container's ``shared_gpus``: a shared box, where "one free device" applies (not
+    #: ``[devices] exclusive``, which is about whose processes a GPU holds).
     shared_gpus: bool = False
     #: ``[backends]``/operator binaries that waive a build's ``needs`` (e.g. ``llamacpp``:
     #: ``{"llamacpp": "/opt/llama.cpp/llama-server"}``).

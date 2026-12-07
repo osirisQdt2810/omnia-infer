@@ -26,6 +26,11 @@ _TELLING = re.compile(
     r"illegal instruction|killed|GLIBC", re.IGNORECASE)
 #: How the dynamic loader says a library is older than a program needs.
 _TOO_OLD_RUNTIME = re.compile(r"GLIBC(XX)?_[0-9.]+'? not found")
+#: How PyTorch, CUDA and vLLM say the GPU had too little memory to start a model.
+_OUT_OF_DEVICE_MEMORY = re.compile(
+    r"CUDA out of memory|HIP out of memory|OutOfMemoryError|CUDA error: out of memory|"
+    r"cudaErrorMemoryAllocation|less than desired GPU memory utilization|"
+    r"No available memory for the cache blocks", re.IGNORECASE)
 #: What a token or a key looks like: ours, Hugging Face's, OpenAI's, a bearer header, a key=value
 #: pair.
 _SECRETS = (
@@ -65,6 +70,12 @@ class FailureOutput:
     def runtime_too_old(self) -> bool:
         """Whether the loader said this machine's glibc or libstdc++ is older than needed."""
         return bool(_TOO_OLD_RUNTIME.search(self.text))
+
+    @property
+    def out_of_device_memory(self) -> bool:
+        """Whether the process said the GPU ran out of memory (PyTorch's ``OutOfMemoryError``,
+        CUDA's own error, or vLLM's refusal of the memory it found free)."""
+        return bool(_OUT_OF_DEVICE_MEMORY.search(self.text))
 
     def lines(self, limit: int = 4) -> list[str]:
         """The last ``limit`` lines that say what went wrong, or, when none does, the last
@@ -116,6 +127,10 @@ class RunLog:
             self._offset = log.tell()
             yield log
 
+    def failure(self) -> FailureOutput:
+        """What this run printed, from its header on."""
+        return FailureOutput.from_log(self.path, self._offset)
+
     def failure_summary(self) -> str:
         """The last lines of this run that say why it failed (masked); "" when none do."""
-        return FailureOutput.from_log(self.path, self._offset).summary()
+        return self.failure().summary()

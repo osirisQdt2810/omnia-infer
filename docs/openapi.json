@@ -536,6 +536,16 @@
             "title": "Backend",
             "type": "string"
           },
+          "eligibility": {
+            "default": "",
+            "title": "Eligibility",
+            "type": "string"
+          },
+          "eligible": {
+            "default": true,
+            "title": "Eligible",
+            "type": "boolean"
+          },
           "index": {
             "title": "Index",
             "type": "integer"
@@ -1545,7 +1555,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.7.1"
+    "version": "0.7.2"
   },
   "openapi": "3.1.0",
   "paths": {

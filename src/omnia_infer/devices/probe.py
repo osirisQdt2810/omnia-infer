@@ -2,6 +2,9 @@
 the registry of probes.
 
     Device, DeviceError     one device, and the definition of "free" on a shared machine
+    Eligibility, DevicesInUse
+                            whether ``[devices] exclusive`` lets a model start on a device, and
+                            the refusal when it lets none
     DeviceProbe             lists one kind of hardware's devices, and picks one
     DEVICE_PROBES, register_device_probe, detect()
                             the probe registry, and ``detect()`` for ``probe = "auto"``
@@ -33,6 +36,38 @@ class DeviceError(RuntimeError):
     """The devices could not be read. Never guess one in that case."""
 
 
+class DevicesInUse(RuntimeError):
+    """Every GPU holds another user's process (``[devices] exclusive``): nothing is started on
+    a shared card, and nothing of anyone else's is touched."""
+
+    reason_code = "in_use_by_another_user"
+
+    @classmethod
+    def everywhere(cls) -> DevicesInUse:
+        return cls("every GPU is in use by another user; nothing is started on a shared GPU")
+
+    @classmethod
+    def held(cls, device_ids: Iterable[str]) -> DevicesInUse:
+        """The device ``single_device`` holds us to has become another user's too."""
+        return cls(f"{', '.join(device_ids)} is now in use by another user, and "
+                   "[devices] single_device allows no other GPU")
+
+
+@dataclasses.dataclass(frozen=True)
+class Eligibility:
+    """Whether a new model may start on a device under ``[devices] exclusive``, and why. The
+    reasons name no other user: "in use by another user" is all ``/admin/machine`` says."""
+
+    eligible: bool
+    reason: str
+
+    OFF: ClassVar[str] = "exclusive placement is off ([devices] exclusive = false)"
+    UNSEEN: ClassVar[str] = "this backend does not show who uses the device"
+    IDLE: ClassVar[str] = "no processes"
+    OURS: ClassVar[str] = "only this server's own processes"
+    FOREIGN: ClassVar[str] = "in use by another user"
+
+
 @dataclasses.dataclass(frozen=True)
 class Device:
     """One device, as its probe reports it."""
@@ -49,6 +84,13 @@ class Device:
     env: tuple[tuple[str, str], ...] = ()
     #: A device only this user runs on (a laptop). Busy signals do not apply there.
     exclusive: bool = False
+    #: Whether the probe read who owns this device's compute processes (NVIDIA, ROCm); the two
+    #: counts below mean nothing where it did not.
+    owners_known: bool = False
+    #: Compute processes here this server's own OS user runs.
+    own_apps: int = 0
+    #: Compute processes here anyone else runs, or whose owner could not be read.
+    foreign_apps: int = 0
 
     @property
     def id(self) -> str:
@@ -87,6 +129,18 @@ class Device:
             and self.utilization_pct < IDLE_UTILIZATION_PCT
         )
 
+    def eligibility(self, user_exclusive: bool) -> Eligibility:
+        """Whether a new model may start here: with ``user_exclusive``, only where no compute
+        process is another user's. A backend that cannot see its processes keeps 0.7.1's
+        behaviour."""
+        if not user_exclusive:
+            return Eligibility(True, Eligibility.OFF)
+        if not self.owners_known:
+            return Eligibility(True, Eligibility.UNSEEN)
+        if self.foreign_apps:
+            return Eligibility(False, Eligibility.FOREIGN)
+        return Eligibility(True, Eligibility.OURS if self.own_apps else Eligibility.IDLE)
+
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -104,8 +158,13 @@ class DeviceProbe(abc.ABC):
     #: Lower runs first when the config says ``probe = "auto"``.
     priority: ClassVar[int] = 100
     registry_name: ClassVar[str] = ""
-    #: Every device is this user's own (``[devices] exclusive``): see :meth:`pick`.
+    #: Every device is this user's own, its busy signals waived (the Container's
+    #: ``shared_gpus`` off): see :meth:`pick`.
     exclusive: bool = False
+    #: ``[devices] exclusive``: a model computing on a device starts only where every compute
+    #: process is this server's own OS user's (:meth:`Device.eligibility`). On unless the
+    #: operator turns it off.
+    user_exclusive: bool = True
 
     @classmethod
     @abc.abstractmethod
@@ -135,6 +194,10 @@ class DeviceProbe(abc.ABC):
             found = [dataclasses.replace(d, exclusive=True) for d in found]
         return found
 
+    def eligibility(self, device: Device) -> Eligibility:
+        """:meth:`Device.eligibility` under this probe's :attr:`user_exclusive`."""
+        return device.eligibility(self.user_exclusive)
+
     def pick(self, required_mib: int, prefer: Iterable[str] = (), *,
              single_device: bool = False, computes: bool = True) -> Optional[Device]:
         """A device with ``required_mib`` to spare, preferring one we ALREADY hold.
@@ -145,6 +208,14 @@ class DeviceProbe(abc.ABC):
         index, leaving low indices (often the display GPU) for people. With ``single_device``
         there is no falling back: a device we hold, or none. ``computes`` False is a model that
         runs on the CPU and only takes a place: any device, free or not.
+
+        A model that computes considers only the devices :meth:`Device.eligibility` allows,
+        read again at every call: a card we hold that another user has since started on is not
+        loaded again (what already runs there is left alone; that is not decided here).
+
+        Raises:
+            DevicesInUse: there are devices, and every one is another user's (or, with
+                ``single_device``, the one we hold is).
         """
         prefer = tuple(prefer)
         devices = {d.id: d for d in self.effective_devices()}
@@ -153,6 +224,12 @@ class DeviceProbe(abc.ABC):
             # will do, someone else's busy one included, and the one we hold first.
             held = [devices[i] for i in prefer if i in devices]
             return (held or sorted(devices.values(), key=lambda d: -d.index) or [None])[0]
+        shared = {i for i, d in devices.items() if not self.eligibility(d).eligible}
+        if devices and len(shared) == len(devices):
+            raise DevicesInUse.everywhere()
+        if single_device and any(i in shared for i in prefer):
+            raise DevicesInUse.held(i for i in prefer if i in shared)
+        devices = {i: d for i, d in devices.items() if i not in shared}
         for wanted in prefer:
             held = devices.get(wanted)
             if held is not None and held.has_room(required_mib):

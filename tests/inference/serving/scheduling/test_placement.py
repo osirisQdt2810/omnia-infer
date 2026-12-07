@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
+from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.serving.scheduling.placement import EngineBusy, Placement, Resident
 from tests.helpers import fake_probe, gpu
 
@@ -51,6 +54,9 @@ async def test_single_device_stops_an_idle_resident_to_make_room():
             device = self.list_devices()[0]
             return device if device.has_room(required_mib) else None
 
+        def eligibility(self, device):
+            return device.eligibility(True)
+
     placement = Placement(ShrinkingProbe(), single_device=True)
     held = FakeWorker(device=gpu(0, used=23000, total=24000))
 
@@ -73,3 +79,36 @@ async def test_single_device_refuses_without_make_room_when_it_does_not_fit():
     residents = [Resident("other", held, required_mib=23000, in_flight=lambda: 0)]
     with pytest.raises(EngineBusy, match="does not fit"):
         await placement.place(2000, residents, make_room=False)
+
+
+class TestSingleDeviceOnACardAnotherUserJoined:
+    """``single_device`` with a resident already running on the card: ``[devices] exclusive``
+    is checked on that held card itself (the probe's ``pick`` is not asked then)."""
+
+    @staticmethod
+    def _held(own_apps=0, foreign_apps=0):
+        card = dataclasses.replace(gpu(0, used=1000, total=24000), owners_known=True,
+                                   own_apps=own_apps, foreign_apps=foreign_apps)
+        worker = FakeWorker(device=card)
+        return fake_probe([card]), worker, [Resident("other", worker, 1000, lambda: 0)]
+
+    async def test_a_card_holding_only_our_own_processes_still_places(self):
+        probe, _worker, residents = self._held(own_apps=1)
+        device = await Placement(probe, single_device=True).place(500, residents)
+        assert device.id == "nvidia:0"
+
+    async def test_a_card_another_user_joined_is_refused_and_nothing_is_drained(self):
+        probe, worker, residents = self._held(own_apps=1, foreign_apps=1)
+        with pytest.raises(DevicesInUse, match="nvidia:0 is now in use by another user"):
+            await Placement(probe, single_device=True).place(500, residents, make_room=True)
+        assert worker.running and worker.unloaded_with is None
+
+    async def test_a_model_that_only_takes_a_place_is_not_refused(self):
+        probe, _worker, residents = self._held(foreign_apps=1)
+        device = await Placement(probe, single_device=True).place(0, residents, computes=False)
+        assert device.id == "nvidia:0"
+
+    async def test_turned_off_the_shared_card_places_as_before(self):
+        probe, _worker, residents = self._held(foreign_apps=1)
+        probe.user_exclusive = False
+        assert (await Placement(probe, single_device=True).place(500, residents)).id == "nvidia:0"

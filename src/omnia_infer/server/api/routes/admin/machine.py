@@ -37,7 +37,8 @@ class MachineRouter:
             cpu=CpuInfo(domain.cpu.cores, domain.cpu.model, domain.cpu.load_1m),
             ram_mib=domain.ram_mib, glibc=domain.glibc,
             gpus=tuple(GpuInfo(g.backend, g.index, g.name, g.memory_total_mib,
-                               g.memory_used_mib) for g in domain.gpus),
+                               g.memory_used_mib, g.eligible, g.eligibility)
+                       for g in domain.gpus),
             accelerators=Accelerators(cuda_driver=domain.accelerators.cuda_max,
                                      cuda_max=domain.accelerators.cuda_max,
                                      metal=domain.accelerators.metal,

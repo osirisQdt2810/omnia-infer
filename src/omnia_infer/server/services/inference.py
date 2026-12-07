@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Mapping, Optional
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.core.errors import NotConfigured
 from omnia_infer.core.multipart_form import FormError, MultipartForm
+from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
 from omnia_infer.inference.serving import ModelNotServed
 from omnia_infer.inference.serving.scheduling.placement import EngineBusy
@@ -113,7 +114,9 @@ class InferenceService:
                 (``model_not_served``, 404).
             NotConfigured: no model of ``kind`` is set up yet, and no job is changing that.
             ModelNotReady: the model is still being prepared or selected.
-            GpuUnavailable: the device chosen for it lacks the memory it needs right now.
+            GpuUnavailable: the device chosen for it lacks the memory it needs right now
+                (``insufficient_memory``, its start included), or every GPU is in use by
+                another user (``in_use_by_another_user``, ``[devices] exclusive``).
             EngineBusyFailure: its device is taken right now (``engine_busy``, Retry-After).
         """
         try:
@@ -144,7 +147,7 @@ class InferenceService:
         try:
             return await self.model_manager.forward(model_id, call.method, call.path, call.body,
                                                     dict(call.headers))
-        except InsufficientMemory as exc:
+        except (InsufficientMemory, DevicesInUse) as exc:
             raise GpuUnavailable(str(exc), reason_code=exc.reason_code) from exc
         except EngineBusy as exc:
             raise EngineBusyFailure(f"{model_id!r} cannot start right now: {exc}") from exc
