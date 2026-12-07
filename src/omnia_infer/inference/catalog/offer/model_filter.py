@@ -20,7 +20,7 @@ from omnia_infer_client.schemas.common import Kind, Mode
 from omnia_infer.core.errors import ConfigError
 
 if TYPE_CHECKING:
-    from omnia_infer.catalog.model_spec import ModelSpec
+    from omnia_infer.inference.catalog.models import ModelSpec
 
 _KINDS = {k.value for k in Kind}
 _MODES = {m.value for m in Mode}

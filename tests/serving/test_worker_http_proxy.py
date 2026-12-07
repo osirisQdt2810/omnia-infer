@@ -22,8 +22,8 @@ from fastapi.testclient import TestClient
 
 from omnia_infer.api.openai.audio_router import AudioRouter
 from omnia_infer.api.openai.chat_router import ChatRouter
-from omnia_infer.catalog import ModelCatalog
 from omnia_infer.devices.probes.cpu import CpuProbe
+from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.install.model_library import ModelLibrary
 from omnia_infer.services.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.services.jobs import JobBoard

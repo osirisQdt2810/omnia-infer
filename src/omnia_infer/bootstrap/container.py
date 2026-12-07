@@ -14,12 +14,17 @@ from typing import Mapping, Optional
 import omnia_infer
 from omnia_infer.auth import Lockout, TokenStore
 from omnia_infer.bootstrap.worker_pool_factory import WorkerPoolFactory
-from omnia_infer.catalog import ModelCatalog
-from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelFilter, ModelOffer
 from omnia_infer.core.home import DevicesStore, HomeLayout, SelectionStore
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
 from omnia_infer.devices.machine import Environment
+from omnia_infer.inference.catalog import ModelCatalog
+from omnia_infer.inference.catalog.offer import (
+    AvailabilityResolver,
+    BackendResolver,
+    ModelFilter,
+    ModelOffer,
+)
 from omnia_infer.install import (
     EngineInstaller,
     EngineUninstaller,

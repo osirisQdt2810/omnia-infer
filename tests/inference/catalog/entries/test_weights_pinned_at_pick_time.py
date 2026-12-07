@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from omnia_infer.catalog import ModelCatalog
+from omnia_infer.inference.catalog import ModelCatalog
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 

@@ -8,10 +8,9 @@ from pathlib import Path
 import pytest
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
-from omnia_infer.catalog.pinned_asset import PinnedAsset
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.inference.catalog.models import ModeFit, ModelVariant, PinnedAsset
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import ServedModel
 from omnia_infer.inference.engines.requirements import PythonRequirement

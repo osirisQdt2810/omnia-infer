@@ -18,7 +18,7 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer.catalog import PinnedAsset
+from omnia_infer.inference.catalog import PinnedAsset
 
 if TYPE_CHECKING:
     from omnia_infer.inference.engines.requirements import PythonRequirement

@@ -5,10 +5,9 @@ from __future__ import annotations
 import pytest
 from omnia_infer_client.schemas.common import Kind, Mode
 
-from omnia_infer.catalog.model_spec import ModelSpec
-from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
-from omnia_infer.catalog.offer.model_filter import ModelFilter
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
+from omnia_infer.inference.catalog.offer.model_filter import ModelFilter
 
 
 def _model(id_="qwen3-4b", kind=Kind.TEXT, aliases=()):

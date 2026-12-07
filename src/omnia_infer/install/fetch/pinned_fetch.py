@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 from typing import Callable, Optional, Protocol
 
-from omnia_infer.catalog import PinnedAsset
+from omnia_infer.inference.catalog import PinnedAsset
 from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
 
 #: How much is read and hashed at a time.

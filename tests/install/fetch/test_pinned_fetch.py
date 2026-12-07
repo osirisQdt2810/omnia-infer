@@ -7,7 +7,7 @@ import hashlib
 
 import pytest
 
-from omnia_infer.catalog import PinnedAsset
+from omnia_infer.inference.catalog import PinnedAsset
 from omnia_infer.install.fetch.pinned_fetch import FetchError, PinnedFetch
 
 _BODY = b"0123456789" * 100  # 1000 bytes

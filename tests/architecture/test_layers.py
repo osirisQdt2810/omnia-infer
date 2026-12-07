@@ -31,7 +31,7 @@ SOURCE = Path(omnia_infer.__file__).resolve().parent
 LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"core", "config", "devices", "forms", "auth"}),
     frozenset({"inference.engines"}),
-    frozenset({"catalog", "serving"}),
+    frozenset({"inference.catalog", "serving"}),
     frozenset({"install"}),
     frozenset({"services"}),
     frozenset({"api"}),

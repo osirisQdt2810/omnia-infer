@@ -14,10 +14,10 @@ import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from omnia_infer.catalog import ModelCatalog
-    from omnia_infer.catalog.offer import ModelOffer
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.devices.machine import Environment
+    from omnia_infer.inference.catalog import ModelCatalog
+    from omnia_infer.inference.catalog.offer import ModelOffer
     from omnia_infer.services.admin.selection_service import SelectionService
     from omnia_infer.services.pool_builder import WorkerPoolBuilder
     from omnia_infer.serving import ModelManager

@@ -13,15 +13,14 @@ from typing import TYPE_CHECKING, Optional
 
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.catalog.offer.host_memory import HostMemory
-from omnia_infer.catalog.offer.recommender import Recommender
+from omnia_infer.inference.catalog.offer.recommender import HostMemory, Recommender
 from omnia_infer.inference.engines import ENGINES
 
 if TYPE_CHECKING:
-    from omnia_infer.catalog.model_spec import ModelSpec
-    from omnia_infer.catalog.offer.backend_resolver import BackendResolver
-    from omnia_infer.catalog.offer.model_filter import ModelFilter
     from omnia_infer.devices.machine import Environment
+    from omnia_infer.inference.catalog.models import ModelSpec
+    from omnia_infer.inference.catalog.offer.backend_resolver import BackendResolver
+    from omnia_infer.inference.catalog.offer.model_filter import ModelFilter
 
 
 class Availability(str, enum.Enum):

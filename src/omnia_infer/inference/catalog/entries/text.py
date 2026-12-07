@@ -6,10 +6,8 @@ from __future__ import annotations
 
 from omnia_infer_client.schemas.common import Kind, Mode
 
-from omnia_infer.catalog.model_spec import ModelSpec
-from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
-from omnia_infer.catalog.pinned_asset import PinnedAsset
 from omnia_infer.devices.machine import PlatformPattern
+from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant, PinnedAsset
 
 
 def _gguf(repo: str, commit: str, file: str, size: int, sha256: str) -> PinnedAsset:
@@ -94,6 +92,3 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
             fit={Mode.GPU: ModeFit(15000)}),),
     ),
 )
-
-#: 0.4/0.5's own ids, read unchanged (Omnia stores them).
-LEGACY_IDS: tuple[str, ...] = tuple(m.id for m in TEXT_MODELS)

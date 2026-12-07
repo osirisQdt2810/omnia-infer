@@ -6,11 +6,10 @@ from __future__ import annotations
 
 from omnia_infer_client.schemas.common import Kind, Mode
 
-from omnia_infer.catalog import ModelCatalog
-from omnia_infer.catalog.model_spec import ModelSpec
-from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
-from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.inference.catalog import ModelCatalog
+from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
+from omnia_infer.inference.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.install.install_record import InstallRecord
 from omnia_infer.install.model_installer import ModelInstaller
 from omnia_infer.install.model_library import ModelLibrary
@@ -85,7 +84,7 @@ async def test_prepare_marks_the_model_prepared_in_that_mode(tmp_path):
 async def test_fetch_runs_through_the_model_installer_every_container_actually_wires(tmp_path):
     """``EngineInstallation.model_installer`` is a required field, not an assert-guarded
     optional: a real fetch reaches the weights through it, end to end."""
-    from omnia_infer.catalog.pinned_asset import PinnedAsset
+    from omnia_infer.inference.catalog.models import PinnedAsset
 
     model = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
                       variants=(ModelVariant(

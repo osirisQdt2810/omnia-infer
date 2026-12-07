@@ -13,9 +13,8 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from omnia_infer_client.schemas.common import Mode
 
-    from omnia_infer.catalog.model_spec import ModelSpec
-    from omnia_infer.catalog.model_variant import ModelVariant
     from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+    from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.serving import PendingRegistration
 
 

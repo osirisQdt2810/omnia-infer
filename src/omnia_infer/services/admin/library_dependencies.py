@@ -8,8 +8,8 @@ import dataclasses
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.catalog import ModelCatalog
-    from omnia_infer.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
+    from omnia_infer.inference.catalog import ModelCatalog
+    from omnia_infer.inference.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
     from omnia_infer.install import EngineInstaller, InstallRecord, ModelInstaller
 
 

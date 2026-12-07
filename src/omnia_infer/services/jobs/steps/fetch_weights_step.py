@@ -11,7 +11,7 @@ from omnia_infer.services.jobs.steps.job_step import JobStep
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.catalog.model_variant import ModelVariant
+    from omnia_infer.inference.catalog.models import ModelVariant
     from omnia_infer.install.model_installer import ModelInstaller
     from omnia_infer.install.model_library import ModelLibrary
     from omnia_infer.services.jobs.job import CancelToken

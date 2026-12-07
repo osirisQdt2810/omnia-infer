@@ -20,8 +20,8 @@ from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
 from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
 
 if TYPE_CHECKING:
-    from omnia_infer.catalog.model_variant import ModelVariant
     from omnia_infer.devices.machine import Environment
+    from omnia_infer.inference.catalog.models import ModelVariant
     from omnia_infer.inference.engines.requirements import InstallPlan
 
 
