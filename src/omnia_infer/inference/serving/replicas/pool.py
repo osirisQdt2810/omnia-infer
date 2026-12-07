@@ -93,7 +93,7 @@ class WorkerPool:
         """One request: admitted through the replica's queue, forwarded, or ``QueueFull``.
 
         Returns ``(response, worker)`` — the caller touches ``worker`` once a streamed reply
-        ends (:class:`~omnia_infer.api.stream_relay.StreamRelay`), so the idle clock reflects
+        ends (:class:`~omnia_infer.server.api.routes.openai.stream_relay.StreamRelay`), so the idle clock reflects
         when the stream really finished, not when its headers arrived.
         """
         worker, queue = await self.pick(device)

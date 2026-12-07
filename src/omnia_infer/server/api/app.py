@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 
-from omnia_infer.api.admin import (
+from omnia_infer.server.api.policy import AccessGuard
+from omnia_infer.server.api.policy.errors import ErrorHandlers
+from omnia_infer.server.api.routes.admin import (
     ControlRouter,
     EnginesRouter,
     JobsRouter,
@@ -15,8 +17,7 @@ from omnia_infer.api.admin import (
     SelectionRouter,
     SettingsRouter,
 )
-from omnia_infer.api.error_handlers import ErrorHandlers
-from omnia_infer.api.openai import (
+from omnia_infer.server.api.routes.openai import (
     AudioRouter,
     ChatRouter,
     CompletionsRouter,
@@ -24,7 +25,6 @@ from omnia_infer.api.openai import (
     ImagesRouter,
     ModelsRouter,
 )
-from omnia_infer.api.security import AccessGuard
 
 if TYPE_CHECKING:
     from omnia_infer.bootstrap.container import Container

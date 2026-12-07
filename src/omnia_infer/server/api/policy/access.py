@@ -1,6 +1,8 @@
-"""``AccessGuard``: the one middleware that decides whether a request gets in (0.5's rules,
-unchanged — token, lockout; the admin scope is now :class:`~omnia_infer.api.security.
-scope_policy.ScopePolicy`'s table, not a per-route check)."""
+"""Whether a request gets in.
+
+    ClientAddress   who is asking, for the lockout: the last ``X-Forwarded-For`` hop
+    AccessGuard     the one middleware: token, lockout, and the scope ``ScopePolicy`` names
+"""
 
 from __future__ import annotations
 
@@ -9,14 +11,27 @@ from typing import TYPE_CHECKING
 from omnia_infer_client.errors import ErrorCode
 from omnia_infer_client.schemas.common import Scope
 
-from omnia_infer.api.security.client_address import ClientAddress
-from omnia_infer.api.security.scope_policy import ScopePolicy
+from omnia_infer.server.api.policy.scopes import ScopePolicy
 
 if TYPE_CHECKING:
     from fastapi import Request
 
-    from omnia_infer.auth import Lockout
+    from omnia_infer.server.api.policy.limits import Lockout
     from omnia_infer.server.services.tokens import TokenStore
+
+
+class ClientAddress:
+    @staticmethod
+    def of(request: "Request") -> str:
+        """The LAST ``X-Forwarded-For`` hop across every such header (ngrok forwards the
+        client's own header untouched and adds its own as a second one); the socket's address
+        with no such header."""
+        hops = [h.strip() for v in request.headers.getlist("x-forwarded-for")
+               for h in v.split(",")]
+        hops = [h for h in hops if h]
+        if hops:
+            return hops[-1]
+        return request.client.host if request.client else "unknown"
 
 
 class AccessGuard:
@@ -30,7 +45,7 @@ class AccessGuard:
         self.lockout = lockout
 
     async def __call__(self, request: "Request", call_next):
-        from omnia_infer.api.error_handlers import ErrorResponse
+        from omnia_infer.server.api.policy.errors import ErrorResponse
 
         client = ClientAddress.of(request)
         left = self.lockout.blocked(client)

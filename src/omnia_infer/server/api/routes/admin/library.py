@@ -10,8 +10,8 @@ from omnia_infer_client.schemas.admin.jobs import Job
 from omnia_infer_client.schemas.admin.library import LibraryListing, LibraryModel, PrepareRequest
 from omnia_infer_client.schemas.common import Scope
 
-from omnia_infer.api.dependencies import ApiDependencies
 from omnia_infer.core.errors import Forbidden, NotFound
+from omnia_infer.server.api.dependencies import ApiDependencies
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment

@@ -1,7 +1,7 @@
 """``ApiDependencies``: ``Depends()`` for the token holder, and a per-route scope check.
 
-The middleware (:class:`~omnia_infer.api.security.access_guard.AccessGuard`) already enforces
-:class:`~omnia_infer.api.security.scope_policy.ScopePolicy`'s table; ``require`` is defense in
+The middleware (:class:`~omnia_infer.server.api.policy.access.AccessGuard`) already enforces
+:class:`~omnia_infer.server.api.policy.scopes.ScopePolicy`'s table; ``require`` is defense in
 depth, explicit in the one router that needs it.
 """
 

@@ -8,8 +8,8 @@ from fastapi import APIRouter
 from omnia_infer_client.schemas.admin.jobs import Job
 from omnia_infer_client.schemas.common import Scope
 
-from omnia_infer.api.dependencies import ApiDependencies
 from omnia_infer.core.errors import NotFound
+from omnia_infer.server.api.dependencies import ApiDependencies
 
 if TYPE_CHECKING:
     from omnia_infer.server.services.jobs import JobBoard

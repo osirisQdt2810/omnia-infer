@@ -29,12 +29,12 @@ SOURCE = Path(omnia_infer.__file__).resolve().parent
 #: (``FailureOutput``, ``LibraryPath``) to verify a freshly installed binary actually runs — a
 #: narrow, one-directional reuse of process plumbing, not a reach into request-serving logic.
 LAYERS: tuple[frozenset[str], ...] = (
-    frozenset({"core", "config", "devices", "forms", "auth"}),
+    frozenset({"core", "devices"}),
     frozenset({"inference.engines"}),
     frozenset({"inference.catalog"}),
     frozenset({"inference.install", "inference.serving"}),
     frozenset({"server.services"}),
-    frozenset({"api"}),
+    frozenset({"server.api"}),
     frozenset({"bootstrap"}),
     frozenset({"cli", "__main__"}),
 )
@@ -142,7 +142,7 @@ def test_api_never_imports_serving_directly():
     """``api`` reaches a worker only through ``services`` (§3.2): a route that imported
     ``serving`` itself would have its own copy of what a worker is, not one seam for it."""
     for path in SOURCE_FILES:
-        if _top_package(path) != "api":
+        if _top_package(path) != "server.api":
             continue
         hit = "inference.serving" in _module_level_omnia_imports(path)
         assert not hit, f"{path.relative_to(SOURCE.parent)} imports serving directly"
@@ -151,7 +151,7 @@ def test_api_never_imports_serving_directly():
 def test_fastapi_is_imported_only_in_api_and_bootstrap():
     """§3.2's own rule, named directly: FastAPI is an HTTP-layer concern, never a service's or
     a catalog's own — a service that imported it could not be driven from the CLI without one."""
-    allowed = {"api", "bootstrap"}
+    allowed = {"server.api", "bootstrap"}
     for path in SOURCE_FILES:
         pkg = _top_package(path)
         if pkg in allowed or pkg is None:

@@ -36,7 +36,7 @@ class ServerRunner:
         """Serve until told to stop; the exit code (0 done, or one of the codes above)."""
         import uvicorn
 
-        from omnia_infer.api.app_factory import ApiApp
+        from omnia_infer.server.api.app import ApiApp
 
         if not LoopbackPort(self.port, self.host).is_free():
             return PORT_IN_USE

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
 from omnia_infer_client.schemas.openai.completions import Completion, CompletionRequest
 
-from omnia_infer.api.stream_relay import StreamRelay
+from omnia_infer.server.api.routes.openai.stream_relay import StreamRelay
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 
 
