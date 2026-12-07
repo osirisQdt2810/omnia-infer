@@ -1,5 +1,7 @@
 # One shared 24 GB NVIDIA card: a 14B text model and an image model, together (~13.8 GB).
-# The reference deployment. Serve with:  scripts/run.sh configs/nvidia-24gb.toml
+# The reference hand-written models.
+# Copy its [[models]] blocks into the server's config.toml (docs/guidance/models.md, "A model of
+# your own"); the [server], [paths] and [devices] tables here are not read.
 
 [server]
 host = "127.0.0.1"          # loopback only; reach it through ngrok (deploy/) or an SSH tunnel

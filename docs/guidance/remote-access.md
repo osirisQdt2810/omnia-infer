@@ -16,7 +16,9 @@ accept connections from the internet.
    ([NVIDIA guide](nvidia.md#run)): `ln -s "$PWD/deploy/systemd/omnia-infer-ngrok.service" ~/.config/systemd/user/`,
    then `systemctl --user daemon-reload` and `systemctl --user enable --now omnia-infer-ngrok`.
 
-Omnia's Base URL is then `https://<your-domain>/v1`.
+Omnia's Base URL is then `https://<your-domain>/v1`. To check the tunnel, open
+`https://<your-domain>/health`: it answers, with no token, with `"status": "ok"` and the
+omnia-infer version.
 
 Always publish on your fixed domain, as the service does. Without one, ngrok makes up an address,
 and that address can contain your server's IP.

@@ -1,23 +1,54 @@
 # Change or add models
 
-A server set up with `omnia-infer init` (or by Omnia) has its models chosen from a pinned list:
-`omnia-infer capabilities` shows it, and Omnia's endpoint card or `init --text <id> --stt <id>`
-picks from it ([a server you set up from Omnia](managed-server.md)). This page is about the other
-way: a config file you write.
+omnia-infer serves models in two ways, side by side: models chosen from its pinned list, by Omnia
+or from the command line, and models of your own, written by hand in its `config.toml`.
 
-What omnia-infer serves is then set by a config file in `configs/`. Each `[[models]]` block in it is one
-model, and Omnia lists it under its `id`. The ready-made configs name each model after itself,
-such as `qwen2.5-14b-instruct-awq`.
+## From the pinned list
+
+| To | Run |
+|---|---|
+| See every model, and in which mode (`cpu`, `gpu`) this machine can run it | `.venv/bin/omnia-infer models list` (`--all` adds the ones it cannot run, `--kind text` one kind) |
+| Install what a model needs to run in a mode (its engine, llama.cpp, GPU libraries) | `.venv/bin/omnia-infer models prepare <model> --mode gpu` |
+| Download a model ahead of time | `.venv/bin/omnia-infer models fetch <model> --mode gpu` |
+| Choose what the server serves, downloading what is missing | `.venv/bin/omnia-infer selection set --text <model>:gpu --stt <model>:cpu --image <model>:gpu` |
+| See what it serves | `.venv/bin/omnia-infer selection show` |
+| Free the disk a model takes (`--part weights` or `--part env` for one of the two) | `.venv/bin/omnia-infer models remove <model>` |
+
+These commands work on a stopped server: while it runs, choose from Omnia's endpoint card, or
+through the admin API with an admin token (`GET /admin/models`, `POST /admin/models/<model>/prepare`,
+`PUT /admin/selection`, `DELETE /admin/models/<model>`; the contract is
+[docs/openapi.json](../openapi.json)). `selection set` replaces the speech models with the ones it
+names, so name every speech model you want to keep.
+
+### Examples
+
+- **A better text model on a 16 GB Mac or a small GPU:** `qwen3-4b-instruct-2507-q4_k_m` (about
+  2.5 GB) instead of `qwen3-1.7b-q4_k_m`.
+- **Gemma 4 on a 24 GB NVIDIA card:** `gemma-4-26b-a4b-it` (about 17 GB) runs on llama.cpp's CUDA
+  build. It gives better Vietnamese and fewer stray characters than the 14B Qwen, and starts in
+  about 12 seconds. The prebuilt CUDA build needs a recent Linux (glibc 2.38, Ubuntu 24.04); on an
+  older one, build `llama-server` yourself and tell omnia-infer to use it
+  ([using your own llama-server](managed-server.md#using-your-own-llama-server)).
+- **Speech recognition:** the Whisper sizes are `tiny`, `base`, `small`, `medium` (each also as
+  `.en`, English only and better at it), `large-v3` and `large-v3-turbo`. On an NVIDIA GPU they
+  run through CUDA (the first one also downloads NVIDIA's cuBLAS libraries, once); on a Mac, an
+  AMD or an Intel GPU they run on the processor. Plan on about 1.5 GB of GPU memory for
+  `small.en`, 3 GB for `medium` and 5 GB for `large-v3`.
+
+## A model of your own
+
+A `[[models]]` block in the server's `config.toml` (in its home folder) serves a model the pinned
+list does not have, as written. Omnia lists it under its `id`, and cannot change it. The files in
+`configs/` hold ready-made blocks to copy.
 
 | Setting | Meaning |
 |---|---|
 | `id` | The name Omnia shows, and sends back when it asks for this model. Up to 64 letters, digits, `.`, `_` and `-`, starting with a letter or digit |
 | `kind` | `text`, `image` or `stt` (speech recognition) |
 | `engine` | What runs the model (see below) |
-| `port` | A free local port, used by this model only |
-| `required_mib` | GPU memory the model needs, so it only starts where there is room (GPUs only; not checked with `probe = "vulkan"`, whose memory omnia-infer cannot read) |
+| `required_mib` | GPU memory the model needs, so it only starts where there is room |
+| `probe` | `cpu` runs it on the processor while the other models use the GPU |
 | `[models.options]` | The engine's own settings. `model` names the model to download |
-| `[models.when_cpu_busy]` | Optional. A different `required_mib`, and different options, for when the machine's CPUs are busy as the model starts (see below) |
 
 | Engine | Runs on | What `model` is | Other options |
 |---|---|---|---|
@@ -25,90 +56,20 @@ such as `qwen2.5-14b-instruct-awq`.
 | `vllm` | NVIDIA, AMD | A Hugging Face model | `max_model_len`, `gpu_memory_utilization` |
 | `llamacpp` | Every platform | A local `.gguf` file, or `hf_repo = "<repo>:<quantization>"` instead. With both, `model` names a file in that repo | `ctx_size`, `gpu_layers`, `binary` |
 | `diffusers` | NVIDIA, AMD (Mac and CPU untried) | A Hugging Face image model | `steps`, `cpu_offload` |
-| `faster_whisper` | Every platform: an NVIDIA GPU through CUDA, the processor elsewhere | The folder of a Whisper model `omnia-infer models fetch whisper-<size>` downloaded (its full path) | `compute_type`, `cuda_libs`, `cpu_threads`, `beam_size` |
 
-## Examples
+The engine runs in the environment `models prepare` installed for it when a pinned model already
+uses it; otherwise install it into omnia-infer's own environment first (for example
+`.venv/bin/pip install vllm`). With vLLM, `gpu_memory_utilization` is the most of the GPU it asks
+for: it asks for less when less is free when it starts.
 
-- **A larger model on a Mac with 16 GB.** In `configs/mac-mlx-small.toml`, set
-  `model = "mlx-community/Qwen2.5-7B-Instruct-4bit"` (about 4.3 GB), and `id` to its name,
-  `qwen2.5-7b-instruct-4bit`. Then pick the new name in Omnia. Until you do, Omnia's requests
-  under the old name still reach the text model.
-- **A second text model.** Add another `[[models]]` block with its own `id` and `port`. Omnia then
-  lists both.
-- **Gemma 4 instead of Qwen, on the same 24 GB NVIDIA card.** `configs/nvidia-24gb-gemma4.toml`
-  serves Gemma 4 26B-A4B (text) next to the image model. It gives better Vietnamese and fewer
-  stray characters than the 14B Qwen, and starts in about 12 seconds. It runs on llama.cpp, so
-  first build `llama-server` with CUDA into `bin/` (this takes a few minutes). The build needs the
-  CUDA toolkit (`nvcc`, not only the driver) and the OpenSSL development headers: with libcurl
-  switched off, llama.cpp downloads models through its own built-in HTTPS client.
+A newly named model is downloaded on its first request. Restart omnia-infer after a change: a
+block with a mistake is skipped, and the server's output names the mistake.
 
-  ```
-  git clone --depth 1 https://github.com/ggml-org/llama.cpp.git bin/llama.cpp
-  cmake -S bin/llama.cpp -B bin/llama.cpp/build -DGGML_CUDA=ON -DLLAMA_CURL=OFF -DBUILD_SHARED_LIBS=OFF
-  cmake --build bin/llama.cpp/build --target llama-server -j
-  ln -s llama.cpp/build/bin/llama-server bin/llama-server
-  ```
+## Other settings
 
-  Then name the config in `deploy/omnia-infer.env`, restart omnia-infer, and pick
-  `gemma-4-26b-a4b-it` as the text model in Omnia. The model (about 17 GB) is downloaded on its
-  first request. Both models always stay on one card. When the machine's CPUs are idle as Gemma
-  starts, part of it is kept in the machine's memory rather than on the card, which leaves room
-  for the image model beside it; that needs about 10 GB of free system memory. When other people
-  keep the CPUs busy, that part would slow Gemma to a crawl, so it takes the whole card instead,
-  and the two models take turns on it: switching between text and pictures then costs a model
-  start (about 12 seconds for Gemma, about 25 for the image model).
-
-## Speech recognition
-
-A `kind = "stt"` model answers `/v1/audio/transcriptions`, the way OpenAI's speech-to-text does,
-with each word's timing and probability when asked. It needs the speech engine, installed by
-`scripts/install.sh` (or `pip install -e .[stt]`).
-
-1. Download a Whisper model: `.venv/bin/omnia-infer models fetch whisper-small.en`. It prints the
-   folder it was put in. The sizes are `tiny`, `base`, `small`, `medium` (each also as `.en`,
-   English only and better at it), `large-v3` and `large-v3-turbo`.
-2. On an NVIDIA GPU, download the libraries it loads there, once:
-   `.venv/bin/omnia-infer engines fetch cuda-libs`. It prints their folder too.
-3. Add a `[[models]]` block with `kind = "stt"`, `engine = "faster_whisper"`, its own `port`, and
-   under `[models.options]` `model` = the model's folder and, on an NVIDIA GPU, `cuda_libs` = the
-   libraries' folder. `configs/nvidia-24gb-gemma4.toml` has one to uncomment.
-
-`compute_type` is `auto` by default: `float16` on an NVIDIA GPU, `int8` on the processor.
-`int8_float16` halves a large model's GPU memory. On a Mac, an AMD or an Intel GPU it always runs
-on the processor, and takes none of the GPU's memory. Plan on about 1.5 GB of GPU memory for
-`small.en`, 3 GB for `medium` and 5 GB for `large-v3`.
-
-## After a change
-
-Check the file with `.venv/bin/omnia-infer models -c <config>`, which names any mistake, then
-restart omnia-infer. A newly named model is downloaded on its first request, into `.model-cache/`.
-
-Other settings worth knowing:
-
-- `[server] idle_timeout_minutes`: how long a model may sit unused before it stops (default 30).
-  This file setting is only the default: the idle time can also be changed, between 1 minute and
-  one day, from the endpoint card in Omnia, without a restart, and that choice is kept until it
-  is changed again. The card's GPU row sets it for the models on the GPU alone.
-- `probe` in a `[[models]]` entry: the hardware that one model uses, instead of `[devices] probe`.
-  `probe = "cpu"` runs a model on the processor while the others use the GPU (a speech model
-  beside a large text model, say).
-- `[devices] probe`: which hardware to use: `auto`, `nvidia`, `rocm`, `apple`, `cpu` or `vulkan`.
-  `auto` never picks `vulkan`: name it to run a llama.cpp Vulkan build on a GPU through its
-  Vulkan driver, which is how an AMD or Intel GPU runs on Windows, and any GPU on Linux without a
-  CUDA or ROCm setup. `omnia-infer capabilities` says whether this machine has one.
-- `[devices] single_device`: keep every model on one GPU (default `false`). Off, a model that
-  does not fit beside the one already running takes a second free GPU. On, it never does: it
-  starts beside the others when there is room, and otherwise waits until they have answered
-  the requests they are working on, stops them, and starts in their place. The models then
-  take turns, and the next request for a stopped one does the same in reverse. Use it on a
-  machine you share, where taking a second GPU would take one from someone else. When no
-  model is running, the first one to start picks a free GPU, as without this setting.
-- `[server] cpu_busy_load` and `[models.when_cpu_busy]`: a model that keeps part of itself in
-  the machine's memory computes that part on the CPU, which is fast while the CPUs are idle
-  and very slow when other people keep them busy. A `when_cpu_busy` table under a model gives
-  the settings to use instead when the CPUs are busy at the moment the model starts: its own
-  `required_mib`, and an `options` table whose entries replace the model's options of the same
-  name (a list is replaced whole). The CPUs count as busy when the machine's load over the
-  last minute, per CPU, is at least `cpu_busy_load` (default `0.7`). A model already running
-  keeps the settings it started with until it stops. The log names the settings each start
-  used and the load that decided it, and `/status` shows them as each model's `profile`.
+- **How long a model may sit unused before it stops** (30 minutes by default): set from the
+  endpoint card in Omnia, between 1 minute and one day, without a restart (`PUT /admin/settings`
+  for other programs). The card's GPU row sets it for the models on the GPU alone.
+- **A busy GPU:** when the GPU a model needs is taken (another model, or another user, holds it),
+  a request is answered `engine_busy` (or `gpu_unavailable` when it lacks the memory), with a
+  `Retry-After` header; it works again once the GPU frees up.
