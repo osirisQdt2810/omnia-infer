@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import types
 
-import omnia_infer.platforms.cpu.device as mod
-from omnia_infer.devices import Host, Support, detect
-from omnia_infer.platforms.cpu.device import CpuProbe
+import omnia_infer.devices.probes.cpu as mod
+from omnia_infer.devices import Support, detect
+from omnia_infer.devices.machine import Host
+from omnia_infer.devices.probes.cpu import CpuProbe
 
 
 class TestCpu:

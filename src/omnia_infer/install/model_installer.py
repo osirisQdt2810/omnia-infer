@@ -21,8 +21,8 @@ from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
 
 if TYPE_CHECKING:
     from omnia_infer.catalog.model_variant import ModelVariant
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.engines.requirements import InstallPlan
-    from omnia_infer.environment import Environment
 
 
 class ModelInstaller:

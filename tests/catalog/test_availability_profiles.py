@@ -8,7 +8,7 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.offer import Availability, AvailabilityResolver, BackendResolver
-from omnia_infer.environment import Environment, MemoryModel, Platform
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 
 CATALOG = ModelCatalog()
 

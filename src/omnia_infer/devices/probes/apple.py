@@ -9,11 +9,11 @@ from omnia_infer.devices import (
     Device,
     DeviceError,
     DeviceProbe,
-    Host,
     Reason,
     Support,
     register_device_probe,
 )
+from omnia_infer.devices.machine import Host
 
 
 @register_device_probe("apple")

@@ -12,7 +12,7 @@ from omnia_infer.engines import ENGINES
 if TYPE_CHECKING:
     from omnia_infer.catalog.model_spec import ModelSpec
     from omnia_infer.catalog.model_variant import ModelVariant
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
 
 
 class BackendResolver:

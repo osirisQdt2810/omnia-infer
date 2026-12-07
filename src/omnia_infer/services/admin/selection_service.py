@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from omnia_infer.catalog import ModelCatalog
     from omnia_infer.catalog.offer import ModelFilter, ModelOffer
     from omnia_infer.core.home import HomeLayout, SelectionStore
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.install import ModelInstaller, ModelLibrary
     from omnia_infer.services.jobs import Job, JobBoard
     from omnia_infer.services.pool_builder import WorkerPoolBuilder

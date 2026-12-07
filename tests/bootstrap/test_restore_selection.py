@@ -150,7 +150,7 @@ model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
 
     container.restore_selection()
 
-    from omnia_infer.devices.device import Device
+    from omnia_infer.devices.probe import Device
 
     (pool, _on_gpu), = container.model_manager.pools()
     device = Device(backend="nvidia", index=0, name="nvidia", memory_total_mib=24000)

@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from omnia_infer.environment import Environment, MemoryModel, Platform
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.install.install_record import InstallRecord
 from omnia_infer.services.jobs.job import CancelToken
 from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress

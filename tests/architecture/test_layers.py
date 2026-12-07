@@ -3,7 +3,7 @@ way. A cycle, or a low-level package reaching up, is how "the engine knows about
 in a line at a time; this test fails the build the day it does.
 
 Checked on module-level imports only (a function-local import, like ``devices.registry.detect``'s
-deferred ``import omnia_infer.platforms``, is a deliberate runtime wiring choice, not a layering
+deferred ``import omnia_infer.devices.probes``, is a deliberate runtime wiring choice, not a layering
 fact) and skips anything inside ``if TYPE_CHECKING:`` — a type-only reference costs nothing at
 import time, so it is exempt from the layer order the same way ``engines/`` exempts its type
 hints onto ``ServedModel``/``Device``/``EngineEnv`` without a runtime dependency on their layers.
@@ -29,8 +29,8 @@ SOURCE = Path(omnia_infer.__file__).resolve().parent
 #: (``FailureOutput``, ``LibraryPath``) to verify a freshly installed binary actually runs — a
 #: narrow, one-directional reuse of process plumbing, not a reach into request-serving logic.
 LAYERS: tuple[frozenset[str], ...] = (
-    frozenset({"core", "config", "environment", "devices", "forms", "auth"}),
-    frozenset({"platforms", "engines"}),
+    frozenset({"core", "config", "devices", "forms", "auth"}),
+    frozenset({"engines"}),
     frozenset({"catalog", "serving"}),
     frozenset({"install"}),
     frozenset({"services"}),

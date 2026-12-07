@@ -5,7 +5,8 @@ from __future__ import annotations
 import time
 from typing import Optional
 
-from omnia_infer.devices import MachineProbe, MachineReport
+from omnia_infer.devices import MachineProbe
+from omnia_infer.devices.machine import MachineReport
 
 
 class MachineService:

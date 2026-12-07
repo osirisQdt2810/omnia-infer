@@ -9,7 +9,7 @@ from omnia_infer_client.schemas.common import Kind, Mode
 from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.pinned_asset import PinnedAsset
-from omnia_infer.environment import PlatformPattern
+from omnia_infer.devices.machine import PlatformPattern
 
 #: stabilityai/sdxl-turbo, pinned at its current HEAD commit (§7: read from the HF API, not
 #: invented). The 18 files ``AutoPipelineForText2Image.from_pretrained(..., variant="fp16")``

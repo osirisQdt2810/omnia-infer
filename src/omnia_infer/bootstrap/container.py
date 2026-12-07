@@ -19,7 +19,7 @@ from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, Mod
 from omnia_infer.core.home import DevicesStore, HomeLayout, SelectionStore
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
-from omnia_infer.environment import Environment
+from omnia_infer.devices.machine import Environment
 from omnia_infer.install import (
     EngineInstaller,
     EngineUninstaller,
@@ -60,7 +60,7 @@ class Container:
         self.public_docs = public_docs
         self.devices_store = DevicesStore(self.home.config_file)
 
-        from omnia_infer import platforms as _platforms  # noqa: F401 - registers device probes
+        from omnia_infer.devices import probes as _probes  # noqa: F401 - registers device probes
 
         report = MachineProbe().report()
         # The home's own [devices] operator_binaries (init --llamacpp-binary) unless the caller is explicit (tests, mainly).

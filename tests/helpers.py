@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.core.home import ModelSpec
-from omnia_infer.devices import CpuLoad, Device, DeviceProbe
+from omnia_infer.devices import Device, DeviceProbe
+from omnia_infer.devices.machine import CpuLoad
 
 #: What only Linux and macOS have: process groups and their signals, file modes, SIGHUP.
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")

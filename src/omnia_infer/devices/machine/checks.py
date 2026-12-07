@@ -7,7 +7,7 @@ import dataclasses
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.environment.environment import Environment
+    from omnia_infer.devices.machine.environment import Environment
 
 
 def _parsed(version: str) -> tuple[int, ...]:

@@ -30,7 +30,7 @@ _REMOVE_PARTS = frozenset({"all", "env", "weights"})
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.install import ModelLibrary
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.services.jobs import Job, JobBoard

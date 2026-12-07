@@ -9,7 +9,7 @@ from omnia_infer_client.schemas.common import Kind, Mode
 from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.pinned_asset import PinnedAsset
-from omnia_infer.environment import PlatformPattern
+from omnia_infer.devices.machine import PlatformPattern
 
 
 def _gguf(repo: str, commit: str, file: str, size: int, sha256: str) -> PinnedAsset:

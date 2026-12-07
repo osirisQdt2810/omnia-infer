@@ -7,17 +7,17 @@ from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer_client.schemas.common import Mode
 
+from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.registry import register_engine
 from omnia_infer.engines.requirements import InstallPlan, PipLockRequirement, PythonRequirement
 from omnia_infer.engines.tts.base import TextToSpeechEngine
 from omnia_infer.engines.worker_launch import WorkerLaunch
-from omnia_infer.environment import PlatformPattern
 
 if TYPE_CHECKING:
     from omnia_infer.config.sections.served_model import ServedModel
     from omnia_infer.devices import Device
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.install.env.engine_env import EngineEnv
 
 _PYTHON_RANGE = PythonRequirement((3, 10))

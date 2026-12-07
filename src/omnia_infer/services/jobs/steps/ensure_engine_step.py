@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from omnia_infer.services.jobs.steps.job_step import JobStep
 
 if TYPE_CHECKING:
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.install.engine_installer import EngineInstaller
     from omnia_infer.install.install_record import InstallRecord
     from omnia_infer.services.jobs.job import CancelToken

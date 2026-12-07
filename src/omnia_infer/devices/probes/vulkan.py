@@ -14,15 +14,8 @@ import ctypes
 import os
 from pathlib import Path
 
-from omnia_infer.devices import (
-    Device,
-    DeviceProbe,
-    DisplayAdapters,
-    Host,
-    Reason,
-    Support,
-    register_device_probe,
-)
+from omnia_infer.devices import Device, DeviceProbe, Reason, Support, register_device_probe
+from omnia_infer.devices.machine import DisplayAdapters, Host
 
 #: Where Linux keeps the installed Vulkan drivers' manifests (with ``$XDG_DATA_HOME``'s, below).
 ICD_DIRS = (Path("/usr/share/vulkan/icd.d"), Path("/usr/local/share/vulkan/icd.d"),

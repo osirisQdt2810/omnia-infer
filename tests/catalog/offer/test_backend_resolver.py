@@ -7,7 +7,7 @@ from omnia_infer_client.schemas.common import Kind, Mode
 from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.offer.backend_resolver import BackendResolver
-from omnia_infer.environment import Environment, MemoryModel, Platform
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 
 
 def _linux_cuda():

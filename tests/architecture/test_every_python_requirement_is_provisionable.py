@@ -11,9 +11,9 @@ and pip was left to fail with an opaque exit code.
 
 from __future__ import annotations
 
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.engines import ENGINES
 from omnia_infer.engines.requirements import PythonRequirement
-from omnia_infer.environment import Environment, MemoryModel, Platform
 from omnia_infer.install.binaries.python_builds import StandalonePythonPins
 
 #: One throwaway Environment per build's own plan call — every ``_plan``/``_cpu_plan``/
