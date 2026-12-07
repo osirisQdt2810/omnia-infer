@@ -34,7 +34,7 @@ class ErrorCode:
     QUEUE_FULL = "queue_full"
     ENGINE_ERROR = "engine_error"
     EXCEED_CONTEXT_SIZE_ERROR = "exceed_context_size_error"
-    #: 0.5's code for a model named but not served (``V05Routes``/``ModelResolver``).
+    #: A model named but not served (``ModelResolver``).
     MODEL_NOT_SERVED = "model_not_served"
 
 

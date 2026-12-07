@@ -7,10 +7,6 @@
     security/        AccessGuard, ScopePolicy, ClientAddress
     openai/          /v1/chat, /completions, /embeddings, /audio, /images, /models
     admin/           /admin/machine, /models, /engines, /selection, /jobs, /settings, /status
-
-``api/legacy/`` (0.5's ``/v1`` aliases and setup-wizard routes) is not part of this PR: every
-0.6 client speaks the typed routers above; a 0.5 client upgrading reads the admin API's own
-guide. Tracked as follow-up work, same as ``home/migration/``.
 """
 
 from omnia_infer.api.app_factory import ApiApp

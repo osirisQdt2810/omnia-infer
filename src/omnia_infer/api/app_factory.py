@@ -16,7 +16,6 @@ from omnia_infer.api.admin import (
     SettingsRouter,
 )
 from omnia_infer.api.error_handlers import ErrorHandlers
-from omnia_infer.api.legacy import V05Routes
 from omnia_infer.api.openai import (
     AudioRouter,
     ChatRouter,
@@ -57,9 +56,6 @@ class ApiApp:
             AudioRouter(c.inference_service, c.voice_directory),
             ImagesRouter(c.inference_service),
             ModelsRouter(c.model_manager),
-            V05Routes(c.machine_service, c.engine_service, c.library_service,
-                     c.selection_service, c.control_service, c.settings_service, c.job_board,
-                     c.environment, c.version),
         ):
             app.include_router(routes.router())
         app.add_api_route("/health", self._health, methods=["GET"])
