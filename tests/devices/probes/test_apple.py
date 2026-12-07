@@ -7,9 +7,10 @@ import types
 
 import pytest
 
-import omnia_infer.platforms.apple.device as mod
-from omnia_infer.devices import DeviceError, Host, Reason, Support
-from omnia_infer.platforms.apple.device import AppleSiliconProbe
+import omnia_infer.devices.probes.apple as mod
+from omnia_infer.devices import DeviceError, Reason, Support
+from omnia_infer.devices.machine import Host
+from omnia_infer.devices.probes.apple import AppleSiliconProbe
 
 _SIXTEEN_GB = 16 * 1024**3
 

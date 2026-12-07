@@ -13,7 +13,7 @@ from omnia_infer_client.schemas.common import Scope
 from omnia_infer.api.dependencies import ApiDependencies
 
 if TYPE_CHECKING:
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.services.admin import SelectionService
 
 

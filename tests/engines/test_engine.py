@@ -12,9 +12,9 @@ from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.pinned_asset import PinnedAsset
 from omnia_infer.config.sections.served_model import ServedModel
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.engines import ENGINES
 from omnia_infer.engines.requirements import PythonRequirement
-from omnia_infer.environment import Environment, MemoryModel, Platform
 from tests.helpers import lock_python_version
 
 
@@ -140,7 +140,7 @@ class TestHfHubCacheOnlyForACatalogPick:
 
     @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
     def test_a_hand_config_sets_no_hf_hub_env_at_all(self, engine_name, tmp_path):
-        from omnia_infer.devices.device import Device
+        from omnia_infer.devices.probe import Device
         from omnia_infer.install.env.engine_env import EngineEnv
 
         model = ServedModel(id="m", kind="text", mode="gpu", options={"model": "some/repo"})
@@ -153,7 +153,7 @@ class TestHfHubCacheOnlyForACatalogPick:
 
     @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
     def test_a_catalog_pick_sets_hf_hub_cache_and_forces_offline(self, engine_name, tmp_path):
-        from omnia_infer.devices.device import Device
+        from omnia_infer.devices.probe import Device
         from omnia_infer.install.env.engine_env import EngineEnv
 
         model = ServedModel(id="m", kind="text", mode="gpu",

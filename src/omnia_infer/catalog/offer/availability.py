@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from omnia_infer.catalog.model_spec import ModelSpec
     from omnia_infer.catalog.offer.backend_resolver import BackendResolver
     from omnia_infer.catalog.offer.model_filter import ModelFilter
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
 
 
 class Availability(str, enum.Enum):

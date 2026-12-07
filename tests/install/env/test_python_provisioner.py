@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.engines.requirements import PythonRequirement
-from omnia_infer.environment import Environment, MemoryModel, Platform
 from omnia_infer.install.binaries.python_builds import ARCHIVE_ROOT, StandalonePythonPins
 from omnia_infer.install.env.python_provisioner import NoPythonAvailable, PythonProvisioner
 

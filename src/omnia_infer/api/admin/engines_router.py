@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from omnia_infer_client.schemas.admin.engines import EngineInfo
 
 if TYPE_CHECKING:
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.services.admin import EngineService
 
 

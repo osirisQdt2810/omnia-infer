@@ -11,7 +11,7 @@ from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.pinned_asset import PinnedAsset
 from omnia_infer.catalog.voice_spec import VoiceSpec
-from omnia_infer.environment import PlatformPattern
+from omnia_infer.devices.machine import PlatformPattern
 
 
 def _piper_voice(voice: str, *, weights_sha256: str, weights_size: int, config_sha256: str,

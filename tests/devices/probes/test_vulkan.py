@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-import omnia_infer.platforms.vulkan.device as mod
-from omnia_infer.devices import DisplayAdapters, Host, Reason, Support, detect
-from omnia_infer.platforms.vulkan.device import VulkanProbe
+import omnia_infer.devices.probes.vulkan as mod
+from omnia_infer.devices import Reason, Support, detect
+from omnia_infer.devices.machine import DisplayAdapters, Host
+from omnia_infer.devices.probes.vulkan import VulkanProbe
 
 LINUX = Host("linux", "x86_64")
 

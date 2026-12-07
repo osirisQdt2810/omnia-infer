@@ -15,7 +15,7 @@ from omnia_infer.engines import ENGINES
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.install import EngineUninstaller, InstallRecord, ModelLibrary
     from omnia_infer.serving import ModelManager
 

@@ -25,8 +25,8 @@ from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
 from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
 
 if TYPE_CHECKING:
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.engines.requirements import InstallPlan
-    from omnia_infer.environment import Environment
 
 
 class LockMissing(RuntimeError):

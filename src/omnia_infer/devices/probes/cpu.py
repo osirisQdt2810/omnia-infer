@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 import platform
 
-from omnia_infer.devices import Device, DeviceProbe, Host, Support, register_device_probe
+from omnia_infer.devices import Device, DeviceProbe, Support, register_device_probe
+from omnia_infer.devices.machine import Host
 
 _MIB = 1024 * 1024
 

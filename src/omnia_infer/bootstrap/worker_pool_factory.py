@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
     from omnia_infer.devices import Device
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.install import InstallRecord
 
 #: Offloads every layer to the GPU; llama.cpp clamps to what the model actually has.

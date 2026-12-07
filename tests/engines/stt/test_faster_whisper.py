@@ -6,7 +6,7 @@ into."""
 from __future__ import annotations
 
 from omnia_infer.config.sections.served_model import ServedModel
-from omnia_infer.devices.device import Device
+from omnia_infer.devices.probe import Device
 from omnia_infer.engines.stt.faster_whisper import FasterWhisperEngine
 from omnia_infer.install.env.engine_env import EngineEnv
 

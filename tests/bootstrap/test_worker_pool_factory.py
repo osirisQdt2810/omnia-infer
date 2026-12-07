@@ -16,8 +16,8 @@ from omnia_infer_client.schemas.common import Mode
 from omnia_infer.bootstrap.worker_pool_factory import WorkerPoolFactory
 from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.offer import BackendResolver, ModelOffer
-from omnia_infer.devices.device import Device
-from omnia_infer.environment import Environment, MemoryModel, Platform
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.devices.probe import Device
 from omnia_infer.install.install_record import InstallRecord
 
 

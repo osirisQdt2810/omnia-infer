@@ -12,12 +12,11 @@ from omnia_infer.devices import (
     Device,
     DeviceError,
     DeviceProbe,
-    DisplayAdapters,
-    Host,
     Reason,
     Support,
     register_device_probe,
 )
+from omnia_infer.devices.machine import DisplayAdapters, Host
 
 #: nvidia-smi's banner names the newest CUDA the installed driver runs.
 _CUDA_VERSION = re.compile(r"CUDA Version:\s*(\d+)\.(\d+)")

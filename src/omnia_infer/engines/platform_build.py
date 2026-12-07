@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING, Callable
 
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.environment import EnvCheck, PlatformPattern
+from omnia_infer.devices.machine import EnvCheck, PlatformPattern
 
 if TYPE_CHECKING:
+    from omnia_infer.devices.machine import Environment
     from omnia_infer.engines.requirements import InstallPlan
-    from omnia_infer.environment import Environment
 
 
 @dataclasses.dataclass(frozen=True)

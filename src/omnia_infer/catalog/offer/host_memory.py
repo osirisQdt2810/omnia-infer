@@ -9,7 +9,7 @@ from omnia_infer_client.schemas.common import Mode
 from omnia_infer.catalog.offer.recommender import ModeBudget
 
 if TYPE_CHECKING:
-    from omnia_infer.environment import Environment
+    from omnia_infer.devices.machine import Environment
 
 
 class HostMemory:
