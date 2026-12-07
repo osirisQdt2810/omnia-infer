@@ -32,9 +32,9 @@ if TYPE_CHECKING:
     from omnia_infer.inference.catalog.offer import ModelFilter, ModelOffer
     from omnia_infer.inference.install import ModelInstaller
     from omnia_infer.inference.install.state import ModelLibrary
+    from omnia_infer.inference.serving import ConfigSwap, ModelManager
     from omnia_infer.services.jobs import Job, JobBoard
     from omnia_infer.services.pool_builder import WorkerPoolBuilder
-    from omnia_infer.serving import ConfigSwap, ModelManager
 
 
 class SelectionService:

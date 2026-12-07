@@ -10,8 +10,8 @@ from omnia_infer_client.schemas.admin.status import DeviceStatus, ServerStatus, 
 from omnia_infer.core.errors import BadRequest
 
 if TYPE_CHECKING:
+    from omnia_infer.inference.serving import ModelManager
     from omnia_infer.services.jobs import JobBoard
-    from omnia_infer.serving import ModelManager
 
 #: What ``stop``'s own ``device`` means (``ModelManager.stop_all``'s own rule): every model on
 #: the CPU, or every model on the GPU — never a probe's own backend name.

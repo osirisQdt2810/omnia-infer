@@ -32,9 +32,9 @@ if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.install.state import ModelLibrary
+    from omnia_infer.inference.serving import ModelManager
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.services.jobs import Job, JobBoard
-    from omnia_infer.serving import ModelManager
 
 
 class ModelLibraryService:

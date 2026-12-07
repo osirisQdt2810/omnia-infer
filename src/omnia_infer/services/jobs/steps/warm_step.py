@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Sequence
 from omnia_infer.services.jobs.steps.job_step import JobStep
 
 if TYPE_CHECKING:
+    from omnia_infer.inference.serving import ModelManager
     from omnia_infer.services.jobs.job import CancelToken
     from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress
-    from omnia_infer.serving import ModelManager
 
 
 class WarmStep(JobStep):

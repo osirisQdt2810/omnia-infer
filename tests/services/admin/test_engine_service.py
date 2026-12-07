@@ -7,9 +7,9 @@ from __future__ import annotations
 from omnia_infer.inference.install.engine import EngineUninstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.install.state.models import ModelLibrary
+from omnia_infer.inference.serving import ModelManager
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.services.admin.engine_service import EngineService
-from omnia_infer.serving import ModelManager
-from omnia_infer.serving.worker_pool import WorkerPool
 
 
 def _service(tmp_path, model_manager):

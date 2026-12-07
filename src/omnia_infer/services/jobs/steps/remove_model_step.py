@@ -11,10 +11,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.inference.install.state.models import ModelLibrary
+    from omnia_infer.inference.serving import ModelManager
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.services.jobs.job import CancelToken
     from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress
-    from omnia_infer.serving import ModelManager
 
 
 class RemoveModelStep(JobStep):

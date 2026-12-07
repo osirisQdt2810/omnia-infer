@@ -25,9 +25,9 @@ from omnia_infer.api.openai.chat_router import ChatRouter
 from omnia_infer.devices.probes.cpu import CpuProbe
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.install.state.models import ModelLibrary
+from omnia_infer.inference.serving import ConfigSwap, ModelManager, RequestQueue, Worker, WorkerPool
 from omnia_infer.services.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.services.jobs import JobBoard
-from omnia_infer.serving import ConfigSwap, ModelManager, RequestQueue, Worker, WorkerPool
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):

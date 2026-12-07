@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Sequence
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device, DeviceProbe
-    from omnia_infer.serving.worker import Worker
+    from omnia_infer.inference.serving.replicas.worker import Worker
 
 
 class EngineBusy(RuntimeError):

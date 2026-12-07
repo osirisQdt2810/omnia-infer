@@ -10,7 +10,7 @@ from omnia_infer_client.schemas.openai.models import ModelList, ModelObject
 from omnia_infer.core.errors import NotFound
 
 if TYPE_CHECKING:
-    from omnia_infer.serving import ModelManager
+    from omnia_infer.inference.serving import ModelManager
 
 
 class ModelsRouter:

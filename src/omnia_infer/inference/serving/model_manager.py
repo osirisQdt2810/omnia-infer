@@ -6,11 +6,11 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Mapping, Optional
 
-from omnia_infer.serving.placement import Placement, Resident
+from omnia_infer.inference.serving.scheduling.placement import Placement, Resident
 
 if TYPE_CHECKING:
     from omnia_infer.devices import DeviceProbe
-    from omnia_infer.serving.worker_pool import WorkerPool
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
 
 class ModelNotServed(LookupError):

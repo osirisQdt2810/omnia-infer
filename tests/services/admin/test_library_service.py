@@ -44,8 +44,8 @@ def _service(tmp_path, engine_installer, model_installer=None):
     model_library = ModelLibrary(tmp_path / "library.json")
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.inference.install import EngineUninstaller
+    from omnia_infer.inference.serving import ModelManager
     from omnia_infer.services.admin.engine_service import EngineService
-    from omnia_infer.serving import ModelManager
 
     home = HomeLayout(tmp_path)
     model_manager = ModelManager({})

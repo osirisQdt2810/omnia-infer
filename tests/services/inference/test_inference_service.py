@@ -9,12 +9,12 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.core.errors import NotConfigured
+from omnia_infer.inference.serving import ConfigSwap, ModelManager
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.services.failures import ModelNotReady
 from omnia_infer.services.inference.inference_service import InferenceService
 from omnia_infer.services.inference.model_resolver import ModelResolver
 from omnia_infer.services.inference.upstream_call import UpstreamCall
-from omnia_infer.serving import ConfigSwap, ModelManager
-from omnia_infer.serving.worker_pool import WorkerPool
 
 
 class FakeJobBoard:

@@ -1,5 +1,5 @@
 """``InferenceService``: chat/complete/embed/transcribe/speak/image — resolves the model, then
-forwards through :class:`~omnia_infer.serving.ModelManager`.
+forwards through :class:`~omnia_infer.inference.serving.ModelManager`.
 
 Inference never downloads (§2.6): a model whose selection/prepare job is still running answers
 ``model_not_ready``, not a lazy fetch.
@@ -16,8 +16,8 @@ from omnia_infer.services.inference.upstream_call import UpstreamCall
 
 if TYPE_CHECKING:
     from omnia_infer.inference.install.state import ModelLibrary
+    from omnia_infer.inference.serving import ConfigSwap, ModelManager
     from omnia_infer.services.jobs import JobBoard
-    from omnia_infer.serving import ConfigSwap, ModelManager
 
 #: A job of this kind, still queued or running, means "nothing of this kind yet" is a
 #: mid-flight state (``model_not_ready``), never "never configured" (``not_configured``).
@@ -41,7 +41,7 @@ class InferenceService:
             ``(response, worker)`` — the worker is touched once a streamed reply ends.
 
         Raises:
-            ~omnia_infer.serving.ModelNotServed: a named model is not one of ``kind``.
+            ~omnia_infer.inference.serving.ModelNotServed: a named model is not one of ``kind``.
             NotConfigured: no model of ``kind`` is set up yet, and no job is changing that.
             ModelNotReady: the model is still being prepared or selected.
         """

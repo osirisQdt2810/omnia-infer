@@ -18,9 +18,9 @@ if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.catalog.offer import ModelOffer
+    from omnia_infer.inference.serving import ModelManager
     from omnia_infer.services.admin.selection_service import SelectionService
     from omnia_infer.services.pool_builder import WorkerPoolBuilder
-    from omnia_infer.serving import ModelManager
 
 _LOG = logging.getLogger(__name__)
 
