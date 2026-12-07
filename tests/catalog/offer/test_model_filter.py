@@ -8,7 +8,7 @@ from omnia_infer_client.schemas.common import Kind, Mode
 from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.offer.model_filter import ModelFilter
-from omnia_infer.config.errors import ConfigError
+from omnia_infer.core.errors import ConfigError
 
 
 def _model(id_="qwen3-4b", kind=Kind.TEXT, aliases=()):

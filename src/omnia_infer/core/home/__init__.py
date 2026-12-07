@@ -1,0 +1,24 @@
+"""One deployment's home folder and its ``config.toml`` (§2.9).
+
+    resolver.py     HomeResolver, resolve_home, ROOT, HOME_ENV, INSTALLED_HOME: where the home is
+    layout.py       HomeLayout: config.toml, engines/, models/, bin/, runtime/, state/
+    lock.py         HomeLock, HomeInUse: one gateway per home (state/gateway.lock, pid + port)
+    tables.py       TomlTable, SelectionStore, DevicesStore: one [table] of config.toml each
+    hand_models.py  ModelSpec, CpuBusyOverride, KINDS, SectionReader: the hand [[models]] table
+"""
+
+from omnia_infer.core.home.hand_models import KINDS, CpuBusyOverride, ModelSpec, SectionReader
+from omnia_infer.core.home.layout import HomeLayout
+from omnia_infer.core.home.lock import HomeInUse, HomeLock
+from omnia_infer.core.home.resolver import (
+           HOME_ENV,
+           INSTALLED_HOME,
+           ROOT,
+           HomeResolver,
+           resolve_home,
+)
+from omnia_infer.core.home.tables import DevicesStore, SelectionStore, TomlTable
+
+__all__ = ["HOME_ENV", "INSTALLED_HOME", "KINDS", "ROOT", "CpuBusyOverride", "DevicesStore",
+           "HomeInUse", "HomeLayout", "HomeLock", "HomeResolver", "ModelSpec", "SectionReader",
+           "SelectionStore", "TomlTable", "resolve_home"]

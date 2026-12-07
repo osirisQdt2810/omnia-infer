@@ -15,22 +15,23 @@ from fastapi.exceptions import RequestValidationError
 from omnia_infer_client.errors import STATUS_OF, ErrorCode
 
 from omnia_infer.api.error_handlers import ErrorHandlers
+from omnia_infer.core import errors
 from omnia_infer.services import failures
 
 #: Every ``InferFailure`` subclass, with the extra kwargs its own ``__init__`` requires.
 _CASES: tuple[tuple[type, dict], ...] = (
-    (failures.Forbidden, {}),
-    (failures.BadRequest, {}),
-    (failures.NotFound, {}),
-    (failures.TooLarge, {}),
-    (failures.NotConfigured, {}),
+    (errors.Forbidden, {}),
+    (errors.BadRequest, {}),
+    (errors.NotFound, {}),
+    (errors.TooLarge, {}),
+    (errors.NotConfigured, {}),
     (failures.UnknownModel, {"model": "m"}),
     (failures.ModelNotReady, {"model": "m", "mode": "cpu", "missing": "weights"}),
     (failures.ModelNotPrepared, {"model": "m", "mode": "cpu"}),
     (failures.ModelNotOffered, {"model": "m", "mode": "cpu", "filter": "text:*"}),
     (failures.ModeUnsupported, {"reason_code": "no_build"}),
     (failures.EngineUnusableFailure, {}),
-    (failures.Busy, {}),
+    (errors.Busy, {}),
     (failures.DiskFull, {}),
     (failures.FetchFailed, {}),
     (failures.GpuUnavailable, {}),

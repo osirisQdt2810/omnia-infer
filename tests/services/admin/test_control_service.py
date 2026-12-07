@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
+from omnia_infer.core.errors import BadRequest
 from omnia_infer.services.admin.control_service import ControlService
-from omnia_infer.services.failures import BadRequest
 from omnia_infer.services.jobs import JobBoard
 
 

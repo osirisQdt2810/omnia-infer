@@ -29,7 +29,7 @@ class TestInit:
         assert cli.main(["init", "--home", str(tmp_path),
                          "--llamacpp-binary", str(binary)]) == 0
 
-        from omnia_infer.home import DevicesStore, HomeLayout
+        from omnia_infer.core.home import DevicesStore, HomeLayout
 
         store = DevicesStore(HomeLayout(tmp_path).config_file)
         assert store.operator_binaries() == {"llamacpp": str(binary)}
@@ -122,7 +122,7 @@ class TestSelection:
         assert code == 1
         error = json.loads(capsys.readouterr().out.splitlines()[0])
         assert error["code"] == "model_not_prepared"
-        from omnia_infer.home import HomeLayout, SelectionStore
+        from omnia_infer.core.home import HomeLayout, SelectionStore
 
         assert SelectionStore(HomeLayout(tmp_path).config_file).read() == {}
 
@@ -132,7 +132,7 @@ class TestSelection:
         selection, never reaches the launcher."""
         _init(tmp_path, capsys)
         from omnia_infer.install.model_library import ModelLibrary
-        from omnia_infer.serving.process.worker_launcher import LocalProcessLauncher
+        from omnia_infer.serving.worker import LocalProcessLauncher
 
         # WarmStep suppresses whatever a warm-up raises (it only reports in /status), so an
         # assertion inside the patched launcher would never surface: record every call instead.
@@ -162,7 +162,7 @@ class TestWriteLock:
 
     @staticmethod
     def _hold(tmp_path) -> None:
-        from omnia_infer.home import HomeLayout, HomeLock
+        from omnia_infer.core.home import HomeLayout, HomeLock
 
         HomeLock(HomeLayout(tmp_path).gateway_lock_file).acquire(port=8721)
 
@@ -206,7 +206,7 @@ class TestWriteLock:
         assert code == 1
         error = json.loads(capsys.readouterr().out.splitlines()[0])
         assert error["code"] == "home_in_use"
-        from omnia_infer.home import HomeLayout, SelectionStore
+        from omnia_infer.core.home import HomeLayout, SelectionStore
 
         assert SelectionStore(HomeLayout(tmp_path).config_file).read() == {}
 

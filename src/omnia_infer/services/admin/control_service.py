@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Optional, Sequence
 
 from omnia_infer_client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
 
-from omnia_infer.services.failures import BadRequest
+from omnia_infer.core.errors import BadRequest
 
 if TYPE_CHECKING:
     from omnia_infer.services.jobs import JobBoard

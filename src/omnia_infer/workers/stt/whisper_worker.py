@@ -12,7 +12,7 @@ import os
 import threading
 from typing import Any
 
-from omnia_infer.forms import MultipartForm
+from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.workers.stt.pyav_compat import PyAvCompat
 from omnia_infer.workers.stt.transcript_rows import TranscriptRows
 

@@ -7,7 +7,7 @@ from typing import Optional, Sequence
 from omnia_infer.cli.commands import COMMANDS, Command
 from omnia_infer.cli.failure import Failure
 from omnia_infer.cli.json_error_parser import JsonErrorParser
-from omnia_infer.config import ConfigError
+from omnia_infer.core.errors import ConfigError
 
 
 class CommandLine:

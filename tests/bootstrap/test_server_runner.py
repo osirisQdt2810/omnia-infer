@@ -7,7 +7,7 @@ from __future__ import annotations
 import socket
 
 from omnia_infer.bootstrap import HOME_IN_USE, PORT_IN_USE, Container, ServerRunner
-from omnia_infer.home import HomeLock
+from omnia_infer.core.home import HomeLock
 
 
 def test_a_port_already_listening_is_refused(tmp_path):

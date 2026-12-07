@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.services.failures import ModelNotReady, NotConfigured
+from omnia_infer.core.errors import NotConfigured
+from omnia_infer.services.failures import ModelNotReady
 from omnia_infer.services.inference.inference_service import InferenceService
 from omnia_infer.services.inference.model_resolver import ModelResolver
 from omnia_infer.services.inference.upstream_call import UpstreamCall

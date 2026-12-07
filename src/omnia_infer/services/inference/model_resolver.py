@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer.forms import FormError, MultipartForm
+from omnia_infer.core.multipart_form import FormError, MultipartForm
 
 if TYPE_CHECKING:
     from omnia_infer.serving import ModelManager

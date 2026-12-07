@@ -27,7 +27,7 @@ class ServeCommand(Command):
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.bootstrap import HOME_IN_USE, PORT_IN_USE, Container, ServerRunner
-        from omnia_infer.config import resolve_home
+        from omnia_infer.core.home import resolve_home
 
         container = Container(resolve_home(args.home), public_docs=not args.no_docs)
         runner = ServerRunner(container, host=args.host, port=args.port,

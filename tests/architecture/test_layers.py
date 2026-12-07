@@ -29,7 +29,7 @@ SOURCE = Path(omnia_infer.__file__).resolve().parent
 #: (``FailureOutput``, ``LibraryPath``) to verify a freshly installed binary actually runs — a
 #: narrow, one-directional reuse of process plumbing, not a reach into request-serving logic.
 LAYERS: tuple[frozenset[str], ...] = (
-    frozenset({"config", "environment", "devices", "forms", "registry", "home", "auth"}),
+    frozenset({"core", "config", "environment", "devices", "forms", "auth"}),
     frozenset({"platforms", "engines"}),
     frozenset({"catalog", "serving"}),
     frozenset({"install"}),
@@ -45,7 +45,7 @@ LAYER_OF: dict[str, int] = {name: i for i, layer in enumerate(LAYERS) for name i
 #: may import stdlib, third-party ML libraries, the wire schemas (``omnia_infer_client``), and
 #: itself — never a server-side package, or a worker started on an old client/server pin would
 #: break on an import that did not exist when it was pinned.
-WORKERS_ALLOWED = frozenset({"forms", "workers"})
+WORKERS_ALLOWED = frozenset({"core", "workers"})
 
 
 def _top_package(path: Path) -> Optional[str]:

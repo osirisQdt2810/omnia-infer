@@ -1,53 +1,16 @@
-"""``InferFailure`` and its subclasses: a service raises one of these, and
-:class:`~omnia_infer.api.error_handlers.ErrorHandlers` alone turns it into an HTTP response
-(§2.8's error model). No FastAPI, no httpx: a service module may be imported and tested without
-either.
+"""The model and engine refusals a service raises, on :class:`~omnia_infer.core.errors.
+InferFailure`; :class:`~omnia_infer.api.error_handlers.ErrorHandlers` alone turns one into an HTTP
+response (§2.8's error model). No FastAPI, no httpx: a service module may be imported and tested
+without either.
 """
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
-from omnia_infer_client.errors import STATUS_OF, ErrorCode
+from omnia_infer_client.errors import ErrorCode
 
-
-class InferFailure(Exception):
-    """One route's refusal: a stable ``code`` (:class:`~omnia_infer_client.errors.ErrorCode`),
-    its HTTP status, and whatever extra fields the body carries alongside ``message``."""
-
-    code: str = ErrorCode.ENGINE_ERROR
-
-    def __init__(self, message: str, **extra: Any) -> None:
-        super().__init__(message)
-        self.message = message
-        self.extra = extra
-
-    @property
-    def status(self) -> int:
-        return STATUS_OF[self.code]
-
-
-class Forbidden(InferFailure):
-    """A defense-in-depth check (``ApiDependencies.require``): the middleware already enforces
-    this per :class:`~omnia_infer.api.security.scope_policy.ScopePolicy`."""
-
-    code = ErrorCode.FORBIDDEN
-
-
-class BadRequest(InferFailure):
-    code = ErrorCode.BAD_REQUEST
-
-
-class NotFound(InferFailure):
-    code = ErrorCode.NOT_FOUND
-
-
-class TooLarge(InferFailure):
-    code = ErrorCode.TOO_LARGE
-
-
-class NotConfigured(InferFailure):
-    code = ErrorCode.NOT_CONFIGURED
+from omnia_infer.core.errors import InferFailure
 
 
 class UnknownModel(InferFailure):
@@ -95,10 +58,6 @@ class EngineUnusableFailure(InferFailure):
     code = ErrorCode.ENGINE_UNUSABLE
 
 
-class Busy(InferFailure):
-    code = ErrorCode.BUSY
-
-
 class DiskFull(InferFailure):
     code = ErrorCode.DISK_FULL
 
@@ -133,7 +92,3 @@ class ExceedContextSize(InferFailure):
 
 class ModelNotServedFailure(InferFailure):
     code = ErrorCode.MODEL_NOT_SERVED
-
-
-def retry_after_of(failure: InferFailure) -> Optional[int]:
-    return getattr(failure, "retry_after", None)

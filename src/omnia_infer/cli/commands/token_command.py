@@ -7,7 +7,7 @@ import sys
 
 from omnia_infer.cli.commands.command import Command
 from omnia_infer.cli.failure import Failure
-from omnia_infer.config import resolve_home
+from omnia_infer.core.home import resolve_home
 
 #: The shortest token ``token adopt`` takes: a client generates it, and a short one is guessable.
 MIN_ADOPTED_TOKEN = 24
@@ -30,7 +30,7 @@ class TokenCommand(Command):
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.auth import TokenStore
-        from omnia_infer.home import HomeLayout
+        from omnia_infer.core.home import HomeLayout
 
         # The ONE place tokens.json lives: HomeLayout, the same `serve` reads (a
         # token issued here under a hand config's own [paths] override used to go somewhere

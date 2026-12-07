@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Optional
 
 from omnia_infer_client.schemas.common import Kind, Mode
 
-from omnia_infer.config.errors import ConfigError
+from omnia_infer.core.errors import ConfigError
 
 if TYPE_CHECKING:
     from omnia_infer.catalog.model_spec import ModelSpec

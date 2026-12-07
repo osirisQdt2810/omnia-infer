@@ -8,7 +8,8 @@ managed.py`` was removed in the same commit that removed ``server/``/``managed/`
 
 from __future__ import annotations
 
-from omnia_infer import cli, config
+from omnia_infer import cli
+from omnia_infer.core.home import resolver as config
 
 
 def test_an_admin_token_is_issued_and_listed_with_its_scope(tmp_path, monkeypatch, capsys):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Sequence
 
-from omnia_infer.services.failures import InferFailure
+from omnia_infer.core.errors import InferFailure
 
 if TYPE_CHECKING:
     from omnia_infer.services.jobs.job import Job

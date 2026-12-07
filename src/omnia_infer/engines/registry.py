@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Callable, TypeVar
 
-from omnia_infer.registry import Registry
+from omnia_infer.core.registry import Registry
 
 T = TypeVar("T", bound=type)
 

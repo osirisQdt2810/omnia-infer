@@ -9,7 +9,7 @@ from omnia_infer_client.schemas.admin.jobs import Job
 from omnia_infer_client.schemas.common import Scope
 
 from omnia_infer.api.dependencies import ApiDependencies
-from omnia_infer.services.failures import NotFound
+from omnia_infer.core.errors import NotFound
 
 if TYPE_CHECKING:
     from omnia_infer.services.jobs import JobBoard

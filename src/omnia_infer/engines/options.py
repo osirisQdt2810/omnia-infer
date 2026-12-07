@@ -6,7 +6,7 @@ import dataclasses
 import typing
 from typing import Any, Mapping, Protocol
 
-from omnia_infer.config import ConfigError
+from omnia_infer.core.errors import ConfigError
 
 #: What an option of each type takes, in the words an error uses.
 _WANTED = {bool: "true or false", int: "a whole number", float: "a number", str: "a string"}

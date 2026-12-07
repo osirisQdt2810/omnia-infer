@@ -59,7 +59,7 @@ class Failure:
         are added once ``install/`` exists (PR A step 3); until then their CLI commands raise
         plain ``RuntimeError``, caught below like any other.
         """
-        from omnia_infer.config import ConfigError
+        from omnia_infer.core.errors import ConfigError
         from omnia_infer.devices import DeviceError
 
         return ((ConfigError, "config"), (DeviceError, "device"), (KeyError, "unknown_model"))

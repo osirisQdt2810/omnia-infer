@@ -10,8 +10,8 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.pinned_asset import PinnedAsset
-from omnia_infer.config import ConfigError
 from omnia_infer.config.sections.served_model import ServedModel
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines import ENGINES
 from omnia_infer.engines.requirements import PythonRequirement
 from omnia_infer.environment import Environment, MemoryModel, Platform

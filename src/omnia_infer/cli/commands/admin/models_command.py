@@ -41,7 +41,7 @@ class ModelsCommand(Command):
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.bootstrap import Container
-        from omnia_infer.config import resolve_home
+        from omnia_infer.core.home import resolve_home
 
         container = Container(resolve_home(args.home))
         if args.action == "list":
@@ -62,8 +62,8 @@ class ModelsCommand(Command):
         return 0
 
     async def _run_job(self, container, args: argparse.Namespace) -> int:
-        from omnia_infer.home import HomeInUse
-        from omnia_infer.services.failures import InferFailure
+        from omnia_infer.core.errors import InferFailure
+        from omnia_infer.core.home import HomeInUse
 
         try:
             with WriteLock(container.home.gateway_lock_file).held():

@@ -12,8 +12,8 @@ from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.model_spec import ModelSpec
 from omnia_infer.catalog.model_variant import ModeFit, ModelVariant
 from omnia_infer.catalog.offer import BackendResolver, ModelFilter, ModelOffer
+from omnia_infer.core.home import HomeLayout, SelectionStore
 from omnia_infer.environment import Environment, MemoryModel, Platform
-from omnia_infer.home import HomeLayout, SelectionStore
 from omnia_infer.install.install_record import InstallRecord
 from omnia_infer.install.model_library import ModelLibrary
 from omnia_infer.services.admin.selection_service import SelectionService

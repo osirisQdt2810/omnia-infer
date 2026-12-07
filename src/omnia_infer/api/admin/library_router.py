@@ -11,7 +11,7 @@ from omnia_infer_client.schemas.admin.library import LibraryListing, LibraryMode
 from omnia_infer_client.schemas.common import Scope
 
 from omnia_infer.api.dependencies import ApiDependencies
-from omnia_infer.services.failures import Forbidden, NotFound
+from omnia_infer.core.errors import Forbidden, NotFound
 
 if TYPE_CHECKING:
     from omnia_infer.environment import Environment
