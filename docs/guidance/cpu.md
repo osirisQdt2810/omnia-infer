@@ -5,35 +5,39 @@ but works on any Mac or Linux computer. On Windows, follow the [Windows guide](w
 instead.
 
 **You need:** macOS or Linux, Python 3.10 or newer, and about 3 GB of free disk. omnia-infer
-downloads llama.cpp and the models itself: you do not need to install them.
+downloads llama.cpp, the speech engine and the models itself: you do not need to install them.
 
 ## Set up
 
-1. Install: `scripts/install.sh cpu`
-2. See what this computer can run, and which models it recommends:
-   `.venv/bin/omnia-infer capabilities`
-3. Write the config for the processor, with the recommended text and speech models, served on
-   port 8741:
-   `.venv/bin/omnia-infer init --mode cpu --text qwen3-1.7b-q4_k_m --stt whisper-small.en --port 8741`
-4. Download llama.cpp's server (under 25 MB): `.venv/bin/omnia-infer engines fetch llamacpp --backend cpu`
-5. Download the models (about 1.1 GB and 0.5 GB):
-   `.venv/bin/omnia-infer models fetch qwen3-1.7b-q4_k_m`, then
-   `.venv/bin/omnia-infer models fetch whisper-small.en`
+1. Install: `scripts/install.sh`
+2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
+3. See what this computer can run: `.venv/bin/omnia-infer models list`.
+   Each model is listed with each mode (`cpu`, `gpu`): `available`, `blocked` (this computer lacks
+   what it needs) or `no_build`, and the ones that suit it are marked `recommended`.
+4. Prepare the engines the two models need, on the processor (llama.cpp, under 25 MB, and the
+   speech engine):
+   `.venv/bin/omnia-infer models prepare qwen3-1.7b-q4_k_m --mode cpu`, then
+   `.venv/bin/omnia-infer models prepare whisper-small.en --mode cpu`
+5. Choose them. This downloads the models (about 1.1 GB and 0.5 GB):
+   `.venv/bin/omnia-infer selection set --text qwen3-1.7b-q4_k_m:cpu --stt whisper-small.en:cpu`
 6. Create a token for Omnia, and copy it now, because it is shown only once:
    `.venv/bin/omnia-infer token issue my-computer --admin`.
    `--admin` lets Omnia change the models from its endpoint card later; leave it out for a token
    that may only use them.
 
 Each download is checked against its known size and fingerprint before it is used, and refused
-up front when the disk does not have room for it. They are kept in this folder: llama.cpp in
-`bin/`, the models in `.model-cache/`.
+up front when the disk does not have room for it. Everything is kept in this folder: llama.cpp
+and the engines in `engines/` and `bin/`, the models in `models/`.
 
-You can also start with no model at all (`init --mode cpu --port 8741`, then steps 6 and Run) and
-pick the models from Omnia's endpoint card, which downloads them for you.
+You can also stop after step 2 and step 6, start the server, and pick the models from Omnia's
+endpoint card, which prepares and downloads them for you.
 
 ## Run
 
-`.venv/bin/omnia-infer serve` (it serves on `http://127.0.0.1:8741`).
+`.venv/bin/omnia-infer serve --port 8741` (it serves on `http://127.0.0.1:8741`).
+
+To check it is up, open `http://127.0.0.1:8741/health`: it answers, with no token, with
+`"status": "ok"` and the omnia-infer version.
 
 On an M4 Mac the first answer after a start took about 15 seconds, while the model loaded, and
 the answers after it about half a second. A spoken answer of a few words took about 2 to 3
@@ -63,5 +67,7 @@ Omnia can also install and run all of this for you, with no terminal: see
   accurate, and takes several seconds per answer on a processor. Models without `.en` understand
   other languages too.
 
-Run steps 3 and 5 again with the new name (step 3 keeps what you leave out), restart, and pick it
-in Omnia. `capabilities` lists every model, and marks those not worth running on a processor.
+To switch, stop the server, run steps 4 and 5 with the new name (name both models in step 5:
+the speech models you leave out are dropped), start it again, and pick it in Omnia. While the
+server runs, change models from Omnia's endpoint card instead. To free the disk a model takes:
+`.venv/bin/omnia-infer models remove <model> --part weights`.

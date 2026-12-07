@@ -13,8 +13,6 @@ and the logs. Installing downloads no model: it takes a few hundred megabytes an
 Uninstalling from Omnia removes the folder and everything in it. Nothing is installed elsewhere,
 and nothing needs administrator rights.
 
-An install from omnia-llm 0.3 is moved over by Omnia: its models and key are kept.
-
 ## Choosing models, and the processor or the GPU
 
 Once it runs, its endpoint card in Omnia's **Keys** has a row for each kind of model (text, speech

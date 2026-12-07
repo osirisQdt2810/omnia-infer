@@ -1,6 +1,7 @@
 # Any machine, no GPU: a GGUF model through llama.cpp's llama-server.
 # Needs the `llama-server` binary on PATH (a llama.cpp release, or `brew install llama.cpp`).
-# Serve with:  scripts/run.sh configs/cpu-llamacpp.toml
+# Copy its [[models]] blocks into the server's config.toml (docs/guidance/models.md, "A model of
+# your own"); the [server], [paths] and [devices] tables here are not read.
 
 [server]
 host = "127.0.0.1"

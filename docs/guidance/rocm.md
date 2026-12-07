@@ -1,22 +1,27 @@
 # Linux with an AMD GPU (preview)
 
-omnia-infer finds AMD GPUs through ROCm and can run the ROCm builds of vLLM (text) and PyTorch
-(images). This path has not been tried on AMD hardware yet, so expect to adjust versions.
+omnia-infer finds AMD GPUs through ROCm. This path has not been tried on AMD hardware yet, so
+expect to adjust versions.
 
 **You need:** Linux with ROCm installed (`rocm-smi` works in a terminal), an AMD GPU with enough
-memory for your model, and Python 3.10 to 3.12.
+memory for your model, and Python 3.10 or newer.
 
 ## Set up
 
-1. Create the environment with `python3 -m venv .venv`. Then install the ROCm builds of PyTorch
-   and vLLM into it, following AMD's instructions for your ROCm version.
-2. Add omnia-infer to it: `.venv/bin/pip install -e .`
+1. Install: `scripts/install.sh`
+2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
 3. Check that it sees your GPUs: `.venv/bin/omnia-infer devices --probe rocm`
-4. Make a config. Copy `configs/nvidia-24gb.toml` to `configs/rocm.toml`, and under `[devices]` set
-   `probe = "rocm"`. Check it with `.venv/bin/omnia-infer models -c configs/rocm.toml`.
+4. See which models it can run on them: `.venv/bin/omnia-infer models list`. A model whose
+   `gpu` mode is `available` is prepared and chosen as on NVIDIA
+   ([set up](nvidia.md#set-up), steps 4 and 5). `.venv/bin/omnia-infer engines` says why an engine
+   cannot run a mode here.
 5. Create a token: `.venv/bin/omnia-infer token issue <name>`
+
+A model with no ROCm build can still run from a hand-written list, with its engine installed
+into `.venv` following AMD's instructions for your ROCm version; see
+[change or add models](models.md#a-model-of-your-own).
 
 ## Run and use it
 
-Run it as on NVIDIA, with `scripts/run.sh configs/rocm.toml`, then
-[connect Omnia](nvidia.md#use-it-in-omnia) the same way.
+Run it as on NVIDIA, with `scripts/run.sh`, then [connect Omnia](nvidia.md#use-it-in-omnia) the
+same way.
