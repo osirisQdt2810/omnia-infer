@@ -1,5 +1,5 @@
-"""The ``omnia-infer`` command line (``cli.py``), driven through ``token`` and ``devices``; each
-other command has its own tests under ``tests/server/bootstrap/commands/``."""
+"""The ``omnia-infer`` command line (``cli.py``), driven through ``token``; each other command
+has its own tests under ``tests/server/bootstrap/commands/``."""
 
 from __future__ import annotations
 
@@ -27,12 +27,6 @@ def test_tokens_need_no_config_while_state_is_where_it_always_is(tmp_path, monke
     assert cli.main(["token", "list", "--home", str(tmp_path)]) == 0
     assert "laptop" in capsys.readouterr().out
     assert token and (tmp_path / "state" / "tokens.json").is_file()
-
-
-def test_devices_names_no_home():
-    from omnia_infer.server.bootstrap.commands import DevicesCommand
-
-    assert DevicesCommand.homed is False
 
 
 class TestTheHome:

@@ -80,7 +80,7 @@ class Command(abc.ABC):
 
     name: ClassVar[str]
     help: ClassVar[str]
-    #: Whether it takes ``--home`` (every command but ``devices``).
+    #: Whether it takes ``--home`` (every command so far).
     homed: ClassVar[bool] = True
 
     @staticmethod
