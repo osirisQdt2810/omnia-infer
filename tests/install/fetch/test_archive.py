@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.install.fetch import archive as archive_module
 from omnia_infer.install.fetch.archive import Archive, UnsafeArchive, _data_filter_is_sound
 
 
@@ -34,8 +35,17 @@ class TestDataFilterSoundness:
         assert _data_filter_is_sound(version) is sound
 
 
+@pytest.fixture(params=["data", "tar"])
+def filter_branch(request, monkeypatch):
+    """Both extraction paths: the sound ``data`` filter, and the ``tar`` fallback a gh-107845
+    interpreter takes (CI's interpreters are all fixed, so the fallback is forced here)."""
+    if request.param == "tar":
+        monkeypatch.setattr(archive_module, "_data_filter_is_sound", lambda *_: False)
+    return request.param
+
+
 class TestUntar:
-    def test_a_link_to_a_sibling_folder_unpacks(self, tmp_path):
+    def test_a_link_to_a_sibling_folder_unpacks(self, tmp_path, filter_branch):
         # python-build-standalone's own layout: share/terminfo/1/1178 -> ../a/adm1178
         archive = _tar(tmp_path / "py.tar.gz", [
             ("python/share/terminfo/a/adm1178", None, b"entry"),
@@ -45,8 +55,24 @@ class TestUntar:
         Archive(archive).unpack(dest)
         assert (dest / "python/share/terminfo/1/1178").read_bytes() == b"entry"
 
-    def test_a_link_out_of_the_destination_is_refused(self, tmp_path):
+    def test_a_link_out_of_the_destination_is_refused(self, tmp_path, filter_branch):
         archive = _tar(tmp_path / "bad.tar.gz", [("python/evil", "../../outside", b"")])
         with pytest.raises(UnsafeArchive):
             Archive(archive).unpack(tmp_path / "out")
         assert not (tmp_path / "out" / "python").exists()
+
+    def test_the_fallback_drops_the_archives_owner(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(archive_module, "_data_filter_is_sound", lambda *_: False)
+        seen = []
+        real = archive_module._owner_free_tar_filter
+
+        def spy(member, dest_path):
+            out = real(member, dest_path)
+            seen.append((out.uid, out.gid, out.uname, out.gname))
+            return out
+
+        monkeypatch.setattr(archive_module, "_owner_free_tar_filter", spy)
+        archive = _tar(tmp_path / "py.tar.gz", [("python/bin/x", None, b"x")])
+        Archive(archive).unpack(tmp_path / "out")
+        assert seen == [(None, None, None, None)]
+        assert (tmp_path / "out/python/bin/x").read_bytes() == b"x"
