@@ -67,6 +67,32 @@ def test_v1_models_lists_it_again_after_a_real_restart(tmp_path):
     assert ids == ["qwen3-1.7b-q4_k_m"]
 
 
+def test_v1_models_reports_gpu_mode_and_on_gpu_for_a_restored_hand_config_model(tmp_path):
+    """The review's own bug: a model restored (or picked) in GPU mode answered ``"mode": ""``
+    and ``"on_gpu": false`` on ``/v1/models`` (``ModelManager.listing()`` dropped both) — a
+    hand ``[[models]]`` entry naming no ``probe`` is GPU by default (§2.9), the same real path
+    a restart re-registers it through."""
+    (tmp_path / "config.toml").write_text("""
+[[models]]
+id = "gemma"
+kind = "text"
+engine = "vllm"
+
+[models.options]
+model = "google/gemma-3-4b-it"
+""", encoding="utf-8")
+
+    container = Container(tmp_path)
+    app = ApiApp(container).build()
+    with TestClient(app) as client:
+        token = container.tokens.issue("t")
+        response = client.get("/v1/models", headers={"Authorization": f"Bearer {token}"})
+
+    entry = next(m for m in response.json()["data"] if m["id"] == "gemma")
+    assert entry["mode"] == "gpu"
+    assert entry["on_gpu"] is True
+
+
 def test_a_hand_config_model_registers_on_its_own_engine_and_port(tmp_path):
     (tmp_path / "config.toml").write_text("""
 [[models]]

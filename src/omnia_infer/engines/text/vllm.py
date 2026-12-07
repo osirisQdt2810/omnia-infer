@@ -14,7 +14,7 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.registry import register_engine
-from omnia_infer.engines.requirements import InstallPlan, PipLockRequirement
+from omnia_infer.engines.requirements import InstallPlan, PipLockRequirement, PythonRequirement
 from omnia_infer.engines.text.base import TextEngine
 from omnia_infer.engines.worker_launch import WorkerLaunch
 from omnia_infer.environment import PlatformPattern
@@ -25,10 +25,17 @@ if TYPE_CHECKING:
     from omnia_infer.environment import Environment
     from omnia_infer.install.env.engine_env import EngineEnv
 
+#: vllm's checked-in lock is resolved for exactly this interpreter (its own ``uv pip compile
+#: --python-version 3.12``): a gateway running any other Python must get a provisioned 3.12
+#: instead of handing its own interpreter to pip (§2.6's "no_lock_for_platform" is for a
+#: missing lock, never a pip exit code 1 on a mismatched one).
+_PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
+
 
 def _plan(env: "Environment") -> InstallPlan:
-    return InstallPlan((PipLockRequirement("vllm", env.platform.os, env.platform.arch,
-                                          env.platform.accelerator, download_mib=4200),))
+    return InstallPlan((_PYTHON_RANGE, PipLockRequirement(
+        "vllm", env.platform.os, env.platform.arch, env.platform.accelerator,
+        download_mib=4200)))
 
 
 @dataclasses.dataclass(frozen=True)

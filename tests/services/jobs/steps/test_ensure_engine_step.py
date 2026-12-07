@@ -3,6 +3,9 @@ of llama.cpp with ``[devices] operator_binaries.llamacpp`` set never reaches the
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from omnia_infer.environment import Environment, MemoryModel, Platform
 from omnia_infer.install.install_record import InstallRecord
 from omnia_infer.services.jobs.job import CancelToken
@@ -39,3 +42,62 @@ async def test_adopting_a_second_mode_keeps_the_first(tmp_path):
                               "0.6.0").run(MonotonicProgress(), CancelToken())
 
     assert install_record.read()["llamacpp"].modes == ("cpu", "gpu")
+
+
+class _FakePipProcess:
+    """A fake pip process: already exited 0, with nothing on stdout — no real network or
+    subprocess, but the REAL ``SubprocessPipRunner.install()`` runs, calling its own
+    ``progress`` exactly as it would against a real pip."""
+
+    stdout = ()
+    returncode = 0
+
+    def wait(self):
+        return self.returncode
+
+    def poll(self):
+        return self.returncode
+
+
+def _fake_venv(python_executable: Path, dest: Path) -> None:
+    dest.mkdir(parents=True)
+    (dest / ("Scripts" if os.name == "nt" else "bin")).mkdir()
+
+
+async def test_a_pip_based_install_reports_progress_through_env_builder_and_pip_runner(
+        tmp_path, monkeypatch):
+    """The real bug: ``SubprocessPipRunner.install()`` called its own ``progress`` with a
+    single argument (a 0-100 percent) while ``EnsureEngineStep`` (through ``EngineInstaller``)
+    always calls it with ``(done, total)`` — every real pip-based engine install (vLLM,
+    diffusers, a fresh faster-whisper) crashed with a ``TypeError`` before a single package was
+    even downloaded. Only the OS process is faked here (``subprocess.Popen``); ``EnvBuilder``
+    and the real ``SubprocessPipRunner`` run unchanged, so the actual contract is exercised."""
+    import omnia_infer_client
+
+    import omnia_infer
+    from omnia_infer.install.engine_installer import EngineInstaller
+    from omnia_infer.install.env import env_builder as env_builder_module
+    from omnia_infer.install.env.env_builder import EnvBuilder
+    from omnia_infer.install.env.lock_selector import LockSelector
+
+    monkeypatch.setattr(env_builder_module.subprocess, "Popen",
+                        lambda *a, **k: _FakePipProcess())
+
+    lock = tmp_path / "locks" / "sentence_onnx" / "linux-x86_64-cpu.txt"
+    lock.parent.mkdir(parents=True)
+    lock.write_text("", encoding="utf-8")
+
+    installer = EngineInstaller(
+        tmp_path / "home", tmp_path / "models", "0.6.1",
+        Path(omnia_infer.__file__).parent, Path(omnia_infer_client.__file__).parent,
+        env_builder=EnvBuilder(create_venv=_fake_venv),
+        lock_selector=LockSelector(tmp_path / "locks"))
+    env = Environment(Platform("linux", "x86_64", "cpu"), MemoryModel("unified", 16384))
+    install_record = InstallRecord(tmp_path / "installed.json")
+    progress = MonotonicProgress()
+
+    step = EnsureEngineStep("sentence_onnx", "cpu", env, installer, install_record, "0.6.1")
+    await step.run(progress, CancelToken())  # must not raise
+
+    assert progress.value == 100.0
+    assert install_record.read()["sentence_onnx"].modes == ("cpu",)
