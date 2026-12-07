@@ -157,7 +157,7 @@ model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
     (pool, _on_gpu), = container.model_manager.pools()
     device = Device(backend="nvidia", index=0, name="nvidia", memory_total_mib=24000)
     launch = pool._launch_factory(9999, device)
-    assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "vllm")
+    assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "python")
 
 
 def test_a_hand_config_model_naming_an_unknown_engine_is_skipped_not_fatal(tmp_path, caplog):
