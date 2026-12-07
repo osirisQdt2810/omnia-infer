@@ -1,8 +1,8 @@
-"""One Whisper model, loaded once, and the transcriptions it answers.
+"""The speech-recognition model behind the worker: faster-whisper, loaded once.
 
-A clip under 1.5 s is decoded without voice-activity detection, which drops very short speech (a
-single letter or digit). An English-only model (``*.en``) is always asked for English. Silence
-is ``text: ""``, not an error.
+    PyAvCompat      faster-whisper's ``av.open`` call on PyAV 19
+    RequestError    a request this worker refuses
+    WhisperWorker   one model, loaded once, one transcription at a time
 """
 
 from __future__ import annotations
@@ -13,8 +13,40 @@ import threading
 from typing import Any
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.workers.stt.pyav_compat import PyAvCompat
 from omnia_infer.workers.stt.transcript_rows import TranscriptRows
+
+
+class PyAvCompat:
+    """Lets ``av.open`` take the ``metadata_errors`` keyword PyAV 19 dropped."""
+
+    #: The attribute :meth:`patch` sets on its wrapper, so a second call can recognise it.
+    MARKER = "_omnia_metadata_errors_compat"
+
+    @classmethod
+    def patch(cls, av: Any) -> None:
+        """Wrap ``av.open`` so a refused ``metadata_errors`` keyword is retried without it.
+
+        faster-whisper's ``decode_audio`` opens every recording with ``av.open(...,
+        metadata_errors="ignore")``; PyAV 19 removed that keyword, and every transcription failed
+        with a TypeError. When PyAV refuses it, the call is retried without it; a PyAV that takes
+        it gets the call unchanged, and any other TypeError propagates. Idempotent.
+        """
+        original = av.open
+        if getattr(original, cls.MARKER, False):
+            return
+
+        def open_compat(*args: Any, **kwargs: Any) -> Any:
+            try:
+                return original(*args, **kwargs)
+            except TypeError as exc:
+                if "metadata_errors" not in kwargs or "metadata_errors" not in str(exc):
+                    raise
+                kwargs.pop("metadata_errors")
+                return original(*args, **kwargs)
+
+        setattr(open_compat, cls.MARKER, True)
+        av.open = open_compat
+
 
 #: Below this many seconds a clip is decoded without voice-activity detection.
 VAD_MIN_SECONDS = 1.5

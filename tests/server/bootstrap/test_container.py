@@ -95,3 +95,31 @@ def test_diagnostics_needs_an_admin_token(tmp_path):
                              headers={"Authorization": f"Bearer {admin}"})
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "forbidden"
     assert allowed.status_code == 200
+
+
+def test_refresh_environment_points_an_older_env_at_this_versions_worker_package(tmp_path):
+    """An env prepared by 0.6.x keeps a ``.pth`` naming 0.6.x's worker package, where the worker
+    modules have other paths: every model already prepared would fail to start after an upgrade
+    unless serve re-points it first."""
+    from omnia_infer.inference.engines.launch import EngineEnv
+
+    container = Container(tmp_path)
+    env = EngineEnv(container.home.engine_dir("faster_whisper") / "env", container.home.model_cache)
+    env.python.parent.mkdir(parents=True)
+    env.python.write_text("", encoding="utf-8")
+    env.site_dir.mkdir(parents=True)
+    pth = env.site_dir / "omnia_infer_worker.pth"
+    pth.write_text(str(tmp_path / "runtime" / "worker-pkg" / "0.6.4"), encoding="utf-8")
+    container.install_record.mark_installed("faster_whisper", "cpu", "sha", "0.6.4")
+    container.install_record.adopt("llamacpp", ("gpu",), "0.6.4")  # a binary: no venv to touch
+
+    container.refresh_environment()
+
+    package = tmp_path / "runtime" / "worker-pkg" / container.version
+    assert pth.read_text(encoding="utf-8") == str(package)
+    for kind in ("stt", "tts", "embeddings", "image"):
+        assert (package / "omnia_infer" / "workers" / kind / "__main__.py").is_file()
+    assert (package / "omnia_infer" / "core" / "multipart_form.py").is_file()
+    before = pth.stat().st_mtime_ns
+    container.refresh_environment()
+    assert pth.stat().st_mtime_ns == before  # idempotent: nothing rewritten the second time

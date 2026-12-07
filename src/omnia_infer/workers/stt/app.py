@@ -1,7 +1,7 @@
-"""``python -m omnia_infer.workers.stt.whisper_main``: the speech-recognition worker's process.
+"""``python -m omnia_infer.workers.stt``: the speech-recognition worker's process.
 
 Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) over the stdlib
-:class:`~omnia_infer.workers.common.WorkerServer`; ``GET /health`` answers 200 once the model has
+:class:`~omnia_infer.workers.server.WorkerServer`; ``GET /health`` answers 200 once the model has
 loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn (an
 engine's own venv does not install the gateway's dependencies, §2.2).
 """
@@ -14,9 +14,9 @@ import sys
 import threading
 
 from omnia_infer.core.multipart_form import FormError, MultipartForm
-from omnia_infer.workers.common import RequestError as WorkerRequestError
-from omnia_infer.workers.common import WorkerArgs, WorkerServer, retitle
-from omnia_infer.workers.stt.whisper_worker import RequestError, WhisperWorker
+from omnia_infer.workers.server import RequestError as WorkerRequestError
+from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
+from omnia_infer.workers.stt.whisper import RequestError, WhisperWorker
 
 
 def _header(headers: dict, name: str) -> str:
@@ -80,7 +80,3 @@ def main() -> None:
 
     threading.Thread(target=load, name="load-model", daemon=True).start()
     WorkerServer(WhisperApp(worker), args).serve_forever()
-
-
-if __name__ == "__main__":
-    main()

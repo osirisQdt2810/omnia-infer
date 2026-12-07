@@ -57,7 +57,7 @@ class PiperEngine(TextToSpeechEngine):
         # kind-named folder a fetch actually fills) — never a hardcoded "piper"/<voice>/ nest.
         stem = options.voice or model.id.removeprefix("piper-")
         voice_path = env.model_cache / "tts" / model.id / f"{stem}.onnx"
-        argv = (str(env.python), "-m", "omnia_infer.workers.tts.tts_main", "--engine", "piper",
+        argv = (str(env.python), "-m", "omnia_infer.workers.tts", "--engine", "piper",
                "--model-dir", str(voice_path), "--model-id", model.id, "--host", "127.0.0.1",
                "--port", str(port))
         return WorkerLaunch(argv=argv)

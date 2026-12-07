@@ -1,14 +1,26 @@
-"""``WorkerServer``: the stdlib HTTP front shared by every engine-side worker.
+"""The stdlib HTTP front every engine-side worker shares, and what its ``main()`` takes.
+
+    WorkerArgs     the host/port/idle-exit/exit-with-parent flags every worker takes
+    RequestError   a request a worker refuses (bad input); answered 400 with the message
+    WorkerApp      the Protocol :class:`WorkerServer` routes a request to
+    Activity       when the worker last finished a request (idle exit)
+    WorkerServer   ``/health``, routes, idle exit, exit-with-parent
+    retitle()      a neutral process title on a shared box (``setproctitle``, where installed)
 
 ENGINE-SIDE code runs inside an engine's own venv, which has none of the gateway's own
-dependencies (FastAPI, uvicorn) installed — only ``stdlib``, ``forms``, ``workers.*``,
-``omnia_infer_client`` and the engine's own packages (§2.2). So every worker speaks HTTP through
-the stdlib's own ``http.server``, as Omnia's ``kokoro_server.py``/``speech_server.py`` already
-did; this module is that pattern, generalised once.
+dependencies (FastAPI, uvicorn) installed — only the stdlib, ``omnia_infer_client``,
+``omnia_infer.core.multipart_form``, ``omnia_infer.workers`` and the engine's own packages
+(§2.2). So every worker speaks HTTP through the stdlib's own ``http.server``.
+
+The box is shared, and every user on it can read every process's command line (``ps``, and the
+process column of ``nvidia-smi``): ``setproctitle`` rewrites it in place. Windows has no command
+line to rewrite, and the package is not installed there, so the engine then runs untitled.
 """
 
 from __future__ import annotations
 
+import argparse
+import dataclasses
 import json
 import os
 import sys
@@ -17,7 +29,34 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Optional, Protocol
 
-from omnia_infer.workers.common.worker_args import WorkerArgs
+try:
+    from setproctitle import setproctitle
+except ImportError:  # Windows: not installed there
+    setproctitle = None
+
+
+@dataclasses.dataclass(frozen=True)
+class WorkerArgs:
+    host: str
+    port: int
+    exit_with_parent: bool
+    idle_exit_seconds: float
+
+    @classmethod
+    def parser(cls, description: str) -> argparse.ArgumentParser:
+        parser = argparse.ArgumentParser(description=description)
+        parser.add_argument("--host", default="127.0.0.1")
+        parser.add_argument("--port", type=int, required=True)
+        parser.add_argument("--exit-with-parent", action="store_true",
+                           help="exit once the parent's never-written stdin pipe closes")
+        parser.add_argument("--idle-exit", type=float, default=0.0, dest="idle_exit_seconds",
+                           help="exit after this many idle seconds (0: never)")
+        return parser
+
+    @classmethod
+    def from_namespace(cls, namespace: argparse.Namespace) -> "WorkerArgs":
+        return cls(namespace.host, namespace.port, namespace.exit_with_parent,
+                   namespace.idle_exit_seconds)
 
 
 class RequestError(ValueError):
@@ -170,3 +209,8 @@ class WorkerServer:
             server.serve_forever()
         finally:
             server.server_close()
+
+
+def retitle(title: str) -> None:
+    if setproctitle is not None:
+        setproctitle(title)

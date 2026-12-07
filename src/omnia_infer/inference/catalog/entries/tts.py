@@ -40,7 +40,7 @@ def _piper_voice(voice: str, *, weights_sha256: str, weights_size: int, config_s
 
 
 def _kokoro() -> ModelSpec:
-    from omnia_infer.workers.tts.kokoro_worker import MODEL_FILES, REVISION, VOICE_FILES
+    from omnia_infer.workers.tts.pins import MODEL_FILES, REVISION, VOICE_FILES
 
     repo = "hexgrad/Kokoro-82M"
     model_assets = tuple(PinnedAsset.huggingface(repo, REVISION, path, size, sha256)

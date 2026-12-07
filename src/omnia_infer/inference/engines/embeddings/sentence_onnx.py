@@ -44,7 +44,7 @@ class SentenceOnnxEngine(EmbeddingEngine):
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         model_dir = env.model_cache / "embeddings" / "all-minilm-l6-v2"
-        argv = (str(env.python), "-m", "omnia_infer.workers.embeddings.embeddings_main",
+        argv = (str(env.python), "-m", "omnia_infer.workers.embeddings",
                "--model-dir", str(model_dir), "--model-id", model.id, "--host", "127.0.0.1",
                "--port", str(port))
         return WorkerLaunch(argv=argv)

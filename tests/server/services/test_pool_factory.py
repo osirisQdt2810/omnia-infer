@@ -135,7 +135,7 @@ class TestSentenceOnnx:
         """all-MiniLM-L6-v2 takes no options at all (NoOptions): the old options={"model": id}
         raised ConfigError here before WorkerPoolFactory stopped passing it."""
         _spec, _variant, launch = _launch(tmp_path, "all-minilm-l6-v2", Mode.CPU)
-        assert "embeddings_main" in launch.argv[2]
+        assert launch.argv[2] == "omnia_infer.workers.embeddings"
 
 
 class TestDiffusers:
