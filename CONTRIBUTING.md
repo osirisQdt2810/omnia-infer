@@ -18,16 +18,30 @@ The package is a tree of small packages, each named after one responsibility. A 
 import nothing at all, below); callers import from the package or from the module that names
 the thing.
 
-Two distributions share this repository (`client/` holds the second): `omnia_infer_client` is
-the stdlib-only wire contract (dataclasses, a `Codec`, `InferClient`/`AdminClient`); everything
-below is the gateway, built on it.
+One package, one distribution. `omnia_infer.client` is the stdlib-only wire contract
+(dataclasses, a `Codec`, `InferClient`/`AdminClient`); everything else is the gateway, built on it.
+
+**What Omnia vendors:** exactly `omnia_infer/__init__.py` plus `omnia_infer/client/`, copied into
+the add-on, where Anki's interpreter has none of the gateway's dependencies. So those files import
+only the stdlib and `omnia_infer.client`, and `__init__.py` holds `__version__` (its one place;
+`pyproject.toml` reads it from there) and imports nothing.
 
 ```
 src/omnia_infer/
-├── __init__.py            __version__ and the layer map; imports nothing (copied into engine envs)
+├── __init__.py            __version__ and the layer map; imports nothing (copied into engine envs,
+│                          and vendored by Omnia with client/)
 ├── __main__.py            python -m omnia_infer → cli.main()
 ├── cli.py                 the omnia-infer command: CommandLine, JsonErrorParser, main()
-├── core/                  L0 · infrastructure; imports nothing in omnia_infer outside core
+├── client/                OUTSIDE THE CHAIN · the API contract, stdlib only; every layer may
+│   │                      import it, and it imports nothing of the gateway
+│   ├── api_paths.py       ApiPaths: every HTTP path
+│   ├── codec.py           Codec, CodecError: tolerant dataclass <-> JSON
+│   ├── errors.py          ErrorCode, ErrorBody, InferError: the stable error codes and body
+│   ├── transport.py       Transport (Protocol), UrllibTransport, JsonExchange
+│   ├── client.py          InferClient: the /v1 surface
+│   ├── admin_client.py    AdminClient: the /admin surface
+│   └── schemas/           common; openai/ and admin/ (every request/response shape)
+├── core/                  L0 · infrastructure; imports nothing in omnia_infer outside core and client
 │   ├── registry.py        Registry[T]: the one name → class mechanism
 │   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
@@ -69,15 +83,17 @@ tree, that it reports a planted violation):
   `misc`, `common`, `lib`, `shared`), and `base.py` only for the ABCs a package's extensions
   subclass; a registered extension's module is named after its key (`engines/text/llamacpp.py`
   for `"llamacpp"`, `commands/serve.py` for `serve`; `tts/viettts.py` for `"viet_tts"` and
-  `commands/tokens.py` for `token` are the two forced exceptions).
+  `commands/tokens.py` for `token` are the two forced exceptions). The client keeps
+  `client/client.py`, `client/admin_client.py` and `schemas/common.py`: its module paths are
+  what Omnia imports.
 - **Size** (`test_package_size.py`, `test_module_length.py`). At most 7 modules per package
   (`__main__.py` counts, `__init__.py` does not) and 6 subpackages; at most 4 package levels
   below `omnia_infer/`; at most 600 lines per module; a leaf package holds a single module only
   as one of a family mirroring a fixed axis (`inference/engines/{stt,embeddings,image}`); the
   grouping packages (`inference/`, `server/`, `server/api/routes/`) hold only subpackages; every
   `__init__.py` has a docstring listing its modules and re-exports its public names in
-  `__all__` — except the root, `core/`, `server/bootstrap/`, `server/services/` and `workers/`,
-  which import nothing.
+  `__all__` — except the root, `core/`, `server/bootstrap/`, `server/services/`, `workers/` and
+  `client/schemas/` (each shape imported by its own module), which import nothing.
 - **Merging** (`test_merging.py`). A module under 40 lines that exactly one sibling imports,
   and nothing else does, is merged into that sibling — one-per-module extensions (an engine, a
   probe, a command, a router, a job step) and catalog data are exempt. Value objects,
@@ -86,7 +102,8 @@ tree, that it reports a planted violation):
 - **Layers** (`test_layers.py`). `core` → `devices` → `inference.engines`/`inference.catalog`
   → `inference.install`/`inference.serving` → `server.services` → `server.api` →
   `server.bootstrap` → `cli`: a module-level import reaches only its own unit or an earlier
-  layer. Strictly (even under `TYPE_CHECKING`): `core` imports nothing outside `core`;
+  layer. `client` is outside the chain: every layer may import it. Strictly (even under
+  `TYPE_CHECKING`, and the client aside): `core` imports nothing outside `core`;
   `devices` only `core` (`devices/machine` only `core`); `inference.engines` only `core` and
   `devices`; `inference.catalog` also `inference.engines` (plus one deferred read of
   `workers/tts/pins.py`, data only); `install` and `serving` never import each other;
@@ -95,12 +112,15 @@ tree, that it reports a planted violation):
   `server.api`/`server.bootstrap`, `uvicorn` only in `server.bootstrap`, `httpx` only in
   `inference.serving`, `inference.install.fetch` and the `/v1` stream relay.
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
-  copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py` and `workers/`:
-  so a worker imports from `omnia_infer` only `omnia_infer.workers.*` and
-  `omnia_infer.core.multipart_form` (anywhere in the file), otherwise only the stdlib,
-  `omnia_infer_client` and its own engine's packages, and never fastapi, uvicorn or httpx.
+  copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and
+  `client/`: so a worker imports from `omnia_infer` only `omnia_infer.workers.*`,
+  `omnia_infer.core.multipart_form` and `omnia_infer.client` (anywhere in the file), otherwise
+  only the stdlib and its own engine's packages, and never fastapi, uvicorn or httpx.
   Nothing outside `workers/` imports it (the catalog's Kokoro pins aside). Every
   `-m omnia_infer.workers.<kind>` an engine launches is a package with a `__main__.py`.
+- **Client** (`test_client.py`). `__init__.py` and `client/` import only the stdlib and
+  `omnia_infer.client`, wherever the statement sits: never a third party, never the gateway. A
+  copy of just those files imports every client module under `python -I -S`.
 - **Tests mirror the source tree** (`test_tests_mirror_src.py`):
   `src/omnia_infer/core/process/output.py` is tested in `tests/core/process/test_output.py`
   (`test_<module>[_<aspect>].py`).
@@ -113,7 +133,8 @@ subcommand (`server/bootstrap/commands/COMMANDS`).
 
 What never moves without a release note: the commands and their flags, JSON lines and exit
 codes; the HTTP routes, scopes, bodies and error codes; config keys; environment variables; the
-`omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the location of the engine
+`omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the client's module paths
+(`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
 locks inside the package (`inference/engines/locks/`); and the worker packages the engines
 start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`). An engine env prepared by
 an older version is re-pointed at the current worker package when `serve` starts.

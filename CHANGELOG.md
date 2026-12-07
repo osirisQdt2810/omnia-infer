@@ -30,6 +30,9 @@ worker may import — are now checked by `tests/architecture/`. See CONTRIBUTING
   `.embeddings`, `.image`), each with a `__main__.py`. An engine environment prepared by 0.6.x
   is re-pointed at the 0.7.0 worker package when `serve` starts, so an already prepared model
   still starts.
+- **The client now ships inside `omnia_infer`** as `omnia_infer.client` (no separate
+  `omnia-infer-client` distribution): install one package; a consumer vendors
+  `omnia_infer/__init__.py` plus `omnia_infer/client/`.
 - **`python -m omnia_infer.cli` is dropped**; `omnia-infer` and `python -m omnia_infer` stay.
 - **Module paths moved** for anything importing the package directly (the gateway's own
   modules are not a public API): for example `omnia_infer.api` is `omnia_infer.server.api`,

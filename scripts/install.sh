@@ -15,7 +15,7 @@ VENV="${VENV:-.venv}"
 
 [ -d "$VENV" ] || "$PYTHON" -m venv "$VENV"
 "$VENV/bin/pip" install -q --upgrade pip wheel
-"$VENV/bin/pip" install -q -e "client[dev]" -e ".[dev]"
+"$VENV/bin/pip" install -q -e ".[dev]"
 
 echo "installed into $VENV — next: $VENV/bin/omnia-infer serve, then prepare and choose a"
 echo "model through the admin API (an admin token's own GET/POST/PUT /admin/... routes)"
