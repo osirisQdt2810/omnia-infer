@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer_client.client import InferClient
-from omnia_infer_client.errors import InferError
+from omnia_infer_client.errors import ErrorCode, InferError
 from omnia_infer_client.schemas.openai.chat import ChatCompletionRequest, ChatMessage
 from tests.helpers import FakeTransport
 
@@ -53,6 +53,14 @@ def test_speak_returns_raw_audio_bytes():
     assert audio == b"\x00\x01mp3-bytes"
 
 
+def test_health_reads_the_servers_version():
+    transport = FakeTransport([(200, {"status": "ok", "version": "0.7.0"})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+    health = client.health()
+    assert (health.status, health.version) == ("ok", "0.7.0")
+    assert transport.calls[0]["url"].endswith("/health")
+
+
 def test_models_lists_what_is_served_without_starting_anything():
     transport = FakeTransport([(200, {"data": [{"id": "qwen3-4b", "kind": "text"}]})])
     client = InferClient("http://127.0.0.1:8721", transport=transport)
@@ -82,3 +90,15 @@ def test_stream_chat_raises_infer_error_on_an_http_error_before_any_chunk():
         next(client.stream_chat(ChatCompletionRequest("qwen3-4b")))
 
     assert excinfo.value.status == 503 and excinfo.value.code == "model_not_ready"
+
+
+def test_a_busy_engine_is_raised_as_engine_busy_with_its_status():
+    transport = FakeTransport([(503, {"error": {"message": "'qwen' cannot start right now",
+                                                "type": "engine_busy", "code": "engine_busy",
+                                                "param": None}})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    with pytest.raises(InferError) as excinfo:
+        client.chat(ChatCompletionRequest("qwen"))
+
+    assert excinfo.value.status == 503 and excinfo.value.code == ErrorCode.ENGINE_BUSY

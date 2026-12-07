@@ -576,6 +576,25 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Health": {
+        "description": "``GET /health`` (no token needed): the server answers, and which version it is \u2014 what a\nclient reads to say plainly that a server is too old for it.",
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
       "IdlePolicy": {
         "properties": {
           "by_device": {
@@ -1526,7 +1545,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.6.4"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2130,272 +2149,23 @@
         "summary": "Warm"
       }
     },
-    "/capabilities": {
-      "get": {
-        "operationId": "capabilities_capabilities_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Capabilities Capabilities Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Capabilities",
-        "tags": [
-          "0.5 compatibility"
-        ]
-      }
-    },
     "/health": {
       "get": {
-        "operationId": "_health_health_get",
+        "description": "No token needed: the server answers, and which version it is.",
+        "operationId": "health_health_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response  Health Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": " Health"
-      }
-    },
-    "/settings": {
-      "get": {
-        "operationId": "get_settings_settings_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Settings Settings Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Settings",
-        "tags": [
-          "0.5 compatibility"
-        ]
-      },
-      "put": {
-        "operationId": "put_settings_settings_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Put Settings Settings Put"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Put Settings",
-        "tags": [
-          "0.5 compatibility"
-        ]
-      }
-    },
-    "/setup": {
-      "get": {
-        "operationId": "get_setup_setup_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Setup Setup Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Setup",
-        "tags": [
-          "0.5 compatibility"
-        ]
-      },
-      "put": {
-        "operationId": "put_setup_setup_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Put Setup Setup Put"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Put Setup",
-        "tags": [
-          "0.5 compatibility"
-        ]
-      }
-    },
-    "/setup/job": {
-      "delete": {
-        "operationId": "cancel_setup_setup_job_delete",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Cancel Setup Setup Job Delete",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Cancel Setup",
-        "tags": [
-          "0.5 compatibility"
-        ]
-      }
-    },
-    "/status": {
-      "get": {
-        "operationId": "status_status_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Status Status Get",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Status",
-        "tags": [
-          "0.5 compatibility"
-        ]
-      }
-    },
-    "/stop": {
-      "post": {
-        "operationId": "stop_stop_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Stop Stop Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Stop",
-        "tags": [
-          "0.5 compatibility"
-        ]
+        "summary": "Health"
       }
     },
     "/v1/audio/speech": {
@@ -2429,6 +2199,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Speak"
@@ -2445,6 +2218,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Transcribe"
@@ -2485,6 +2261,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Voices"
@@ -2523,6 +2302,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Chat"
@@ -2561,6 +2343,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Complete"
@@ -2599,6 +2384,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Embed"
@@ -2637,6 +2425,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Generate"
@@ -2697,57 +2488,6 @@
           }
         },
         "summary": "One Model"
-      }
-    },
-    "/warm": {
-      "post": {
-        "operationId": "warm_warm_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Warm Warm Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Warm",
-        "tags": [
-          "0.5 compatibility"
-        ]
       }
     }
   }

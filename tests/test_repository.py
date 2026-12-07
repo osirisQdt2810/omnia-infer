@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from omnia_infer.config import ROOT
+from omnia_infer.core.home import ROOT
 
 
 @pytest.mark.parametrize("path", ["api-key.txt", "tokens.json", "tokens.tmp", "ngrok.env",

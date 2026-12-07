@@ -1,9 +1,18 @@
-"""The engines' own server processes, each started by module path from an engine's command
-(``python -m omnia_infer.workers.titled <title> <module> ...``).
+"""ENGINE-SIDE: the engines' own server processes, each run inside its engine's own venv and
+started by package path (``python -m omnia_infer.workers.<kind>``) from an engine's command.
 
-    titled.py            runs a worker's ``main()`` under a neutral process title
-    whisper_server.py    WhisperServer: the speech-recognition process (``/v1/audio/...``)
-    diffusers_server.py  DiffusersServer: the text-to-image process (``/v1/images/...``)
-    speech/              the speech worker's model and reply rows (faster-whisper)
-    images/              the image worker's model (diffusers)
+The import rule (checked by ``tests/architecture/``): from ``omnia_infer`` a worker imports only
+``omnia_infer.workers.*`` and ``omnia_infer.core.multipart_form``, anywhere in the file;
+otherwise only the stdlib, ``omnia_infer_client`` and its own engine's packages — never the
+gateway, fastapi, uvicorn or httpx. An engine env holds a copy of exactly that much
+(``WorkerPackage``), so a worker that reached further would fail there.
+
+    server.py        WorkerServer, WorkerApp, Activity, RequestError, WorkerArgs, retitle()
+    pinned_files.py  PinnedFiles, AssetError: verify one asset by size and SHA-256
+    stt/             faster-whisper (``/v1/audio/transcriptions``)
+    tts/             Kokoro, Piper, VietTTS (``/v1/audio/speech``)
+    embeddings/      sentence-transformers on ONNX (``/v1/embeddings``)
+    image/           diffusers (``/v1/images/generations``)
+
+This file imports nothing.
 """

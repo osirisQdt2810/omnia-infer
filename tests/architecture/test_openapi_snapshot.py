@@ -7,8 +7,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from omnia_infer.api import ApiApp
-from omnia_infer.bootstrap import Container
+from omnia_infer.server.api import ApiApp
+from omnia_infer.server.bootstrap.container import Container
 
 ROOT = Path(__file__).resolve().parents[2]
 SNAPSHOT = ROOT / "docs" / "openapi.json"
@@ -30,3 +30,22 @@ def test_openapi_is_the_same_regardless_of_which_home_built_it(tmp_path):
     selection, its installs) may leak into it."""
     other = tmp_path / "another-home"
     assert _generate(tmp_path) == _generate(other)
+
+
+def test_health_is_in_the_contract_with_its_version():
+    """``GET /health`` is open and says the server's version: Omnia reads it to tell a learner
+    plainly that a server is too old."""
+    checked_in = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    response = checked_in["paths"]["/health"]["get"]["responses"]["200"]
+    schema_ref = response["content"]["application/json"]["schema"]["$ref"]
+    schema = checked_in["components"]["schemas"][schema_ref.rsplit("/", 1)[-1]]
+    assert set(schema["required"]) == {"status", "version"}
+
+
+def test_every_model_route_documents_its_retryable_503():
+    """``engine_busy`` and the other "not now" codes are part of the contract a client reads."""
+    checked_in = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    for path in ("/v1/chat/completions", "/v1/completions", "/v1/embeddings",
+                 "/v1/audio/transcriptions", "/v1/audio/speech", "/v1/images/generations"):
+        description = checked_in["paths"][path]["post"]["responses"]["503"]["description"]
+        assert "engine_busy" in description and "Retry-After" in description, path

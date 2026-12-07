@@ -1,12 +1,32 @@
-"""This machine itself, as a probe or a managed install needs to know it.
+"""This machine itself, as a probe or a managed install needs to know it. Imports nothing
+outside ``core`` and ``devices.machine``.
 
-    host.py      Host: its OS and architecture, and (CRuntime) the C/C++ runtime it loads
-    adapters.py  DisplayAdapters: the display adapters Windows reports
-    cpu_load.py  CpuLoad: how busy its CPU is as a model starts
+    host.py         Host, CRuntime: its OS and architecture, and the C/C++ runtime it loads
+    adapters.py     DisplayAdapters: the display adapters Windows reports
+    cpu_load.py     CpuLoad: how busy its CPU is as a model starts
+    report.py       MachineReport, CpuInfo, GpuInfo, Accelerators: the one description of it
+    environment.py  Environment, Platform, PlatformPattern, MemoryModel: what a build is
+                    checked against
+    checks.py       EnvCheck + GlibcAtLeast, CudaDriverAtLeast, PythonInRange
 """
 
 from omnia_infer.devices.machine.adapters import DisplayAdapters
+from omnia_infer.devices.machine.checks import (
+    CudaDriverAtLeast,
+    EnvCheck,
+    GlibcAtLeast,
+    PythonInRange,
+)
 from omnia_infer.devices.machine.cpu_load import CpuLoad
+from omnia_infer.devices.machine.environment import (
+    Environment,
+    MemoryModel,
+    Platform,
+    PlatformPattern,
+)
 from omnia_infer.devices.machine.host import CRuntime, Host
+from omnia_infer.devices.machine.report import Accelerators, CpuInfo, GpuInfo, MachineReport
 
-__all__ = ["CRuntime", "CpuLoad", "DisplayAdapters", "Host"]
+__all__ = ["Accelerators", "CRuntime", "CpuInfo", "CpuLoad", "CudaDriverAtLeast",
+           "DisplayAdapters", "EnvCheck", "Environment", "GlibcAtLeast", "GpuInfo", "Host",
+           "MachineReport", "MemoryModel", "Platform", "PlatformPattern", "PythonInRange"]

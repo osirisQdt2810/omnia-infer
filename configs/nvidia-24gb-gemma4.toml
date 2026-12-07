@@ -1,6 +1,7 @@
 # One shared 24 GB NVIDIA card: Gemma 4 26B-A4B (text, llama.cpp) and an image model, both on
 # that ONE card, never a second.
-# Serve with:  scripts/run.sh configs/nvidia-24gb-gemma4.toml
+# Copy its [[models]] blocks into the server's config.toml (docs/guidance/models.md, "A model of
+# your own"); the [server], [paths] and [devices] tables here are not read.
 #
 # Gemma 4 is a mixture-of-experts model: about 4B of its 26B parameters work on each token. Its
 # 4-bit build alone takes ~18.6 GB of the card, which leaves no room for the image model (~7 GB

@@ -4,7 +4,7 @@
 #   scripts/run.sh                    this checkout's own home
 set -euo pipefail
 cd "$(dirname "$0")/.."
-HOME_DIR="${1:-${OMNIA_INFER_HOME:-${OMNIA_LLM_HOME:-}}}"
+HOME_DIR="${1:-${OMNIA_INFER_HOME:-}}"
 if [ -n "$HOME_DIR" ]; then
   exec "${VENV:-.venv}/bin/omnia-infer" serve --home "$HOME_DIR"
 fi

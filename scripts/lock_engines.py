@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate every engine's hashed pip lock, checked in under ``src/omnia_infer/engines/locks/``.
+"""Generate every engine's hashed pip lock, checked in under ``src/omnia_infer/inference/engines/locks/``.
 
     python scripts/lock_engines.py              # every engine, every platform it is pinned for
     python scripts/lock_engines.py kokoro        # one engine only
@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCKS = ROOT / "src" / "omnia_infer" / "engines" / "locks"
+LOCKS = ROOT / "src" / "omnia_infer" / "inference" / "engines" / "locks"
 
 #: The CUDA wheel index the reference deployment's driver takes (see ``scripts/install.sh``'s
 #: own comment on the vLLM/torch/CUDA combination this pins).

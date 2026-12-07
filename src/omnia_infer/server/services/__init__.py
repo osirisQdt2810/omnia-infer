@@ -1,0 +1,12 @@
+"""Layer 4: the application layer — no FastAPI, no httpx in a signature anywhere here. Never
+imports ``server.api``, ``server.bootstrap`` or ``cli``, not even under ``TYPE_CHECKING``.
+
+    failures.py      the model and engine refusals, on ``core.errors.InferFailure``
+    inference.py     InferenceService, ModelResolver, UpstreamCall, VoiceDirectory: ``/v1``
+    tokens.py        TokenStore, TokenHolder: named, scoped access tokens
+    pool_factory.py  WorkerPoolFactory: a resolved model -> a WorkerPool, wired to launch
+    admin/           the server's own resources
+    jobs/            long work with progress and cancel
+
+This file imports nothing; import each module by its path.
+"""

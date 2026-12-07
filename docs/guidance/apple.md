@@ -1,26 +1,35 @@
 # Mac with Apple Silicon
 
-Runs a small text model on the Mac's own GPU, for definitions, examples and translations. There
-is no image model on the Mac yet.
+Runs a small text model on the Mac's own GPU (Metal), for definitions, examples and translations,
+and a speech-recognition model on its processor. There is no image model on the Mac yet.
 
-**You need:** a Mac with an M-series chip, Python 3.10 or newer, and about 2 GB of free disk.
+**You need:** a Mac with an M-series chip, Python 3.10 or newer, and about 3 GB of free disk.
 
 ## Set up
 
-1. Install: `scripts/install.sh apple`.
-   If your `python3` is older than 3.10, name a newer one: `PYTHON=python3.12 scripts/install.sh apple`.
-2. Create a token for Omnia, and copy it now, because it is shown only once:
-   `.venv/bin/omnia-infer token issue my-mac`
+1. Install: `scripts/install.sh`.
+   If your `python3` is older than 3.10, name a newer one: `PYTHON=python3.12 scripts/install.sh`.
+2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
+3. See what this Mac can run: `.venv/bin/omnia-infer models list`
+4. Prepare the engines: the text model on the GPU, the speech model on the processor (Whisper's
+   engine has no Mac GPU build):
+   `.venv/bin/omnia-infer models prepare qwen3-1.7b-q4_k_m --mode gpu`, then
+   `.venv/bin/omnia-infer models prepare whisper-small.en --mode cpu`
+5. Choose them. This downloads the models (about 1.1 GB and 0.5 GB):
+   `.venv/bin/omnia-infer selection set --text qwen3-1.7b-q4_k_m:gpu --stt whisper-small.en:cpu`
+6. Create a token for Omnia, and copy it now, because it is shown only once:
+   `.venv/bin/omnia-infer token issue my-mac --admin`
 
 ## Run
 
-`scripts/run.sh configs/mac-mlx-small.toml`
+`.venv/bin/omnia-infer serve --port 8731`
 
 It serves on `http://127.0.0.1:8731` for as long as the terminal stays open, and Ctrl+C stops it.
+`http://127.0.0.1:8731/health` answers, with no token, with `"status": "ok"` and the omnia-infer
+version.
 
-The very first answer takes a minute or two, because the model is downloaded (about 0.9 GB, kept
-in `.model-cache/`). After that the model loads in a few seconds whenever it has been idle, and
-answers take under a second.
+A model loads in a few seconds whenever it has been idle, and answers take under a second.
+`small.en` transcribes a few words in two to three seconds on an M4 processor.
 
 ## Use it in Omnia
 
@@ -32,14 +41,10 @@ with:
 |---|---|
 | Base URL | `http://127.0.0.1:8731/v1` |
 | API key | your token |
-| Text model | `qwen2.5-1.5b-instruct-4bit` (press ↻ Load models and pick it) |
+| Text model | `qwen3-1.7b-q4_k_m` (press ↻ Load models and pick it) |
+| Speech model | `whisper-small.en` |
 
-For better answers from a larger model, see [change or add models](models.md).
-
-## Speech recognition
-
-The setup in the [CPU guide](cpu.md) works on a Mac too, and adds a speech model (Whisper) to a
-text model. With `--mode gpu` there, the text model runs on the Mac's GPU (Metal) and the speech
-model on its processor: Whisper's engine has no Mac GPU build, and `small.en` answers a few words
-in two to three seconds on an M4 processor. Omnia can also install and run it for you:
+On a Mac with 16 GB, `qwen3-4b-instruct-2507-q4_k_m` answers better: prepare it and choose it the
+same way, or pick it from Omnia's endpoint card. For other models, see
+[change or add models](models.md). Omnia can also install and run all of this for you:
 [installed from Omnia](from-omnia.md).

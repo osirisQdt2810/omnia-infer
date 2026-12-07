@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 
-from omnia_infer.devices import CpuLoad
+from omnia_infer.devices.machine import CpuLoad
 from tests.helpers import cpu
 
 

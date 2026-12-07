@@ -1,57 +1,141 @@
-"""The package layout rules (CONTRIBUTING.md, "Code layout"), checked on the source tree.
+"""Size rules (S1-S3, S5-S7; S4, the line limit, is ``test_module_length.py``): small packages,
+a shallow tree, no lone module without a reason, and every ``__init__.py`` saying what its
+package holds.
 
-A package holds at most seven modules of its own: past that, it is split into subpackages named
-after a responsibility, never a grab bag. Every package says what it is responsible for.
+Every check is a function over a :class:`~tests.architecture.source_tree.SourceTree`; each is run
+once on the real tree and once on a synthetic tree with a planted violation, which it must
+report.
 """
 
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 
 import pytest
 
-import omnia_infer
+from tests.architecture.source_tree import SourceTree, synthetic_tree
 
-SOURCE = Path(omnia_infer.__file__).resolve().parent
-#: The most modules a package may hold besides its ``__init__.py``.
+TREE = SourceTree()
+#: S1: the most modules a package may hold; ``__init__.py`` is not counted, ``__main__.py`` is.
 MAX_MODULES = 7
-#: Names that say nothing about what a package or module is responsible for.
-GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "lib"})
+#: S2: the most subpackages a package may hold, the root included.
+MAX_SUBPACKAGES = 6
+#: S3: the most package levels below ``omnia_infer/``.
+MAX_DEPTH = 4
+#: S5: leaf packages that may hold one module, as one member of a family mirroring a fixed axis.
+LONE_MODULE_PACKAGES = frozenset({("inference", "engines", "stt"),
+                                  ("inference", "engines", "embeddings"),
+                                  ("inference", "engines", "image")})
+#: S6: packages that only group subpackages.
+GROUPING_PACKAGES = frozenset({("inference",), ("server",), ("server", "api", "routes")})
+#: S7: ``__init__.py`` files that import nothing: copied into engine envs, keeping ``--help``
+#: cheap, or holding modules each imported by its own path.
+IMPORT_NOTHING = frozenset({(), ("core",), ("server", "bootstrap"), ("server", "services"),
+                            ("workers",)})
 
-PACKAGES = sorted(p.parent for p in SOURCE.rglob("__init__.py"))
+
+def _rel(tree: SourceTree, package) -> str:
+    return package.relative_to(tree.root).as_posix() or "."
 
 
-def _relative(path: Path) -> str:
-    return path.relative_to(SOURCE.parent).as_posix()
+# --- S1, S2 ------------------------------------------------------------------------------------
+def crowded_packages(tree: SourceTree) -> list[str]:
+    bad = []
+    for package in tree.packages:
+        modules, subpackages = tree.children(package)
+        if len(modules) > MAX_MODULES:
+            bad.append(f"{_rel(tree, package)}: {len(modules)} modules (at most {MAX_MODULES})")
+        if len(subpackages) > MAX_SUBPACKAGES:
+            bad.append(f"{_rel(tree, package)}: {len(subpackages)} subpackages "
+                       f"(at most {MAX_SUBPACKAGES})")
+    return bad
+
+
+# --- S3 ----------------------------------------------------------------------------------------
+def deep_packages(tree: SourceTree) -> list[str]:
+    return [f"{_rel(tree, p)}: {len(tree.package_parts(p))} levels deep (at most {MAX_DEPTH})"
+            for p in tree.packages if len(tree.package_parts(p)) > MAX_DEPTH]
+
+
+# --- S5 ----------------------------------------------------------------------------------------
+def lone_modules(tree: SourceTree) -> list[str]:
+    bad = []
+    for package in tree.packages:
+        modules, subpackages = tree.children(package)
+        if not subpackages and len(modules) == 1 \
+                and tree.package_parts(package) not in LONE_MODULE_PACKAGES:
+            bad.append(f"{_rel(tree, package)}: a leaf package with one module; merge it into "
+                       "its parent, or list it as one of a family mirroring a fixed axis")
+    return bad
+
+
+# --- S6, S7 ------------------------------------------------------------------------------------
+def init_files(tree: SourceTree) -> list[str]:
+    bad = []
+    for package in tree.packages:
+        parts = tree.package_parts(package)
+        init = next(m for m in tree.modules if m.path == package / "__init__.py")
+        modules, subpackages = tree.children(package)
+        where = f"{_rel(tree, package)}/__init__.py"
+        if not init.docstring:
+            bad.append(f"{where}: no docstring")
+            continue
+        unlisted = [f"{m.name}.py" for m in modules if f"{m.name}.py" not in init.docstring]
+        unlisted += [f"{p.name}/" for p in subpackages if f"{p.name}/" not in init.docstring]
+        if unlisted:
+            bad.append(f"{where}: its docstring does not list {', '.join(unlisted)}")
+        if parts in GROUPING_PACKAGES or parts in IMPORT_NOTHING:
+            if parts in GROUPING_PACKAGES and modules:
+                bad.append(f"{where}: a grouping package holds no modules of its own")
+            if init.imports:
+                bad.append(f"{where}: imports something; it must import nothing")
+        elif not _declares_all(init.tree):
+            bad.append(f"{where}: no __all__ re-exporting the package's public names")
+    return bad
+
+
+def _declares_all(tree: ast.Module) -> bool:
+    return any(isinstance(node, ast.Assign)
+               and any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets)
+               for node in tree.body)
+
+
+# --- the checks on the real tree ---------------------------------------------------------------
+CHECKS = {"S1/S2": crowded_packages, "S3": deep_packages, "S5": lone_modules,
+          "S6/S7": init_files}
 
 
 def test_the_tree_was_found():
-    assert SOURCE.name == "omnia_infer" and len(PACKAGES) > 10
+    assert TREE.root.name == "omnia_infer" and len(TREE.packages) > 30
 
 
-@pytest.mark.parametrize("package", PACKAGES, ids=_relative)
-def test_a_package_holds_at_most_seven_modules_of_its_own(package):
-    modules = sorted(p.name for p in package.glob("*.py") if p.name != "__init__.py")
-    assert len(modules) <= MAX_MODULES, (
-        f"{_relative(package)} holds {len(modules)} modules ({', '.join(modules)}): split it "
-        "into subpackages by responsibility before adding another")
+@pytest.mark.parametrize("rule", sorted(CHECKS))
+def test_the_tree_keeps_the_size_rule(rule):
+    assert CHECKS[rule](TREE) == []
 
 
-@pytest.mark.parametrize("package", PACKAGES, ids=_relative)
-def test_a_package_says_what_it_is_responsible_for(package):
-    tree = ast.parse((package / "__init__.py").read_text(encoding="utf-8"))
-    assert ast.get_docstring(tree), f"{_relative(package)}/__init__.py has no docstring"
+# --- each check fails on a planted violation ---------------------------------------------------
+def _crowded() -> dict[str, str]:
+    files = {"__init__.py": '"""root"""\n', "x/__init__.py": '"""x"""\n'}
+    files.update({f"x/m{i}.py": "" for i in range(8)})
+    files.update({f"y{i}/__init__.py": '"""y"""\n' for i in range(7)})
+    return files
 
 
-#: A specific, documented exception, not a loophole: ``workers/common/`` is named by the
-#: architecture itself (§2.2) for ENGINE-SIDE code every worker shares — its own docstring says
-#: exactly what belongs there (a stdlib HTTP front, shared args, one audio encoder, one asset
-#: verifier), which is what this rule is really checking for.
-_ALLOWED_GRAB_BAGS = frozenset({"omnia_infer/workers/common"})
+_VIOLATIONS = {
+    "S1/S2": _crowded(),
+    "S3": {"__init__.py": "", **{"/".join("abcde"[:n]) + "/__init__.py": "" for n in
+                                 range(1, 6)}},
+    "S5": {"__init__.py": "", "x/__init__.py": "", "x/only.py": ""},
+    "S6/S7": {"__init__.py": '"""root: x/ inference/ server/"""\nimport os\n',
+              "x/__init__.py": '"""x: lists nothing"""\n', "x/a.py": "",
+              "inference/__init__.py": '"""inference: m.py"""\n', "inference/m.py": "",
+              "server/__init__.py": ""},
+}
+_EXPECTED_HITS = {"S1/S2": 2, "S3": 1, "S5": 1, "S6/S7": 5}
 
 
-def test_nothing_is_named_after_a_grab_bag():
-    named = [_relative(p) for p in SOURCE.rglob("*") if p.stem in GRAB_BAGS]
-    named = [p for p in named if p not in _ALLOWED_GRAB_BAGS]
-    assert not named, f"name these after what they are responsible for: {named}"
+@pytest.mark.parametrize("rule", sorted(CHECKS))
+def test_each_size_check_reports_a_planted_violation(rule, tmp_path):
+    tree = synthetic_tree(tmp_path, _VIOLATIONS[rule])
+    assert len(CHECKS[rule](tree)) == _EXPECTED_HITS[rule], CHECKS[rule](tree)

@@ -3,7 +3,7 @@
 #
 # Since 0.6 (§2.1/§2.6) an engine's own requirements — vLLM, MLX, diffusers, faster-whisper, a
 # llama.cpp build — install into THAT ENGINE's OWN isolated environment, from its checked-in pip
-# lock (src/omnia_infer/engines/locks/), the first time a model needing it is prepared; there is
+# lock (src/omnia_infer/inference/engines/locks/), the first time a model needing it is prepared; there is
 # no platform-specific extra to choose here any more, and no separate `apple`/`nvidia`/`stt`
 # install step.
 #

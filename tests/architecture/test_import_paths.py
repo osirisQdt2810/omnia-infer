@@ -1,5 +1,6 @@
-"""The import paths other things depend on: the installed commands, ``python -m``, the module
-paths the engines start their workers by, and every package's public names."""
+"""The import paths other things depend on: the installed command, ``python -m``, the packaged
+locks, and every package's public names (the worker paths the engines start are
+``test_workers.py``'s W4)."""
 
 from __future__ import annotations
 
@@ -33,38 +34,15 @@ def test_each_installed_command_names_a_callable(name, target):
     assert callable(getattr(importlib.import_module(module), attribute))
 
 
-@pytest.mark.parametrize("module", ["omnia_infer", "omnia_infer.cli"])
-def test_python_m_runs_the_command(module):
-    done = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True,
+def test_python_m_runs_the_command():
+    done = subprocess.run([sys.executable, "-m", "omnia_infer", "--help"], capture_output=True,
                           text=True, timeout=60)
     assert done.returncode == 0 and "usage: omnia-infer" in done.stdout
 
 
-@pytest.mark.parametrize("module", ["omnia_infer.workers.stt.whisper_main",
-                                    "omnia_infer.workers.tts.tts_main",
-                                    "omnia_infer.workers.embeddings.embeddings_main",
-                                    "omnia_infer.workers.image.image_main"])
-def test_the_worker_modules_the_engines_start_have_a_main(module):
-    """An engine's command names its worker by module path: a moved worker is a model that
-    never starts."""
-    assert callable(importlib.import_module(module).main)
-
-
-def test_the_engines_still_name_those_workers():
-    from omnia_infer.engines.image import diffusers
-    from omnia_infer.engines.stt import faster_whisper
-    from omnia_infer.engines.tts import kokoro, piper, viet_tts
-
-    sources = [Path(m.__file__).read_text(encoding="utf-8")
-               for m in (diffusers, faster_whisper, kokoro, piper, viet_tts)]
-    for module in ("omnia_infer.workers.stt.whisper_main", "omnia_infer.workers.tts.tts_main",
-                   "omnia_infer.workers.image.image_main"):
-        assert any(f'"{module}"' in source for source in sources), module
-
-
 def test_the_engine_locks_are_packaged():
     assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == [
-        "engines/locks/*/*.txt"]
+        "inference/engines/locks/*/*.txt"]
 
 
 @pytest.mark.parametrize("module", MODULES)

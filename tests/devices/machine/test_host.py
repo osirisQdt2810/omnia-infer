@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 import omnia_infer.devices.machine.host as mod
-from omnia_infer.devices import CRuntime, Host
+from omnia_infer.devices.machine import CRuntime, Host
 
 
 @pytest.mark.parametrize("system, machine, expected", [
