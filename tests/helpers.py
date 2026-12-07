@@ -4,10 +4,12 @@ behind them, and a model-spec builder."""
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import os
 import socket
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -130,3 +132,31 @@ async def until(condition, timeout=10.0):
     while not condition():
         assert time.monotonic() < deadline, "timed out waiting"
         await asyncio.sleep(0.01)
+
+
+def _load_lock_engines():
+    """``scripts/lock_engines.py``, loaded by path -- it is a release-time tool, not a package
+    under ``src/``, so it cannot be ``import``ed by name."""
+    path = Path(__file__).resolve().parent.parent / "scripts" / "lock_engines.py"
+    spec = importlib.util.spec_from_file_location("lock_engines", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+#: ``scripts/lock_engines.py``, importable by every test that checks what it does (its MANIFEST,
+#: its argv-building, its own targets), without duplicating this by-path load.
+LOCK_ENGINES = _load_lock_engines()
+
+
+def lock_python_version(engine: str, os_name: str, arch: str, accelerator: str) -> tuple[int, int]:
+    """The exact Python ``scripts/lock_engines.py`` compiled ``engine``'s ``os_name``/``arch``/
+    ``accelerator`` lock for -- its own manifest row, the one remaining source of truth now that
+    a lock's header carries only its reproduction command, not uv's full invocation (no absolute
+    path, in a public repo)."""
+    for key, python_version, _requirements, _extra_index in LOCK_ENGINES.MANIFEST[engine].rows:
+        target = LOCK_ENGINES._TARGETS[key]
+        if (target.os_name, target.arch, target.accelerator) == (os_name, arch, accelerator):
+            major, minor = python_version.split(".")
+            return int(major), int(minor)
+    raise LookupError(f"no manifest row for {engine} {os_name}/{arch}/{accelerator}")
