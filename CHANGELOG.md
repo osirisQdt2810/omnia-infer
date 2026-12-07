@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.2 (2026-12-07)
+
+- Preparing an engine that needs the standalone CPython 3.12 (vLLM, diffusers) failed on a
+  gateway running Python 3.10.12 or 3.11.4 with "would link to …, which is outside the
+  destination". Those interpreters' backported `data` tar filter resolves a relative symlink
+  against the archive root instead of the link's folder (CPython gh-107845), so it refused
+  python-build-standalone's valid `share/terminfo` links. On those interpreters the archive is now
+  unpacked with the `tar` filter after omnia-infer's own checks, which already keep every member
+  and every link target inside the destination; fixed interpreters keep the `data` filter.
+
 ## 0.6.1 (2026-12-07)
 
 0.6.0's first real deployment, on a Linux GPU server, found that every `/v1/*` call and every
