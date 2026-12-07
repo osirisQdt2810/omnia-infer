@@ -18,4 +18,4 @@ The layers, each open for extension through a registry (``registry.py``):
 See CONTRIBUTING.md ("Code layout") for the whole tree.
 """
 
-__version__ = "0.6.1"
+__version__ = "0.6.2"
