@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer_client.client import InferClient
-from omnia_infer_client.errors import InferError
+from omnia_infer_client.errors import ErrorCode, InferError
 from omnia_infer_client.schemas.openai.chat import ChatCompletionRequest, ChatMessage
 from tests.helpers import FakeTransport
 
@@ -90,3 +90,15 @@ def test_stream_chat_raises_infer_error_on_an_http_error_before_any_chunk():
         next(client.stream_chat(ChatCompletionRequest("qwen3-4b")))
 
     assert excinfo.value.status == 503 and excinfo.value.code == "model_not_ready"
+
+
+def test_a_busy_engine_is_raised_as_engine_busy_with_its_status():
+    transport = FakeTransport([(503, {"error": {"message": "'qwen' cannot start right now",
+                                                "type": "engine_busy", "code": "engine_busy",
+                                                "param": None}})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    with pytest.raises(InferError) as excinfo:
+        client.chat(ChatCompletionRequest("qwen"))
+
+    assert excinfo.value.status == 503 and excinfo.value.code == ErrorCode.ENGINE_BUSY

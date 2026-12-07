@@ -40,3 +40,12 @@ def test_health_is_in_the_contract_with_its_version():
     schema_ref = response["content"]["application/json"]["schema"]["$ref"]
     schema = checked_in["components"]["schemas"][schema_ref.rsplit("/", 1)[-1]]
     assert set(schema["required"]) == {"status", "version"}
+
+
+def test_every_model_route_documents_its_retryable_503():
+    """``engine_busy`` and the other "not now" codes are part of the contract a client reads."""
+    checked_in = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    for path in ("/v1/chat/completions", "/v1/completions", "/v1/embeddings",
+                 "/v1/audio/transcriptions", "/v1/audio/speech", "/v1/images/generations"):
+        description = checked_in["paths"][path]["post"]["responses"]["503"]["description"]
+        assert "engine_busy" in description and "Retry-After" in description, path
