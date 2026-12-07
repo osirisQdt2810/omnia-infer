@@ -9,7 +9,7 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.registry import register_engine
-from omnia_infer.engines.requirements import InstallPlan, PipLockRequirement
+from omnia_infer.engines.requirements import InstallPlan, PipLockRequirement, PythonRequirement
 from omnia_infer.engines.tts.base import TextToSpeechEngine
 from omnia_infer.engines.worker_launch import WorkerLaunch
 from omnia_infer.environment import PlatformPattern
@@ -20,10 +20,15 @@ if TYPE_CHECKING:
     from omnia_infer.environment import Environment
     from omnia_infer.install.env.engine_env import EngineEnv
 
+#: piper's checked-in lock is resolved for exactly this interpreter (``uv pip compile
+#: --python-version 3.13``): a gateway running any other Python must get a provisioned 3.13
+#: instead of handing its own interpreter to pip.
+_PYTHON_RANGE = PythonRequirement((3, 13), (3, 14))
+
 
 def _plan(env: "Environment") -> InstallPlan:
-    return InstallPlan((PipLockRequirement("piper", env.platform.os, env.platform.arch, "cpu",
-                                          download_mib=50),))
+    return InstallPlan((_PYTHON_RANGE, PipLockRequirement(
+        "piper", env.platform.os, env.platform.arch, "cpu", download_mib=50)))
 
 
 @dataclasses.dataclass(frozen=True)

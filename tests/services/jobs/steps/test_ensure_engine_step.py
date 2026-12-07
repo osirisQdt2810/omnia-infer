@@ -4,6 +4,7 @@ of llama.cpp with ``[devices] operator_binaries.llamacpp`` set never reaches the
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from omnia_infer.environment import Environment, MemoryModel, Platform
@@ -64,6 +65,16 @@ def _fake_venv(python_executable: Path, dest: Path) -> None:
     (dest / ("Scripts" if os.name == "nt" else "bin")).mkdir()
 
 
+class _FakeProvisioner:
+    """Hands back the running interpreter with no real host-matching or fetch: sentence_onnx's
+    own ``PythonRequirement`` step is not what this test is for (``tests/install/env/
+    test_python_provisioner.py`` covers it directly)."""
+
+    def provision(self, requirement, env, runtime_dir, *, progress):
+        progress(100, 100)
+        return Path(sys.executable)
+
+
 async def test_a_pip_based_install_reports_progress_through_env_builder_and_pip_runner(
         tmp_path, monkeypatch):
     """The real bug: ``SubprocessPipRunner.install()`` called its own ``progress`` with a
@@ -91,6 +102,7 @@ async def test_a_pip_based_install_reports_progress_through_env_builder_and_pip_
         tmp_path / "home", tmp_path / "models", "0.6.1",
         Path(omnia_infer.__file__).parent, Path(omnia_infer_client.__file__).parent,
         env_builder=EnvBuilder(create_venv=_fake_venv),
+        provisioner=_FakeProvisioner(),
         lock_selector=LockSelector(tmp_path / "locks"))
     env = Environment(Platform("linux", "x86_64", "cpu"), MemoryModel("unified", 16384))
     install_record = InstallRecord(tmp_path / "installed.json")

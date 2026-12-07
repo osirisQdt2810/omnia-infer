@@ -170,11 +170,13 @@ class TestHfHubCacheOnlyForACatalogPick:
 
 
 class TestPythonRequirementMatchesItsLock:
-    """0.6.1's bug: vllm/diffusers/faster_whisper's checked-in locks are each resolved for one
-    exact Python (``uv pip compile --python-version``), but the engine declared no
-    ``PythonRequirement`` of its own (unlike kokoro/viet_tts/mlx) — a gateway running any other
-    interpreter handed it straight to pip, which exited 1 on packages resolved for a different
-    one."""
+    """0.6.1's bug: vllm/diffusers/faster_whisper/piper/sentence_onnx's checked-in locks are
+    each resolved for one exact Python (``uv pip compile --python-version``), but the engine
+    declared no ``PythonRequirement`` of its own (or, mlx's, too loose an upper bound) — a
+    gateway running any other interpreter handed it straight to pip, which exited 1 on packages
+    resolved for a different one. ``tests/architecture/test_every_engine_has_locks_for_its_
+    supported_modes.py`` checks the same invariant for every engine the §1.5 profiles reach;
+    mlx is not one of them (no profile resolves to it), so it is covered here directly."""
 
     @staticmethod
     def _lock_python(engine: str, os_name: str, arch: str, accelerator: str) -> tuple[int, int]:
@@ -215,4 +217,32 @@ class TestPythonRequirementMatchesItsLock:
         version = self._lock_python("faster_whisper", os_name, arch, accelerator)
 
         assert requirement.satisfied_by(version)
+        assert not requirement.satisfied_by((version[0], version[1] + 1))
+
+    def test_mlx_requires_its_locks_own_python(self):
+        plan = ENGINES.get("mlx")().requirements(Mode.GPU, _env("macos", "arm64", "metal"))
+        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
+        version = self._lock_python("mlx", "macos", "arm64", "metal")
+
+        assert requirement.satisfied_by(version)
+        assert not requirement.satisfied_by((version[0], version[1] - 1))
+        assert not requirement.satisfied_by((version[0], version[1] + 1))
+
+    def test_piper_requires_its_locks_own_python(self):
+        plan = ENGINES.get("piper")().requirements(Mode.CPU, _env("linux", "x86_64", "cpu"))
+        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
+        version = self._lock_python("piper", "linux", "x86_64", "cpu")
+
+        assert requirement.satisfied_by(version)
+        assert not requirement.satisfied_by((version[0], version[1] - 1))
+        assert not requirement.satisfied_by((version[0], version[1] + 1))
+
+    def test_sentence_onnx_requires_its_locks_own_python(self):
+        plan = ENGINES.get("sentence_onnx")().requirements(Mode.CPU, _env("linux", "x86_64",
+                                                                          "cpu"))
+        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
+        version = self._lock_python("sentence_onnx", "linux", "x86_64", "cpu")
+
+        assert requirement.satisfied_by(version)
+        assert not requirement.satisfied_by((version[0], version[1] - 1))
         assert not requirement.satisfied_by((version[0], version[1] + 1))
