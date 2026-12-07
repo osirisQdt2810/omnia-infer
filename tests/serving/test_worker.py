@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from omnia_infer.engines.worker_launch import WorkerLaunch
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.serving.worker import Worker, WorkerStartFailed
 from tests.helpers import free_port, gpu
 

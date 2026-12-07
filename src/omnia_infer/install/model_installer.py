@@ -13,16 +13,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
+from omnia_infer.inference.engines.launch import EngineEnv
 from omnia_infer.install.disk_space import DiskSpace
 from omnia_infer.install.engine_installer import EngineInstaller
-from omnia_infer.install.env.engine_env import EngineEnv
 from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
 from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
 
 if TYPE_CHECKING:
     from omnia_infer.catalog.model_variant import ModelVariant
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.engines.requirements import InstallPlan
+    from omnia_infer.inference.engines.requirements import InstallPlan
 
 
 class ModelInstaller:

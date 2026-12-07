@@ -24,7 +24,7 @@ def lock_fingerprint(plan) -> str:
     never looks like an update, and a changed one always does); any other step (a binary, GPU
     libraries, a Python range) is pinned by its own URL and SHA-256 already, so its ``repr`` is
     as stable a fingerprint as the lock file's bytes would be."""
-    from omnia_infer.engines.requirements import PipLockRequirement
+    from omnia_infer.inference.engines.requirements import PipLockRequirement
     from omnia_infer.install.env.lock_selector import LockSelector
 
     selector = LockSelector()
@@ -58,7 +58,7 @@ class EnsureEngineStep(JobStep):
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         from omnia_infer_client.schemas.common import Mode
 
-        from omnia_infer.engines import ENGINES
+        from omnia_infer.inference.engines import ENGINES
 
         engine = ENGINES.get(self.engine_name)()
         if self.env.operator_binaries.get(self.engine_name):

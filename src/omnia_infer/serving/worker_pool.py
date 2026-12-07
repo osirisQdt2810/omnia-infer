@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.devices import Device
-    from omnia_infer.engines.worker_launch import WorkerLaunch
+    from omnia_infer.inference.engines.launch import WorkerLaunch
 
 
 @dataclasses.dataclass(frozen=True)

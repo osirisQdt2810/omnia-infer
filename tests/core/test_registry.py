@@ -30,7 +30,7 @@ def test_two_classes_cannot_share_a_name():
 def test_the_built_ins_are_all_registered():
     import omnia_infer.devices.probes  # noqa: F401
     from omnia_infer.devices import DEVICE_PROBES
-    from omnia_infer.engines import ENGINES
+    from omnia_infer.inference.engines import ENGINES
 
     assert {"nvidia", "rocm", "apple", "cpu"} <= set(DEVICE_PROBES.names())
     assert {"vllm", "diffusers", "mlx", "llamacpp"} <= set(ENGINES.names())

@@ -1,8 +1,8 @@
 """``Worker``: one replica of one loaded model — a child process on a loopback port.
 
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
-``send``, ``touch``, idle tracking); what to run is the :class:`~omnia_infer.engines.
-worker_launch.WorkerLaunch` an :class:`~omnia_infer.engines.engine.Engine` already built, started
+``send``, ``touch``, idle tracking); what to run is the :class:`~omnia_infer.inference.engines.
+worker_launch.WorkerLaunch` an :class:`~omnia_infer.inference.engines.base.Engine` already built, started
 through an injected :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
 """
 
@@ -21,7 +21,7 @@ from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
 from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.engines.worker_launch import WorkerLaunch
+from omnia_infer.inference.engines.launch import WorkerLaunch
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device

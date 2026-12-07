@@ -23,8 +23,8 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.offer import Availability, AvailabilityResolver, BackendResolver
-from omnia_infer.engines import ENGINES
-from omnia_infer.engines.requirements import PipLockRequirement, PythonRequirement
+from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.install.env.lock_selector import LockSelector
 from tests.catalog.test_availability_profiles import (
     linux_a5000x8_glibc235,

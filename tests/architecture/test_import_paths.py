@@ -51,12 +51,12 @@ def test_the_worker_modules_the_engines_start_have_a_main(module):
 
 
 def test_the_engines_still_name_those_workers():
-    from omnia_infer.engines.image import diffusers
-    from omnia_infer.engines.stt import faster_whisper
-    from omnia_infer.engines.tts import kokoro, piper, viet_tts
+    from omnia_infer.inference.engines.image import diffusers
+    from omnia_infer.inference.engines.stt import faster_whisper
+    from omnia_infer.inference.engines.tts import kokoro, piper, viettts
 
     sources = [Path(m.__file__).read_text(encoding="utf-8")
-               for m in (diffusers, faster_whisper, kokoro, piper, viet_tts)]
+               for m in (diffusers, faster_whisper, kokoro, piper, viettts)]
     for module in ("omnia_infer.workers.stt.whisper_main", "omnia_infer.workers.tts.tts_main",
                    "omnia_infer.workers.image.image_main"):
         assert any(f'"{module}"' in source for source in sources), module
@@ -64,7 +64,7 @@ def test_the_engines_still_name_those_workers():
 
 def test_the_engine_locks_are_packaged():
     assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == [
-        "engines/locks/*/*.txt"]
+        "inference/engines/locks/*/*.txt"]
 
 
 @pytest.mark.parametrize("module", MODULES)

@@ -30,7 +30,7 @@ SOURCE = Path(omnia_infer.__file__).resolve().parent
 #: narrow, one-directional reuse of process plumbing, not a reach into request-serving logic.
 LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"core", "config", "devices", "forms", "auth"}),
-    frozenset({"engines"}),
+    frozenset({"inference.engines"}),
     frozenset({"catalog", "serving"}),
     frozenset({"install"}),
     frozenset({"services"}),
@@ -45,6 +45,8 @@ LAYER_OF: dict[str, int] = {name: i for i, layer in enumerate(LAYERS) for name i
 #: may import stdlib, third-party ML libraries, the wire schemas (``omnia_infer_client``), and
 #: itself — never a server-side package, or a worker started on an old client/server pin would
 #: break on an import that did not exist when it was pinned.
+#: Packages that only group units: a module's unit is their second-level package.
+_GROUPING = frozenset({"inference", "server"})
 WORKERS_ALLOWED = frozenset({"core", "workers"})
 
 
@@ -53,6 +55,8 @@ def _top_package(path: Path) -> Optional[str]:
     parts = rel.parts
     if len(parts) < 2:
         return None  # omnia_infer/__init__.py itself, or a stray top-level module
+    if parts[1] in _GROUPING and len(parts) > 3:
+        return f"{parts[1]}.{parts[2]}"
     return parts[1]
 
 
@@ -86,7 +90,9 @@ def _module_level_omnia_imports(path: Path) -> list[str]:
             continue
         for dotted in names:
             parts = dotted.split(".")
-            if parts[0] == "omnia_infer" and len(parts) > 1:
+            if parts[0] == "omnia_infer" and len(parts) > 2 and parts[1] in _GROUPING:
+                found.append(f"{parts[1]}.{parts[2]}")
+            elif parts[0] == "omnia_infer" and len(parts) > 1:
                 found.append(parts[1])
     return found
 
@@ -115,7 +121,7 @@ def test_engines_never_imports_the_layers_built_on_it():
     CLI, a test, or the real gateway alike, with nothing above it imported back in."""
     forbidden = frozenset({"api", "services", "serving", "install", "bootstrap", "cli"})
     for path in SOURCE_FILES:
-        if _top_package(path) != "engines":
+        if _top_package(path) != "inference.engines":
             continue
         hit = forbidden & set(_module_level_omnia_imports(path))
         assert not hit, f"{path.relative_to(SOURCE.parent)} imports {sorted(hit)}"
