@@ -29,18 +29,26 @@ class ReviewShards:
     #: The one shard a small PR gets.
     SINGLE = "all"
 
-    #: (shard, path prefixes). FIRST match wins, so the order matters: every
-    #: ``src/omnia_infer`` path the specific areas do not claim (the package root: cli,
-    #: ``__main__``) lands in ``core-devices``.
+    #: (shard, path prefixes). FIRST match wins, so the order matters. A source area takes its
+    #: mirrored tests too (tests/ mirrors src/omnia_infer/): code and its tests are reviewed
+    #: together. Every ``src/omnia_infer`` path the specific areas do not claim (the package
+    #: root: cli, ``__main__``) lands in ``core-devices``.
     AREAS: tuple[tuple[str, tuple[str, ...]], ...] = (
-        ("inference", ("src/omnia_infer/inference/",)),
-        ("server", ("src/omnia_infer/server/",)),
-        ("workers-client", ("src/omnia_infer/workers/", "src/omnia_infer/client/")),
+        # The engines and the HTTP API get their own shards: that keeps every shard under ~80
+        # files even when a PR touches all of inference or all of the server.
+        ("inference-engines", ("src/omnia_infer/inference/engines/",
+                               "tests/inference/engines/")),
+        ("inference", ("src/omnia_infer/inference/", "tests/inference/")),
+        ("server-api", ("src/omnia_infer/server/api/", "tests/server/api/")),
+        ("server", ("src/omnia_infer/server/", "tests/server/")),
+        ("workers-client", ("src/omnia_infer/workers/", "src/omnia_infer/client/",
+                            "tests/workers/", "tests/client/")),
         ("core-devices", ("src/omnia_infer/core/", "src/omnia_infer/devices/",
-                          "src/omnia_infer/")),
+                          "src/omnia_infer/", "tests/core/", "tests/devices/")),
     )
 
-    #: Everything no area claims: tests/, docs/, scripts/, deploy/, configs/, .github/, ...
+    #: Everything no area claims: the repo-level tests (architecture, cli, ...), docs/,
+    #: scripts/, deploy/, configs/, .github/, ...
     REST = "tests-docs-rest"
 
     @classmethod
