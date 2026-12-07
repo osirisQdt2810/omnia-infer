@@ -1,6 +1,10 @@
 # Runtime state (tokens, the legacy key, logs) and downloaded model weights. Never committed.
-state/
+/state/
 .model-cache/
+# A checkout serving itself as its home: its engines, models and provisioned Pythons.
+/engines/
+/models/
+/runtime/
 # Where the old flat layout kept the same things: anchored, so a leftover is never committable.
 /api-key.txt
 /tokens.json

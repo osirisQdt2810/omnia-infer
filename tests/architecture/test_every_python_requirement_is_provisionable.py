@@ -11,10 +11,10 @@ and pip was left to fail with an opaque exit code.
 
 from __future__ import annotations
 
-from omnia_infer.engines import ENGINES
-from omnia_infer.engines.requirements import PythonRequirement
-from omnia_infer.environment import Environment, MemoryModel, Platform
-from omnia_infer.install.binaries.python_builds import StandalonePythonPins
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.requirements import PythonRequirement
+from omnia_infer.inference.install.env.python_builds import StandalonePythonPins
 
 #: One throwaway Environment per build's own plan call — every ``_plan``/``_cpu_plan``/
 #: ``_gpu_plan`` in the codebase reads only ``env.platform`` to pick a lock file's own name, so

@@ -46,11 +46,3 @@ class ApiPaths:
     def admin_job(job_id: str) -> str:
         return f"/admin/jobs/{job_id}"
 
-    # --- 0.5 aliases (``legacy/``, removed in 0.7) ----------------------------------------------
-    LEGACY_STATUS = "/status"
-    LEGACY_CAPABILITIES = "/capabilities"
-    LEGACY_SETUP = "/setup"
-    LEGACY_SETUP_JOB = "/setup/job"
-    LEGACY_SETTINGS = "/settings"
-    LEGACY_WARM = "/warm"
-    LEGACY_STOP = "/stop"

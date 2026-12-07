@@ -1,0 +1,37 @@
+"""``ControlRouter``: ``GET /admin/status``, ``POST /admin/warm``, ``/admin/stop``."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Optional
+
+from fastapi import APIRouter
+from omnia_infer_client.schemas.admin.status import ServerStatus, StopRequest, WarmRequest
+
+if TYPE_CHECKING:
+    from omnia_infer.server.services.admin import ControlService
+
+
+class ControlRouter:
+    def __init__(self, control: "ControlService") -> None:
+        self.control = control
+
+    def router(self) -> APIRouter:
+        router = APIRouter()
+        router.add_api_route("/admin/status", self.status, methods=["GET"],
+                             response_model=ServerStatus)
+        router.add_api_route("/admin/warm", self.warm, methods=["POST"], status_code=202)
+        router.add_api_route("/admin/stop", self.stop, methods=["POST"])
+        return router
+
+    async def status(self) -> ServerStatus:
+        return self.control.status()
+
+    async def warm(self, body: Optional[WarmRequest] = None) -> dict:
+        body = body or WarmRequest()
+        warming = await self.control.warm(body.models or [])
+        return {"warming": warming}
+
+    async def stop(self, body: Optional[StopRequest] = None) -> dict:
+        body = body or StopRequest()
+        stopped = await self.control.stop(body.device)
+        return {"stopped": True, "device": body.device or "all", "models": stopped}

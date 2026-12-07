@@ -21,17 +21,17 @@ from typing import Optional
 import pytest
 from omnia_infer_client.schemas.common import Mode
 
-from omnia_infer.catalog import ModelCatalog
-from omnia_infer.catalog.offer import Availability, AvailabilityResolver, BackendResolver
-from omnia_infer.engines import ENGINES
-from omnia_infer.engines.requirements import PipLockRequirement, PythonRequirement
-from omnia_infer.install.env.lock_selector import LockSelector
-from tests.catalog.test_availability_profiles import (
+from omnia_infer.inference.catalog import ModelCatalog
+from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver
+from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.requirements import PipLockRequirement, PythonRequirement
+from omnia_infer.inference.install.env.builder import LockSelector
+from tests.helpers import lock_python_version
+from tests.inference.catalog.offer.test_availability import (
     linux_a5000x8_glibc235,
     mac_m4_16gb,
     win_rtx3060_12gb,
 )
-from tests.helpers import lock_python_version
 
 CATALOG = ModelCatalog()
 RESOLVER = BackendResolver()

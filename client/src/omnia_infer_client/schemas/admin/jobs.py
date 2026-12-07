@@ -9,9 +9,9 @@ from typing import Optional
 @dataclasses.dataclass(frozen=True)
 class Job:
     id: str
-    #: ``prepare`` | ``fetch`` | ``selection`` | ``remove`` | ``migrate``.
+    #: ``prepare`` | ``fetch`` | ``selection`` | ``remove``.
     kind: str
-    #: What it acts on: a model id (prepare/fetch/remove), or "" (selection, migrate).
+    #: What it acts on: a model id (prepare/fetch/remove), or "" (selection).
     target: str
     #: ``queued`` | ``running`` | ``done`` | ``failed`` | ``cancelled``.
     state: str

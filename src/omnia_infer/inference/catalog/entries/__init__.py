@@ -1,0 +1,17 @@
+"""Data only: tuples of :class:`~omnia_infer.inference.catalog.models.ModelSpec`, one module
+per kind; read by ``ModelCatalog`` through a deferred import.
+
+    text.py        TEXT_MODELS: GGUF via llama.cpp (and vLLM's AWQ variant, D6)
+    stt.py         SPEECH_MODELS: Whisper, converted for faster-whisper
+    tts.py         TTS_MODELS: piper voices, kokoro-82m, viet-tts
+    embeddings.py  EMBEDDING_MODELS: all-MiniLM-L6-v2
+    image.py       IMAGE_MODELS: SDXL-Turbo
+"""
+
+from omnia_infer.inference.catalog.entries.embeddings import EMBEDDING_MODELS
+from omnia_infer.inference.catalog.entries.image import IMAGE_MODELS
+from omnia_infer.inference.catalog.entries.stt import SPEECH_MODELS
+from omnia_infer.inference.catalog.entries.text import TEXT_MODELS
+from omnia_infer.inference.catalog.entries.tts import TTS_MODELS
+
+__all__ = ["EMBEDDING_MODELS", "IMAGE_MODELS", "SPEECH_MODELS", "TEXT_MODELS", "TTS_MODELS"]

@@ -28,3 +28,10 @@ def test_every_error_code_has_a_status():
         if name.isupper():
             code = getattr(ErrorCode, name)
             assert code in STATUS_OF, f"{code} has no HTTP status"
+
+
+def test_engine_busy_is_a_retryable_503():
+    from omnia_infer_client.errors import RETRY_AFTER_CODES, STATUS_OF
+
+    assert STATUS_OF[ErrorCode.ENGINE_BUSY] == 503
+    assert ErrorCode.ENGINE_BUSY in RETRY_AFTER_CODES

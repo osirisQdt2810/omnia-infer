@@ -1,0 +1,92 @@
+"""The launch contract between an engine and the serving layer.
+
+    ServedModel   one model this gateway serves, as the catalog and the serving layer see it
+    EngineEnv     one engine's own venv: its interpreter, scripts and site-packages (§2.6, D3)
+    WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``
+    InsufficientMemory  ``launch()``'s refusal: the chosen device lacks the memory the model
+                  needs, so nothing is started
+
+A hand-config ``[[models]]`` entry is read as :class:`~omnia_infer.core.home.ModelSpec` (§2.9);
+a managed home's choice (prepared + selected, from the catalog) is turned into a ``ServedModel``
+by the inference service's ``ModelResolver``. ``ServedModel`` carries no engine name (D6): which
+engine runs it is the catalog's ``BackendResolver``'s decision, made once at selection time.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+from pathlib import Path
+from typing import Any, Mapping
+
+
+@dataclasses.dataclass(frozen=True)
+class ServedModel:
+    #: What clients send as ``model``.
+    id: str
+    #: ``text`` | ``stt`` | ``tts`` | ``embeddings`` | ``image``.
+    kind: str
+    #: ``cpu`` | ``gpu``.
+    mode: str
+    #: Device memory it needs in this mode (0 on the CPU): from the resolved variant's ``fit``.
+    required_mib: int = 0
+    #: A text model's context size (llama.cpp's ``-c``); 0 for a kind that has none.
+    ctx_size: int = 0
+    #: Extra server arguments the resolved variant always runs with.
+    server_args: tuple[str, ...] = ()
+    #: ``[models.options]``-shaped overrides, read by the resolved engine's own ``Options``.
+    options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+    #: How many replicas may run at once (``[[models]] replicas``; 1 keeps 0.5's behaviour).
+    replicas: int = 1
+
+
+@dataclasses.dataclass(frozen=True)
+class EngineEnv:
+    #: ``<home>/engines/<engine>/env/``.
+    root: Path
+    #: ``<home>/models/`` — weights live here, shared across every engine env.
+    model_cache: Path
+    #: Extra folders a launched worker loads libraries from (a GPU runtime's, §2.4).
+    library_dirs: tuple[str, ...] = ()
+
+    @property
+    def python(self) -> Path:
+        return self.bin_path("python")
+
+    def bin_path(self, name: str) -> Path:
+        folder = "Scripts" if os.name == "nt" else "bin"
+        suffix = ".exe" if os.name == "nt" else ""
+        return self.root / folder / f"{name}{suffix}"
+
+    @property
+    def site_dir(self) -> Path:
+        if os.name == "nt":
+            return self.root / "Lib" / "site-packages"
+        matches = sorted((self.root / "lib").glob("python3.*/site-packages"))
+        return matches[0] if matches else self.root / "lib" / "site-packages"
+
+    @property
+    def installed(self) -> bool:
+        return self.python.is_file()
+
+
+@dataclasses.dataclass(frozen=True)
+class WorkerLaunch:
+    argv: tuple[str, ...]
+    env: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    health_path: str = "/health"
+    ready_timeout_seconds: float = 900.0
+    #: How many requests one replica of this launch takes at once (the engine's default; a
+    #: model may override it, ``inference/serving/replicas/request_queue.py``).
+    concurrency: int = 1
+    #: Folders of runtime libraries the launched process loads that are not beside it (Windows'
+    #: CUDA runtime, ``LibraryPath``).
+    library_dirs: tuple[str, ...] = ()
+
+
+class InsufficientMemory(RuntimeError):
+    """``launch()`` refuses: the chosen device has less free memory than the model needs, so
+    starting the engine would only fail inside it. The serving layer answers
+    ``gpu_unavailable`` (``reason_code``: ``insufficient_memory``) instead."""
+
+    reason_code = "insufficient_memory"

@@ -1,5 +1,5 @@
 """``MachineProbe``: every registered :class:`~omnia_infer.devices.probe.DeviceProbe` ->
-one :class:`~omnia_infer.devices.machine_report.MachineReport`.
+one :class:`~omnia_infer.devices.machine.report.MachineReport`.
 
 Runs real tools (``nvidia-smi`` and the like), so it is called off the event loop (§2.4).
 """
@@ -10,11 +10,10 @@ import os
 import platform
 from typing import Optional, Sequence
 
-from omnia_infer.devices.device import DeviceError
 from omnia_infer.devices.machine.cpu_load import CpuLoad
 from omnia_infer.devices.machine.host import CRuntime, Host
-from omnia_infer.devices.machine_report import Accelerators, CpuInfo, GpuInfo, MachineReport
-from omnia_infer.devices.registry import DEVICE_PROBES
+from omnia_infer.devices.machine.report import Accelerators, CpuInfo, GpuInfo, MachineReport
+from omnia_infer.devices.probe import DEVICE_PROBES, DeviceError
 
 
 def _ram_mib() -> int:

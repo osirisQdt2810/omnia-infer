@@ -5,8 +5,6 @@ Your own AI models behind one OpenAI-compatible address, built for
 speaks the OpenAI API. Run it on a GPU server, a Mac or an ordinary computer: no paid API, and
 your notes and recordings only go to machines you chose.
 
-Until version 0.4 it was called omnia-llm. The old repository address still leads here.
-
 ## What you get
 
 - **One address and one token.** A client connects to omnia-infer the way it connects to any other
@@ -21,6 +19,8 @@ Until version 0.4 it was called omnia-llm. The old repository address still lead
   without one, so nothing holds a GPU or memory between study sessions.
 - **Access you control.** Every request needs a token that you issued, and a revoked token stops
   working immediately. Only an admin token can change which models the server runs.
+- **Easy to check.** `/health` answers without a token, with the server's version, so a client
+  can tell whether a server is up, and new enough for it.
 
 ## Get started
 
@@ -39,19 +39,19 @@ and mode from Omnia: [a server you set up from Omnia](docs/guidance/managed-serv
 Each guide ends with the values to enter in Omnia. After that, you can
 [use it from other computers](docs/guidance/remote-access.md) or
 [change or add models](docs/guidance/models.md). Programs that set a server up on someone's behalf
-use [the setup API](docs/setup-api.md). To build a server of your own instead, see
+use the admin API (`/admin/*`, its contract in [docs/openapi.json](docs/openapi.json)). To build a server of your own instead, see
 [what Omnia expects from a server](https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/server-contract.md).
 
 ## In this repository
 
 | Folder | What it holds |
 |---|---|
-| `configs/` | Ready-made setups, one per kind of machine |
+| `configs/` | Ready-made `[[models]]` blocks for models of your own ([change or add models](docs/guidance/models.md#a-model-of-your-own)) |
 | `scripts/` | Install and run |
 | `deploy/` | Run it as a background service, and publish it over HTTPS |
-| `docs/` | The guides above, and the setup API |
+| `docs/` | The guides above, and the API contract (`openapi.json`) |
 | `src/`, `tests/` | The server and its tests; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
 
-What it downloads and keeps stays inside its home folder (this one, for a checkout): models in
-`.model-cache/`, llama.cpp builds and CUDA libraries in `bin/`, tokens and logs in `state/`, and a
-config written by `omnia-infer init` in `config.toml`. None of them is ever committed.
+What it downloads and keeps stays inside its home folder (this one, for a checkout): engines and
+llama.cpp builds in `engines/`, models in `models/`, CUDA libraries in `bin/`, tokens and logs in
+`state/`, and what is chosen in `config.toml`. None of them is ever committed.

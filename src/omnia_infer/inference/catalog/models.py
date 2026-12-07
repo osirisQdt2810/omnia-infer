@@ -1,0 +1,134 @@
+"""The catalog's vocabulary, and the catalog itself: every pinned model, by id or alias, by kind.
+
+    PinnedAsset   a file to download, pinned by its URL, size and SHA-256
+    VoiceSpec     one TTS voice: its language, gender, and (per-voice download) its own assets
+    ModeFit       what a variant needs in one mode, and whether it is worth offering there
+    ModelVariant  one engine's way of serving a catalog model (§2.5)
+    ModelSpec     one model as the learner knows it — no engine here (D6)
+    ModelCatalog  get (ids + aliases, ADR-010) / of_kind / models
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from types import MappingProxyType
+from typing import Any, Mapping, Optional, Sequence
+
+from omnia_infer_client.schemas.common import Kind, Mode
+
+from omnia_infer.devices.machine import PlatformPattern
+
+
+@dataclasses.dataclass(frozen=True)
+class PinnedAsset:
+    url: str
+    size: int
+    sha256: str
+    #: Where it goes inside its model's folder; "" for a file that is the model itself.
+    path: str = ""
+
+    @classmethod
+    def huggingface(cls, repo: str, revision: str, path: str, size: int,
+                    sha256: str) -> "PinnedAsset":
+        return cls(f"https://huggingface.co/{repo}/resolve/{revision}/{path}", size, sha256, path)
+
+    @property
+    def name(self) -> str:
+        return self.url.rsplit("/", 1)[-1]
+
+
+@dataclasses.dataclass(frozen=True)
+class VoiceSpec:
+    id: str
+    name: str = ""
+    language: str = ""
+    gender: str = ""
+    #: Set for a voice fetched on its own (Kokoro's per-voice ``.pt``); empty when the voice is
+    #: already inside the model's own assets (Piper, viet-tts).
+    assets: tuple[PinnedAsset, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class ModeFit:
+    needs_mib: int
+    viable: bool = True
+    speed_hint: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class ModelVariant:
+    #: The registry name of the engine that serves this variant (D6: never shown to a learner).
+    engine: str
+    modes: tuple[Mode, ...]
+    platforms: tuple[PlatformPattern, ...] = (PlatformPattern.ANY,)
+    #: GGUF for llama.cpp, AWQ for vLLM, MLX weights, Whisper's several files, a voice's pair...
+    assets: tuple[PinnedAsset, ...] = ()
+    fit: Mapping[Mode, ModeFit] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
+    server_args: tuple[str, ...] = ()
+    ctx_size: int = 0
+    #: Fixed engine options this variant always runs with — a vLLM/diffusers model's real HF
+    #: repo id (``assets`` is empty for those: huggingface_hub fetches and verifies it itself),
+    #: never the catalog id a learner sees (D6). ``WorkerPoolFactory`` layers the weights path
+    #: it resolves (a pinned asset's engine) or a device's own options (GPU layers, an operator
+    #: binary) over this, never the other way — a fixed option here always wins.
+    options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+
+    @property
+    def size(self) -> int:
+        return sum(asset.size for asset in self.assets)
+
+    @property
+    def size_mib(self) -> int:
+        return round(self.size / 1_000_000)
+
+    def needs(self, mode: Mode) -> ModeFit:
+        return self.fit[mode]
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class ModelSpec:
+    #: What clients send as ``model``: "whisper-small.en", "kokoro-82m".
+    id: str
+    kind: Kind
+    name: str
+    licence: str
+    #: Ways to serve it, in the catalog's preferred order (§2.5's ``BackendResolver``).
+    variants: tuple[ModelVariant, ...]
+    #: "en" / "multilingual" / "vi"; "" for a text model.
+    language: str = ""
+    #: TTS only.
+    voices: tuple[VoiceSpec, ...] = ()
+    #: Older ids still accepted (ADR-010).
+    aliases: tuple[str, ...] = ()
+
+
+class ModelCatalog:
+    def __init__(self, models: Optional[Sequence[ModelSpec]] = None) -> None:
+        if models is None:
+            from omnia_infer.inference.catalog.entries.embeddings import EMBEDDING_MODELS
+            from omnia_infer.inference.catalog.entries.image import IMAGE_MODELS
+            from omnia_infer.inference.catalog.entries.stt import SPEECH_MODELS
+            from omnia_infer.inference.catalog.entries.text import TEXT_MODELS
+            from omnia_infer.inference.catalog.entries.tts import TTS_MODELS
+
+            models = (*TEXT_MODELS, *SPEECH_MODELS, *TTS_MODELS, *EMBEDDING_MODELS, *IMAGE_MODELS)
+        self._by_id: Mapping[str, ModelSpec] = {m.id: m for m in models}
+        self._by_alias: Mapping[str, ModelSpec] = {alias: m for m in models for alias in
+                                                   m.aliases}
+
+    def get(self, model_id: str) -> ModelSpec:
+        try:
+            return self._by_id[model_id]
+        except KeyError:
+            pass
+        try:
+            return self._by_alias[model_id]
+        except KeyError:
+            raise KeyError(f"no pinned model {model_id!r}; known: "
+                          f"{', '.join(sorted(self._by_id)) or 'none'}") from None
+
+    def models(self) -> list[ModelSpec]:
+        return list(self._by_id.values())
+
+    def of_kind(self, kind: Kind) -> list[ModelSpec]:
+        return [m for m in self._by_id.values() if m.kind == kind]

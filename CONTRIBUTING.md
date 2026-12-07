@@ -14,8 +14,9 @@ Windows-only tests run real processes on the Windows CI leg.
 ## Code layout
 
 The package is a tree of small packages, each named after one responsibility. A package's
-`__init__.py` says what it is for, lists its modules, and re-exports its public names; callers
-import from the package, not from its internal modules.
+`__init__.py` says what it is for, lists its modules, and re-exports its public names (a few
+import nothing at all, below); callers import from the package or from the module that names
+the thing.
 
 Two distributions share this repository (`client/` holds the second): `omnia_infer_client` is
 the stdlib-only wire contract (dataclasses, a `Codec`, `InferClient`/`AdminClient`); everything
@@ -23,69 +24,96 @@ below is the gateway, built on it.
 
 ```
 src/omnia_infer/
-├── cli/                  the omnia-infer command
-│   ├── command_line.py   CommandLine: the parser built from the commands; main()
-│   ├── config_source.py  ConfigSource: a hand-written config for `token`'s own -c/paths
-│   ├── failure.py        Failure: an error on stderr and as a JSON line, with its code
-│   ├── json_error_parser.py
-│   └── commands/         one Command class per subcommand (serve, token, devices)
-├── config/               a hand-written TOML config: AppConfig, SectionReader, HomeResolver
-│   └── sections/         one value object per table: server, paths, devices, models, managed
-├── devices/              Device, DeviceProbe, Support, the probe registry, MachineProbe/Report
-│   └── machine/          this machine: Host and its C runtime, display adapters, CPU load
-├── platforms/            one package per hardware platform, each registering its DeviceProbe
-├── environment/          Platform, MemoryModel, EnvCheck: what a build is checked against
-├── engines/              the stateless Engine ABC, EngineSupport, WorkerLaunch, PlatformBuild
-│   └── text/, stt/, tts/, embeddings/, image/   one package per kind, each with its own
-│                                                 engines and checked-in pip locks (locks/)
-├── catalog/              ModelSpec, ModelVariant, ModelCatalog, PinnedAsset
-│   ├── offer/            BackendResolver, AvailabilityResolver, ModelFilter, Recommender
-│   └── entries/          the pinned text, speech, TTS, embedding and image models
-├── install/              EngineInstaller, ModelInstaller (prepare/fetch kept apart, D7), DiskSpace
-│   ├── env/              EngineEnv, EnvBuilder, PythonProvisioner, WorkerPackage, LockSelector
-│   ├── fetch/             PinnedFetch, Archive, JsonLines, FetchProgress
-│   └── binaries/         LlamaCppBuilds, CudaLibsPins, PythonBuilds, LlamaServerCheck
-├── serving/              Worker, WorkerPool, ModelManager, RequestQueue, Placement, IdleReaper
-│   └── process/          LoopbackPort, RunLog, FailureOutput, LibraryPath, WorkerLauncher
-│       └── trees/        a model's processes as one tree: POSIX group, Windows job object
-├── home/                 HomeLayout, HomeLock (one gateway per home), SelectionStore
-├── auth/                 TokenStore (named, scoped tokens), TokenHolder, Lockout, LegacyKey
-├── services/             InferFailure, the one error model every route raises through
-│   ├── admin/            Machine/ModelLibrary/Engine/Selection/Settings/ControlService
-│   ├── inference/        InferenceService, ModelResolver, VoiceDirectory
-│   └── jobs/             Job, JobBoard, JobRunner, and the steps a mutation runs as a job
-├── api/                  ApiApp (the FastAPI app), ApiDependencies, ErrorHandlers, StreamRelay
-│   ├── admin/            one router per admin resource (machine, models, engines, selection, …)
-│   ├── openai/           one router per OpenAI-style resource (chat, embeddings, audio, …)
-│   └── security/         AccessGuard (the one middleware), ScopePolicy, ClientAddress
-├── bootstrap/            Container (wires a home into every service), ServerRunner, StdinWatch
-├── forms/                MultipartForm, CappedBody: reading a request's body
-├── workers/              the engines' own server processes, started by module path
-│   ├── common/           WorkerServer, WorkerArgs, AudioEncoder, PinnedFiles: shared by every kind
-│   └── stt/, tts/, embeddings/, image/   one worker per kind
-└── registry.py           Registry: the one name → class mechanism engines and probes use
+├── __init__.py            __version__ and the layer map; imports nothing (copied into engine envs)
+├── __main__.py            python -m omnia_infer → cli.main()
+├── cli.py                 the omnia-infer command: CommandLine, JsonErrorParser, main()
+├── core/                  L0 · infrastructure; imports nothing in omnia_infer outside core
+│   ├── registry.py        Registry[T]: the one name → class mechanism
+│   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
+│   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
+│   ├── home/              resolver, layout, lock, tables ([selection]/[devices]), hand_models
+│   └── process/           tree, posix_group, windows_job, loopback_port, library_path, output
+├── devices/               L1 · where a model can run
+│   ├── probe.py           Device, DeviceError, DeviceProbe; DEVICE_PROBES, register_device_probe
+│   ├── support.py         Support, Reason
+│   ├── machine_probe.py   MachineProbe: every registered probe → one MachineReport
+│   ├── machine/           host, adapters, cpu_load, report, environment, checks
+│   └── probes/            apple, cpu, nvidia, rocm, vulkan (imported by detect()/Container only)
+├── inference/             grouping: everything that turns a pinned model into a running one
+│   ├── engines/           L2 · base (Engine, the kind bases, ENGINES), launch, options,
+│   │                      platform_build, requirements; text/ stt/ tts/ embeddings/ image/;
+│   │                      locks/ (package data)
+│   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
+│   ├── install/           L3 · engine, model, disk_space; state/, env/, fetch/
+│   └── serving/           L3 · model_manager; replicas/ (worker, pool, request_queue);
+│                          scheduling/ (placement, idle_reaper, config_swap)
+├── server/                grouping: the gateway's application, HTTP and wiring
+│   ├── services/          L4 · failures, inference, tokens, pool_factory; admin/; jobs/
+│   ├── api/               L5 · app, dependencies; policy/ (access, scopes, limits, errors);
+│   │                      routes/openai/ and routes/admin/ (one router per resource)
+│   └── bootstrap/         L6 · container, runner; commands/ (base, serve, tokens, devices,
+│                          openapi; admin/: init, models, engines, selection, home_write)
+└── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
+                           each a runnable package (__main__.py → app.main())
 ```
 
-The rules, checked by `tests/architecture/`:
+The rules, each checked by `tests/architecture/` (every check also proves, on a small synthetic
+tree, that it reports a planted violation):
 
-- **A package holds at most seven modules of its own.** Split it into subpackages named after a
-  responsibility before adding an eighth. Never `utils/`, `helpers/` or `misc/`.
-- **One primary class per module**, named after it (`loopback_port.py` holds `LoopbackPort`). An
-  exception or a small value object may sit beside the class that uses it.
-- **Classes own their data and behaviour.** A class that has grown a second responsibility is
-  split into collaborators, which are passed in (`ModelLibraryService` composes an
-  `AvailabilityResolver`, an `EngineInstaller` and a `JobBoard`, not what each of those does).
-- **Extend through registries, not switches**: an engine (`@register_engine`), a device probe
-  (`@register_device_probe`), a subcommand (`cli/commands/COMMANDS`).
-- **One dependency direction** (`tests/architecture/test_layers.py`): `cli` → `bootstrap` →
-  `api` → `services` → `{serving, install, catalog, home, auth}` → `{platforms, engines}` →
-  the foundation (`config`, `environment`, `devices`, `forms`). `engines/` never imports
-  anything built on it; `workers/` imports only stdlib, `forms`, and its own kind.
-- **Tests mirror the source tree**: `src/omnia_infer/serving/process/run_log.py` is tested in
-  `tests/serving/process/test_run_log.py`.
+- **Naming** (`test_naming.py`). A module's name never ends with a word its package path already
+  says (no `jobs/warm_job.py`, no `services/token_service.py`); at most two sibling modules share
+  a first or a last `_`-word (a word most siblings carry belongs in the path); no module or
+  package uses a stdlib name, or the name of a third-party package it or a sibling imports; no
+  `*_main.py` — a runnable package has a `__main__.py` shim of at most 10 lines calling
+  `main()`, and only a `__main__.py` runs as `__main__`; no grab bags (`utils`, `helpers`,
+  `misc`, `common`, `lib`, `shared`), and `base.py` only for the ABCs a package's extensions
+  subclass; a registered extension's module is named after its key (`engines/text/llamacpp.py`
+  for `"llamacpp"`, `commands/serve.py` for `serve`; `tts/viettts.py` for `"viet_tts"` and
+  `commands/tokens.py` for `token` are the two forced exceptions).
+- **Size** (`test_package_size.py`, `test_module_length.py`). At most 7 modules per package
+  (`__main__.py` counts, `__init__.py` does not) and 6 subpackages; at most 4 package levels
+  below `omnia_infer/`; at most 600 lines per module; a leaf package holds a single module only
+  as one of a family mirroring a fixed axis (`inference/engines/{stt,embeddings,image}`); the
+  grouping packages (`inference/`, `server/`, `server/api/routes/`) hold only subpackages; every
+  `__init__.py` has a docstring listing its modules and re-exports its public names in
+  `__all__` — except the root, `core/`, `server/bootstrap/`, `server/services/` and `workers/`,
+  which import nothing.
+- **Merging** (`test_merging.py`). A module under 40 lines that exactly one sibling imports,
+  and nothing else does, is merged into that sibling — one-per-module extensions (an engine, a
+  probe, a command, a router, a job step) and catalog data are exempt. Value objects,
+  exceptions and small helpers of one family share the family's module, an exception beside
+  the code that raises it; a module holding several public classes names them in its docstring.
+- **Layers** (`test_layers.py`). `core` → `devices` → `inference.engines`/`inference.catalog`
+  → `inference.install`/`inference.serving` → `server.services` → `server.api` →
+  `server.bootstrap` → `cli`: a module-level import reaches only its own unit or an earlier
+  layer. Strictly (even under `TYPE_CHECKING`): `core` imports nothing outside `core`;
+  `devices` only `core` (`devices/machine` only `core`); `inference.engines` only `core` and
+  `devices`; `inference.catalog` also `inference.engines` (plus one deferred read of
+  `workers/tts/pins.py`, data only); `install` and `serving` never import each other;
+  `server.services` never imports `server.api`, `server.bootstrap` or `cli`. `server.api`
+  reaches `inference.*` only through services (annotations aside). `fastapi` lives only in
+  `server.api`/`server.bootstrap`, `uvicorn` only in `server.bootstrap`, `httpx` only in
+  `inference.serving`, `inference.install.fetch` and the `/v1` stream relay.
+- **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
+  copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py` and `workers/`:
+  so a worker imports from `omnia_infer` only `omnia_infer.workers.*` and
+  `omnia_infer.core.multipart_form` (anywhere in the file), otherwise only the stdlib,
+  `omnia_infer_client` and its own engine's packages, and never fastapi, uvicorn or httpx.
+  Nothing outside `workers/` imports it (the catalog's Kokoro pins aside). Every
+  `-m omnia_infer.workers.<kind>` an engine launches is a package with a `__main__.py`.
+- **Tests mirror the source tree** (`test_tests_mirror_src.py`):
+  `src/omnia_infer/core/process/output.py` is tested in `tests/core/process/test_output.py`
+  (`test_<module>[_<aspect>].py`).
+
+Beyond what the checks can see: **one primary class per module** for real classes over about 40
+lines; **classes own their data and behaviour**, and a class that has grown a second
+responsibility is split into collaborators, which are passed in; **extend through registries,
+not switches**: an engine (`@register_engine`), a device probe (`@register_device_probe`), a
+subcommand (`server/bootstrap/commands/COMMANDS`).
 
 What never moves without a release note: the commands and their flags, JSON lines and exit
 codes; the HTTP routes, scopes, bodies and error codes; config keys; environment variables; the
-`omnia_infer.cli:main` entry point (and `python -m omnia_infer`); and the
-worker module paths the engines start (`omnia_infer.workers.stt.whisper_main`,
-`.workers.tts.tts_main`, `.workers.embeddings.embeddings_main`, `.workers.image.image_main`).
+`omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the location of the engine
+locks inside the package (`inference/engines/locks/`); and the worker packages the engines
+start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`). An engine env prepared by
+an older version is re-pointed at the current worker package when `serve` starts.

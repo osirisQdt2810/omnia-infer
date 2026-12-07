@@ -1,14 +1,13 @@
-"""The speech-recognition worker (faster-whisper), run by ``omnia_infer.engines.stt``.
+"""The speech-recognition worker (faster-whisper), run by ``python -m omnia_infer.workers.stt``.
 
-    whisper_worker.py   WhisperWorker: one model, loaded once, one transcription at a time
+    __main__.py         the process entry point: ``app.main()``
+    app.py              WhisperApp, main(): a WorkerServer front for ``POST /v1/audio/...``
+    whisper.py          WhisperWorker, PyAvCompat, RequestError: one model, loaded once
     transcript_rows.py  TranscriptRows: segments and words as OpenAI-shaped rows
-    pyav_compat.py      PyAvCompat: faster-whisper's ``av.open`` call on PyAV 19
-    whisper_main.py     main(): the process entry point (``python -m omnia_infer.workers.stt.
-                        whisper_main``), a :class:`~omnia_infer.workers.common.WorkerServer` front
 """
 
-from omnia_infer.workers.stt.pyav_compat import PyAvCompat
+from omnia_infer.workers.stt.app import WhisperApp, main
 from omnia_infer.workers.stt.transcript_rows import TranscriptRows
-from omnia_infer.workers.stt.whisper_worker import RequestError, WhisperWorker
+from omnia_infer.workers.stt.whisper import PyAvCompat, RequestError, WhisperWorker
 
-__all__ = ["PyAvCompat", "RequestError", "TranscriptRows", "WhisperWorker"]
+__all__ = ["PyAvCompat", "RequestError", "TranscriptRows", "WhisperApp", "WhisperWorker", "main"]

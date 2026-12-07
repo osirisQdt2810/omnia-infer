@@ -1,5 +1,8 @@
 """This machine as a managed install names it: its OS, its architecture, what the pinned builds
-for it need from its drivers, and (on Linux) the C and C++ runtime its programs load."""
+for it need from its drivers, and (on Linux) the C and C++ runtime its programs load.
+
+Holds: ``CRuntime``, ``Host``.
+"""
 
 from __future__ import annotations
 

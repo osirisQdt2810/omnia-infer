@@ -1,8 +1,10 @@
 """Whether a probe's hardware can run a managed llama.cpp build here, and if not, why.
 
-Every probe answers :meth:`~omnia_infer.devices.base.DeviceProbe.support` for a
-:class:`~omnia_infer.devices.host.Host`. A refusal carries a stable ``reason_code`` a client can
+Every probe answers :meth:`~omnia_infer.devices.probe.DeviceProbe.support` for a
+:class:`~omnia_infer.devices.machine.host.Host`. A refusal carries a stable ``reason_code`` a client can
 translate, and an English ``reason`` it can show when it does not know the code.
+
+Holds: ``Reason``, ``Support``.
 """
 
 from __future__ import annotations

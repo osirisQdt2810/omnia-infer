@@ -1,0 +1,47 @@
+"""Layer 2: what an engine is. Imports only ``core`` and ``devices`` (strict, §3.2).
+
+    base.py            Engine (ABC), EngineSupport, ENGINES, register_engine; the kind bases
+    launch.py          ServedModel, EngineEnv, WorkerLaunch, InsufficientMemory: the launch
+                       contract with serving
+    options.py         EngineOptions, NoOptions: a model's ``[models.options]`` -> its Options
+    platform_build.py  PlatformBuild: mode × PlatformPattern -> InstallPlan, checks
+    requirements.py    Requirement and its kinds, InstallPlan: what an engine needs installed
+    text/, stt/, tts/, embeddings/, image/   the concrete engines, by kind
+    locks/             package data: ``<engine>/<os>-<arch>-<accel>.txt``
+"""
+# Importing every kind package runs its engines' @register_engine decorators.
+from omnia_infer.inference.engines import embeddings, image, stt, text, tts  # noqa: F401
+from omnia_infer.inference.engines.base import (
+    ENGINES,
+    EmbeddingEngine,
+    Engine,
+    EngineSupport,
+    ImageEngine,
+    SpeechToTextEngine,
+    TextEngine,
+    TextToSpeechEngine,
+    register_engine,
+)
+from omnia_infer.inference.engines.launch import (
+    EngineEnv,
+    InsufficientMemory,
+    ServedModel,
+    WorkerLaunch,
+)
+from omnia_infer.inference.engines.options import EngineOptions, NoOptions
+from omnia_infer.inference.engines.platform_build import PlatformBuild
+from omnia_infer.inference.engines.requirements import (
+    BinaryRequirement,
+    GpuLibsRequirement,
+    InstallPlan,
+    PipLockRequirement,
+    PythonRequirement,
+    Requirement,
+)
+
+__all__ = ["ENGINES", "BinaryRequirement", "EmbeddingEngine", "Engine", "EngineEnv",
+           "EngineOptions", "EngineSupport", "GpuLibsRequirement", "ImageEngine", "InstallPlan",
+           "InsufficientMemory",
+           "NoOptions", "PipLockRequirement", "PlatformBuild", "PythonRequirement", "Requirement",
+           "ServedModel", "SpeechToTextEngine", "TextEngine", "TextToSpeechEngine",
+           "WorkerLaunch", "register_engine"]
