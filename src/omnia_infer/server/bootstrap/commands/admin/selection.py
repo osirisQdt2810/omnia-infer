@@ -12,10 +12,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from omnia_infer.cli.commands.admin.job_wait import JobWait
-from omnia_infer.cli.commands.admin.write_lock import WriteLock
-from omnia_infer.cli.commands.command import Command
-from omnia_infer.cli.failure import Failure
+from omnia_infer.server.bootstrap.commands.admin.home_write import JobWait, WriteLock
+from omnia_infer.server.bootstrap.commands.base import Command, Failure
 
 
 class SelectionCommand(Command):
@@ -33,8 +31,8 @@ class SelectionCommand(Command):
         put.add_argument("--image", help="<model>:<cpu|gpu>")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.bootstrap import Container
         from omnia_infer.core.home import resolve_home
+        from omnia_infer.server.bootstrap.container import Container
 
         container = Container(resolve_home(args.home))
         if args.action == "show":

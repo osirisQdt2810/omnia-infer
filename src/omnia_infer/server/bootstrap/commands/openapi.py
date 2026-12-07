@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 
-from omnia_infer.cli.commands.command import Command
+from omnia_infer.server.bootstrap.commands.base import Command
 
 
 class OpenApiCommand(Command):
@@ -21,9 +21,9 @@ class OpenApiCommand(Command):
         pass
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.bootstrap import Container
         from omnia_infer.core.home import resolve_home
         from omnia_infer.server.api import ApiApp
+        from omnia_infer.server.bootstrap.container import Container
 
         app = ApiApp(Container(resolve_home(args.home))).build()
         print(json.dumps(app.openapi(), indent=2, sort_keys=True))

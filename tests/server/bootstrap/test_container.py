@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from omnia_infer.bootstrap import Container
 from omnia_infer.server.api import ApiApp
+from omnia_infer.server.bootstrap.container import Container
 
 
 def _app(tmp_path):
@@ -76,7 +76,7 @@ def test_the_filter_warning_names_only_the_pattern_that_matches_nothing(tmp_path
     `any(... offered ...)` short-circuit before the bogus one is even tried)."""
     import logging
 
-    with caplog.at_level(logging.WARNING, logger="omnia_infer.bootstrap.container"):
+    with caplog.at_level(logging.WARNING, logger="omnia_infer.server.bootstrap.container"):
         Container(tmp_path, model_filter_raw="text:qwen3-1.7b-q4_k_m text:totally-bogus-*")
 
     warnings = [r.getMessage() for r in caplog.records]

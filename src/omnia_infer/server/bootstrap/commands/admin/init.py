@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import argparse
 
-from omnia_infer.cli.commands.admin.write_lock import WriteLock
-from omnia_infer.cli.commands.command import Command
-from omnia_infer.cli.failure import Failure
+from omnia_infer.server.bootstrap.commands.admin.home_write import WriteLock
+from omnia_infer.server.bootstrap.commands.base import Command, Failure
 
 
 class InitCommand(Command):
@@ -25,8 +24,8 @@ class InitCommand(Command):
                                  "managed build")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.bootstrap import Container
         from omnia_infer.core.home import HomeInUse, resolve_home
+        from omnia_infer.server.bootstrap.container import Container
 
         container = Container(resolve_home(args.home))
         try:

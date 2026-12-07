@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from omnia_infer.cli.commands.command import Command
-from omnia_infer.cli.failure import Failure
+from omnia_infer.server.bootstrap.commands.base import Command, Failure
 
 #: ``[server] port`` default, unchanged since 0.3 (``config/sections/server.py``).
 DEFAULT_PORT = 8721
@@ -26,8 +25,9 @@ class ServeCommand(Command):
                             help="stop gracefully, models first, when stdin reaches its end")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.bootstrap import HOME_IN_USE, PORT_IN_USE, Container, ServerRunner
         from omnia_infer.core.home import resolve_home
+        from omnia_infer.server.bootstrap.container import Container
+        from omnia_infer.server.bootstrap.runner import HOME_IN_USE, PORT_IN_USE, ServerRunner
 
         container = Container(resolve_home(args.home), public_docs=not args.no_docs)
         runner = ServerRunner(container, host=args.host, port=args.port,

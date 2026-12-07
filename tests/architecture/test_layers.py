@@ -35,7 +35,7 @@ LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"inference.install", "inference.serving"}),
     frozenset({"server.services"}),
     frozenset({"server.api"}),
-    frozenset({"bootstrap"}),
+    frozenset({"server.bootstrap"}),
     frozenset({"cli", "__main__"}),
 )
 #: Package -> its layer index, for every package the order above covers.
@@ -151,7 +151,7 @@ def test_api_never_imports_serving_directly():
 def test_fastapi_is_imported_only_in_api_and_bootstrap():
     """§3.2's own rule, named directly: FastAPI is an HTTP-layer concern, never a service's or
     a catalog's own — a service that imported it could not be driven from the CLI without one."""
-    allowed = {"server.api", "bootstrap"}
+    allowed = {"server.api", "server.bootstrap"}
     for path in SOURCE_FILES:
         pkg = _top_package(path)
         if pkg in allowed or pkg is None:
@@ -176,7 +176,7 @@ def test_selection_service_has_no_engine_installer():
 
 
 def _imports_bootstrap_anywhere(path: Path) -> bool:
-    """Every ``omnia_infer.bootstrap`` import this module has, INCLUDING one that only sits
+    """Every ``omnia_infer.server.bootstrap`` import this module has, INCLUDING one that only sits
     inside ``if TYPE_CHECKING:`` (unlike :func:`_module_level_omnia_imports`, which is for the
     generic layer-order check above — a type-only reference costs nothing at runtime, so that
     one rightly exempts it; this one is strict on purpose, see the test that uses it)."""
@@ -188,7 +188,7 @@ def _imports_bootstrap_anywhere(path: Path) -> bool:
             names = [node.module]
         else:
             continue
-        if any(name == "omnia_infer.bootstrap" or name.startswith("omnia_infer.bootstrap.")
+        if any(name == "omnia_infer.server.bootstrap" or name.startswith("omnia_infer.server.bootstrap.")
               for name in names):
             return True
     return False
