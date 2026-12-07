@@ -15,7 +15,12 @@ from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.registry import register_engine
-from omnia_infer.engines.requirements import GpuLibsRequirement, InstallPlan, PipLockRequirement
+from omnia_infer.engines.requirements import (
+    GpuLibsRequirement,
+    InstallPlan,
+    PipLockRequirement,
+    PythonRequirement,
+)
 from omnia_infer.engines.stt.base import SpeechToTextEngine
 from omnia_infer.engines.worker_launch import WorkerLaunch
 from omnia_infer.environment import PlatformPattern
@@ -29,6 +34,11 @@ if TYPE_CHECKING:
 #: What CTranslate2 takes for ``compute_type``; ``auto`` picks float16 on CUDA, int8 on a CPU.
 COMPUTE_TYPES = ("auto", "int8", "int8_float16", "int8_float32", "int8_bfloat16", "float16",
                 "bfloat16", "float32", "default")
+
+#: faster_whisper's checked-in locks (CPU and CUDA, every platform) are all resolved for
+#: exactly this interpreter (``uv pip compile --python-version 3.13``): a gateway running any
+#: other Python must get a provisioned 3.13 instead of handing its own interpreter to pip.
+_PYTHON_RANGE = PythonRequirement((3, 13), (3, 14))
 
 # cuBLAS 12.8: CTranslate2 needs only this of CUDA (no cuDNN), same pin as llama.cpp's build.
 _CUBLAS = {
@@ -46,14 +56,14 @@ _CUBLAS = {
 
 
 def _cpu_plan(env: "Environment") -> InstallPlan:
-    return InstallPlan((PipLockRequirement("faster_whisper", env.platform.os, env.platform.arch,
-                                          "cpu", download_mib=60),))
+    return InstallPlan((_PYTHON_RANGE, PipLockRequirement(
+        "faster_whisper", env.platform.os, env.platform.arch, "cpu", download_mib=60)))
 
 
 def _gpu_plan(env: "Environment") -> InstallPlan:
     key = (env.platform.os, env.platform.arch)
-    steps = [PipLockRequirement("faster_whisper", env.platform.os, env.platform.arch, "cuda",
-                                download_mib=60)]
+    steps = [_PYTHON_RANGE, PipLockRequirement("faster_whisper", env.platform.os,
+                                               env.platform.arch, "cuda", download_mib=60)]
     if key in _CUBLAS:
         steps.append(_CUBLAS[key])
     return InstallPlan(tuple(steps))

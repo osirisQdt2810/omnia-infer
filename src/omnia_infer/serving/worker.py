@@ -172,13 +172,22 @@ class Worker:
     def health(self) -> bool:
         return self.running
 
+    #: Hop-by-hop headers (RFC 7230 §6.1), plus ``Host`` and ``Content-Length``: framing of the
+    #: INBOUND request, never to be replayed onto the outbound one. httpx computes its own
+    #: Content-Length from the (possibly rewritten, so differently sized) body; Host/Connection
+    #: belong to the client's own connection, not this loopback one to the worker.
+    _DROP_HEADERS: ClassVar[frozenset] = frozenset({
+        "content-length", "host", "connection", "keep-alive", "proxy-authenticate",
+        "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"})
+
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
         """Forward one request; the idle clock resets on the way in AND out."""
         self._last_used = time.monotonic()
         try:
+            forwarded = {k: v for k, v in headers.items() if k.lower() not in self._DROP_HEADERS}
             request = self._client.build_request(
                 method, f"http://127.0.0.1:{self.port}{path}", content=self._rewritten(body),
-                headers=headers)
+                headers=forwarded)
             response = await self._client.send(request, stream=True)
             if "text/event-stream" in response.headers.get("content-type", ""):
                 return response

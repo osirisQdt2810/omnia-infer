@@ -26,7 +26,15 @@ _HOST_CANDIDATES = ("python3.13", "python3.12", "python3.11", "python3.10", "pyt
 
 
 class NoPythonAvailable(RuntimeError):
-    """No host interpreter in range, and no standalone build is provisioned for this platform."""
+    """No host interpreter in range, and no standalone build is provisioned for this platform
+    or satisfies the requirement."""
+
+
+def _describe(requirement: "PythonRequirement") -> str:
+    minimum = ".".join(map(str, requirement.minimum))
+    if requirement.maximum is None:
+        return f"{minimum}+"
+    return f"{minimum}, below {'.'.join(map(str, requirement.maximum))}"
 
 
 class PythonProvisioner:
@@ -45,17 +53,24 @@ class PythonProvisioner:
         pinned standalone build, fetched and unpacked under ``runtime_dir`` on first need.
 
         Raises:
-            NoPythonAvailable: neither exists for this platform.
+            NoPythonAvailable: no host interpreter is in range, and no pinned standalone build
+                satisfies ``requirement`` either (never left to pip as an opaque exit code).
         """
         host = self._host_match(requirement)
         if host is not None:
             return host
-        asset = self._pins.archive_for(env.platform.os, env.platform.arch)
+        minor = self._pins.best_for(requirement)
+        if minor is None:
+            pins = ", ".join(".".join(map(str, m)) for m in self._pins.minor_versions())
+            raise NoPythonAvailable(
+                f"no Python {_describe(requirement)} is installed, and none of the pinned "
+                f"standalone builds ({pins}) satisfies it")
+        asset = self._pins.archive_for(minor, env.platform.os, env.platform.arch)
         if asset is None:
             raise NoPythonAvailable(
-                f"no Python {'.'.join(map(str, requirement.minimum))}+ is installed, and no "
-                f"standalone build is provisioned for {env.platform.os}/{env.platform.arch}")
-        version_dir = runtime_dir / f"python-{self._pins.version_string}"
+                f"no Python {_describe(requirement)} is installed, and no standalone build is "
+                f"provisioned for {env.platform.os}/{env.platform.arch}")
+        version_dir = runtime_dir / f"python-{self._pins.version_string(minor)}"
         binary = version_dir / ARCHIVE_ROOT / ("python.exe" if env.platform.os == "windows"
                                                else "bin/python3")
         if not binary.is_file():

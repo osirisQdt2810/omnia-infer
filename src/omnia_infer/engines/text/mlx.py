@@ -21,9 +21,15 @@ if TYPE_CHECKING:
     from omnia_infer.install.env.engine_env import EngineEnv
 
 
+#: mlx's checked-in lock is resolved for exactly this interpreter (``uv pip compile
+#: --python-version 3.13``): a gateway running any other Python must get a provisioned 3.13
+#: instead of handing its own interpreter to pip.
+_PYTHON_RANGE = PythonRequirement((3, 13), (3, 14))
+
+
 def _plan(env: "Environment") -> InstallPlan:
     return InstallPlan((
-        PythonRequirement((3, 10)),
+        _PYTHON_RANGE,
         PipLockRequirement("mlx", env.platform.os, env.platform.arch, env.platform.accelerator,
                            download_mib=180),
     ))
