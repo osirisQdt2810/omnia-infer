@@ -15,14 +15,17 @@ proxy to a real worker process, or called `EnvBuilder`/`PipRunner` with their re
   case-insensitive now — the gateway forwards headers lowercase (ASGI-style), so the worker's
   capitalised lookup always missed, refusing every transcription as "expected
   multipart/form-data".
-- **Every pip-based engine install (vLLM, diffusers, a fresh faster-whisper) works again.**
-  `EnvBuilder`/`PipRunner`'s own progress callback now takes `(done, total)`, the one shape
-  every install step already reports through, instead of a single percent no real caller ever
-  passed.
-- **vLLM, diffusers and faster-whisper each declare the Python their checked-in lock was
-  resolved for.** A gateway running a different interpreter now gets a provisioned, matching
-  CPython instead of handing its own to pip, which exited 1 on packages resolved for another
-  version.
+- **Every pip-based engine install reports progress again, instead of crashing before a
+  package is downloaded.** `EnvBuilder`/`PipRunner`'s own progress callback now takes
+  `(done, total)`, the one shape every install step already reports through, instead of a
+  single percent no real caller ever passed.
+- **vLLM, diffusers, faster-whisper, piper, sentence-onnx and mlx each declare the Python
+  their checked-in lock was resolved for** (vLLM and kokoro at 3.12; the rest at 3.13), and the
+  gateway now provisions a matching standalone CPython per minor version it needs (one pin was
+  not enough: the single 3.12.16 build used to be handed to every engine regardless of what its
+  own lock actually needed). A gateway whose own interpreter and every pin alike miss a
+  requirement now fails loudly with `NoPythonAvailable` naming why, instead of handing a
+  mismatched interpreter to pip, which exited 1 on packages resolved for another version.
 - **A model served in GPU mode reports it.** `GET /v1/models` answered `"mode": ""` and
   `"on_gpu": false` for a model restored or picked in GPU mode (`ModelManager.listing()` never
   surfaced either); both now reflect the model's real mode.

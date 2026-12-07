@@ -22,8 +22,10 @@ if TYPE_CHECKING:
     from omnia_infer.environment import Environment
     from omnia_infer.install.env.engine_env import EngineEnv
 
-#: kokoro needs torch < Python 3.13 at time of writing (Omnia's own measurement).
-_PYTHON_RANGE = PythonRequirement((3, 10), (3, 13))
+#: kokoro's checked-in locks are all resolved for exactly this interpreter (``uv pip compile
+#: --python-version 3.12``, every platform): a gateway running any other Python must get a
+#: provisioned 3.12 instead of handing its own interpreter to pip.
+_PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
 
 
 def _cpu_plan(env: "Environment") -> InstallPlan:
