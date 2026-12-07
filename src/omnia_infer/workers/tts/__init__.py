@@ -1,8 +1,21 @@
-"""The TTS workers: piper, kokoro, viet-tts — each a synthesizer behind one common front.
+"""The TTS workers: piper, kokoro, viet-tts — each a synthesizer behind one common front, run by
+``python -m omnia_infer.workers.tts --engine piper|kokoro|viet_tts``.
 
-    piper_worker.py     PiperWorker: piper-tts, CPU, one voice's ``.onnx`` + ``.onnx.json``
-    kokoro_worker.py    KokoroWorker: Kokoro-82M, 54 English voices (moved from Omnia's
-                        ``kokoro_server.py``, pins byte for byte)
-    viet_tts_worker.py  VietTtsWorker: open Vietnamese TTS (``dangvansam/viet-tts``)
-    tts_main.py         main(): the process entry point, ``--engine piper|kokoro|viet_tts``
+    __main__.py       the process entry point: ``app.main()``
+    app.py            TtsApp, Synthesizer, main(): the ``POST /v1/audio/speech`` front
+    encoder.py        AudioEncoder: PCM -> wav/mp3/opus/flac (``wave`` always; ``av`` lazily)
+    synthesizers.py   KokoroWorker, PiperWorker, VietTtsWorker, RequestError
+    pins.py           Kokoro's pin tables (data; the catalog reads them too)
 """
+
+from omnia_infer.workers.tts.app import Synthesizer, TtsApp, main
+from omnia_infer.workers.tts.encoder import AudioEncoder
+from omnia_infer.workers.tts.synthesizers import (
+    KokoroWorker,
+    PiperWorker,
+    RequestError,
+    VietTtsWorker,
+)
+
+__all__ = ["AudioEncoder", "KokoroWorker", "PiperWorker", "RequestError", "Synthesizer", "TtsApp",
+           "VietTtsWorker", "main"]

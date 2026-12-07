@@ -1,7 +1,7 @@
-"""``python -m omnia_infer.workers.image.image_main``: the image worker's process.
+"""``python -m omnia_infer.workers.image``: the image worker's process.
 
 Speaks ``POST /v1/images/generations`` over the stdlib
-:class:`~omnia_infer.workers.common.WorkerServer` (0.5's ``diffusers_server.py`` used
+:class:`~omnia_infer.workers.server.WorkerServer` (0.5's ``diffusers_server.py`` used
 FastAPI/uvicorn, which this engine's own venv does not install, §2.2).
 """
 
@@ -10,9 +10,9 @@ from __future__ import annotations
 import base64
 import json
 
-from omnia_infer.workers.common import RequestError as WorkerRequestError
-from omnia_infer.workers.common import WorkerArgs, WorkerServer, retitle
-from omnia_infer.workers.image.image_pipeline import ImagePipeline
+from omnia_infer.workers.image.pipeline import ImagePipeline
+from omnia_infer.workers.server import RequestError as WorkerRequestError
+from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
 
 
 def _size(value: str) -> tuple[int, int]:
@@ -69,7 +69,3 @@ def main() -> None:
     pipeline = ImagePipeline(namespace.model, steps=namespace.steps,
                              cpu_offload=not namespace.no_cpu_offload, backend=namespace.device)
     WorkerServer(ImageApp(pipeline), args).serve_forever()
-
-
-if __name__ == "__main__":
-    main()

@@ -1,4 +1,4 @@
-"""``python -m omnia_infer.workers.embeddings.embeddings_main``: the embeddings worker's process."""
+"""``python -m omnia_infer.workers.embeddings``: the embeddings worker's process."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import os
 import sys
 import threading
 
-from omnia_infer.workers.common import RequestError as WorkerRequestError
-from omnia_infer.workers.common import WorkerArgs, WorkerServer, retitle
-from omnia_infer.workers.embeddings.sentence_worker import RequestError, SentenceWorker
+from omnia_infer.workers.embeddings.sentence import RequestError, SentenceWorker
+from omnia_infer.workers.server import RequestError as WorkerRequestError
+from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
 
 
 class EmbeddingsApp:
@@ -67,7 +67,3 @@ def main() -> None:
 
     threading.Thread(target=load, name="load-model", daemon=True).start()
     WorkerServer(EmbeddingsApp(worker, namespace.model_id), args).serve_forever()
-
-
-if __name__ == "__main__":
-    main()

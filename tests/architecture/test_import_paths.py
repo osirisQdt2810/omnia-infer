@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -39,26 +40,27 @@ def test_python_m_runs_the_command():
     assert done.returncode == 0 and "usage: omnia-infer" in done.stdout
 
 
-@pytest.mark.parametrize("module", ["omnia_infer.workers.stt.whisper_main",
-                                    "omnia_infer.workers.tts.tts_main",
-                                    "omnia_infer.workers.embeddings.embeddings_main",
-                                    "omnia_infer.workers.image.image_main"])
-def test_the_worker_modules_the_engines_start_have_a_main(module):
-    """An engine's command names its worker by module path: a moved worker is a model that
-    never starts."""
-    assert callable(importlib.import_module(module).main)
+#: Every ``-m omnia_infer.workers.<kind>`` an engine's launch names, read from the engines' own
+#: source (W4): a moved worker is a model that never starts.
+_ENGINES_DIR = Path(omnia_infer.__file__).parent / "inference" / "engines"
+_ENGINE_SOURCES = sorted(_ENGINES_DIR.rglob("*.py"))
+_WORKER_TARGETS = sorted({target for path in _ENGINE_SOURCES
+                          for target in re.findall(r'"-m", "(omnia_infer\.workers[\w.]*)"',
+                                                   path.read_text(encoding="utf-8"))})
 
 
-def test_the_engines_still_name_those_workers():
-    from omnia_infer.inference.engines.image import diffusers
-    from omnia_infer.inference.engines.stt import faster_whisper
-    from omnia_infer.inference.engines.tts import kokoro, piper, viettts
+def test_the_engines_name_every_worker_kind():
+    assert _WORKER_TARGETS == ["omnia_infer.workers.embeddings", "omnia_infer.workers.image",
+                               "omnia_infer.workers.stt", "omnia_infer.workers.tts"]
 
-    sources = [Path(m.__file__).read_text(encoding="utf-8")
-               for m in (diffusers, faster_whisper, kokoro, piper, viettts)]
-    for module in ("omnia_infer.workers.stt.whisper_main", "omnia_infer.workers.tts.tts_main",
-                   "omnia_infer.workers.image.image_main"):
-        assert any(f'"{module}"' in source for source in sources), module
+
+@pytest.mark.parametrize("target", _WORKER_TARGETS)
+def test_each_worker_an_engine_names_runs_as_a_package(target):
+    """W4: the target is a package with a ``__main__.py``, and its ``app.main`` is callable."""
+    package = importlib.import_module(target)
+    assert Path(package.__file__).name == "__init__.py", f"{target} is not a package"
+    assert (Path(package.__file__).parent / "__main__.py").is_file(), f"{target} has no __main__"
+    assert callable(importlib.import_module(f"{target}.app").main)
 
 
 def test_the_engine_locks_are_packaged():

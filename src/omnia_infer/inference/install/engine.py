@@ -24,7 +24,7 @@ import sys
 import time
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING, Callable, Iterable, Optional
 
 from omnia_infer.devices.support import Reason
 from omnia_infer.inference.catalog import PinnedAsset
@@ -140,6 +140,20 @@ class EngineInstaller:
             elif isinstance(step, GpuLibsRequirement):
                 library_dirs.append(str(self._install_gpu_libs(step, progress)))
         return EngineEnv(env_root, self._model_cache, tuple(library_dirs))
+
+    def refresh_worker_package(self, engine_names: Iterable[str]) -> list[str]:
+        """Point every named engine's existing venv at THIS version's worker package: a venv
+        prepared by an older version keeps a ``.pth`` naming that version's copy, whose worker
+        module paths may be gone, so every model already prepared would fail to start (the
+        launch argv itself is built at launch time). Idempotent; an engine with no venv of its
+        own (a binary, e.g. llama.cpp) is skipped. The engines re-pointed, in order."""
+        refreshed = []
+        for name in engine_names:
+            env = EngineEnv(self._home_root / "engines" / name / "env", self._model_cache)
+            if env.installed:
+                self._worker_package.install_into(env, self._home_root / "runtime")
+                refreshed.append(name)
+        return refreshed
 
     def _build_pip_env(self, step, env_root: Path, python_executable: Path,
                       progress: FetchProgress, cancelled: Callable[[], bool]) -> None:

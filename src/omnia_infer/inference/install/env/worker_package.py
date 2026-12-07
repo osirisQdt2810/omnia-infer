@@ -47,7 +47,11 @@ class WorkerPackage:
         return target
 
     def install_into(self, env: "EngineEnv", runtime_dir: Path) -> None:
-        """Write the ``.pth`` that makes the worker package importable inside ``env``."""
+        """Write the ``.pth`` that makes the worker package importable inside ``env`` (left as
+        it is when it already names this version's copy)."""
         package_dir = self.ensure(runtime_dir)
+        pth = env.site_dir / _PTH_NAME
+        if pth.is_file() and pth.read_text(encoding="utf-8") == str(package_dir):
+            return
         env.site_dir.mkdir(parents=True, exist_ok=True)
-        (env.site_dir / _PTH_NAME).write_text(str(package_dir), encoding="utf-8")
+        pth.write_text(str(package_dir), encoding="utf-8")

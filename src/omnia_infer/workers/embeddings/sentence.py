@@ -36,7 +36,7 @@ class SentenceWorker:
         return self._loaded is not None
 
     def load(self) -> None:
-        from omnia_infer.workers.common import PinnedFiles
+        from omnia_infer.workers.pinned_files import PinnedFiles
 
         PinnedFiles(self.model_dir).verify(EMBEDDING_MODEL_FILES)
         import onnxruntime

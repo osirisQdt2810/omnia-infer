@@ -68,7 +68,7 @@ class DiffusersEngine(ImageEngine):
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
-        argv = (str(env.python), "-m", "omnia_infer.workers.image.image_main", "--model",
+        argv = (str(env.python), "-m", "omnia_infer.workers.image", "--model",
                options.model, "--host", "127.0.0.1", "--port", str(port),
                "--steps", str(options.steps), "--device", device.backend,
                *(() if options.cpu_offload else ("--no-cpu-offload",)))

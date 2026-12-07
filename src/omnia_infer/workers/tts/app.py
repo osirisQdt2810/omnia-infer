@@ -1,7 +1,7 @@
-"""``python -m omnia_infer.workers.tts.tts_main --engine piper|kokoro|viet_tts``.
+"""``python -m omnia_infer.workers.tts --engine piper|kokoro|viet_tts``.
 
 One process entry point for every TTS worker: they share the request shape
-(``POST /v1/audio/speech``) and the stdlib :class:`~omnia_infer.workers.common.WorkerServer`
+(``POST /v1/audio/speech``) and the stdlib :class:`~omnia_infer.workers.server.WorkerServer`
 front; only which synthesizer answers (and its own load arguments) differs.
 """
 
@@ -13,8 +13,9 @@ import sys
 import threading
 from typing import Any, Protocol
 
-from omnia_infer.workers.common import AudioEncoder, WorkerArgs, WorkerServer, retitle
-from omnia_infer.workers.common import RequestError as WorkerRequestError
+from omnia_infer.workers.server import RequestError as WorkerRequestError
+from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
+from omnia_infer.workers.tts.encoder import AudioEncoder
 
 #: The pace range every TTS worker clamps to, rather than refusing (Omnia's own ``tts.speed``).
 MIN_SPEED, MAX_SPEED = 0.5, 2.0
@@ -75,17 +76,18 @@ class TtsApp:
 
 def _build(engine: str, model_dir: str) -> tuple[Synthesizer, int, tuple[str, ...], dict]:
     if engine == "piper":
-        from omnia_infer.workers.tts.piper_worker import PiperWorker
+        from omnia_infer.workers.tts.synthesizers import PiperWorker
 
         worker = PiperWorker(model_dir)
         return worker, 22050, (), {}
     if engine == "kokoro":
-        from omnia_infer.workers.tts.kokoro_worker import VOICE_FILES, KokoroWorker
+        from omnia_infer.workers.tts.pins import SAMPLE_RATE, VOICE_FILES
+        from omnia_infer.workers.tts.synthesizers import KokoroWorker
 
         worker = KokoroWorker(model_dir)
-        return worker, 24000, tuple(sorted(VOICE_FILES)), {"device": "auto"}
+        return worker, SAMPLE_RATE, tuple(sorted(VOICE_FILES)), {"device": "auto"}
     if engine == "viet_tts":
-        from omnia_infer.workers.tts.viet_tts_worker import VietTtsWorker
+        from omnia_infer.workers.tts.synthesizers import VietTtsWorker
 
         worker = VietTtsWorker(model_dir)
         return worker, worker.sample_rate, (), {}
@@ -114,7 +116,3 @@ def main() -> None:
     threading.Thread(target=load, name="load-model", daemon=True).start()
     app = TtsApp(worker, AudioEncoder(sample_rate), voices, namespace.model_id, extra)
     WorkerServer(app, args).serve_forever()
-
-
-if __name__ == "__main__":
-    main()

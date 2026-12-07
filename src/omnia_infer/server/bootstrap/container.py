@@ -156,12 +156,15 @@ class Container:
             _LOG.warning("the model filter pattern %r matches no pinned model", pattern)
 
     def refresh_environment(self) -> None:
-        """Read the home's ``[devices] operator_binaries`` again (``serve``, after
-        ``HomeLock``): another ``init --llamacpp-binary`` may have changed them since this
-        container was built, so :attr:`environment` and the factory built from it follow."""
+        """Before any pool is built (``serve``, after ``HomeLock``): read the home's
+        ``[devices] operator_binaries`` again — another ``init --llamacpp-binary`` may have
+        changed them since this container was built, so :attr:`environment` and the factory
+        built from it follow — and point every engine env the install record names at this
+        version's worker package (an env prepared by an older version still names its own)."""
         self.environment = dataclasses.replace(
             self.environment, operator_binaries=self.devices_store.operator_binaries())
         self.worker_pool_factory.environment = self.environment
+        self.engine_installer.refresh_worker_package(self.install_record.read())
 
     def restore_selection(self) -> None:
         """Register every served model into :attr:`model_manager` again — a restarted gateway

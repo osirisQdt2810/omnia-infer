@@ -63,7 +63,7 @@ class KokoroEngine(TextToSpeechEngine):
         # "tts" / model.id: the same kind-named folder a fetch actually fills
         # (HomeLayout.model_dir("tts", model.id)), not a hardcoded name.
         model_dir = env.model_cache / "tts" / model.id
-        argv = (str(env.python), "-m", "omnia_infer.workers.tts.tts_main", "--engine", "kokoro",
+        argv = (str(env.python), "-m", "omnia_infer.workers.tts", "--engine", "kokoro",
                "--model-dir", str(model_dir), "--model-id", model.id, "--host", "127.0.0.1",
                "--port", str(port))
         return WorkerLaunch(argv=argv)

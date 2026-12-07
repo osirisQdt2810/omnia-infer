@@ -9,8 +9,8 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from omnia_infer.workers.common import RequestError as WorkerRequestError
-from omnia_infer.workers.stt.whisper_main import WhisperApp
+from omnia_infer.workers.server import RequestError as WorkerRequestError
+from omnia_infer.workers.stt.app import WhisperApp
 
 
 class _FakeWorker:

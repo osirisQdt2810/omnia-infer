@@ -1,4 +1,4 @@
-"""faster-whisper: Whisper on CTranslate2, served by ``workers.stt.whisper_main``.
+"""faster-whisper: Whisper on CTranslate2, served by ``python -m omnia_infer.workers.stt``.
 
 CPU everywhere; **CUDA only** on a GPU (§2.4) — in 0.5 a non-CUDA GPU mode ran it on the CPU
 anyway; in 0.6 that mode simply has no build (hidden). Needs cuBLAS 12 on CUDA (``GpuLibsRequirement``, shared with llama.cpp's CUDA build,
@@ -107,7 +107,7 @@ class FasterWhisperEngine(SpeechToTextEngine):
         # "stt": the same kind-named folder every other engine's own cache sits under
         # (env.model_cache / <kind> / ...), and ``HomeLayout.model_dir("stt", id)`` fetches into.
         model_dir = given if given.is_absolute() else env.model_cache / "stt" / given
-        argv = (str(env.python), "-m", "omnia_infer.workers.stt.whisper_main", "--model-dir",
+        argv = (str(env.python), "-m", "omnia_infer.workers.stt", "--model-dir",
                str(model_dir), "--model-id", model.id, "--device", "cuda" if cuda else "cpu",
                "--compute-type", compute, "--host", "127.0.0.1", "--port", str(port),
                "--cpu-threads", str(options.cpu_threads), "--beam-size", str(options.beam_size))
