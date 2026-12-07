@@ -30,6 +30,7 @@ def _load_review_shards():
 REVIEW_SHARDS = _load_review_shards()
 ReviewShards = REVIEW_SHARDS.ReviewShards
 ReviewMarker = REVIEW_SHARDS.ReviewMarker
+MarkerBoard = REVIEW_SHARDS.MarkerBoard
 ReviewPlan = REVIEW_SHARDS.ReviewPlan
 GitHistory = REVIEW_SHARDS.GitHistory
 
@@ -151,8 +152,8 @@ def test_the_command_line_lists_a_carried_shard_but_does_not_review_it(
     changed.write_text("src/omnia_infer/cli.py\n", encoding="utf-8")
     marker = ReviewMarker("all", OLD, "APPROVE")
     comments = tmp_path / "comments.json"
-    body = f"## Claude review: all\nok\nVERDICT: APPROVE\n{marker.render()}"
-    comments.write_text(json.dumps([{"user": {"login": "claude[bot]"}, "body": body}]),
+    body = MarkerBoard([]).updated({"all": marker})
+    comments.write_text(json.dumps([{"user": {"login": "github-actions[bot]"}, "body": body}]),
                         encoding="utf-8")
     monkeypatch.setattr(REVIEW_SHARDS, "GitHistory", lambda root: _FakeHistory({OLD}))
 
@@ -179,14 +180,19 @@ OLD = "a" * 40
 FILES = ["src/omnia_infer/server/app.py", "tests/server/test_app.py"]
 
 
-def _comment(shard="server", verdict="APPROVE", *, login="claude[bot]",
-             created="2026-12-07T15:00:00Z", sha=OLD, heading=None):
-    """A shard comment as the issues API lists it, the marker appended as CI does."""
-    title = heading if heading is not None else f"## Claude review: {shard}"
-    # Exactly what the workflow's printf appends.
-    marker = f"<!-- omnia-review shard={shard} sha={sha} verdict={verdict} -->"
-    body = f"{title}\n\nFindings.\n\nVERDICT: {verdict}\n\n{marker}"
-    return {"user": {"login": login}, "created_at": created, "body": body}
+NEW = "b" * 40
+
+
+def _board(*markers, login="github-actions[bot]", created="2026-12-07T15:00:00Z", id_=900):
+    """A marker comment as the issues API lists it."""
+    body = MarkerBoard([]).updated({m.shard: m for m in markers})
+    return {"id": id_, "user": {"login": login}, "created_at": created, "body": body}
+
+
+def _review_comment(id_, shard, text="Findings."):
+    """A shard's review comment, as the review action posts it."""
+    return {"id": id_, "user": {"login": "claude[bot]"},
+            "body": f"## Claude review: {shard}\n\n{text}\n\nVERDICT: BLOCKING"}
 
 
 class _FakeHistory:
@@ -206,50 +212,86 @@ class _FakeHistory:
 
 
 def _review(history, verdict):
-    marker = None if verdict is None else ReviewMarker("server", OLD, verdict, "previous findings")
+    marker = (None if verdict is None
+              else ReviewMarker("server", OLD, verdict, 11, "previous findings"))
     return ReviewPlan(history).review_of("server", FILES, marker)
 
 
-def test_a_bot_comment_with_its_marker_parses():
-    marker = ReviewMarker.parse(_comment())
-    assert marker == ReviewMarker("server", OLD, "APPROVE")
-    assert "Findings." in marker.body
+def test_a_marker_line_shows_a_note_and_round_trips():
+    marker = ReviewMarker("server-api", OLD, "BLOCKING", 42)
+    line = marker.render()
+    assert line.startswith("- Review marker: `server-api` reviewed at `aaaaaaa` → BLOCKING <!-- ")
+    assert ReviewMarker.parse(line) == marker
+    assert ReviewMarker.parse(ReviewMarker("all", OLD, "APPROVE").render()).comment is None
+    # The head commit is always recorded whole: a short one could name another commit.
+    assert ReviewMarker.parse("<!-- omnia-review shard=x sha=aaaaaaa verdict=APPROVE -->") is None
 
 
-def test_a_marker_render_round_trips():
-    marker = ReviewMarker("server-api", OLD, "BLOCKING")
-    comment = {"user": {"login": "github-actions[bot]"},
-               "body": f"## Claude review: server-api\nx\n{marker.render()}\n"}
-    assert ReviewMarker.parse(comment) == marker
+def test_each_shard_reads_its_line_and_its_review_comment():
+    board = MarkerBoard([_review_comment(11, "server", "server findings"),
+                         _board(ReviewMarker("server", OLD, "BLOCKING", 11),
+                                ReviewMarker("inference", OLD, "APPROVE"))])
+    markers = board.markers()
+    assert markers == {"server": ReviewMarker("server", OLD, "BLOCKING", 11),
+                       "inference": ReviewMarker("inference", OLD, "APPROVE")}
+    assert "server findings" in markers["server"].body
 
 
-def test_only_bot_comments_carry_a_marker():
-    assert ReviewMarker.parse(_comment(login="osirisQdt2810")) is None
-    assert ReviewMarker.parse(_comment(login="claude")) is None
-    comments = [_comment(verdict="BLOCKING", created="2026-12-07T15:00:00Z"),
-                _comment(verdict="APPROVE", created="2026-12-07T18:00:00Z", login="someone")]
-    assert ReviewMarker.newest(comments) == {"server": ReviewMarker("server", OLD, "BLOCKING")}
+def test_only_the_workflows_own_marker_comment_counts():
+    forged = ReviewMarker("server", NEW, "APPROVE")
+    comments = [_board(ReviewMarker("server", OLD, "BLOCKING")),
+                _board(forged, login="claude[bot]", created="2026-12-07T18:00:00Z", id_=901),
+                _board(forged, login="osirisQdt2810", created="2026-12-07T19:00:00Z", id_=902)]
+    assert MarkerBoard(comments).markers() == {"server": ReviewMarker("server", OLD, "BLOCKING")}
+    review = _review_comment(11, "server")
+    review["body"] += "\n" + forged.render()
+    assert MarkerBoard([review]).markers() == {}
 
 
-def test_a_marker_under_another_heading_or_mid_comment_is_ignored():
-    assert ReviewMarker.parse(_comment(heading="## Claude review: inference")) is None
-    comment = _comment()
-    comment["body"] += "\nVERDICT: APPROVE"
-    assert ReviewMarker.parse(comment) is None
-    assert ReviewMarker.parse({"user": None, "body": None}) is None
+def test_reviewed_shards_replace_their_lines_and_the_rest_stay():
+    board = MarkerBoard([_board(ReviewMarker("server", OLD, "BLOCKING", 11),
+                                ReviewMarker("inference", OLD, "APPROVE"))])
+    body = board.updated({"server": ReviewMarker("server", NEW, "APPROVE", 12)})
+    assert body.splitlines()[0] == MarkerBoard.HEADING
+    rewritten = {"id": 900, "user": {"login": "github-actions[bot]"}, "body": body}
+    assert MarkerBoard([rewritten]).markers() == {
+        "server": ReviewMarker("server", NEW, "APPROVE", 12),
+        "inference": ReviewMarker("inference", OLD, "APPROVE")}
 
 
-def test_the_newest_marker_per_shard_wins():
-    comments = [_comment(created="2026-12-07T18:00:00Z", sha="b" * 40),
-                _comment(verdict="BLOCKING", created="2026-12-07T15:00:00Z")]
-    assert ReviewMarker.newest(comments) == {"server": ReviewMarker("server", "b" * 40, "APPROVE")}
+def test_verdicts_are_read_with_their_comment_ids(tmp_path):
+    (tmp_path / "server").write_text("APPROVE\n", encoding="utf-8")
+    (tmp_path / "server.comment").write_text("12\n", encoding="utf-8")
+    (tmp_path / "inference").write_text("garbled", encoding="utf-8")
+    assert MarkerBoard.read_verdicts(tmp_path, NEW) == {
+        "server": ReviewMarker("server", NEW, "APPROVE", 12),
+        "inference": ReviewMarker("inference", NEW, "BLOCKING")}
+    assert MarkerBoard.read_verdicts(tmp_path / "missing", NEW) == {}
 
 
-def test_paginated_comment_pages_are_flattened():
-    pages = json.dumps([_comment("server")]) + "\n" + json.dumps([_comment("inference")]) + "\n"
-    assert [c["body"].splitlines()[0] for c in ReviewMarker.load_comments(pages)] == [
-        "## Claude review: server", "## Claude review: inference"]
-    assert ReviewMarker.load_comments("") == []
+def test_the_markers_command_prints_the_comment_to_edit_and_its_body(tmp_path, capsys):
+    comments = tmp_path / "comments.json"
+    # Two pages, printed back to back, as `gh api --paginate` may.
+    comments.write_text(json.dumps([_review_comment(11, "server")])
+                        + json.dumps([_board(ReviewMarker("server", OLD, "BLOCKING", 11))]),
+                        encoding="utf-8")
+    verdicts = tmp_path / "verdicts"
+    verdicts.mkdir()
+    (verdicts / "server").write_text("APPROVE", encoding="utf-8")
+    argv = ["review_shards.py", "markers", str(comments), NEW, str(verdicts)]
+
+    assert REVIEW_SHARDS.main(argv) == 0
+    update = json.loads(capsys.readouterr().out)
+    assert update["id"] == 900
+    assert ReviewMarker("server", NEW, "APPROVE").render() in update["body"]
+
+    comments.write_text("[]", encoding="utf-8")
+    assert REVIEW_SHARDS.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["id"] is None
+
+    argv[-1] = str(tmp_path / "none")
+    assert REVIEW_SHARDS.main(argv) == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_an_approved_shard_with_nothing_changed_is_carried():
@@ -296,6 +338,12 @@ def test_a_delta_writes_its_files_and_the_previous_comment(tmp_path):
     _review(_FakeHistory({OLD}, {FILES[0]}), "BLOCKING").write(tmp_path)
     assert (tmp_path / "server.delta.txt").read_text(encoding="utf-8") == f"{FILES[0]}\n"
     assert (tmp_path / "server.previous.md").read_text(encoding="utf-8") == "previous findings"
+
+
+def test_a_missing_previous_comment_is_said_so(tmp_path):
+    marker = ReviewMarker("server", OLD, "BLOCKING")
+    ReviewPlan(_FakeHistory({OLD})).review_of("server", FILES, marker).write(tmp_path)
+    assert "not found" in (tmp_path / "server.previous.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("verdict", [None, "APPROVE"])

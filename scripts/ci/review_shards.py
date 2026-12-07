@@ -12,20 +12,23 @@ shard, and prints on stdout the JSON the workflow reads::
 
     {"shards": [every shard], "review": [the shards Claude reviews], "modes": {shard: mode}}
 
-The review is INCREMENTAL. Each shard comment ends with a hidden marker the workflow appends::
-
-    <!-- omnia-review shard=<shard> sha=<head sha reviewed> verdict=<APPROVE|BLOCKING> -->
-
-Given the PR's comments (``gh api --paginate`` output), each shard's newest marker decides its
-mode (:class:`ReviewPlan`, from the git history of the current directory):
+The review is INCREMENTAL. ONE marker comment per PR (:class:`MarkerBoard`), posted and edited
+in place by the "Claude review" job as ``github-actions[bot]``, holds a :class:`ReviewMarker`
+line per shard: the head commit its last review read and the verdict. Given the PR's comments
+(``gh api --paginate`` output), each shard's line decides its mode (:class:`ReviewPlan`, from
+the git history of the current directory):
 
 - ``carried``: the marker approved and none of the shard's files changed since its commit. No
   Claude run; the verdict is APPROVE, carried from that commit.
 - ``delta``: some shard files changed since, or the marker was BLOCKING (a blocked shard always
   runs again). ``<shard>.delta.txt`` lists the changed files, ``<shard>.previous.md`` holds the
-  previous comment whose findings the reviewer re-checks.
+  previous review comment whose findings the reviewer re-checks.
 - ``full``: no marker, or its commit is no longer an ancestor of HEAD (a force-push or a rebase
   dropped it). Without comments every shard is ``full``.
+
+The "Claude review" job writes the marker comment's new body with::
+
+    python scripts/ci/review_shards.py markers comments.json <head sha> verdicts/
 
 The shards are always split from the WHOLE PR file list, so the set stays stable from push to
 push. Shard sizes and modes go to stderr. Stdlib only: CI runs it straight after checkout,
@@ -115,67 +118,74 @@ class ReviewShards:
 
 @dataclass(frozen=True)
 class ReviewMarker:
-    """One shard's review: which commit it reviewed, its verdict, and the comment it closes.
+    """One shard's line in the marker comment: the commit its last review read, the verdict.
 
-    A marker counts only when a bot wrote the comment (a person could type one into any
-    comment), the comment's first line is that shard's heading, and the marker is its last line:
-    a marker the reviewer quoted mid-comment is not one.
+    A visible note, and hidden in an HTML comment what the next run machine-reads::
+
+        - Review marker: `server` reviewed at `8e02f5d` → APPROVE <!-- omnia-review
+          shard=server sha=<full head sha> verdict=APPROVE comment=<review comment id> -->
+
+    (one line in the comment; wrapped here).
     """
 
     shard: str
     sha: str
     verdict: str
-    #: The whole comment the marker ends: the previous findings a delta review re-checks.
+    #: The id of the shard's review comment (posted by the review action), when it was found.
+    comment: int | None = None
+    #: That comment's text: the previous findings a delta review re-checks.
     body: str = field(default="", compare=False, repr=False)
 
-    #: The logins whose comments count. Both are GitHub Apps: the review action posts as
-    #: ``claude[bot]``, ``gh`` with the workflow token as ``github-actions[bot]``. No person can
-    #: hold a login with brackets in it.
-    BOTS = frozenset({"claude[bot]", "github-actions[bot]"})
-
-    #: The first line of a shard's comment, as the review prompt asks for it.
-    HEADING = "## Claude review: {shard}"
-
     PATTERN = re.compile(
-        r"<!-- omnia-review shard=(?P<shard>[\w.-]+) sha=(?P<sha>[0-9a-f]{7,40})"
-        r" verdict=(?P<verdict>APPROVE|BLOCKING) -->"
+        r"<!-- omnia-review shard=(?P<shard>[\w.-]+) sha=(?P<sha>[0-9a-f]{40})"
+        r" verdict=(?P<verdict>APPROVE|BLOCKING)(?: comment=(?P<comment>\d+))? -->"
     )
 
     def render(self) -> str:
-        """The marker line, exactly as the workflow appends it."""
-        return f"<!-- omnia-review shard={self.shard} sha={self.sha} verdict={self.verdict} -->"
+        """The marker's line in the marker comment."""
+        hidden = f"shard={self.shard} sha={self.sha} verdict={self.verdict}"
+        if self.comment is not None:
+            hidden += f" comment={self.comment}"
+        return (f"- Review marker: `{self.shard}` reviewed at `{self.sha[:7]}` → {self.verdict}"
+                f" <!-- omnia-review {hidden} -->")
 
     @classmethod
-    def parse(cls, comment: Mapping[str, Any]) -> ReviewMarker | None:
-        """The marker ``comment`` ends with, or None when it carries no valid one."""
-        user = comment.get("user") or {}
-        if user.get("login") not in cls.BOTS:
+    def parse(cls, line: str) -> ReviewMarker | None:
+        """The marker hidden in ``line``, or None when it holds none."""
+        found = cls.PATTERN.search(line)
+        if found is None:
             return None
-        body = str(comment.get("body") or "")
-        lines = [line.strip() for line in body.splitlines() if line.strip()]
-        if not lines:
-            return None
-        found = cls.PATTERN.fullmatch(lines[-1])
-        if found is None or lines[0] != cls.HEADING.format(shard=found["shard"]):
-            return None
-        return cls(found["shard"], found["sha"], found["verdict"], body)
+        comment = int(found["comment"]) if found["comment"] else None
+        return cls(found["shard"], found["sha"], found["verdict"], comment)
+
+
+class MarkerBoard:
+    """The PR's ONE marker comment: each shard's last review, kept up to date by the workflow.
+
+    The "Claude review" job posts it once as ``github-actions[bot]`` and edits it in place after
+    every run, one :class:`ReviewMarker` line per shard. A single writer (the aggregate job,
+    after every shard finished) means the parallel shard jobs never race to edit it. Only that
+    author's comment counts: a person, or the review action posting as ``claude[bot]``, could
+    type a marker into any other comment.
+    """
+
+    #: The only author whose marker comment counts: the workflow's own token.
+    AUTHOR = "github-actions[bot]"
+
+    #: The marker comment's first line.
+    HEADING = "## Claude review markers"
+
+    INTRO = ("Each shard's last Claude review: the head commit it read and its verdict. The next"
+             " push reviews only what changed since. Kept by CI; do not edit.")
+
+    def __init__(self, comments: list[dict[str, Any]]) -> None:
+        self._comments = comments
 
     @classmethod
-    def newest(cls, comments: Iterable[Mapping[str, Any]]) -> dict[str, ReviewMarker]:
-        """``{shard: marker}`` from the most recently created marked comment per shard."""
-        ordered = sorted(comments, key=lambda comment: str(comment.get("created_at") or ""))
-        markers: dict[str, ReviewMarker] = {}
-        for comment in ordered:
-            marker = cls.parse(comment)
-            if marker is not None:
-                markers[marker.shard] = marker
-        return markers
+    def from_text(cls, text: str) -> MarkerBoard:
+        """The board for what ``gh api --paginate`` printed.
 
-    @staticmethod
-    def load_comments(text: str) -> list[dict[str, Any]]:
-        """The comment objects in ``text``: what ``gh api --paginate`` printed.
-
-        Paginated output can be one JSON array per page, printed back to back (``[...][...]``),
+        Paginated output may be one JSON array per page, printed back to back (``[...][...]``),
         which no single ``json.loads`` accepts; this reads every value in turn and flattens the
         arrays.
         """
@@ -186,10 +196,62 @@ class ReviewMarker:
             while index < len(text) and text[index].isspace():
                 index += 1
             if index >= len(text):
-                return comments
+                return cls(comments)
             value, index = decoder.raw_decode(text, index)
             items = value if isinstance(value, list) else [value]
             comments.extend(item for item in items if isinstance(item, dict))
+
+    def comment(self) -> dict[str, Any] | None:
+        """The marker comment: the newest by :attr:`AUTHOR` under :attr:`HEADING`."""
+        found = None
+        for comment in sorted(self._comments, key=lambda c: str(c.get("created_at") or "")):
+            user = comment.get("user") or {}
+            lines = str(comment.get("body") or "").strip().splitlines()
+            if user.get("login") == self.AUTHOR and lines and lines[0].strip() == self.HEADING:
+                found = comment
+        return found
+
+    def markers(self) -> dict[str, ReviewMarker]:
+        """``{shard: marker}``, each with the text of the review comment it names."""
+        board = self.comment()
+        if board is None:
+            return {}
+        bodies = {c.get("id"): str(c.get("body") or "") for c in self._comments}
+        markers: dict[str, ReviewMarker] = {}
+        for line in str(board.get("body") or "").splitlines():
+            marker = ReviewMarker.parse(line)
+            if marker is not None:
+                markers[marker.shard] = ReviewMarker(marker.shard, marker.sha, marker.verdict,
+                                                     marker.comment,
+                                                     bodies.get(marker.comment, ""))
+        return markers
+
+    def updated(self, reviewed: Mapping[str, ReviewMarker]) -> str:
+        """The marker comment's body with the ``reviewed`` shards' lines replaced."""
+        markers = {**self.markers(), **reviewed}
+        lines = [markers[shard].render() for shard in sorted(markers)]
+        return "\n".join([self.HEADING, "", self.INTRO, "", *lines]) + "\n"
+
+    @staticmethod
+    def read_verdicts(directory: Path, sha: str) -> dict[str, ReviewMarker]:
+        """A marker for every shard verdict in ``directory``, all reviewed at ``sha``.
+
+        ``<shard>`` holds the verdict (anything but APPROVE is BLOCKING, as the gate reads it),
+        ``<shard>.comment`` the id of its review comment.
+        """
+        reviewed: dict[str, ReviewMarker] = {}
+        if not directory.is_dir():
+            return reviewed
+        for path in sorted(directory.iterdir()):
+            if path.suffix or not path.is_file():
+                continue
+            verdict = path.read_text(encoding="utf-8").strip()
+            verdict = verdict if verdict == "APPROVE" else "BLOCKING"
+            id_file = path.with_name(f"{path.name}.comment")
+            raw = id_file.read_text(encoding="utf-8").strip() if id_file.is_file() else ""
+            reviewed[path.name] = ReviewMarker(path.name, sha, verdict,
+                                               int(raw) if raw.isdigit() else None)
+        return reviewed
 
 
 class History(Protocol):
@@ -251,7 +313,8 @@ class ShardReview:
         directory.mkdir(parents=True, exist_ok=True)
         text = "".join(f"{path}\n" for path in self.files)
         (directory / f"{self.shard}.delta.txt").write_text(text, encoding="utf-8")
-        (directory / f"{self.shard}.previous.md").write_text(self.marker.body, encoding="utf-8")
+        previous = self.marker.body or "(The previous review comment was not found.)\n"
+        (directory / f"{self.shard}.previous.md").write_text(previous, encoding="utf-8")
 
 
 class ReviewPlan:
@@ -284,8 +347,28 @@ class ReviewPlan:
                 for name, files in shards.items()}
 
 
+def markers_main(argv: list[str]) -> int:
+    """``markers comments.json <head sha> verdicts/``: the marker comment's new body.
+
+    Prints ``{"id": <marker comment id or null>, "body": <new body>}``, or nothing when no shard
+    was reviewed in this run.
+    """
+    if len(argv) != 5:
+        print(__doc__, file=sys.stderr)
+        return 2
+    board = MarkerBoard.from_text(Path(argv[2]).read_text(encoding="utf-8"))
+    reviewed = MarkerBoard.read_verdicts(Path(argv[4]), argv[3])
+    if not reviewed:
+        return 0
+    existing = board.comment()
+    print(json.dumps({"id": existing and existing.get("id"), "body": board.updated(reviewed)}))
+    return 0
+
+
 def main(argv: list[str]) -> int:
     """Split the file list in ``argv[1]`` into ``argv[2]``; print the shards and their modes."""
+    if len(argv) > 1 and argv[1] == "markers":
+        return markers_main(argv)
     if len(argv) not in (3, 4):
         print(__doc__, file=sys.stderr)
         return 2
@@ -295,8 +378,7 @@ def main(argv: list[str]) -> int:
     ReviewShards.write(shards, directory)
     markers: dict[str, ReviewMarker] = {}
     if len(argv) == 4:
-        text = Path(argv[3]).read_text(encoding="utf-8")
-        markers = ReviewMarker.newest(ReviewMarker.load_comments(text))
+        markers = MarkerBoard.from_text(Path(argv[3]).read_text(encoding="utf-8")).markers()
     reviews = ReviewPlan(GitHistory(Path.cwd())).plan(shards, markers)
     for name, review in reviews.items():
         review.write(directory)
