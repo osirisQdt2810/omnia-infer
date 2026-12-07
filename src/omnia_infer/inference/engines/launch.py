@@ -3,6 +3,8 @@
     ServedModel   one model this gateway serves, as the catalog and the serving layer see it
     EngineEnv     one engine's own venv: its interpreter, scripts and site-packages (§2.6, D3)
     WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``
+    InsufficientMemory  ``launch()``'s refusal: the chosen device lacks the memory the model
+                  needs, so nothing is started
 
 A hand-config ``[[models]]`` entry is read as :class:`~omnia_infer.core.home.ModelSpec` (§2.9);
 a managed home's choice (prepared + selected, from the catalog) is turned into a ``ServedModel``
@@ -80,3 +82,11 @@ class WorkerLaunch:
     #: Folders of runtime libraries the launched process loads that are not beside it (Windows'
     #: CUDA runtime, ``LibraryPath``).
     library_dirs: tuple[str, ...] = ()
+
+
+class InsufficientMemory(RuntimeError):
+    """``launch()`` refuses: the chosen device has less free memory than the model needs, so
+    starting the engine would only fail inside it. The serving layer answers
+    ``gpu_unavailable`` (``reason_code``: ``insufficient_memory``) instead."""
+
+    reason_code = "insufficient_memory"
