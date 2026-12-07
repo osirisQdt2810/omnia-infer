@@ -20,12 +20,12 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omnia_infer.api.openai.audio_router import AudioRouter
-from omnia_infer.api.openai.chat_router import ChatRouter
 from omnia_infer.devices.probes.cpu import CpuProbe
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.inference.serving import ConfigSwap, ModelManager, RequestQueue, Worker, WorkerPool
+from omnia_infer.server.api.routes.openai.audio import AudioRouter
+from omnia_infer.server.api.routes.openai.chat import ChatRouter
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.server.services.jobs import JobBoard
 

@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import omnia_infer
-from omnia_infer.auth import Lockout
 from omnia_infer.core.home import DevicesStore, HomeLayout, SelectionStore
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
@@ -28,6 +27,7 @@ from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, Mo
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
 from omnia_infer.inference.serving import ConfigSwap, ModelManager
+from omnia_infer.server.api.policy import Lockout
 from omnia_infer.server.services.admin import (
     ControlService,
     EngineService,

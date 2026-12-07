@@ -1,5 +1,5 @@
 """The model and engine refusals a service raises, on :class:`~omnia_infer.core.errors.
-InferFailure`; :class:`~omnia_infer.api.error_handlers.ErrorHandlers` alone turns one into an HTTP
+InferFailure`; :class:`~omnia_infer.server.api.policy.errors.ErrorHandlers` alone turns one into an HTTP
 response (§2.8's error model). No FastAPI, no httpx: a service module may be imported and tested
 without either.
 """
