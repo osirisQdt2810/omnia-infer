@@ -38,8 +38,11 @@ def test_the_schema_itself_lists_every_router(schema):
     _client, _container, spec = schema
     paths = set(spec["paths"])
     for expected in ("/v1/chat/completions", "/v1/models", "/admin/machine", "/admin/models",
-                     "/admin/selection", "/capabilities", "/setup", "/settings", "/stop"):
+                     "/admin/selection", "/admin/settings", "/admin/stop"):
         assert expected in paths
+    for removed in ("/capabilities", "/setup", "/setup/job", "/status", "/settings", "/warm",
+                    "/stop"):
+        assert removed not in paths, f"0.5's {removed} is gone in 0.7"
 
 
 class TestEveryRouteButTheOpenOnesNeedsAToken:
@@ -58,3 +61,20 @@ class TestEveryRouteButTheOpenOnesNeedsAToken:
             assert body["error"]["code"] == "unauthorized"
             checked.append((method, path))
         assert len(checked) >= 15  # every router is wired in, not just a couple of routes
+
+
+@pytest.mark.parametrize("method, path", [("GET", "/capabilities"), ("PUT", "/setup"),
+                                          ("GET", "/status"), ("PUT", "/settings"),
+                                          ("POST", "/stop"), ("POST", "/warm")])
+def test_a_removed_05_route_fails_closed(schema, method, path):
+    """0.7 dropped 0.5's aliases: with no scope row left, the route needs ``admin`` (403 for a
+    use token) and, for an admin token, simply is not there (404)."""
+    client, container, _spec = schema
+    container.lockout._failures.clear()
+    container.lockout._blocked_until.clear()
+    use = container.tokens.issue(f"use-{method}-{path}")
+    admin = container.tokens.issue(f"admin-{method}-{path}", admin=True)
+    as_use = client.request(method, path, headers={"Authorization": f"Bearer {use}"})
+    as_admin = client.request(method, path, headers={"Authorization": f"Bearer {admin}"})
+    assert as_use.status_code == 403
+    assert as_admin.status_code == 404
