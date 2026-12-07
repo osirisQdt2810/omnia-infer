@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.4 (2026-12-07)
+
+- A picked vLLM model never started: its worker was launched through the env's `vllm` console
+  script, whose shebang pip writes with the staging venv's path, gone once the env is renamed
+  into place (`FileNotFoundError: …/env/bin/vllm`). vLLM now runs as
+  `<env python> -m vllm.entrypoints.cli.main serve …`, like every other Python engine.
+
 ## 0.6.3 (2026-12-07)
 
 Preparing vLLM or diffusers (CUDA), or kokoro, on a real Linux CUDA server failed with "pip
