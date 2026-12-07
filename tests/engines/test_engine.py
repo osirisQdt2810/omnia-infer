@@ -3,7 +3,6 @@ can serve a mode on a given ``Environment`` (``support``/``requirements``)."""
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -16,7 +15,7 @@ from omnia_infer.config.sections.served_model import ServedModel
 from omnia_infer.engines import ENGINES
 from omnia_infer.engines.requirements import PythonRequirement
 from omnia_infer.environment import Environment, MemoryModel, Platform
-from omnia_infer.install.env.lock_selector import LockSelector
+from tests.helpers import lock_python_version
 
 
 def _model(**options):
@@ -171,19 +170,16 @@ class TestHfHubCacheOnlyForACatalogPick:
 
 class TestPythonRequirementMatchesItsLock:
     """0.6.1's bug: vllm/diffusers/faster_whisper/piper/sentence_onnx's checked-in locks are
-    each resolved for one exact Python (``uv pip compile --python-version``), but the engine
-    declared no ``PythonRequirement`` of its own (or, mlx's, too loose an upper bound) — a
-    gateway running any other interpreter handed it straight to pip, which exited 1 on packages
-    resolved for a different one. ``tests/architecture/test_every_engine_has_locks_for_its_
-    supported_modes.py`` checks the same invariant for every engine the §1.5 profiles reach;
-    mlx is not one of them (no profile resolves to it), so it is covered here directly."""
+    each resolved for one exact Python, but the engine declared no ``PythonRequirement`` of its
+    own (or, mlx's, too loose an upper bound) — a gateway running any other interpreter handed
+    it straight to pip, which exited 1 on packages resolved for a different one.
+    ``tests/architecture/test_every_engine_has_locks_for_its_supported_modes.py`` checks the
+    same invariant for every engine the §1.5 profiles reach; mlx is not one of them (no profile
+    resolves to it), so it is covered here directly."""
 
     @staticmethod
     def _lock_python(engine: str, os_name: str, arch: str, accelerator: str) -> tuple[int, int]:
-        path = LockSelector().path_for(engine, os_name, arch, accelerator)
-        header = path.read_text(encoding="utf-8").splitlines()[1]
-        major, minor = re.search(r"--python-version (\d+)\.(\d+)", header).groups()
-        return int(major), int(minor)
+        return lock_python_version(engine, os_name, arch, accelerator)
 
     def test_vllm_requires_its_locks_own_python(self):
         plan = ENGINES.get("vllm")().requirements(Mode.GPU, _env("linux", "x86_64", "cuda"))

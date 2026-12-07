@@ -6,15 +6,16 @@ learner's machine.
 documented, deliberate exceptions, not gaps this test silently accepts by omission.
 
 Also here: every such lock was resolved by ``scripts/lock_engines.py`` for one exact Python
-(``uv pip compile --python-version``, read back from the lock's own header) — the engine must
-declare a ``PythonRequirement`` that THIS version satisfies and that neither neighbouring minor
-does, or a gateway running any other interpreter hands it straight to pip, which fails with an
-opaque exit code (0.6.1's own bug, closed here for good as a review-time failure instead).
+(its own manifest row — the lock's header carries only its reproduction command, never the
+machine that compiled it, so the manifest is the one remaining source of truth) — the engine
+must declare a ``PythonRequirement`` that THIS version satisfies and that neither neighbouring
+minor does, or a gateway running any other interpreter hands it straight to pip, which fails
+with an opaque exit code (0.6.1's own bug, closed here for good as a review-time failure
+instead).
 """
 
 from __future__ import annotations
 
-import re
 from typing import Optional
 
 import pytest
@@ -30,6 +31,7 @@ from tests.catalog.test_availability_profiles import (
     mac_m4_16gb,
     win_rtx3060_12gb,
 )
+from tests.helpers import lock_python_version
 
 CATALOG = ModelCatalog()
 RESOLVER = BackendResolver()
@@ -86,15 +88,11 @@ def _python_requirement_by_combination() -> dict[_PythonLockKey, Optional[Python
 
 
 _PYTHON_REQUIREMENTS = _python_requirement_by_combination()
-_LOCK_PYTHON_VERSION_RE = re.compile(r"--python-version (\d+)\.(\d+)")
 
 
 def _lock_python_version(key: _PythonLockKey) -> tuple[int, int]:
-    """The exact Python ``scripts/lock_engines.py`` resolved this lock for, read from its own
-    checked-in ``uv pip compile`` header (never assumed)."""
-    header = SELECTOR.path_for(*key).read_text(encoding="utf-8").splitlines()[1]
-    major, minor = _LOCK_PYTHON_VERSION_RE.search(header).groups()
-    return int(major), int(minor)
+    """The exact Python ``scripts/lock_engines.py`` resolved this lock for (never assumed)."""
+    return lock_python_version(*key)
 
 
 @pytest.mark.parametrize("engine, os_name, arch, accelerator", _every_pip_locked_combination())
