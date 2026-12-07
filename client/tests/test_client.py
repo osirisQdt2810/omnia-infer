@@ -53,6 +53,14 @@ def test_speak_returns_raw_audio_bytes():
     assert audio == b"\x00\x01mp3-bytes"
 
 
+def test_health_reads_the_servers_version():
+    transport = FakeTransport([(200, {"status": "ok", "version": "0.7.0"})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+    health = client.health()
+    assert (health.status, health.version) == ("ok", "0.7.0")
+    assert transport.calls[0]["url"].endswith("/health")
+
+
 def test_models_lists_what_is_served_without_starting_anything():
     transport = FakeTransport([(200, {"data": [{"id": "qwen3-4b", "kind": "text"}]})])
     client = InferClient("http://127.0.0.1:8721", transport=transport)

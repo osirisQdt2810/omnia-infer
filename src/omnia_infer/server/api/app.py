@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
+from omnia_infer_client.schemas.common import Health
 
 from omnia_infer.server.api.policy import AccessGuard
 from omnia_infer.server.api.policy.errors import ErrorHandlers
@@ -58,7 +59,7 @@ class ApiApp:
             ModelsRouter(c.model_manager),
         ):
             app.include_router(routes.router())
-        app.add_api_route("/health", self._health, methods=["GET"])
+        app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         # A restarted gateway otherwise serves nothing until the next PUT /admin/selection
         # (§2.6): the saved selection, and a hand config's own [[models]], register again here.
         app.router.on_startup.append(self._restore_selection)
@@ -69,6 +70,6 @@ class ApiApp:
     async def _restore_selection(self) -> None:
         self.container.restore_selection()
 
-    @staticmethod
-    async def _health() -> dict:
-        return {"ok": True}
+    async def health(self) -> Health:
+        """No token needed: the server answers, and which version it is."""
+        return Health(status="ok", version=self.container.version)

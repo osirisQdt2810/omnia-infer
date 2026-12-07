@@ -6,6 +6,7 @@ from typing import Any, Iterator, Optional
 
 from omnia_infer_client.api_paths import ApiPaths
 from omnia_infer_client.codec import Codec
+from omnia_infer_client.schemas.common import Health
 from omnia_infer_client.schemas.openai.chat import ChatCompletion, ChatCompletionRequest
 from omnia_infer_client.schemas.openai.completions import Completion, CompletionRequest
 from omnia_infer_client.schemas.openai.embeddings import EmbeddingList, EmbeddingRequest
@@ -70,6 +71,10 @@ class InferClient:
         return Codec.decode(ImageList, self._http.post(ApiPaths.IMAGES_GENERATIONS, request))
 
     # --- listing ---------------------------------------------------------------------------------
+    def health(self) -> Health:
+        """``GET /health``: whether the server answers, and its version (no token needed)."""
+        return Codec.decode(Health, self._http.get(ApiPaths.HEALTH))
+
     def models(self) -> ModelList:
         return Codec.decode(ModelList, self._http.get(ApiPaths.MODELS))
 

@@ -576,6 +576,25 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Health": {
+        "description": "``GET /health`` (no token needed): the server answers, and which version it is \u2014 what a\nclient reads to say plainly that a server is too old for it.",
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
       "IdlePolicy": {
         "properties": {
           "by_device": {
@@ -2132,22 +2151,21 @@
     },
     "/health": {
       "get": {
-        "operationId": "_health_health_get",
+        "description": "No token needed: the server answers, and which version it is.",
+        "operationId": "health_health_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response  Health Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             },
             "description": "Successful Response"
           }
         },
-        "summary": " Health"
+        "summary": "Health"
       }
     },
     "/v1/audio/speech": {

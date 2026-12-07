@@ -14,10 +14,13 @@ def _app(tmp_path):
     return ApiApp(Container(tmp_path)).build()
 
 
-def test_health_needs_no_token(tmp_path):
+def test_health_needs_no_token_and_says_the_version(tmp_path):
+    import omnia_infer
+
     with TestClient(_app(tmp_path)) as client:
         response = client.get("/health")
-    assert response.status_code == 200 and response.json() == {"ok": True}
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "version": omnia_infer.__version__}
 
 
 def test_the_openapi_schema_builds_for_every_wired_router(tmp_path):
