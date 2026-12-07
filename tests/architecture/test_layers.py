@@ -32,7 +32,7 @@ LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"core", "config", "devices", "forms", "auth"}),
     frozenset({"inference.engines"}),
     frozenset({"inference.catalog", "serving"}),
-    frozenset({"install"}),
+    frozenset({"inference.install"}),
     frozenset({"services"}),
     frozenset({"api"}),
     frozenset({"bootstrap"}),

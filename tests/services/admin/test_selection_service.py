@@ -13,8 +13,8 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelFilter, ModelOffer
-from omnia_infer.install.install_record import InstallRecord
-from omnia_infer.install.model_library import ModelLibrary
+from omnia_infer.inference.install.state.engines import InstallRecord
+from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.services.admin.selection_service import SelectionService
 from omnia_infer.services.failures import ModelNotOffered, ModelNotPrepared, UnknownModel
 from omnia_infer.services.jobs import JobBoard

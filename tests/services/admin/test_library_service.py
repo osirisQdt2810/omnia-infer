@@ -10,9 +10,9 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
-from omnia_infer.install.install_record import InstallRecord
-from omnia_infer.install.model_installer import ModelInstaller
-from omnia_infer.install.model_library import ModelLibrary
+from omnia_infer.inference.install.model import ModelInstaller
+from omnia_infer.inference.install.state.engines import InstallRecord
+from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
 from omnia_infer.services.admin.library_service import ModelLibraryService
 from omnia_infer.services.jobs import JobBoard
@@ -43,7 +43,7 @@ def _service(tmp_path, engine_installer, model_installer=None):
     install_record = InstallRecord(tmp_path / "installed.json")
     model_library = ModelLibrary(tmp_path / "library.json")
     from omnia_infer.core.home import HomeLayout
-    from omnia_infer.install import EngineUninstaller
+    from omnia_infer.inference.install import EngineUninstaller
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.serving import ModelManager
 

@@ -2,7 +2,7 @@
 
 ADR-051, moved server-side: kokoro needs Python ``>=3.10,<3.13`` while the gateway may run
 3.13, so its env is built from whichever interpreter satisfies it — a host one if there is one,
-else :class:`~omnia_infer.install.binaries.python_builds.StandalonePythonPins`'s own.
+else :class:`~omnia_infer.inference.install.env.python_builds.StandalonePythonPins`'s own.
 """
 
 from __future__ import annotations
@@ -12,10 +12,9 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
-from omnia_infer.install.binaries.python_builds import ARCHIVE_ROOT, StandalonePythonPins
-from omnia_infer.install.fetch.archive import Archive
-from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
-from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
+from omnia_infer.inference.install.env.python_builds import ARCHIVE_ROOT, StandalonePythonPins
+from omnia_infer.inference.install.fetch.archive import Archive
+from omnia_infer.inference.install.fetch.pinned import FetchProgress, PinnedFetch, no_progress
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment

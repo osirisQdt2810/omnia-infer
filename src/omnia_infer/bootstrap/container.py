@@ -25,14 +25,9 @@ from omnia_infer.inference.catalog.offer import (
     ModelFilter,
     ModelOffer,
 )
-from omnia_infer.install import (
-    EngineInstaller,
-    EngineUninstaller,
-    InstallRecord,
-    ModelInstaller,
-    ModelLibrary,
-)
-from omnia_infer.install.fetch.pinned_fetch import PinnedFetch
+from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
+from omnia_infer.inference.install.fetch.pinned import PinnedFetch
+from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
 from omnia_infer.services.admin import (
     ControlService,
     EngineService,

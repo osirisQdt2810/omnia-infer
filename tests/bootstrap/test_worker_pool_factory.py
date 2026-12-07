@@ -18,7 +18,7 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelOffer
-from omnia_infer.install.install_record import InstallRecord
+from omnia_infer.inference.install.state.engines import InstallRecord
 
 
 def _env(accelerator: str = "cpu") -> Environment:
@@ -218,7 +218,7 @@ class TestBuildHand:
         """An engine genuinely managed (an install record exists)
         must still be refused with the real "missing venv" error a real launch would raise —
         the fallback is only for an engine ``install_record`` has never heard of at all."""
-        from omnia_infer.install.install_record import InstallRecord
+        from omnia_infer.inference.install.state.engines import InstallRecord
 
         install_record = InstallRecord(tmp_path / "installed.json")
         install_record.mark_installed("vllm", "gpu", "sha", "0.6.0")

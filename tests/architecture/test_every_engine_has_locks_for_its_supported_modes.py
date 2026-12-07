@@ -25,7 +25,7 @@ from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.requirements import PipLockRequirement, PythonRequirement
-from omnia_infer.install.env.lock_selector import LockSelector
+from omnia_infer.inference.install.env.builder import LockSelector
 from tests.helpers import lock_python_version
 from tests.inference.catalog.offer.test_availability import (
     linux_a5000x8_glibc235,

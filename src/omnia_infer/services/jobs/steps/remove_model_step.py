@@ -10,7 +10,7 @@ from omnia_infer.services.jobs.steps.job_step import JobStep
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.install.model_library import ModelLibrary
+    from omnia_infer.inference.install.state.models import ModelLibrary
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.services.jobs.job import CancelToken
     from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress

@@ -1,12 +1,9 @@
-"""Downloading a pinned asset: exactly its size, exactly its SHA-256, or nothing.
+"""Fetching one pinned asset: verified by size and SHA-256, resumable.
 
-A download is written beside its destination as ``<name>.part`` and renamed into place only
-once its size and digest match the pin, so a file at the destination is always a verified one.
-Moved from 0.5's ``managed/fetching/fetch.py``, now with **resume** (§2.4 "Download economy"):
-an interrupted download's ``.part`` is kept, and the next attempt sends an HTTP Range request
-for what is still missing rather than starting a 1 GB file over on a 1 MB/s link. The file is
-still verified whole, by SHA-256, at the end — a resumed transfer is not trusted to be correct
-on its own.
+    FetchProgress, no_progress  ``progress(done, total)`` in bytes — the one callback shape
+    FetchError, FetchCancelled  why a fetch stopped
+    Fetcher                     the transport seam
+    PinnedFetch                 one asset, verified, resumable
 """
 
 from __future__ import annotations
@@ -18,7 +15,13 @@ from pathlib import Path
 from typing import Callable, Optional, Protocol
 
 from omnia_infer.inference.catalog import PinnedAsset
-from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
+
+FetchProgress = Callable[[int, int], None]
+
+
+def no_progress(_done: int, _total: int) -> None:
+    """A fetch that nobody is watching."""
+
 
 #: How much is read and hashed at a time.
 _CHUNK = 1024 * 1024

@@ -131,7 +131,7 @@ class TestSelection:
         same ``ModelManager`` a live gateway serves from: ``set`` only ever writes the
         selection, never reaches the launcher."""
         _init(tmp_path, capsys)
-        from omnia_infer.install.model_library import ModelLibrary
+        from omnia_infer.inference.install.state.models import ModelLibrary
         from omnia_infer.serving.worker import LocalProcessLauncher
 
         # WarmStep suppresses whatever a warm-up raises (it only reports in /status), so an
@@ -186,14 +186,14 @@ class TestWriteLock:
         assert code == 1
         error = json.loads(capsys.readouterr().out.splitlines()[0])
         assert error["code"] == "home_in_use"
-        from omnia_infer.install.model_library import ModelLibrary
+        from omnia_infer.inference.install.state.models import ModelLibrary
 
         assert ModelLibrary(tmp_path / "state" / "library.json").entry(
             "qwen3-1.7b-q4_k_m").prepared_modes == ()
 
     def test_selection_set_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
         _init(tmp_path, capsys)
-        from omnia_infer.install.model_library import ModelLibrary
+        from omnia_infer.inference.install.state.models import ModelLibrary
 
         library = ModelLibrary(tmp_path / "state" / "library.json")
         library.mark_prepared("qwen3-1.7b-q4_k_m", "cpu", "llamacpp")

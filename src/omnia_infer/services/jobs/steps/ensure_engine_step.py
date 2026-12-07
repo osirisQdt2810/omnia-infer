@@ -12,8 +12,8 @@ from omnia_infer.services.jobs.steps.job_step import JobStep
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.install.engine_installer import EngineInstaller
-    from omnia_infer.install.install_record import InstallRecord
+    from omnia_infer.inference.install.engine import EngineInstaller
+    from omnia_infer.inference.install.state.engines import InstallRecord
     from omnia_infer.services.jobs.job import CancelToken
     from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress
 
@@ -25,7 +25,7 @@ def lock_fingerprint(plan) -> str:
     libraries, a Python range) is pinned by its own URL and SHA-256 already, so its ``repr`` is
     as stable a fingerprint as the lock file's bytes would be."""
     from omnia_infer.inference.engines.requirements import PipLockRequirement
-    from omnia_infer.install.env.lock_selector import LockSelector
+    from omnia_infer.inference.install.env.builder import LockSelector
 
     selector = LockSelector()
     digest = hashlib.sha256()

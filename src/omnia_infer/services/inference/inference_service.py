@@ -15,7 +15,7 @@ from omnia_infer.services.inference.model_resolver import ModelResolver
 from omnia_infer.services.inference.upstream_call import UpstreamCall
 
 if TYPE_CHECKING:
-    from omnia_infer.install import ModelLibrary
+    from omnia_infer.inference.install.state import ModelLibrary
     from omnia_infer.services.jobs import JobBoard
     from omnia_infer.serving import ConfigSwap, ModelManager
 

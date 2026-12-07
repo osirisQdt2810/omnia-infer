@@ -1,14 +1,11 @@
-"""``EnvBuilder``: a venv plus ``pip install --require-hashes --no-deps``, atomically.
+"""Building one engine's own venv from its checked-in lock.
 
-Staged beside the final directory and renamed into place only once pip succeeds, so a killed
-build never leaves a half-installed env that looks installed. ``PipRunner`` is the one seam a
-test fakes (§3.1): it drives ``progress`` to its total and can be made to raise on cancel, with
-no real network or subprocess involved.
-
-``progress`` is a :data:`~omnia_infer.install.fetch.fetch_progress.FetchProgress`
-(``(done, total)``), the ONE shape every step of an install reports through — a
-``PythonRequirement``'s fetch, a ``PipLockRequirement``'s own install, a ``GpuLibsRequirement``'s
-download (``EngineInstaller.install`` passes the very same callback to all three, unchanged).
+    LockSelector                     (engine, os, arch, accel) -> its lock file under
+                                     ``inference/engines/locks/``; a missing lock means the
+                                     mode is unsupported, never an unhashed install
+    PipRunner, SubprocessPipRunner   how pip is run (a seam for tests)
+    EnvBuildError, EnvBuildCancelled why a build stopped
+    EnvBuilder                       venv + ``pip install --require-hashes --no-deps``
 """
 
 from __future__ import annotations
@@ -18,7 +15,22 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Optional, Protocol
 
-from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
+import omnia_infer.inference.engines
+from omnia_infer.inference.install.fetch.pinned import FetchProgress, no_progress
+
+#: ``locks/`` inside the engines package (package data).
+_DEFAULT_ROOT = Path(omnia_infer.inference.engines.__file__).resolve().parent / "locks"
+
+
+class LockSelector:
+    def __init__(self, locks_root: Optional[Path] = None) -> None:
+        self._root = locks_root or _DEFAULT_ROOT
+
+    def path_for(self, engine: str, os_name: str, arch: str, accelerator: str) -> Path:
+        return self._root / engine / f"{os_name}-{arch}-{accelerator}.txt"
+
+    def exists(self, engine: str, os_name: str, arch: str, accelerator: str) -> bool:
+        return self.path_for(engine, os_name, arch, accelerator).is_file()
 
 
 class EnvBuildError(RuntimeError):

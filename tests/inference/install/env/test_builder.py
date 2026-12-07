@@ -1,4 +1,5 @@
-"""``EnvBuilder``: a fake ``PipRunner`` drives progress to its total monotonically, as
+"""``LockSelector``: ``(engine, os, arch, accelerator) -> its lock file``; and ``EnvBuilder``: a
+fake ``PipRunner`` drives progress to its total monotonically, as
 ``(done, total)`` — the one ``FetchProgress`` shape every install step reports through; cancel
 kills the tree and removes the half env."""
 
@@ -9,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.install.env.env_builder import (
+from omnia_infer.inference.install.env.builder import (
     EnvBuildCancelled,
     EnvBuilder,
     EnvBuildError,
+    LockSelector,
     SubprocessPipRunner,
 )
 
@@ -32,7 +34,9 @@ class FakePipRunner:
                 raise RuntimeError("should have been cancelled before this point")
             progress(value, 100)
             if cancelled():
-                from omnia_infer.install.env.env_builder import EnvBuildCancelled as _Cancelled
+                from omnia_infer.inference.install.env.builder import (
+                    EnvBuildCancelled as _Cancelled,
+                )
                 raise _Cancelled("cancelled mid-install")
 
 
@@ -127,3 +131,22 @@ def test_a_pip_failure_surfaces_its_stderr_tail(monkeypatch, tmp_path):
     assert "No matching distribution found for torch==2.9.1+cu126" in message
     assert "line 0" not in message, "only the last ~20 non-empty lines belong in the error"
     assert message.count("\n") <= SubprocessPipRunner._TAIL_LINES
+
+
+def test_a_checked_in_lock_exists():
+    selector = LockSelector()
+    assert selector.exists("faster_whisper", "linux", "x86_64", "cpu")
+    path = selector.path_for("faster_whisper", "linux", "x86_64", "cpu")
+    assert path.name == "linux-x86_64-cpu.txt" and path.parent.name == "faster_whisper"
+
+
+def test_a_missing_combination_does_not_exist():
+    selector = LockSelector()
+    assert not selector.exists("faster_whisper", "macos", "arm64", "vulkan")
+
+
+def test_a_custom_root_is_honoured(tmp_path):
+    (tmp_path / "piper").mkdir()
+    (tmp_path / "piper" / "linux-x86_64-cpu.txt").write_text("piper-tts\n")
+    selector = LockSelector(tmp_path)
+    assert selector.exists("piper", "linux", "x86_64", "cpu")
