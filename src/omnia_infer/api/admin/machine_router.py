@@ -15,7 +15,7 @@ from omnia_infer_client.schemas.admin.machine import (
 )
 
 if TYPE_CHECKING:
-    from omnia_infer.services.admin import MachineService
+    from omnia_infer.server.services.admin import MachineService
 
 
 class MachineRouter:

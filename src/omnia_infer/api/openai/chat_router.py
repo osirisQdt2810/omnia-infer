@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from omnia_infer_client.schemas.openai.chat import ChatCompletion, ChatCompletionRequest
 
 from omnia_infer.api.stream_relay import StreamRelay
-from omnia_infer.services.inference import InferenceService, UpstreamCall
+from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 
 
 class ChatRouter:

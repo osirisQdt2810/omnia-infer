@@ -26,8 +26,8 @@ from omnia_infer.devices.probes.cpu import CpuProbe
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.inference.serving import ConfigSwap, ModelManager, RequestQueue, Worker, WorkerPool
-from omnia_infer.services.inference import InferenceService, ModelResolver, VoiceDirectory
-from omnia_infer.services.jobs import JobBoard
+from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
+from omnia_infer.server.services.jobs import JobBoard
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):

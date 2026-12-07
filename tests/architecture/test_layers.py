@@ -33,7 +33,7 @@ LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"inference.engines"}),
     frozenset({"inference.catalog"}),
     frozenset({"inference.install", "inference.serving"}),
-    frozenset({"services"}),
+    frozenset({"server.services"}),
     frozenset({"api"}),
     frozenset({"bootstrap"}),
     frozenset({"cli", "__main__"}),
@@ -171,7 +171,7 @@ def test_fastapi_is_imported_only_in_api_and_bootstrap():
 def test_selection_service_has_no_engine_installer():
     """§2.6's own separation, named directly: preparing an engine's environment and choosing a
     model are different jobs (D7) — ``SelectionService`` must never be ABLE to install one."""
-    path = SOURCE / "services" / "admin" / "selection_service.py"
+    path = SOURCE / "server" / "services" / "admin" / "selection.py"
     assert "EngineInstaller" not in path.read_text(encoding="utf-8")
 
 
@@ -195,14 +195,10 @@ def _imports_bootstrap_anywhere(path: Path) -> bool:
 
 
 def test_services_never_names_bootstrap_even_under_type_checking():
-    """A review's own finding, named directly: ``services`` depends on
-    ``services.pool_builder.WorkerPoolBuilder`` (a ``Protocol``), never on
-    ``bootstrap.WorkerPoolFactory`` itself — not even as a ``TYPE_CHECKING``-only forward
-    reference, which the generic layering check above does not catch (a type-only import costs
-    nothing at runtime, so it is exempt there) but still means a human — or a Protocol's own
-    structural check — has to look two layers up to find the shape "services" leans on."""
+    """``server.services`` never imports ``bootstrap``, not even as a ``TYPE_CHECKING``-only
+    forward reference."""
     for path in SOURCE_FILES:
-        if _top_package(path) != "services":
+        if _top_package(path) != "server.services":
             continue
         assert not _imports_bootstrap_anywhere(path), (
             f"{path.relative_to(SOURCE.parent)} imports bootstrap")

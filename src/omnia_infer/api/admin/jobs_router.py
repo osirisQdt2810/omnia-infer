@@ -12,7 +12,7 @@ from omnia_infer.api.dependencies import ApiDependencies
 from omnia_infer.core.errors import NotFound
 
 if TYPE_CHECKING:
-    from omnia_infer.services.jobs import JobBoard
+    from omnia_infer.server.services.jobs import JobBoard
 
 
 class JobsRouter:

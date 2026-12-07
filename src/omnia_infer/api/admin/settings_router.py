@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from omnia_infer_client.schemas.admin.settings import ServerSettings
 
 if TYPE_CHECKING:
-    from omnia_infer.services.admin import SettingsService
+    from omnia_infer.server.services.admin import SettingsService
 
 
 class SettingsRouter:

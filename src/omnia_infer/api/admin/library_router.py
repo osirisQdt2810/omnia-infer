@@ -15,7 +15,7 @@ from omnia_infer.core.errors import Forbidden, NotFound
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.services.admin import ModelLibraryService
+    from omnia_infer.server.services.admin import ModelLibraryService
 
 
 class ModelLibraryRouter:

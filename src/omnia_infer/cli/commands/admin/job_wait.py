@@ -7,7 +7,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from omnia_infer.services.jobs import Job, JobBoard
+    from omnia_infer.server.services.jobs import Job, JobBoard
 
 #: How often to check on a running job.
 POLL_SECONDS = 0.2

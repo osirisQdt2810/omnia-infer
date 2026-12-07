@@ -11,7 +11,7 @@ from omnia_infer_client.schemas.openai.speech import SpeechRequest, VoiceList
 
 from omnia_infer.core.errors import TooLarge
 from omnia_infer.forms import MAX_BODY_BYTES, CappedBody
-from omnia_infer.services.inference import InferenceService, UpstreamCall, VoiceDirectory
+from omnia_infer.server.services.inference import InferenceService, UpstreamCall, VoiceDirectory
 
 
 class AudioRouter:
