@@ -150,3 +150,37 @@ def test_a_custom_root_is_honoured(tmp_path):
     (tmp_path / "piper" / "linux-x86_64-cpu.txt").write_text("piper-tts\n")
     selector = LockSelector(tmp_path)
     assert selector.exists("piper", "linux", "x86_64", "cpu")
+
+
+class _FakeSucceedingPipProcess(_FakeFailedPipProcess):
+    def wait(self):
+        return 0
+
+    def poll(self):
+        return 0
+
+
+def test_pip_progress_moves_per_package_and_never_back(monkeypatch, tmp_path):
+    """The smoke test's 0%-then-100% bar: progress follows the packages pip reaches."""
+    lock = tmp_path / "lock.txt"
+    lock.write_text("# generated\n" + "".join(
+        f"pkg{i}==1.0 \\\n    --hash=sha256:{i:02d}\n    # via something\n" for i in range(4)),
+        encoding="utf-8")
+    lines = [f"Collecting pkg{i}==1.0 (from -r lock.txt (line {3 * i + 2}))\n"
+             f"  Downloading pkg{i}-1.0-py3-none-any.whl (1.0 MB)\n" for i in range(4)]
+    lines = [part + "\n" for line in lines for part in line.split("\n") if part]
+    lines += ["Installing collected packages: pkg0, pkg1, pkg2, pkg3\n",
+              "Successfully installed pkg0-1.0 pkg1-1.0 pkg2-1.0 pkg3-1.0\n"]
+    monkeypatch.setattr(subprocess, "Popen",
+                        lambda *args, **kwargs: _FakeSucceedingPipProcess(lines))
+    seen = []
+
+    SubprocessPipRunner().install(Path("python"), lock, cwd=None,
+                                  progress=lambda done, total: seen.append((done, total)))
+
+    assert SubprocessPipRunner.packages_in(lock) == 4
+    assert {total for _, total in seen} == {5}
+    fractions = [done for done, _ in seen]
+    assert fractions == sorted(fractions)
+    assert fractions[0] == 0 and fractions[-1] == 5
+    assert set(fractions) == {0, 1, 2, 3, 4, 5}, "a step for every package, then the install"

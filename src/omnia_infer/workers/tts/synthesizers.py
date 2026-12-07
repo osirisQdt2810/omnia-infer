@@ -6,6 +6,7 @@
                     its pin tables are ``pins.py``
     PiperWorker     piper-tts, CPU, one voice per model (its ``.onnx`` + ``.onnx.json`` pair)
     VietTtsWorker   open Vietnamese TTS (``dangvansam/viet-tts``, installed from GitHub)
+    EspeakDataPath  a short path to espeak-ng's data, for the two that phonemize with it
 
 Kokoro's files are fetched by the gateway's own ``install/fetch`` before this worker is ever
 started; ``PinnedFiles.verify`` only checks what the fetch already put on disk.
@@ -13,9 +14,13 @@ started; ``PinnedFiles.verify`` only checks what the fetch already put on disk.
 
 from __future__ import annotations
 
+import hashlib
+import os
+import shutil
+import tempfile
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from omnia_infer.workers.tts.pins import MODEL_FILES, REPO_ID, VOICE_FILES
 
@@ -32,6 +37,55 @@ def resolve_device(requested: str, *, cuda: bool, mps: bool) -> str:
     if requested in available:
         return requested if available[requested] else "cpu"
     return "cuda" if cuda else "cpu"
+
+
+class EspeakDataPath:
+    """espeak-ng keeps its data folder's path in a fixed buffer and truncates a longer one (at
+    159 characters on macOS), then fails to find ``phontab``: an engine env inside a real home
+    (Omnia's add-on folder on a Mac runs to about 185) is past that. ``short()`` hands espeak a
+    copy of the folder (about 20 MB) under a short, per-user, stable root instead. A copy, not a
+    link: phonemizer resolves the path it is given, which would undo a link."""
+
+    #: The longest data path handed to espeak-ng: its buffer, less room for the file names it
+    #: appends.
+    MAX_CHARS = 150
+
+    def __init__(self, root: Optional[Path] = None) -> None:
+        # Windows' temp folder is already the user's own; a POSIX /tmp is shared.
+        owner = f"-{os.getuid()}" if hasattr(os, "getuid") else ""
+        self.root = root or Path(tempfile.gettempdir()) / f"omnia-espeak{owner}"
+
+    def short(self, data_dir: Path) -> Path:
+        """``data_dir`` itself when it is short enough, else its copy under the root — or
+        ``data_dir`` when the root cannot be used safely (a link, or someone else's folder)."""
+        data_dir = Path(data_dir).resolve()
+        if len(str(data_dir)) < self.MAX_CHARS:
+            return data_dir
+        copy = staging = None
+        try:
+            self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not self._owned():
+                return data_dir
+            # Keyed by the folder's path and when it was made: a rebuilt env gets a fresh copy.
+            key = f"{data_dir}|{data_dir.stat().st_mtime_ns}"
+            copy = self.root.resolve() / hashlib.sha256(key.encode()).hexdigest()[:12]
+            if not copy.is_dir():
+                staging = copy.with_name(f"{copy.name}.{os.getpid()}")
+                shutil.rmtree(staging, ignore_errors=True)
+                shutil.copytree(data_dir, staging)
+                os.replace(staging, copy)
+        except OSError:  # another worker finished the same copy first, or the disk refused
+            if staging is not None:
+                shutil.rmtree(staging, ignore_errors=True)
+            return copy if copy is not None and copy.is_dir() else data_dir
+        return copy
+
+    def _owned(self) -> bool:
+        """The root is this user's own folder, not a link or someone else's: what is in it is
+        then what this class put there."""
+        if self.root.is_symlink():
+            return False
+        return not hasattr(os, "getuid") or self.root.lstat().st_uid == os.getuid()
 
 
 class KokoroWorker:
@@ -75,6 +129,8 @@ class KokoroWorker:
         import torch
         from kokoro import KModel, KPipeline
 
+        self.shorten_espeak_data()
+
         resolved = resolve_device(device, cuda=torch.cuda.is_available(),
                                   mps=torch.backends.mps.is_available())
         model = self._models.get(resolved)
@@ -93,6 +149,18 @@ class KokoroWorker:
             return b""
         audio = np.clip(np.concatenate(chunks), -1.0, 1.0)
         return bytes((audio * 32767.0).astype("<i2").tobytes())
+
+    @staticmethod
+    def shorten_espeak_data() -> None:
+        """misaki points phonemizer at ``espeakng_loader``'s data folder, deep in the env's
+        site-packages, when it is imported: point it at a short path instead (before the first
+        pipeline phonemizes anything)."""
+        import espeakng_loader
+        import misaki.espeak  # noqa: F401 - sets the long path, overridden below
+        from phonemizer.backend.espeak.wrapper import EspeakWrapper
+
+        EspeakWrapper.set_data_path(
+            str(EspeakDataPath().short(Path(espeakng_loader.get_data_path()))))
 
 
 class PiperWorker:
@@ -116,8 +184,10 @@ class PiperWorker:
         if not Path(self.model_path).is_file():
             raise RequestError(f"no piper voice at {self.model_path}")
         from piper import PiperVoice
+        from piper.phonemize_espeak import ESPEAK_DATA_DIR
 
-        self._voice = PiperVoice.load(self.model_path)
+        self._voice = PiperVoice.load(self.model_path,
+                                      espeak_data_dir=EspeakDataPath().short(ESPEAK_DATA_DIR))
 
     def speak(self, text: str, *, length_scale: float = 1.0) -> bytes:
         if not text.strip():

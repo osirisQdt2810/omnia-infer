@@ -109,3 +109,67 @@ async def test_a_pip_based_install_reports_progress_through_env_builder_and_pip_
 
     assert progress.value == 100.0
     assert install_record.read()["sentence_onnx"].modes == ("cpu",)
+
+
+class _CancelledMidPip:
+    """A pip that has reached two of the lock's three packages when the job is cancelled."""
+
+    def __init__(self, cancel):
+        self._cancel = cancel
+        self.terminated = False
+
+    @property
+    def stdout(self):
+        yield "Collecting a==1.0 (from -r lock.txt (line 1))\n"
+        yield "Collecting b==1.0 (from -r lock.txt (line 4))\n"
+        self._cancel()
+        yield "  Downloading b-1.0-py3-none-any.whl (900.0 MB)\n"
+        yield "Collecting c==1.0 (from -r lock.txt (line 7))\n"
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self):
+        return -15
+
+    def poll(self):
+        return -15
+
+
+async def test_cancelling_a_prepare_mid_install_ends_cancelled_and_leaves_no_env(
+        tmp_path, monkeypatch):
+    """The smoke test's bug: a cancelled prepare ended ``failed``/``engine_error``. It is
+    ``cancelled`` with no error code, and the half-built env is gone."""
+    import omnia_infer
+    from omnia_infer.inference.install.engine import EngineInstaller
+    from omnia_infer.inference.install.env import builder as env_builder_module
+    from omnia_infer.inference.install.env.builder import EnvBuilder, LockSelector
+    from omnia_infer.server.services.jobs.board import JobBoard
+    from tests.helpers import until
+
+    board = JobBoard()
+    holder = {}
+    monkeypatch.setattr(env_builder_module.subprocess, "Popen",
+                        lambda *a, **k: _CancelledMidPip(lambda: board.cancel(holder["id"])))
+    lock = tmp_path / "locks" / "sentence_onnx" / "linux-x86_64-cpu.txt"
+    lock.parent.mkdir(parents=True)
+    lock.write_text("a==1.0 \\\n    --hash=sha256:00\nb==1.0 \\\n    --hash=sha256:11\n"
+                    "c==1.0 \\\n    --hash=sha256:22\n", encoding="utf-8")
+    home = tmp_path / "home"
+    installer = EngineInstaller(
+        home, tmp_path / "models", "0.7.0", Path(omnia_infer.__file__).parent,
+        env_builder=EnvBuilder(create_venv=_fake_venv), provisioner=_FakeProvisioner(),
+        lock_selector=LockSelector(tmp_path / "locks"))
+    env = Environment(Platform("linux", "x86_64", "cpu"), MemoryModel("unified", 16384))
+    install_record = InstallRecord(tmp_path / "installed.json")
+
+    job = board.submit("prepare", "all-minilm-l6-v2", [EnsureEngineStep(
+        "sentence_onnx", "cpu", env, installer, install_record, "0.7.0")])
+    holder["id"] = job.id
+    await until(lambda: job.state not in ("queued", "running"))
+
+    assert (job.state, job.error_code, job.message) == ("cancelled", None, "")
+    engine_dir = home / "engines" / "sentence_onnx"
+    assert not (engine_dir / "env").exists() and not (engine_dir / "env.staging").exists()
+    assert "sentence_onnx" not in install_record.read()
+    assert 0 < job.percent < 100, "the bar showed how far pip got before the cancel"

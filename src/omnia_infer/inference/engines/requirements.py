@@ -14,6 +14,15 @@ import abc
 import dataclasses
 from typing import Optional
 
+#: Bytes in one ``*_mib`` unit: the same 1,000,000 the catalog's sizes and the disk check use.
+_MIB = 1_000_000
+
+
+def _mib(size_bytes: int) -> int:
+    """``size_bytes`` in whole ``*_mib`` units, rounded up: a size shown before a download
+    never undersells it."""
+    return -(-size_bytes // _MIB)
+
 
 class Requirement(abc.ABC):
     """A value object: what is needed, never how to fetch it (that is ``install/``'s job)."""
@@ -61,13 +70,14 @@ class BinaryRequirement(Requirement):
 
     url: str
     sha256: str
-    archive_mib: int
+    #: The archive's exact size in bytes, as pinned (the fetch verifies it).
+    archive_bytes: int
     #: Where the runnable binary sits once unpacked (relative to the unpack root).
     binary_path: str
 
     @property
     def size_mib(self) -> int:
-        return self.archive_mib
+        return _mib(self.archive_bytes)
 
     def describe(self) -> str:
         return "the runtime"
@@ -80,11 +90,12 @@ class GpuLibsRequirement(Requirement):
     #: The pinned wheel (a zip archive) the libraries are taken out of.
     url: str
     sha256: str
-    wheels_mib: int
+    #: The wheel's exact size in bytes, as pinned (the fetch verifies it).
+    wheel_bytes: int
 
     @property
     def size_mib(self) -> int:
-        return self.wheels_mib
+        return _mib(self.wheel_bytes)
 
     def describe(self) -> str:
         return "GPU libraries"

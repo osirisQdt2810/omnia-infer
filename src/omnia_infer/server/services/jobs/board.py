@@ -100,14 +100,20 @@ class JobRunner:
                 return
             job.progress.set(100.0)
             job.state = "done"
-        except InferFailure as exc:
-            job.state = "failed"
-            job.message = exc.message
-            job.error_code = exc.code
         except Exception as exc:  # noqa: BLE001 - a job's failure is reported, never raised
-            job.state = "failed"
-            job.message = str(exc) or type(exc).__name__
-            job.error_code = "engine_error"
+            if job.cancel.cancelled:
+                # The step stopped because it was asked to (an env build or a download
+                # cancelled partway, its half-built env already removed): a cancel, not a
+                # failure, and no error code.
+                job.state = "cancelled"
+            elif isinstance(exc, InferFailure):
+                job.state = "failed"
+                job.message = exc.message
+                job.error_code = exc.code
+            else:
+                job.state = "failed"
+                job.message = str(exc) or type(exc).__name__
+                job.error_code = "engine_error"
 
 
 class JobBoard:
