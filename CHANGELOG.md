@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.3 (2026-12-07)
+
+Preparing vLLM or diffusers (CUDA), or kokoro, on a real Linux CUDA server failed with "pip
+exited with code 1" -- pip, run by hand against the checked-in lock, said why: `ERROR: Could
+not find a version that satisfies the requirement torch==2.9.1+cu126 … No matching distribution
+found`.
+
+- **Every lock resolved against an extra index now records that index in the lock file
+  itself.** `scripts/lock_engines.py` compiled diffusers' and vLLM's CUDA locks, and kokoro's
+  CPU/CUDA locks, with `--extra-index-url` (PyTorch's own wheel index, for a `+cu126`/`+cpu`
+  local version PyPI alone does not have) but never recorded it (`--emit-index-url`), so the
+  installer's pip, reading only the lock file, only ever saw PyPI. The 7 affected locks now
+  carry `--index-url`/`--extra-index-url` lines; their pins and hashes are unchanged.
+- **No lock's header carries one machine's absolute path any more** (a public repo's own
+  concern): `scripts/lock_engines.py` now passes `--custom-compile-command`, so a lock names its
+  own reproduction command (`python scripts/lock_engines.py <engine>`) instead of uv's full
+  invocation. All 22 checked-in locks had this fixed in place (header only; no re-resolve).
+- **A failed install says why, not just an exit code.** `SubprocessPipRunner` keeps pip's last
+  ~20 non-empty output lines; `EnvBuildError` (and the job's own failure message) now shows
+  them, instead of only `pip exited with code 1`.
+
 ## 0.6.2 (2026-12-07)
 
 - Preparing an engine that needs the standalone CPython 3.12 (vLLM, diffusers) failed on a

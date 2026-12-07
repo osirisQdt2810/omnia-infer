@@ -4,11 +4,17 @@ kills the tree and removes the half env."""
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from omnia_infer.install.env.env_builder import EnvBuildCancelled, EnvBuilder
+from omnia_infer.install.env.env_builder import (
+    EnvBuildCancelled,
+    EnvBuilder,
+    EnvBuildError,
+    SubprocessPipRunner,
+)
 
 
 class FakePipRunner:
@@ -83,3 +89,41 @@ def test_a_failed_venv_creation_leaves_nothing(tmp_path):
     with pytest.raises(RuntimeError):
         builder.build(root, Path("python"), tmp_path / "lock.txt")
     assert not root.exists()
+
+
+class _FakeFailedPipProcess:
+    """A pip that printed ``lines`` then exited 1, with no real subprocess behind it."""
+
+    def __init__(self, lines):
+        self.stdout = iter(lines)
+
+    def wait(self):
+        return 1
+
+    def poll(self):
+        return 1
+
+    def terminate(self):
+        pass
+
+    def kill(self):
+        pass
+
+
+def test_a_pip_failure_surfaces_its_stderr_tail(monkeypatch, tmp_path):
+    lines = [f"line {i}\n" for i in range(30)] + [
+        "ERROR: Could not find a version that satisfies the requirement torch==2.9.1+cu126 "
+        "(from versions: none)\n",
+        "ERROR: No matching distribution found for torch==2.9.1+cu126\n",
+    ]
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: _FakeFailedPipProcess(lines))
+
+    runner = SubprocessPipRunner()
+    with pytest.raises(EnvBuildError) as excinfo:
+        runner.install(Path("python"), tmp_path / "lock.txt", cwd=None)
+
+    message = str(excinfo.value)
+    assert "pip exited with code 1" in message
+    assert "No matching distribution found for torch==2.9.1+cu126" in message
+    assert "line 0" not in message, "only the last ~20 non-empty lines belong in the error"
+    assert message.count("\n") <= SubprocessPipRunner._TAIL_LINES
