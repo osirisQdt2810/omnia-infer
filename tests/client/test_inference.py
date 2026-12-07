@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.client.client import InferClient
+from omnia_infer.client import InferClient
 from omnia_infer.client.errors import ErrorCode, InferError
 from omnia_infer.client.schemas.openai.chat import ChatCompletionRequest, ChatMessage
 from tests.client.helpers import FakeTransport

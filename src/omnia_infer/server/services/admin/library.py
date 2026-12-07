@@ -20,7 +20,7 @@ from omnia_infer.client.schemas.admin.library import (
     LibraryModel,
     ModelModeState,
 )
-from omnia_infer.client.schemas.common import Mode
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import BadRequest, NotFound
 from omnia_infer.inference.catalog.offer import Availability, NoVariantForMode
 from omnia_infer.inference.engines import ENGINES

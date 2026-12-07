@@ -9,7 +9,7 @@ from fastapi import APIRouter, Request
 
 from omnia_infer.client.schemas.admin.jobs import Job
 from omnia_infer.client.schemas.admin.library import LibraryListing, LibraryModel, PrepareRequest
-from omnia_infer.client.schemas.common import Scope
+from omnia_infer.client.schemas.values import Scope
 from omnia_infer.core.errors import Forbidden, NotFound
 from omnia_infer.server.api.dependencies import ApiDependencies
 

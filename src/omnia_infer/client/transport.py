@@ -4,8 +4,8 @@ Omnia injects its own adapter (``core.providers.infer.transport.OmniaHttpTranspo
 retries, throttling and proxies stay Omnia's; :class:`UrllibTransport` is the stdlib default,
 used directly by a hand-written script or a test. :class:`JsonExchange` is the shared request
 shape every typed call makes (headers, JSON encode/decode, raising :class:`InferError`), used by
-both :class:`~omnia_infer.client.client.InferClient` and
-:class:`~omnia_infer.client.admin_client.AdminClient`.
+both :class:`~omnia_infer.client.inference.InferClient` and
+:class:`~omnia_infer.client.admin.AdminClient`.
 
 Holds ``TransportResponse``, ``StreamResponse``, ``Transport``, ``UrllibTransport``,
 ``JsonExchange``.

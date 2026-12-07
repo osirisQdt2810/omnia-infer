@@ -20,7 +20,7 @@ from typing import Optional
 
 import pytest
 
-from omnia_infer.client.schemas.common import Mode
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver
 from omnia_infer.inference.engines import ENGINES
