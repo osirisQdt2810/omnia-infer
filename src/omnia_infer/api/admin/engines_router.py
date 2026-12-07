@@ -10,7 +10,7 @@ from omnia_infer_client.schemas.admin.engines import EngineInfo
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.services.admin import EngineService
+    from omnia_infer.server.services.admin import EngineService
 
 
 class EnginesRouter:

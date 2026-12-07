@@ -29,8 +29,8 @@ class TokenCommand(Command):
                                  "(PUT /admin/selection and the rest)")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.auth import TokenStore
         from omnia_infer.core.home import HomeLayout
+        from omnia_infer.server.services.tokens import TokenStore
 
         # The ONE place tokens.json lives: HomeLayout, the same `serve` reads (a
         # token issued here under a hand config's own [paths] override used to go somewhere

@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from omnia_infer_client.schemas.admin.status import ServerStatus, StopRequest, WarmRequest
 
 if TYPE_CHECKING:
-    from omnia_infer.services.admin import ControlService
+    from omnia_infer.server.services.admin import ControlService
 
 
 class ControlRouter:

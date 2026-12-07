@@ -12,8 +12,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import omnia_infer
-from omnia_infer.auth import Lockout, TokenStore
-from omnia_infer.bootstrap.worker_pool_factory import WorkerPoolFactory
+from omnia_infer.auth import Lockout
 from omnia_infer.core.home import DevicesStore, HomeLayout, SelectionStore
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
@@ -29,7 +28,7 @@ from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, Mo
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
 from omnia_infer.inference.serving import ConfigSwap, ModelManager
-from omnia_infer.services.admin import (
+from omnia_infer.server.services.admin import (
     ControlService,
     EngineService,
     MachineService,
@@ -38,9 +37,11 @@ from omnia_infer.services.admin import (
     SelectionService,
     SettingsService,
 )
-from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
-from omnia_infer.services.inference import InferenceService, ModelResolver, VoiceDirectory
-from omnia_infer.services.jobs import JobBoard
+from omnia_infer.server.services.admin.library import CatalogLookup, EngineInstallation
+from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
+from omnia_infer.server.services.jobs import JobBoard
+from omnia_infer.server.services.pool_factory import WorkerPoolFactory
+from omnia_infer.server.services.tokens import TokenStore
 
 _LOG = logging.getLogger(__name__)
 
@@ -165,7 +166,7 @@ class Container:
     def restore_selection(self) -> None:
         """Register every served model into :attr:`model_manager` again — a restarted gateway
         otherwise serves nothing until the next ``PUT /admin/selection`` (§2.6). The actual
-        logic is :class:`~omnia_infer.services.admin.restore.SelectionRestorer`'s own; this is
+        logic is :class:`~omnia_infer.server.services.admin.selection_restorer.SelectionRestorer`'s own; this is
         only where :attr:`environment` (fresh after :meth:`refresh_environment`) is handed to it."""
         self.selection_restorer.restore(self.environment)
 

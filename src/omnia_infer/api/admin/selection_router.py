@@ -14,7 +14,7 @@ from omnia_infer.api.dependencies import ApiDependencies
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
-    from omnia_infer.services.admin import SelectionService
+    from omnia_infer.server.services.admin import SelectionService
 
 
 class SelectionRouter:

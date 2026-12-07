@@ -16,7 +16,7 @@ from omnia_infer_client.errors import STATUS_OF, ErrorCode
 
 from omnia_infer.api.error_handlers import ErrorHandlers
 from omnia_infer.core import errors
-from omnia_infer.services import failures
+from omnia_infer.server.services import failures
 
 #: Every ``InferFailure`` subclass, with the extra kwargs its own ``__init__`` requires.
 _CASES: tuple[tuple[type, dict], ...] = (

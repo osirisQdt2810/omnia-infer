@@ -15,7 +15,8 @@ from omnia_infer.api.security.scope_policy import ScopePolicy
 if TYPE_CHECKING:
     from fastapi import Request
 
-    from omnia_infer.auth import Lockout, TokenStore
+    from omnia_infer.auth import Lockout
+    from omnia_infer.server.services.tokens import TokenStore
 
 
 class AccessGuard:

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 @dataclasses.dataclass(frozen=True)
 class PendingRegistration:
     """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.inference.serving.model_manager.
-    ModelManager.register`: what a :class:`~omnia_infer.services.pool_builder.WorkerPoolBuilder`
+    ModelManager.register`: what a :class:`~omnia_infer.server.services.pool_factory.WorkerPoolFactory`
     (a catalog pick's factory, or a hand config's) hands back, so the caller never has to know
     how either was built."""
 

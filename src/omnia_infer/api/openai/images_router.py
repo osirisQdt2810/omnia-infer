@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 from omnia_infer_client.codec import Codec
 from omnia_infer_client.schemas.openai.images import ImageList, ImageRequest
 
-from omnia_infer.services.inference import InferenceService, UpstreamCall
+from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 
 
 class ImagesRouter:
