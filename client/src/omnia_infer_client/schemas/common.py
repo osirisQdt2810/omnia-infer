@@ -1,7 +1,9 @@
-"""Small value types shared across every schema: ``Kind``, ``Mode``, ``Scope``."""
+"""Small value types shared across every schema: ``Kind``, ``Mode``, ``Scope``; and ``Health``,
+``GET /health``'s body."""
 
 from __future__ import annotations
 
+import dataclasses
 import enum
 
 
@@ -27,3 +29,12 @@ class Scope(str, enum.Enum):
 
     USE = "use"
     ADMIN = "admin"
+
+
+@dataclasses.dataclass(frozen=True)
+class Health:
+    """``GET /health`` (no token needed): the server answers, and which version it is — what a
+    client reads to say plainly that a server is too old for it."""
+
+    status: str
+    version: str
