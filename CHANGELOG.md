@@ -48,6 +48,11 @@ worker may import — are now checked by `tests/architecture/`. See CONTRIBUTING
   `min(configured, (free - 768 MiB) / total)` on the device the placement probe chose, and a
   device without the model's own need free (less that margin) is refused before vLLM starts:
   `gpu_unavailable`, `reason_code` `insufficient_memory`.
+- **A model whose device is taken answers `engine_busy`, not a 500.** When no device has the
+  room (another model or user holds it, or the model in the way kept serving past the drain
+  timeout), every `/v1/*` call now answers 503 with the new code `engine_busy` and a
+  `Retry-After` header; the client knows the code (`ErrorCode.ENGINE_BUSY`), and
+  `docs/openapi.json` documents the retryable 503 on every route that reaches a model.
 
 ## 0.6.4 (2026-12-07)
 

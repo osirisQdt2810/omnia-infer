@@ -188,3 +188,21 @@ async def test_a_vllm_model_without_room_on_its_device_is_gpu_unavailable(tmp_pa
     assert raised.value.extra["reason_code"] == "insufficient_memory"
     assert raised.value.status == 503 and raised.value.retry_after
     assert started == []
+
+
+async def test_a_model_whose_device_is_taken_is_engine_busy_not_a_500(tmp_path):
+    """Placement finds no device with the room (another user's card, busy): the client gets
+    ``engine_busy`` (503, Retry-After), never an uncaught ``EngineBusy``."""
+    from omnia_infer.server.services.failures import EngineBusyFailure
+    from tests.helpers import fake_probe, gpu
+
+    manager = ModelManager({"nvidia": fake_probe([gpu(0, used=20000, busy=True)])})
+    pool = WorkerPool("qwen", 15000, tmp_path / "logs", launch_factory=lambda port, device: None)
+    manager.register("qwen", "text", pool, "nvidia", True, "vllm")
+    service = _service(manager, FakeModelLibrary(), FakeJobBoard([]))
+
+    with pytest.raises(EngineBusyFailure) as raised:
+        await service.call("text", UpstreamCall("POST", "/v1/chat/completions", b"{}"))
+
+    assert raised.value.code == "engine_busy" and raised.value.status == 503
+    assert raised.value.retry_after > 0

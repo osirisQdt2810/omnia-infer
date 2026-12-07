@@ -5,7 +5,7 @@ without either.
 
 Holds: ``UnknownModel``, ``ModelNotReady``, ``ModelNotPrepared``, ``ModelNotOffered``,
 ``ModeUnsupported``, ``EngineUnusableFailure``, ``DiskFull``, ``FetchFailed``,
-``GpuUnavailable``, ``QueueFullFailure``, ``EngineError``, ``ExceedContextSize``,
+``GpuUnavailable``, ``EngineBusyFailure``, ``QueueFullFailure``, ``EngineError``, ``ExceedContextSize``,
 ``ModelNotServedFailure``.
 """
 
@@ -75,6 +75,17 @@ class GpuUnavailable(InferFailure):
     code = ErrorCode.GPU_UNAVAILABLE
 
     def __init__(self, message: str, *, retry_after: int = 120, **extra: Any) -> None:
+        super().__init__(message, **extra)
+        self.retry_after = retry_after
+
+
+class EngineBusyFailure(InferFailure):
+    """The model's device is taken right now: another model holds it, or is still finishing its
+    requests before handing it over (the serving layer's ``EngineBusy``)."""
+
+    code = ErrorCode.ENGINE_BUSY
+
+    def __init__(self, message: str, *, retry_after: int = 15, **extra: Any) -> None:
         super().__init__(message, **extra)
         self.retry_after = retry_after
 

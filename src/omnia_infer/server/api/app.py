@@ -31,6 +31,13 @@ if TYPE_CHECKING:
     from omnia_infer.server.bootstrap.container import Container
 
 
+#: What every route that reaches a model may answer while it cannot serve yet: documented once,
+#: in the contract, for the clients that retry.
+_RETRYABLE = {503: {"description": "Not now: model_not_ready, gpu_unavailable, engine_busy or "
+                                   "queue_full (the error body's code). Retry-After says how "
+                                   "many seconds to wait."}}
+
+
 class ApiApp:
     def __init__(self, container: "Container") -> None:
         self.container = container
@@ -51,14 +58,17 @@ class ApiApp:
             JobsRouter(c.job_board),
             SettingsRouter(c.settings_service),
             ControlRouter(c.control_service),
+            ModelsRouter(c.model_manager),
+        ):
+            app.include_router(routes.router())
+        for routes in (
             ChatRouter(c.inference_service),
             CompletionsRouter(c.inference_service),
             EmbeddingsRouter(c.inference_service),
             AudioRouter(c.inference_service, c.voice_directory),
             ImagesRouter(c.inference_service),
-            ModelsRouter(c.model_manager),
         ):
-            app.include_router(routes.router())
+            app.include_router(routes.router(), responses=_RETRYABLE)
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         # A restarted gateway otherwise serves nothing until the next PUT /admin/selection
         # (§2.6): the saved selection, and a hand config's own [[models]], register again here.

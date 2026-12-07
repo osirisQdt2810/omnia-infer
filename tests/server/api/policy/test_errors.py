@@ -35,6 +35,7 @@ _CASES: tuple[tuple[type, dict], ...] = (
     (failures.DiskFull, {}),
     (failures.FetchFailed, {}),
     (failures.GpuUnavailable, {}),
+    (failures.EngineBusyFailure, {}),
     (failures.QueueFullFailure, {}),
     (failures.EngineError, {}),
     (failures.ExceedContextSize, {}),
@@ -73,6 +74,7 @@ async def test_the_body_and_status_for_every_code(cls, kwargs):
 @pytest.mark.parametrize("cls, kwargs", [(failures.ModelNotReady, {"model": "m", "mode": "gpu",
                                                                    "missing": "weights"}),
                                          (failures.GpuUnavailable, {}),
+                                         (failures.EngineBusyFailure, {}),
                                          (failures.QueueFullFailure, {})])
 async def test_a_retryable_failure_carries_retry_after(cls, kwargs):
     failure = cls("try later", **kwargs)

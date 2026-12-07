@@ -2199,6 +2199,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Speak"
@@ -2215,6 +2218,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Transcribe"
@@ -2255,6 +2261,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Voices"
@@ -2293,6 +2302,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Chat"
@@ -2331,6 +2343,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Complete"
@@ -2369,6 +2384,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Embed"
@@ -2407,6 +2425,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Generate"

@@ -78,3 +78,32 @@ def test_a_removed_05_route_fails_closed(schema, method, path):
     as_admin = client.request(method, path, headers={"Authorization": f"Bearer {admin}"})
     assert as_use.status_code == 403
     assert as_admin.status_code == 404
+
+
+def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema):
+    """The whole HTTP path: a served model whose only device is taken answers the one error
+    shape with ``engine_busy`` and a ``Retry-After`` header, not a 500."""
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
+    from tests.helpers import fake_probe, gpu
+
+    client, container, _spec = schema
+    manager = container.model_manager
+    manager.probes["busy"] = probe = fake_probe([gpu(0, used=20000, busy=True)])
+    from omnia_infer.inference.serving.scheduling.placement import Placement
+
+    manager._placements["busy"] = Placement(probe)
+    pool = WorkerPool("busy-model", 15000, container.home.logs_dir,
+                      launch_factory=lambda port, device: None)
+    manager.register("busy-model", "text", pool, "busy", True, "vllm")
+    container.lockout._failures.clear()
+    container.lockout._blocked_until.clear()
+    token = container.tokens.issue("busy-check")
+    try:
+        response = client.post("/v1/chat/completions", headers={"Authorization": f"Bearer {token}"},
+                               json={"model": "busy-model",
+                                     "messages": [{"role": "user", "content": "hi"}]})
+    finally:
+        manager.unregister("busy-model")
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "engine_busy"
+    assert int(response.headers["Retry-After"]) > 0
