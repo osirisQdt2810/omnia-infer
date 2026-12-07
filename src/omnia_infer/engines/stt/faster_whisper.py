@@ -1,8 +1,7 @@
 """faster-whisper: Whisper on CTranslate2, served by ``workers.stt.whisper_main``.
 
 CPU everywhere; **CUDA only** on a GPU (§2.4) — in 0.5 a non-CUDA GPU mode ran it on the CPU
-anyway; in 0.6 that mode simply has no build (hidden), and a 0.5 selection of it migrates to
-CPU (§2.9). Needs cuBLAS 12 on CUDA (``GpuLibsRequirement``, shared with llama.cpp's CUDA build,
+anyway; in 0.6 that mode simply has no build (hidden). Needs cuBLAS 12 on CUDA (``GpuLibsRequirement``, shared with llama.cpp's CUDA build,
 §2.4 "Download economy").
 """
 

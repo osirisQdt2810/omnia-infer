@@ -1,5 +1,5 @@
 """``DevicesStore``: ``[devices]`` in ``config.toml`` — ``operator_binaries`` and the probe
-settings a home's own ``init``/migration writes, read back into its ``Environment`` at every
+settings a home's own ``init`` writes, read back into its ``Environment`` at every
 ``serve`` (§2.4's ``operator_binaries``)."""
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ class DevicesStore:
 
     def set_operator_binary(self, engine: str, path: str) -> None:
         """Record ``path`` as the operator's own binary for ``engine`` (``init
-        --llamacpp-binary``, or a migration adopting one already on disk)."""
+        --llamacpp-binary``)."""
         table = self.read()
         binaries = dict(table.get("operator_binaries", {}))
         binaries[engine] = path

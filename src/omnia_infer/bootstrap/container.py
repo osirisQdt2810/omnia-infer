@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import omnia_infer
-from omnia_infer.auth import LegacyKey, Lockout, TokenStore
+from omnia_infer.auth import Lockout, TokenStore
 from omnia_infer.bootstrap.worker_pool_factory import WorkerPoolFactory
 from omnia_infer.catalog import ModelCatalog
 from omnia_infer.catalog.offer import AvailabilityResolver, BackendResolver, ModelFilter, ModelOffer
@@ -63,8 +63,7 @@ class Container:
         from omnia_infer import platforms as _platforms  # noqa: F401 - registers device probes
 
         report = MachineProbe().report()
-        # The home's own [devices] operator_binaries (init --llamacpp-binary, or a migration
-        # that adopted one already on disk) unless the caller is explicit (tests, mainly).
+        # The home's own [devices] operator_binaries (init --llamacpp-binary) unless the caller is explicit (tests, mainly).
         binaries = (self.devices_store.operator_binaries() if operator_binaries is None
                    else dict(operator_binaries))
         self.environment = Environment.from_report(report, shared_gpus=shared_gpus,
@@ -137,13 +136,6 @@ class Container:
         self.voice_directory = VoiceDirectory(self.catalog, self.model_manager)
 
         self.tokens = TokenStore(self.home.tokens_file)
-        legacy_key = LegacyKey(self.home.state_dir / "api-key.txt").read()
-        if legacy_key:
-            import contextlib
-
-            with contextlib.suppress(ValueError):
-                # 0.5's single key did everything a token can; adopted with both scopes.
-                self.tokens.adopt(LegacyKey.TOKEN_NAME, legacy_key, admin=True)
         self.lockout = Lockout()
 
     def _warn_if_filter_matches_nothing(self) -> None:
@@ -162,27 +154,19 @@ class Container:
         for pattern in self.model_filter.unmatched_patterns():
             _LOG.warning("the model filter pattern %r matches no pinned model", pattern)
 
-    def migrate(self) -> bool:
-        """Run :class:`~omnia_infer.home.migration.HomeMigrationV05` on this home once
-        (``serve``, after ``HomeLock``; ``init``, on a home that already exists): whether it
-        did anything. ``operator_binaries`` may have just changed (an adopted llama-server),
-        so :attr:`environment` (and the factory built from it) is refreshed either way."""
-        from omnia_infer.home.migration import HomeMigrationV05
-
-        migration = HomeMigrationV05(self.home, self.selection_store, self.devices_store,
-                                     self.install_record, self.model_library, self.catalog,
-                                     self.backend_resolver, self.version)
-        migrated = migration.run(self.environment)
+    def refresh_environment(self) -> None:
+        """Read the home's ``[devices] operator_binaries`` again (``serve``, after
+        ``HomeLock``): another ``init --llamacpp-binary`` may have changed them since this
+        container was built, so :attr:`environment` and the factory built from it follow."""
         self.environment = dataclasses.replace(
             self.environment, operator_binaries=self.devices_store.operator_binaries())
         self.worker_pool_factory.environment = self.environment
-        return migrated
 
     def restore_selection(self) -> None:
         """Register every served model into :attr:`model_manager` again — a restarted gateway
         otherwise serves nothing until the next ``PUT /admin/selection`` (§2.6). The actual
         logic is :class:`~omnia_infer.services.admin.restore.SelectionRestorer`'s own; this is
-        only where :attr:`environment` (fresh after :meth:`migrate`) is handed to it."""
+        only where :attr:`environment` (fresh after :meth:`refresh_environment`) is handed to it."""
         self.selection_restorer.restore(self.environment)
 
     async def model_manager_start_reaper(self) -> None:

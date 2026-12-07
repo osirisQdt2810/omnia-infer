@@ -107,11 +107,11 @@ async def test_a_selection_job_for_the_same_kind_does_not_block_an_already_serve
     assert response == "ok"
 
 
-async def test_a_migrate_job_with_no_affected_kinds_recorded_does_not_block_it_either():
-    """``affected_kinds=None`` (a ``migrate`` job, or anything that never set it) still never
+async def test_a_selection_job_with_no_affected_kinds_recorded_does_not_block_it_either():
+    """``affected_kinds=None`` (a job that never set it) still never
     blocks a model that is ALREADY served — only ``model_id is None`` (below) reads it at
     all."""
-    jobs = FakeJobBoard([_Job("migrate", "running")])
+    jobs = FakeJobBoard([_Job("selection", "running")])
     service = _service(_manager(kind="text"), FakeModelLibrary(), jobs)
 
     response, _worker = await service.call("text", UpstreamCall("POST", "/v1/chat", b"{}"))
@@ -119,12 +119,12 @@ async def test_a_migrate_job_with_no_affected_kinds_recorded_does_not_block_it_e
     assert response == "ok"
 
 
-async def test_a_migrate_job_blocks_a_kind_with_no_model_registered_yet():
+async def test_a_selection_job_blocks_a_kind_with_no_model_registered_yet():
     """The conservative "every kind" default still applies to the one case it is for: nothing
     of this kind is registered yet, and a job with no ``affected_kinds`` of its own might be
     about to set one up."""
     manager = ModelManager({})
-    jobs = FakeJobBoard([_Job("migrate", "running")])
+    jobs = FakeJobBoard([_Job("selection", "running")])
     service = _service(manager, FakeModelLibrary(), jobs)
 
     with pytest.raises(ModelNotReady):

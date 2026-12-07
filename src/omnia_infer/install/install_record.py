@@ -17,9 +17,8 @@ class EngineInstallEntry:
     lock_sha256: str
     server_version: str
     installed_at: str
-    #: ``"default"`` (``<home>/engines/<name>/env/``) or ``"gateway"`` — a 0.5 migration that
-    #: adopted the gateway's own interpreter rather than build a fresh venv (§2.9's faster-
-    #: whisper adoption: 0.5 installed it beside the gateway, via its ``[stt]`` extra).
+    #: ``"default"`` (the dedicated ``<home>/engines/<name>/env/``) or ``"operator"`` (an
+    #: operator's own binary, adopted: nothing was installed).
     env: str = "default"
 
 
@@ -53,10 +52,10 @@ class InstallRecord:
         self._write(records)
 
     def adopt(self, engine: str, modes: tuple[str, ...], server_version: str, *,
-             env: str = "gateway") -> None:
+             env: str = "operator") -> None:
         """Record ``engine`` as already installed for ``modes``, ADDED to any it already has
-        (a migration or an operator binary: nothing was installed, so there is no lock to check
-        it against — only :attr:`env` matters)."""
+        (an operator binary: nothing was installed, so there is no lock to check it against —
+        only :attr:`env` matters)."""
         records = self.read()
         existing = records.get(engine)
         modes = tuple(sorted({*(existing.modes if existing else ()), *modes}))

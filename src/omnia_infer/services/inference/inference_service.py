@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 #: A job of this kind, still queued or running, means "nothing of this kind yet" is a
 #: mid-flight state (``model_not_ready``), never "never configured" (``not_configured``).
-_RECONFIGURING_JOB_KINDS = frozenset({"selection", "migrate"})
+_RECONFIGURING_JOB_KINDS = frozenset({"selection"})
 
 
 class InferenceService:
@@ -70,7 +70,7 @@ class InferenceService:
                                                 dict(call.headers))
 
     def _reconfiguring(self, kind: str) -> bool:
-        """Whether a ``selection``/``migrate`` job queued or running right now may leave
+        """Whether a ``selection`` job queued or running right now may leave
         ``kind`` not-ready — never an unrelated kind another job happens to be mid-flight on."""
         return any(job.kind in _RECONFIGURING_JOB_KINDS and job.state in ("queued", "running")
                   and (job.affected_kinds is None or kind in job.affected_kinds)

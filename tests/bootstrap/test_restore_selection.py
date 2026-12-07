@@ -131,12 +131,10 @@ model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
     assert container.model_manager.route("text", "") == "my-vllm-model"
 
 
-def test_a_hand_config_model_whose_engine_was_adopted_beside_the_gateway(tmp_path):
-    """§2.9: a hand model's own env falls back to the gateway's own interpreter the SAME way a
-    catalog pick's does, when that engine was adopted in place (a 0.5 install beside the
-    gateway) — it used to always read ``<home>/engines/<engine>/env``, built or not."""
-    import sys
-
+def test_a_hand_config_model_whose_engine_has_an_install_record_uses_its_dedicated_env(
+        tmp_path):
+    """§2.9: an install record entry always means the dedicated env, whatever it says; only a
+    hand model with no record and no dedicated venv falls back to the gateway's interpreter."""
     (tmp_path / "config.toml").write_text("""
 [[models]]
 id = "my-vllm-model"
@@ -148,7 +146,7 @@ model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
 """, encoding="utf-8")
 
     container = Container(tmp_path)
-    container.install_record.adopt("vllm", ("gpu",), container.version, env="gateway")
+    container.install_record.mark_installed("vllm", "gpu", "sha", container.version)
 
     container.restore_selection()
 
@@ -157,7 +155,7 @@ model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
     (pool, _on_gpu), = container.model_manager.pools()
     device = Device(backend="nvidia", index=0, name="nvidia", memory_total_mib=24000)
     launch = pool._launch_factory(9999, device)
-    assert launch.argv[0] == str(Path(sys.exec_prefix) / "bin" / "python")
+    assert launch.argv[0] == str(container.home.engine_dir("vllm") / "env" / "bin" / "python")
 
 
 def test_a_hand_config_model_naming_an_unknown_engine_is_skipped_not_fatal(tmp_path, caplog):

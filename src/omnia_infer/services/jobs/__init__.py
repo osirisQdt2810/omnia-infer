@@ -1,4 +1,4 @@
-"""Long work with progress and cancel: one ``Job`` per prepare/fetch/selection/remove/migrate.
+"""Long work with progress and cancel: one ``Job`` per prepare/fetch/selection/remove.
 
     job.py                Job: id, kind, target, state, MonotonicProgress, CancelToken
     job_board.py          JobBoard: FIFO, one running, <= 8 queued, last 20 kept

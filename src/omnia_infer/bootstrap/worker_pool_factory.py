@@ -1,6 +1,6 @@
 """``WorkerPoolFactory``: a resolved catalog model -> a :class:`~omnia_infer.serving.WorkerPool`,
 wired to launch for real — the weights path ``FetchWeightsStep`` actually wrote, the engine's
-own environment (a dedicated venv, or an adopted ``env="gateway"``), an operator's own binary,
+own environment (its dedicated venv), an operator's own binary,
 and the CUDA libraries an ``EngineInstaller`` actually placed under ``<home>/bin/cuda/<version>``.
 
 The ONE place this is done (§2.6, D7): the pick path (``SelectionService``) and the restart
@@ -103,11 +103,8 @@ class WorkerPoolFactory:
                                    spec.engine)
 
     def _env_root(self, engine_name: str, *, fallback_if_uninstalled: bool = False) -> Path:
+        """An install record entry always means the dedicated env."""
         entry = self.install_record.read().get(engine_name)
-        if entry is not None and entry.env == "gateway":
-            # A 0.5 install adopted in place (migration): the gateway's own interpreter, not a
-            # dedicated venv that was never built.
-            return Path(sys.exec_prefix)
         dedicated = self.home.engine_dir(engine_name) / "env"
         if fallback_if_uninstalled and entry is None and not EngineEnv(
                 dedicated, self.home.model_cache).installed:

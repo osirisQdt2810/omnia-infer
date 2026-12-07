@@ -181,7 +181,7 @@ class TestBuildHand:
     ``build()`` (always ``prepare()``-d first), a hand config's engine may have no
     install-record entry AND no dedicated venv on disk at all — a vLLM/diffusers model pip-
     installed beside the gateway the way 0.5 ran it — so it falls back to the gateway's own
-    interpreter too, not just an explicitly adopted ``env="gateway"`` engine."""
+    interpreter."""
 
     def _hand_spec(self, **options):
         from omnia_infer.config.sections.model import ModelSpec as HandModelSpec
@@ -215,13 +215,13 @@ class TestBuildHand:
         assert launch.argv[0] == str(env_dir / "python")
 
     def test_an_install_record_with_no_dedicated_venv_yet_still_names_it(self, tmp_path):
-        """An engine genuinely managed (an install record exists, just not adopted in place)
+        """An engine genuinely managed (an install record exists)
         must still be refused with the real "missing venv" error a real launch would raise —
         the fallback is only for an engine ``install_record`` has never heard of at all."""
         from omnia_infer.install.install_record import InstallRecord
 
         install_record = InstallRecord(tmp_path / "installed.json")
-        install_record.adopt("vllm", ("gpu",), "0.6.0", env="default")
+        install_record.mark_installed("vllm", "gpu", "sha", "0.6.0")
         home = _home(tmp_path)
         factory = WorkerPoolFactory(home, install_record, _env("cuda"))
 
