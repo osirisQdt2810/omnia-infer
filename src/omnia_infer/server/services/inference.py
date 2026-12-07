@@ -16,7 +16,8 @@ from omnia_infer_client.schemas.openai.speech import VoiceInfo, VoiceList
 
 from omnia_infer.core.errors import NotConfigured
 from omnia_infer.core.multipart_form import FormError, MultipartForm
-from omnia_infer.server.services.failures import ModelNotReady
+from omnia_infer.inference.engines.launch import InsufficientMemory
+from omnia_infer.server.services.failures import GpuUnavailable, ModelNotReady
 
 if TYPE_CHECKING:
     from omnia_infer.inference.catalog import ModelCatalog
@@ -105,6 +106,7 @@ class InferenceService:
             ~omnia_infer.inference.serving.ModelNotServed: a named model is not one of ``kind``.
             NotConfigured: no model of ``kind`` is set up yet, and no job is changing that.
             ModelNotReady: the model is still being prepared or selected.
+            GpuUnavailable: the device chosen for it lacks the memory it needs right now.
         """
         model_id = self.model_manager.route(kind, ModelResolver.requested_model(
             call.body, call.headers.get("content-type", "")))
@@ -128,8 +130,11 @@ class InferenceService:
         if self.config_swap.swapping:
             raise ModelNotReady(f"{model_id!r} is being swapped for a new selection; try "
                                "again shortly", model=model_id, mode="", missing="selection")
-        return await self.model_manager.forward(model_id, call.method, call.path, call.body,
-                                                dict(call.headers))
+        try:
+            return await self.model_manager.forward(model_id, call.method, call.path, call.body,
+                                                    dict(call.headers))
+        except InsufficientMemory as exc:
+            raise GpuUnavailable(str(exc), reason_code=exc.reason_code) from exc
 
     def _reconfiguring(self, kind: str) -> bool:
         """Whether a ``selection`` job queued or running right now may leave

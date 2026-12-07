@@ -156,3 +156,35 @@ async def test_no_model_of_this_kind_and_no_job_touching_it_is_not_configured():
 
     with pytest.raises(NotConfigured):
         await service.call("text", UpstreamCall("POST", "/v1/chat", b"{}"))
+
+
+async def test_a_vllm_model_without_room_on_its_device_is_gpu_unavailable(tmp_path):
+    """The whole path with a fake probe: placement picks the device (it has the model's own
+    need free), vLLM's launch refuses it (not with the headroom on top), and the client gets
+    ``gpu_unavailable`` (``insufficient_memory``) — no process is ever started."""
+    from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
+    from omnia_infer.inference.engines.text.vllm import VllmEngine
+    from omnia_infer.server.services.failures import GpuUnavailable
+    from tests.helpers import fake_probe, gpu
+
+    probe = fake_probe([gpu(0, used=24564 - 15500, total=24564)])
+    manager = ModelManager({"nvidia": probe}, exclusive=True)
+    model = ServedModel(id="qwen", kind="text", mode="gpu", required_mib=15000,
+                        options={"model": "/weights/qwen"})
+    started = []
+
+    def launch_factory(port, device):
+        launch = VllmEngine().launch(model, device, EngineEnv(tmp_path / "env", tmp_path), port)
+        started.append(launch)
+        return launch
+
+    pool = WorkerPool("qwen", 15000, tmp_path / "logs", launch_factory=launch_factory)
+    manager.register("qwen", "text", pool, "nvidia", True, "vllm")
+    service = _service(manager, FakeModelLibrary(), FakeJobBoard([]))
+
+    with pytest.raises(GpuUnavailable) as raised:
+        await service.call("text", UpstreamCall("POST", "/v1/chat/completions", b"{}"))
+
+    assert raised.value.extra["reason_code"] == "insufficient_memory"
+    assert raised.value.status == 503 and raised.value.retry_after
+    assert started == []

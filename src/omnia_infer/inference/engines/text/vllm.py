@@ -1,5 +1,11 @@
 """vLLM: Linux CUDA only, serving catalog *variants* rather than models of its own (D6, §2.5).
 
+vLLM preallocates ``gpu_memory_utilization`` of the WHOLE card and refuses to start when that
+much is not free. On a shared card the configured share (0.9 of 24 GiB, ~21 GiB) is often more
+than is free, so each launch asks for at most what the chosen device has free right now, less a
+margin (``VllmEngine.utilization``), and refuses with ``InsufficientMemory`` when even that is
+below what the model needs.
+
 Verify on qdt-server before the catalog prefers it over llama.cpp for a shared model
 (§2.4): ``gpu_memory_utilization`` under the "one free device" rule, and the wheels on glibc
 2.35 (noted; not verifiable in CI without a GPU).
@@ -8,13 +14,14 @@ Verify on qdt-server before the catalog prefers it over llama.cpp for a shared m
 from __future__ import annotations
 
 import dataclasses
+import math
 from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.engines.base import TextEngine, register_engine
-from omnia_infer.inference.engines.launch import WorkerLaunch
+from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (
     InstallPlan,
@@ -32,6 +39,9 @@ if TYPE_CHECKING:
 #: instead of handing its own interpreter to pip (§2.6's "no_lock_for_platform" is for a
 #: missing lock, never a pip exit code 1 on a mismatched one).
 _PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
+#: What a launch leaves free on its device beyond vLLM's own share: the CUDA context and
+#: whatever another process allocates between the probe's reading and vLLM's own check.
+MARGIN_MIB = 768
 
 
 def _plan(env: "Environment") -> InstallPlan:
@@ -67,12 +77,13 @@ class VllmEngine(TextEngine):
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
+        utilization = self.utilization(options.gpu_memory_utilization, model, device)
         # ``python -m``, never the ``vllm`` console script: pip writes that script's shebang
         # with the staging venv's path, which is gone once the env is renamed into place.
         argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
                "--host", "127.0.0.1", "--port", str(port), "--served-model-name", model.id,
                "--max-model-len", str(options.max_model_len),
-               "--gpu-memory-utilization", str(options.gpu_memory_utilization),
+               "--gpu-memory-utilization", str(utilization),
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
                *model.server_args, *options.extra_args)
         # Only a catalog pick (``offline``) gets an HF_HUB_CACHE of ours: a hand config's own
@@ -84,6 +95,25 @@ class VllmEngine(TextEngine):
             launch_env["HF_HUB_OFFLINE"] = "1"
             launch_env["TRANSFORMERS_OFFLINE"] = "1"
         return WorkerLaunch(argv=argv, env=launch_env)
+
+    @staticmethod
+    def utilization(configured: float, model: "ServedModel", device: "Device") -> float:
+        """The share of ``device`` vLLM may preallocate: ``configured``, or less when the device
+        has less free right now — ``(free - MARGIN_MIB) / total``, rounded down. A device whose
+        memory the probe cannot read keeps ``configured``.
+
+        Raises:
+            InsufficientMemory: what is free, less the margin, is below what ``model`` needs.
+        """
+        if not device.memory_known:
+            return configured
+        usable = device.free_mib - MARGIN_MIB
+        if usable < max(model.required_mib, 1):
+            raise InsufficientMemory(
+                f"{device.id} has {device.free_mib} MiB free; {model.id!r} needs "
+                f"{model.required_mib} MiB plus {MARGIN_MIB} MiB of headroom, so vLLM was not "
+                "started")
+        return min(configured, math.floor(usable / device.memory_total_mib * 1000) / 1000)
 
     def weights_options(self, weights_dir, variant) -> dict:
         return {"model": str(weights_dir), "offline": True}
