@@ -1,6 +1,9 @@
 """Kokoro-82M: CPU everywhere; CUDA on GPU; Metal declared ``viable=False`` (measured slower
 than the CPU on Apple GPUs, Omnia's own measurement — reconfirm before its chip stops being
-greyed, §7)."""
+greyed, §7).
+
+Holds: ``KokoroOptions``, ``KokoroEngine``.
+"""
 
 from __future__ import annotations
 

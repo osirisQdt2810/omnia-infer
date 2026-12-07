@@ -1,10 +1,5 @@
-"""``token`` and ``devices``, the commands that still stand through the 0.6 cutover.
-
-``serve`` is rebuilt on the new ``api``/``services``/``install``/``home`` layers; see
-``tests/cli/test_serve_command.py``. ``models``, ``capabilities``, ``init`` and ``engines``
-are not part of this PR (their 0.5 tests moved with them: ``tests/cli/test_command_line_
-managed.py`` was removed in the same commit that removed ``server/``/``managed/``).
-"""
+"""The ``omnia-infer`` command line (``cli.py``), driven through ``token`` and ``devices``; each
+other command has its own tests under ``tests/server/bootstrap/commands/``."""
 
 from __future__ import annotations
 

@@ -4,6 +4,8 @@ Every member must land inside the destination: no absolute paths, no ``..``, no 
 out of it, nothing but files, folders and links. A tar is also unpacked through Python's own
 ``data`` filter where the interpreter has it. Moved unchanged from 0.5's
 ``managed/fetching/archive.py``.
+
+Holds: ``UnsafeArchive``, ``Archive``.
 """
 
 from __future__ import annotations

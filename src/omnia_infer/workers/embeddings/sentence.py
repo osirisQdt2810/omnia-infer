@@ -4,6 +4,8 @@
 Tokenise, run, mean-pool (attention-masked), L2-normalise: the same four steps the sentence-
 transformers library performs, done directly against the ONNX export so this worker needs only
 ``onnxruntime``, ``tokenizers`` and ``numpy``.
+
+Holds: ``RequestError``, ``SentenceWorker``.
 """
 
 from __future__ import annotations

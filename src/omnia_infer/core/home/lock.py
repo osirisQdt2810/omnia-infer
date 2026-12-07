@@ -2,6 +2,8 @@
 
 A second ``serve`` on the same home must refuse at once (``home_in_use``), not start a second
 ``ModelManager`` that would launch every model twice onto the same devices.
+
+Holds: ``HomeInUse``, ``WindowsProcessCheck``, ``HomeLock``.
 """
 
 from __future__ import annotations

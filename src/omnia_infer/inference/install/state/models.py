@@ -1,6 +1,9 @@
 """``ModelLibrary``: ``state/library.json`` — per model × mode: prepared, weights present, disk
 use. The reference count :class:`~omnia_infer.inference.install.engine.EngineUninstaller`'s
-``prune()`` (via services) reads to decide an engine env is no longer needed by anything."""
+``prune()`` (via services) reads to decide an engine env is no longer needed by anything.
+
+Holds: ``LibraryEntry``, ``ModelLibrary``.
+"""
 
 from __future__ import annotations
 

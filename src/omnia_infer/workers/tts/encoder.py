@@ -4,6 +4,8 @@
 engine's lock may or may not install — a TTS engine that only ever answers ``wav`` (viet-tts, by
 default) need not depend on it. D1: this is NOT the cloze-audio splicer (``omnia.core.audio``
 stays in Omnia); it only turns one synthesis's raw samples into one audio file.
+
+Holds: ``UnsupportedFormat``, ``AudioEncoder``.
 """
 
 from __future__ import annotations

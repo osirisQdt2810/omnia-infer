@@ -62,10 +62,8 @@ class Failure:
     def _codes() -> tuple[tuple[type[BaseException] | tuple[type[BaseException], ...], str], ...]:
         """Exception types and their codes, most specific first.
 
-        Imported here, not at the top: ``--help`` should not load the install layer. The
-        install-time failures (``services.failures``: ``DiskFullError``, ``FetchFailedError``)
-        are added once ``install/`` exists (PR A step 3); until then their CLI commands raise
-        plain ``RuntimeError``, caught below like any other.
+        Imported here, not at the top: ``--help`` should not load the layers below. Any other
+        failure a command lets out (a ``RuntimeError``, an ``OSError``) is ``failed``.
         """
         from omnia_infer.core.errors import ConfigError
         from omnia_infer.devices import DeviceError

@@ -1,4 +1,7 @@
-"""Reading a model's ``[models.options]`` table into its engine's ``Options`` dataclass."""
+"""Reading a model's ``[models.options]`` table into its engine's ``Options`` dataclass.
+
+Holds: ``NoOptions``, ``EngineOptions``.
+"""
 
 from __future__ import annotations
 

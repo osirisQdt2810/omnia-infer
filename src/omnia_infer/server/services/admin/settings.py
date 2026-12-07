@@ -30,7 +30,7 @@ class SettingsService:
         return self._settings
 
     def update(self, settings: ServerSettings) -> ServerSettings:
-        """Raises :class:`~omnia_infer.server.services.failures.BadRequest` for an idle timeout
+        """Raises :class:`~omnia_infer.core.errors.BadRequest` for an idle timeout
         outside 1..1440 minutes — the whole ``[idle]`` table, nothing applied otherwise."""
         self._check_minutes("idle_timeout_minutes", settings.idle.minutes)
         for device, minutes in settings.idle.by_device.items():

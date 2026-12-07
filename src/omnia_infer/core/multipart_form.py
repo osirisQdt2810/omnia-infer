@@ -6,6 +6,8 @@ turned into several copies of itself), and a reader that only wants the text fie
 (``fields_only``, the gateway routing on ``model``) never copies the file at all. Each part's
 headers, a few lines, go through the standard library's header parser. A part is a file when its
 ``Content-Disposition`` names a ``filename``, and only then.
+
+Holds: ``FormError``, ``MultipartForm``.
 """
 
 from __future__ import annotations

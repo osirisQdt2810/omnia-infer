@@ -124,7 +124,7 @@ class JobBoard:
 
     def submit(self, kind: str, target: str, steps: Sequence[JobStep], *,
               affected_kinds: Optional[frozenset] = None) -> Job:
-        """Raises :class:`~omnia_infer.server.services.failures.Busy` when the queue is already full."""
+        """Raises :class:`~omnia_infer.core.errors.Busy` when the queue is already full."""
         if len(self._live) >= 1 + self.max_queued:
             raise Busy("the job queue is full; try again shortly")
         job = Job(kind=kind, target=target, affected_kinds=affected_kinds)

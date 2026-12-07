@@ -3,6 +3,8 @@
 A second replica starts only when every one is saturated AND :class:`~omnia_infer.inference.serving.
 placement.Placement` finds a device with room. Off by default (``max_replicas = 1``), so 0.6
 behaves exactly like 0.5 and the mechanism already exists for later (§4).
+
+Holds: ``PendingRegistration``, ``WorkerPool``.
 """
 
 from __future__ import annotations

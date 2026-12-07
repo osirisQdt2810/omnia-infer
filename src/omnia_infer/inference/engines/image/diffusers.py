@@ -1,4 +1,7 @@
-"""diffusers: SDXL-Turbo and the like. No CPU build worth offering (``viable=False``, §2.4)."""
+"""diffusers: SDXL-Turbo and the like. No CPU build worth offering (``viable=False``, §2.4).
+
+Holds: ``DiffusersOptions``, ``DiffusersEngine``.
+"""
 
 from __future__ import annotations
 

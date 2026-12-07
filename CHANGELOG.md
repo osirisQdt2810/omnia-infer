@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.7.0 (2026-12-07)
+
+The package is reorganised into five layers (`core/`, `devices/`, `inference/`, `server/`,
+`workers/`, plus the root `cli.py`): 179 `.py` files in 41 packages, down from 260 in 54. The
+rules it keeps — naming, package and module size, small-module merging, layering, and what a
+worker may import — are now checked by `tests/architecture/`. See CONTRIBUTING.md
+("Code layout").
+
+### Breaking changes
+
+- **0.5's routes are gone.** `GET /capabilities`, `GET`/`PUT /setup`, `DELETE /setup/job`,
+  `GET /status`, `GET`/`PUT /settings`, `POST /warm` and `POST /stop` are removed; use
+  `/admin/*` (`docs/openapi.json`). A removed path fails closed: 403 for a use token, 404 for an
+  admin token. The client drops its `ApiPaths.LEGACY_*` constants.
+- **The 0.3–0.5 home upgrade is gone.** `OMNIA_LLM_HOME` and `~/.omnia-llm` are no longer read;
+  0.5's `state/api-key.txt` is no longer adopted as a token (a token already in `tokens.json`
+  keeps working); an old `[managed]` config is no longer converted, and `init` no longer
+  migrates anything. The config tables only that upgrade read (`[server]`, `[paths]`,
+  `[devices]` as a section reader, `[managed]`) are gone; a hand-written `[[models]]` table is
+  still served.
+- **An install record entry always means the engine's own environment.** The `env="gateway"`
+  adoption (an engine 0.5 had installed beside the gateway) is no longer read: prepare such a
+  model again. A hand `[[models]]` engine with no install record and no environment of its own
+  still runs on the gateway's interpreter.
+- **`GET /health` says the server's version**: `{"status": "ok", "version": "0.7.0"}` (was
+  `{"ok": true}`), still with no token. The client gains `Health` and `InferClient.health()`.
+- **Worker module paths** are now packages: `python -m omnia_infer.workers.stt` (`.tts`,
+  `.embeddings`, `.image`), each with a `__main__.py`. An engine environment prepared by 0.6.x
+  is re-pointed at the 0.7.0 worker package when `serve` starts, so an already prepared model
+  still starts.
+- **`python -m omnia_infer.cli` is dropped**; `omnia-infer` and `python -m omnia_infer` stay.
+- **Module paths moved** for anything importing the package directly (the gateway's own
+  modules are not a public API): for example `omnia_infer.api` is `omnia_infer.server.api`,
+  `omnia_infer.engines` is `omnia_infer.inference.engines`, and the engine locks live in
+  `inference/engines/locks/` inside the package.
+- **Removed names:** `WorkerPoolBuilder`, `ConfigSource`, `JsonLines`, `LlamaServerCheck`,
+  `LocalLlamaServer`, `LegacyKey`, `AppConfig`, `ServerConfig`, `PathsConfig`, `DevicesConfig`,
+  `ManagedConfig`, the config `ModelChoice`, `HomeMigrationV05`, `LegacyHome`, the `V05*`
+  classes, `workers.titled` and `LEGACY_IDS`; the never-created `migrate` job kind.
+
+### Fixed
+
+- **vLLM no longer asks for more GPU memory than its device has free.** The catalog's
+  `gpu_memory_utilization=0.9` asked a 24 GB card for ~21 GiB even when only ~14.6 GiB was
+  free on a shared card, so vLLM refused to start. Each launch now asks for
+  `min(configured, (free - 768 MiB) / total)` on the device the placement probe chose, and a
+  device without the model's own need free (less that margin) is refused before vLLM starts:
+  `gpu_unavailable`, `reason_code` `insufficient_memory`.
+
 ## 0.6.4 (2026-12-07)
 
 - A picked vLLM model never started: its worker was launched through the env's `vllm` console

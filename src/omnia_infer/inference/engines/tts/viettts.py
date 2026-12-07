@@ -1,4 +1,7 @@
-"""viet-tts (``dangvansam/viet-tts``): open Vietnamese TTS, CPU everywhere, CUDA on GPU."""
+"""viet-tts (``dangvansam/viet-tts``): open Vietnamese TTS, CPU everywhere, CUDA on GPU.
+
+Holds: ``VietTtsOptions``, ``VietTtsEngine``.
+"""
 
 from __future__ import annotations
 

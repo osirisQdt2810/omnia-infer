@@ -47,7 +47,7 @@ class ControlService:
         return list(model_ids)
 
     async def stop(self, device: Optional[str] = None) -> list[str]:
-        """Raises :class:`~omnia_infer.server.services.failures.BadRequest` for a ``device`` that is
+        """Raises :class:`~omnia_infer.core.errors.BadRequest` for a ``device`` that is
         not ``cpu``/``gpu``/unset."""
         if device is not None and device not in _DEVICES:
             raise BadRequest(f"device must be \"cpu\" or \"gpu\", not {device!r}")

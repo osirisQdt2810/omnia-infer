@@ -5,7 +5,7 @@
     scripts/generate_auth_token.py --list             live tokens (names and dates, no secrets)
     scripts/generate_auth_token.py --revoke <name>    revoke it; effective on the next request
 
-Tokens live in state/. Only a config that moved it needs -c/--config (or OMNIA_INFER_CONFIG).
+Tokens live in the home's state/ (``--home`` or OMNIA_INFER_HOME; this checkout by default).
 """
 
 from __future__ import annotations

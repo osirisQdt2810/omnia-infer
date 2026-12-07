@@ -1,5 +1,8 @@
 """``ErrorHandlers``: the ONE place that turns an ``InferFailure`` (or a body FastAPI itself
-refused) into the one error body every route answers with (§2.8)."""
+refused) into the one error body every route answers with (§2.8).
+
+Holds: ``ErrorResponse``, ``ErrorHandlers``.
+"""
 
 from __future__ import annotations
 

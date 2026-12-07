@@ -1,4 +1,7 @@
-"""``MachineReport``: the one description of this machine (§2.4)."""
+"""``MachineReport``: the one description of this machine (§2.4).
+
+Holds: ``CpuInfo``, ``GpuInfo``, ``Accelerators``, ``MachineReport``.
+"""
 
 from __future__ import annotations
 

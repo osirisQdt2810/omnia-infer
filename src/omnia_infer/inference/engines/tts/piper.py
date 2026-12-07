@@ -1,4 +1,7 @@
-"""Piper: CPU, offline, one voice per catalog model (``piper-<voice>``, §2.5)."""
+"""Piper: CPU, offline, one voice per catalog model (``piper-<voice>``, §2.5).
+
+Holds: ``PiperOptions``, ``PiperEngine``.
+"""
 
 from __future__ import annotations
 

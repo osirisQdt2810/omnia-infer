@@ -2,9 +2,11 @@
 
 Ported from Omnia's ``kokoro_server.AssetStore``/``speech_server.ModelStore`` (ADR-029): a
 worker never trusts a byte count alone — weights are fetched by the gateway's own
-``install/fetch/pinned_fetch.py`` before a worker is ever started, so this class only checks
+``inference/install/fetch/pinned.py`` before a worker is ever started, so this class only checks
 what is already on disk matches its pin, atomically removing a mismatch so a stale half-write is
 never mistaken for the real thing.
+
+Holds: ``AssetError``, ``PinnedFiles``.
 """
 
 from __future__ import annotations

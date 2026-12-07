@@ -9,6 +9,8 @@ below what the model needs.
 Verify on a real GPU host before the catalog prefers it over llama.cpp for a shared model
 (§2.4): ``gpu_memory_utilization`` under the "one free device" rule, and the wheels on glibc
 2.35 (noted; not verifiable in CI without a GPU).
+
+Holds: ``VllmOptions``, ``VllmEngine``.
 """
 
 from __future__ import annotations

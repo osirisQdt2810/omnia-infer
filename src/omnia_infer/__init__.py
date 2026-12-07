@@ -1,21 +1,23 @@
-"""omnia-infer (0.3 and before: omnia-llm): self-hosted models behind one lazy, token-guarded,
-OpenAI-compatible gateway, built for the Omnia Anki add-on and usable by any client.
+"""omnia-infer: self-hosted models behind one lazy, token-guarded, OpenAI-compatible gateway,
+built for the Omnia Anki add-on and usable by any client.
 
-The layers, each open for extension through a registry (``registry.py``):
+The layers, lowest first; a layer imports only itself and the layers below it
+(``tests/architecture/test_layers.py``):
 
-* ``devices``    — where a model can run (``@register_device_probe``); each platform's probe
-  lives in ``platforms``: NVIDIA, ROCm, Apple Silicon, Vulkan, CPU.
-* ``engines``    — how a model is served: vLLM, diffusers, MLX, llama.cpp, faster-whisper
-  (``@register_engine``).
-* ``managed``    — what this machine can run as a managed install, and the pinned builds and
-  models; above ``devices``, below ``server`` and the CLI.
-* ``server``     — the OpenAI-compatible gateway: tokens, lockout, lazy start, idle stop, the
-  setup API.
-* ``cli``        — the ``omnia-infer`` command, one class per subcommand.
-* ``config``, ``forms``, ``workers`` — the TOML config, request bodies, and the engines' own
-  server processes.
+    core/                L0 · infrastructure: the registry, the error base, the home, processes
+    devices/             L1 · where a model can run: this machine, its devices, what it allows
+    inference/engines/   L2 · what an engine is (``@register_engine``)
+    inference/catalog/   L2 · what may be downloaded, and what this server offers
+    inference/install/   L3 · preparing an engine's env and fetching weights
+    inference/serving/   L3 · running models (install and serving never import each other)
+    server/services/     L4 · the application layer
+    server/api/          L5 · HTTP only
+    server/bootstrap/    L6 · how the process starts: the Container, the runner, the commands
+    cli.py, __main__.py  L7 · the ``omnia-infer`` command (``python -m omnia_infer``)
+    workers/             ENGINE-SIDE: the engines' own processes, outside the chain
 
-See CONTRIBUTING.md ("Code layout") for the whole tree.
+See CONTRIBUTING.md ("Code layout") for the whole tree. This file imports nothing: it is copied
+into every engine environment.
 """
 
-__version__ = "0.6.4"
+__version__ = "0.7.0"

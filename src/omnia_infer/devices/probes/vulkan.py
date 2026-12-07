@@ -5,7 +5,7 @@ Found when the Vulkan loader loads and, on Linux, a hardware driver (an ICD file
 Mesa's lavapipe ICD is the CPU pretending to be a GPU, so it does not count. Vulkan says nothing
 about memory without a Vulkan program to ask, so the device's memory is reported as unknown (0),
 and a model's ``required_mib`` never keeps it from starting there
-(:meth:`~omnia_infer.devices.base.Device.has_room`).
+(:meth:`~omnia_infer.devices.probe.Device.has_room`).
 """
 
 from __future__ import annotations

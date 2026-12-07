@@ -97,7 +97,7 @@ class KokoroWorker:
 
 class PiperWorker:
     """One piper voice, loaded once; ``speak`` returns raw 16-bit PCM for
-    :class:`~omnia_infer.workers.server.AudioEncoder` to wrap."""
+    :class:`~omnia_infer.workers.tts.encoder.AudioEncoder` to wrap."""
 
     def __init__(self, model_path: str) -> None:
         self.model_path = model_path
