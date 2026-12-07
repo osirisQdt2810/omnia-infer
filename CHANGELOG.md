@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.1 (2026-12-07)
+
+### Fixed
+
+- **An unknown `model` on a `/v1/*` request answers 404 `model_not_served`, not a bare 500.**
+  `InferenceService.call()` routed a request's `model` through `ModelManager.route()` without
+  catching its `ModelNotServed` (a plain `LookupError`, not an `InferFailure`), so it escaped
+  every exception handler uncaught. `POST /v1/audio/speech` is where it was first seen, but the
+  same uncaught leak reached every route that resolves a model: `/v1/chat/completions`,
+  `/v1/completions`, `/v1/embeddings`, `/v1/audio/transcriptions` and
+  `/v1/images/generations` too. It is now caught once, in `InferenceService.call()`, and raised
+  as `ModelNotServedFailure` — the one error model's `model_not_served` (404) every route
+  already shares for its other refusals.
+
 ## 0.7.0 (2026-12-07)
 
 The package is reorganised into five layers (`core/`, `devices/`, `inference/`, `server/`,
