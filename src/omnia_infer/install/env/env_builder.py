@@ -2,8 +2,13 @@
 
 Staged beside the final directory and renamed into place only once pip succeeds, so a killed
 build never leaves a half-installed env that looks installed. ``PipRunner`` is the one seam a
-test fakes (§3.1): it drives ``progress`` to 100 and can be made to raise on cancel, with no
-real network or subprocess involved.
+test fakes (§3.1): it drives ``progress`` to its total and can be made to raise on cancel, with
+no real network or subprocess involved.
+
+``progress`` is a :data:`~omnia_infer.install.fetch.fetch_progress.FetchProgress`
+(``(done, total)``), the ONE shape every step of an install reports through — a
+``PythonRequirement``'s fetch, a ``PipLockRequirement``'s own install, a ``GpuLibsRequirement``'s
+download (``EngineInstaller.install`` passes the very same callback to all three, unchanged).
 """
 
 from __future__ import annotations
@@ -12,6 +17,8 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Callable, Optional, Protocol
+
+from omnia_infer.install.fetch.fetch_progress import FetchProgress, no_progress
 
 
 class EnvBuildError(RuntimeError):
@@ -24,25 +31,26 @@ class EnvBuildCancelled(EnvBuildError):
 
 class PipRunner(Protocol):
     def install(self, python: Path, lock_file: Path, *, cwd: Optional[Path],
-               progress: Callable[[float], None], cancelled: Callable[[], bool]) -> None: ...
+               progress: FetchProgress, cancelled: Callable[[], bool]) -> None: ...
 
 
 class SubprocessPipRunner:
     """Runs ``<python> -m pip install --require-hashes --no-deps -r <lock>`` as a child process.
 
-    Progress is coarse (0 at the start, 100 on success): pip gives no reliable byte-level stream
-    without ``--report``, which only lands once the whole install is done. Cancellable: between
-    output lines, ``cancelled()`` is polled, and the process is killed when it returns True.
+    Progress is coarse (0 at the start, its total on success): pip gives no reliable byte-level
+    stream without ``--report``, which only lands once the whole install is done. Cancellable:
+    between output lines, ``cancelled()`` is polled, and the process is killed when it returns
+    True.
     """
 
     def install(self, python: Path, lock_file: Path, *, cwd: Optional[Path] = None,
-               progress: Callable[[float], None] = lambda p: None,
+               progress: FetchProgress = no_progress,
                cancelled: Callable[[], bool] = lambda: False) -> None:
         process = subprocess.Popen(
             [str(python), "-m", "pip", "install", "--require-hashes", "--no-deps", "-r",
              str(lock_file)], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True)
-        progress(0.0)
+        progress(0, 100)
         try:
             if process.stdout is not None:
                 for _line in process.stdout:
@@ -56,7 +64,7 @@ class SubprocessPipRunner:
                 process.wait()
         if code != 0:
             raise EnvBuildError(f"pip exited with code {code}")
-        progress(100.0)
+        progress(100, 100)
 
 
 class EnvBuilder:
@@ -66,7 +74,7 @@ class EnvBuilder:
         self._create_venv = create_venv or self._subprocess_venv
 
     def build(self, root: Path, python_executable: Path, lock_file: Path, *,
-             progress: Callable[[float], None] = lambda p: None,
+             progress: FetchProgress = no_progress,
              cancelled: Callable[[], bool] = lambda: False) -> Path:
         """Build a venv at ``root`` from ``python_executable``, with ``lock_file``'s packages.
 

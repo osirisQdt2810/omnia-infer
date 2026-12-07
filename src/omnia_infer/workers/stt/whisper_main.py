@@ -19,6 +19,14 @@ from omnia_infer.workers.common import WorkerArgs, WorkerServer, retitle
 from omnia_infer.workers.stt.whisper_worker import RequestError, WhisperWorker
 
 
+def _header(headers: dict, name: str) -> str:
+    """A header's value, matched case-insensitively: ``headers`` reaches a worker as a plain
+    ``dict`` (never ``http.client.HTTPMessage``'s own case-insensitive lookup), with whatever
+    case the gateway forwarded it in (lowercase, ASGI-style)."""
+    name = name.lower()
+    return next((v for k, v in headers.items() if k.lower() == name), "")
+
+
 class WhisperApp:
     def __init__(self, worker: WhisperWorker) -> None:
         self.worker = worker
@@ -33,7 +41,7 @@ class WhisperApp:
         if not self.worker.loaded:
             raise WorkerRequestError("the speech model is still loading")
         try:
-            form = MultipartForm.parse(headers.get("Content-Type", ""), body)
+            form = MultipartForm.parse(_header(headers, "Content-Type"), body)
             response_format, reply = self.worker.transcribe(form)
         except (FormError, RequestError) as exc:
             raise WorkerRequestError(str(exc)) from exc

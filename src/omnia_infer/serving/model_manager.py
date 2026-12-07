@@ -84,7 +84,8 @@ class ModelManager:
         return entry.model_id
 
     def listing(self) -> list[dict]:
-        return [{"id": e.model_id, "object": "model", "owned_by": "omnia-infer", "kind": e.kind}
+        return [{"id": e.model_id, "object": "model", "owned_by": "omnia-infer", "kind": e.kind,
+                "mode": "gpu" if e.on_gpu else "cpu", "on_gpu": e.on_gpu}
                for e in self._entries.values()]
 
     # --- traffic -----------------------------------------------------------------------------
