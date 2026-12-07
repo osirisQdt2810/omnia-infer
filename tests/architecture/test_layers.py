@@ -31,8 +31,8 @@ SOURCE = Path(omnia_infer.__file__).resolve().parent
 LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"core", "config", "devices", "forms", "auth"}),
     frozenset({"inference.engines"}),
-    frozenset({"inference.catalog", "serving"}),
-    frozenset({"inference.install"}),
+    frozenset({"inference.catalog"}),
+    frozenset({"inference.install", "inference.serving"}),
     frozenset({"services"}),
     frozenset({"api"}),
     frozenset({"bootstrap"}),
@@ -144,7 +144,7 @@ def test_api_never_imports_serving_directly():
     for path in SOURCE_FILES:
         if _top_package(path) != "api":
             continue
-        hit = "serving" in _module_level_omnia_imports(path)
+        hit = "inference.serving" in _module_level_omnia_imports(path)
         assert not hit, f"{path.relative_to(SOURCE.parent)} imports serving directly"
 
 

@@ -9,7 +9,7 @@ from omnia_infer_client.schemas.openai.speech import VoiceInfo, VoiceList
 
 if TYPE_CHECKING:
     from omnia_infer.inference.catalog import ModelCatalog
-    from omnia_infer.serving import ModelManager
+    from omnia_infer.inference.serving import ModelManager
 
 
 class VoiceDirectory:

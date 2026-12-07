@@ -1,4 +1,4 @@
-"""``WorkerPoolFactory``: a resolved catalog model -> a :class:`~omnia_infer.serving.WorkerPool`,
+"""``WorkerPoolFactory``: a resolved catalog model -> a :class:`~omnia_infer.inference.serving.WorkerPool`,
 wired to launch for real — the weights path ``FetchWeightsStep`` actually wrote, the engine's
 own environment (its dedicated venv), an operator's own binary,
 and the CUDA libraries an ``EngineInstaller`` actually placed under ``<home>/bin/cuda/<version>``.
@@ -21,7 +21,7 @@ from omnia_infer_client.schemas.common import Mode
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import GpuLibsRequirement
-from omnia_infer.serving.worker_pool import PendingRegistration, WorkerPool
+from omnia_infer.inference.serving.replicas.pool import PendingRegistration, WorkerPool
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout

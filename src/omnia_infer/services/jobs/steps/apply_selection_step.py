@@ -1,5 +1,5 @@
 """``ApplySelectionStep``: write the new selection to ``config.toml``, then swap it into the
-running :class:`~omnia_infer.serving.ModelManager` (0.5's ``Gateway.reconfigure``).
+running :class:`~omnia_infer.inference.serving.ModelManager` (0.5's ``Gateway.reconfigure``).
 
 Everything here runs at APPLY time — once the job board's single consumer actually starts this
 step, never earlier — so the table it writes and the pools it replaces reflect what the
@@ -19,10 +19,10 @@ from omnia_infer.services.jobs.steps.job_step import JobStep
 if TYPE_CHECKING:
     from omnia_infer.core.home.tables import SelectionStore
     from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
+    from omnia_infer.inference.serving import ConfigSwap, ModelManager
     from omnia_infer.services.jobs.job import CancelToken
     from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress
     from omnia_infer.services.pool_builder import WorkerPoolBuilder
-    from omnia_infer.serving import ConfigSwap, ModelManager
 
 #: One kind's chosen model(s): a single kind holds exactly one, a list kind (``stt``/``tts``)
 #: zero or more.

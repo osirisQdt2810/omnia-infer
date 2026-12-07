@@ -1,5 +1,5 @@
 """``WorkerPoolBuilder``: the shape a service needs to turn a resolved model into a
-:class:`~omnia_infer.serving.PendingRegistration`, without depending on
+:class:`~omnia_infer.inference.serving.PendingRegistration`, without depending on
 :class:`~omnia_infer.bootstrap.worker_pool_factory.WorkerPoolFactory` itself — ``services``
 never imports ``bootstrap`` (the dependency order runs the other way, §3.1's layering rule);
 a ``Protocol`` here is the seam a concrete factory built in ``bootstrap`` satisfies structurally,
@@ -15,12 +15,12 @@ if TYPE_CHECKING:
 
     from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
     from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
-    from omnia_infer.serving import PendingRegistration
+    from omnia_infer.inference.serving import PendingRegistration
 
 
 class WorkerPoolBuilder(Protocol):
     """A catalog pick, or a hand config, resolved into something a
-    :class:`~omnia_infer.serving.ModelManager` can register."""
+    :class:`~omnia_infer.inference.serving.ModelManager` can register."""
 
     def build(self, spec: "ModelSpec", mode: "Mode",
              variant: "ModelVariant") -> "PendingRegistration":

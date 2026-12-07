@@ -28,6 +28,7 @@ from omnia_infer.inference.catalog.offer import (
 from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
+from omnia_infer.inference.serving import ConfigSwap, ModelManager
 from omnia_infer.services.admin import (
     ControlService,
     EngineService,
@@ -40,7 +41,6 @@ from omnia_infer.services.admin import (
 from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
 from omnia_infer.services.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.services.jobs import JobBoard
-from omnia_infer.serving import ConfigSwap, ModelManager
 
 _LOG = logging.getLogger(__name__)
 
@@ -170,7 +170,7 @@ class Container:
         self.selection_restorer.restore(self.environment)
 
     async def model_manager_start_reaper(self) -> None:
-        from omnia_infer.serving import IdleReaper
+        from omnia_infer.inference.serving import IdleReaper
 
         self.idle_reaper = IdleReaper(self.model_manager.pools,
                                       self.settings_service.idle_timeout_seconds_on)

@@ -1,6 +1,6 @@
 """``WorkerPool``: 1..N replicas of one served model; dispatches to the least-loaded one.
 
-A second replica starts only when every one is saturated AND :class:`~omnia_infer.serving.
+A second replica starts only when every one is saturated AND :class:`~omnia_infer.inference.serving.
 placement.Placement` finds a device with room. Off by default (``max_replicas = 1``), so 0.6
 behaves exactly like 0.5 and the mechanism already exists for later (§4).
 """
@@ -11,8 +11,8 @@ import dataclasses
 from typing import TYPE_CHECKING, Callable
 
 from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.serving.request_queue import QueueFull, RequestQueue
-from omnia_infer.serving.worker import Worker
+from omnia_infer.inference.serving.replicas.request_queue import QueueFull, RequestQueue
+from omnia_infer.inference.serving.replicas.worker import Worker
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class PendingRegistration:
-    """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.serving.model_manager.
+    """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.inference.serving.model_manager.
     ModelManager.register`: what a :class:`~omnia_infer.services.pool_builder.WorkerPoolBuilder`
     (a catalog pick's factory, or a hand config's) hands back, so the caller never has to know
     how either was built."""

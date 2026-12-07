@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Optional
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 
 if TYPE_CHECKING:
-    from omnia_infer.serving import ModelManager
+    from omnia_infer.inference.serving import ModelManager
 
 
 class ModelResolver:
@@ -23,7 +23,7 @@ class ModelResolver:
         """The model id ``body`` should reach; None when ``kind`` is served by nothing.
 
         Raises:
-            ~omnia_infer.serving.ModelNotServed: the named model is not one of ``kind`` served.
+            ~omnia_infer.inference.serving.ModelNotServed: the named model is not one of ``kind`` served.
         """
         return self.model_manager.route(kind, self.requested_model(body, content_type))
 

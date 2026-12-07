@@ -3,8 +3,8 @@ which service registered it."""
 
 from __future__ import annotations
 
-from omnia_infer.serving import ModelManager
-from omnia_infer.serving.worker_pool import WorkerPool
+from omnia_infer.inference.serving import ModelManager
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
 
 def _pool(model_id: str) -> WorkerPool:

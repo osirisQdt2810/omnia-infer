@@ -8,7 +8,7 @@ import contextlib
 from typing import TYPE_CHECKING, Callable, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.serving.worker_pool import WorkerPool
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
 
 class IdleReaper:

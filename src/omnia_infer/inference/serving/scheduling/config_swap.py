@@ -13,7 +13,7 @@ import contextlib
 import time
 from typing import AsyncIterator, Awaitable, Callable, ClassVar
 
-from omnia_infer.serving.placement import EngineBusy
+from omnia_infer.inference.serving.scheduling.placement import EngineBusy
 
 
 class DrainTimeout(EngineBusy):

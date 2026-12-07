@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.serving.placement import EngineBusy, Placement, Resident
+from omnia_infer.inference.serving.scheduling.placement import EngineBusy, Placement, Resident
 from tests.helpers import fake_probe, gpu
 
 

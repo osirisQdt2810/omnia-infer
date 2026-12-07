@@ -132,7 +132,7 @@ class TestSelection:
         selection, never reaches the launcher."""
         _init(tmp_path, capsys)
         from omnia_infer.inference.install.state.models import ModelLibrary
-        from omnia_infer.serving.worker import LocalProcessLauncher
+        from omnia_infer.inference.serving.replicas.worker import LocalProcessLauncher
 
         # WarmStep suppresses whatever a warm-up raises (it only reports in /status), so an
         # assertion inside the patched launcher would never surface: record every call instead.

@@ -15,10 +15,10 @@ from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVarian
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelFilter, ModelOffer
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.install.state.models import ModelLibrary
+from omnia_infer.inference.serving import ConfigSwap, ModelManager
 from omnia_infer.services.admin.selection_service import SelectionService
 from omnia_infer.services.failures import ModelNotOffered, ModelNotPrepared, UnknownModel
 from omnia_infer.services.jobs import JobBoard
-from omnia_infer.serving import ConfigSwap, ModelManager
 from tests.helpers import until
 
 

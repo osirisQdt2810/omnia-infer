@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from omnia_infer.serving.request_queue import QueueFull, RequestQueue
+from omnia_infer.inference.serving.replicas.request_queue import QueueFull, RequestQueue
 
 
 async def test_requests_against_a_one_slot_queue_serialize():
