@@ -3,7 +3,8 @@
 vLLM preallocates ``gpu_memory_utilization`` of the WHOLE card and refuses to start when that
 much is not free. On a shared card the configured share (0.9 of 24 GiB, ~21 GiB) is often more
 than is free, so each launch asks for at most what the chosen device has free right now, less a
-margin (``VllmEngine.utilization``), and refuses with ``InsufficientMemory`` when even that is
+margin (``VllmEngine.utilization``; ``memory_margin_gib``, 2 GiB unless ``[engines.vllm]`` or the
+model's own options say otherwise), and refuses with ``InsufficientMemory`` when even that is
 below what the model needs.
 
 Verify on qdt-server before the catalog prefers it over llama.cpp for a shared model
@@ -40,9 +41,10 @@ if TYPE_CHECKING:
 #: instead of handing its own interpreter to pip (§2.6's "no_lock_for_platform" is for a
 #: missing lock, never a pip exit code 1 on a mismatched one).
 _PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
-#: What a launch leaves free on its device beyond vLLM's own share: the CUDA context and
-#: whatever another process allocates between the probe's reading and vLLM's own check.
-MARGIN_MIB = 768
+#: What a launch leaves free on its device beyond vLLM's own share, unless configured: the CUDA
+#: context, and whatever another process allocates between the probe's reading and vLLM's own
+#: check.
+MARGIN_GIB = 2.0
 
 
 def _plan(env: "Environment") -> InstallPlan:
@@ -64,6 +66,16 @@ class VllmOptions:
     #: ``model`` is already the weights ``FetchWeightsStep`` wrote, so the worker is forced
     #: offline instead of re-resolving it through the hub on every launch.
     offline: bool = False
+    #: What a launch leaves free beyond vLLM's share (``[engines.vllm] memory_margin_gib``).
+    memory_margin_gib: float = MARGIN_GIB
+
+    def __post_init__(self) -> None:
+        if self.memory_margin_gib < 0:
+            raise ValueError(f"memory_margin_gib must be 0 or more, not {self.memory_margin_gib}")
+
+    @property
+    def margin_mib(self) -> int:
+        return math.ceil(self.memory_margin_gib * 1024)
 
 
 @register_engine("vllm")
@@ -78,7 +90,7 @@ class VllmEngine(TextEngine):
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
-        utilization = self.utilization(options.gpu_memory_utilization, model, device)
+        utilization = self.utilization(options, model, device)
         # ``python -m``, never the ``vllm`` console script: pip writes that script's shebang
         # with the staging venv's path, which is gone once the env is renamed into place.
         argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
@@ -98,22 +110,25 @@ class VllmEngine(TextEngine):
         return WorkerLaunch(argv=argv, env=launch_env)
 
     @staticmethod
-    def utilization(configured: float, model: "ServedModel", device: "Device") -> float:
-        """The share of ``device`` vLLM may preallocate: ``configured``, or less when the device
-        has less free right now — ``(free - MARGIN_MIB) / total``, rounded down. A device whose
-        memory the probe cannot read keeps ``configured``.
+    def utilization(options: VllmOptions, model: "ServedModel", device: "Device") -> float:
+        """The share of ``device`` vLLM may preallocate: the configured
+        ``gpu_memory_utilization``, or less when the device has less free right now —
+        ``(free - margin) / total``, rounded down. A device whose memory the probe cannot read
+        keeps the configured share.
 
         Raises:
             InsufficientMemory: what is free, less the margin, is below what ``model`` needs.
         """
+        configured = options.gpu_memory_utilization
         if not device.memory_known:
             return configured
-        usable = device.free_mib - MARGIN_MIB
+        margin = options.margin_mib
+        usable = device.free_mib - margin
         if usable < max(model.required_mib, 1):
             raise InsufficientMemory(
                 f"{device.id} has {device.free_mib} MiB free; {model.id!r} needs "
-                f"{model.required_mib} MiB plus {MARGIN_MIB} MiB of headroom, so vLLM was not "
-                "started")
+                f"{model.required_mib} MiB plus {margin} MiB of headroom "
+                "([engines.vllm] memory_margin_gib), so vLLM was not started")
         return min(configured, math.floor(usable / device.memory_total_mib * 1000) / 1000)
 
     def weights_options(self, weights_dir, variant) -> dict:

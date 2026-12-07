@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.7.2 (2026-12-07)
+
+### Fixed
+
+- **A model never starts on a GPU another OS user computes on** (`[devices] exclusive`, on by
+  default). Placement used to choose any GPU with enough free memory, so on a shared server a
+  vLLM or SDXL model could land on a card holding other users' processes. Now a model that
+  computes on a GPU starts only where every compute process belongs to the server's own OS user
+  (or there are none): NVIDIA's `nvidia-smi --query-compute-apps` and ROCm's
+  `rocm-smi --showpids` list the pids, each owner is read (`/proc` on Linux, the process token on
+  Windows), and a pid whose owner cannot be read counts as another user's. This is checked at
+  every start, never only at startup; a model already running keeps its GPU when another user
+  arrives on it, and a running replica is no longer re-placed on every request. With no eligible
+  GPU, a request is answered 503 `gpu_unavailable` (`reason_code`: `in_use_by_another_user`):
+  there is no fallback to a shared card, and no other process is touched. With
+  `[devices] single_device`, a held GPU that becomes shared refuses the same way. Apple Silicon
+  and Vulkan devices cannot show their processes' owners and are placed as before.
+  `[devices] exclusive = false` restores 0.7.1's placement.
+- **vLLM's free-memory margin is configurable**: `[engines.vllm] memory_margin_gib` (default
+  2.0, was a fixed 768 MiB), or a model's own `memory_margin_gib` option. `[engines.<engine>]`
+  is read as defaults for that engine's options whenever a model's pool is built.
+- **Running out of GPU memory while an engine starts is `insufficient_memory`**: a worker that
+  exits during startup or warm-up saying `CUDA out of memory`, `OutOfMemoryError`, or vLLM's own
+  "less than desired GPU memory utilization" / "No available memory for the cache blocks" is
+  answered 503 `gpu_unavailable` (`reason_code`: `insufficient_memory`), not a generic engine
+  failure.
+
+### Added
+
+- `GET /admin/machine` reports, per GPU, `eligible` and `eligibility` (why: "no processes",
+  "only this server's own processes", "in use by another user", ...), naming no other user.
+  `omnia-infer devices` prints the same reason per device.
+
 ## 0.7.1 (2026-12-07)
 
 ### Fixed

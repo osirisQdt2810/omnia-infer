@@ -1,4 +1,9 @@
-"""NVIDIA GPUs, read with ``nvidia-smi``; a process is pinned with CUDA_VISIBLE_DEVICES."""
+"""NVIDIA GPUs, read with ``nvidia-smi``; a process is pinned with CUDA_VISIBLE_DEVICES.
+
+Each card's compute processes (``--query-compute-apps``) are counted as this server's own
+user's or another's (:class:`~omnia_infer.devices.ownership.ProcessOwners`), for
+``[devices] exclusive``. A process ``nvidia-smi`` does not list (another container's, often) is
+not seen at all."""
 
 from __future__ import annotations
 
@@ -17,6 +22,7 @@ from omnia_infer.devices import (
     register_device_probe,
 )
 from omnia_infer.devices.machine import DisplayAdapters, Host
+from omnia_infer.devices.ownership import ProcessOwners
 
 #: nvidia-smi's banner names the newest CUDA the installed driver runs.
 _CUDA_VERSION = re.compile(r"CUDA Version:\s*(\d+)\.(\d+)")
@@ -61,6 +67,8 @@ def _dotted(version: tuple[int, int]) -> str:
 @register_device_probe("nvidia")
 class NvidiaProbe(DeviceProbe):
     priority = 10
+    #: Who owns each compute process; this platform's reader unless a test sets its own.
+    owners: Optional[ProcessOwners] = None
 
     @classmethod
     def available(cls) -> bool:
@@ -100,20 +108,30 @@ class NvidiaProbe(DeviceProbe):
                 "--format=csv,noheader,nounits",
             ])
             apps = _run([
-                "nvidia-smi", "--query-compute-apps=gpu_uuid,pid", "--format=csv,noheader",
+                "nvidia-smi", "--query-compute-apps=pid,gpu_uuid,used_memory",
+                "--format=csv,noheader,nounits",
             ])
         except Exception as exc:  # noqa: BLE001 - one clear failure for the caller
             raise DeviceError(f"could not read nvidia-smi: {exc}") from exc
-        return self.parse(rows, apps)
+        return self.parse(rows, apps, self.owners or ProcessOwners.for_platform())
 
     @staticmethod
-    def parse(rows: str, apps: str) -> list[Device]:
-        busy = {line.split(",")[0].strip() for line in apps.splitlines() if line.strip()}
+    def parse(rows: str, apps: str, owners: Optional[ProcessOwners] = None) -> list[Device]:
+        """``--query-gpu`` rows and ``--query-compute-apps`` rows (``pid, gpu_uuid, ...``) as
+        devices; with ``owners``, each card's processes are counted as ours or another's (a pid
+        that is not a number is another's)."""
+        pids: dict[str, list[int]] = {}
+        for line in apps.splitlines():
+            fields = [p.strip() for p in line.split(",")]
+            if len(fields) >= 2 and fields[1]:
+                pids.setdefault(fields[1], []).append(int(fields[0]) if fields[0].isdigit()
+                                                      else -1)
         devices = []
         for line in rows.splitlines():
             if not line.strip():
                 continue
             index, name, total, used, util, uuid = (p.strip() for p in line.split(","))
+            own, foreign = owners.count(pids.get(uuid, [])) if owners else (0, 0)
             devices.append(Device(
                 backend="nvidia",
                 index=int(index),
@@ -121,7 +139,10 @@ class NvidiaProbe(DeviceProbe):
                 memory_total_mib=int(total),
                 memory_used_mib=int(used),
                 utilization_pct=int(util),
-                has_compute_apps=uuid in busy,
+                has_compute_apps=uuid in pids,
+                owners_known=owners is not None,
+                own_apps=own,
+                foreign_apps=foreign,
                 # The WHOLE process, including anything a library does at import time, then
                 # cannot see the other cards — a flag would leave room for a stray allocation.
                 # In nvidia-smi's order: CUDA's own is fastest first, and in it "7" can be

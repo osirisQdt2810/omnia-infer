@@ -1,7 +1,8 @@
 """``MachineProbe``: every registered :class:`~omnia_infer.devices.probe.DeviceProbe` ->
 one :class:`~omnia_infer.devices.machine.report.MachineReport`.
 
-Runs real tools (``nvidia-smi`` and the like), so it is called off the event loop (§2.4).
+Runs real tools (``nvidia-smi`` and the like), so it is called off the event loop (§2.4). Each
+GPU says whether ``[devices] exclusive`` lets a new model start on it, and why.
 """
 
 from __future__ import annotations
@@ -44,11 +45,12 @@ def _ram_mib() -> int:
 
 class MachineProbe:
     def __init__(self, probes: Optional[Sequence[type]] = None,
-                host: Optional[Host] = None) -> None:
+                host: Optional[Host] = None, *, user_exclusive: bool = True) -> None:
         self._probes = probes if probes is not None else [cls for _name, cls in
                                                            DEVICE_PROBES.items()
                                                            if cls.available()]
         self._host = host or Host.current()
+        self.user_exclusive = user_exclusive
 
     def report(self) -> MachineReport:
         gpus: list[GpuInfo] = []
@@ -57,12 +59,17 @@ class MachineProbe:
             name = getattr(probe_cls, "registry_name", "")
             if name in ("cpu", ""):
                 continue
+            probe = probe_cls()
+            probe.user_exclusive = self.user_exclusive
             try:
-                devices = probe_cls().list_devices()
+                devices = probe.list_devices()
             except DeviceError:
                 continue
-            gpus.extend(GpuInfo(d.backend, d.index, d.name, d.memory_total_mib,
-                                d.memory_used_mib) for d in devices)
+            for d in devices:
+                eligibility = probe.eligibility(d)
+                gpus.append(GpuInfo(d.backend, d.index, d.name, d.memory_total_mib,
+                                    d.memory_used_mib, eligible=eligibility.eligible,
+                                    eligibility=eligibility.reason))
             if name == "nvidia":
                 cuda = True
             elif name == "apple":

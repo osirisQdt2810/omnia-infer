@@ -67,9 +67,11 @@ These are measured timings. After a pause, the first text answer takes about 1.5
 model loads, and the answers after it about half a second. The first image takes about
 25 seconds, and the next ones about 7.
 
-vLLM asks for no more of the GPU than is free on it when it starts. When the GPU another model or
-another user holds lacks the room, a request is answered `engine_busy` or `gpu_unavailable`
-(Omnia says the GPU is busy); it works again once the GPU frees up.
+vLLM asks for no more of the GPU than is free on it when it starts, less 2 GiB of headroom. A GPU
+another user computes on is never used (see [other settings](models.md#other-settings) to share
+them instead). When the GPU another model holds lacks the room, or every GPU is in use by another
+user, a request is answered `engine_busy` or `gpu_unavailable` (Omnia says the GPU is busy); it
+works again once a GPU frees up.
 
 In `nvidia-smi`, the text model shows as `VLLM::EngineCore`, the image model as
 `omnia-infer: image` and the speech model as `omnia-infer: speech`, with no file paths.

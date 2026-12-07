@@ -25,5 +25,6 @@ class DevicesCommand(Command):
         for device in probe.list_devices():
             state = "free" if device.is_free else "busy"
             print(f"  {device.id:10} {device.name:28} {device.memory_used_mib:>6}/"
-                  f"{device.memory_total_mib} MiB  {device.utilization_pct:>3}%  {state}")
+                  f"{device.memory_total_mib} MiB  {device.utilization_pct:>3}%  {state}  "
+                  f"({probe.eligibility(device).reason})")
         return 0

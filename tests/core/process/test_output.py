@@ -3,6 +3,8 @@ log: each run under its own header, and a failure reports its own run only."""
 
 from __future__ import annotations
 
+import pytest
+
 from omnia_infer.core.process import FailureOutput, RunLog
 
 #: What llama.cpp's prebuilt CUDA build printed on Ubuntu 22.04, as the gateway's user saw it.
@@ -81,3 +83,20 @@ def test_a_failure_reports_the_lines_of_its_own_run(tmp_path):
     assert "this run failed" in log.failure_summary()
     assert "earlier" not in log.failure_summary()
     assert log.path.read_text().count("=== m on cpu:0 at ") == 2
+
+
+@pytest.mark.parametrize("said", [
+    "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB",
+    "torch.cuda.OutOfMemoryError: CUDA out of memory.",
+    "RuntimeError: CUDA error: out of memory",
+    "ValueError: Free memory on device (3.1/23.6 GiB) on startup is less than desired GPU memory "
+    "utilization (0.9, 21.2 GiB).",
+    "ValueError: No available memory for the cache blocks. Try increasing "
+    "`gpu_memory_utilization` when initializing the engine.",
+])
+def test_running_out_of_gpu_memory_is_recognised(said):
+    assert FailureOutput(f"INFO loading\n{said}\n", home="").out_of_device_memory
+
+
+def test_another_failure_is_not_taken_for_running_out_of_memory():
+    assert not FailureOutput("OSError: model.safetensors not found\n", home="").out_of_device_memory

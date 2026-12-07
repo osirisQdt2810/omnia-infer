@@ -6,7 +6,7 @@ import types
 
 import pytest
 
-from omnia_infer.devices import DeviceError, Reason, Support
+from omnia_infer.devices import DeviceError, DevicesInUse, ProcessOwners, Reason, Support
 from omnia_infer.devices.machine import DisplayAdapters, Host
 from omnia_infer.devices.probes.nvidia import NvidiaProbe
 
@@ -14,7 +14,7 @@ from omnia_infer.devices.probes.nvidia import NvidiaProbe
 class TestNvidia:
     ROWS = ("0, NVIDIA RTX A5000, 24564, 52, 0, GPU-aaa\n"
             "7, NVIDIA RTX A5000, 24564, 13825, 0, GPU-hhh\n")
-    APPS = "GPU-hhh, 4016306\n"
+    APPS = "4016306, GPU-hhh, 13800\n"
 
     def test_it_reads_the_real_format(self):
         cards = NvidiaProbe.parse(self.ROWS, self.APPS)
@@ -106,3 +106,84 @@ class TestWhatAManagedInstallCanRunOnIt:
 
     def test_a_mac_has_none(self):
         assert not NvidiaProbe.support(Host("macos", "arm64")).found
+
+
+class FakeOwners(ProcessOwners):
+    """Owners by pid: ``True`` ours, ``False`` another user's; a pid not listed cannot be read."""
+
+    def __init__(self, owners):
+        self.owners = dict(owners)
+
+    def ours(self, pid):
+        return self.owners.get(pid, False)
+
+
+class TestOnlyOurOwnGpus:
+    """``[devices] exclusive``: a model computes only on a GPU whose every compute process is
+    this server's own user's — read from ``nvidia-smi --query-compute-apps`` at every pick."""
+
+    ROWS = ("0, NVIDIA RTX A5000, 24564, 9000, 40, GPU-aaa\n"
+            "1, NVIDIA RTX A5000, 24564, 3000, 0, GPU-bbb\n"
+            "2, NVIDIA RTX A5000, 24564, 52, 0, GPU-ccc\n")
+
+    @pytest.fixture
+    def smi(self, monkeypatch):
+        """``nvidia-smi`` answering ``apps`` for the compute processes, and ``owners``."""
+        import omnia_infer.devices.probes.nvidia as mod
+
+        def setup(apps, owners, rows=self.ROWS):
+            def run(args):
+                return apps if any("compute-apps" in a for a in args) else rows
+
+            monkeypatch.setattr(mod, "_run", run)
+            probe = NvidiaProbe()
+            probe.owners = FakeOwners(owners)
+            probe.exclusive = True  # placement by free memory, as the Container sets it
+            return probe
+
+        return setup
+
+    def test_every_card_holding_another_users_process_is_gpu_unavailable(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n200, GPU-bbb, 2900\n300, GPU-ccc, 40\n",
+                    {100: False, 200: False, 300: False})
+        with pytest.raises(DevicesInUse, match="every GPU is in use by another user"):
+            probe.pick(1000)
+
+    def test_the_card_only_we_use_is_chosen_over_a_freer_shared_one(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n200, GPU-bbb, 2900\n300, GPU-ccc, 40\n",
+                    {100: True, 200: False, 300: False})
+        assert probe.pick(1000).id == "nvidia:0"
+
+    def test_a_card_with_no_process_is_ours_to_take(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n", {100: False})
+        assert probe.pick(1000).id == "nvidia:2"
+
+    def test_a_process_whose_owner_cannot_be_read_is_another_users(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n[N/A], GPU-bbb, 2900\n300, GPU-ccc, 40\n",
+                    {100: False})  # 300 is not readable; the second pid is not even a number
+        with pytest.raises(DevicesInUse):
+            probe.pick(1000)
+
+    def test_a_card_we_hold_is_not_loaded_again_once_another_user_is_on_it(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n200, GPU-aaa, 900\n", {100: True, 200: False})
+        assert probe.pick(1000, prefer=["nvidia:0"]).id == "nvidia:2"
+        with pytest.raises(DevicesInUse, match="single_device"):
+            probe.pick(1000, prefer=["nvidia:0"], single_device=True)
+
+    def test_turned_off_the_old_free_memory_rule_applies(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n200, GPU-bbb, 2900\n300, GPU-ccc, 40\n",
+                    {100: False, 200: False, 300: False})
+        probe.user_exclusive = False
+        assert probe.pick(1000).id == "nvidia:2"
+        assert probe.pick(1000, prefer=["nvidia:0"]).id == "nvidia:0"
+
+    def test_a_model_that_only_takes_a_place_is_not_refused(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n", {100: False}, rows=self.ROWS.splitlines()[0])
+        assert probe.pick(0, computes=False).id == "nvidia:0"
+
+    def test_each_card_says_why_with_no_name(self, smi):
+        probe = smi("100, GPU-aaa, 8000\n200, GPU-bbb, 2900\n", {100: True, 200: False})
+        reasons = [probe.eligibility(d) for d in probe.list_devices()]
+        assert [(r.eligible, r.reason) for r in reasons] == [
+            (True, "only this server's own processes"), (False, "in use by another user"),
+            (True, "no processes")]

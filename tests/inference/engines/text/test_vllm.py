@@ -2,18 +2,22 @@
 
 The catalog's 0.9 asks a 24 GiB card for ~21 GiB; on a shared card with ~14.6 GiB free, vLLM
 refused to start. The share is now derived at launch from the device the placement probe chose,
-and a device without the room the model needs is refused before vLLM is ever started.
+and a device without the room the model needs is refused before vLLM is ever started. The margin
+it leaves is ``memory_margin_gib`` (2 GiB by default; ``[engines.vllm]`` or the model's own
+options).
 """
 
 from __future__ import annotations
 
 import pytest
 
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.inference.engines.launch import EngineEnv, InsufficientMemory, ServedModel
-from omnia_infer.inference.engines.text.vllm import MARGIN_MIB, VllmEngine
+from omnia_infer.inference.engines.text.vllm import MARGIN_GIB, VllmEngine
 from tests.helpers import fake_probe, gpu
 
 TOTAL = 24564
+MARGIN_MIB = int(MARGIN_GIB * 1024)
 
 
 def _model(required_mib=15000, **options):
@@ -66,3 +70,29 @@ def test_too_little_free_for_the_models_own_need_is_refused_before_starting(tmp_
 def test_a_device_whose_memory_is_unknown_keeps_the_configured_share(tmp_path):
     device = gpu(0, used=0, total=0, backend="vulkan")
     assert _utilization(_launch(tmp_path, _model(), device)) == 0.9
+
+
+def test_the_default_margin_is_two_gib():
+    assert MARGIN_MIB == 2048
+
+
+def test_a_configured_margin_is_what_is_left_free(tmp_path):
+    free = 14950
+    device = _picked(used_mib=TOTAL - free)
+    model = _model(required_mib=12000, memory_margin_gib=0.5)
+    utilization = _utilization(_launch(tmp_path, model, device))
+
+    assert utilization * TOTAL <= free - 512
+    assert utilization * TOTAL > free - 512 - TOTAL / 1000
+
+
+def test_a_larger_margin_refuses_what_the_default_would_start(tmp_path):
+    device = _picked(used_mib=TOTAL - 15500)
+    _launch(tmp_path, _model(required_mib=13000), device)  # 15500 - 2048 >= 13000
+    with pytest.raises(InsufficientMemory, match="plus 3072 MiB of headroom"):
+        _launch(tmp_path, _model(required_mib=13000, memory_margin_gib=3), device)
+
+
+def test_a_negative_margin_is_a_config_error(tmp_path):
+    with pytest.raises(ConfigError, match="memory_margin_gib"):
+        _launch(tmp_path, _model(memory_margin_gib=-1), _picked(used_mib=10))

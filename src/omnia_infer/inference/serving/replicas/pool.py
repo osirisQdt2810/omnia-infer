@@ -10,7 +10,7 @@ Holds: ``PendingRegistration``, ``WorkerPool``.
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable
 
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.inference.serving.replicas.request_queue import QueueFull, RequestQueue
@@ -71,9 +71,12 @@ class WorkerPool:
         self._queues.append(queue)
         return worker, queue
 
-    async def pick(self, device: "Device") -> tuple[Worker, RequestQueue]:
-        """The replica a request should use, starting one on ``device`` if none exists yet, or
-        if every existing one is saturated and a new replica is allowed."""
+    async def pick(self, place: Callable[[], Awaitable["Device"]]) -> tuple[Worker, RequestQueue]:
+        """The replica a request should use, starting one on the device ``place()`` chooses if
+        none exists yet, or if every existing one is saturated and a new replica is allowed.
+
+        ``place`` is asked only when a replica is to START: a running one keeps its device
+        whatever has happened on it since (another user starting there included)."""
         for worker, queue in zip(self._workers, self._queues, strict=True):
             if not worker.running:
                 continue
@@ -87,18 +90,18 @@ class WorkerPool:
             worker, queue = min(zip(self._workers, self._queues, strict=True),
                                 key=lambda pair: pair[1].in_flight + pair[1].waiting)
         if not worker.running:
-            await worker.load(device)
+            await worker.load(await place())
         return worker, queue
 
-    async def forward(self, device: "Device", method: str, path: str, body: bytes,
-                      headers: dict) -> tuple:
+    async def forward(self, place: Callable[[], Awaitable["Device"]], method: str, path: str,
+                      body: bytes, headers: dict) -> tuple:
         """One request: admitted through the replica's queue, forwarded, or ``QueueFull``.
 
         Returns ``(response, worker)`` — the caller touches ``worker`` once a streamed reply
         ends (:class:`~omnia_infer.server.api.routes.openai.stream_relay.StreamRelay`), so the idle clock reflects
         when the stream really finished, not when its headers arrived.
         """
-        worker, queue = await self.pick(device)
+        worker, queue = await self.pick(place)
         async with queue.admit():
             response = await worker.send(method, path, body, headers)
         return response, worker
