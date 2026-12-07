@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, Callable
 
-from omnia_infer.serving.process.loopback_port import LoopbackPort
+from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.serving.request_queue import QueueFull, RequestQueue
 from omnia_infer.serving.worker import Worker
 

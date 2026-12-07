@@ -32,7 +32,7 @@ def _factory(tmp_path, env, *, operator_binaries=None):
 
 
 def _home(tmp_path):
-    from omnia_infer.home import HomeLayout
+    from omnia_infer.core.home import HomeLayout
 
     return HomeLayout(tmp_path)
 
@@ -184,7 +184,7 @@ class TestBuildHand:
     interpreter."""
 
     def _hand_spec(self, **options):
-        from omnia_infer.config.sections.model import ModelSpec as HandModelSpec
+        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
 
         return HandModelSpec(id="my-vllm-model", kind="text", engine="vllm",
                              options={"model": "Qwen/Qwen2.5-14B-Instruct-AWQ", **options})

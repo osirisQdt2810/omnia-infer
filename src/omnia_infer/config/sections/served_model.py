@@ -1,6 +1,6 @@
 """``ServedModel``: one model this gateway serves, as the catalog and the serving layer see it.
 
-0.5's hand-config ``[[models]]`` is still read as :class:`~omnia_infer.config.sections.model.
+0.5's hand-config ``[[models]]`` is still read as :class:`~omnia_infer.core.home.hand_models.
 ModelSpec` (``model.py``, kept for the transition and for hand configs, §2.9). A managed home's
 choice (prepared + selected, from the catalog) is turned into a ``ServedModel`` by
 ``services/inference/model_resolver.py``; this class carries no engine name (D6) — which engine

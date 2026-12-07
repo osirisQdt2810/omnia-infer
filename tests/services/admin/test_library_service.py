@@ -43,7 +43,7 @@ def _service(tmp_path, engine_installer, model_installer=None):
     availability = AvailabilityResolver(resolver)
     install_record = InstallRecord(tmp_path / "installed.json")
     model_library = ModelLibrary(tmp_path / "library.json")
-    from omnia_infer.home import HomeLayout
+    from omnia_infer.core.home import HomeLayout
     from omnia_infer.install import EngineUninstaller
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.serving import ModelManager

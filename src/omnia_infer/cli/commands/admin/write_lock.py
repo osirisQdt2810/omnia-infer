@@ -7,7 +7,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Iterator
 
-from omnia_infer.home import HomeLock
+from omnia_infer.core.home import HomeLock
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,7 +26,7 @@ class WriteLock:
 
     @contextmanager
     def held(self) -> Iterator[None]:
-        """Raises :class:`~omnia_infer.home.HomeInUse` when a live gateway, or another CLI
+        """Raises :class:`~omnia_infer.core.home.HomeInUse` when a live gateway, or another CLI
         write, already holds this home."""
         self._lock.acquire(self._NOT_SERVING)
         try:

@@ -3,7 +3,7 @@
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
 ``send``, ``touch``, idle tracking); what to run is the :class:`~omnia_infer.engines.
 worker_launch.WorkerLaunch` an :class:`~omnia_infer.engines.engine.Engine` already built, started
-through an injected :class:`~omnia_infer.serving.process.worker_launcher.WorkerLauncher`.
+through an injected :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
 """
 
 from __future__ import annotations
@@ -13,19 +13,35 @@ import contextlib
 import json
 import os
 import time
-from typing import TYPE_CHECKING, Callable, ClassVar, Optional
+from typing import IO, TYPE_CHECKING, Callable, ClassVar, Optional, Protocol
 
 import httpx
 
-from omnia_infer.serving.process.library_path import LibraryPath
-from omnia_infer.serving.process.loopback_port import LoopbackPort
-from omnia_infer.serving.process.run_log import RunLog
-from omnia_infer.serving.process.worker_launcher import LocalProcessLauncher, WorkerLauncher
+from omnia_infer.core.process.library_path import LibraryPath
+from omnia_infer.core.process.loopback_port import LoopbackPort
+from omnia_infer.core.process.output import RunLog
+from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.engines.worker_launch import WorkerLaunch
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
-    from omnia_infer.engines.worker_launch import WorkerLaunch
-    from omnia_infer.serving.process.trees import ProcessTree
+
+
+class WorkerLauncher(Protocol):
+    """Turns a :class:`WorkerLaunch` into a running child process — the one seam ``Worker``
+    starts through (Strategy, DIP; a future ``RemoteWorkerLauncher`` attaches to another
+    machine's worker over HTTP instead, §4)."""
+
+    def start(self, launch: WorkerLaunch, *, env: dict, log: IO[bytes]) -> ProcessTree: ...
+
+
+class LocalProcessLauncher:
+    """Starts a :class:`WorkerLaunch` as a child process on this machine."""
+
+    process_tree: ClassVar[type[ProcessTree]] = ProcessTree.for_platform()
+
+    def start(self, launch: WorkerLaunch, *, env: dict, log: IO[bytes]) -> ProcessTree:
+        return self.process_tree.launch(list(launch.argv), env=env, stdout=log, stderr=log)
 
 
 class WorkerStartFailed(RuntimeError):

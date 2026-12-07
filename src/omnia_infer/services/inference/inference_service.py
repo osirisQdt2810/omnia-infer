@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from omnia_infer.services.failures import ModelNotReady, NotConfigured
+from omnia_infer.core.errors import NotConfigured
+from omnia_infer.services.failures import ModelNotReady
 from omnia_infer.services.inference.model_resolver import ModelResolver
 from omnia_infer.services.inference.upstream_call import UpstreamCall
 

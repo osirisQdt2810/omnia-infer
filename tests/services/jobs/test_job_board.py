@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from omnia_infer.services.failures import Busy, InferFailure
+from omnia_infer.core.errors import Busy, InferFailure
 from omnia_infer.services.jobs.job_board import JobBoard
 from tests.helpers import until
 

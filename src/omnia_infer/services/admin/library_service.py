@@ -16,10 +16,11 @@ from omnia_infer_client.schemas.admin.library import (
 from omnia_infer_client.schemas.common import Mode
 
 from omnia_infer.catalog.offer import Availability, NoVariantForMode
+from omnia_infer.core.errors import BadRequest, NotFound
 from omnia_infer.engines import ENGINES
 from omnia_infer.install.disk_space import DiskSpace
 from omnia_infer.services.admin.library_dependencies import CatalogLookup, EngineInstallation
-from omnia_infer.services.failures import BadRequest, ModelNotOffered, ModeUnsupported, NotFound
+from omnia_infer.services.failures import ModelNotOffered, ModeUnsupported
 from omnia_infer.services.jobs.steps.ensure_engine_step import EnsureEngineStep, lock_fingerprint
 from omnia_infer.services.jobs.steps.fetch_weights_step import FetchWeightsStep
 from omnia_infer.services.jobs.steps.remove_model_step import RemoveModelStep
@@ -28,8 +29,8 @@ from omnia_infer.services.jobs.steps.remove_model_step import RemoveModelStep
 _REMOVE_PARTS = frozenset({"all", "env", "weights"})
 
 if TYPE_CHECKING:
+    from omnia_infer.core.home import HomeLayout
     from omnia_infer.environment import Environment
-    from omnia_infer.home import HomeLayout
     from omnia_infer.install import ModelLibrary
     from omnia_infer.services.admin.engine_service import EngineService
     from omnia_infer.services.jobs import Job, JobBoard

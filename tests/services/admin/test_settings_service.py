@@ -9,8 +9,8 @@ import dataclasses
 import pytest
 from omnia_infer_client.schemas.admin.settings import IdlePolicy, ServerSettings
 
+from omnia_infer.core.errors import BadRequest
 from omnia_infer.services.admin.settings_service import SettingsService
-from omnia_infer.services.failures import BadRequest
 
 
 def _service(tmp_path) -> SettingsService:

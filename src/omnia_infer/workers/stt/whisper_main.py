@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 
-from omnia_infer.forms import FormError, MultipartForm
+from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.workers.common import RequestError as WorkerRequestError
 from omnia_infer.workers.common import WorkerArgs, WorkerServer, retitle
 from omnia_infer.workers.stt.whisper_worker import RequestError, WhisperWorker

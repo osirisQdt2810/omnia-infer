@@ -19,7 +19,7 @@ from omnia_infer.services.jobs.steps.job_step import JobStep
 if TYPE_CHECKING:
     from omnia_infer.catalog.model_spec import ModelSpec
     from omnia_infer.catalog.model_variant import ModelVariant
-    from omnia_infer.home.selection_store import SelectionStore
+    from omnia_infer.core.home.tables import SelectionStore
     from omnia_infer.services.jobs.job import CancelToken
     from omnia_infer.services.jobs.monotonic_progress import MonotonicProgress
     from omnia_infer.services.pool_builder import WorkerPoolBuilder

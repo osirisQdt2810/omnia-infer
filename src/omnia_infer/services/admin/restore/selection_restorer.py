@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from omnia_infer.catalog import ModelCatalog
     from omnia_infer.catalog.offer import ModelOffer
+    from omnia_infer.core.home import HomeLayout
     from omnia_infer.environment import Environment
-    from omnia_infer.home import HomeLayout
     from omnia_infer.services.admin.selection_service import SelectionService
     from omnia_infer.services.pool_builder import WorkerPoolBuilder
     from omnia_infer.serving import ModelManager
@@ -56,8 +56,8 @@ class SelectionRestorer:
         except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
             import tomli as tomllib  # type: ignore[no-redef]
 
-        from omnia_infer.config.errors import ConfigError
-        from omnia_infer.config.reader import SectionReader
+        from omnia_infer.core.errors import ConfigError
+        from omnia_infer.core.home.hand_models import SectionReader
 
         try:
             data = tomllib.loads(self.home.config_file.read_text(encoding="utf-8"))

@@ -8,8 +8,8 @@ import signal
 from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.bootstrap.stdin_watch import StdinWatch
-from omnia_infer.home import HomeInUse, HomeLock
-from omnia_infer.serving.process.loopback_port import LoopbackPort
+from omnia_infer.core.home import HomeInUse, HomeLock
+from omnia_infer.core.process.loopback_port import LoopbackPort
 
 if TYPE_CHECKING:
     from omnia_infer.bootstrap.container import Container

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.config import ModelSpec
+from omnia_infer.core.home import ModelSpec
 from omnia_infer.devices import CpuLoad, Device, DeviceProbe
 
 #: What only Linux and macOS have: process groups and their signals, file modes, SIGHUP.

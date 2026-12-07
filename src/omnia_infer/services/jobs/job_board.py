@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from typing import Optional, Sequence
 
-from omnia_infer.services.failures import Busy
+from omnia_infer.core.errors import Busy
 from omnia_infer.services.jobs.job import Job
 from omnia_infer.services.jobs.job_runner import JobRunner
 from omnia_infer.services.jobs.steps.job_step import JobStep

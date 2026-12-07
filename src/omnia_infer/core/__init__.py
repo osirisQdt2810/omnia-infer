@@ -1,0 +1,11 @@
+"""Layer 0: the infrastructure every higher layer shares. Imports nothing in ``omnia_infer``
+outside ``core`` (strict), and never fastapi, uvicorn or httpx.
+
+    registry.py        Registry[T]: the one name -> class mechanism (engines, device probes)
+    errors.py          ConfigError; InferFailure (the error-model base) and its generic refusals
+    multipart_form.py  MultipartForm, FormError: the one body format the workers share
+    home/              the home folder: where it is, its layout, its lock, its config.toml tables
+    process/           child processes: trees, loopback ports, library paths, output
+
+This file imports nothing: it is copied into every engine environment (``WorkerPackage``).
+"""

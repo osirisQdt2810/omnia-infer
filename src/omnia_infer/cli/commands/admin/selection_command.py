@@ -34,7 +34,7 @@ class SelectionCommand(Command):
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.bootstrap import Container
-        from omnia_infer.config import resolve_home
+        from omnia_infer.core.home import resolve_home
 
         container = Container(resolve_home(args.home))
         if args.action == "show":
@@ -54,8 +54,8 @@ class SelectionCommand(Command):
     async def _set(self, container, args: argparse.Namespace) -> int:
         from omnia_infer_client.schemas.admin.selection import SelectionUpdate
 
-        from omnia_infer.home import HomeInUse
-        from omnia_infer.services.failures import InferFailure
+        from omnia_infer.core.errors import InferFailure
+        from omnia_infer.core.home import HomeInUse
 
         try:
             update = SelectionUpdate(
