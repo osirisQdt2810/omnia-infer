@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omnia-infer-client"
-version = "0.6.1"
+version = "0.6.2"
 description = "The omnia-infer API contract: stdlib dataclasses, a codec and a transport — no third-party imports, so Omnia can vendor it"
 readme = "README.md"
 requires-python = ">=3.10"
