@@ -6,9 +6,9 @@ from __future__ import annotations
 import json
 
 from fastapi import APIRouter, Request, Response
-from omnia_infer_client.codec import Codec
-from omnia_infer_client.schemas.openai.speech import SpeechRequest, VoiceList
 
+from omnia_infer.client.codec import Codec
+from omnia_infer.client.schemas.openai.speech import SpeechRequest, VoiceList
 from omnia_infer.core.errors import TooLarge
 from omnia_infer.server.api.policy import MAX_BODY_BYTES, CappedBody
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall, VoiceDirectory

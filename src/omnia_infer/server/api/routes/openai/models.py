@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
-from omnia_infer_client.schemas.openai.models import ModelList, ModelObject
 
+from omnia_infer.client.schemas.openai.models import ModelList, ModelObject
 from omnia_infer.core.errors import NotFound
 
 if TYPE_CHECKING:

@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Mapping, Sequence
 
-from omnia_infer_client.schemas.common import Mode
-
+from omnia_infer.client.schemas.common import Mode
 from omnia_infer.server.services.jobs.board import JobStep
 
 if TYPE_CHECKING:

@@ -100,7 +100,7 @@ class SelectionRestorer:
         return out
 
     def _register_selected(self, kind: str, choice, environment: "Environment") -> None:
-        from omnia_infer_client.schemas.common import Mode
+        from omnia_infer.client.schemas.common import Mode
 
         try:
             spec = self.catalog.get(choice.model)

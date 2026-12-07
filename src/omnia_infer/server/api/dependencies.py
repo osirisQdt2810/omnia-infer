@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 
 from fastapi import Depends, Request
 from fastapi.params import Depends as DependsType
-from omnia_infer_client.schemas.common import Scope
 
+from omnia_infer.client.schemas.common import Scope
 from omnia_infer.core.errors import Forbidden
 
 if TYPE_CHECKING:

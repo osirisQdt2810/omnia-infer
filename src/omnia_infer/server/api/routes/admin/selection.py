@@ -6,10 +6,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter
-from omnia_infer_client.schemas.admin.jobs import Job
-from omnia_infer_client.schemas.admin.selection import Selection, SelectionUpdate
-from omnia_infer_client.schemas.common import Scope
 
+from omnia_infer.client.schemas.admin.jobs import Job
+from omnia_infer.client.schemas.admin.selection import Selection, SelectionUpdate
+from omnia_infer.client.schemas.common import Scope
 from omnia_infer.server.api.dependencies import ApiDependencies
 
 if TYPE_CHECKING:

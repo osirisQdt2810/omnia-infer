@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import StreamingResponse
-from omnia_infer_client.schemas.openai.chat import ChatCompletion, ChatCompletionRequest
 
+from omnia_infer.client.schemas.openai.chat import ChatCompletion, ChatCompletionRequest
 from omnia_infer.server.api.routes.openai.stream_relay import StreamRelay
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 

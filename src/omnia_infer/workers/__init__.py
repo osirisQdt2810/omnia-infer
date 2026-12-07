@@ -2,8 +2,8 @@
 started by package path (``python -m omnia_infer.workers.<kind>``) from an engine's command.
 
 The import rule (checked by ``tests/architecture/``): from ``omnia_infer`` a worker imports only
-``omnia_infer.workers.*`` and ``omnia_infer.core.multipart_form``, anywhere in the file;
-otherwise only the stdlib, ``omnia_infer_client`` and its own engine's packages — never the
+``omnia_infer.workers.*``, ``omnia_infer.core.multipart_form`` and ``omnia_infer.client``,
+anywhere in the file; otherwise only the stdlib and its own engine's packages — never the
 gateway, fastapi, uvicorn or httpx. An engine env holds a copy of exactly that much
 (``WorkerPackage``), so a worker that reached further would fail there.
 

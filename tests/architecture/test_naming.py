@@ -22,6 +22,12 @@ GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "
 BASE_ALLOWED = frozenset({("inference", "engines"), ("server", "bootstrap", "commands")})
 #: The longest a ``__main__.py`` shim may be (N4).
 MAX_MAIN_LINES = 10
+#: The client's module paths are what its consumers (Omnia) import, and 0.7.0 moved them under
+#: ``omnia_infer`` without renaming one, so a consumer's imports change by a prefix only: these
+#: three keep the names N1 (``client/client.py``, ``client/admin_client.py``) and N5
+#: (``common.py``) would refuse.
+CLIENT_KEPT_NAMES = frozenset({"client/client.py", "client/admin_client.py",
+                               "client/schemas/common.py"})
 #: Registry keys whose module cannot carry the key's own name (N6), and why.
 N6_EXCEPTIONS = {
     "viet_tts": ("viettts", "N1: 'viet_tts.py' would end in 'tts', its own package's word"),
@@ -51,7 +57,7 @@ def _words(name: str) -> list[str]:
 def suffix_repeating_the_path(tree: SourceTree) -> list[str]:
     bad = []
     for module in tree.modules:
-        if module.is_init or module.is_main:
+        if module.is_init or module.is_main or module.rel.as_posix() in CLIENT_KEPT_NAMES:
             continue
         forms = set().union(*(path_word_forms(p) for p in module.package_parts)) \
             if module.package_parts else set()
@@ -109,7 +115,8 @@ def main_modules(tree: SourceTree) -> list[str]:
 
 # --- N5 ----------------------------------------------------------------------------------------
 def grab_bags(tree: SourceTree) -> list[str]:
-    bad = [f"{m.rel}: a grab-bag name" for m in tree.modules if m.name in GRAB_BAGS]
+    bad = [f"{m.rel}: a grab-bag name" for m in tree.modules if m.name in GRAB_BAGS
+           and m.rel.as_posix() not in CLIENT_KEPT_NAMES]
     bad += [f"{p.relative_to(tree.root)}/: a grab-bag name" for p in tree.packages
             if p.name in GRAB_BAGS]
     bad += [f"{m.rel}: base.py is only for the ABCs a package's extensions subclass"

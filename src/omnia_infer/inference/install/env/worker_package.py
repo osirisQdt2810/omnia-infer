@@ -1,8 +1,8 @@
 """``WorkerPackage``: copies the gateway's own worker-side code into every engine env.
 
 Each engine's venv is isolated (D3) and never pip-installs the gateway itself; instead this
-class copies ``omnia_infer/{__init__.py,core/__init__.py,core/multipart_form.py,workers/}`` and
-``omnia_infer_client/`` (about 40 small, stdlib-only files) into ``<home>/runtime/worker-pkg/<version>/`` once per gateway
+class copies ``omnia_infer/{__init__.py,core/__init__.py,core/multipart_form.py,workers/,client/}``
+(about 40 small, stdlib-only files) into ``<home>/runtime/worker-pkg/<version>/`` once per gateway
 version, and drops a ``.pth`` file into an env's site-packages pointing at it — no network, no
 symlinks (Windows), and it works under ``python -I``.
 """
@@ -20,12 +20,11 @@ _PTH_NAME = "omnia_infer_worker.pth"
 
 
 class WorkerPackage:
-    def __init__(self, version: str, server_source: Path, client_source: Path) -> None:
+    def __init__(self, version: str, server_source: Path) -> None:
         #: The INSTALLED ``omnia_infer`` package's own directory (``Path(omnia_infer.__file__)
-        #: .parent``), and likewise for ``omnia_infer_client``.
+        #: .parent``).
         self.version = version
         self._server_source = server_source
-        self._client_source = client_source
 
     def ensure(self, runtime_dir: Path) -> Path:
         """``<runtime_dir>/worker-pkg/<version>/``, (re)built when this version is not there."""
@@ -42,7 +41,7 @@ class WorkerPackage:
         for name in ("__init__.py", "multipart_form.py"):
             shutil.copy2(self._server_source / "core" / name, dest_pkg / "core" / name)
         shutil.copytree(self._server_source / "workers", dest_pkg / "workers")
-        shutil.copytree(self._client_source, target / "omnia_infer_client")
+        shutil.copytree(self._server_source / "client", dest_pkg / "client")
         marker.write_text(self.version, encoding="utf-8")
         return target
 

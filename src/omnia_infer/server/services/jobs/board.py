@@ -74,8 +74,8 @@ class Job:
         return self.progress.value
 
     def to_schema(self):
-        """This job as the wire shape (``omnia_infer_client.schemas.admin.jobs.Job``)."""
-        from omnia_infer_client.schemas.admin.jobs import Job as JobSchema
+        """This job as the wire shape (``omnia_infer.client.schemas.admin.jobs.Job``)."""
+        from omnia_infer.client.schemas.admin.jobs import Job as JobSchema
 
         return JobSchema(id=self.id, kind=self.kind, target=self.target, state=self.state,
                          percent=self.percent, message=self.message, error_code=self.error_code)

@@ -24,8 +24,7 @@ import abc
 import dataclasses
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, TypeVar
 
-from omnia_infer_client.schemas.common import Kind, Mode
-
+from omnia_infer.client.schemas.common import Kind, Mode
 from omnia_infer.core.registry import Registry
 from omnia_infer.inference.engines.options import EngineOptions, NoOptions
 from omnia_infer.inference.engines.requirements import InstallPlan
