@@ -80,6 +80,64 @@ def test_a_removed_05_route_fails_closed(schema, method, path):
     assert as_admin.status_code == 404
 
 
+def _register_a_model(container, model_id: str, kind: str):
+    """A minimal served model of ``kind``, registered directly on the real
+    ``container.model_manager`` (the ``test_a_busy_engine_...`` test's own pattern): enough for
+    ``ModelManager.route()`` to have a served list to compare a bogus request's ``model``
+    against, so it raises ``ModelNotServed`` instead of answering "nothing of this kind yet"."""
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
+
+    pool = WorkerPool(model_id, 0, container.home.logs_dir,
+                      launch_factory=lambda port, device: None)
+    container.model_manager.register(model_id, kind, pool, "cpu", False, "test-engine")
+
+
+def _token(container, name: str) -> str:
+    container.lockout._failures.clear()
+    container.lockout._blocked_until.clear()
+    return container.tokens.issue(name)
+
+
+@pytest.mark.parametrize("path, kind, served_model, body", [
+    ("/v1/chat/completions", "text", "known-chat", {"model": "bogus",
+                                                     "messages": [{"role": "user", "content": "hi"}]}),
+    ("/v1/completions", "text", "known-completions", {"model": "bogus", "prompt": "hi"}),
+    ("/v1/embeddings", "embeddings", "known-embed", {"model": "bogus", "input": "hi"}),
+    ("/v1/audio/speech", "tts", "known-tts", {"model": "bogus", "input": "hi"}),
+    ("/v1/images/generations", "image", "known-image", {"model": "bogus", "prompt": "hi"}),
+])
+def test_an_unknown_model_answers_404_model_not_served(schema, path, kind, served_model, body):
+    """The bug this guards against: ``ModelNotServed`` (a bare ``LookupError``) escaping
+    ``InferenceService.call()`` uncaught, so a request naming a model this server does not
+    serve answered a bare 500 instead of the one error model's ``model_not_served`` (404) — on
+    every route that resolves a model, not only ``/v1/audio/speech`` where it was first seen."""
+    client, container, _spec = schema
+    _register_a_model(container, served_model, kind)
+    token = _token(container, f"unknown-model-{served_model}")
+    try:
+        response = client.post(path, headers={"Authorization": f"Bearer {token}"}, json=body)
+    finally:
+        container.model_manager.unregister(served_model)
+    assert response.status_code == 404, response.text
+    assert response.json()["error"]["code"] == "model_not_served"
+
+
+def test_audio_transcriptions_with_an_unknown_model_answers_404_model_not_served(schema):
+    """Same contract, through a multipart body (``MultipartForm`` reads ``model`` from its
+    fields, not the JSON path the other routes take)."""
+    client, container, _spec = schema
+    _register_a_model(container, "known-stt", "stt")
+    token = _token(container, "unknown-model-stt")
+    try:
+        response = client.post(
+            "/v1/audio/transcriptions", headers={"Authorization": f"Bearer {token}"},
+            data={"model": "bogus"}, files={"file": ("a.wav", b"RIFF....WAVE", "audio/wav")})
+    finally:
+        container.model_manager.unregister("known-stt")
+    assert response.status_code == 404, response.text
+    assert response.json()["error"]["code"] == "model_not_served"
+
+
 def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema):
     """The whole HTTP path: a served model whose only device is taken answers the one error
     shape with ``engine_busy`` and a ``Retry-After`` header, not a 500."""

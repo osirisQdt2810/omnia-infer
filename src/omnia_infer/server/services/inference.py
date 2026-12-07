@@ -16,11 +16,13 @@ from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.core.errors import NotConfigured
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.inference.engines.launch import InsufficientMemory
+from omnia_infer.inference.serving import ModelNotServed
 from omnia_infer.inference.serving.scheduling.placement import EngineBusy
 from omnia_infer.server.services.failures import (
     EngineBusyFailure,
     GpuUnavailable,
     ModelNotReady,
+    ModelNotServedFailure,
 )
 
 if TYPE_CHECKING:
@@ -107,14 +109,18 @@ class InferenceService:
             ``(response, worker)`` — the worker is touched once a streamed reply ends.
 
         Raises:
-            ~omnia_infer.inference.serving.ModelNotServed: a named model is not one of ``kind``.
+            ModelNotServedFailure: a named model is not one of ``kind`` this server serves
+                (``model_not_served``, 404).
             NotConfigured: no model of ``kind`` is set up yet, and no job is changing that.
             ModelNotReady: the model is still being prepared or selected.
             GpuUnavailable: the device chosen for it lacks the memory it needs right now.
             EngineBusyFailure: its device is taken right now (``engine_busy``, Retry-After).
         """
-        model_id = self.model_manager.route(kind, ModelResolver.requested_model(
-            call.body, call.headers.get("content-type", "")))
+        try:
+            model_id = self.model_manager.route(kind, ModelResolver.requested_model(
+                call.body, call.headers.get("content-type", "")))
+        except ModelNotServed as exc:
+            raise ModelNotServedFailure(str(exc), model=exc.requested) from exc
         if model_id is None:
             if self._reconfiguring(kind):
                 raise ModelNotReady(f"no {kind} model is set up yet; a job is still applying "
