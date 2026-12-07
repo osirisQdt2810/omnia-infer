@@ -4,6 +4,8 @@ A download that runs the disk full fails part-way, after minutes, with an operat
 that names neither the fetch nor the room it needed. Asked first, the answer is immediate and
 says both: ``not enough disk space: need 2.6 GB, have 1.1 GB``. Moved from 0.5's
 ``managed/fetching/disk.py``.
+
+Holds: ``DiskFullError``, ``DiskSpace``.
 """
 
 from __future__ import annotations

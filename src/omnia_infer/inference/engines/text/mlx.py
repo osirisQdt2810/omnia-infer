@@ -1,4 +1,7 @@
-"""MLX's own ``mlx_lm.server``: Apple Silicon's native framework — GPU only (§2.4)."""
+"""MLX's own ``mlx_lm.server``: Apple Silicon's native framework — GPU only (§2.4).
+
+Holds: ``MlxOptions``, ``MlxEngine``.
+"""
 
 from __future__ import annotations
 

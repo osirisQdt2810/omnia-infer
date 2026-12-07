@@ -3,6 +3,8 @@
 ``[queue] depth = 16, timeout_seconds = 120``: a request past the slots waits in a FIFO room no
 deeper than ``depth``; past that, or past ``timeout_seconds`` in it, the answer is
 ``503 queue_full`` with ``Retry-After`` — never an unbounded wait.
+
+Holds: ``QueueFull``, ``RequestQueue``.
 """
 
 from __future__ import annotations

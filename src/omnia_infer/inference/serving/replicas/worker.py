@@ -4,6 +4,8 @@
 ``send``, ``touch``, idle tracking); what to run is the :class:`~omnia_infer.inference.engines.
 worker_launch.WorkerLaunch` an :class:`~omnia_infer.inference.engines.base.Engine` already built, started
 through an injected :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
+
+Holds: ``WorkerLauncher``, ``LocalProcessLauncher``, ``WorkerStartFailed``, ``Worker``.
 """
 
 from __future__ import annotations

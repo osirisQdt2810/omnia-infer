@@ -8,6 +8,8 @@ being killed from Task Manager included, Windows closes its handle and ends ever
 A stop asks first: the leader runs in a process group of its own (``CREATE_NEW_PROCESS_GROUP``)
 and gets CTRL_BREAK, which ends a console program. That needs a console to send it through; a
 gateway started without one (by Omnia, say) cannot ask, and ends the job at once instead.
+
+Holds: ``JobApi``, ``WindowsJob``.
 """
 
 from __future__ import annotations

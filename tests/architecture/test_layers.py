@@ -1,204 +1,191 @@
-"""The dependency layering (§3, D1-D8): a higher layer may import a lower one, never the other
-way. A cycle, or a low-level package reaching up, is how "the engine knows about the API" slips
-in a line at a time; this test fails the build the day it does.
+"""Layer rules (L1-L11): a higher layer may import a lower one, never the other way. A cycle, or
+a low-level package reaching up, is how "the engine knows about the API" slips in a line at a
+time; these checks fail the build the day it does.
 
-Checked on module-level imports only (a function-local import, like ``devices.registry.detect``'s
-deferred ``import omnia_infer.devices.probes``, is a deliberate runtime wiring choice, not a layering
-fact) and skips anything inside ``if TYPE_CHECKING:`` — a type-only reference costs nothing at
-import time, so it is exempt from the layer order the same way ``engines/`` exempts its type
-hints onto ``ServedModel``/``Device``/``EngineEnv`` without a runtime dependency on their layers.
+A module's unit is its top-level package; for the grouping packages ``inference`` and
+``server``, their second-level package. ``workers/`` is outside the chain (``test_workers.py``).
+
+Every check is a function over a :class:`~tests.architecture.source_tree.SourceTree`; each is run
+once on the real tree and once on a synthetic tree with a planted violation, which it must
+report.
 """
 
 from __future__ import annotations
 
-import ast
-from pathlib import Path
-from typing import Optional
-
 import pytest
 
-import omnia_infer
+from tests.architecture.source_tree import (
+    DEFERRED,
+    MODULE,
+    TYPE_CHECKING,
+    SourceTree,
+    synthetic_tree,
+    unit_of,
+)
 
-SOURCE = Path(omnia_infer.__file__).resolve().parent
+TREE = SourceTree()
 
-#: Lower index = more foundational. A package may import its own layer or any EARLIER one.
-#:
-#: ``home`` and ``auth`` hold nothing but stdlib (hand-rolled TOML/JSON, hashlib) so they sit at
-#: the foundation beside ``config``/``environment``/``devices``; ``install``'s own layer sits
-#: above ``serving`` because it reuses ``serving.process``'s generic process utilities
-#: (``FailureOutput``, ``LibraryPath``) to verify a freshly installed binary actually runs — a
-#: narrow, one-directional reuse of process plumbing, not a reach into request-serving logic.
+#: Lower index = more foundational. A unit may import its own unit or an EARLIER layer (L1).
 LAYERS: tuple[frozenset[str], ...] = (
-    frozenset({"core", "devices"}),
-    frozenset({"inference.engines"}),
-    frozenset({"inference.catalog"}),
-    frozenset({"inference.install", "inference.serving"}),
+    frozenset({"core"}),
+    frozenset({"devices"}),
+    frozenset({"inference.engines", "inference.catalog"}),  # catalog may import engines
+    frozenset({"inference.install", "inference.serving"}),  # siblings, never each other
     frozenset({"server.services"}),
     frozenset({"server.api"}),
     frozenset({"server.bootstrap"}),
     frozenset({"cli", "__main__"}),
 )
-#: Package -> its layer index, for every package the order above covers.
-LAYER_OF: dict[str, int] = {name: i for i, layer in enumerate(LAYERS) for name in layer}
+LAYER_OF = {unit: index for index, layer in enumerate(LAYERS) for unit in layer}
+EVERYWHERE = (MODULE, TYPE_CHECKING, DEFERRED)
+#: Strict rules (every import, wherever it sits): unit -> the units it may import (L2-L7).
+ONLY = {
+    "core": {"core"},                                                        # L2
+    "devices": {"core", "devices"},                                          # L3
+    "inference.engines": {"core", "devices", "inference.engines"},          # L4
+    "inference.catalog": {"core", "devices", "inference.engines",           # L5
+                          "inference.catalog"},
+}
+NEVER = {
+    "inference.install": {"inference.serving"},                              # L6
+    "inference.serving": {"inference.install"},                              # L6
+    "server.services": {"server.api", "server.bootstrap", "cli"},            # L7
+}
+#: L5's one allowlisted reach outside its layer: a deferred read of data only.
+ALLOWED = {("inference/catalog/entries/tts.py", "omnia_infer.workers.tts.pins")}
+#: L9: where each third-party library may be imported, by unit or module path prefix.
+THIRD_PARTY = {
+    "fastapi": ("server.api", "server.bootstrap"),
+    "uvicorn": ("server.bootstrap",),
+    "httpx": ("inference.serving", "inference.install.fetch",
+              "server.api.routes.openai.stream_relay"),
+}
+#: L10: packages that only group units.
+GROUPING_INITS = ("inference/__init__.py", "server/__init__.py",
+                  "server/api/routes/__init__.py")
 
-#: ``workers/`` is a child process's own entry point, not part of the server's layer chain: it
-#: may import stdlib, third-party ML libraries, the wire schemas (``omnia_infer_client``), and
-#: itself — never a server-side package, or a worker started on an old client/server pin would
-#: break on an import that did not exist when it was pinned.
-#: Packages that only group units: a module's unit is their second-level package.
-_GROUPING = frozenset({"inference", "server"})
-WORKERS_ALLOWED = frozenset({"core", "workers"})
+
+def _unit(module) -> str:
+    return unit_of(module.dotted)
 
 
-def _top_package(path: Path) -> Optional[str]:
-    rel = path.relative_to(SOURCE.parent).with_suffix("")
-    parts = rel.parts
-    if len(parts) < 2:
-        return None  # omnia_infer/__init__.py itself, or a stray top-level module
-    if parts[1] in _GROUPING and len(parts) > 3:
-        return f"{parts[1]}.{parts[2]}"
-    return parts[1]
+def _allowed(module, target: str) -> bool:
+    return (module.rel.as_posix(), target) in ALLOWED
 
 
-def _type_checking_node_ids(tree: ast.Module) -> set[int]:
-    """Every node inside an ``if TYPE_CHECKING:`` block (its own test included)."""
-    ids: set[int] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.If):
+# --- L1 ----------------------------------------------------------------------------------------
+def upward_imports(tree: SourceTree) -> list[str]:
+    bad = []
+    for module in tree.modules:
+        layer = LAYER_OF.get(_unit(module))
+        if layer is None:
             continue
-        test = node.test
-        is_type_checking = (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-            isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")
-        if is_type_checking:
-            ids.update(id(child) for child in ast.walk(node))
-    return ids
+        for target in tree.reached(module, MODULE):
+            other = LAYER_OF.get(unit_of(target))
+            if other is not None and other > layer and unit_of(target) != _unit(module):
+                bad.append(f"{module.rel}: imports {target} (layer {other}) at module level "
+                           f"from layer {layer}")
+    return bad
 
 
-def _module_level_omnia_imports(path: Path) -> list[str]:
-    """Every ``omnia_infer.<pkg>`` this module imports at module level, outside TYPE_CHECKING."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    skip = _type_checking_node_ids(tree)
-    found = []
-    for node in tree.body:
-        if id(node) in skip:
-            continue
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            names = [node.module]
-        else:
-            continue
-        for dotted in names:
-            parts = dotted.split(".")
-            if parts[0] == "omnia_infer" and len(parts) > 2 and parts[1] in _GROUPING:
-                found.append(f"{parts[1]}.{parts[2]}")
-            elif parts[0] == "omnia_infer" and len(parts) > 1:
-                found.append(parts[1])
-    return found
-
-
-SOURCE_FILES = sorted(p for p in SOURCE.rglob("*.py") if "__pycache__" not in p.parts)
-
-
-@pytest.mark.parametrize("path", SOURCE_FILES, ids=lambda p: str(p.relative_to(SOURCE.parent)))
-def test_a_package_only_imports_an_earlier_layer(path: Path):
-    this_pkg = _top_package(path)
-    if this_pkg is None or this_pkg not in LAYER_OF:
-        pytest.skip(f"{this_pkg!r} is not part of the layered server (e.g. workers/, presets/)")
-    this_layer = LAYER_OF[this_pkg]
-    for imported in _module_level_omnia_imports(path):
-        if imported == this_pkg or imported not in LAYER_OF:
-            continue
-        imported_layer = LAYER_OF[imported]
-        assert imported_layer <= this_layer, (
-            f"{path.relative_to(SOURCE.parent)} (layer {this_layer}, {this_pkg!r}) imports "
-            f"{imported!r} (layer {imported_layer}) at module level — a lower layer may not "
-            "depend on a higher one")
-
-
-def test_engines_never_imports_the_layers_built_on_it():
-    """D1-D8's own rule, named directly: the stateless ``Engine`` ABC must stay servable by a
-    CLI, a test, or the real gateway alike, with nothing above it imported back in."""
-    forbidden = frozenset({"api", "services", "serving", "install", "bootstrap", "cli"})
-    for path in SOURCE_FILES:
-        if _top_package(path) != "inference.engines":
-            continue
-        hit = forbidden & set(_module_level_omnia_imports(path))
-        assert not hit, f"{path.relative_to(SOURCE.parent)} imports {sorted(hit)}"
-
-
-WORKER_FILES = sorted(p for p in SOURCE_FILES if _top_package(p) == "workers")
-
-
-@pytest.mark.parametrize("path", WORKER_FILES, ids=lambda p: str(p.relative_to(SOURCE.parent)))
-def test_a_worker_imports_only_forms_and_its_own_kind(path: Path):
-    stray = [name for name in _module_level_omnia_imports(path) if name not in WORKERS_ALLOWED]
-    assert not stray, (
-        f"{path.relative_to(SOURCE.parent)} imports {stray} — a worker process is started by a "
-        "pinned lock that may predate a server-side change, so it must not depend on one")
-
-
-def test_api_never_imports_serving_directly():
-    """``api`` reaches a worker only through ``services`` (§3.2): a route that imported
-    ``serving`` itself would have its own copy of what a worker is, not one seam for it."""
-    for path in SOURCE_FILES:
-        if _top_package(path) != "server.api":
-            continue
-        hit = "inference.serving" in _module_level_omnia_imports(path)
-        assert not hit, f"{path.relative_to(SOURCE.parent)} imports serving directly"
-
-
-def test_fastapi_is_imported_only_in_api_and_bootstrap():
-    """§3.2's own rule, named directly: FastAPI is an HTTP-layer concern, never a service's or
-    a catalog's own — a service that imported it could not be driven from the CLI without one."""
-    allowed = {"server.api", "server.bootstrap"}
-    for path in SOURCE_FILES:
-        pkg = _top_package(path)
-        if pkg in allowed or pkg is None:
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        skip = _type_checking_node_ids(tree)
-        for node in tree.body:
-            if id(node) in skip:
+# --- L2-L7 -------------------------------------------------------------------------------------
+def strict_unit_rules(tree: SourceTree) -> list[str]:
+    bad = []
+    for module in tree.modules:
+        unit = _unit(module)
+        for target in tree.reached(module, *EVERYWHERE):
+            reached = unit_of(target)
+            if _allowed(module, target) or reached == "__init__":
                 continue
-            names = ([a.name for a in node.names] if isinstance(node, ast.Import)
-                    else [node.module] if isinstance(node, ast.ImportFrom) and node.module
-                    else [])
-            hit = any(name == "fastapi" or name.startswith("fastapi.") for name in names)
-            assert not hit, f"{path.relative_to(SOURCE.parent)} imports fastapi"
+            if unit in ONLY and reached not in ONLY[unit]:
+                bad.append(f"{module.rel}: {unit} may not import {target}")
+            if reached in NEVER.get(unit, ()):
+                bad.append(f"{module.rel}: {unit} never imports {target}")
+        if module.package_parts[:2] == ("devices", "machine"):
+            stray = [t for t in tree.reached(module, *EVERYWHERE)
+                     if unit_of(t) != "core" and not t.startswith("omnia_infer.devices.machine")]
+            bad += [f"{module.rel}: devices/machine imports only core, not {t}" for t in stray]
+    return bad
 
 
-def test_selection_service_has_no_engine_installer():
-    """§2.6's own separation, named directly: preparing an engine's environment and choosing a
-    model are different jobs (D7) — ``SelectionService`` must never be ABLE to install one."""
-    path = SOURCE / "server" / "services" / "admin" / "selection.py"
-    assert "EngineInstaller" not in path.read_text(encoding="utf-8")
+# --- L8 ----------------------------------------------------------------------------------------
+def api_reaching_inference(tree: SourceTree) -> list[str]:
+    return [f"{m.rel}: server.api reaches {t} at module level; go through services"
+            for m in tree.modules if _unit(m) == "server.api"
+            for t in tree.reached(m, MODULE) if t.startswith("omnia_infer.inference.")]
 
 
-def _imports_bootstrap_anywhere(path: Path) -> bool:
-    """Every ``omnia_infer.server.bootstrap`` import this module has, INCLUDING one that only sits
-    inside ``if TYPE_CHECKING:`` (unlike :func:`_module_level_omnia_imports`, which is for the
-    generic layer-order check above — a type-only reference costs nothing at runtime, so that
-    one rightly exempts it; this one is strict on purpose, see the test that uses it)."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            names = [node.module]
-        else:
-            continue
-        if any(name == "omnia_infer.server.bootstrap" or name.startswith("omnia_infer.server.bootstrap.")
-              for name in names):
-            return True
-    return False
+# --- L9 ----------------------------------------------------------------------------------------
+def third_party_out_of_place(tree: SourceTree) -> list[str]:
+    bad = []
+    for module in tree.modules:
+        dotted = module.dotted.split(".", 1)[-1]
+        for imp in module.imports:
+            places = THIRD_PARTY.get(imp.top)
+            if places is not None and not any(
+                    _unit(module) == p or dotted == p or dotted.startswith(p + ".")
+                    for p in places):
+                bad.append(f"{module.rel}: imports {imp.top}, which belongs in "
+                           f"{', '.join(places)} only")
+    return bad
 
 
-def test_services_never_names_bootstrap_even_under_type_checking():
-    """``server.services`` never imports ``bootstrap``, not even as a ``TYPE_CHECKING``-only
-    forward reference."""
-    for path in SOURCE_FILES:
-        if _top_package(path) != "server.services":
-            continue
-        assert not _imports_bootstrap_anywhere(path), (
-            f"{path.relative_to(SOURCE.parent)} imports bootstrap")
+# --- L10 ---------------------------------------------------------------------------------------
+def grouping_imports(tree: SourceTree) -> list[str]:
+    return [f"{m.rel}: a grouping package imports nothing" for m in tree.modules
+            if m.rel.as_posix() in GROUPING_INITS and m.imports]
+
+
+# --- L11 ---------------------------------------------------------------------------------------
+def selection_installing(tree: SourceTree) -> list[str]:
+    """Preparing an engine's environment and choosing a model are different jobs (D7):
+    ``SelectionService`` must never be ABLE to install one."""
+    return [f"{m.rel}: names EngineInstaller" for m in tree.modules
+            if m.rel.as_posix() == "server/services/admin/selection.py"
+            and "EngineInstaller" in m.text]
+
+
+CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
+          "L9": third_party_out_of_place, "L10": grouping_imports, "L11": selection_installing}
+
+
+def test_every_unit_has_a_layer():
+    units = {_unit(m) for m in TREE.modules} - {"__init__", "workers", "inference", "server"}
+    assert units - set(LAYER_OF) == set()
+
+
+@pytest.mark.parametrize("rule", sorted(CHECKS))
+def test_the_tree_keeps_the_layer_rule(rule):
+    assert CHECKS[rule](TREE) == []
+
+
+# --- each check fails on a planted violation ---------------------------------------------------
+_VIOLATIONS = {
+    "L1": {"__init__.py": "", "core/__init__.py": "",
+           "core/x.py": "from omnia_infer.server.api import app\n",
+           "server/__init__.py": "", "server/api/__init__.py": "", "server/api/app.py": ""},
+    "L2-L7": {"__init__.py": "", "core/__init__.py": "",
+              "core/x.py": "def f():\n    from omnia_infer.devices import probe\n",
+              "devices/__init__.py": "", "devices/machine/__init__.py": "",
+              "devices/machine/host.py": "from omnia_infer.devices import probe\n",
+              "inference/__init__.py": "", "inference/install/__init__.py": "",
+              "inference/install/a.py": "from typing import TYPE_CHECKING\n"
+                                        "if TYPE_CHECKING:\n"
+                                        "    from omnia_infer.inference.serving import b\n",
+              "server/__init__.py": "", "server/services/__init__.py": "",
+              "server/services/c.py": "import omnia_infer.cli\n"},
+    "L8": {"__init__.py": "", "server/__init__.py": "", "server/api/__init__.py": "",
+           "server/api/r.py": "from omnia_infer.inference.serving import ModelManager\n"},
+    "L9": {"__init__.py": "", "core/__init__.py": "", "core/x.py": "import httpx\n",
+           "server/__init__.py": "", "server/services/__init__.py": "",
+           "server/services/y.py": "def f():\n    import uvicorn\n"},
+    "L10": {"__init__.py": "", "inference/__init__.py": "import os\n"},
+    "L11": {"__init__.py": "", "server/services/admin/selection.py": "EngineInstaller = None\n"},
+}
+_EXPECTED_HITS = {"L1": 1, "L2-L7": 4, "L8": 1, "L9": 2, "L10": 1, "L11": 1}
+
+
+@pytest.mark.parametrize("rule", sorted(CHECKS))
+def test_each_layer_check_reports_a_planted_violation(rule, tmp_path):
+    tree = synthetic_tree(tmp_path, _VIOLATIONS[rule])
+    assert len(CHECKS[rule](tree)) == _EXPECTED_HITS[rule], CHECKS[rule](tree)

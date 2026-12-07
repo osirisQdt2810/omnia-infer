@@ -20,8 +20,8 @@ steps.
    Give other people or devices ordinary tokens (without `--admin`): they can use the models, and
    see the choices, but not change them.
 3. Run it: `scripts/run.sh` (or `.venv/bin/omnia-infer serve`). As a background service, follow
-   the NVIDIA guide's [Run](nvidia.md#run) section, leaving `OMNIA_INFER_CONFIG` out of
-   `deploy/omnia-infer.env`: it then serves the config `init` wrote in this folder.
+   the NVIDIA guide's [Run](nvidia.md#run) section; `deploy/omnia-infer.env` names the folder it
+   serves (`OMNIA_INFER_HOME`), or nothing for this one.
 
 Run it without `--mode`: each model's mode is in its config, and Omnia changes it there.
 
@@ -102,11 +102,8 @@ the processor, even in GPU mode. Then tell omnia-infer to use it:
 .venv/bin/omnia-infer init --llamacpp-binary bin/llama-server
 ```
 
-`init` runs it once to check it starts, and refuses it with the reason when it does not (for
-example a library it cannot find). Your mode and models are kept. From then on every text model
-runs on it, no prebuilt build is downloaded, and later changes from Omnia keep it. Restart
-omnia-infer afterwards. `capabilities` then shows the engine as `local`, with its path and the
-GPU backend it was built for.
+Your mode and models are kept. From then on every text model runs on it, no prebuilt build is
+downloaded, and later changes from Omnia keep it. Restart omnia-infer afterwards.
 
 To go back to the prebuilt builds: `.venv/bin/omnia-infer init --llamacpp-binary ""`.
 
@@ -115,8 +112,9 @@ If a model fails to start, the reason Omnia shows ends with the last lines the e
 
 ## Moving from a hand-written config
 
-A server that ran `configs/<name>.toml` keeps working as it was: Omnia shows its models but cannot
-change them ("set in its config file"). To move it to this setup, stop it, run the steps above
-in the same folder (its tokens and downloads stay), point the service at the folder instead of the
-config, and start it again. Models served by other engines (vLLM, an image model) can stay in a
-hand-written config served by a second omnia-infer on another port.
+A hand-written `[[models]]` list in the folder's `config.toml` is still served as written: Omnia
+shows those models but cannot change them ("set in its config file"). A folder set up by
+omnia-infer 0.5 or older (or by omnia-llm) is no longer converted, and its single old key is no
+longer read: set it up again with the steps above (tokens already issued keep working). Models
+served by other engines (vLLM, an image model) can stay in a hand-written list beside the ones
+Omnia chooses.

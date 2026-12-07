@@ -5,6 +5,8 @@
 
 Pinned builds and the shared CUDA runtime (§2.4 "Download economy"), moved byte for byte from
 0.5's ``managed/pins/builds.py`` (release ``b12977``) and ``managed/pins/gpu_libs.py``.
+
+Holds: ``LlamaCppOptions``, ``ContextOverflow``, ``LlamaCppEngine``.
 """
 
 from __future__ import annotations

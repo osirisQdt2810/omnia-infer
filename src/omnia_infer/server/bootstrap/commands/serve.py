@@ -6,7 +6,7 @@ import argparse
 
 from omnia_infer.server.bootstrap.commands.base import Command, Failure
 
-#: ``[server] port`` default, unchanged since 0.3 (``config/sections/server.py``).
+#: The gateway's default port, unchanged since 0.3.
 DEFAULT_PORT = 8721
 
 

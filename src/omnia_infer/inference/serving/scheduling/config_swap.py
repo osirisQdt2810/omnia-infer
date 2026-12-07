@@ -4,6 +4,8 @@ Every request runs inside :meth:`using`, which counts it; :meth:`swap` waits (up
 ``drain_timeout_seconds``) for the requests in flight to finish, holding new ones back, then
 calls the swap itself. A streamed reply is counted until its headers are sent, so a swap may cut
 a long stream short.
+
+Holds: ``DrainTimeout``, ``ConfigSwap``.
 """
 
 from __future__ import annotations

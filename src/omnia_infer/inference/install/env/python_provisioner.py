@@ -3,6 +3,8 @@
 ADR-051, moved server-side: kokoro needs Python ``>=3.10,<3.13`` while the gateway may run
 3.13, so its env is built from whichever interpreter satisfies it — a host one if there is one,
 else :class:`~omnia_infer.inference.install.env.python_builds.StandalonePythonPins`'s own.
+
+Holds: ``NoPythonAvailable``, ``PythonProvisioner``.
 """
 
 from __future__ import annotations

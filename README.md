@@ -39,7 +39,7 @@ and mode from Omnia: [a server you set up from Omnia](docs/guidance/managed-serv
 Each guide ends with the values to enter in Omnia. After that, you can
 [use it from other computers](docs/guidance/remote-access.md) or
 [change or add models](docs/guidance/models.md). Programs that set a server up on someone's behalf
-use [the setup API](docs/setup-api.md). To build a server of your own instead, see
+use the admin API (`/admin/*`, its contract in [docs/openapi.json](docs/openapi.json)). To build a server of your own instead, see
 [what Omnia expects from a server](https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/server-contract.md).
 
 ## In this repository
@@ -49,7 +49,7 @@ use [the setup API](docs/setup-api.md). To build a server of your own instead, s
 | `configs/` | Ready-made setups, one per kind of machine |
 | `scripts/` | Install and run |
 | `deploy/` | Run it as a background service, and publish it over HTTPS |
-| `docs/` | The guides above, and the setup API |
+| `docs/` | The guides above, and the API contract (`openapi.json`) |
 | `src/`, `tests/` | The server and its tests; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
 
 What it downloads and keeps stays inside its home folder (this one, for a checkout): models in

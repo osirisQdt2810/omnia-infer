@@ -3,6 +3,8 @@
 One process entry point for every TTS worker: they share the request shape
 (``POST /v1/audio/speech``) and the stdlib :class:`~omnia_infer.workers.server.WorkerServer`
 front; only which synthesizer answers (and its own load arguments) differs.
+
+Holds: ``Synthesizer``, ``TtsApp``.
 """
 
 from __future__ import annotations

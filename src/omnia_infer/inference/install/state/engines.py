@@ -1,5 +1,8 @@
 """``InstallRecord``: ``engines/<name>/installed.json`` — each engine mode installed, its
-lock's SHA-256, the omnia-infer version and the time."""
+lock's SHA-256, the omnia-infer version and the time.
+
+Holds: ``EngineInstallEntry``, ``InstallRecord``.
+"""
 
 from __future__ import annotations
 

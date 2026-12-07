@@ -2,6 +2,11 @@
 InferFailure`; :class:`~omnia_infer.server.api.policy.errors.ErrorHandlers` alone turns one into an HTTP
 response (§2.8's error model). No FastAPI, no httpx: a service module may be imported and tested
 without either.
+
+Holds: ``UnknownModel``, ``ModelNotReady``, ``ModelNotPrepared``, ``ModelNotOffered``,
+``ModeUnsupported``, ``EngineUnusableFailure``, ``DiskFull``, ``FetchFailed``,
+``GpuUnavailable``, ``QueueFullFailure``, ``EngineError``, ``ExceedContextSize``,
+``ModelNotServedFailure``.
 """
 
 from __future__ import annotations

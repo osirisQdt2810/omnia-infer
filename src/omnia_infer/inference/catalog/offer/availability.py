@@ -3,6 +3,8 @@
 
 Judged against CAPACITY, never current use: whether a model can ever run somewhere does not
 change by the minute the way free memory does (momentary contention is ``Placement``'s job).
+
+Holds: ``Availability``, ``AvailabilityResult``, ``AvailabilityResolver``.
 """
 
 from __future__ import annotations

@@ -1,5 +1,8 @@
 """``ModelManager``: every model this gateway serves right now — building replicas, routing a
-request to the right one, sharing devices between them."""
+request to the right one, sharing devices between them.
+
+Holds: ``ModelNotServed``, ``ModelManager``.
+"""
 
 from __future__ import annotations
 

@@ -77,7 +77,7 @@ class WorkerLaunch:
     health_path: str = "/health"
     ready_timeout_seconds: float = 900.0
     #: How many requests one replica of this launch takes at once (the engine's default; a
-    #: model may override it, ``serving/request_queue.py``).
+    #: model may override it, ``inference/serving/replicas/request_queue.py``).
     concurrency: int = 1
     #: Folders of runtime libraries the launched process loads that are not beside it (Windows'
     #: CUDA runtime, ``LibraryPath``).

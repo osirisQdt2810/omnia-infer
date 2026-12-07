@@ -3,6 +3,8 @@
 0.5's rules, carried over: prefer a device already held (models share one); with
 ``[devices] single_device``, only that device will do — stopping the idle resident in the way
 when there is one, refusing when every resident is still busy past ``drain_timeout_seconds``.
+
+Holds: ``EngineBusy``, ``Resident``, ``Placement``.
 """
 
 from __future__ import annotations
