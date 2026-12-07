@@ -17,7 +17,7 @@ from tests.architecture.source_tree import SOURCE
 TESTS = Path(__file__).resolve().parents[1]
 #: ``tests/`` files about the repository itself, not one module.
 REPOSITORY_TESTS = frozenset({"test_repository.py", "test_version_lockstep.py",
-                              "test_lock_engines.py"})
+                              "test_lock_engines.py", "test_review_shards.py"})
 
 
 def subjectless_tests(tests: Path, source: Path) -> list[str]:
