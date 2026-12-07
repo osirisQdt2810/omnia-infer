@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Mapping, Optional
 from omnia_infer.inference.serving.scheduling.placement import Placement, Resident
 
 if TYPE_CHECKING:
-    from omnia_infer.devices import DeviceProbe
+    from omnia_infer.devices import Device, DeviceProbe
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
 
@@ -42,10 +42,13 @@ class _Entry:
 
 class ModelManager:
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, single_device: bool = False,
-                exclusive: bool = False) -> None:
+                exclusive: bool = False, user_exclusive: bool = True) -> None:
+        """``exclusive`` waives the busy signals (a probe's own ``exclusive``);
+        ``user_exclusive`` is ``[devices] exclusive``: no new model on another user's GPU."""
         self.probes = dict(probes)
         for probe in self.probes.values():
             probe.exclusive = exclusive
+            probe.user_exclusive = user_exclusive
         self._placements = {name: Placement(probe, single_device=single_device)
                            for name, probe in self.probes.items()}
         self._entries: dict[str, _Entry] = {}
@@ -94,11 +97,14 @@ class ModelManager:
     # --- traffic -----------------------------------------------------------------------------
     async def forward(self, model_id: str, method: str, path: str, body: bytes, headers: dict):
         entry = self._entries[model_id]
-        residents = self._residents(entry)
         placement = self._placements[entry.probe_name]
-        device = await placement.place(entry.pool.required_mib, residents,
-                                       computes=entry.on_gpu)
-        return await entry.pool.forward(device, method, path, body, headers)
+
+        async def place() -> "Device":
+            # Asked only when a replica starts, so a running one is never refused for its card.
+            return await placement.place(entry.pool.required_mib, self._residents(entry),
+                                         computes=entry.on_gpu)
+
+        return await entry.pool.forward(place, method, path, body, headers)
 
     def _residents(self, exclude: _Entry) -> list[Resident]:
         return [Resident(e.model_id, e.pool.workers[0], e.pool.required_mib,

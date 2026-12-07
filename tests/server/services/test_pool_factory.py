@@ -17,7 +17,7 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelOffer
-from omnia_infer.inference.engines.launch import EngineEnv
+from omnia_infer.inference.engines.launch import EngineEnv, InsufficientMemory
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 
@@ -175,6 +175,33 @@ class TestVllm:
                                         env=_env("cuda"))
         assert launch.env["HF_HUB_OFFLINE"] == "1"
         assert launch.env["TRANSFORMERS_OFFLINE"] == "1"
+
+    def test_the_memory_margin_is_read_from_engines_vllm(self, tmp_path):
+        """``[engines.vllm] memory_margin_gib``: 2 GiB unless the config says otherwise."""
+        catalog = ModelCatalog()
+        spec = catalog.get("qwen2.5-14b-instruct")
+        variant = ModelOffer(BackendResolver()).resolve(spec, Mode.GPU, _env("cuda"))
+        factory = _factory(tmp_path, _env("cuda"))
+        device = Device(backend="cuda", index=0, name="cuda", memory_total_mib=24000,
+                        memory_used_mib=24000 - variant.needs(Mode.GPU).needs_mib - 1500)
+
+        with pytest.raises(InsufficientMemory, match="plus 2048 MiB of headroom"):
+            factory.build(spec, Mode.GPU, variant).pool._launch_factory(9000, device)
+        _home(tmp_path).config_file.write_text("[engines.vllm]\nmemory_margin_gib = 1\n",
+                                               encoding="utf-8")
+        factory.build(spec, Mode.GPU, variant).pool._launch_factory(9000, device)  # 1.5 > 1
+
+    def test_a_models_own_margin_wins_over_the_engines(self, tmp_path):
+        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+
+        _home(tmp_path).config_file.write_text("[engines.vllm]\nmemory_margin_gib = 9\n",
+                                               encoding="utf-8")
+        hand = HandModelSpec(id="m", kind="text", engine="vllm", required_mib=1000,
+                             options={"model": "repo/m", "memory_margin_gib": 1})
+        device = Device(backend="cuda", index=0, name="cuda", memory_total_mib=24000,
+                        memory_used_mib=24000 - 2500)
+        registration = _factory(tmp_path, _env("cuda")).build_hand(hand)
+        registration.pool._launch_factory(9000, device)  # 2500 - 1024 >= 1000
 
 
 class TestBuildHand:

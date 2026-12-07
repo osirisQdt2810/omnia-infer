@@ -51,6 +51,9 @@ async def test_single_device_stops_an_idle_resident_to_make_room():
             device = self.list_devices()[0]
             return device if device.has_room(required_mib) else None
 
+        def eligibility(self, device):
+            return device.eligibility(True)
+
     placement = Placement(ShrinkingProbe(), single_device=True)
     held = FakeWorker(device=gpu(0, used=23000, total=24000))
 

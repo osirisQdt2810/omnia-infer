@@ -97,12 +97,14 @@ class Container:
         probes = {"cpu": DEVICE_PROBES.get("cpu")()}
         if gpu_probe_name is not None:
             probes[gpu_probe_name] = DEVICE_PROBES.get(gpu_probe_name)()
+        user_exclusive = self.devices_store.exclusive()
         self.model_manager = ModelManager(probes, single_device=single_device,
-                                          exclusive=not shared_gpus)
+                                          exclusive=not shared_gpus,
+                                          user_exclusive=user_exclusive)
         self.engine_service = EngineService(self.install_record, self.model_library,
                                             self.engine_uninstaller, self.home.engines_dir,
                                             self.model_manager)
-        self.machine_service = MachineService(MachineProbe())
+        self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
         self.config_swap = ConfigSwap()
         self.selection_store = SelectionStore(self.home.config_file)
         self.worker_pool_factory = WorkerPoolFactory(

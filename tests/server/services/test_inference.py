@@ -206,3 +206,83 @@ async def test_a_model_whose_device_is_taken_is_engine_busy_not_a_500(tmp_path):
 
     assert raised.value.code == "engine_busy" and raised.value.status == 503
     assert raised.value.retry_after > 0
+
+
+def _foreign_probe():
+    """An NVIDIA probe whose every card holds a compute process of another user's."""
+    from omnia_infer.devices import ProcessOwners
+    from omnia_infer.devices.probes.nvidia import NvidiaProbe
+
+    class NobodyIsUs(ProcessOwners):
+        def ours(self, pid):
+            return False
+
+    rows = "0, A5000, 24564, 900, 0, GPU-a\n1, A5000, 24564, 900, 0, GPU-b\n"
+    apps = "100, GPU-a, 800\n200, GPU-b, 800\n"
+
+    class SharedProbe(NvidiaProbe):
+        def list_devices(self):
+            return self.parse(rows, apps, NobodyIsUs())
+
+    return SharedProbe()
+
+
+async def test_every_gpu_in_use_by_another_user_is_gpu_unavailable(tmp_path):
+    """``[devices] exclusive``: no fallback to a shared card, and nothing is started."""
+    from omnia_infer.server.services.failures import GpuUnavailable
+
+    manager = ModelManager({"nvidia": _foreign_probe()}, exclusive=True)
+    started = []
+    pool = WorkerPool("qwen", 15000, tmp_path / "logs",
+                      launch_factory=lambda port, device: started.append(device))
+    manager.register("qwen", "text", pool, "nvidia", True, "vllm")
+    service = _service(manager, FakeModelLibrary(), FakeJobBoard([]))
+
+    with pytest.raises(GpuUnavailable, match="every GPU is in use by another user") as raised:
+        await service.call("text", UpstreamCall("POST", "/v1/chat/completions", b"{}"))
+
+    assert raised.value.code == "gpu_unavailable" and raised.value.status == 503
+    assert raised.value.extra["reason_code"] == "in_use_by_another_user"
+    assert started == []
+
+
+async def test_turned_off_a_shared_card_is_used_as_before(tmp_path):
+    class Placed(Exception):
+        """Raised by the launch, once the device is chosen: nothing is really started."""
+
+    manager = ModelManager({"nvidia": _foreign_probe()}, exclusive=True, user_exclusive=False)
+    placed = []
+
+    def launch_factory(port, device):
+        placed.append(device)
+        raise Placed
+
+    pool = WorkerPool("qwen", 15000, tmp_path / "logs", launch_factory=launch_factory)
+    manager.register("qwen", "text", pool, "nvidia", True, "vllm")
+
+    with pytest.raises(Placed):
+        await manager.forward("qwen", "POST", "/v1/chat/completions", b"{}", {})
+
+    assert [d.id for d in placed] == ["nvidia:1"]
+
+
+async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(tmp_path):
+    """Exclusive placement decides where a model STARTS: one already running is left alone,
+    and never refused per request."""
+    from omnia_infer.inference.serving.replicas.request_queue import RequestQueue
+
+    class RunningWorker:
+        running = True
+
+        async def send(self, method, path, body, headers):
+            return "answered"
+
+    manager = ModelManager({"nvidia": _foreign_probe()}, exclusive=True)
+    pool = WorkerPool("qwen", 15000, tmp_path / "logs", launch_factory=lambda port, device: None)
+    pool._workers.append(RunningWorker())
+    pool._queues.append(RequestQueue(max_concurrency=1))
+    manager.register("qwen", "text", pool, "nvidia", True, "vllm")
+
+    response, _worker = await manager.forward("qwen", "POST", "/v1/chat/completions", b"{}", {})
+
+    assert response == "answered"

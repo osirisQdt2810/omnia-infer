@@ -3,6 +3,8 @@
 0.5's rules, carried over: prefer a device already held (models share one); with
 ``[devices] single_device``, only that device will do — stopping the idle resident in the way
 when there is one, refusing when every resident is still busy past ``drain_timeout_seconds``.
+With ``[devices] exclusive`` (the probe's ``user_exclusive``), a device another user computes
+on is never chosen, held or not: the probe's ``DevicesInUse`` reaches the caller as it is.
 
 Holds: ``EngineBusy``, ``Resident``, ``Placement``.
 """
@@ -14,6 +16,8 @@ import dataclasses
 import sys
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Sequence
+
+from omnia_infer.devices import DevicesInUse
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device, DeviceProbe
@@ -54,6 +58,8 @@ class Placement:
         Raises:
             EngineBusy: no device has the room (or, on ``single_device``, the residents in the
                 way stayed busy past the drain timeout).
+            DevicesInUse: every device is another user's (or, on ``single_device``, the one we
+                hold is).
         """
         if not self.single_device:
             device = self.probe.pick(need_mib, self.held_device_ids(residents), computes=computes)
@@ -76,6 +82,8 @@ class Placement:
                 return device
             device_id = held[0].worker.device.id
             same = [r for r in held if r.worker.device.id == device_id]
+            if computes and not self._ours(device_id):
+                raise DevicesInUse.held([device_id])
             if self._room(device_id, same) >= need_mib:
                 device = next((d for d in self.probe.list_devices() if d.id == device_id), None)
                 if device is not None:
@@ -99,6 +107,11 @@ class Placement:
                 await asyncio.sleep(self.drain_poll_seconds)
             if idle is not None:
                 await idle.worker.unload("making room for another model")
+
+    def _ours(self, device_id: str) -> bool:
+        """Whether a new model may still start on ``device_id`` (``[devices] exclusive``)."""
+        device = next((d for d in self.probe.list_devices() if d.id == device_id), None)
+        return device is None or self.probe.eligibility(device).eligible
 
     def _room(self, device_id: str, same: Sequence[Resident]) -> int:
         device = next((d for d in self.probe.list_devices() if d.id == device_id), None)

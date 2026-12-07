@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from omnia_infer.devices import Reason
+from omnia_infer.devices import ProcessOwners, Reason
 from omnia_infer.devices.machine import Host
 from omnia_infer.devices.probes.rocm import RocmProbe
 
@@ -52,3 +52,26 @@ class TestWhatAManagedInstallCanRunOnIt:
     def test_without_rocm_smi_there_is_nothing(self, monkeypatch):
         monkeypatch.setattr(RocmProbe, "available", classmethod(lambda cls: False))
         assert not RocmProbe.support(Host("linux", "x86_64")).found
+
+
+class TestOnlyOurOwnGpus:
+    """``--showpids`` names each process's pid: its owner decides, as on NVIDIA."""
+
+    RAW = json.dumps({
+        "card0": {"VRAM Total Memory (B)": str(64 * 1024**3), "VRAM Total Used Memory (B)": "0"},
+        "card1": {"VRAM Total Memory (B)": str(64 * 1024**3), "VRAM Total Used Memory (B)": "0"},
+        "system": {"PID123": "python, 0, 1000, 0, 0", "PID456": "python, 1, 1000, 0, 0",
+                   "PID?": "python, 1, 1000, 0, 0"},
+    })
+
+    def test_each_cards_processes_are_counted_by_owner(self):
+        class OnlyPid123(ProcessOwners):
+            def ours(self, pid):
+                return pid == 123
+
+        cards = RocmProbe.parse(self.RAW, OnlyPid123())
+        assert [(c.own_apps, c.foreign_apps, c.eligibility(True).eligible) for c in cards] == [
+            (1, 0, True), (0, 2, False)]
+
+    def test_without_owners_nothing_is_known(self):
+        assert not RocmProbe.parse(self.RAW)[1].owners_known
