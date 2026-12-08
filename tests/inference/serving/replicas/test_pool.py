@@ -7,6 +7,7 @@ import asyncio
 
 import pytest
 
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, QueueFull
 from omnia_infer.inference.serving.scheduling.placement import Seat
@@ -179,3 +180,23 @@ async def test_waiting_counts_requests_for_a_slot_and_for_the_start(tmp_path, mo
     fakes.reply["m"].set()
     await asyncio.gather(*requests)
     assert pool.waiting() == 0 and pool.in_flight() == 0
+
+
+class TestWhatAReplicaHolds:
+    """``on_device_mib``: what its launch says it holds (vLLM's share of the card), else the
+    declared need less the share it offloads."""
+
+    async def test_its_launch_wins(self, tmp_path, monkeypatch):
+        FakeWorkers(monkeypatch)
+        pool = WorkerPool("m", 10000, tmp_path, launch_factory=lambda port, device, offload:
+                          WorkerLaunch(argv=("vllm",), device_mib=21600))
+        _response, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {})
+        assert pool.on_device_mib(worker) == 21600
+
+    async def test_else_the_need_less_its_offload(self, tmp_path, monkeypatch):
+        FakeWorkers(monkeypatch)
+        pool = WorkerPool("m", 10000, tmp_path, launch_factory=lambda port, device, offload:
+                          WorkerLaunch(argv=("llama-server",)))
+        _response, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {})
+        worker.offload = 0.25
+        assert pool.on_device_mib(worker) == 7500

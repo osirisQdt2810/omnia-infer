@@ -100,7 +100,11 @@ class WorkerPool:
                 + sum(1 for w in self._workers if w.starting))
 
     def on_device_mib(self, worker: Worker) -> int:
-        """What ``worker`` holds of its device: the need, less the share it offloads."""
+        """What ``worker`` holds of its device: what its launch says it holds (vLLM's share of
+        the card), else the need, less the share it offloads."""
+        launch = worker.launch_spec
+        if launch is not None and launch.device_mib:
+            return launch.device_mib
         return math.ceil(self.required_mib * (1.0 - worker.offload))
 
     # --- the change signal and the door -----------------------------------------------------------
