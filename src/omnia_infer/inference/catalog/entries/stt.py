@@ -15,6 +15,7 @@ def _whisper(name: str, repo: str, revision: str, files: tuple, *, cpu: ModeFit,
     fit = {Mode.CPU: cpu, Mode.GPU: gpu}
     return ModelSpec(
         id=f"whisper-{name}", kind=Kind.STT, name=f"Whisper {name}", licence="MIT",
+        family="Whisper", size_label=name,
         language="en" if name.endswith(".en") else "multilingual",
         variants=(ModelVariant(engine="faster_whisper", modes=(Mode.CPU, Mode.GPU),
                               assets=assets, fit=fit),))

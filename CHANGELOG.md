@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.3 (2026-12-08)
+
+### Added
+
+- **Model families**: every catalog model, and every `LibraryModel` in `GET /admin/models`,
+  carries `family` and `size_label`. Models that differ only by size share a family, so a client
+  can show them as one entry with a size picker: "Qwen3 Instruct" (`1.7B`, `4B`) and "Whisper"
+  (`tiny` ... `large-v3-turbo`). Piper voices are the "Piper" family, labelled by voice. A model
+  alone in its family ("Gemma 4", "Qwen2.5 Instruct", "Kokoro", "VietTTS", "MiniLM",
+  "SDXL Turbo") has `size_label` "". Both fields default to "" in the client, so it still
+  decodes an older server's listing.
+
+### Changed
+
+- The MiniLM model is named "Sentence embedding (MiniLM)" (was "Sentence vectors (MiniLM)");
+  its id `all-minilm-l6-v2` is unchanged.
+
 ## 0.7.2 (2026-12-07)
 
 ### Fixed

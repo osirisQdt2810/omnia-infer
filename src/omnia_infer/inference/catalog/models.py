@@ -99,6 +99,10 @@ class ModelSpec:
     voices: tuple[VoiceSpec, ...] = ()
     #: Older ids still accepted (ADR-010).
     aliases: tuple[str, ...] = ()
+    #: The models a learner sees as one, differing only by size: "Qwen3 Instruct", "Whisper".
+    family: str = ""
+    #: This model's size within its family ("1.7B", "small.en"); "" when it is alone in it.
+    size_label: str = ""
 
 
 class ModelCatalog:

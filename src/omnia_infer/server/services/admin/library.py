@@ -93,7 +93,8 @@ class ModelLibraryService:
             size_mib = round(sum(a.size for v in spec.variants for a in v.assets) / 1_000_000)
             models.append(LibraryModel(id=spec.id, kind=spec.kind.value, name=spec.name,
                                        licence=spec.licence, size_mib=size_mib,
-                                       modes=modes_out, language=spec.language, voices=voices))
+                                       modes=modes_out, language=spec.language, voices=voices,
+                                       family=spec.family, size_label=spec.size_label))
         disk = DiskUsage(weights_mib=self._weights_mib(), envs_mib=self._envs_mib(),
                          free_mib=round(DiskSpace().free(self.home.root) / 1_000_000))
         return LibraryListing(models=tuple(models), disk=disk,
