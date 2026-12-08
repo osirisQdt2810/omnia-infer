@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.client.schemas.values import Mode
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
@@ -257,3 +257,34 @@ class TestBuildHand:
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
         assert launch.argv[0] == str(EngineEnv(home.engine_dir("vllm") / "env", Path()).python)
+
+
+class TestOffload:
+    """A GPU pool is offloadable where its engine can say how; the launch then keeps that
+    share of the weights in system RAM."""
+
+    def _build(self, tmp_path, mode):
+        spec = ModelCatalog().get("qwen3-4b-instruct-2507-q4_k_m")
+        env = _env("cuda")
+        env = Environment(env.platform, env.memory, glibc="2.39")
+        variant = ModelOffer(BackendResolver()).resolve(spec, mode, env)
+        return _factory(tmp_path, env).build(spec, mode, variant)
+
+    def test_a_gpu_gguf_with_a_known_layer_count_is_offloadable(self, tmp_path):
+        registration = self._build(tmp_path, Mode.GPU)
+        assert registration.pool.offloadable
+        argv = list(registration.pool._launch_factory(9000, _device("cuda"), 0.25).argv)
+        assert argv[argv.index("-ngl") + 1] == "27"  # 36 layers, a quarter in system RAM
+
+    def test_without_an_offload_every_layer_goes_to_the_gpu(self, tmp_path):
+        argv = list(self._build(tmp_path, Mode.GPU).pool._launch_factory(
+            9000, _device("cuda")).argv)
+        assert argv[argv.index("-ngl") + 1] == "999"
+
+    def test_a_cpu_pool_is_never_offloadable(self, tmp_path):
+        assert not self._build(tmp_path, Mode.CPU).pool.offloadable
+
+    def test_its_registration_names_the_model_and_mode(self, tmp_path):
+        registration = self._build(tmp_path, Mode.GPU)
+        assert registration.ref == ModelRef("qwen3-4b-instruct-2507-q4_k_m", Mode.GPU)
+        assert (registration.kind, registration.probe_name) == ("text", "nvidia")

@@ -1,5 +1,5 @@
 """Layer 3: preparing an engine's environment (``prepare``) and fetching a model's weights (a
-pick's selection job), per model × mode (D7). Never imports serving.
+``fetch`` job), per model × mode (D7). Never imports serving.
 
     engine.py      EngineInstaller, EngineUninstaller, LockMissing, EngineUnusable,
                    LlamaCppBuilds, CudaLibsPins: one engine's env, installed or removed

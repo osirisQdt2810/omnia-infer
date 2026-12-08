@@ -1,4 +1,5 @@
-"""``ControlService``: ``GET /admin/status``, ``POST /admin/warm``/``/stop`` (per device)."""
+"""``ControlService``: ``GET /admin/status`` (every model and mode: where it runs, its offload),
+``POST /admin/warm``/``/stop`` (per device)."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from omnia_infer.core.errors import BadRequest
 
 if TYPE_CHECKING:
     from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.jobs import JobBoard
 
 #: What ``stop``'s own ``device`` means (``ModelManager.stop_all``'s own rule): every model on
@@ -18,20 +20,16 @@ _DEVICES = frozenset({"cpu", "gpu"})
 
 
 class ControlService:
-    def __init__(self, model_manager: "ModelManager", job_board: "JobBoard", version: str,
-                model_filter_raw: str = "") -> None:
+    def __init__(self, model_manager: "ModelManager", installed_models: "InstalledModels",
+                job_board: "JobBoard", version: str, model_filter_raw: str = "") -> None:
         self.model_manager = model_manager
+        self.installed_models = installed_models
         self.job_board = job_board
         self.version = version
         self.model_filter_raw = model_filter_raw
 
     def status(self) -> ServerStatus:
-        state = self.model_manager.status()
-        workers = tuple(WorkerStatus(model=model_id, kind="", running=s.get("running", False),
-                                     device=None, idle_seconds=s.get("replicas", [{}])[0]
-                                     .get("idle_seconds", 0.0) if s.get("replicas") else 0.0,
-                                     in_flight=s.get("in_flight", 0))
-                       for model_id, s in state.items())
+        workers = tuple(WorkerStatus(**row) for row in self.model_manager.status())
         devices: tuple[DeviceStatus, ...] = ()
         running = [job for job in self.job_board.list() if job.state == "running"]
         return ServerStatus(version=self.version, workers=workers, devices=devices,
@@ -39,10 +37,13 @@ class ControlService:
                             model_filter=self.model_filter_raw)
 
     async def warm(self, model_ids: Sequence[str]) -> list[str]:
+        """Load each of ``model_ids`` now, in the mode a request naming it would run in."""
         for model_id in model_ids:
             # A failed warm-up is reported in /status, not raised to the caller.
             with contextlib.suppress(Exception):
-                await self.model_manager.forward(model_id, "GET", "/health", b"", {})
+                ref = self.installed_models.resolve("", model_id)
+                self.installed_models.ensure(ref)
+                await self.model_manager.forward(ref, "GET", "/health", b"", {})
         return list(model_ids)
 
     async def stop(self, device: Optional[str] = None) -> list[str]:

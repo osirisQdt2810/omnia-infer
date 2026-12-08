@@ -2,8 +2,8 @@
 
     STATES              a job's states: queued | running | done | failed | cancelled
     MonotonicProgress   a percent that never goes back (0.4.2's rule)
-    CancelToken, Job    one prepare/fetch/selection/remove: id, kind, target, state, progress
-    JobStep             the ABC every step implements: run(progress, cancel)
+    CancelToken, Job    one prepare/fetch/remove: id, kind, target, state, progress, freed_mib
+    JobStep             the ABC every step implements: run(progress, cancel); freed_mib
     JobRunner           runs a Job's steps as one asyncio task
     JobBoard            FIFO, one running, <= 8 queued, last 20 kept
 """
@@ -56,18 +56,16 @@ class CancelToken:
 
 @dataclasses.dataclass
 class Job:
-    kind: str  # "prepare" | "fetch" | "selection" | "remove"
-    target: str  # a model id, or "" (selection)
+    kind: str  # "prepare" | "fetch" | "remove"
+    target: str  # a model id
     id: str = dataclasses.field(default_factory=lambda: uuid.uuid4().hex)
     state: str = "queued"
     message: str = ""
     error_code: Optional[str] = None
     progress: MonotonicProgress = dataclasses.field(default_factory=MonotonicProgress)
     cancel: CancelToken = dataclasses.field(default_factory=CancelToken)
-    #: Which kinds this job may leave not-ready (``InferenceService``'s own check, so an
-    #: unrelated kind keeps answering while this one is mid-pick); None means "every kind"
-    #: (any job this is never set for).
-    affected_kinds: Optional[frozenset] = None
+    #: Disk space its steps freed (a remove's weights), summed as each step ends.
+    freed_mib: int = 0
 
     @property
     def percent(self) -> float:
@@ -78,10 +76,14 @@ class Job:
         from omnia_infer.client.schemas.admin.jobs import Job as JobSchema
 
         return JobSchema(id=self.id, kind=self.kind, target=self.target, state=self.state,
-                         percent=self.percent, message=self.message, error_code=self.error_code)
+                         percent=self.percent, message=self.message, error_code=self.error_code,
+                         freed_mib=self.freed_mib)
 
 
 class JobStep(abc.ABC):
+    #: Disk space this step freed, once it has run (a removal's own).
+    freed_mib: int = 0
+
     @abc.abstractmethod
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None: ...
 
@@ -95,6 +97,7 @@ class JobRunner:
                     job.state = "cancelled"
                     return
                 await step.run(job.progress, job.cancel)
+                job.freed_mib += getattr(step, "freed_mib", 0)
             if job.cancel.cancelled:
                 job.state = "cancelled"
                 return
@@ -128,12 +131,11 @@ class JobBoard:
         self._queue: "asyncio.Queue[tuple[Job, Sequence[JobStep]]]" = asyncio.Queue()
         self._consumer: Optional[asyncio.Task] = None
 
-    def submit(self, kind: str, target: str, steps: Sequence[JobStep], *,
-              affected_kinds: Optional[frozenset] = None) -> Job:
+    def submit(self, kind: str, target: str, steps: Sequence[JobStep]) -> Job:
         """Raises :class:`~omnia_infer.core.errors.Busy` when the queue is already full."""
         if len(self._live) >= 1 + self.max_queued:
             raise Busy("the job queue is full; try again shortly")
-        job = Job(kind=kind, target=target, affected_kinds=affected_kinds)
+        job = Job(kind=kind, target=target)
         self._jobs[job.id] = job
         self._live.append(job.id)
         if self._consumer is None or self._consumer.done():

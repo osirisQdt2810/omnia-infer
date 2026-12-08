@@ -72,10 +72,6 @@ class ModelManager:
     def registered(self, ref: ModelRef) -> bool:
         return ref in self._entries
 
-    def kind_of(self, ref: ModelRef) -> Optional[str]:
-        entry = self._entries.get(ref)
-        return entry.kind if entry is not None else None
-
     def unregister(self, ref: ModelRef) -> Optional["WorkerPool"]:
         entry = self._entries.pop(ref, None)
         return entry.pool if entry is not None else None
