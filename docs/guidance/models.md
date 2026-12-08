@@ -1,24 +1,33 @@
 # Change or add models
 
-omnia-infer serves models in two ways, side by side: models chosen from its pinned list, by Omnia
-or from the command line, and models of your own, written by hand in its `config.toml`.
+omnia-infer serves models in two ways, side by side: models installed from its pinned list, by
+Omnia or from the command line, and models of your own, written by hand in its `config.toml`.
+Every installed model can be used at once: a request names its model, and the server loads it
+when it is not running yet.
 
 ## From the pinned list
 
 | To | Run |
 |---|---|
-| See every model, and in which mode (`cpu`, `gpu`) this machine can run it | `.venv/bin/omnia-infer models list` (`--all` adds the ones it cannot run, `--kind text` one kind) |
+| See every model, in which mode (`cpu`, `gpu`) this machine can run it, and whether it is installed there | `.venv/bin/omnia-infer models list` (`--all` adds the ones it cannot run, `--kind text` one kind) |
 | Install what a model needs to run in a mode (its engine, llama.cpp, GPU libraries). Every model on the same engine shares it: preparing one Whisper size prepares them all | `.venv/bin/omnia-infer models prepare <model> --mode gpu` |
-| Download a model ahead of time | `.venv/bin/omnia-infer models fetch <model> --mode gpu` |
-| Choose what the server serves, downloading what is missing | `.venv/bin/omnia-infer selection set --text <model>:gpu --stt <model>:cpu --image <model>:gpu` |
-| See what it serves | `.venv/bin/omnia-infer selection show` |
-| Free the disk a model takes (`--part weights` or `--part env` for one of the two). The env is its engine's: removing it leaves every model on that engine not prepared | `.venv/bin/omnia-infer models remove <model>` |
+| Download a model for a mode, once that mode is prepared. It is then installed, and loads on the first request that asks for it | `.venv/bin/omnia-infer models fetch <model> --mode gpu` |
+| Free the disk a model takes (`--part weights` or `--part env` for one of the two). Its weights serve every mode, so removing them stops it wherever it runs. The env is its engine's: removing it leaves every model on that engine not prepared | `.venv/bin/omnia-infer models remove <model>` |
 
-These commands work on a stopped server: while it runs, choose from Omnia's endpoint card, or
-through the admin API with an admin token (`GET /admin/models`, `POST /admin/models/<model>/prepare`,
-`PUT /admin/selection`, `DELETE /admin/models/<model>`; the contract is
-[docs/openapi.json](../openapi.json)). `selection set` replaces the speech models with the ones it
-names, so name every speech model you want to keep.
+These commands work on a stopped server: while it runs, download and remove from Omnia's endpoint
+card, or through the admin API with an admin token (`GET /admin/models`,
+`POST /admin/models/<model>/prepare`, `POST /admin/models/<model>/fetch`,
+`DELETE /admin/models/<model>`; the contract is [docs/openapi.json](../openapi.json)). Any token
+may list the models; one without admin sees only those installed, in the modes they can run in.
+
+## The processor or the GPU, per request
+
+A model installed for both the processor (CPU) and the GPU can run in either, even in both at
+once. Each request says which in its `X-Omnia-Mode` header (`cpu` or `gpu`), and Omnia sends it
+with every request. Without it, omnia-infer uses the mode the model is running in now, else the
+GPU when the model is installed for it and the GPU can run it, else the processor. A request
+naming a mode the model is not installed in is answered `model_not_installed`: it is never moved
+to the other mode on its own.
 
 ### Examples
 
@@ -65,10 +74,48 @@ for: it asks for less when less is free when it starts.
 A newly named model is downloaded on its first request. Restart omnia-infer after a change: a
 block with a mistake is skipped, and the server's output names the mistake.
 
+## How models share the GPUs
+
+Models are not given a GPU each: several share one while their memory fits, and omnia-infer uses
+at most `max_gpus` GPUs at once (one by default). When a request needs a model that is not
+running, it is placed, in this order:
+
+1. on a GPU omnia-infer already uses, when the model fits there beside the others;
+2. on another free GPU, while fewer than `max_gpus` are in use (never one another user computes
+   on, below);
+3. in the place of models that are idle, the least recently used first: they are unloaded;
+4. with part of its weights in the computer's memory instead of on the GPU, for text models on
+   llama.cpp or vLLM and for SDXL, when that part is at most `max_offload` of the weights
+   (a quarter by default) and the memory has room. It answers more slowly that way, which is why
+   the share is capped;
+5. otherwise it waits for the models there to finish what they are doing. The least recently
+   used ones that would make room take no new requests, finish the ones they have, and are
+   unloaded; then the new model loads, and the requests that waited for the old ones load them
+   again in turn. Loads wait first come, first served, so a model that is asked for all the time
+   cannot keep another waiting forever.
+
+Nothing a model is answering is ever cut off to make room. A request waits at most
+`load_wait_seconds` (five minutes by default) for its model to load; past that it is answered
+`model_not_ready` with a `Retry-After` header, and the model keeps loading. A model always runs on
+one GPU. `GET /admin/status` (any token) shows each running model's GPU and the share of it kept
+in memory; `GET /admin/models` shows the same per mode.
+
+```toml
+[devices]
+max_gpus = 2        # or OMNIA_INFER_MAX_GPUS=2 (it takes precedence)
+max_offload = 0.25  # or OMNIA_INFER_MAX_OFFLOAD; 0 never keeps weights in memory
+
+[queue]
+load_wait_seconds = 300
+```
+
+Restart omnia-infer after a change. `max_gpus = 1` keeps every model on one GPU, as
+`single_device = true` did before 0.8 (that setting is gone).
+
 ## Other settings
 
 - **Where downloaded models are kept** (`models/` in the home folder by default): give
-  `--models-dir <folder>` (to `serve`, `models` and `selection`), set
+  `--models-dir <folder>` (to `serve` and `models`), set
   `OMNIA_INFER_MODELS_DIR`, or add to `config.toml`, first one given wins. In `config.toml` a
   relative folder is read from the home folder:
 
@@ -78,14 +125,15 @@ block with a mistake is skipped, and the server's output names the mistake.
   ```
 
   New downloads go there; what `models prepare` installs stays in the home folder. Models
-  downloaded into another folder before are not moved: one is downloaded again when it is
-  picked, unless you move its folder there yourself first.
+  downloaded into another folder before are not moved: one is not installed there until it is
+  fetched again, unless you move its folder there yourself first.
 - **How long a model may sit unused before it stops** (30 minutes by default): set from the
   endpoint card in Omnia, between 1 minute and one day, without a restart (`PUT /admin/settings`
   for other programs). The card's GPU row sets it for the models on the GPU alone.
-- **A busy GPU:** when the GPU a model needs is taken (another model, or another user, holds it),
-  a request is answered `engine_busy` (or `gpu_unavailable` when it lacks the memory), with a
-  `Retry-After` header; it works again once the GPU frees up.
+- **A busy GPU:** when no GPU omnia-infer may use can take a model, and nothing of its own there
+  could make room (another user's programs hold it), a request is answered `engine_busy` (or
+  `gpu_unavailable` when the model ran out of memory starting), with a `Retry-After` header; it
+  works again once the GPU frees up. How models share the GPUs is below.
 - **Other users' GPUs** (`[devices] exclusive`, on by default): a model starts only on a GPU
   where every program computing on it runs as the same system user as omnia-infer, or where
   nothing runs at all. A GPU another user computes on is never used, even when it has room, and

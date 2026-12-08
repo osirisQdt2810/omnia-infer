@@ -1,5 +1,85 @@
 # Changelog
 
+## 0.8.0 (2026-12-08)
+
+Installed models, no selection: every model whose weights are installed for a mode, with its
+engine prepared for that mode, answers a request that names it. It loads on the first request,
+unloads when idle or when another load needs the room, and many models share a GPU while their
+memory fits.
+
+### Breaking changes
+
+- **The selection is gone.** `GET`/`PUT /admin/selection`, the `Selection`, `SelectionUpdate` and
+  `ModelChoice` schemas, `ApiPaths.ADMIN_SELECTION`, `AdminClient.selection()`/
+  `update_selection()` and the `omnia-infer selection` command are removed, with no alias. A
+  `[selection]` table left in `config.toml` is no longer read.
+- **`model_not_served` is now `model_not_installed`** (404): a known model whose weights are not
+  installed in the mode asked for (or in any mode it runs in here, when none was asked for).
+- **The mode travels in the `X-Omnia-Mode` request header** (`cpu` or `gpu`; the constant is
+  `omnia_infer.client.schemas.values.MODE_HEADER`). A request's `model` stays the bare id. Without
+  the header the server takes the mode the model is loaded in now, else GPU where it is installed
+  and the GPU can run it, else CPU. A mode it is not installed in answers 404
+  `model_not_installed`, with no fallback; any value but `cpu`/`gpu` is a 400. The header never
+  reaches an engine.
+- **`GET /v1/models`** lists every installed model once, with `modes` (what a request may name it
+  in) and `loaded_modes` (what runs now); `mode` and `on_gpu` are gone.
+- **`GET /admin/models`**: `ModelModeState.served` and `disk_mib` are gone (see Added for what
+  replaces them).
+- **`[devices] single_device` is gone**: `[devices] max_gpus` replaces it, and `max_gpus = 1`
+  (the default) is what `single_device = true` did.
+- `Job.kind` is `prepare`, `fetch` or `remove`; `ServerStatus.api` is `"0.8"`.
+
+### Added
+
+- **`POST /admin/models/{id}/fetch`** (admin): `{"mode": "cpu"|"gpu"}` downloads a model's
+  weights for that mode, as a `202` `Job` of kind `fetch`. Refused at once with `404 not_found`,
+  `400 model_not_offered`, `400 mode_unsupported`, or `409 model_not_prepared` when its engine's
+  env is not prepared for the mode. `AdminClient.fetch_model(model_id, mode)`.
+- **`GET /admin/models` with any token.** A token without the `admin` scope sees each model's
+  installed and supported modes only (and no model left with none); `can_manage` says whether
+  the token may download, prepare and remove. Each mode now says `supported` (offered, an engine
+  runs it here, and its env is prepared), `installed` (its weights are on disk), `loaded`, and,
+  while loaded, `device` (`nvidia:0`, `cpu:0`) and `offload`. Each model says `installed_mib`,
+  what its weights folder really holds: what removing it frees.
+- **`DELETE /admin/models/{id}?part=weights`** stops the model in every mode it runs in, and the
+  job reports `freed_mib`.
+- **`/v1` errors:** `409 model_not_prepared` (installed, but its engine's env is not prepared),
+  `400 model_not_offered`, `400 unknown_model`, and `503 model_not_ready` with `Retry-After` once
+  a request has waited `[queue] load_wait_seconds` (300 by default) for its model to load; the
+  load goes on.
+- **GPU scheduling.** Models are packed onto at most `max_gpus` GPUs (`OMNIA_INFER_MAX_GPUS`, or
+  `[devices] max_gpus`; 1 by default). A model needing M MiB goes onto a GPU already held, the
+  one it leaves fullest; else a new free GPU while fewer than `max_gpus` are held (`[devices]
+  exclusive` still keeps it off a GPU another user computes on); else the least recently used
+  idle models there are unloaded; else, for an engine that can (llama.cpp's GPU layers, vLLM's
+  `--cpu-offload-gb`, diffusers' CPU offload), part of its weights stays in system RAM — at most
+  `max_offload` of them (`OMNIA_INFER_MAX_OFFLOAD`, or `[devices] max_offload`; 0.25 by default)
+  and only while the RAM has room; else it waits. A waiting load drains the least recently used
+  models whose going makes room: their requests in flight finish, new requests for them wait,
+  then they are unloaded and the load goes ahead; the requests that waited then load their own
+  model again like any other. Waiting loads go first come, first served, so a steady stream of
+  requests to one model never starves another's load; nothing in flight is ever interrupted. A
+  model never spans GPUs. `GET /admin/status` and `GET /admin/models` show each loaded model's
+  device and offload share.
+- `InferClient(mode="gpu")` sends the mode header with every request.
+- The Qwen3 GGUF models carry their layer counts, so llama.cpp can keep a share of their layers
+  in system RAM.
+
+### Fixed
+
+- A full waiting room answers `503 queue_full` with `Retry-After` instead of a bare 500.
+- A streamed reply counts as a request in flight until its last chunk: it keeps its model from
+  being unloaded, by the idle timeout or to make room.
+- Requests arriving while a model loads wait for that one load instead of placing it again.
+
+### Upgrading
+
+Stop the server, upgrade, and start it: no migration is needed. The models a 0.7 server served
+are still installed (their weights are on disk) and answer as soon as a request names them. A
+`[devices] single_device = true` line should become `max_gpus = 1`; the `[selection]` table may
+be deleted. A client sends the mode it wants in `X-Omnia-Mode` rather than relying on the
+selection's.
+
 ## 0.7.6 (2026-12-08)
 
 ### Fixed

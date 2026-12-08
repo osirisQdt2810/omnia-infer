@@ -18,19 +18,20 @@ downloads llama.cpp, the speech engine and the models itself: you do not need to
    speech engine):
    `.venv/bin/omnia-infer models prepare qwen3-1.7b-q4_k_m --mode cpu`, then
    `.venv/bin/omnia-infer models prepare whisper-small.en --mode cpu`
-5. Choose them. This downloads the models (about 1.1 GB and 0.5 GB):
-   `.venv/bin/omnia-infer selection set --text qwen3-1.7b-q4_k_m:cpu --stt whisper-small.en:cpu`
+5. Download the models (about 1.1 GB and 0.5 GB):
+   `.venv/bin/omnia-infer models fetch qwen3-1.7b-q4_k_m --mode cpu`, then
+   `.venv/bin/omnia-infer models fetch whisper-small.en --mode cpu`
 6. Create a token for Omnia, and copy it now, because it is shown only once:
    `.venv/bin/omnia-infer token issue my-computer --admin`.
-   `--admin` lets Omnia change the models from its endpoint card later; leave it out for a token
-   that may only use them.
+   `--admin` lets Omnia download and remove models from its endpoint card later; leave it out for
+   a token that may only use them.
 
 Each download is checked against its known size and fingerprint before it is used, and refused
 up front when the disk does not have room for it. Everything is kept in this folder: llama.cpp
 and the engines in `engines/` and `bin/`, the models in `models/`.
 
-You can also stop after step 2 and step 6, start the server, and pick the models from Omnia's
-endpoint card, which prepares and downloads them for you.
+You can also skip step 5: start the server, and download the models from Omnia's endpoint card
+(an admin token), once their engines are prepared (step 4).
 
 ## Run
 
@@ -67,7 +68,7 @@ Omnia can also install and run all of this for you, with no terminal: see
   accurate, and takes several seconds per answer on a processor. Models without `.en` understand
   other languages too.
 
-To switch, stop the server, run steps 4 and 5 with the new name (name both models in step 5:
-the speech models you leave out are dropped), start it again, and pick it in Omnia. While the
-server runs, change models from Omnia's endpoint card instead. To free the disk a model takes:
+To add one, stop the server, run steps 4 and 5 with its name, start it again, and pick it in
+Omnia: the models installed before stay usable too. While the server runs, download models from
+Omnia's endpoint card instead. To free the disk a model takes:
 `.venv/bin/omnia-infer models remove <model> --part weights`.
