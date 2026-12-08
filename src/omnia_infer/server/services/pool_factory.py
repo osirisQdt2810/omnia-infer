@@ -7,6 +7,8 @@ operator's own binary, the CUDA libraries an ``EngineInstaller`` actually placed
 The ONE place this is done (§2.6, D7): ``InstalledModels`` builds every catalog model's pool
 through :meth:`~WorkerPoolFactory.build` the first time a request needs it;
 :meth:`~WorkerPoolFactory.build_hand` is the same for a hand-config ``[[models]]`` model.
+:meth:`~WorkerPoolFactory.context_tokens` (and ``hand_context_tokens``) asks the engine what
+window a request would get from the model so built, without building anything.
 
 Both read ``config.toml``'s ``[engines.<engine>]`` table as defaults for that engine's options
 (``[engines.vllm] memory_margin_gib``): a model's own option wins, and the table is read again
@@ -20,6 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
@@ -54,11 +57,8 @@ class WorkerPoolFactory:
         engine = ENGINES.get(variant.engine)()
         env_root = self._env_root(variant.engine)
         library_dirs = self._library_dirs(engine, mode)
-        options = self._options(spec, kind, mode, variant, engine)
-        needs_mib = variant.needs(mode).needs_mib if mode is Mode.GPU else 0
-        served_model = ServedModel(id=spec.id, kind=kind, mode=mode.value,
-                                   required_mib=needs_mib, ctx_size=variant.ctx_size,
-                                   server_args=variant.server_args, options=options)
+        served_model = self._served(spec, mode, variant, engine)
+        needs_mib = served_model.required_mib
 
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
             env_obj = EngineEnv(env_root, self.home.model_cache, library_dirs)
@@ -89,12 +89,8 @@ class WorkerPoolFactory:
         """
         engine = ENGINES.get(spec.engine)()
         env_root = self._env_root(spec.engine, fallback_if_uninstalled=True)
-        # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
-        # [devices] probe = "cpu" rule), "gpu" otherwise — every hand config on record is GPU.
-        mode = "cpu" if spec.probe == "cpu" else "gpu"
-        served_model = ServedModel(id=spec.id, kind=spec.kind, mode=mode,
-                                   required_mib=spec.required_mib,
-                                   options={**self._engine_defaults(spec.engine), **spec.options})
+        served_model = self._served_hand(spec)
+        mode = served_model.mode
         probe_name = spec.probe or (self.gpu_probe_name if mode == "gpu" else self.cpu_probe_name)
 
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
@@ -107,6 +103,44 @@ class WorkerPoolFactory:
                           offloadable=mode == "gpu" and engine.can_offload(served_model))
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
+
+    def context_tokens(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant") -> int:
+        """The tokens one request to ``spec`` in ``mode`` may hold, prompt and output together,
+        as :meth:`build` would launch it now; 0 for a kind with none, or for options a launch
+        would refuse."""
+        engine = ENGINES.get(variant.engine)()
+        return self._context(engine, self._served(spec, mode, variant, engine))
+
+    def hand_context_tokens(self, spec: "HandModelSpec") -> int:
+        """:meth:`context_tokens` for a hand-config ``[[models]]`` model.
+
+        Raises:
+            KeyError: ``spec.engine`` names no registered engine.
+        """
+        return self._context(ENGINES.get(spec.engine)(), self._served_hand(spec))
+
+    @staticmethod
+    def _context(engine, served_model: ServedModel) -> int:
+        try:
+            return engine.context_tokens(served_model)
+        except ConfigError:
+            return 0
+
+    def _served(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant",
+                engine) -> ServedModel:
+        kind = spec.kind.value
+        options = self._options(spec, kind, mode, variant, engine)
+        needs_mib = variant.needs(mode).needs_mib if mode is Mode.GPU else 0
+        return ServedModel(id=spec.id, kind=kind, mode=mode.value, required_mib=needs_mib,
+                           ctx_size=variant.ctx_size, server_args=variant.server_args,
+                           options=options)
+
+    def _served_hand(self, spec: "HandModelSpec") -> ServedModel:
+        # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
+        # [devices] probe = "cpu" rule), "gpu" otherwise — every hand config on record is GPU.
+        mode = "cpu" if spec.probe == "cpu" else "gpu"
+        return ServedModel(id=spec.id, kind=spec.kind, mode=mode, required_mib=spec.required_mib,
+                           options={**self._engine_defaults(spec.engine), **spec.options})
 
     def _env_root(self, engine_name: str, *, fallback_if_uninstalled: bool = False) -> Path:
         """An install record entry always means the dedicated env."""

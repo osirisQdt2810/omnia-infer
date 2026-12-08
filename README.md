@@ -63,6 +63,12 @@ every path (`.api_paths`) and a small HTTP client (`InferClient` for `/v1`, `Adm
 nothing beyond the Python standard library, so a program that cannot install FastAPI or httpx can
 copy it instead: Omnia copies `omnia_infer/__init__.py` and `omnia_infer/client/` into the add-on.
 
+`InferClient.models()` (`GET /v1/models`) lists every installed model with the modes it runs in,
+those it runs in now, and its context window: `context_tokens`, what one request may hold,
+prompt and answer together (0 for a kind with none), and `max_output_tokens` (0: no cap beyond
+that window). A client sizes `max_tokens` from it; the gateway checks no request against it
+(the model itself still refuses a prompt that does not fit).
+
 What it downloads and keeps stays inside its home folder (this one, for a checkout): engines and
 llama.cpp builds in `engines/`, models in `models/` (or the folder `serve --models-dir`,
 `OMNIA_INFER_MODELS_DIR` or `[paths] models` names), CUDA libraries in `bin/`, tokens and logs in

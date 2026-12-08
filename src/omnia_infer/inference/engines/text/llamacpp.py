@@ -167,6 +167,26 @@ class LlamaCppEngine(TextEngine):
         layers = int(model.options["layers"])
         return self._with_offload(model, share, gpu_layers=math.floor(layers * (1.0 - share)))
 
+    def context_tokens(self, model: "ServedModel") -> int:
+        """``-c`` shared out over the parallel slots: llama-server gives each of ``-np``'s slots
+        an equal part, and one request runs in one slot (Gemma's 16384 over two is 8192). A
+        unified KV cache (``-kvu``) lets one request use it whole."""
+        options = self.check_options(model)
+        args = (*model.server_args, *options.extra_args)
+        return (model.ctx_size or options.ctx_size) // self._slots(args)
+
+    @staticmethod
+    def _slots(args: tuple[str, ...]) -> int:
+        if "-kvu" in args or "--kv-unified" in args:
+            return 1
+        for flag in ("-np", "--parallel"):
+            if flag in args:
+                try:
+                    return max(1, int(args[args.index(flag) + 1]))
+                except (IndexError, ValueError):
+                    return 1
+        return 1
+
     def adapt_error(self, status: int, body: bytes) -> bytes:
         return ContextOverflow.adapt(status, body)
 

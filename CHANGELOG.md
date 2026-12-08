@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.2 (2026-12-08)
+
+### Added
+
+- **Each model says its context window.** `GET /v1/models[/{id}]` adds `context_tokens`, the
+  tokens one request may hold, prompt and output together, and `max_output_tokens`, 0 for no cap
+  beyond that window (no engine caps it today), so a client can size `max_tokens` from the model.
+  A text model's is what its engine is launched with: llama.cpp's `ctx_size` shared out over its
+  parallel slots (8192 for the Qwen models and for each of Gemma's two slots), vLLM's
+  `max_model_len`, and a hand `[[models]]` entry's own option; the largest of its usable modes.
+  Speech, voice, image and embedding models, and MLX models, report 0, as does any server older
+  than 0.8.2 (the client decodes a missing field as 0). Informational only: a request whose
+  `max_tokens` and prompt exceed it is still passed to the engine, which refuses what does not
+  fit as before.
+- `GET /admin/models`: each mode's `ModelModeState` adds `context_tokens`, the same per mode.
+
 ## 0.8.1 (2026-12-08)
 
 ### Fixed
