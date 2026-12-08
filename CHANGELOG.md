@@ -22,8 +22,9 @@
     `omnia_infer_placement_wait_seconds{probe}`;
   - `omnia_infer_refusals_total{model,mode,code}` (`queue_full`, `model_not_ready`,
     `gpu_unavailable`, `engine_busy`);
-  - read at each scrape from the gateway's own pools: `omnia_infer_requests_in_flight`,
-    `omnia_infer_requests_waiting` and `omnia_infer_replicas{state}` (`running`, `starting`);
+  - read at each scrape from the gateway's own pools: `omnia_infer_requests_in_flight{model,mode}`,
+    `omnia_infer_requests_waiting{model,mode}` and `omnia_infer_replicas{model,mode,state}`
+    (`running`, `starting`);
   - `omnia_infer_build_info{version}`.
 
   A label is only ever a route template (`unmatched` for no route), a resolved model id and
@@ -68,7 +69,8 @@
   `print()` to stdout.
 - One access line per request, written by the gateway with the request id, route, status, model
   and mode, durations, outcome and client, replaces uvicorn's access log. `/health` and
-  `/metrics` are logged at DEBUG, since Omnia polls `/health`.
+  `/metrics` are logged at DEBUG, below the INFO the server logs at, so they write no line
+  (Omnia polls `/health`).
 
 ### Not in this release
 

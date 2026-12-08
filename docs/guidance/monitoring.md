@@ -55,8 +55,8 @@ INFO     POST /v1/chat/completions 200 0.043s qwen2.5-14b-instruct/gpu first chu
 That access line says the route, the status, the model and mode, the time to answer, for a
 streamed answer the time to its first chunk and to its end, and where the request came from. With
 the service from the NVIDIA guide, the lines are in its journal:
-`journalctl --user -u omnia-infer | grep <request id>`. Requests to `/health` and `/metrics` are
-only logged when the log is set to debug.
+`journalctl --user -u omnia-infer | grep <request id>`. Requests to `/health` and `/metrics` get
+no access line: Omnia asks for `/health` often, and the lines would bury the rest.
 
 A client that went away before the end shows as `disconnected`; one that went away before any
 answer at all shows status 500, because nothing was answered.

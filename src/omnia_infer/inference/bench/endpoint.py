@@ -65,7 +65,8 @@ class HttpChatEndpoint:
         reused = getattr(self._local, "connection", None) is not None
         try:
             response = self._send(body, sent)
-        except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError):
+        except (http.client.RemoteDisconnected, ConnectionResetError, ConnectionAbortedError,
+                BrokenPipeError):  # Windows says aborted where POSIX says reset
             self._drop()
             if not reused:
                 raise
