@@ -26,7 +26,7 @@ from omnia_infer.client.schemas.admin.library import (
     LibraryModel,
     ModelModeState,
 )
-from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, NotFound
 from omnia_infer.inference.catalog.offer import Availability, NoVariantForMode
 from omnia_infer.inference.install.disk_space import DiskSpace
@@ -145,6 +145,9 @@ class ModelLibraryService:
             if prepared is not None and (state.env == "prepared") != prepared:
                 continue
             device, offload = self.model_manager.seat_of(ModelRef(spec.id, m))
+            context = self.installed_models.context_tokens(spec, m, state.variant)
+            served = (self.installed_models.served(spec, m, state.variant)
+                      if spec.kind is Kind.TEXT and context else None)
             modes_out[m.value] = ModelModeState(
                 availability=result.availability.value, reason_code=result.reason_code,
                 reason=result.reason, viable=result.viable, needs_mib=result.needs_mib,
@@ -152,7 +155,10 @@ class ModelLibraryService:
                 installed=state.installed,
                 weights="present" if state.installed else "absent", weights_mib=weights_mib,
                 loaded=m.value in loaded, device=device, offload=offload,
-                context_tokens=self.installed_models.context_tokens(spec, m, state.variant),
+                context_tokens=context,
+                ctx_size=(served.ctx_size or context) if served else 0,
+                parallel=(served.parallel or 1) if served else 0,
+                kv_cache_type=(served.kv_cache_type or "f16") if served else "",
                 backend=BackendInfo(state.variant.engine) if diagnostics and state.variant
                 else None)
         return modes_out

@@ -23,9 +23,10 @@ from __future__ import annotations
 import abc
 import dataclasses
 import math
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, TypeVar
 
 from omnia_infer.client.schemas.values import Kind, Mode
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.registry import Registry
 from omnia_infer.inference.engines.options import EngineOptions, NoOptions
 from omnia_infer.inference.engines.requirements import InstallPlan
@@ -33,6 +34,7 @@ from omnia_infer.inference.engines.requirements import InstallPlan
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from omnia_infer.core.home.tables import ContextSettings
     from omnia_infer.devices import Device
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.engines.launch import EngineEnv, ServedModel, WorkerLaunch
@@ -130,6 +132,51 @@ class Engine(abc.ABC):
         """The tokens one request to ``model`` may hold, prompt and output together, as this
         engine serves it; 0 for an engine with no such window, or one that does not say."""
         return 0
+
+    def with_context(self, model: "ServedModel", settings: "ContextSettings",
+                     trained: int = 0) -> "ServedModel":
+        """``model`` with an operator's context ``settings`` laid over the catalog's, checked.
+        ``trained`` is the context the catalog records the model was trained on, for weights
+        that do not say so themselves; 0 when it records none.
+
+        Raises:
+            ConfigError: this engine takes no such setting, or one it cannot run; or one request
+                would get no token, or more than the model was trained on.
+        """
+        configured = self._apply_context(model, settings)
+        window = self.context_tokens(configured)
+        said = f'[context."{model.id}"] (ctx_size also from OMNIA_INFER_CTX_SIZE)'
+        if window < 1:
+            raise ConfigError(f"{said}: ctx_size {configured.ctx_size} over "
+                              f"{configured.parallel} parallel slots leaves no room for a request")
+        limit = self.trained_context(configured) or trained
+        if limit and window > limit:
+            raise ConfigError(f"{said}: one request to {model.id!r} would hold {window} tokens, "
+                              f"beyond the {limit} it was trained on; lower ctx_size, or raise "
+                              "parallel")
+        return configured
+
+    def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
+        """``settings`` laid over ``model``, or ``ConfigError`` for one this engine cannot run:
+        none at all unless an engine says otherwise."""
+        raise ConfigError(f'[context."{model.id}"]: {self.label or self.name} takes no context '
+                          "settings")
+
+    @staticmethod
+    def _laid_over(model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
+        """``model`` with each setting ``settings`` names in place of its own."""
+        return dataclasses.replace(model, ctx_size=settings.ctx_size or model.ctx_size,
+                                   parallel=settings.parallel or model.parallel,
+                                   kv_cache_type=settings.kv_cache_type or model.kv_cache_type)
+
+    def trained_context(self, model: "ServedModel") -> int:
+        """The context ``model``'s own weights say it was trained on; 0 where they do not."""
+        return 0
+
+    def kv_cache_mib(self, model: "ServedModel") -> Optional[int]:
+        """What ``model``'s KV cache takes for its window, as this engine serves it; None where
+        the engine cannot tell (placement then keeps the catalog's figure)."""
+        return None
 
     def adapt_error(self, status: int, body: bytes) -> bytes:
         """A reply's body as the client is to see it; unchanged unless an engine words its own
