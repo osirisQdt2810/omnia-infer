@@ -1,5 +1,6 @@
 """``RequestQueue``: N concurrent requests against a 1-slot queue serialize; request
-N+depth+1 gets ``QueueFull``."""
+N+depth+1 gets ``QueueFull``; a request waiting for its replica to load takes a place in the
+same room, for at most its timeout (``LoadTimeout``)."""
 
 from __future__ import annotations
 
@@ -7,7 +8,11 @@ import asyncio
 
 import pytest
 
-from omnia_infer.inference.serving.replicas.request_queue import QueueFull, RequestQueue
+from omnia_infer.inference.serving.replicas.request_queue import (
+    LoadTimeout,
+    QueueFull,
+    RequestQueue,
+)
 
 
 async def test_requests_against_a_one_slot_queue_serialize():
@@ -90,4 +95,37 @@ async def test_a_timed_out_wait_raises_queue_full():
         async with queue.admit():
             pass
     release.set()
+    await held
+
+
+async def test_waiting_for_a_start_counts_toward_the_depth():
+    queue = RequestQueue(max_concurrency=1, depth=1)
+    started = asyncio.Event()
+    waiting = asyncio.create_task(queue.wait_for_start(started.wait(), 5.0))
+    await asyncio.sleep(0.01)
+    with pytest.raises(QueueFull):
+        async with queue.admit():
+            pass
+    assert queue.awaiting_start == 1 and queue.waiting == 0
+    started.set()
+    await waiting
+
+
+async def test_a_start_longer_than_the_timeout_is_a_load_timeout():
+    queue = RequestQueue()
+    with pytest.raises(LoadTimeout, match="not loaded within"):
+        await queue.wait_for_start(asyncio.Event().wait(), 0.02)
+    async with queue.admit():  # its place in the room is given back
+        pass
+
+
+async def test_a_request_held_at_a_door_counts_toward_the_depth_only():
+    queue = RequestQueue(max_concurrency=1, depth=1)
+    door = asyncio.Event()
+    held = asyncio.create_task(queue.wait_for_start(door.wait(), 5.0, held=True))
+    await asyncio.sleep(0.01)
+    assert queue.awaiting_start == 0
+    with pytest.raises(QueueFull):
+        await queue.wait_for_start(asyncio.Event().wait(), 5.0)
+    door.set()
     await held

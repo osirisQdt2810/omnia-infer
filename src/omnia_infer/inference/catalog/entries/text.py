@@ -52,7 +52,7 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
                           "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897"),),
             # 28 layers x 8 KV heads x 128 x 2 (K, V) x 2 bytes = 112 KiB a token: 896 MiB@8192.
             fit=_both(2300), ctx_size=8192,
-            server_args=("--reasoning", "off")),),
+            server_args=("--reasoning", "off"), options={"layers": 28}),),
     ),
     ModelSpec(
         id="qwen3-4b-instruct-2507-q4_k_m", kind=Kind.TEXT, name="Qwen3 4B Instruct",
@@ -63,7 +63,7 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
                           "a06e946bb6b655725eafa393f4a9745d460374c9",
                           "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", 2497281120,
                           "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"),),
-            fit=_both(3900), ctx_size=8192),),
+            fit=_both(3900), ctx_size=8192, options={"layers": 36}),),
     ),
     ModelSpec(
         id="gemma-4-26b-a4b-it", kind=Kind.TEXT, name="Gemma 4 26B A4B", licence="Apache-2.0",

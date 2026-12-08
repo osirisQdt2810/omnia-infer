@@ -1,5 +1,6 @@
 """``RemoveModelStep``: engine envs (every model on that engine loses them), then a model's
-weights.
+weights — each model that runs on what goes is stopped first, in every mode it runs in; the
+weights folder is measured before it is deleted, so the job says what it freed.
 
 Holds: ``EnvRemoval``, ``RemoveModelStep``.
 """
@@ -10,13 +11,15 @@ import dataclasses
 import shutil
 from typing import TYPE_CHECKING
 
+from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.inference.install.disk_space import DiskSpace
 from omnia_infer.server.services.jobs.board import JobStep
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.inference.install.state.models import ModelLibrary
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving import ModelManager, WorkerPool
     from omnia_infer.server.services.admin.engines import EngineService
     from omnia_infer.server.services.jobs.board import CancelToken, MonotonicProgress
 
@@ -24,7 +27,7 @@ if TYPE_CHECKING:
 @dataclasses.dataclass(frozen=True)
 class EnvRemoval:
     """One engine's env for one mode, and every catalog model that resolves to it there (the
-    removed model included): each one served in that mode right now is stopped first."""
+    removed model included): each one registered in that mode is stopped first."""
 
     engine: str
     mode: str
@@ -45,21 +48,21 @@ class RemoveModelStep(JobStep):
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         for removal in self.env_removals:
-            served = self.model_manager.on_gpu()
             for model_id in removal.model_ids:
-                if model_id in served and served[model_id] == (removal.mode == "gpu"):
-                    await self._stop(model_id, f"removing the {removal.engine} "
-                                               f"{removal.mode} env")
+                pool = self.model_manager.unregister(ModelRef(model_id, Mode(removal.mode)))
+                await self._stop([pool] if pool else [], f"removing the {removal.engine} "
+                                                         f"{removal.mode} env")
             self.engine_service.remove_env(removal.engine, removal.mode)
         progress.set(60.0)
         if self.part in ("weights", "all"):
-            # Its weights serve every mode: stopped whatever mode it is served in.
-            await self._stop(self.model_id, "removing its weights")
+            # Its weights serve every mode: stopped in whatever modes it runs in.
+            await self._stop(self.model_manager.unregister_all(self.model_id),
+                             "removing its weights")
+            self.freed_mib = round(DiskSpace.used(self.weights_dir) / 1_000_000)
             self.library.remove_weights(self.model_id)
             shutil.rmtree(self.weights_dir, ignore_errors=True)
         progress.set(100.0)
 
-    async def _stop(self, model_id: str, why: str) -> None:
-        pool = self.model_manager.unregister(model_id)
-        if pool is not None:
+    async def _stop(self, pools: "list[WorkerPool]", why: str) -> None:
+        for pool in pools:
             await pool.stop_all(f"{why} (for {self.model_id!r})")

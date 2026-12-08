@@ -2,7 +2,7 @@
 
     omnia-infer serve   [--host H] [--port P] [--exit-with-stdin] [--no-docs]
     omnia-infer init    [--llamacpp-binary PATH]
-    omnia-infer models | engines | selection | openapi   (over the services ``serve`` uses)
+    omnia-infer models | engines | openapi   (over the services ``serve`` uses)
     omnia-infer token   issue <name> [--admin] | list | revoke <name> | adopt <name> --stdin
     omnia-infer devices [--probe auto|nvidia|rocm|apple|cpu|vulkan]
 

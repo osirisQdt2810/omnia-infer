@@ -38,11 +38,12 @@ def test_the_schema_itself_lists_every_router(schema):
     _client, _container, spec = schema
     paths = set(spec["paths"])
     for expected in ("/v1/chat/completions", "/v1/models", "/admin/machine", "/admin/models",
-                     "/admin/selection", "/admin/settings", "/admin/stop"):
+                     "/admin/models/{model_id}/fetch", "/admin/settings", "/admin/stop"):
         assert expected in paths
     for removed in ("/capabilities", "/setup", "/setup/job", "/status", "/settings", "/warm",
                     "/stop"):
         assert removed not in paths, f"0.5's {removed} is gone in 0.7"
+    assert "/admin/selection" not in paths, "0.7's selection is gone in 0.8"
 
 
 class TestEveryRouteButTheOpenOnesNeedsAToken:
@@ -80,79 +81,122 @@ def test_a_removed_05_route_fails_closed(schema, method, path):
     assert as_admin.status_code == 404
 
 
-def _register_a_model(container, model_id: str, kind: str):
-    """A minimal served model of ``kind``, registered directly on the real
-    ``container.model_manager`` (the ``test_a_busy_engine_...`` test's own pattern): enough for
-    ``ModelManager.route()`` to have a served list to compare a bogus request's ``model``
-    against, so it raises ``ModelNotServed`` instead of answering "nothing of this kind yet"."""
-    from omnia_infer.inference.serving.replicas.pool import WorkerPool
-
-    pool = WorkerPool(model_id, 0, container.home.logs_dir,
-                      launch_factory=lambda port, device: None)
-    container.model_manager.register(model_id, kind, pool, "cpu", False, "test-engine")
-
-
-def _token(container, name: str) -> str:
+def _token(container, name: str, *, admin: bool = False) -> str:
     container.lockout._failures.clear()
     container.lockout._blocked_until.clear()
-    return container.tokens.issue(name)
+    return container.tokens.issue(name, admin=admin)
 
 
-@pytest.mark.parametrize("path, kind, served_model, body", [
-    ("/v1/chat/completions", "text", "known-chat", {"model": "bogus",
-                                                     "messages": [{"role": "user", "content": "hi"}]}),
-    ("/v1/completions", "text", "known-completions", {"model": "bogus", "prompt": "hi"}),
-    ("/v1/embeddings", "embeddings", "known-embed", {"model": "bogus", "input": "hi"}),
-    ("/v1/audio/speech", "tts", "known-tts", {"model": "bogus", "input": "hi"}),
-    ("/v1/images/generations", "image", "known-image", {"model": "bogus", "prompt": "hi"}),
+def _bearer(token: str, **headers: str) -> dict:
+    return {"Authorization": f"Bearer {token}", **headers}
+
+
+@pytest.mark.parametrize("path, body", [
+    ("/v1/chat/completions", {"model": "bogus", "messages": [{"role": "user", "content": "hi"}]}),
+    ("/v1/completions", {"model": "bogus", "prompt": "hi"}),
+    ("/v1/embeddings", {"model": "bogus", "input": "hi"}),
+    ("/v1/audio/speech", {"model": "bogus", "input": "hi"}),
+    ("/v1/images/generations", {"model": "bogus", "prompt": "hi"}),
 ])
-def test_an_unknown_model_answers_404_model_not_served(schema, path, kind, served_model, body):
-    """The bug this guards against: ``ModelNotServed`` (a bare ``LookupError``) escaping
-    ``InferenceService.call()`` uncaught, so a request naming a model this server does not
-    serve answered a bare 500 instead of the one error model's ``model_not_served`` (404) — on
-    every route that resolves a model, not only ``/v1/audio/speech`` where it was first seen."""
+def test_a_model_nothing_pinned_knows_answers_400_unknown_model(schema, path, body):
+    """On every route that resolves a model, never a bare 500."""
     client, container, _spec = schema
-    _register_a_model(container, served_model, kind)
-    token = _token(container, f"unknown-model-{served_model}")
-    try:
-        response = client.post(path, headers={"Authorization": f"Bearer {token}"}, json=body)
-    finally:
-        container.model_manager.unregister(served_model)
-    assert response.status_code == 404, response.text
-    assert response.json()["error"]["code"] == "model_not_served"
+    token = _token(container, f"unknown-model-{path}")
+    response = client.post(path, headers=_bearer(token), json=body)
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "unknown_model"
 
 
-def test_audio_transcriptions_with_an_unknown_model_answers_404_model_not_served(schema):
+def test_audio_transcriptions_with_an_unknown_model_answers_400_unknown_model(schema):
     """Same contract, through a multipart body (``MultipartForm`` reads ``model`` from its
     fields, not the JSON path the other routes take)."""
     client, container, _spec = schema
-    _register_a_model(container, "known-stt", "stt")
     token = _token(container, "unknown-model-stt")
-    try:
-        response = client.post(
-            "/v1/audio/transcriptions", headers={"Authorization": f"Bearer {token}"},
-            data={"model": "bogus"}, files={"file": ("a.wav", b"RIFF....WAVE", "audio/wav")})
-    finally:
-        container.model_manager.unregister("known-stt")
-    assert response.status_code == 404, response.text
-    assert response.json()["error"]["code"] == "model_not_served"
+    response = client.post("/v1/audio/transcriptions", headers=_bearer(token),
+                           data={"model": "bogus"},
+                           files={"file": ("a.wav", b"RIFF....WAVE", "audio/wav")})
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "unknown_model"
 
 
-def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema):
-    """The whole HTTP path: a served model whose only device is taken answers the one error
-    shape with ``engine_busy`` and a ``Retry-After`` header, not a 500."""
+def test_a_known_model_not_installed_in_the_mode_asked_is_404_model_not_installed(schema):
+    client, container, _spec = schema
+    token = _token(container, "not-installed")
+    response = client.post("/v1/chat/completions",
+                           headers=_bearer(token, **{"X-Omnia-Mode": "cpu"}),
+                           json={"model": "qwen3-1.7b-q4_k_m",
+                                 "messages": [{"role": "user", "content": "hi"}]})
+    assert response.status_code in (404, 409), response.text
+    assert response.json()["error"]["code"] in ("model_not_installed", "model_not_prepared")
+    assert response.json()["error"]["model"] == "qwen3-1.7b-q4_k_m"
+
+
+def test_an_invalid_mode_header_is_400(schema):
+    client, container, _spec = schema
+    token = _token(container, "bad-mode")
+    response = client.post("/v1/chat/completions",
+                           headers=_bearer(token, **{"X-Omnia-Mode": "tpu"}),
+                           json={"model": "qwen3-1.7b-q4_k_m",
+                                 "messages": [{"role": "user", "content": "hi"}]})
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "bad_request"
+
+
+def test_the_selection_routes_are_gone(schema):
+    client, container, _spec = schema
+    use, admin = _token(container, "sel-use"), _token(container, "sel-admin", admin=True)
+    assert client.get("/admin/selection", headers=_bearer(use)).status_code == 404
+    assert client.put("/admin/selection", headers=_bearer(admin), json={}).status_code == 404
+
+
+def test_fetch_needs_an_admin_token(schema):
+    client, container, _spec = schema
+    use = _token(container, "fetch-use")
+    response = client.post("/admin/models/qwen3-1.7b-q4_k_m/fetch", headers=_bearer(use),
+                           json={"mode": "cpu"})
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
+
+
+def test_fetch_of_an_unknown_model_is_404_and_an_unprepared_one_409(schema):
+    client, container, _spec = schema
+    admin = _token(container, "fetch-admin", admin=True)
+    missing = client.post("/admin/models/no-such-model/fetch", headers=_bearer(admin),
+                          json={"mode": "cpu"})
+    assert missing.status_code == 404 and missing.json()["error"]["code"] == "not_found"
+    unprepared = client.post("/admin/models/all-minilm-l6-v2/fetch", headers=_bearer(admin),
+                             json={"mode": "cpu"})
+    assert unprepared.status_code == 409
+    assert unprepared.json()["error"]["code"] == "model_not_prepared"
+
+
+def test_a_use_only_listing_cannot_manage_and_an_admin_one_can(schema):
+    client, container, _spec = schema
+    use, admin = _token(container, "list-use"), _token(container, "list-admin", admin=True)
+    as_use = client.get("/admin/models", headers=_bearer(use)).json()
+    as_admin = client.get("/admin/models", headers=_bearer(admin)).json()
+    assert as_use["can_manage"] is False and as_use["models"] == []  # nothing installed here
+    assert as_admin["can_manage"] is True and as_admin["models"]
+
+
+def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema, monkeypatch):
+    """The whole HTTP path: a model whose only device is taken answers the one error shape
+    with ``engine_busy`` and a ``Retry-After`` header, not a 500."""
+    from omnia_infer.client.schemas.values import Mode, ModelRef
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
     from tests.helpers import fake_probe, gpu
 
     client, container, _spec = schema
+    ref = ModelRef("busy-model", Mode.GPU)
+    monkeypatch.setattr(container.installed_models, "resolve", lambda kind, model, mode: ref)
     manager = container.model_manager
     manager.probes["busy"] = probe = fake_probe([gpu(0, used=20000, busy=True)])
     from omnia_infer.inference.serving.scheduling.placement import Placement
 
     manager._placements["busy"] = Placement(probe)
     pool = WorkerPool("busy-model", 15000, container.home.logs_dir,
-                      launch_factory=lambda port, device: None)
-    manager.register("busy-model", "text", pool, "busy", True, "vllm")
+                      launch_factory=lambda port, device, offload: None)
+    manager.register(ref, "text", pool, "busy", "vllm")
     container.lockout._failures.clear()
     container.lockout._blocked_until.clear()
     token = container.tokens.issue("busy-check")
@@ -161,7 +205,7 @@ def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema):
                                json={"model": "busy-model",
                                      "messages": [{"role": "user", "content": "hi"}]})
     finally:
-        manager.unregister("busy-model")
+        manager.unregister(ref)
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "engine_busy"
     assert int(response.headers["Retry-After"]) > 0

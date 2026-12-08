@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from omnia_infer.client import AdminClient
-from omnia_infer.client.schemas.admin.selection import ModelChoice, SelectionUpdate
 from tests.client.helpers import FakeTransport
 
 
@@ -56,9 +55,33 @@ def test_prepare_model_returns_a_job():
     assert transport.calls[0]["url"].endswith("/admin/models/qwen3-4b/prepare")
 
 
-def test_update_selection_sends_a_put():
-    transport = FakeTransport([(202, {"id": "j1", "kind": "selection", "target": "",
-                                      "state": "running"})])
+def test_fetch_model_posts_the_mode_and_returns_a_fetch_job():
+    transport = FakeTransport([(202, {"id": "j1", "kind": "fetch", "target": "qwen3-4b",
+                                      "state": "queued"})])
     client = AdminClient("http://127.0.0.1:8721", "omnia-admin", transport=transport)
-    client.update_selection(SelectionUpdate(text=ModelChoice("qwen3-4b", "gpu")))
-    assert transport.calls[0]["method"] == "PUT"
+    job = client.fetch_model("qwen3-4b", "gpu")
+    assert job.kind == "fetch" and job.target == "qwen3-4b"
+    call = transport.calls[0]
+    assert call["method"] == "POST" and call["url"].endswith("/admin/models/qwen3-4b/fetch")
+    assert call["body"] == b'{"mode": "gpu"}'
+
+
+def test_a_remove_job_says_what_it_freed():
+    transport = FakeTransport([(202, {"id": "j2", "kind": "remove", "target": "qwen3-4b",
+                                      "state": "done", "freed_mib": 2497})])
+    client = AdminClient("http://127.0.0.1:8721", "omnia-admin", transport=transport)
+    job = client.remove_model("qwen3-4b", part="weights")
+    assert job.freed_mib == 2497
+    assert transport.calls[0]["url"].endswith("/admin/models/qwen3-4b?part=weights")
+
+
+def test_a_listing_says_whether_the_token_may_manage_and_what_each_mode_has():
+    transport = FakeTransport([(200, _listing({
+        "installed_mib": 466,
+        "modes": {"cpu": {"availability": "available", "supported": True, "installed": True,
+                          "loaded": True, "device": "cpu:0"}}}) | {"can_manage": False})])
+    listing = AdminClient("http://127.0.0.1:8721", transport=transport).models()
+    model = listing.models[0]
+    assert listing.can_manage is False and model.installed_mib == 466
+    cpu = model.modes["cpu"]
+    assert (cpu.supported, cpu.installed, cpu.loaded, cpu.device) == (True, True, True, "cpu:0")

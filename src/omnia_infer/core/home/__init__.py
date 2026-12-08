@@ -5,7 +5,8 @@
     models_dir.py   ModelsDirResolver, MODELS_DIR_ENV: where the weights live (--models-dir,
                     OMNIA_INFER_MODELS_DIR, [paths] models, <home>/models)
     lock.py         HomeLock, HomeInUse: one gateway per home (state/gateway.lock, pid + port)
-    tables.py       TomlTable, SelectionStore, DevicesStore: one [table] of config.toml each
+    tables.py       TomlTable, DevicesStore, QueueStore: one [table] of config.toml each;
+                    MAX_GPUS_ENV, MAX_OFFLOAD_ENV
     hand_models.py  ModelSpec, CpuBusyOverride, KINDS, SectionReader: the hand [[models]] table
 """
 
@@ -20,9 +21,15 @@ from omnia_infer.core.home.resolver import (
            HomeResolver,
            resolve_home,
 )
-from omnia_infer.core.home.tables import DevicesStore, SelectionStore, TomlTable
+from omnia_infer.core.home.tables import (
+    MAX_GPUS_ENV,
+    MAX_OFFLOAD_ENV,
+    DevicesStore,
+    QueueStore,
+    TomlTable,
+)
 
-__all__ = ["HOME_ENV", "INSTALLED_HOME", "KINDS", "MODELS_DIR_ENV", "ROOT", "CpuBusyOverride",
-           "DevicesStore", "HomeInUse", "HomeLayout", "HomeLock", "HomeResolver",
-           "ModelSpec", "ModelsDirResolver", "SectionReader", "SelectionStore", "TomlTable",
-           "resolve_home"]
+__all__ = ["HOME_ENV", "INSTALLED_HOME", "KINDS", "MAX_GPUS_ENV", "MAX_OFFLOAD_ENV",
+           "MODELS_DIR_ENV", "ROOT", "CpuBusyOverride", "DevicesStore", "HomeInUse",
+           "HomeLayout", "HomeLock", "HomeResolver", "ModelSpec", "ModelsDirResolver",
+           "QueueStore", "SectionReader", "TomlTable", "resolve_home"]

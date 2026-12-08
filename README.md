@@ -12,13 +12,15 @@ your notes and recordings only go to machines you chose.
 - **Text, speech and images.** Definitions, examples and translations from a text model; spoken
   answers turned into text, with each word's timing and how sure the model is of it, from a
   speech model (Whisper); pictures for your cards from an image model.
-- **Models chosen when you want them.** An install can start with no model at all. You pick the
-  text and speech models, and the processor or the GPU, later, from Omnia or from the command
-  line; only then is anything downloaded.
-- **Only running when used.** A model starts with the first request and stops after 30 minutes
-  without one, so nothing holds a GPU or memory between study sessions.
+- **Models installed when you want them.** An install can start with no model at all. You
+  download the text and speech models, for the processor or the GPU, later, from Omnia or from
+  the command line; only then is anything downloaded. Every installed model can be used: each
+  request names its model, and the processor or the GPU for it.
+- **Only running when used.** A model loads with the first request that names it and stops after
+  30 minutes without one, so nothing holds a GPU or memory between study sessions. Several models
+  share a GPU while they fit; when one more does not, the least recently used one makes way.
 - **Access you control.** Every request needs a token that you issued, and a revoked token stops
-  working immediately. Only an admin token can change which models the server runs.
+  working immediately. Only an admin token can download or remove models.
 - **Easy to check.** `/health` answers without a token, with the server's version, so a client
   can tell whether a server is up, and new enough for it.
 
@@ -33,8 +35,8 @@ your notes and recordings only go to machines you chose.
 | Any computer | [CPU](docs/guidance/cpu.md) | A small text model and a speech model, no GPU needed |
 
 Omnia can also install omnia-infer on the computer that runs Anki and run it for you:
-[installed from Omnia](docs/guidance/from-omnia.md). To run it on a server and choose its models
-and mode from Omnia: [a server you set up from Omnia](docs/guidance/managed-server.md).
+[installed from Omnia](docs/guidance/from-omnia.md). To run it on a server and download its
+models from Omnia: [a server you set up from Omnia](docs/guidance/managed-server.md).
 
 Each guide ends with the values to enter in Omnia. After that, you can
 [use it from other computers](docs/guidance/remote-access.md) or
@@ -64,4 +66,4 @@ copy it instead: Omnia copies `omnia_infer/__init__.py` and `omnia_infer/client/
 What it downloads and keeps stays inside its home folder (this one, for a checkout): engines and
 llama.cpp builds in `engines/`, models in `models/` (or the folder `serve --models-dir`,
 `OMNIA_INFER_MODELS_DIR` or `[paths] models` names), CUDA libraries in `bin/`, tokens and logs in
-`state/`, and what is chosen in `config.toml`. None of them is ever committed.
+`state/`, and its settings in `config.toml`. None of them is ever committed.

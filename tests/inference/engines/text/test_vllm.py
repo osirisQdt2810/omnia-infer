@@ -96,3 +96,17 @@ def test_a_larger_margin_refuses_what_the_default_would_start(tmp_path):
 def test_a_negative_margin_is_a_config_error(tmp_path):
     with pytest.raises(ConfigError, match="memory_margin_gib"):
         _launch(tmp_path, _model(memory_margin_gib=-1), _picked(used_mib=10))
+
+
+def test_an_offloaded_model_keeps_its_share_in_ram_and_needs_less_of_the_card(tmp_path):
+    engine = VllmEngine()
+    assert engine.can_offload(_model())
+    offloaded = engine.offloaded(_model(required_mib=16000), 0.2)
+    assert offloaded.required_mib == 12800
+    assert offloaded.options["cpu_offload_gb"] == pytest.approx(3.2)
+    argv = list(_launch(tmp_path, offloaded, _picked(1000)).argv)
+    assert argv[argv.index("--cpu-offload-gb") + 1] == "3.2"
+
+
+def test_without_an_offload_no_cpu_offload_flag_is_passed(tmp_path):
+    assert "--cpu-offload-gb" not in _launch(tmp_path, _model(), _picked(1000)).argv

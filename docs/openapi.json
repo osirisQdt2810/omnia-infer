@@ -530,6 +530,20 @@
         "title": "EngineModeSupport",
         "type": "object"
       },
+      "FetchRequest": {
+        "description": "``POST /admin/models/{id}/fetch``: download its weights for ``mode`` (``cpu``/``gpu``).\nIts engine's env must be prepared for that mode first (``409 model_not_prepared``).",
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "FetchRequest",
+        "type": "object"
+      },
       "GpuInfo": {
         "properties": {
           "backend": {
@@ -716,6 +730,11 @@
             ],
             "title": "Error Code"
           },
+          "freed_mib": {
+            "default": 0,
+            "title": "Freed Mib",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -754,6 +773,11 @@
       },
       "LibraryListing": {
         "properties": {
+          "can_manage": {
+            "default": false,
+            "title": "Can Manage",
+            "type": "boolean"
+          },
           "disk": {
             "$ref": "#/components/schemas/DiskUsage"
           },
@@ -787,6 +811,11 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "installed_mib": {
+            "default": 0,
+            "title": "Installed Mib",
+            "type": "integer"
           },
           "kind": {
             "title": "Kind",
@@ -925,49 +954,6 @@
         "title": "ModeSupportInfo",
         "type": "object"
       },
-      "ModelChoice": {
-        "properties": {
-          "filtered": {
-            "default": false,
-            "title": "Filtered",
-            "type": "boolean"
-          },
-          "loaded": {
-            "default": false,
-            "title": "Loaded",
-            "type": "boolean"
-          },
-          "mode": {
-            "title": "Mode",
-            "type": "string"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "on_gpu": {
-            "default": false,
-            "title": "On Gpu",
-            "type": "boolean"
-          },
-          "runs_on": {
-            "default": "",
-            "title": "Runs On",
-            "type": "string"
-          },
-          "viable": {
-            "default": true,
-            "title": "Viable",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "model",
-          "mode"
-        ],
-        "title": "ModelChoice",
-        "type": "object"
-      },
       "ModelList": {
         "properties": {
           "data": {
@@ -1008,10 +994,10 @@
             "title": "Default",
             "type": "boolean"
           },
-          "disk_mib": {
-            "default": 0,
-            "title": "Disk Mib",
-            "type": "integer"
+          "device": {
+            "default": "",
+            "title": "Device",
+            "type": "string"
           },
           "env": {
             "default": "not_prepared",
@@ -1026,6 +1012,11 @@
           "filtered": {
             "default": false,
             "title": "Filtered",
+            "type": "boolean"
+          },
+          "installed": {
+            "default": false,
+            "title": "Installed",
             "type": "boolean"
           },
           "job_id": {
@@ -1049,6 +1040,11 @@
             "title": "Needs Mib",
             "type": "integer"
           },
+          "offload": {
+            "default": 0.0,
+            "title": "Offload",
+            "type": "number"
+          },
           "reason": {
             "default": "",
             "title": "Reason",
@@ -1064,9 +1060,9 @@
             "title": "Recommended",
             "type": "boolean"
           },
-          "served": {
+          "supported": {
             "default": false,
-            "title": "Served",
+            "title": "Supported",
             "type": "boolean"
           },
           "viable": {
@@ -1102,20 +1098,26 @@
             "title": "Kind",
             "type": "string"
           },
-          "mode": {
-            "default": "",
-            "title": "Mode",
-            "type": "string"
+          "loaded_modes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Loaded Modes",
+            "type": "array"
+          },
+          "modes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Modes",
+            "type": "array"
           },
           "object": {
             "default": "model",
             "title": "Object",
             "type": "string"
-          },
-          "on_gpu": {
-            "default": false,
-            "title": "On Gpu",
-            "type": "boolean"
           },
           "owned_by": {
             "default": "omnia-infer",
@@ -1161,128 +1163,6 @@
         "title": "QueuePolicy",
         "type": "object"
       },
-      "Selection": {
-        "properties": {
-          "embeddings": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelChoice"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "image": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelChoice"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "stt": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/ModelChoice"
-            },
-            "title": "Stt",
-            "type": "array"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelChoice"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tts": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/ModelChoice"
-            },
-            "title": "Tts",
-            "type": "array"
-          }
-        },
-        "title": "Selection",
-        "type": "object"
-      },
-      "SelectionUpdate": {
-        "description": "``None`` leaves a kind unchanged; an explicit empty tuple clears every ``stt``/``tts``\nchoice. Refused with ``409 model_not_prepared`` / ``400 model_not_offered`` before any\nchange (\u00a72.6).",
-        "properties": {
-          "embeddings": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelChoice"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "image": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelChoice"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "load": {
-            "default": true,
-            "title": "Load",
-            "type": "boolean"
-          },
-          "stt": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ModelChoice"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stt"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ModelChoice"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tts": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ModelChoice"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tts"
-          }
-        },
-        "title": "SelectionUpdate",
-        "type": "object"
-      },
       "ServerSettings": {
         "properties": {
           "idle": {
@@ -1298,7 +1178,7 @@
       "ServerStatus": {
         "properties": {
           "api": {
-            "default": "0.6",
+            "default": "0.8",
             "title": "Api",
             "type": "string"
           },
@@ -1544,9 +1424,19 @@
             "title": "Kind",
             "type": "string"
           },
+          "mode": {
+            "default": "",
+            "title": "Mode",
+            "type": "string"
+          },
           "model": {
             "title": "Model",
             "type": "string"
+          },
+          "offload": {
+            "default": 0.0,
+            "title": "Offload",
+            "type": "number"
           },
           "running": {
             "title": "Running",
@@ -1565,7 +1455,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.7.6"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1710,6 +1600,7 @@
     },
     "/admin/models": {
       "get": {
+        "description": "Every model this server may offer here, per mode: support, env, weights, what runs\nand where. A token without the ``admin`` scope sees only each model's installed and\nsupported modes (``can_manage`` false).",
         "operationId": "list_models_admin_models_get",
         "parameters": [
           {
@@ -1796,7 +1687,7 @@
     },
     "/admin/models/{model_id}": {
       "delete": {
-        "description": "Remove a model's ``weights``, its ``env`` or ``all`` (both), in ``mode`` or every\nmode. The env is its ENGINE's for that mode, shared by every model that resolves to\nthe same engine there (every Whisper size, say): removing it stops each of them served\nin that mode and leaves all of them not prepared.",
+        "description": "Remove a model's ``weights``, its ``env`` or ``all`` (both), in ``mode`` or every\nmode. Weights serve every mode: removing them stops the model in each mode it runs in\nfirst, and the job reports what was freed (``freed_mib``). The env is its ENGINE's for\nthat mode, shared by every model that resolves to the same engine there (every Whisper\nsize, say): removing it stops each of them in that mode and leaves all of them not\nprepared.",
         "operationId": "remove_admin_models__model_id__delete",
         "parameters": [
           {
@@ -1901,6 +1792,56 @@
         "summary": "One Model"
       }
     },
+    "/admin/models/{model_id}/fetch": {
+      "post": {
+        "description": "Download a model's weights for ``mode``; once done, a request naming it in that mode\nloads it. Its engine's env must be prepared for the mode first (``409\nmodel_not_prepared``).",
+        "operationId": "fetch_admin_models__model_id__fetch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FetchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fetch"
+      }
+    },
     "/admin/models/{model_id}/prepare": {
       "post": {
         "operationId": "prepare_admin_models__model_id__prepare_post",
@@ -1948,60 +1889,6 @@
           }
         },
         "summary": "Prepare"
-      }
-    },
-    "/admin/selection": {
-      "get": {
-        "operationId": "get_selection_admin_selection_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Selection"
-                }
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Selection"
-      },
-      "put": {
-        "operationId": "put_selection_admin_selection_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SelectionUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Job"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Put Selection"
       }
     },
     "/admin/settings": {
@@ -2192,6 +2079,26 @@
     "/v1/audio/speech": {
       "post": {
         "operationId": "speak_v1_audio_speech_post",
+        "parameters": [
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2211,6 +2118,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2222,7 +2132,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Speak"
@@ -2231,6 +2141,26 @@
     "/v1/audio/transcriptions": {
       "post": {
         "operationId": "transcribe_v1_audio_transcriptions_post",
+        "parameters": [
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2240,8 +2170,21 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
           "503": {
-            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Transcribe"
@@ -2260,6 +2203,24 @@
               "title": "Model",
               "type": "string"
             }
+          },
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
           }
         ],
         "responses": {
@@ -2273,6 +2234,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2284,7 +2248,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Voices"
@@ -2293,6 +2257,26 @@
     "/v1/chat/completions": {
       "post": {
         "operationId": "chat_v1_chat_completions_post",
+        "parameters": [
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2314,6 +2298,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2325,7 +2312,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Chat"
@@ -2334,6 +2321,26 @@
     "/v1/completions": {
       "post": {
         "operationId": "complete_v1_completions_post",
+        "parameters": [
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2355,6 +2362,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2366,7 +2376,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Complete"
@@ -2375,6 +2385,26 @@
     "/v1/embeddings": {
       "post": {
         "operationId": "embed_v1_embeddings_post",
+        "parameters": [
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2396,6 +2426,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2407,7 +2440,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Embed"
@@ -2416,6 +2449,26 @@
     "/v1/images/generations": {
       "post": {
         "operationId": "generate_v1_images_generations_post",
+        "parameters": [
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2437,6 +2490,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2448,7 +2504,7 @@
             "description": "Validation Error"
           },
           "503": {
-            "description": "Not now: model_not_ready, gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
           }
         },
         "summary": "Generate"

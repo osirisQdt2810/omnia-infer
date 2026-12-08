@@ -241,3 +241,15 @@ class TestPythonRequirementMatchesItsLock:
         assert requirement.satisfied_by(version)
         assert not requirement.satisfied_by((version[0], version[1] - 1))
         assert not requirement.satisfied_by((version[0], version[1] + 1))
+
+
+class TestOffloadIsAnEnginesOwnPromise:
+    def test_an_engine_that_says_nothing_keeps_every_weight_on_its_device(self):
+        from omnia_infer.inference.engines.launch import ServedModel
+        from omnia_infer.inference.engines.stt.faster_whisper import FasterWhisperEngine
+
+        model = ServedModel(id="whisper", kind="stt", mode="gpu", required_mib=1000)
+        engine = FasterWhisperEngine()
+        assert not engine.can_offload(model)
+        with pytest.raises(NotImplementedError):
+            engine.offloaded(model, 0.1)

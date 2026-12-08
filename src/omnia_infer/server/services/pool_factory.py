@@ -1,13 +1,12 @@
-"""``WorkerPoolFactory``: a resolved catalog model -> a :class:`~omnia_infer.inference.serving.WorkerPool`,
-wired to launch for real — the weights path ``FetchWeightsStep`` actually wrote, the engine's
-own environment (its dedicated venv), an operator's own binary,
-and the CUDA libraries an ``EngineInstaller`` actually placed under ``<home>/bin/cuda/<version>``.
+"""``WorkerPoolFactory``: a resolved catalog model in a mode -> a
+:class:`~omnia_infer.inference.serving.WorkerPool`, wired to launch for real — the weights path
+``FetchWeightsStep`` actually wrote, the engine's own environment (its dedicated venv), an
+operator's own binary, the CUDA libraries an ``EngineInstaller`` actually placed under
+``<home>/bin/cuda/<version>``, and the share of the weights placement keeps in system RAM.
 
-The ONE place this is done (§2.6, D7): the pick path (``SelectionService``) and the restart
-restore (``services.admin.restore.SelectionRestorer``) both build the SAME pool the SAME way
-(:meth:`~WorkerPoolFactory.build`), so a model served right after a pick and one re-served
-after a restart cannot drift apart; :meth:`~WorkerPoolFactory.build_hand` is the same promise
-for a hand-config ``[[models]]`` model.
+The ONE place this is done (§2.6, D7): ``InstalledModels`` builds every catalog model's pool
+through :meth:`~WorkerPoolFactory.build` the first time a request needs it;
+:meth:`~WorkerPoolFactory.build_hand` is the same for a hand-config ``[[models]]`` model.
 
 Both read ``config.toml``'s ``[engines.<engine>]`` table as defaults for that engine's options
 (``[engines.vllm] memory_margin_gib``): a model's own option wins, and the table is read again
@@ -20,7 +19,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from omnia_infer.client.schemas.values import Mode
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
@@ -61,14 +60,16 @@ class WorkerPoolFactory:
                                    required_mib=needs_mib, ctx_size=variant.ctx_size,
                                    server_args=variant.server_args, options=options)
 
-        def launch_factory(port: int, device: "Device"):
+        def launch_factory(port: int, device: "Device", offload: float = 0.0):
             env_obj = EngineEnv(env_root, self.home.model_cache, library_dirs)
-            return engine.launch(served_model, device, env_obj, port)
+            model = engine.offloaded(served_model, offload) if offload else served_model
+            return engine.launch(model, device, env_obj, port)
 
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
-                          max_concurrency=engine.max_concurrency)
+                          max_concurrency=engine.max_concurrency,
+                          offloadable=mode is Mode.GPU and engine.can_offload(served_model))
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
-        return PendingRegistration(spec.id, kind, pool, probe_name, mode is Mode.GPU,
+        return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
                                    variant.engine)
 
     def build_hand(self, spec: "HandModelSpec") -> PendingRegistration:
@@ -96,13 +97,15 @@ class WorkerPoolFactory:
                                    options={**self._engine_defaults(spec.engine), **spec.options})
         probe_name = spec.probe or (self.gpu_probe_name if mode == "gpu" else self.cpu_probe_name)
 
-        def launch_factory(port: int, device: "Device"):
+        def launch_factory(port: int, device: "Device", offload: float = 0.0):
             env_obj = EngineEnv(env_root, self.home.model_cache)
-            return engine.launch(served_model, device, env_obj, port)
+            model = engine.offloaded(served_model, offload) if offload else served_model
+            return engine.launch(model, device, env_obj, port)
 
         pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
-                          launch_factory=launch_factory, max_concurrency=engine.max_concurrency)
-        return PendingRegistration(spec.id, spec.kind, pool, probe_name, mode == "gpu",
+                          launch_factory=launch_factory, max_concurrency=engine.max_concurrency,
+                          offloadable=mode == "gpu" and engine.can_offload(served_model))
+        return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
 
     def _env_root(self, engine_name: str, *, fallback_if_uninstalled: bool = False) -> Path:

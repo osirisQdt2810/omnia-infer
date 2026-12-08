@@ -1,13 +1,14 @@
 """Layer 3: running models — gateway-side supervision of worker processes. Never imports
 ``inference.install``.
 
-    model_manager.py  ModelManager, ModelNotServed: the one façade — model id -> WorkerPool
+    model_manager.py  ModelManager: the one façade — ModelRef (a model in a mode) -> WorkerPool
     replicas/         one model's running copies: Worker, WorkerPool, RequestQueue
-    scheduling/       where and when models run: Placement, IdleReaper, ConfigSwap
+    scheduling/       where and when models run: Placement, IdleReaper
 """
 
-from omnia_infer.inference.serving.model_manager import ModelManager, ModelNotServed
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas import (
+    LoadTimeout,
     LocalProcessLauncher,
     PendingRegistration,
     QueueFull,
@@ -18,15 +19,14 @@ from omnia_infer.inference.serving.replicas import (
     WorkerStartFailed,
 )
 from omnia_infer.inference.serving.scheduling import (
-    ConfigSwap,
-    DrainTimeout,
+    Drainable,
     EngineBusy,
     IdleReaper,
     Placement,
     Resident,
+    Seat,
 )
 
-__all__ = ["ConfigSwap", "DrainTimeout", "EngineBusy", "IdleReaper", "LocalProcessLauncher",
-           "ModelManager", "ModelNotServed", "PendingRegistration", "Placement", "QueueFull",
-           "RequestQueue", "Resident", "Worker", "WorkerLauncher", "WorkerPool",
-           "WorkerStartFailed"]
+__all__ = ["Drainable", "EngineBusy", "IdleReaper", "LoadTimeout", "LocalProcessLauncher",
+           "ModelManager", "PendingRegistration", "Placement", "QueueFull", "RequestQueue",
+           "Resident", "Seat", "Worker", "WorkerLauncher", "WorkerPool", "WorkerStartFailed"]

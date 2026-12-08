@@ -23,3 +23,19 @@ class TestCpu:
         monkeypatch.setattr(mod, "os", types.SimpleNamespace(name="nt"))
         monkeypatch.setattr(mod, "_windows_ram_mib", lambda: 16384)
         assert mod._total_ram_mib() == 16384
+
+    def test_linux_ram_in_use_is_read_from_mem_available(self, monkeypatch, tmp_path):
+        meminfo = tmp_path / "meminfo"
+        meminfo.write_text("MemTotal:       65536000 kB\nMemAvailable:   40960000 kB\n")
+        monkeypatch.setattr(mod, "os", types.SimpleNamespace(name="posix"))
+        monkeypatch.setattr(mod, "_MEMINFO", str(meminfo))
+        monkeypatch.setattr(mod, "_total_ram_mib", lambda: 64000)
+        assert mod._available_ram_mib() == 40000
+        assert CpuProbe().list_devices()[0].free_mib == 40000
+
+    def test_unreadable_available_ram_reports_none_in_use(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(mod, "os", types.SimpleNamespace(name="posix"))
+        monkeypatch.setattr(mod, "_MEMINFO", str(tmp_path / "missing"))
+        monkeypatch.setattr(mod, "_total_ram_mib", lambda: 64000)
+        assert mod._available_ram_mib() is None
+        assert CpuProbe().list_devices()[0].memory_used_mib == 0

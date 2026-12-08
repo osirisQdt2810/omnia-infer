@@ -86,9 +86,9 @@ class Command(abc.ABC):
     @staticmethod
     def home_parent() -> argparse.ArgumentParser:
         """``--home``, as a parent parser: ``CommandLine`` attaches it to every homed command's
-        own subparser; a command whose OWN action is a nested subparser (``models``,
-        ``selection``) attaches it again to each action, so ``--home`` is accepted either side
-        of the action name (argparse does not look past it otherwise)."""
+        own subparser; a command whose OWN action is a nested subparser (``models``) attaches
+        it again to each action, so ``--home`` is accepted either side of the action name
+        (argparse does not look past it otherwise)."""
         parent = argparse.ArgumentParser(add_help=False)
         parent.add_argument("--home", help="the folder state, logs and downloads live under "
                                            "(default: $OMNIA_INFER_HOME, or this checkout)")
@@ -97,7 +97,7 @@ class Command(abc.ABC):
     @staticmethod
     def models_dir_parent() -> argparse.ArgumentParser:
         """``--models-dir``, as a parent parser: every command that reads or fetches weights
-        (``serve``, ``models``, ``selection``) takes it, so the CLI and the gateway look in
+        (``serve``, ``models``) takes it, so the CLI and the gateway look in
         the same folder (``ModelsDirResolver``)."""
         parent = argparse.ArgumentParser(add_help=False)
         Command.add_models_dir(parent)

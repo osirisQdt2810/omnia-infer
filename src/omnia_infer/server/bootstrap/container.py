@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import omnia_infer
-from omnia_infer.core.home import DevicesStore, HomeLayout, ModelsDirResolver, SelectionStore
+from omnia_infer.core.home import DevicesStore, HomeLayout, ModelsDirResolver, QueueStore
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
 from omnia_infer.devices.machine import Environment
@@ -26,19 +26,18 @@ from omnia_infer.inference.catalog.offer import (
 from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
-from omnia_infer.inference.serving import ConfigSwap, ModelManager
+from omnia_infer.inference.serving import ModelManager
 from omnia_infer.server.api.policy import Lockout
 from omnia_infer.server.services.admin import (
     ControlService,
     EngineService,
     MachineService,
     ModelLibraryService,
-    SelectionRestorer,
-    SelectionService,
     SettingsService,
 )
 from omnia_infer.server.services.admin.library import CatalogLookup, EngineInstallation
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
+from omnia_infer.server.services.installed_models import InstalledModels
 from omnia_infer.server.services.jobs import JobBoard
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 from omnia_infer.server.services.tokens import TokenStore
@@ -54,8 +53,7 @@ class Container:
                 public_docs: bool = True,
                 model_filter_raw: Optional[str] = None,
                 operator_binaries: Optional[Mapping[str, str]] = None,
-                shared_gpus: bool = False, single_device: bool = False,
-                models_dir: str | Path | None = None) -> None:
+                shared_gpus: bool = False, models_dir: str | Path | None = None) -> None:
         """``models_dir``: ``serve --models-dir``, the weights folder ahead of
         ``OMNIA_INFER_MODELS_DIR`` and ``[paths] models`` (``ModelsDirResolver``)."""
         self.home = HomeLayout(home_root, ModelsDirResolver(home_root).resolve(models_dir))
@@ -101,42 +99,37 @@ class Container:
         if gpu_probe_name is not None:
             probes[gpu_probe_name] = DEVICE_PROBES.get(gpu_probe_name)()
         user_exclusive = self.devices_store.exclusive()
-        self.model_manager = ModelManager(probes, single_device=single_device,
-                                          exclusive=not shared_gpus,
-                                          user_exclusive=user_exclusive)
+        self.model_manager = ModelManager(
+            probes, max_gpus=self.devices_store.max_gpus(),
+            max_offload=self.devices_store.max_offload(),
+            load_wait_seconds=QueueStore(self.home.config_file).load_wait_seconds(),
+            exclusive=not shared_gpus, user_exclusive=user_exclusive)
         self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
                                             self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
-        self.config_swap = ConfigSwap()
-        self.selection_store = SelectionStore(self.home.config_file)
         self.worker_pool_factory = WorkerPoolFactory(
             self.home, self.install_record, self.environment, cpu_probe_name="cpu",
             gpu_probe_name=gpu_probe_name or "nvidia")
-
-        self.selection_service = SelectionService(
-            self.catalog, self.model_offer, self.model_library, self.home, self.model_manager,
-            self.config_swap, self.selection_store, self.model_installer,
-            self.worker_pool_factory, self.job_board, engine_service=self.engine_service,
-            model_filter=self.model_filter)
-        self.selection_restorer = SelectionRestorer(
-            self.catalog, self.model_offer, self.selection_service, self.model_manager,
-            self.worker_pool_factory, self.home, self.model_library)
+        self.installed_models = InstalledModels(
+            self.catalog, self.model_offer, self.availability, self.model_library, self.home,
+            self.engine_service, self.model_manager, self.worker_pool_factory,
+            self.environment, self.model_filter)
         catalog_lookup = CatalogLookup(self.catalog, self.model_offer, self.availability,
                                        self.model_filter)
         engine_installation = EngineInstallation(self.engine_installer, self.install_record,
                                                  self.model_installer, self.version)
         self.library_service = ModelLibraryService(
             catalog_lookup, engine_installation, self.model_library, self.home, self.job_board,
-            self.engine_service, self.model_manager)
+            self.engine_service, self.model_manager, self.installed_models)
         self.settings_service = SettingsService(self.home.settings_file)
-        self.control_service = ControlService(self.model_manager, self.job_board, self.version,
+        self.control_service = ControlService(self.model_manager, self.installed_models,
+                                              self.job_board, self.version,
                                               self.model_filter.raw)
 
-        self.model_resolver = ModelResolver(self.model_manager)
+        self.model_resolver = ModelResolver(self.installed_models)
         self.inference_service = InferenceService(self.model_manager, self.model_resolver,
-                                                   self.model_library, self.job_board,
-                                                   self.config_swap, self.home)
-        self.voice_directory = VoiceDirectory(self.catalog, self.model_manager)
+                                                   self.installed_models)
+        self.voice_directory = VoiceDirectory(self.catalog, self.installed_models)
 
         self.tokens = TokenStore(self.home.tokens_file)
         self.lockout = Lockout()
@@ -166,14 +159,13 @@ class Container:
         self.environment = dataclasses.replace(
             self.environment, operator_binaries=self.devices_store.operator_binaries())
         self.worker_pool_factory.environment = self.environment
+        self.installed_models.environment = self.environment
         self.engine_installer.refresh_worker_package(self.install_record.read())
 
-    def restore_selection(self) -> None:
-        """Register every served model into :attr:`model_manager` again — a restarted gateway
-        otherwise serves nothing until the next ``PUT /admin/selection`` (§2.6). The actual
-        logic is :class:`~omnia_infer.server.services.admin.selection_restorer.SelectionRestorer`'s own; this is
-        only where :attr:`environment` (fresh after :meth:`refresh_environment`) is handed to it."""
-        self.selection_restorer.restore(self.environment)
+    def register_hand_models(self) -> None:
+        """Register the home's hand-config ``[[models]]`` (at start); every catalog model is
+        registered by :class:`InstalledModels` the first time a request names it."""
+        self.installed_models.register_hand_models()
 
     async def model_manager_start_reaper(self) -> None:
         from omnia_infer.inference.serving import IdleReaper

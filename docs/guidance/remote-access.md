@@ -31,7 +31,7 @@ one off without affecting the others:
 | To | Run |
 |---|---|
 | Issue a token (it is shown once) | `.venv/bin/omnia-infer token issue <name>` |
-| Issue one that may also change the models and mode | `.venv/bin/omnia-infer token issue <name> --admin` |
+| Issue one that may also download and remove models | `.venv/bin/omnia-infer token issue <name> --admin` |
 | See who has one | `.venv/bin/omnia-infer token list` |
 | Cut one off | `.venv/bin/omnia-infer token revoke <name>` |
 
@@ -40,7 +40,6 @@ one off without affecting the others:
 A revoked token stops working on its next request, with no restart. After ten wrong tokens within
 ten minutes, the address that sent them is locked out for fifteen minutes.
 
-An admin token can make the server download models and change what it runs. Keep it to a private
-path, an SSH tunnel or a private network such as Tailscale
+An admin token can make the server download and remove models. Keep it to a private path, an SSH tunnel or a private network such as Tailscale
 ([a server you set up from Omnia](managed-server.md#reach-it-privately)), rather than a public
 tunnel; ordinary tokens are fine on either.

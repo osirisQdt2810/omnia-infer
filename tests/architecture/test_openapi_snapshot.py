@@ -27,7 +27,7 @@ def test_openapi_snapshot(tmp_path):
 
 def test_openapi_is_the_same_regardless_of_which_home_built_it(tmp_path):
     """The schema is the code's own contract; nothing about a particular home's state (its
-    selection, its installs) may leak into it."""
+    installs, what runs) may leak into it."""
     other = tmp_path / "another-home"
     assert _generate(tmp_path) == _generate(other)
 
@@ -49,3 +49,30 @@ def test_every_model_route_documents_its_retryable_503():
                  "/v1/audio/transcriptions", "/v1/audio/speech", "/v1/images/generations"):
         description = checked_in["paths"][path]["post"]["responses"]["503"]["description"]
         assert "engine_busy" in description and "Retry-After" in description, path
+
+
+def test_every_model_route_documents_the_mode_header_and_model_not_installed():
+    """The mode travels in ``X-Omnia-Mode``, never in ``model``: every model route says so, and
+    says what a mode the model is not installed in answers."""
+    checked_in = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    for path in ("/v1/chat/completions", "/v1/completions", "/v1/embeddings",
+                 "/v1/audio/transcriptions", "/v1/audio/speech", "/v1/images/generations"):
+        operation = checked_in["paths"][path]["post"]
+        headers = [p for p in operation.get("parameters", []) if p["in"] == "header"]
+        assert [h["name"] for h in headers] == ["X-Omnia-Mode"], path
+        assert "model_not_installed" in operation["responses"]["404"]["description"], path
+
+
+def test_installed_models_replace_the_selection():
+    checked_in = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    assert "/admin/selection" not in checked_in["paths"]
+    fetch = checked_in["paths"]["/admin/models/{model_id}/fetch"]["post"]
+    assert "202" in fetch["responses"]
+    schemas = checked_in["components"]["schemas"]
+    assert {"supported", "installed", "loaded", "device", "offload"} <= set(
+        schemas["ModelModeState"]["properties"])
+    assert "served" not in schemas["ModelModeState"]["properties"]
+    assert {"modes", "loaded_modes"} <= set(schemas["ModelObject"]["properties"])
+    assert "can_manage" in schemas["LibraryListing"]["properties"]
+    assert "freed_mib" in schemas["Job"]["properties"]
+    assert not {"Selection", "SelectionUpdate", "ModelChoice"} & set(schemas)

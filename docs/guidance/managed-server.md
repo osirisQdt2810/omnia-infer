@@ -1,19 +1,20 @@
 # A server you set up from Omnia
 
-Run omnia-infer on a server, and choose its models from Omnia's endpoint card, each on the
+Run omnia-infer on a server, and install its models from Omnia's endpoint card, each for the
 processor (CPU) or the GPU, with downloads and progress shown there. The server keeps no
-hand-written list of models: it serves what was chosen last, and keeps it across restarts.
+hand-written list of models: every model installed on it can be used, and each one loads when a
+request first asks for it.
 
 Use the [NVIDIA](nvidia.md), [Windows](windows.md) or [CPU](cpu.md) guide first to install
-omnia-infer on the server. This guide replaces their steps that prepare and choose models.
+omnia-infer on the server. This guide replaces their steps that prepare and download models.
 
 ## Set up
 
 1. Create the server's home, with no model yet: `.venv/bin/omnia-infer init`
 2. Create an **admin** token for Omnia, and copy it now, because it is shown only once:
    `.venv/bin/omnia-infer token issue my-omnia --admin`.
-   Give other people or devices ordinary tokens (without `--admin`): they can use the models, and
-   see the choices, but not change them. `token revoke <name>` cuts one off.
+   Give other people or devices ordinary tokens (without `--admin`): they can use the installed
+   models, but not download or remove any. `token revoke <name>` cuts one off.
 3. Run it: `scripts/run.sh` (it serves on port 8721; or `.venv/bin/omnia-infer serve --port <port>`).
    As a background service, follow the NVIDIA guide's [Run](nvidia.md#run) section;
    `deploy/omnia-infer.env` names the folder it serves (`OMNIA_INFER_HOME`), or nothing for this
@@ -22,13 +23,14 @@ omnia-infer on the server. This guide replaces their steps that prepare and choo
 `http://<address>:8721/health` answers, with no token, with `"status": "ok"` and the omnia-infer
 version: Omnia reads it to say when a server is too old for it.
 
-Each model's mode is stored with the server's choice, and Omnia changes it there. Programs other
-than Omnia do the same through the admin API (`/admin/*`; its contract is
+Each request says whether it wants its model on the processor or the GPU, and Omnia says so for
+every request it sends ([the processor or the GPU, per request](models.md#the-processor-or-the-gpu-per-request)).
+Programs other than Omnia install models through the admin API (`/admin/*`; its contract is
 [docs/openapi.json](../openapi.json)) with an admin token.
 
 ## Reach it privately
 
-An admin token can make the server download several gigabytes and replace its models, so keep it
+An admin token can make the server download several gigabytes and remove its models, so keep it
 off the public internet:
 
 - **Tailscale** (or another private network): install it on the server and on the computer that
@@ -43,18 +45,23 @@ ordinary tokens. Avoid giving an admin token to an address anyone can reach.
 ## Use it in Omnia
 
 Add an endpoint with the server's address (`http://<address>:8721/v1`) and the admin token. Its
-card in Keys then has one row per kind of model (text, speech recognition): a model, and **CPU**
-or **GPU** for it. Each mode has its own list, the recommended models first, then the ones that
-also run there but are slow or may not fit, with their sizes and whether they are already
-downloaded. Picking one downloads what it needs and starts it; Cancel stops the download and
-keeps what was there.
+card in Keys then has one row per kind of model (text, speech recognition): **CPU** or **GPU**,
+and a list of every model the server can run in that mode, the recommended ones first, then the
+ones that also run there but are slow or may not fit. Each says **Installed** or **Download**,
+with its size. Choosing one to download and saving downloads it, with progress; Cancel stops the
+download and keeps what was there. The 🗑 on an installed model's row removes it, for both modes:
+the confirmation says how much disk it frees and where Omnia uses it, and those places go back to
+Omnia's default.
 
-The models do not have to share a mode. On a GPU server, a large text model on the GPU and speech
-recognition on the processor run side by side: the speech model then takes none of the GPU's
-memory and never waits for its turn there. **Stop GPU now** and the auto-stop time on the card act
-on the models on the GPU only; a model on the processor keeps serving.
+Every installed model can be used, and they do not have to share a mode. On a GPU server, a large
+text model on the GPU and speech recognition on the processor run side by side: the speech model
+then takes none of the GPU's memory and never waits for its turn there. Several models also share
+the GPU while they fit; how they take turns when they do not is in
+[how models share the GPUs](models.md#how-models-share-the-gpus). The first request for a model
+is slower while it loads. **Stop GPU now** and the auto-stop time on the card act on the models on
+the GPU only; a model on the processor keeps running.
 
-With an ordinary token, the card shows the choices but cannot change them.
+With an ordinary token, the card lists only the installed models, with no Download or 🗑.
 
 ### Long prompts
 
@@ -87,8 +94,8 @@ as the one they were built on. The CUDA build for NVIDIA GPUs needs glibc 2.38, 
 has and Ubuntu 22.04 (glibc 2.35) does not; the processor and Vulkan builds also run on 22.04.
 
 On an older distribution the GPU mode is then reported as `glibc_too_old`, with this machine's
-version and the one the build needs, and choosing it from Omnia is refused before anything is
-downloaded. Either upgrade the distribution, or use a llama-server you built yourself on this
+version and the one the build needs, and downloading for it from Omnia is refused before anything
+is downloaded. Either upgrade the distribution, or use a llama-server you built yourself on this
 machine (next section). Speech recognition does not use llama.cpp and is not affected.
 
 ### Using your own llama-server
@@ -102,8 +109,9 @@ the processor, even in GPU mode. Then tell omnia-infer to use it:
 .venv/bin/omnia-infer init --llamacpp-binary bin/llama-server
 ```
 
-Stop the server first; your choices are kept. From then on every text model runs on it, no prebuilt build is
-downloaded, and later changes from Omnia keep it. Restart omnia-infer afterwards.
+Stop the server first; your installed models are kept. From then on every text model runs on it,
+no prebuilt build is downloaded, and later downloads from Omnia keep it. Restart omnia-infer
+afterwards.
 
 To go back to the prebuilt builds: `.venv/bin/omnia-infer init --llamacpp-binary ""`.
 
@@ -116,5 +124,5 @@ If a model fails to start, the reason Omnia shows ends with the last lines the e
 ## Models of your own
 
 A hand-written `[[models]]` list in the folder's `config.toml` is served as written beside the
-models Omnia chooses: Omnia shows them but cannot change them ("set in its config file"). See
-[change or add models](models.md#a-model-of-your-own).
+models installed from Omnia: Omnia shows them but cannot change them ("set in its config file").
+See [change or add models](models.md#a-model-of-your-own).

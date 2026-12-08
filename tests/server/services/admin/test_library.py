@@ -1,6 +1,7 @@
-"""``ModelLibraryService.prepare``: runs only ``EnsureEngineStep`` (an ``EngineInstaller``),
-never a fetcher; on an unprepared model, ``PUT /admin/selection``-style refusal happens before
-``SelectionService`` reaches a fetcher either (covered in ``test_selection_service.py``).
+"""``ModelLibraryService``: ``prepare`` runs only ``EnsureEngineStep`` (an ``EngineInstaller``),
+never a fetcher; ``fetch`` refuses a model whose env is not prepared before any download; a
+listing says per mode what is supported, installed and loaded (and where), and a use-only token
+sees only what it can use; removing weights stops every mode first and says what it freed.
 
 A model's env IS its engine's for a mode: preparing, updating or removing it does so for every
 model on that engine (every Whisper size on faster_whisper)."""
@@ -9,12 +10,11 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.client.schemas.values import Kind, Mode
+from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
-from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.model import ModelInstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.install.state.models import ModelLibrary
@@ -23,8 +23,9 @@ from omnia_infer.server.services.admin.library import (
     EngineInstallation,
     ModelLibraryService,
 )
+from omnia_infer.server.services.failures import ModelNotPrepared
 from omnia_infer.server.services.jobs import JobBoard
-from tests.helpers import until
+from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 
 class FakeEngineInstaller:
@@ -54,17 +55,22 @@ def _service(tmp_path, engine_installer, model_installer=None, catalog=None, mod
     from omnia_infer.inference.install import EngineUninstaller
     from omnia_infer.inference.serving import ModelManager
     from omnia_infer.server.services.admin.engines import EngineService
+    from omnia_infer.server.services.installed_models import InstalledModels
+    from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 
     home = HomeLayout(tmp_path, models_root)
-    model_manager = ModelManager({})
+    model_manager = ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu")})
     engine_service = EngineService(install_record, EngineUninstaller(), home.engines_dir,
                                    model_manager)
     job_board = JobBoard()
     catalog_lookup = CatalogLookup(catalog, model_offer, availability)
     engine_installation = EngineInstallation(engine_installer, install_record,
-                                             model_installer or ModelInstaller(), "0.6.0")
+                                             model_installer or ModelInstaller(), "0.8.0")
+    installed = InstalledModels(catalog, model_offer, availability, model_library, home,
+                                engine_service, model_manager,
+                                WorkerPoolFactory(home, install_record, _env()), _env())
     return ModelLibraryService(catalog_lookup, engine_installation, model_library, home,
-                               job_board, engine_service, model_manager)
+                               job_board, engine_service, model_manager, installed)
 
 
 def _env():
@@ -141,8 +147,8 @@ async def test_removing_the_env_unprepares_every_size_and_stops_a_served_sibling
     job = service.prepare("whisper-small", ["cpu"], _env())
     await until(lambda: job.state in ("done", "failed"))
     (service.home.engine_dir("faster_whisper") / "env").mkdir(parents=True)
-    service.model_manager.register("whisper-small", "stt", WorkerPool(
-        "whisper-small", 0, None, launch_factory=lambda port, device: None), "cpu", False,
+    service.model_manager.register(ModelRef("whisper-small", Mode.CPU), "stt", WorkerPool(
+        "whisper-small", 0, None, launch_factory=lambda port, device, offload: None), "cpu",
         "faster_whisper")
 
     job = service.remove("whisper-large-v3", _env(), mode="cpu", part="env")
@@ -150,7 +156,7 @@ async def test_removing_the_env_unprepares_every_size_and_stops_a_served_sibling
 
     assert job.state == "done"
     assert set(_env_states(service).values()) == {"not_prepared"}
-    assert service.model_manager.model_ids_of("stt") == []
+    assert not service.model_manager.registered(ModelRef("whisper-small", Mode.CPU))
     assert not service.home.engine_dir("faster_whisper").exists()
 
 
@@ -169,35 +175,18 @@ def test_an_adopted_operator_env_is_prepared_for_every_size(tmp_path):
     assert set(_env_states(service).values()) == {"prepared"}
 
 
-async def test_a_sibling_size_is_accepted_on_pick_after_preparing_another(tmp_path):
-    from omnia_infer.client.schemas.admin.selection import ModelChoice, SelectionUpdate
-    from omnia_infer.core.home import SelectionStore
-    from omnia_infer.inference.serving import ConfigSwap
-    from omnia_infer.server.services.admin.selection import SelectionService
-    from omnia_infer.server.services.pool_factory import WorkerPoolFactory
-
+async def test_a_sibling_size_is_supported_once_another_is_prepared(tmp_path):
     service = _whisper_service(tmp_path)
     job = service.prepare("whisper-small", ["cpu"], _env())
     await until(lambda: job.state in ("done", "failed"))
     service.model_library.mark_weights(
         "whisper-large-v3", present=True, weights_mib=1,
         weights_dir=service.home.model_dir("stt", "whisper-large-v3"))
-    selection = SelectionService(
-        service.catalog_lookup.catalog, service.catalog_lookup.model_offer,
-        service.model_library, service.home, service.model_manager, ConfigSwap(),
-        SelectionStore(service.home.config_file),
-        # A pick always runs its fetch step; these sizes pin no files, so nothing is fetched.
-        model_installer=ModelInstaller(fetch=PinnedFetch()),
-        worker_pool_factory=WorkerPoolFactory(
-            service.home, service.engine_installation.install_record, _env()),
-        job_board=service.job_board, engine_service=service.engine_service)
 
-    job = selection.update(SelectionUpdate(stt=(ModelChoice("whisper-large-v3", "cpu"),),
-                                           load=False), _env())
-    await until(lambda: job.state in ("done", "failed"))
-
-    assert job.state == "done"
-    assert service.model_manager.model_ids_of("stt") == ["whisper-large-v3"]
+    small = service.model("whisper-small", _env()).modes["cpu"]
+    large = service.model("whisper-large-v3", _env()).modes["cpu"]
+    assert (small.supported, small.installed) == (True, False)
+    assert (large.supported, large.installed, large.weights) == (True, True, "present")
 
 
 @pytest.mark.parametrize("models_root", [None, "elsewhere/weights"])
@@ -226,6 +215,7 @@ async def test_fetch_runs_through_the_model_installer_every_container_actually_w
     model_installer = ModelInstaller(engine_installer=installer, fetch=FakeFetch())
     weights = tmp_path / models_root if models_root else None
     service = _service(tmp_path, installer, model_installer, models_root=weights)
+    service.engine_installation.install_record.mark_installed("llamacpp", "cpu", "lock", "0.8.0")
     # Patch the catalog to carry this test's own pinned asset.
     lookup = service.catalog_lookup
     service.catalog_lookup = CatalogLookup(ModelCatalog([model]), lookup.model_offer,
@@ -238,35 +228,90 @@ async def test_fetch_runs_through_the_model_installer_every_container_actually_w
     assert service.model_library.entry("m").weights_present
 
 
-def _served(service, model_id, on_gpu):
+def _registered(service, model_id, *modes):
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
-    service.model_manager.register(model_id, "stt", WorkerPool(
-        model_id, 0, None, launch_factory=lambda port, device: None), "cpu", on_gpu,
-        "faster_whisper")
+    for mode in modes:
+        service.model_manager.register(ModelRef(model_id, mode), "stt", WorkerPool(
+            model_id, 0, None, launch_factory=lambda port, device, offload: None), "cpu",
+            "faster_whisper")
 
 
-async def test_removing_the_weights_stops_the_model_whatever_mode_it_is_served_in(tmp_path):
+def _any_registered(service, model_id):
+    return any(service.model_manager.registered(ModelRef(model_id, m)) for m in Mode)
+
+
+async def test_removing_the_weights_stops_every_mode_and_says_what_it_freed(tmp_path):
     service = _whisper_service(tmp_path)
-    _served(service, "whisper-small", on_gpu=True)
+    _registered(service, "whisper-small", Mode.CPU, Mode.GPU)
+    folder = service.home.model_dir("stt", "whisper-small")
+    folder.mkdir(parents=True)
+    (folder / "model.bin").write_bytes(b"x" * 3_000_000)
 
     job = service.remove("whisper-small", _env(), part="weights")
     await until(lambda: job.state in ("done", "failed"))
 
     assert job.state == "done"
-    assert service.model_manager.model_ids_of("stt") == []
+    assert not _any_registered(service, "whisper-small")
+    assert job.freed_mib == 3 and job.to_schema().freed_mib == 3
+    assert not folder.exists()
 
 
-async def test_removing_all_for_the_cpu_stops_a_model_served_on_the_gpu(tmp_path):
+async def test_removing_all_for_the_cpu_stops_a_model_running_on_the_gpu(tmp_path):
     """Its weights go, and they serve every mode: the GPU pool must not outlive them."""
     service = _whisper_service(tmp_path)
-    _served(service, "whisper-small", on_gpu=True)
+    _registered(service, "whisper-small", Mode.GPU)
 
     job = service.remove("whisper-small", _env(), mode="cpu", part="all")
     await until(lambda: job.state in ("done", "failed"))
 
     assert job.state == "done"
-    assert service.model_manager.model_ids_of("stt") == []
+    assert not _any_registered(service, "whisper-small")
+
+
+def test_fetch_refuses_a_model_whose_env_is_not_prepared_before_any_download(tmp_path):
+    service = _service(tmp_path, FakeEngineInstaller())
+    with pytest.raises(ModelNotPrepared) as refused:
+        service.fetch("m", "cpu", _env())
+    assert refused.value.status == 409
+    assert service.job_board.list() == []
+
+
+class TestWhatAListingSays:
+    @staticmethod
+    def _installed_small(tmp_path):
+        service = _whisper_service(tmp_path)
+        service.engine_installation.install_record.mark_installed(
+            "faster_whisper", "cpu", "lock", "0.8.0")
+        folder = service.home.model_dir("stt", "whisper-small")
+        folder.mkdir(parents=True)
+        (folder / "model.bin").write_bytes(b"x" * 2_000_000)
+        service.model_library.mark_weights("whisper-small", present=True, weights_mib=2,
+                                           weights_dir=folder)
+        return service
+
+    def test_an_admin_sees_every_model_and_may_manage(self, tmp_path):
+        listing = self._installed_small(tmp_path).list(_env())
+        assert listing.can_manage is True
+        assert [m.id for m in listing.models] == list(_WHISPERS)
+        small = next(m for m in listing.models if m.id == "whisper-small")
+        assert small.installed_mib == 2
+
+    def test_a_use_only_token_sees_installed_and_supported_modes_only(self, tmp_path):
+        listing = self._installed_small(tmp_path).list(_env(), admin=False)
+        assert listing.can_manage is False
+        [model] = listing.models
+        assert model.id == "whisper-small" and set(model.modes) == {"cpu"}
+        assert model.modes["cpu"].installed and model.modes["cpu"].supported
+
+    async def test_a_loaded_mode_says_where_it_runs(self, tmp_path, monkeypatch):
+        FakeWorkers(monkeypatch)
+        service = self._installed_small(tmp_path)
+        ref = ModelRef("whisper-small", Mode.CPU)
+        service.installed_models.ensure(ref)
+        await service.model_manager.forward(ref, "POST", "/x", b"{}", {})
+        cpu = service.model("whisper-small", _env()).modes["cpu"]
+        assert (cpu.loaded, cpu.device, cpu.offload) == (True, "cpu:0", 0.0)
 
 
 def test_weights_fetched_under_another_models_dir_are_absent_here(tmp_path):

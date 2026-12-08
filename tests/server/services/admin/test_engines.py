@@ -5,6 +5,7 @@ is served without the record, so the record alone would miss it."""
 
 from __future__ import annotations
 
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.install.engine import EngineUninstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.serving import ModelManager
@@ -24,12 +25,12 @@ def _service(tmp_path, model_manager, modes=("cpu",)):
 
 
 def _pool() -> WorkerPool:
-    return WorkerPool("m", 0, None, launch_factory=lambda port, device: None)
+    return WorkerPool("m", 0, None, launch_factory=lambda port, device, offload: None)
 
 
 def test_remove_env_never_deletes_an_env_a_live_hand_config_pool_still_uses(tmp_path):
     model_manager = ModelManager({})
-    model_manager.register("hand-model", "text", _pool(), "cpu", False, "piper")
+    model_manager.register(ModelRef("hand-model", Mode.CPU), "text", _pool(), "cpu", "piper")
     service, install_record, engines_root = _service(tmp_path, model_manager)
 
     assert service.remove_env("piper", "cpu") is False

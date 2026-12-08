@@ -1,50 +1,77 @@
-"""``ModelManager.engines_in_use()``: the engines a live pool uses right now, regardless of
-which service registered it."""
+"""``ModelManager``: models registered by ``ModelRef`` — one model may be registered in both
+modes, each its own pool; what runs, where, and which engines are in use."""
 
 from __future__ import annotations
 
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.serving import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from tests.helpers import FakeWorkers, fake_probe, gpu
+
+CPU = ModelRef("qwen", Mode.CPU)
+GPU = ModelRef("qwen", Mode.GPU)
 
 
-def _pool(model_id: str) -> WorkerPool:
-    return WorkerPool(model_id, 0, None, launch_factory=lambda port, device: None)
+def _pool(model_id: str, required_mib: int = 0, logs=None) -> WorkerPool:
+    return WorkerPool(model_id, required_mib, logs,
+                      launch_factory=lambda port, device, offload: None)
 
 
-def test_engines_in_use_lists_every_live_pool_own_engine():
+def _manager() -> ModelManager:
+    return ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu"),
+                         "nvidia": fake_probe([gpu(0)])})
+
+
+def test_engines_in_use_lists_every_registered_pool_own_engine():
     manager = ModelManager({})
-    manager.register("a", "text", _pool("a"), "cpu", False, "llamacpp")
-    manager.register("b", "stt", _pool("b"), "cpu", False, "faster_whisper")
-
+    manager.register(ModelRef("a", Mode.CPU), "text", _pool("a"), "cpu", "llamacpp")
+    manager.register(ModelRef("b", Mode.CPU), "stt", _pool("b"), "cpu", "faster_whisper")
     assert manager.engines_in_use() == frozenset({"llamacpp", "faster_whisper"})
 
 
-def test_engines_in_use_drops_an_unregistered_model():
-    manager = ModelManager({})
-    manager.register("a", "text", _pool("a"), "cpu", False, "llamacpp")
-    manager.unregister("a")
-
-    assert manager.engines_in_use() == frozenset()
-
-
-def test_listing_reports_a_gpu_registration_as_gpu_mode_and_on_gpu():
-    """The review's own bug: ``/v1/models`` answered ``"mode": ""`` and ``"on_gpu": false`` for
-    a model restored or picked in GPU mode — ``listing()`` dropped both from the dict, so
-    ``ModelObject``'s own defaults (``mode=""``, ``on_gpu=False``) always won."""
-    manager = ModelManager({})
-    manager.register("gemma", "text", _pool("gemma"), "nvidia", True, "vllm")
-
-    entry = next(e for e in manager.listing() if e["id"] == "gemma")
-
-    assert entry["mode"] == "gpu"
-    assert entry["on_gpu"] is True
+def test_one_model_registers_in_both_modes_each_its_own_pool():
+    manager = _manager()
+    manager.register(CPU, "text", _pool("qwen"), "cpu", "llamacpp")
+    manager.register(GPU, "text", _pool("qwen"), "nvidia", "llamacpp")
+    assert manager.registered(CPU) and manager.registered(GPU)
+    assert not manager.registered(ModelRef("other", Mode.CPU))
 
 
-def test_listing_reports_a_cpu_registration_as_cpu_mode_and_not_on_gpu():
-    manager = ModelManager({})
-    manager.register("a", "text", _pool("a"), "cpu", False, "llamacpp")
+def test_unregister_all_takes_every_mode_of_a_model_only():
+    manager = _manager()
+    manager.register(CPU, "text", _pool("qwen"), "cpu", "llamacpp")
+    manager.register(GPU, "text", _pool("qwen"), "nvidia", "llamacpp")
+    manager.register(ModelRef("b", Mode.CPU), "stt", _pool("b"), "cpu", "faster_whisper")
+    assert len(manager.unregister_all("qwen")) == 2
+    assert not manager.registered(CPU) and not manager.registered(GPU)
+    assert manager.engines_in_use() == frozenset({"faster_whisper"})
 
-    entry = next(e for e in manager.listing() if e["id"] == "a")
 
-    assert entry["mode"] == "cpu"
-    assert entry["on_gpu"] is False
+async def test_loaded_modes_and_seat_follow_what_runs(monkeypatch, tmp_path):
+    FakeWorkers(monkeypatch)
+    manager = _manager()
+    manager.register(CPU, "text", _pool("qwen", logs=tmp_path), "cpu", "llamacpp")
+    manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
+    assert manager.loaded_modes("qwen") == ()
+    assert manager.seat_of(GPU) == ("", 0.0)
+
+    response, _worker = await manager.forward(GPU, "POST", "/v1/chat/completions", b"{}", {})
+
+    assert response == "qwen on nvidia:0"
+    assert manager.loaded_modes("qwen") == ("gpu",)
+    assert manager.seat_of(GPU) == ("nvidia:0", 0.0)
+    rows = {row["mode"]: row for row in manager.status()}
+    assert rows["gpu"]["running"] and rows["gpu"]["device"] == "nvidia:0"
+    assert not rows["cpu"]["running"] and rows["cpu"]["device"] is None
+
+
+async def test_stop_all_on_one_device_kind_leaves_the_other(monkeypatch, tmp_path):
+    FakeWorkers(monkeypatch)
+    manager = _manager()
+    manager.register(CPU, "text", _pool("qwen", logs=tmp_path), "cpu", "llamacpp")
+    manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
+    for ref in (CPU, GPU):
+        await manager.forward(ref, "POST", "/x", b"{}", {})
+
+    assert await manager.stop_all("asked to stop", device="gpu") == ["qwen"]
+    assert manager.loaded_modes("qwen") == ("cpu",)
