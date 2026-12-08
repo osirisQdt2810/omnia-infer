@@ -3,7 +3,8 @@
     board.py            JobBoard, JobRunner, Job, CancelToken, MonotonicProgress, JobStep, STATES
     ensure_engine.py    EnsureEngineStep: an engine's requirements for a mode (prepare only)
     fetch_weights.py    FetchWeightsStep: a model's pinned assets (selection only)
-    remove_model.py     RemoveModelStep: weights, then EngineService.prune()
+    remove_model.py     RemoveModelStep, EnvRemoval: engine envs (EngineService.remove_env),
+                        then weights
     apply_selection.py  ApplySelectionStep: write config, ConfigSwap
     warm.py             WarmStep: load
 """

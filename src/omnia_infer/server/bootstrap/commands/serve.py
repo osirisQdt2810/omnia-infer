@@ -23,13 +23,15 @@ class ServeCommand(Command):
                             help="serve with /docs and /openapi.json turned off")
         parser.add_argument("--exit-with-stdin", action="store_true",
                             help="stop gracefully, models first, when stdin reaches its end")
+        self.add_models_dir(parser)
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import resolve_home
         from omnia_infer.server.bootstrap.container import Container
         from omnia_infer.server.bootstrap.runner import HOME_IN_USE, PORT_IN_USE, ServerRunner
 
-        container = Container(resolve_home(args.home), public_docs=not args.no_docs)
+        container = Container(resolve_home(args.home), public_docs=not args.no_docs,
+                              models_dir=args.models_dir)
         runner = ServerRunner(container, host=args.host, port=args.port,
                               exit_with_stdin=args.exit_with_stdin)
         code = runner.run()

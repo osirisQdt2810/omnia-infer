@@ -1,8 +1,8 @@
 """The server's own resources: what this machine can run, and what it is running.
 
     control.py             ControlService: status, warm, stop (per device)
-    engines.py             EngineService: engines' support + install records (read-only);
-                           prune() removes an unused engine env
+    engines.py             EngineService: engines' support + install records; env_state() (a
+                           model's env IS its engine's), remove_env() for every model on it
     library.py             ModelLibraryService, CatalogLookup, EngineInstallation: catalog x mode
                            -> support/env/weights/disk; prepare/fetch/remove -> Job
     machine.py             MachineService: MachineReport, cached for 30 s, off the loop

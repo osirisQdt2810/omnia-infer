@@ -1,15 +1,18 @@
 """``HomeLayout``: the 0.6 home — ``config.toml``, ``engines/``, ``models/``, ``bin/``,
-``runtime/``, ``state/`` (§2.9)."""
+``runtime/``, ``state/`` (§2.9); the weights may live elsewhere (``models_root``)."""
 
 from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
+from typing import Optional
 
 
 @dataclasses.dataclass(frozen=True)
 class HomeLayout:
     root: Path
+    #: Where downloaded weights live instead of ``<root>/models`` (``ModelsDirResolver``).
+    models_root: Optional[Path] = None
 
     @property
     def config_file(self) -> Path:
@@ -24,7 +27,7 @@ class HomeLayout:
 
     @property
     def model_cache(self) -> Path:
-        return self.root / "models"
+        return self.models_root or self.root / "models"
 
     def model_dir(self, kind: str, model_id: str) -> Path:
         return self.model_cache / kind / model_id

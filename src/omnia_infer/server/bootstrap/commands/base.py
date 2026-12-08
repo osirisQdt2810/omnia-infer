@@ -94,6 +94,22 @@ class Command(abc.ABC):
                                            "(default: $OMNIA_INFER_HOME, or this checkout)")
         return parent
 
+    @staticmethod
+    def models_dir_parent() -> argparse.ArgumentParser:
+        """``--models-dir``, as a parent parser: every command that reads or fetches weights
+        (``serve``, ``models``, ``selection``) takes it, so the CLI and the gateway look in
+        the same folder (``ModelsDirResolver``)."""
+        parent = argparse.ArgumentParser(add_help=False)
+        Command.add_models_dir(parent)
+        return parent
+
+    @staticmethod
+    def add_models_dir(parser: argparse.ArgumentParser) -> None:
+        """Add ``--models-dir`` to ``parser`` itself (a command with no action of its own)."""
+        parser.add_argument("--models-dir",
+                            help="the folder downloaded model weights live in (default: "
+                                 "$OMNIA_INFER_MODELS_DIR, [paths] models, or <home>/models)")
+
     @abc.abstractmethod
     def configure(self, parser: argparse.ArgumentParser) -> None:
         """Add this command's own arguments to its subparser."""

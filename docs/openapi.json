@@ -1565,7 +1565,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.7.4"
+    "version": "0.7.5"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1796,6 +1796,7 @@
     },
     "/admin/models/{model_id}": {
       "delete": {
+        "description": "Remove a model's ``weights``, its ``env`` or ``all`` (both), in ``mode`` or every\nmode. The env is its ENGINE's for that mode, shared by every model that resolves to\nthe same engine there (every Whisper size, say): removing it stops each of them served\nin that mode and leaves all of them not prepared.",
         "operationId": "remove_admin_models__model_id__delete",
         "parameters": [
           {

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING
 
 from omnia_infer.server.services.jobs.board import JobStep
 
@@ -43,16 +43,13 @@ def lock_fingerprint(plan) -> str:
 class EnsureEngineStep(JobStep):
     def __init__(self, engine_name: str, mode: str, env: "Environment",
                 installer: "EngineInstaller", install_record: "InstallRecord",
-                server_version: str, on_success: Optional[Callable[[], None]] = None) -> None:
+                server_version: str) -> None:
         self.engine_name = engine_name
         self.mode = mode
         self.env = env
         self.installer = installer
         self.install_record = install_record
         self.server_version = server_version
-        #: Called once the engine env is ready (installed just now, or already was): lets the
-        #: caller mark the MODEL prepared in this mode, without a second JobStep for it.
-        self.on_success = on_success
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         from omnia_infer.client.schemas.values import Mode
@@ -65,8 +62,6 @@ class EnsureEngineStep(JobStep):
             self.install_record.adopt(self.engine_name, (self.mode,), self.server_version,
                                       env="operator")
             progress.set(100.0)
-            if self.on_success is not None:
-                self.on_success()
             return
         plan = engine.requirements(Mode(self.mode), self.env)
         fingerprint = lock_fingerprint(plan)
@@ -81,5 +76,3 @@ class EnsureEngineStep(JobStep):
             self.install_record.mark_installed(self.engine_name, self.mode, fingerprint,
                                                self.server_version)
         progress.set(100.0)
-        if self.on_success is not None:
-            self.on_success()

@@ -16,6 +16,24 @@ def _init(tmp_path, capsys, **extra_args):
     capsys.readouterr()
 
 
+def _prepare_llamacpp_cpu(tmp_path):
+    """What ``models prepare`` leaves: the ENGINE installed for the mode (any lock still
+    serves, so a pick takes it)."""
+    from omnia_infer.inference.install.state.engines import InstallRecord
+
+    InstallRecord(tmp_path / "state" / "installed.json").mark_installed(
+        "llamacpp", "cpu", "lock", "0.7.5")
+
+
+def _fetched(library, tmp_path):
+    """What a fetch of qwen3-1.7b leaves: its weights, in the home's own models folder."""
+    from omnia_infer.core.home import HomeLayout
+
+    library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100,
+                         weights_dir=HomeLayout(tmp_path.resolve()).model_dir(
+                             "text", "qwen3-1.7b-q4_k_m"))
+
+
 class TestInit:
     def test_a_fresh_home_is_ready(self, tmp_path, capsys):
         assert cli.main(["init", "--home", str(tmp_path)]) == 0
@@ -53,6 +71,27 @@ class TestModels:
 
         assert cli.main(["models", "--home", str(tmp_path), "list"]) == 0
         assert capsys.readouterr().out
+
+    def test_models_dir_is_the_same_folder_the_gateway_reads(self, tmp_path, capsys,
+                                                            monkeypatch):
+        """``models`` takes ``--models-dir`` as ``serve`` does: a CLI fetch lands where the
+        gateway looks."""
+        _init(tmp_path, capsys)
+        seen = {}
+        from omnia_infer.server.bootstrap import container as container_module
+
+        real = container_module.Container
+
+        def spy(home_root, **kwargs):
+            built = real(home_root, **kwargs)
+            seen["weights"] = built.home.model_cache
+            return built
+
+        monkeypatch.setattr(container_module, "Container", spy)
+
+        assert cli.main(["models", "list", "--home", str(tmp_path),
+                         "--models-dir", str(tmp_path / "weights")]) == 0
+        assert seen["weights"] == (tmp_path / "weights").resolve()
 
     def test_prepare_an_offered_model_refuses_without_touching_the_network(self, tmp_path,
                                                                            capsys, monkeypatch):
@@ -144,8 +183,8 @@ class TestSelection:
 
         monkeypatch.setattr(LocalProcessLauncher, "start", record)
         library = ModelLibrary(tmp_path / "state" / "library.json")
-        library.mark_prepared("qwen3-1.7b-q4_k_m", "cpu", "llamacpp")
-        library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100)
+        _prepare_llamacpp_cpu(tmp_path)
+        _fetched(library, tmp_path)
 
         code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
                          "--home", str(tmp_path)])
@@ -186,18 +225,17 @@ class TestWriteLock:
         assert code == 1
         error = json.loads(capsys.readouterr().out.splitlines()[0])
         assert error["code"] == "home_in_use"
-        from omnia_infer.inference.install.state.models import ModelLibrary
+        from omnia_infer.inference.install.state.engines import InstallRecord
 
-        assert ModelLibrary(tmp_path / "state" / "library.json").entry(
-            "qwen3-1.7b-q4_k_m").prepared_modes == ()
+        assert "llamacpp" not in InstallRecord(tmp_path / "state" / "installed.json").read()
 
     def test_selection_set_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
         _init(tmp_path, capsys)
         from omnia_infer.inference.install.state.models import ModelLibrary
 
         library = ModelLibrary(tmp_path / "state" / "library.json")
-        library.mark_prepared("qwen3-1.7b-q4_k_m", "cpu", "llamacpp")
-        library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100)
+        _prepare_llamacpp_cpu(tmp_path)
+        _fetched(library, tmp_path)
         self._hold(tmp_path)
 
         code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",

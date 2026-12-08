@@ -26,9 +26,9 @@ from omnia_infer.inference.catalog.offer import Availability, NoVariantForMode
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.install.disk_space import DiskSpace
 from omnia_infer.server.services.failures import ModelNotOffered, ModeUnsupported
-from omnia_infer.server.services.jobs.ensure_engine import EnsureEngineStep, lock_fingerprint
+from omnia_infer.server.services.jobs.ensure_engine import EnsureEngineStep
 from omnia_infer.server.services.jobs.fetch_weights import FetchWeightsStep
-from omnia_infer.server.services.jobs.remove_model import RemoveModelStep
+from omnia_infer.server.services.jobs.remove_model import EnvRemoval, RemoveModelStep
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
@@ -125,20 +125,10 @@ class ModelLibraryService:
             if variant is not None:
                 plan = ENGINES.get(variant.engine)().requirements(m, env)
                 env_mib = plan.total_mib
+                env_state = self.engine_service.env_state(variant.engine, m, env, plan)
                 entry = self.model_library.entry(spec.id)
-                if m.value in entry.prepared_modes:
-                    install_record = self.engine_installation.install_record
-                    engine_entry = install_record.read().get(variant.engine)
-                    if engine_entry is not None and engine_entry.env == "operator":
-                        # Adopted (an operator's own binary): there is no lock to compare
-                        # against.
-                        env_state = "prepared"
-                    else:
-                        fingerprint = lock_fingerprint(plan)
-                        installed = self.engine_installation.install_record.is_installed(
-                            variant.engine, m.value, fingerprint)
-                        env_state = "prepared" if installed else "update_available"
-                weights = "present" if entry.weights_present else "absent"
+                here = self.home.model_dir(spec.kind.value, spec.id)
+                weights = "present" if entry.present_in(here) else "absent"
                 weights_mib = round(sum(a.size for a in variant.assets) / 1_000_000)
                 if diagnostics:
                     backend = BackendInfo(variant.engine)
@@ -175,14 +165,9 @@ class ModelLibraryService:
                                      model=model_id, mode=mode_str,
                                      filter=self.catalog_lookup.model_filter.raw)
             variant = self._resolve(spec, mode, env)
-
-            def mark(model_id=model_id, mode_str=mode_str, engine=variant.engine) -> None:
-                self.model_library.mark_prepared(model_id, mode_str, engine)
-
             steps.append(EnsureEngineStep(
                 variant.engine, mode_str, env, self.engine_installation.engine_installer,
-                self.engine_installation.install_record, self.engine_installation.server_version,
-                on_success=mark))
+                self.engine_installation.install_record, self.engine_installation.server_version))
         return self.job_board.submit("prepare", model_id, steps)
 
     def fetch(self, model_id: str, mode: str, env: "Environment") -> "Job":
@@ -201,13 +186,32 @@ class ModelLibraryService:
                                self.engine_installation.model_installer, self.model_library)
         return self.job_board.submit("fetch", model_id, [step])
 
-    def remove(self, model_id: str, *, mode: Optional[str] = None, part: str = "all") -> "Job":
+    def remove(self, model_id: str, env: "Environment", *, mode: Optional[str] = None,
+              part: str = "all") -> "Job":
+        """``part``: ``"weights"`` (this model's own), ``"env"`` or ``"all"`` (both). An env is
+        its ENGINE's for ``mode`` (every mode with None): removing it un-prepares every model
+        on that engine there, not only ``model_id``."""
         if part not in _REMOVE_PARTS:
             raise BadRequest(f"part must be one of {sorted(_REMOVE_PARTS)}, not {part!r}")
         spec = self._spec(model_id)
-        step = RemoveModelStep(model_id, mode, part, self.model_manager, self.model_library,
-                              self.engine_service, self.home.model_dir(spec.kind.value, model_id))
+        env_removals: tuple[EnvRemoval, ...] = ()
+        if part in ("env", "all"):
+            modes = (self._mode(mode),) if mode else (Mode.CPU, Mode.GPU)
+            env_removals = tuple(self._env_removal(spec, m, env) for m in modes
+                                 if self.catalog_lookup.model_offer.try_resolve(spec, m, env))
+        step = RemoveModelStep(model_id, part, env_removals, self.model_manager,
+                              self.model_library, self.engine_service,
+                              self.home.model_dir(spec.kind.value, model_id))
         return self.job_board.submit("remove", model_id, [step])
+
+    def _env_removal(self, spec, mode: Mode, env: "Environment") -> EnvRemoval:
+        """``spec``'s engine env for ``mode``, and every catalog model sharing it there."""
+        offer = self.catalog_lookup.model_offer
+        engine = offer.try_resolve(spec, mode, env).engine
+        sharing = tuple(other.id for other in self.catalog_lookup.catalog.models()
+                        if (variant := offer.try_resolve(other, mode, env)) is not None
+                        and variant.engine == engine)
+        return EnvRemoval(engine, mode.value, sharing)
 
     def _spec(self, model_id: str):
         try:
