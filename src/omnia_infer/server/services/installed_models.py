@@ -286,7 +286,9 @@ class InstalledModels:
 
     def register_hand_models(self) -> None:
         """Every hand-written ``[[models]]`` entry of this home's ``config.toml``, registered as
-        written; an entry naming an unknown engine is skipped with a warning."""
+        written; an entry naming an unknown engine is skipped with a warning. A
+        ``[context."<id>"]`` for an id a hand entry takes is warned about: the hand entry
+        shadows the catalog model, so the table changes nothing."""
         for spec in self._hand_config_models():
             try:
                 registration = self.pool_factory.build_hand(spec)
@@ -297,6 +299,11 @@ class InstalledModels:
                                         registration.probe_name, registration.engine_name)
             self._hand[spec.id] = (registration.kind, registration.ref)
             self._hand_context[spec.id] = self.pool_factory.hand_context_tokens(spec)
+        for model_id in self.pool_factory.context_store.model_ids():
+            if model_id in self._hand:
+                _LOG.warning('[context."%s"] has no effect: a hand [[models]] entry serves %r '
+                             "in place of the catalog model; set its context in that entry's "
+                             "own options", model_id, model_id)
 
     def _hand_config_models(self) -> list:
         """The hand ``[[models]]`` list of this home's ``config.toml``; empty where there is

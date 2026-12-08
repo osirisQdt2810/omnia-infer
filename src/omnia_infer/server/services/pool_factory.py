@@ -1,8 +1,9 @@
 """``WorkerPoolFactory``: a resolved catalog model in a mode -> a
 :class:`~omnia_infer.inference.serving.WorkerPool`, wired to launch for real — the weights path
-``FetchWeightsStep`` actually wrote, the engine's own environment (its dedicated venv), an
-operator's own binary, the CUDA libraries an ``EngineInstaller`` actually placed under
-``<home>/bin/cuda/<version>``, and the share of the weights placement keeps in system RAM.
+``FetchWeightsStep`` actually wrote, the engine's own environment (its dedicated venv, or the
+binary its build's archive holds, where ``EngineInstaller`` found it), an operator's own binary,
+the CUDA libraries an ``EngineInstaller`` actually placed under ``<home>/bin/cuda/<version>``,
+and the share of the weights placement keeps in system RAM.
 
 The ONE place this is done (§2.6, D7): ``InstalledModels`` builds every catalog model's pool
 through :meth:`~WorkerPoolFactory.build` the first time a request needs it;
@@ -32,7 +33,7 @@ from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import ContextStore, TomlTable
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
-from omnia_infer.inference.engines.requirements import GpuLibsRequirement
+from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
 from omnia_infer.inference.serving.replicas.pool import PendingRegistration, WorkerPool
 
 if TYPE_CHECKING:
@@ -65,11 +66,12 @@ class WorkerPoolFactory:
         engine = ENGINES.get(variant.engine)()
         env_root = self._env_root(variant.engine)
         library_dirs = self._library_dirs(engine, mode)
+        binary_path = self._binary_path(engine, mode)
         served_model = self.served(spec, mode, variant, engine)
         needs_mib = served_model.required_mib
 
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
-            env_obj = EngineEnv(env_root, self.home.model_cache, library_dirs)
+            env_obj = EngineEnv(env_root, self.home.model_cache, library_dirs, binary_path)
             model = engine.offloaded(served_model, offload) if offload else served_model
             return engine.launch(model, device, env_obj, port)
 
@@ -100,9 +102,10 @@ class WorkerPoolFactory:
         served_model = self._served_hand(spec)
         mode = served_model.mode
         probe_name = spec.probe or (self.gpu_probe_name if mode == "gpu" else self.cpu_probe_name)
+        binary_path = self._binary_path(engine, Mode(mode))
 
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
-            env_obj = EngineEnv(env_root, self.home.model_cache)
+            env_obj = EngineEnv(env_root, self.home.model_cache, binary_path=binary_path)
             model = engine.offloaded(served_model, offload) if offload else served_model
             return engine.launch(model, device, env_obj, port)
 
@@ -183,6 +186,13 @@ class WorkerPoolFactory:
         plan = engine.requirements(mode, self.environment)
         return tuple(str(self.home.cuda_dir / step.version) for step in plan.steps
                     if isinstance(step, GpuLibsRequirement))
+
+    def _binary_path(self, engine, mode: Mode) -> str:
+        """Where this machine's build of ``engine`` keeps its binary under the env root: the
+        ``BinaryRequirement`` ``EngineInstaller`` unpacked; "" for an engine with none."""
+        plan = engine.requirements(mode, self.environment)
+        return next((step.binary_path for step in plan.steps
+                     if isinstance(step, BinaryRequirement)), "")
 
     def _options(self, spec: "ModelSpec", kind: str, mode: Mode, variant: "ModelVariant",
                 engine) -> dict:
