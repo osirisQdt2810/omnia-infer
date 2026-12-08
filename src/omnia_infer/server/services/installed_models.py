@@ -90,6 +90,8 @@ class InstalledModels:
         self.model_filter = model_filter
         #: Every hand-config model registered at start: id -> (kind, the one ref it runs as).
         self._hand: dict[str, tuple[str, ModelRef]] = {}
+        #: Each hand-config model's context window (``WorkerPoolFactory.hand_context_tokens``).
+        self._hand_context: dict[str, int] = {}
 
     # --- what is usable --------------------------------------------------------------------------
     def state(self, spec: "ModelSpec", mode: Mode,
@@ -107,8 +109,11 @@ class InstalledModels:
                                                   self.home.model_dir(spec.kind.value, spec.id))
         return ModeInstall(offered, variant, env, plan.total_mib, installed)
 
-    def usable_modes(self, spec: "ModelSpec") -> tuple[Mode, ...]:
-        return tuple(mode for mode in Mode if self.state(spec, mode).usable)
+    def context_tokens(self, spec: "ModelSpec", mode: Mode,
+                       variant: Optional["ModelVariant"]) -> int:
+        """The tokens one request to ``spec`` in ``mode`` (served by ``variant``) may hold,
+        prompt and output together; 0 for a kind with none, or with no variant here."""
+        return self.pool_factory.context_tokens(spec, mode, variant) if variant else 0
 
     # --- one request's model and mode ---------------------------------------------------------------
     def resolve(self, kind: str, model_id: str, mode: Optional[Mode] = None) -> ModelRef:
@@ -244,6 +249,7 @@ class InstalledModels:
             self.model_manager.register(registration.ref, registration.kind, registration.pool,
                                         registration.probe_name, registration.engine_name)
             self._hand[spec.id] = (registration.kind, registration.ref)
+            self._hand_context[spec.id] = self.pool_factory.hand_context_tokens(spec)
 
     def _hand_config_models(self) -> list:
         """The hand ``[[models]]`` list of this home's ``config.toml``; empty where there is
@@ -272,16 +278,20 @@ class InstalledModels:
     # --- /v1/models -----------------------------------------------------------------------------------
     def listing(self, kind: str = "") -> list[ModelObject]:
         """Every model a request may name now (of ``kind``, or every kind for ""), one per id:
-        the modes it is usable in, and those it is loaded in."""
+        the modes it is usable in, those it is loaded in, and its context window (the largest
+        of its usable modes')."""
         out = [ModelObject(model_id, hand_kind, (ref.mode.value,),
-                           self.model_manager.loaded_modes(model_id))
+                           self.model_manager.loaded_modes(model_id),
+                           context_tokens=self._hand_context.get(model_id, 0))
                for model_id, (hand_kind, ref) in self._hand.items()
                if not kind or hand_kind == kind]
         for spec in self.catalog.models():
             if (kind and spec.kind.value != kind) or spec.id in self._hand:
                 continue
-            modes = self.usable_modes(spec)
-            if modes:
-                out.append(ModelObject(spec.id, spec.kind.value, tuple(m.value for m in modes),
-                                       self.model_manager.loaded_modes(spec.id)))
+            usable = {m: s for m in Mode if (s := self.state(spec, m)).usable}
+            if usable:
+                context = max(self.context_tokens(spec, m, s.variant) for m, s in usable.items())
+                out.append(ModelObject(spec.id, spec.kind.value, tuple(m.value for m in usable),
+                                       self.model_manager.loaded_modes(spec.id),
+                                       context_tokens=context))
         return out

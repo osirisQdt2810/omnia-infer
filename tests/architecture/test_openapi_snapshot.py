@@ -76,3 +76,11 @@ def test_installed_models_replace_the_selection():
     assert "can_manage" in schemas["LibraryListing"]["properties"]
     assert "freed_mib" in schemas["Job"]["properties"]
     assert not {"Selection", "SelectionUpdate", "ModelChoice"} & set(schemas)
+
+
+def test_a_model_says_its_context_window():
+    """0.8.2: ``/v1/models`` and each admin mode say how many tokens one request may hold, so
+    a client sizes ``max_tokens`` from the model instead of guessing."""
+    schemas = json.loads(SNAPSHOT.read_text(encoding="utf-8"))["components"]["schemas"]
+    assert {"context_tokens", "max_output_tokens"} <= set(schemas["ModelObject"]["properties"])
+    assert "context_tokens" in schemas["ModelModeState"]["properties"]

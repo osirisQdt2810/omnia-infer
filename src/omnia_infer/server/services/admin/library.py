@@ -152,6 +152,7 @@ class ModelLibraryService:
                 installed=state.installed,
                 weights="present" if state.installed else "absent", weights_mib=weights_mib,
                 loaded=m.value in loaded, device=device, offload=offload,
+                context_tokens=self.installed_models.context_tokens(spec, m, state.variant),
                 backend=BackendInfo(state.variant.engine) if diagnostics and state.variant
                 else None)
         return modes_out
