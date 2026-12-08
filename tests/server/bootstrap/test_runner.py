@@ -9,7 +9,8 @@ import socket
 import pytest
 
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.core.home import HomeLock
+from omnia_infer.core.home import LOG_FORMAT_ENV, HomeLock
+from omnia_infer.core.telemetry import LogSetup
 from omnia_infer.server.bootstrap.container import Container
 from omnia_infer.server.bootstrap.runner import HOME_IN_USE, PORT_IN_USE, ServerRunner
 from tests.helpers import free_port
@@ -41,3 +42,61 @@ def test_context_settings_it_cannot_run_stop_it_before_serving(tmp_path):
     with pytest.raises(ConfigError, match="no pinned model has the id 'qwen9'"):
         ServerRunner(container, port=free_port()).run()
     HomeLock(container.home.gateway_lock_file).acquire(port=1)
+
+
+class TestLogging:
+    """``serve`` logs through one handler in the home's ``[logging] format``; uvicorn's own
+    configuration and access log are off."""
+
+    @pytest.fixture
+    def served(self, monkeypatch):
+        import uvicorn
+
+        seen = {}
+
+        class FakeServer:
+            def __init__(self, config):
+                seen["config"] = config
+
+            def handle_exit(self, *_args):
+                pass
+
+            def run(self):
+                seen["ran"] = True
+
+        monkeypatch.setattr(uvicorn, "Server", FakeServer)
+        monkeypatch.setattr(LogSetup, "configure",
+                            staticmethod(lambda fmt: seen.setdefault("format", fmt)))
+        monkeypatch.delenv(LOG_FORMAT_ENV, raising=False)
+        return seen
+
+    def test_uvicorn_runs_without_its_own_logging_config_or_access_log(self, tmp_path, served):
+        assert ServerRunner(Container(tmp_path), port=free_port()).run() == 0
+        assert served["ran"]
+        assert served["config"].log_config is None and served["config"].access_log is False
+
+    def test_the_handler_gets_the_homes_format(self, tmp_path, served):
+        container = Container(tmp_path)
+        container.home.config_file.write_text('[logging]\nformat = "json"\n', encoding="utf-8")
+        ServerRunner(container, port=free_port()).run()
+        assert served["format"] == "json"
+
+    def test_a_format_it_does_not_know_stops_it_before_serving(self, tmp_path, served):
+        container = Container(tmp_path)
+        container.home.config_file.write_text('[logging]\nformat = "xml"\n', encoding="utf-8")
+        with pytest.raises(ConfigError, match="log format"):
+            ServerRunner(container, port=free_port()).run()
+        assert "ran" not in served and "format" not in served
+        HomeLock(container.home.gateway_lock_file).acquire(port=1)
+
+
+def test_a_bad_log_format_is_the_config_failure_of_serve(tmp_path, monkeypatch, capsys):
+    import json
+
+    from omnia_infer.cli import main
+
+    (tmp_path / "config.toml").write_text('[logging]\nformat = "xml"\n', encoding="utf-8")
+    monkeypatch.setenv(LOG_FORMAT_ENV, "")
+    assert main(["serve", "--home", str(tmp_path), "--port", str(free_port())]) == 1
+    error = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert error["code"] == "config" and "log format" in error["message"]

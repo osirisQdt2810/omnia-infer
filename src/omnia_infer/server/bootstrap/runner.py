@@ -1,10 +1,14 @@
 """``ServerRunner``: one home's ``Container`` -> a running gateway — the home lock, the port
-check, the ``[context]`` check, SIGHUP, ``--exit-with-stdin``, uvicorn (§2.9).
+check, the ``[context]`` check, the log format, SIGHUP, ``--exit-with-stdin``, uvicorn (§2.9).
 
     ServerRunner          serves until told to stop; returns the exit code
     ServerAlreadyRunning  another gateway holds this home, or its port is taken
     StdinWatch            stops the server gracefully, models first, once stdin reaches its end
     PORT_IN_USE, HOME_IN_USE  ``serve``'s exit codes for those two refusals
+
+Every log line, uvicorn's own included, goes to stderr through the one handler
+:class:`~omnia_infer.core.telemetry.LogSetup` installs, in ``[logging] format``; uvicorn's
+access log is off, the gateway's own access line (``TelemetryMiddleware``) takes its place.
 
 ``--exit-with-stdin`` is how a parent that may die without a word (killed from a task manager)
 ends the gateway: its end of the pipe closes with it, whatever killed it.
@@ -18,8 +22,9 @@ import sys
 import threading
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer.core.home import HomeInUse, HomeLock
+from omnia_infer.core.home import HomeInUse, HomeLock, LoggingStore
 from omnia_infer.core.process.loopback_port import LoopbackPort
+from omnia_infer.core.telemetry import LogSetup
 
 if TYPE_CHECKING:
     import uvicorn
@@ -75,11 +80,14 @@ class ServerRunner:
         except HomeInUse:
             return HOME_IN_USE
         try:
+            log_format = LoggingStore(self.container.home.config_file).format()
             self.container.refresh_environment()
             self.container.check_context()
+            LogSetup.configure(log_format)
             app = ApiApp(self.container).build()
             server = uvicorn.Server(uvicorn.Config(app, host=self.host, port=self.port,
-                                                   log_level="info"))
+                                                   log_level="info", log_config=None,
+                                                   access_log=False))
             if self.exit_with_stdin:
                 StdinWatch(server).start()
             # Closing the terminal sends SIGHUP, whose default is to die on the spot, without
