@@ -13,6 +13,7 @@ import pytest
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.inference.engines.base import Batching
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement
 from omnia_infer.inference.engines.text.llamacpp import LlamaCppEngine
@@ -176,3 +177,24 @@ class TestTheBinary:
         else:
             assert archive.url.endswith(".tar.gz")
             assert archive.binary_path == "llama-b12977/llama-server"
+
+
+class TestSlots:
+    """llama.cpp batches in ``-np`` slots: the gateway admits that many requests at once."""
+
+    def test_it_batches_in_slots(self):
+        assert LlamaCppEngine.batching is Batching.SLOTS
+
+    def test_one_slot_by_default(self):
+        assert LlamaCppEngine().sequence_limit(_model()) == 1
+
+    def test_the_models_own_parallel(self):
+        model = dataclasses.replace(_model(), parallel=3)
+        assert LlamaCppEngine().sequence_limit(model) == 3
+
+    def test_an_np_in_its_extra_args(self):
+        assert LlamaCppEngine().sequence_limit(_model(extra_args=["-np", "4"])) == 4
+
+    def test_a_parallel_flag_in_its_server_args(self):
+        model = dataclasses.replace(_model(), server_args=("--parallel", "2"))
+        assert LlamaCppEngine().sequence_limit(model) == 2

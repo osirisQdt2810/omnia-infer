@@ -1,6 +1,6 @@
 """Layer 2: what an engine is. Imports only ``core`` and ``devices`` (strict, §3.2).
 
-    base.py            Engine (ABC), EngineSupport, ENGINES, register_engine; the kind bases
+    base.py            Engine (ABC), Batching, EngineSupport, ENGINES, register_engine; the kind bases
     launch.py          ServedModel, EngineEnv, WorkerLaunch, InsufficientMemory: the launch
                        contract with serving
     options.py         EngineOptions, NoOptions: a model's ``[models.options]`` -> its Options
@@ -13,6 +13,7 @@
 from omnia_infer.inference.engines import embeddings, image, stt, text, tts  # noqa: F401
 from omnia_infer.inference.engines.base import (
     ENGINES,
+    Batching,
     EmbeddingEngine,
     Engine,
     EngineSupport,
@@ -39,7 +40,7 @@ from omnia_infer.inference.engines.requirements import (
     Requirement,
 )
 
-__all__ = ["ENGINES", "BinaryRequirement", "EmbeddingEngine", "Engine", "EngineEnv",
+__all__ = ["ENGINES", "Batching", "BinaryRequirement", "EmbeddingEngine", "Engine", "EngineEnv",
            "EngineOptions", "EngineSupport", "GpuLibsRequirement", "ImageEngine", "InstallPlan",
            "InsufficientMemory",
            "NoOptions", "PipLockRequirement", "PlatformBuild", "PythonRequirement", "Requirement",

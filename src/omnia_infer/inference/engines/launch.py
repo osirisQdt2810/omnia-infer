@@ -3,7 +3,8 @@
     ServedModel   one model this gateway serves, as the catalog and the serving layer see it
     EngineEnv     one engine's own env: a venv (its interpreter, scripts and site-packages,
                   §2.6, D3), or an unpacked release archive and the binary it holds
-    WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``
+    WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``; its
+                  ``shown_argv()`` masks the secrets an operator may pass
     InsufficientMemory  ``launch()``'s refusal: the chosen device lacks the memory the model
                   needs, so nothing is started
 
@@ -18,7 +19,7 @@ from __future__ import annotations
 import dataclasses
 import os
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, ClassVar, Mapping, Optional
 
 
 @dataclasses.dataclass(frozen=True)
@@ -41,8 +42,6 @@ class ServedModel:
     server_args: tuple[str, ...] = ()
     #: ``[models.options]``-shaped overrides, read by the resolved engine's own ``Options``.
     options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
-    #: How many replicas may run at once (``[[models]] replicas``; 1 keeps 0.5's behaviour).
-    replicas: int = 1
 
 
 @dataclasses.dataclass(frozen=True)
@@ -89,12 +88,35 @@ class WorkerLaunch:
     env: Mapping[str, str] = dataclasses.field(default_factory=dict)
     health_path: str = "/health"
     ready_timeout_seconds: float = 900.0
-    #: How many requests one replica of this launch takes at once (the engine's default; a
-    #: model may override it, ``inference/serving/replicas/request_queue.py``).
-    concurrency: int = 1
     #: Folders of runtime libraries the launched process loads that are not beside it (Windows'
     #: CUDA runtime, ``LibraryPath``).
     library_dirs: tuple[str, ...] = ()
+    #: Device memory this replica holds once up, when the engine knows better than the model's
+    #: declared need (vLLM preallocates its share of the card); 0: the declared need.
+    device_mib: int = 0
+
+    #: Flags whose value is a secret: never shown (``/admin/status``).
+    SECRET_FLAGS: ClassVar[frozenset[str]] = frozenset({"--api-key", "--hf-token", "-hft",
+                                                        "--token"})
+
+    def shown_argv(self) -> tuple[str, ...]:
+        """:attr:`argv` as it may be shown: the value after a :attr:`SECRET_FLAGS` flag, and
+        the value of its ``--flag=value`` form, become ``***``; nothing else changes."""
+        shown: list[str] = []
+        masked = False
+        for arg in self.argv:
+            flag, equals, _value = arg.partition("=")
+            if masked:
+                shown.append("***")
+                masked = False
+            elif arg in self.SECRET_FLAGS:
+                shown.append(arg)
+                masked = True
+            elif equals and flag in self.SECRET_FLAGS:
+                shown.append(f"{flag}=***")
+            else:
+                shown.append(arg)
+        return tuple(shown)
 
 
 class InsufficientMemory(RuntimeError):

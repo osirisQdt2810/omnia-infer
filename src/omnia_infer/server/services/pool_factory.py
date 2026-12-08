@@ -19,6 +19,9 @@ A catalog text model's ``[context."<id>"]`` (``ctx_size``, ``parallel``, ``kv_ca
 ``ContextStore``) is laid over its catalog variant's by its engine, which checks it; the memory
 placement asks of it then follows its KV cache: the catalog's figure, less the cache of the
 catalog's own window, plus the cache of the configured one, wherever the engine can tell both.
+
+A pool admits what its engine batches (``Engine.sequence_limit``: llama.cpp's ``-np`` slots,
+vLLM's ``--max-num-seqs``; one request for an engine that does not batch).
 """
 
 from __future__ import annotations
@@ -76,7 +79,7 @@ class WorkerPoolFactory:
             return engine.launch(model, device, env_obj, port)
 
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
-                          max_concurrency=max(engine.max_concurrency, served_model.parallel),
+                          max_concurrency=engine.sequence_limit(served_model),
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model))
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
@@ -110,7 +113,8 @@ class WorkerPoolFactory:
             return engine.launch(model, device, env_obj, port)
 
         pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
-                          launch_factory=launch_factory, max_concurrency=engine.max_concurrency,
+                          launch_factory=launch_factory,
+                          max_concurrency=engine.sequence_limit(served_model),
                           offloadable=mode == "gpu" and engine.can_offload(served_model))
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, ClassVar, Optional
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import GlibcAtLeast, PlatformPattern
-from omnia_infer.inference.engines.base import TextEngine, register_engine
+from omnia_infer.inference.engines.base import Batching, TextEngine, register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (
@@ -146,7 +146,8 @@ class ContextOverflow:
 class LlamaCppEngine(TextEngine):
     label: ClassVar[str] = "llama.cpp"
     Options = LlamaCppOptions
-    max_concurrency: ClassVar[int] = 1  # raised per model by its ``parallel`` (``-np``)
+    #: One request to a slot, ``-np`` slots (``sequence_limit``).
+    batching: ClassVar[Batching] = Batching.SLOTS
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild(Mode.CPU, _plan(_MAC_ARM_CPU), PlatformPattern("macos", "arm64")),
@@ -201,6 +202,10 @@ class LlamaCppEngine(TextEngine):
         """Keep the last ``share`` of its layers in system RAM: ``-ngl`` takes the rest."""
         layers = int(model.options["layers"])
         return self._with_offload(model, share, gpu_layers=math.floor(layers * (1.0 - share)))
+
+    def sequence_limit(self, model: "ServedModel") -> int:
+        """Its slots: ``parallel``, else an ``-np`` in its server or extra arguments, else 1."""
+        return self._parallel(model, (*model.server_args, *model.options.get("extra_args", ())))
 
     def context_tokens(self, model: "ServedModel") -> int:
         """``-c`` shared out over the parallel slots: llama-server gives each of ``-np``'s slots

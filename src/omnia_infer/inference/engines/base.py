@@ -1,6 +1,9 @@
 """What an engine is: one way of running models of one kind — the domain, never a running process.
 
-    Engine            the ABC: ``builds`` per platform and mode, ``launch()``, ``support()``
+    Batching          how one replica serves requests at once: ``none``, fixed ``slots``, or
+                      ``continuous`` batching (§6.5)
+    Engine            the ABC: ``builds`` per platform and mode, ``launch()``, ``support()``,
+                      ``batching`` and ``sequence_limit()``
     EngineSupport     per mode: supported | viable | reason_code | backend
     ENGINES, register_engine
                       name -> Engine subclass, one registry for every kind
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import abc
 import dataclasses
+import enum
 import math
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, TypeVar
 
@@ -57,6 +61,17 @@ class EngineSupport:
     backend: str = ""
 
 
+class Batching(str, enum.Enum):
+    """How one replica of an engine serves requests at once (§6.5, D5)."""
+
+    #: One request at a time.
+    NONE = "none"
+    #: A fixed number of slots, one request to a slot (llama.cpp's ``-np``).
+    SLOTS = "slots"
+    #: Continuous batching up to a sequence limit (vLLM's ``--max-num-seqs``).
+    CONTINUOUS = "continuous"
+
+
 class Engine(abc.ABC):
     """One way of running models of one kind."""
 
@@ -66,8 +81,8 @@ class Engine(abc.ABC):
     #: Diagnostics-only label ("faster-whisper"); never shown to the learner (D6).
     label: ClassVar[str] = ""
     Options: ClassVar[type] = NoOptions
-    #: Requests one replica takes at once, unless a model overrides it.
-    max_concurrency: ClassVar[int] = 1
+    #: How one replica serves requests at once (§6.5): none, fixed slots, or continuous batching.
+    batching: ClassVar[Batching] = Batching.NONE
     #: Per platform and mode: data, never an ``if os ==`` (§2.4).
     builds: ClassVar[tuple["PlatformBuild", ...]] = ()
 
@@ -99,6 +114,13 @@ class Engine(abc.ABC):
               port: int) -> "WorkerLaunch":
         """The argv/env that serves ``model`` on ``device``, inside the engine's own ``env``,
         listening on the loopback ``port`` the caller already picked for this replica."""
+
+    def sequence_limit(self, model: "ServedModel") -> int:
+        """Requests one replica of ``model`` takes at once, which the gateway admits: 1 for an
+        engine that does not batch; else ``max(1, model.parallel)``."""
+        if self.batching is Batching.NONE:
+            return 1
+        return max(1, model.parallel)
 
     def device_need(self, model: "ServedModel", mode: Mode) -> int:
         """Device memory ``model`` takes in ``mode``: what it declares, unless this engine

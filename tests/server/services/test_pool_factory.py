@@ -255,6 +255,32 @@ class TestVllm:
         registration.pool._launch_factory(9000, device)  # 2500 - 1024 >= 1000
 
 
+class TestAdmission:
+    """A pool admits what its engine batches: vLLM's ``--max-num-seqs``."""
+
+    @staticmethod
+    def _pool(tmp_path, config=""):
+        _home(tmp_path).config_file.parent.mkdir(parents=True, exist_ok=True)
+        _home(tmp_path).config_file.write_text(config, encoding="utf-8")
+        spec = ModelCatalog().get("qwen2.5-14b-instruct")
+        variant = ModelOffer(BackendResolver()).resolve(spec, Mode.GPU, _env("cuda"))
+        return _factory(tmp_path, _env("cuda")).build(spec, Mode.GPU, variant).pool
+
+    def test_a_vllm_catalog_pool_admits_256(self, tmp_path):
+        assert self._pool(tmp_path).max_concurrency == 256
+
+    def test_or_its_parallel(self, tmp_path):
+        config = '[context."qwen2.5-14b-instruct"]\nparallel = 8\n'
+        assert self._pool(tmp_path, config).max_concurrency == 8
+
+    def test_a_hand_vllm_pool_admits_256(self, tmp_path):
+        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+
+        hand = HandModelSpec(id="m", kind="text", engine="vllm", required_mib=1000,
+                             options={"model": "repo/m"})
+        assert _factory(tmp_path, _env("cuda")).build_hand(hand).pool.max_concurrency == 256
+
+
 class TestBuildHand:
     """``build_hand()``'s own env-resolution promise (§2.9): unlike a catalog pick's
     ``build()`` (always ``prepare()``-d first), a hand config's engine may have no

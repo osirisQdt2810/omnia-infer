@@ -11,7 +11,7 @@ from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog.models import ModeFit, ModelVariant, PinnedAsset
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines import ENGINES, Batching
 from omnia_infer.inference.engines.launch import ServedModel
 from omnia_infer.inference.engines.requirements import PythonRequirement
 from tests.helpers import lock_python_version
@@ -260,3 +260,15 @@ def test_an_engine_with_no_context_settings_refuses_them():
 
     with pytest.raises(ConfigError, match="MLX takes no context settings"):
         ENGINES.get("mlx")().with_context(_model(), ContextSettings(ctx_size=8192))
+
+
+class TestBatching:
+    """``Engine.batching`` and ``sequence_limit()``: what one replica takes at once (§6.5)."""
+
+    def test_an_engine_does_not_batch_unless_it_says_so(self):
+        assert ENGINES.get("piper").batching is Batching.NONE
+        assert ENGINES.get("faster_whisper").batching is Batching.NONE
+
+    def test_an_engine_that_does_not_batch_takes_one_request_whatever_parallel_says(self):
+        model = ServedModel(id="m", kind="tts", mode="cpu", parallel=4, options={"model": "x"})
+        assert ENGINES.get("piper")().sequence_limit(model) == 1
