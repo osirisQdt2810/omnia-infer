@@ -69,6 +69,11 @@ Each text model is set up with room for long prompts: 8192 tokens for the Qwen m
 each of Gemma's two parallel requests. A request longer than that is refused with a message that
 says how long it was and how much the model holds.
 
+Each model says how much one request may hold: `GET /v1/models` lists it as `context_tokens`
+(the prompt and the answer together; 0 for speech, voice, image and embedding models), and
+`max_output_tokens` (0: no limit on the answer beyond that). Omnia sizes its answers from it. A
+request longer than that is still sent to the model, which refuses it as above.
+
 ## When a mode is not supported
 
 `.venv/bin/omnia-infer models list` says, for each model and mode, whether this machine can run

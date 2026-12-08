@@ -68,6 +68,12 @@ class Factory:
         return PendingRegistration(ModelRef(spec.id, mode), spec.kind.value, pool, probe,
                                    variant.engine)
 
+    def context_tokens(self, spec, mode, variant):
+        return variant.ctx_size
+
+    def hand_context_tokens(self, spec):
+        return spec.options.get("max_model_len", 0)
+
     def build_hand(self, spec):
         if spec.engine == "no-such-engine":
             raise KeyError(spec.engine)
@@ -198,6 +204,7 @@ engine = "vllm"
 
 [models.options]
 model = "Qwen/Qwen2.5-14B-Instruct-AWQ"
+max_model_len = 32768
 
 [[models]]
 id = "ghost"
@@ -216,6 +223,13 @@ engine = "no-such-engine"
         with pytest.raises(ModelNotInstalled):
             installed.resolve("text", "my-vllm", Mode.CPU)
 
+    def test_a_listed_hand_model_says_its_own_context(self, tmp_path):
+        (tmp_path / "config.toml").write_text(self.CONFIG, encoding="utf-8")
+        installed, _manager, _factory = _installed(tmp_path, weights=())
+        installed.register_hand_models()
+        [model] = installed.listing()
+        assert (model.id, model.context_tokens) == ("my-vllm", 32768)
+
     def test_a_home_with_no_config_registers_nothing(self, tmp_path):
         installed, manager, _factory = _installed(tmp_path)
         installed.register_hand_models()
@@ -228,6 +242,11 @@ class TestListing:
         [model] = installed.listing()
         assert (model.id, model.kind, model.modes, model.loaded_modes) == (
             QWEN, "text", ("cpu",), ())
+
+    def test_each_says_its_context_and_no_output_cap(self, tmp_path):
+        installed, _manager, _factory = _installed(tmp_path)
+        [model] = installed.listing()
+        assert (model.context_tokens, model.max_output_tokens) == (8192, 0)
 
     def test_a_kind_filters_it(self, tmp_path):
         installed, _manager, _factory = _installed(tmp_path)

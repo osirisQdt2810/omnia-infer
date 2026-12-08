@@ -126,6 +126,11 @@ class Engine(abc.ABC):
         return dataclasses.replace(model, options={**model.options, **options},
                                    required_mib=math.ceil(model.required_mib * (1.0 - share)))
 
+    def context_tokens(self, model: "ServedModel") -> int:
+        """The tokens one request to ``model`` may hold, prompt and output together, as this
+        engine serves it; 0 for an engine with no such window, or one that does not say."""
+        return 0
+
     def adapt_error(self, status: int, body: bytes) -> bytes:
         """A reply's body as the client is to see it; unchanged unless an engine words its own
         errors oddly (llama.cpp's context-overflow message, ``text.llamacpp.ContextOverflow``)."""
