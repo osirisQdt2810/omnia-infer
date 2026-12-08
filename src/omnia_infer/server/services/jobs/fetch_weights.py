@@ -1,5 +1,9 @@
 """``FetchWeightsStep``: a model's pinned assets. Runs ONLY inside a selection job (§2.6, D7): it
-never touches an engine's environment."""
+never touches an engine's environment.
+
+It always goes through the installer, even when the files look present (right size): that is
+where each one's sha256 is verified once — a match downloads nothing, a size-matched corrupt file
+is fetched again. The cheap size-only check (``ModelLibrary.is_present``) is for listings."""
 
 from __future__ import annotations
 
@@ -29,10 +33,6 @@ class FetchWeightsStep(JobStep):
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         from omnia_infer.inference.install.fetch.pinned import FetchCancelled
-
-        if self.library.is_present(self.model_id, self.variant, self.dest_dir):
-            progress.set(100.0)
-            return
 
         def fetch() -> None:
             self.installer.fetch(

@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType
-from typing import Any, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import PlatformPattern
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @dataclasses.dataclass(frozen=True)
@@ -34,6 +37,14 @@ class PinnedAsset:
     @property
     def name(self) -> str:
         return self.url.rsplit("/", 1)[-1]
+
+    def sized_in(self, folder: "Path") -> bool:
+        """Whether its own file is in ``folder`` at its pinned size: a cheap ``stat()``, never
+        a hash (a ``.part`` left by a cancelled fetch is another filename, so it never counts)."""
+        try:
+            return (folder / (self.path or self.name)).stat().st_size == self.size
+        except OSError:
+            return False
 
 
 @dataclasses.dataclass(frozen=True)
