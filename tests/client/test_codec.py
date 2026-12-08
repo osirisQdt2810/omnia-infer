@@ -4,24 +4,24 @@ import dataclasses
 from typing import Optional
 
 from omnia_infer.client.codec import Codec
-from omnia_infer.client.schemas.admin.selection import ModelChoice, Selection
+from omnia_infer.client.schemas.admin.library import DiskUsage, LibraryListing
 from omnia_infer.client.schemas.admin.status import ServerStatus
 from omnia_infer.client.schemas.openai.chat import ChatCompletion, ChatMessage
+from omnia_infer.client.schemas.openai.models import ModelObject
 from omnia_infer.client.schemas.values import Mode
 
 
 def test_decodes_a_nested_dataclass():
-    data = {"text": {"model": "qwen3-4b", "mode": "gpu"}, "stt": [{"model": "whisper", "mode": "cpu"}]}
-    selection = Codec.decode(Selection, data)
-    assert selection.text == ModelChoice("qwen3-4b", "gpu")
-    assert selection.stt == (ModelChoice("whisper", "cpu"),)
-    assert selection.embeddings is None
+    data = {"models": [], "disk": {"weights_mib": 1, "envs_mib": 2, "free_mib": 3}}
+    listing = Codec.decode(LibraryListing, data)
+    assert listing.disk == DiskUsage(1, 2, 3)
+    assert listing.models == () and listing.can_manage is False
 
 
 def test_unknown_keys_are_ignored():
-    data = {"model": "qwen3-4b", "mode": "gpu", "from_a_newer_server": 42}
-    choice = Codec.decode(ModelChoice, data)
-    assert choice == ModelChoice("qwen3-4b", "gpu")
+    data = {"id": "qwen3-4b", "modes": ["gpu"], "from_a_newer_server": 42}
+    model = Codec.decode(ModelObject, data)
+    assert model == ModelObject("qwen3-4b", modes=("gpu",))
 
 
 def test_a_missing_key_keeps_the_fields_own_default():
@@ -43,7 +43,7 @@ def test_encode_turns_an_enum_into_its_value():
 def test_decodes_an_optional_dataclass_field():
     @dataclasses.dataclass(frozen=True)
     class Wrapper:
-        choice: Optional[ModelChoice] = None
+        choice: Optional[ModelObject] = None
 
     assert Codec.decode(Wrapper, {"choice": None}).choice is None
     assert Codec.decode(Wrapper, {}).choice is None
