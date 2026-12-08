@@ -35,7 +35,9 @@ class ModelsCommand(Command):
         remove = sub.add_parser("remove", parents=homed)
         remove.add_argument("model_id")
         remove.add_argument("--mode", choices=("cpu", "gpu"))
-        remove.add_argument("--part", default="all", choices=("all", "env", "weights"))
+        remove.add_argument("--part", default="all", choices=("all", "env", "weights"),
+                            help="env is the model's ENGINE env: every model on that engine "
+                                 "loses it")
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import resolve_home
@@ -72,8 +74,9 @@ class ModelsCommand(Command):
                     job = container.library_service.fetch(args.model_id, args.mode,
                                                            container.environment)
                 else:
-                    job = container.library_service.remove(args.model_id, mode=args.mode,
-                                                            part=args.part)
+                    job = container.library_service.remove(args.model_id,
+                                                            container.environment,
+                                                            mode=args.mode, part=args.part)
                 done = await JobWait(container.job_board).run(job)
         except HomeInUse as exc:
             return Failure(str(exc), code="home_in_use").report()

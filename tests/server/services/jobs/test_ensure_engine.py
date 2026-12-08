@@ -22,13 +22,10 @@ async def test_an_operator_binary_skips_the_install_and_is_recorded(tmp_path):
     env = Environment(Platform("linux", "x86_64", "cuda"), MemoryModel("discrete", 32768),
                       operator_binaries={"llamacpp": str(tmp_path / "llama-server")})
     install_record = InstallRecord(tmp_path / "installed.json")
-    marked = []
-    step = EnsureEngineStep("llamacpp", "gpu", env, PoisonInstaller(), install_record, "0.6.0",
-                            on_success=lambda: marked.append(True))
+    step = EnsureEngineStep("llamacpp", "gpu", env, PoisonInstaller(), install_record, "0.6.0")
 
     await step.run(MonotonicProgress(), CancelToken())
 
-    assert marked == [True]
     entry = install_record.read()["llamacpp"]
     assert entry.env == "operator" and entry.modes == ("gpu",)
 

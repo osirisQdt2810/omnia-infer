@@ -16,7 +16,6 @@ def _prepare_and_select(home_root: Path, model_id: str, mode: str) -> None:
     """Exactly what a real ``PUT /admin/selection`` leaves on disk, without running one — the
     SAME files a restart reads back."""
     container = Container(home_root)
-    container.model_library.mark_prepared(model_id, mode, "llamacpp")
     container.model_library.mark_weights(model_id, present=True, weights_mib=1)
     container.selection_store.write({"text": {"model": model_id, "mode": mode}})
 

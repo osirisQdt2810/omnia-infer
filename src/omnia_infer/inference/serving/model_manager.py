@@ -67,8 +67,8 @@ class ModelManager:
 
     def engines_in_use(self) -> frozenset[str]:
         """Every engine a live pool uses right now — catalog-tracked or a hand config alike
-        (``EngineService.prune()``'s own check, so it never deletes an env a running worker
-        still needs, prepared-library bookkeeping or not)."""
+        (``EngineService.remove_env()``'s own check, so it never deletes an env a running worker
+        still needs, install record or not)."""
         return frozenset(e.engine_name for e in self._entries.values())
 
     # --- routing -----------------------------------------------------------------------------
