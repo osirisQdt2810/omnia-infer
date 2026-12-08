@@ -994,6 +994,11 @@
             "title": "Context Tokens",
             "type": "integer"
           },
+          "ctx_size": {
+            "default": 0,
+            "title": "Ctx Size",
+            "type": "integer"
+          },
           "default": {
             "default": false,
             "title": "Default",
@@ -1035,6 +1040,11 @@
             ],
             "title": "Job Id"
           },
+          "kv_cache_type": {
+            "default": "",
+            "title": "Kv Cache Type",
+            "type": "string"
+          },
           "loaded": {
             "default": false,
             "title": "Loaded",
@@ -1049,6 +1059,11 @@
             "default": 0.0,
             "title": "Offload",
             "type": "number"
+          },
+          "parallel": {
+            "default": 0,
+            "title": "Parallel",
+            "type": "integer"
           },
           "reason": {
             "default": "",
@@ -1470,7 +1485,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.8.2"
+    "version": "0.8.3"
   },
   "openapi": "3.1.0",
   "paths": {

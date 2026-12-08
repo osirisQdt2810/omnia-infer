@@ -32,6 +32,10 @@ class ServedModel:
     required_mib: int = 0
     #: A text model's context size (llama.cpp's ``-c``); 0 for a kind that has none.
     ctx_size: int = 0
+    #: Requests a text model serves at once (llama.cpp's ``-np``); 0 leaves it to the engine.
+    parallel: int = 0
+    #: How its KV cache is stored (``f16``, ``q8_0``, ``q4_0``); "" for the engine's default.
+    kv_cache_type: str = ""
     #: Extra server arguments the resolved variant always runs with.
     server_args: tuple[str, ...] = ()
     #: ``[models.options]``-shaped overrides, read by the resolved engine's own ``Options``.

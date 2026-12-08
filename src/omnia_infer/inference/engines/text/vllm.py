@@ -11,6 +11,11 @@ Verify on a real GPU host before the catalog prefers it over llama.cpp for a sha
 (§2.4): ``gpu_memory_utilization`` under the "one free device" rule, and the wheels on glibc
 2.35 (noted; not verifiable in CI without a GPU).
 
+An operator's ``[context."<model id>"]`` maps onto vLLM's own flags: ``ctx_size`` is
+``--max-model-len`` (each request's window: vLLM pages its cache, so no request is held to a
+share), ``parallel`` is ``--max-num-seqs``, and ``kv_cache_type`` ``q8_0`` is ``--kv-cache-dtype
+fp8``; ``q4_0`` has no vLLM equivalent and is refused.
+
 Holds: ``VllmOptions``, ``VllmEngine``.
 """
 
@@ -21,6 +26,7 @@ import math
 from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer.client.schemas.values import Mode
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.engines.base import TextEngine, register_engine
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
@@ -32,6 +38,7 @@ from omnia_infer.inference.engines.requirements import (
 )
 
 if TYPE_CHECKING:
+    from omnia_infer.core.home.tables import ContextSettings
     from omnia_infer.devices import Device
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
@@ -45,6 +52,8 @@ _PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
 #: context, and whatever another process allocates between the probe's reading and vLLM's own
 #: check.
 MARGIN_GIB = 2.0
+#: ``[context] kv_cache_type`` -> ``--kv-cache-dtype``; f16 is vLLM's own default (none passed).
+_KV_CACHE_DTYPES = {"f16": "", "q8_0": "fp8"}
 
 
 def _plan(env: "Environment") -> InstallPlan:
@@ -94,11 +103,14 @@ class VllmEngine(TextEngine):
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
         utilization = self.utilization(options, model, device)
+        kv_dtype = _KV_CACHE_DTYPES.get(model.kv_cache_type, "")
         # ``python -m``, never the ``vllm`` console script: pip writes that script's shebang
         # with the staging venv's path, which is gone once the env is renamed into place.
         argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
                "--host", "127.0.0.1", "--port", str(port), "--served-model-name", model.id,
-               "--max-model-len", str(options.max_model_len),
+               "--max-model-len", str(model.ctx_size or options.max_model_len),
+               *(("--max-num-seqs", str(model.parallel)) if model.parallel else ()),
+               *(("--kv-cache-dtype", kv_dtype) if kv_dtype else ()),
                "--gpu-memory-utilization", str(utilization),
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
                *(("--cpu-offload-gb", str(options.cpu_offload_gb))
@@ -141,7 +153,13 @@ class VllmEngine(TextEngine):
 
     def context_tokens(self, model: "ServedModel") -> int:
         """``--max-model-len``: each request's own, prompt and output together."""
-        return self.check_options(model).max_model_len
+        return model.ctx_size or self.check_options(model).max_model_len
+
+    def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
+        if settings.kv_cache_type and settings.kv_cache_type not in _KV_CACHE_DTYPES:
+            raise ConfigError(f'[context."{model.id}"] kv_cache_type {settings.kv_cache_type!r} '
+                              "has no vLLM equivalent: use f16 or q8_0 (fp8)")
+        return self._laid_over(model, settings)
 
     def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
         gib = math.ceil(model.required_mib * share / 1024 * 10) / 10

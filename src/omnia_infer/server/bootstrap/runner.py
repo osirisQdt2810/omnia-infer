@@ -1,5 +1,5 @@
 """``ServerRunner``: one home's ``Container`` -> a running gateway — the home lock, the port
-check, SIGHUP, ``--exit-with-stdin``, uvicorn (§2.9).
+check, the ``[context]`` check, SIGHUP, ``--exit-with-stdin``, uvicorn (§2.9).
 
     ServerRunner          serves until told to stop; returns the exit code
     ServerAlreadyRunning  another gateway holds this home, or its port is taken
@@ -76,6 +76,7 @@ class ServerRunner:
             return HOME_IN_USE
         try:
             self.container.refresh_environment()
+            self.container.check_context()
             app = ApiApp(self.container).build()
             server = uvicorn.Server(uvicorn.Config(app, host=self.host, port=self.port,
                                                    log_level="info"))

@@ -253,3 +253,10 @@ class TestOffloadIsAnEnginesOwnPromise:
         assert not engine.can_offload(model)
         with pytest.raises(NotImplementedError):
             engine.offloaded(model, 0.1)
+
+
+def test_an_engine_with_no_context_settings_refuses_them():
+    from omnia_infer.core.home import ContextSettings
+
+    with pytest.raises(ConfigError, match="MLX takes no context settings"):
+        ENGINES.get("mlx")().with_context(_model(), ContextSettings(ctx_size=8192))

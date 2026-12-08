@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.8.3 (2026-12-08)
+
+### Added
+
+- **Each text model's context, set by the operator.** A `[context."<model id>"]` table in the
+  server's `config.toml` sets a catalog text model's `ctx_size` (tokens for the whole server
+  process), `parallel` (requests at once, each in its own slot: one request holds
+  `ctx_size / parallel`, unless the model runs a unified cache) and `kv_cache_type` (`f16`, the
+  default, `q8_0` or `q4_0`). `OMNIA_INFER_CTX_SIZE` sets `ctx_size` for every text model whose
+  table does not. llama.cpp gets them as `-c`, `-np` and `-ctk`/`-ctv`; vLLM as
+  `--max-model-len`, `--max-num-seqs` and `--kv-cache-dtype fp8` (`q4_0` has no vLLM equivalent
+  and is refused). `serve` checks them at start and stops with a `config` error naming the
+  mistake: an unknown key, a value of the wrong type, `parallel` below 1, a table for a model id
+  the catalog does not have or for a model that is not a text model, or a window per request
+  beyond what an installed model was trained on (its GGUF's `<arch>.context_length`, or the
+  catalog's record for a vLLM model). A request that meets such a setting later (the file edited
+  while serving) is answered `not_configured`.
+- **Placement counts the KV cache of the configured window.** The memory a text model asks of a
+  GPU is the catalog's figure, less the KV cache of the catalog's own window, plus the cache of
+  the configured one, so a long window is never seated where it cannot fit, and the same window
+  in `q8_0` is seated where it does. The cache is computed from the GGUF's own header, read once
+  with a small reader of the standard library (no new dependency): its layers, KV heads (one
+  count or one per layer), key and value widths, and sliding window, a sliding layer holding only
+  its window and one micro-batch per slot. Where the header cannot be read (a vLLM model, an
+  `hf_repo` model), the catalog's figure is kept.
+- `GET /v1/models` reports the configured window in `context_tokens`; `GET /admin/models` adds
+  each mode's `ctx_size`, `parallel` and `kv_cache_type`.
+
+### Changed
+
+- A llama.cpp model with parallel slots is sent that many requests at once (Gemma 4 26B: two);
+  before, the gateway sent one at a time whatever `-np` said. Gemma's `-np 2` is now the
+  catalog's `parallel = 2` rather than one of its server arguments.
+
 ## 0.8.2 (2026-12-08)
 
 ### Added

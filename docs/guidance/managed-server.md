@@ -74,6 +74,37 @@ Each model says how much one request may hold: `GET /v1/models` lists it as `con
 `max_output_tokens` (0: no limit on the answer beyond that). Omnia sizes its answers from it. A
 request longer than that is still sent to the model, which refuses it as above.
 
+To give a text model more room (or less), add a table for it to the server's `config.toml`, by
+the model's id, and restart omnia-infer:
+
+```toml
+[context."qwen3-4b-instruct-2507-q4_k_m"]
+ctx_size = 32768        # tokens for the whole server process
+parallel = 1            # requests at once; each gets ctx_size / parallel
+kv_cache_type = "q8_0"  # how the model's memory of the prompt is stored: f16 (default), q8_0, q4_0
+```
+
+Each setting is optional: one left out keeps the model's own. `OMNIA_INFER_CTX_SIZE=32768` sets
+`ctx_size` for every text model that does not set its own. `GET /v1/models` then reports the new
+`context_tokens`, and `GET /admin/models` shows each mode's `ctx_size`, `parallel` and
+`kv_cache_type`.
+
+What each choice costs:
+
+| Change | GPU memory | Speed |
+|---|---|---|
+| A larger `ctx_size` | Grows with it. In f16, Qwen3 4B's memory of the prompt takes 4.5 GiB at 32768 tokens (1.1 GiB at its own 8192); Gemma 4 26B, which keeps most of its layers' memory only for the last 1024 tokens, takes 2.8 GiB for each request of 131072 tokens | A long prompt takes longer to read before the answer starts; short prompts are as fast as before |
+| A larger `parallel` | The same: the window is shared out, so each request gets `ctx_size / parallel` | Several requests are answered at once, each a little more slowly; nobody waits for the request before theirs |
+| `kv_cache_type = "q8_0"` | About half of f16 | Almost the same; answers are practically unchanged |
+| `kv_cache_type = "q4_0"` | About a quarter of f16 | Almost the same; answers to long prompts may get worse. Not available for models served by vLLM |
+
+The memory a model needs, and so where it may load and what makes way for it, includes this:
+a window that does not fit on the GPU is not loaded there, and the same window in `q8_0` may be.
+A setting the model cannot run stops omnia-infer at start with a message that names it: a window
+longer per request than the model was trained on, `parallel` below 1, or a cache type the model's
+engine does not have. For models served by vLLM, `ctx_size` is the window of each request
+(`parallel` is how many it answers at once), and `q8_0` is its `fp8` cache.
+
 ## When a mode is not supported
 
 `.venv/bin/omnia-infer models list` says, for each model and mode, whether this machine can run

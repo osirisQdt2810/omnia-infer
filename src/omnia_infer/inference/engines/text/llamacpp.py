@@ -6,6 +6,10 @@
 Pinned builds and the shared CUDA runtime (§2.4 "Download economy"), moved byte for byte from
 0.5's ``managed/pins/builds.py`` (release ``b12977``) and ``managed/pins/gpu_libs.py``.
 
+Its context: ``-c`` tokens for the whole process, shared out over ``-np`` slots (one request to a
+slot), the KV cache stored as ``-ctk``/``-ctv`` say; what that cache takes is read from the GGUF's
+own header (``gguf_header``, ``kv_cache``).
+
 Holds: ``LlamaCppOptions``, ``ContextOverflow``, ``LlamaCppEngine``.
 """
 
@@ -14,7 +18,8 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
-from typing import TYPE_CHECKING, ClassVar
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import GlibcAtLeast, PlatformPattern
@@ -26,14 +31,18 @@ from omnia_infer.inference.engines.requirements import (
     GpuLibsRequirement,
     InstallPlan,
 )
+from omnia_infer.inference.engines.text.gguf_header import GgufError, GgufHeader
+from omnia_infer.inference.engines.text.kv_cache import KvCacheLayout
 
 if TYPE_CHECKING:
+    from omnia_infer.core.home.tables import ContextSettings
     from omnia_infer.devices import Device
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 
 _RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/b12977"
 _UNPACKED = "llama-b12977/llama-server"
+_MIB = 1024 * 1024
 
 # cuBLAS 12.8 (CTranslate2 and llama.cpp both load it; shared, §2.4).
 _CUBLAS = {
@@ -116,7 +125,7 @@ class ContextOverflow:
         prompt, ctx = error.get("n_prompt_tokens"), error.get("n_ctx")
         message = (f"the request is {prompt} tokens long; this model holds {ctx} tokens for "
                   "one request. Send less (a shorter prompt or history), or raise the model's "
-                  "ctx_size in the server's config.toml")
+                  "ctx_size in the server's config.toml ([context.\"<model id>\"])")
         return json.dumps({"error": {"message": message, "type": "exceed_context_size_error",
                                      "code": "exceed_context_size_error",
                                      "n_prompt_tokens": prompt, "n_ctx": ctx}}).encode()
@@ -126,7 +135,7 @@ class ContextOverflow:
 class LlamaCppEngine(TextEngine):
     label: ClassVar[str] = "llama.cpp"
     Options = LlamaCppOptions
-    max_concurrency: ClassVar[int] = 1  # raised per model via ``-np`` (``server_args``)
+    max_concurrency: ClassVar[int] = 1  # raised per model by its ``parallel`` (``-np``)
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild(Mode.CPU, _plan(_MAC_ARM_CPU), PlatformPattern("macos", "arm64")),
@@ -150,9 +159,12 @@ class LlamaCppEngine(TextEngine):
         source = (["-hf", options.hf_repo, *(["-hff", options.model] if options.model else [])]
                  if options.hf_repo else ["-m", options.model])
         binary = options.binary or str(env.bin_path("llama-server"))
+        cache = model.kv_cache_type
         argv = (binary, *source, "--host", "127.0.0.1", "--port",
                str(port), "--alias", model.id, "-c",
                str(model.ctx_size or options.ctx_size),
+               *(("-np", str(model.parallel)) if model.parallel else ()),
+               *(("-ctk", cache, "-ctv", cache) if cache else ()),
                "-ngl", str(0 if device.backend == "cpu" else options.gpu_layers),
                *model.server_args, *options.extra_args)
         return WorkerLaunch(argv=tuple(argv),
@@ -173,12 +185,49 @@ class LlamaCppEngine(TextEngine):
         unified KV cache (``-kvu``) lets one request use it whole."""
         options = self.check_options(model)
         args = (*model.server_args, *options.extra_args)
-        return (model.ctx_size or options.ctx_size) // self._slots(args)
+        slots = 1 if self._unified(args) else self._parallel(model, args)
+        return (model.ctx_size or options.ctx_size) // slots
+
+    def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
+        return self._laid_over(model, settings)
+
+    def trained_context(self, model: "ServedModel") -> int:
+        """``<arch>.context_length`` in its GGUF's header; 0 with no local file to read."""
+        header = self._header(model)
+        return header.context_length() if header is not None else 0
+
+    def kv_cache_mib(self, model: "ServedModel") -> Optional[int]:
+        """Its KV cache for ``-c`` over its slots, from its GGUF's header (``kv_cache``); None
+        with no local file, or a header lacking the attention shape."""
+        header = self._header(model)
+        layout = KvCacheLayout.from_header(header) if header is not None else None
+        if layout is None:
+            return None
+        options = self.check_options(model)
+        args = (*model.server_args, *options.extra_args)
+        total = layout.bytes_for(model.ctx_size or options.ctx_size, self._parallel(model, args),
+                                 unified=self._unified(args),
+                                 cache_type=model.kv_cache_type or "f16")
+        return math.ceil(total / _MIB)
+
+    def _header(self, model: "ServedModel") -> Optional[GgufHeader]:
+        options = self.check_options(model)
+        if options.hf_repo or not options.model:
+            return None
+        try:
+            return GgufHeader.read(Path(options.model))
+        except (OSError, GgufError):
+            return None
 
     @staticmethod
-    def _slots(args: tuple[str, ...]) -> int:
-        if "-kvu" in args or "--kv-unified" in args:
-            return 1
+    def _unified(args: tuple[str, ...]) -> bool:
+        return "-kvu" in args or "--kv-unified" in args
+
+    @staticmethod
+    def _parallel(model: "ServedModel", args: tuple[str, ...]) -> int:
+        """Its slots: its own ``parallel``, else an ``-np`` among its arguments, else one."""
+        if model.parallel:
+            return model.parallel
         for flag in ("-np", "--parallel"):
             if flag in args:
                 try:

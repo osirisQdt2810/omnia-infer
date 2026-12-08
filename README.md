@@ -73,3 +73,22 @@ What it downloads and keeps stays inside its home folder (this one, for a checko
 llama.cpp builds in `engines/`, models in `models/` (or the folder `serve --models-dir`,
 `OMNIA_INFER_MODELS_DIR` or `[paths] models` names), CUDA libraries in `bin/`, tokens and logs in
 `state/`, and its settings in `config.toml`. None of them is ever committed.
+
+## Settings
+
+`config.toml` in the home folder, read when `serve` starts; restart after a change. Each setting
+is optional. An environment variable, where there is one, takes precedence.
+
+| Table | Key | What it sets | Environment |
+|---|---|---|---|
+| `[devices]` | `max_gpus` | How many GPUs the server uses at once (1) | `OMNIA_INFER_MAX_GPUS` |
+| `[devices]` | `max_offload` | The largest share of a model's weights kept in system memory to fit a GPU (0.25) | `OMNIA_INFER_MAX_OFFLOAD` |
+| `[devices]` | `exclusive` | Never compute on a GPU another user computes on (true) | |
+| `[queue]` | `load_wait_seconds` | How long a request waits for its model to load (300) | |
+| `[paths]` | `models` | Where downloaded models are kept (`models/`) | `OMNIA_INFER_MODELS_DIR` |
+| `[context."<model id>"]` | `ctx_size` | A text model's tokens for the whole server process (the catalog's) | `OMNIA_INFER_CTX_SIZE`, for every text model whose table sets none |
+| `[context."<model id>"]` | `parallel` | Requests it answers at once; each holds `ctx_size / parallel` (the catalog's) | |
+| `[context."<model id>"]` | `kv_cache_type` | How its KV cache is stored: `f16`, `q8_0`, `q4_0` (`f16`) | |
+
+What each does, and what it costs: [how models share the GPUs](docs/guidance/models.md#how-models-share-the-gpus)
+and [long prompts](docs/guidance/managed-server.md#long-prompts).

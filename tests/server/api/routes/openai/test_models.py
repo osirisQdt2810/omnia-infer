@@ -1,5 +1,6 @@
 """``GET /v1/models``: each installed model with its modes and its context window, read from the
-catalog the way a launch would run it (a text model's ``ctx_size``; 0 for a kind with none)."""
+catalog the way a launch would run it (a text model's ``ctx_size``, or the operator's own
+``[context."<id>"]`` over it, shared out over its slots; 0 for a kind with none)."""
 
 from __future__ import annotations
 
@@ -39,8 +40,11 @@ class Weights:
         return model_id in self.present
 
 
-def _client(tmp_path) -> TestClient:
+def _client(tmp_path, config: str = "") -> TestClient:
     home = HomeLayout(tmp_path)
+    if config:
+        home.config_file.parent.mkdir(parents=True, exist_ok=True)
+        home.config_file.write_text(config, encoding="utf-8")
     backends = BackendResolver()
     installed = InstalledModels(
         ModelCatalog(), ModelOffer(backends), AvailabilityResolver(backends),
@@ -64,3 +68,9 @@ def test_a_text_model_reports_its_catalog_context_and_stt_reports_zero(tmp_path)
 def test_one_model_reports_it_too(tmp_path):
     response = _client(tmp_path).get(f"/v1/models/{QWEN}")
     assert response.json()["context_tokens"] == 8192
+
+
+def test_the_operators_context_settings_are_reported_per_request(tmp_path):
+    config = f'[context."{QWEN}"]\nctx_size = 32768\nparallel = 2\n'
+    models = {m["id"]: m for m in _client(tmp_path, config).get("/v1/models").json()["data"]}
+    assert models[QWEN]["context_tokens"] == 16384

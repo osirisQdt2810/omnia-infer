@@ -13,17 +13,23 @@ window a request would get from the model so built, without building anything.
 Both read ``config.toml``'s ``[engines.<engine>]`` table as defaults for that engine's options
 (``[engines.vllm] memory_margin_gib``): a model's own option wins, and the table is read again
 whenever a pool is built.
+
+A catalog text model's ``[context."<id>"]`` (``ctx_size``, ``parallel``, ``kv_cache_type``;
+``ContextStore``) is laid over its catalog variant's by its engine, which checks it; the memory
+placement asks of it then follows its KV cache: the catalog's figure, less the cache of the
+catalog's own window, plus the cache of the configured one, wherever the engine can tell both.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
-from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.core.home.tables import TomlTable
+from omnia_infer.core.home.tables import ContextStore, TomlTable
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import GpuLibsRequirement
@@ -44,12 +50,14 @@ _ALL_GPU_LAYERS = 999
 class WorkerPoolFactory:
     def __init__(self, home: "HomeLayout", install_record: "InstallRecord",
                 environment: "Environment", *, cpu_probe_name: str = "cpu",
-                gpu_probe_name: str = "nvidia") -> None:
+                gpu_probe_name: str = "nvidia",
+                context_store: Optional[ContextStore] = None) -> None:
         self.home = home
         self.install_record = install_record
         self.environment = environment
         self.cpu_probe_name = cpu_probe_name
         self.gpu_probe_name = gpu_probe_name
+        self.context_store = context_store or ContextStore(home.config_file)
 
     def build(self, spec: "ModelSpec", mode: Mode,
              variant: "ModelVariant") -> PendingRegistration:
@@ -57,7 +65,7 @@ class WorkerPoolFactory:
         engine = ENGINES.get(variant.engine)()
         env_root = self._env_root(variant.engine)
         library_dirs = self._library_dirs(engine, mode)
-        served_model = self._served(spec, mode, variant, engine)
+        served_model = self.served(spec, mode, variant, engine)
         needs_mib = served_model.required_mib
 
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
@@ -66,7 +74,7 @@ class WorkerPoolFactory:
             return engine.launch(model, device, env_obj, port)
 
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
-                          max_concurrency=engine.max_concurrency,
+                          max_concurrency=max(engine.max_concurrency, served_model.parallel),
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model))
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
@@ -109,7 +117,10 @@ class WorkerPoolFactory:
         as :meth:`build` would launch it now; 0 for a kind with none, or for options a launch
         would refuse."""
         engine = ENGINES.get(variant.engine)()
-        return self._context(engine, self._served(spec, mode, variant, engine))
+        try:
+            return engine.context_tokens(self.served(spec, mode, variant, engine))
+        except ConfigError:
+            return 0
 
     def hand_context_tokens(self, spec: "HandModelSpec") -> int:
         """:meth:`context_tokens` for a hand-config ``[[models]]`` model.
@@ -117,23 +128,38 @@ class WorkerPoolFactory:
         Raises:
             KeyError: ``spec.engine`` names no registered engine.
         """
-        return self._context(ENGINES.get(spec.engine)(), self._served_hand(spec))
-
-    @staticmethod
-    def _context(engine, served_model: ServedModel) -> int:
+        engine = ENGINES.get(spec.engine)()
         try:
-            return engine.context_tokens(served_model)
+            return engine.context_tokens(self._served_hand(spec))
         except ConfigError:
             return 0
 
-    def _served(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant",
-                engine) -> ServedModel:
+    def served(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant",
+               engine=None) -> ServedModel:
+        """``spec`` in ``mode`` as :meth:`build` launches it now: its variant's options and
+        context, the operator's ``[context."<id>"]`` laid over a text model's, and the device
+        memory that needs.
+
+        Raises:
+            ConfigError: its options, or its context settings, cannot be run.
+        """
+        engine = engine or ENGINES.get(variant.engine)()
         kind = spec.kind.value
         options = self._options(spec, kind, mode, variant, engine)
         needs_mib = variant.needs(mode).needs_mib if mode is Mode.GPU else 0
-        return ServedModel(id=spec.id, kind=kind, mode=mode.value, required_mib=needs_mib,
-                           ctx_size=variant.ctx_size, server_args=variant.server_args,
-                           options=options)
+        catalog = ServedModel(id=spec.id, kind=kind, mode=mode.value, required_mib=needs_mib,
+                              ctx_size=variant.ctx_size, parallel=variant.parallel,
+                              server_args=variant.server_args, options=options)
+        settings = self.context_store.settings(spec.id) if spec.kind is Kind.TEXT else None
+        if not settings:
+            return catalog
+        served = engine.with_context(catalog, settings, variant.context_length)
+        if not needs_mib:
+            return served
+        before, after = engine.kv_cache_mib(catalog), engine.kv_cache_mib(served)
+        if before is None or after is None:
+            return served
+        return dataclasses.replace(served, required_mib=max(1, needs_mib - before + after))
 
     def _served_hand(self, spec: "HandModelSpec") -> ServedModel:
         # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
