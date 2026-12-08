@@ -162,3 +162,8 @@ If a model fails to start, the reason Omnia shows ends with the last lines the e
 A hand-written `[[models]]` list in the folder's `config.toml` is served as written beside the
 models installed from Omnia: Omnia shows them but cannot change them ("set in its config file").
 See [change or add models](models.md#a-model-of-your-own).
+
+## See also
+
+[Watching and measuring it](monitoring.md): the server's metrics, finding one request in its log,
+and how fast each model answers.

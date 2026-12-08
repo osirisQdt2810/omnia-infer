@@ -1,0 +1,128 @@
+# Watching and measuring it
+
+What the server is doing right now, what happened to one request, and how fast a model answers.
+
+## What it is doing: `/metrics`
+
+`GET /metrics` answers in the Prometheus text format, to any valid token (a use token is
+enough; it never needs an admin one). It counts:
+
+- **requests** by route, method, status, model and mode, and how long each took to answer
+  (`omnia_infer_requests_total`, `omnia_infer_request_seconds`);
+- for a streamed answer, the time to its first chunk and to its end, and whether the client
+  stayed to the end (`omnia_infer_first_chunk_seconds`, `omnia_infer_stream_seconds`, `completed`
+  or `disconnected`);
+- the **waits** before a request is sent to its model: for a model to finish loading (`load`), for
+  a free slot (`slot`), or while a model finishes its requests to make room for another
+  (`door`) (`omnia_infer_queue_wait_seconds`);
+- **model loads**, by how they ended (`ok`, `out_of_memory`, `failed`, `cancelled`), and how long
+  a successful one took (`omnia_infer_loads_total`, `omnia_infer_load_seconds`);
+- **where models were placed**: on a GPU already in use, a new one, after unloading an idle model,
+  partly in system memory, or after waiting for a busy one (`omnia_infer_placements_total`);
+- **"not now" answers** by code: `queue_full`, `model_not_ready`, `gpu_unavailable`,
+  `engine_busy` (`omnia_infer_refusals_total`);
+- right now: requests being answered and waiting, and models running or starting, per model
+  (`omnia_infer_requests_in_flight`, `omnia_infer_requests_waiting`, `omnia_infer_replicas`);
+- the server's version (`omnia_infer_build_info`).
+
+No metric carries a token's name, an address, a prompt or a request's text.
+
+To have Prometheus read it, issue it a token of its own (`.venv/bin/omnia-infer token issue
+prometheus`) and add a job like this one to its configuration:
+
+```yaml
+scrape_configs:
+  - job_name: omnia-infer
+    authorization:
+      credentials: <token>
+    static_configs:
+      - targets: ["home-server:8721"]
+```
+
+Through a tunnel, use its address instead: `scheme: https` and `targets: ["<your-domain>"]`.
+
+## What happened to one request
+
+Every answer carries an `X-Request-Id` header. Send your own (letters, digits and `. _ : -`, up
+to 128 characters) and the server keeps it; otherwise it makes one up. The same id reaches the
+model's engine (vLLM uses it as its own request id) and ends every line the server logs while it
+answers that request:
+
+```
+INFO     POST /v1/chat/completions 200 0.043s qwen2.5-14b-instruct/gpu first chunk 0.064s stream 3.912s completed from 127.0.0.1 [id 4f0c...]
+```
+
+That access line says the route, the status, the model and mode, the time to answer, for a
+streamed answer the time to its first chunk and to its end, and where the request came from. With
+the service from the NVIDIA guide, the lines are in its journal:
+`journalctl --user -u omnia-infer | grep <request id>`. Requests to `/health` and `/metrics` are
+only logged when the log is set to debug.
+
+A client that went away before the end shows as `disconnected`; one that went away before any
+answer at all shows status 500, because nothing was answered.
+
+## Logs as JSON lines
+
+For a log collector, have every line written as one JSON object: in `config.toml`,
+
+```toml
+[logging]
+format = "json"
+```
+
+or set `OMNIA_INFER_LOG_FORMAT=json` for the service (it takes precedence), then restart the
+server. Each line holds `ts`, `level`, `logger`, `message` and, inside a request, `request_id`;
+the access line adds `method`, `route`, `status`, `model`, `mode`, `seconds`,
+`first_chunk_seconds`, `outcome` and `client`. Anything but `text` or `json` stops the server at
+start with a `config` error.
+
+## How fast a model answers: `bench`
+
+`omnia-infer bench` sends streamed chat requests to any OpenAI-compatible server, this one or
+another, and measures them. It needs no home folder and starts no server. Give it the key in the
+environment, never on the command line:
+
+```
+export OMNIA_INFER_API_KEY=<token>
+.venv/bin/omnia-infer bench --model qwen2.5-14b-instruct --mode gpu --concurrency 4 \
+    --requests 64 --max-tokens 256 --ignore-eos --slo-ttft-ms 2000 --slo-tpot-ms 100
+```
+
+- `--url` is the server's address (`http://127.0.0.1:8721` by default), without `/v1`.
+- `--concurrency` requests are in flight at once; each starts as soon as one ends.
+- `--requests N` measures N requests (32 by default), or `--duration SECONDS` measures for that
+  long.
+- `--warmup` requests (1 by default) are sent first and not measured: the first one loads the
+  model.
+- `--max-tokens` and `--ignore-eos` make every answer the same length, so runs compare.
+- `--slo-ttft-ms` and `--slo-tpot-ms` set what counts as a good answer, for the goodput.
+- `--per-request` writes a line for each request; `--quiet` leaves only the JSON lines.
+
+It prints a table on the terminal and JSON lines on its output (`bench_start`, `request`,
+`summary`), so a run can be kept and compared:
+
+```
+requests   64 completed, 0 failed in 62.52 s
+                  p50       p90       p99      mean
+TTFT ms          58.4      62.3      77.2      56.0
+TPOT ms          15.1      15.1      15.1      15.1
+ITL ms           15.1      15.4      15.8      15.1
+E2E ms         3908.8    3911.9    3929.2    3905.7
+throughput 262.1 tok/s, 1.02 req/s
+goodput    1.02 req/s (64/64 met TTFT <= 2000 ms, TPOT <= 100 ms)
+```
+
+- **TTFT**: from sending a request to its first token of text.
+- **TPOT**: the time per token after the first, for each answer.
+- **ITL**: the time between two tokens, over every answer.
+- **E2E**: from sending a request to the end of its answer.
+- **throughput**: tokens, and answers, per second of the whole run.
+- **goodput**: answers per second that met every limit you set; shown only when you set one.
+- **errors**: the requests that failed, by code (`queue_full`, `model_not_ready`, ...).
+
+Each request carries the id `bench-<run>-<n>`, so you can find it in the server's log. The
+server's own "first chunk" can be shorter than bench's TTFT: the engine's first chunk often
+holds no text yet.
+
+It stops with exit code 1 (`bench_failed`) when no request succeeded, and with 130 when you press
+Ctrl+C, after printing what it measured so far.
