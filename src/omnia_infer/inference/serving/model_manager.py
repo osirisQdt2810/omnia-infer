@@ -168,7 +168,8 @@ class ModelManager:
     # --- lifecycle / status --------------------------------------------------------------------
     def status(self) -> list[dict]:
         """One row per registered model and mode: kind, mode, whether it runs, where, its
-        offload, idle seconds and requests in flight."""
+        offload, idle seconds, requests in flight, and each replica (its device, port, load
+        and masked argv)."""
         rows = []
         for entry in self._entries.values():
             device, offload = self.seat_of(entry.ref)
@@ -177,7 +178,7 @@ class ModelManager:
                         "running": entry.pool.running(), "device": device or None,
                         "offload": offload,
                         "idle_seconds": replicas[0]["idle_seconds"] if replicas else 0.0,
-                        "in_flight": entry.pool.in_flight()})
+                        "in_flight": entry.pool.in_flight(), "replicas": replicas})
         return rows
 
     def occupancy(self) -> list[Occupancy]:

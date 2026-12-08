@@ -59,3 +59,20 @@ async def test_status_and_warm_say_where_each_model_runs(tmp_path, monkeypatch):
                                                                          True)
     assert (worker.device, worker.offload) == ("nvidia:0", 0.0)
     assert manager.registered(ModelRef(QWEN, Mode.GPU))
+
+
+def test_each_replica_decodes_and_keys_beyond_the_contract_are_dropped():
+    from omnia_infer.client.schemas.admin.status import ReplicaStatus
+
+    class OneRow:
+        def status(self):
+            return [{"model": "q", "kind": "text", "mode": "gpu", "running": True,
+                     "device": "nvidia:0", "offload": 0.0, "idle_seconds": 1.0, "in_flight": 1,
+                     "replicas": [{"model": "q", "offload": 0.0, "device": "nvidia:0",
+                                   "port": 41000, "running": True, "starting": False,
+                                   "idle_seconds": 1.0, "uptime_seconds": 9.0, "in_flight": 1,
+                                   "argv": ("serve", "--api-key", "***")}]}]
+
+    [worker] = ControlService(OneRow(), None, JobBoard(), "0.10.0").status().workers
+    assert worker.replicas == (ReplicaStatus(device="nvidia:0", port=41000, running=True,
+                                             in_flight=1, argv=("serve", "--api-key", "***")),)

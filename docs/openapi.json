@@ -1193,6 +1193,52 @@
         "title": "QueuePolicy",
         "type": "object"
       },
+      "ReplicaStatus": {
+        "description": "One replica of a model in one mode.",
+        "properties": {
+          "argv": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Argv",
+            "type": "array"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "in_flight": {
+            "default": 0,
+            "title": "In Flight",
+            "type": "integer"
+          },
+          "port": {
+            "default": 0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "running": {
+            "default": false,
+            "title": "Running",
+            "type": "boolean"
+          },
+          "starting": {
+            "default": false,
+            "title": "Starting",
+            "type": "boolean"
+          }
+        },
+        "title": "ReplicaStatus",
+        "type": "object"
+      },
       "ServerSettings": {
         "properties": {
           "idle": {
@@ -1467,6 +1513,14 @@
             "default": 0.0,
             "title": "Offload",
             "type": "number"
+          },
+          "replicas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ReplicaStatus"
+            },
+            "title": "Replicas",
+            "type": "array"
           },
           "running": {
             "title": "Running",

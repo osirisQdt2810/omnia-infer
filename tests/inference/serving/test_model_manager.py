@@ -137,3 +137,15 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
         await manager.forward(ModelRef(model_id, ref.mode), "POST", "/x", b"{}", {})
     assert handed["cpu2"] is None and handed["gpu1"] is None and callable(handed["gpu2"])
 
+
+
+async def test_status_rows_list_each_replica(monkeypatch, tmp_path):
+    FakeWorkers(monkeypatch)
+    manager = _manager()
+    manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
+    [row] = manager.status()
+    assert row["replicas"] == []
+    await manager.forward(GPU, "POST", "/x", b"{}", {})
+    [row] = manager.status()
+    [replica] = row["replicas"]
+    assert replica["device"] == "nvidia:0" and replica["running"] and replica["in_flight"] == 0
