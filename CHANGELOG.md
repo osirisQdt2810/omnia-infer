@@ -2,10 +2,16 @@
 
 ## 0.7.6 (2026-12-08)
 
+### Fixed
+
 - Weights are present when every pinned file is in the models folder at its pinned size, checked on
   disk (a stat, no hashing), so moving the folder (`--models-dir`) keeps them; the record follows the
-  disk. Partial `.part` files never count. A pick whose files are already there verifies their sha256
-  once and downloads nothing.
+  disk. Partial `.part` files never count. A restart refreshes each selected model's record the same
+  way, so a model whose weights moved with the folder is served instead of answering "still being
+  prepared".
+- A pick (and `fetch`) always runs its weights step: files already there are verified by sha256 once
+  and nothing is downloaded; a file at the right size but the wrong content is fetched again. The
+  disk-space check before a fetch counts only the files not already there.
 
 ## 0.7.5 (2026-12-08)
 

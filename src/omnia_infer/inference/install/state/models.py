@@ -89,14 +89,7 @@ class ModelLibrary:
     @staticmethod
     def _on_disk(variant: "ModelVariant", folder: Path) -> bool:
         """A cheap, hash-free check: every pinned asset's own file exists at its pinned size."""
-        for asset in variant.assets:
-            path = folder / (asset.path or asset.name)
-            try:
-                if path.stat().st_size != asset.size:
-                    return False
-            except OSError:
-                return False
-        return True
+        return all(asset.sized_in(folder) for asset in variant.assets)
 
     def mark_weights(self, model_id: str, *, present: bool, weights_mib: int = 0,
                     weights_dir: Optional[Path] = None) -> None:

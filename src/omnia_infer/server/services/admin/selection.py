@@ -136,8 +136,9 @@ class SelectionService:
         if self.engine_service.env_state(variant.engine, mode, env) == "not_prepared":
             raise ModelNotPrepared(f"{choice.model!r} is not prepared for {choice.mode}",
                                   model=choice.model, mode=choice.mode)
+        # Always scheduled, files already there or not: the step verifies their sha256 once
+        # and downloads only what is missing or corrupt.
         dest = self.home.model_dir(kind, spec.id)
-        if not self.model_library.is_present(spec.id, variant, dest):
-            fetch_steps.append(FetchWeightsStep(spec.id, choice.mode, variant, dest,
-                                                self.model_installer, self.model_library))
+        fetch_steps.append(FetchWeightsStep(spec.id, choice.mode, variant, dest,
+                                            self.model_installer, self.model_library))
         return spec, mode, variant

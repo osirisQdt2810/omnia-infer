@@ -5,7 +5,9 @@ Hand-config ``[[models]]`` (vLLM/SDXL, unchanged since 0.5) register first, each
 engine, through :meth:`~omnia_infer.server.services.pool_factory.WorkerPoolFactory.build_hand`; the
 catalog's own ``[selection]`` follows, through the SAME
 :meth:`~omnia_infer.server.services.pool_factory.WorkerPoolFactory.build` a pick uses — so a model
-served right after a pick and one re-served after a restart cannot drift apart.
+served right after a pick and one re-served after a restart cannot drift apart. Each selected
+model's library record is refreshed from disk first, so weights that moved with ``--models-dir``
+are served rather than reported not ready.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.catalog.offer import ModelOffer
+    from omnia_infer.inference.install.state import ModelLibrary
     from omnia_infer.inference.serving import ModelManager
     from omnia_infer.server.services.admin.selection import SelectionService
     from omnia_infer.server.services.pool_factory import WorkerPoolFactory
@@ -28,13 +31,15 @@ _LOG = logging.getLogger(__name__)
 class SelectionRestorer:
     def __init__(self, catalog: "ModelCatalog", model_offer: "ModelOffer",
                 selection_service: "SelectionService", model_manager: "ModelManager",
-                worker_pool_factory: "WorkerPoolFactory", home: "HomeLayout") -> None:
+                worker_pool_factory: "WorkerPoolFactory", home: "HomeLayout",
+                model_library: "ModelLibrary") -> None:
         self.catalog = catalog
         self.model_offer = model_offer
         self.selection_service = selection_service
         self.model_manager = model_manager
         self.worker_pool_factory = worker_pool_factory
         self.home = home
+        self.model_library = model_library
 
     def restore(self, environment: "Environment") -> None:
         """``environment`` is taken fresh every call (never stored): a home's own
@@ -114,6 +119,9 @@ class SelectionRestorer:
             _LOG.warning("restore: %r has no engine for %s here; not served", spec.id,
                         choice.mode)
             return
+        # The record may still name the folder they were fetched into before a --models-dir
+        # move; InferenceService's readiness check reads that record, so bring it to the disk.
+        self.model_library.is_present(spec.id, variant, self.home.model_dir(kind, spec.id))
         registration = self.worker_pool_factory.build(spec, mode, variant)
         self.model_manager.register(registration.model_id, kind, registration.pool,
                                     registration.probe_name, registration.on_gpu,
