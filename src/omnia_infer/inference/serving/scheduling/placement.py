@@ -119,6 +119,7 @@ class Placement:
                 may be taken).
         """
         if not computes:
+            # ponytail: CPU memory unbounded -- add [serving] max_loaded_cpu when a user hits it
             held = [r.worker.device.id for r in residents()
                     if r.worker.running and r.worker.device is not None]
             device = self.probe.pick(0, held, computes=False)

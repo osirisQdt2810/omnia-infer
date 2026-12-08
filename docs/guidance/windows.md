@@ -31,12 +31,14 @@ it, if you do not use git).
    The CUDA build of llama.cpp is the largest (about 770 MB, with NVIDIA's runtime); the others are
    under 40 MB. With an NVIDIA GPU, speech recognition also downloads NVIDIA's cuBLAS libraries
    (about 570 MB, once).
-6. Choose them; this downloads the models. For the GPU:
-   `.venv\Scripts\omnia-infer selection set --text qwen3-4b-instruct-2507-q4_k_m:gpu --stt whisper-large-v3-turbo:gpu`
-   (with `:cpu` and the processor's models for the processor).
+6. Download the models. For the GPU:
+   `.venv\Scripts\omnia-infer models fetch qwen3-4b-instruct-2507-q4_k_m --mode gpu`, then
+   `.venv\Scripts\omnia-infer models fetch whisper-large-v3-turbo --mode gpu`
+   (with `--mode cpu` and the processor's models for the processor). Each is then installed, and
+   loads on the first request that asks for it.
 7. Create a token for Omnia, and copy it now, because it is shown only once:
-   `.venv\Scripts\omnia-infer token issue my-pc --admin`. With `--admin`, Omnia can change the
-   models and their mode from the endpoint card later, downloading what they need itself.
+   `.venv\Scripts\omnia-infer token issue my-pc --admin`. With `--admin`, Omnia can download and
+   remove models, for the GPU or the processor, from the endpoint card later.
 
 Every download is checked against its known size and fingerprint before it is used, and refused
 up front when the disk does not have room for it.
@@ -57,8 +59,8 @@ with:
 |---|---|
 | Base URL | `http://127.0.0.1:8741/v1` |
 | API key | your token |
-| Text model | the text model you chose in step 6 |
-| Speech model | the speech model you chose in step 6 |
+| Text model | the text model you downloaded in step 6 |
+| Speech model | the speech model you downloaded in step 6 |
 
 ## When the GPU is not used
 

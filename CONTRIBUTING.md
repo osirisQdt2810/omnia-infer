@@ -47,7 +47,7 @@ src/omnia_infer/
 │   ├── registry.py        Registry[T]: the one name → class mechanism
 │   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
-│   ├── home/              resolver, layout, lock, tables ([selection]/[devices]), hand_models
+│   ├── home/              resolver, layout, lock, tables ([devices]/[queue]), hand_models
 │   └── process/           tree, posix_group, windows_job, loopback_port, library_path, output
 ├── devices/               L1 · where a model can run
 │   ├── probe.py           Device, DeviceError, DeviceProbe; DEVICE_PROBES, register_device_probe
@@ -62,13 +62,14 @@ src/omnia_infer/
 │   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
 │   ├── install/           L3 · engine, model, disk_space; state/, env/, fetch/
 │   └── serving/           L3 · model_manager; replicas/ (worker, pool, request_queue);
-│                          scheduling/ (placement, idle_reaper, config_swap)
+│                          scheduling/ (placement, idle_reaper)
 ├── server/                grouping: the gateway's application, HTTP and wiring
-│   ├── services/          L4 · failures, inference, tokens, pool_factory; admin/; jobs/
+│   ├── services/          L4 · failures, inference, installed_models, tokens, pool_factory;
+│   │                      admin/; jobs/
 │   ├── api/               L5 · app, dependencies; policy/ (access, scopes, limits, errors);
 │   │                      routes/openai/ and routes/admin/ (one router per resource)
 │   └── bootstrap/         L6 · container, runner; commands/ (base, serve, tokens, devices,
-│                          openapi; admin/: init, models, engines, selection, home_write)
+│                          openapi; admin/: init, models, engines, home_write)
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
                            each a runnable package (__main__.py → app.main())
 ```
