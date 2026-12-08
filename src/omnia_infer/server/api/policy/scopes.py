@@ -21,8 +21,8 @@ _TABLE: tuple[tuple[str, str, Scope], ...] = (
     ("POST", "/admin/warm", Scope.USE),
     ("POST", "/admin/stop", Scope.USE),
     ("POST", "/admin/models/*/prepare", Scope.ADMIN),
+    ("POST", "/admin/models/*/fetch", Scope.ADMIN),
     ("DELETE", "/admin/models/*", Scope.ADMIN),
-    ("PUT", "/admin/selection", Scope.ADMIN),
     ("DELETE", "/admin/jobs/*", Scope.ADMIN),
 )
 

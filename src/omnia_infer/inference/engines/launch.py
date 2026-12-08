@@ -7,9 +7,9 @@
                   needs, so nothing is started
 
 A hand-config ``[[models]]`` entry is read as :class:`~omnia_infer.core.home.ModelSpec` (§2.9);
-a managed home's choice (prepared + selected, from the catalog) is turned into a ``ServedModel``
-by the inference service's ``ModelResolver``. ``ServedModel`` carries no engine name (D6): which
-engine runs it is the catalog's ``BackendResolver``'s decision, made once at selection time.
+an installed catalog model (prepared + fetched) is turned into a ``ServedModel`` by the
+services' ``WorkerPoolFactory`` the first time a request names it. ``ServedModel`` carries no
+engine name (D6): which engine runs it is the catalog's ``BackendResolver``'s decision.
 """
 
 from __future__ import annotations

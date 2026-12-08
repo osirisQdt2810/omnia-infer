@@ -61,9 +61,7 @@ class ModelLibrary:
 
     def tracks(self, model_id: str) -> bool:
         """Whether this model has an entry at all — a hand-config ``[[models]]`` model is
-        served without ever being fetched through here, so it never gets one
-        (``InferenceService``'s own "is this ready" check only applies to a model this
-        tracks)."""
+        served without ever being fetched through here, so it never gets one."""
         return model_id in self.read()
 
     def is_present(self, model_id: str, variant: "ModelVariant", folder: Path) -> bool:
@@ -101,9 +99,8 @@ class ModelLibrary:
         self._write(records)
 
     def remove_weights(self, model_id: str) -> None:
-        """Mark a tracked model's weights gone. Its entry stays, so a model still selected is
-        reported not ready (missing weights) instead of being forwarded to a worker with
-        nothing to load; an untracked model gets no entry."""
+        """Mark a tracked model's weights gone (it is no longer installed); an untracked model
+        gets no entry."""
         if self.tracks(model_id):
             self.mark_weights(model_id, present=False)
 

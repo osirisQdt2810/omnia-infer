@@ -2,11 +2,11 @@
 
     base.py      Command, Failure, USAGE: the interface every subcommand implements, and how
                  one fails
-    serve.py     ServeCommand: ``serve`` — run the gateway from this home's selection
+    serve.py     ServeCommand: ``serve`` — run the gateway over this home's installed models
     tokens.py    TokenCommand: ``token issue|list|revoke|adopt``
     devices.py   DevicesCommand: ``devices``
     openapi.py   OpenApiCommand: ``openapi`` — this gateway's OpenAPI contract as JSON
-    admin/       InitCommand, ModelsCommand, EnginesCommand, SelectionCommand (D7): the
+    admin/       InitCommand, ModelsCommand, EnginesCommand (D7): the
                  operator's own, over the services, not over HTTP
 
 Each command imports the Container, the API and the services inside ``run()`` only, so
@@ -17,7 +17,6 @@ from omnia_infer.server.bootstrap.commands.admin import (
     EnginesCommand,
     InitCommand,
     ModelsCommand,
-    SelectionCommand,
 )
 from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
 from omnia_infer.server.bootstrap.commands.devices import DevicesCommand
@@ -27,9 +26,8 @@ from omnia_infer.server.bootstrap.commands.tokens import TokenCommand
 
 #: Every subcommand, in the order ``omnia-infer --help`` lists them.
 COMMANDS: tuple[type[Command], ...] = (ServeCommand, InitCommand, ModelsCommand, EnginesCommand,
-                                      SelectionCommand, OpenApiCommand, TokenCommand,
-                                      DevicesCommand)
+                                      OpenApiCommand, TokenCommand, DevicesCommand)
 
 __all__ = ["COMMANDS", "USAGE", "Command", "DevicesCommand", "EnginesCommand", "Failure",
-           "InitCommand", "ModelsCommand", "OpenApiCommand", "SelectionCommand", "ServeCommand",
+           "InitCommand", "ModelsCommand", "OpenApiCommand", "ServeCommand",
            "TokenCommand"]

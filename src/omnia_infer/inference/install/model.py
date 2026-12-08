@@ -1,5 +1,5 @@
 """``ModelInstaller``: a model and a mode -> the steps and sizes for ``prepare`` (engine env +
-GPU runtime) and for ``fetch`` (weights, at selection).
+GPU runtime) and for ``fetch`` (weights).
 
 The two are deliberately separate methods with disjoint collaborators (§2.6, D7):
 :meth:`prepare` only ever touches an :class:`~omnia_infer.inference.install.engine.

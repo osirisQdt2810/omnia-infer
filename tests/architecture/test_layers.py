@@ -142,16 +142,16 @@ def grouping_imports(tree: SourceTree) -> list[str]:
 
 
 # --- L11 ---------------------------------------------------------------------------------------
-def selection_installing(tree: SourceTree) -> list[str]:
-    """Preparing an engine's environment and choosing a model are different jobs (D7):
-    ``SelectionService`` must never be ABLE to install one."""
+def serving_installing(tree: SourceTree) -> list[str]:
+    """Preparing an engine's environment and serving a model are different jobs (D7):
+    ``InstalledModels``, which loads whatever is installed, must never be ABLE to install."""
     return [f"{m.rel}: names EngineInstaller" for m in tree.modules
-            if m.rel.as_posix() == "server/services/admin/selection.py"
+            if m.rel.as_posix() == "server/services/installed_models.py"
             and "EngineInstaller" in m.text]
 
 
 CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
-          "L9": third_party_out_of_place, "L10": grouping_imports, "L11": selection_installing}
+          "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing}
 
 
 def test_every_unit_has_a_layer():
@@ -185,7 +185,7 @@ _VIOLATIONS = {
            "server/__init__.py": "", "server/services/__init__.py": "",
            "server/services/y.py": "def f():\n    import uvicorn\n"},
     "L10": {"__init__.py": "", "inference/__init__.py": "import os\n"},
-    "L11": {"__init__.py": "", "server/services/admin/selection.py": "EngineInstaller = None\n"},
+    "L11": {"__init__.py": "", "server/services/installed_models.py": "EngineInstaller = None\n"},
 }
 _EXPECTED_HITS = {"L1": 1, "L2-L7": 4, "L8": 1, "L9": 2, "L10": 1, "L11": 1}
 
