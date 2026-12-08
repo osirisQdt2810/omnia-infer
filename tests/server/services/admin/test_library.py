@@ -14,6 +14,7 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
+from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.model import ModelInstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.install.state.models import ModelLibrary
@@ -184,7 +185,9 @@ async def test_a_sibling_size_is_accepted_on_pick_after_preparing_another(tmp_pa
     selection = SelectionService(
         service.catalog_lookup.catalog, service.catalog_lookup.model_offer,
         service.model_library, service.home, service.model_manager, ConfigSwap(),
-        SelectionStore(service.home.config_file), model_installer=None,
+        SelectionStore(service.home.config_file),
+        # A pick always runs its fetch step; these sizes pin no files, so nothing is fetched.
+        model_installer=ModelInstaller(fetch=PinnedFetch()),
         worker_pool_factory=WorkerPoolFactory(
             service.home, service.engine_installation.install_record, _env()),
         job_board=service.job_board, engine_service=service.engine_service)

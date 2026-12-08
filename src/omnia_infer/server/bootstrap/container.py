@@ -120,7 +120,7 @@ class Container:
             model_filter=self.model_filter)
         self.selection_restorer = SelectionRestorer(
             self.catalog, self.model_offer, self.selection_service, self.model_manager,
-            self.worker_pool_factory, self.home)
+            self.worker_pool_factory, self.home, self.model_library)
         catalog_lookup = CatalogLookup(self.catalog, self.model_offer, self.availability,
                                        self.model_filter)
         engine_installation = EngineInstallation(self.engine_installer, self.install_record,
