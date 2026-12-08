@@ -1,4 +1,4 @@
-"""``FetchWeightsStep``: a model's pinned assets. Runs ONLY inside a selection job (§2.6, D7): it
+"""``FetchWeightsStep``: a model's pinned assets. Runs ONLY inside a ``fetch`` job (§2.6, D7): it
 never touches an engine's environment.
 
 It always goes through the installer, even when the files look present (right size): that is

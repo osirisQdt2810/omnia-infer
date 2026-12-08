@@ -1,11 +1,17 @@
-"""The model library: catalog × mode -> support, env, weights and disk; prepare, fetch, remove.
+"""The model library: catalog × mode -> support, env, weights, disk and what runs; prepare,
+fetch, remove.
 
     CatalogLookup        the catalog, its offer and availability, and the model filter
     EngineInstallation   the engine installer, install record, model installer and version
-    ModelLibraryService  catalog x mode -> support/env/weights/disk; prepare/fetch/remove -> Job
+    ModelLibraryService  catalog x mode -> support/env/weights/disk/loaded; prepare/fetch/remove
+                         -> Job
 
 The first two are ``ModelLibraryService``'s own constructor collaborators, grouped so its
 signature stays short.
+
+An admin token's listing shows every model this server may offer here; any other token's shows
+only what it can use — each model's modes that are installed and supported, no model left with
+none (``can_manage`` false).
 """
 
 from __future__ import annotations
@@ -20,12 +26,15 @@ from omnia_infer.client.schemas.admin.library import (
     LibraryModel,
     ModelModeState,
 )
-from omnia_infer.client.schemas.values import Mode
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, NotFound
 from omnia_infer.inference.catalog.offer import Availability, NoVariantForMode
-from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.install.disk_space import DiskSpace
-from omnia_infer.server.services.failures import ModelNotOffered, ModeUnsupported
+from omnia_infer.server.services.failures import (
+    ModelNotOffered,
+    ModelNotPrepared,
+    ModeUnsupported,
+)
 from omnia_infer.server.services.jobs.ensure_engine import EnsureEngineStep
 from omnia_infer.server.services.jobs.fetch_weights import FetchWeightsStep
 from omnia_infer.server.services.jobs.remove_model import EnvRemoval, RemoveModelStep
@@ -39,6 +48,7 @@ if TYPE_CHECKING:
     from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
     from omnia_infer.inference.serving import ModelManager
     from omnia_infer.server.services.admin.engines import EngineService
+    from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.jobs import Job, JobBoard
 
 
@@ -70,7 +80,8 @@ _REMOVE_PARTS = frozenset({"all", "env", "weights"})
 class ModelLibraryService:
     def __init__(self, catalog_lookup: CatalogLookup, engine_installation: EngineInstallation,
                 model_library: "ModelLibrary", home: "HomeLayout", job_board: "JobBoard",
-                engine_service: "EngineService", model_manager: "ModelManager") -> None:
+                engine_service: "EngineService", model_manager: "ModelManager",
+                installed_models: "InstalledModels") -> None:
         self.catalog_lookup = catalog_lookup
         self.engine_installation = engine_installation
         self.model_library = model_library
@@ -78,32 +89,41 @@ class ModelLibraryService:
         self.job_board = job_board
         self.engine_service = engine_service
         self.model_manager = model_manager
+        self.installed_models = installed_models
 
     def list(self, env: "Environment", *, kind: str = "", mode: str = "",
             prepared: Optional[bool] = None, show_all: bool = False,
-            diagnostics: bool = False) -> LibraryListing:
+            diagnostics: bool = False, admin: bool = True) -> LibraryListing:
+        """The catalog as this server sees it. ``admin`` False (a use-only token): each model's
+        installed and supported modes only, and no model left with none."""
         models = []
         for spec in self.catalog_lookup.catalog.models():
             if kind and spec.kind.value != kind:
                 continue
-            modes_out = self._modes_for(spec, env, mode, prepared, diagnostics, show_all)
+            modes_out = self._modes_for(spec, env, mode, prepared, diagnostics and admin,
+                                        show_all)
+            if not admin:
+                modes_out = {m: s for m, s in modes_out.items() if s.installed and s.supported}
             if not modes_out:
                 continue
             voices = tuple(v.id for v in spec.voices)
             size_mib = round(sum(a.size for v in spec.variants for a in v.assets) / 1_000_000)
+            installed_mib = round(DiskSpace.used(
+                self.home.model_dir(spec.kind.value, spec.id)) / 1_000_000)
             models.append(LibraryModel(id=spec.id, kind=spec.kind.value, name=spec.name,
                                        licence=spec.licence, size_mib=size_mib,
                                        modes=modes_out, language=spec.language, voices=voices,
-                                       family=spec.family, size_label=spec.size_label))
+                                       family=spec.family, size_label=spec.size_label,
+                                       installed_mib=installed_mib))
         disk = DiskUsage(weights_mib=self._weights_mib(), envs_mib=self._envs_mib(),
                          free_mib=round(DiskSpace().free(self.home.root) / 1_000_000))
         return LibraryListing(models=tuple(models), disk=disk,
                               model_filter=self.catalog_lookup.model_filter.raw
-                              if self.catalog_lookup.model_filter else "")
+                              if self.catalog_lookup.model_filter else "", can_manage=admin)
 
-    def model(self, model_id: str, env: "Environment", *, diagnostics: bool = False
-             ) -> LibraryModel:
-        listing = self.list(env, show_all=True, diagnostics=diagnostics)
+    def model(self, model_id: str, env: "Environment", *, diagnostics: bool = False,
+              admin: bool = True) -> LibraryModel:
+        listing = self.list(env, show_all=True, diagnostics=diagnostics, admin=admin)
         for model in listing.models:
             if model.id == model_id:
                 return model
@@ -111,9 +131,7 @@ class ModelLibraryService:
 
     def _modes_for(self, spec, env, mode_filter, prepared, diagnostics, show_all):
         modes_out: dict = {}
-        # Presence by pinned assets: both modes usually share one variant's files, and
-        # ``is_present`` may rewrite ``library.json``, so it runs once per set of files.
-        presence: dict = {}
+        loaded = self.model_manager.loaded_modes(spec.id)
         for m in (Mode.CPU, Mode.GPU):
             if mode_filter and m.value != mode_filter:
                 continue
@@ -122,28 +140,20 @@ class ModelLibraryService:
                 continue
             if result.availability == Availability.FILTERED and not diagnostics:
                 continue
-            variant = self.catalog_lookup.model_offer.try_resolve(spec, m, env)
-            env_state, env_mib, backend = "not_prepared", 0, None
-            weights, weights_mib = "absent", 0
-            if variant is not None:
-                plan = ENGINES.get(variant.engine)().requirements(m, env)
-                env_mib = plan.total_mib
-                env_state = self.engine_service.env_state(variant.engine, m, env, plan)
-                here = self.home.model_dir(spec.kind.value, spec.id)
-                if variant.assets not in presence:
-                    presence[variant.assets] = self.model_library.is_present(spec.id, variant,
-                                                                             here)
-                weights = "present" if presence[variant.assets] else "absent"
-                weights_mib = round(sum(a.size for a in variant.assets) / 1_000_000)
-                if diagnostics:
-                    backend = BackendInfo(variant.engine)
-            if prepared is not None and (env_state == "prepared") != prepared:
+            state = self.installed_models.state(spec, m, env)
+            weights_mib = round(state.variant.size / 1_000_000) if state.variant else 0
+            if prepared is not None and (state.env == "prepared") != prepared:
                 continue
+            device, offload = self.model_manager.seat_of(ModelRef(spec.id, m))
             modes_out[m.value] = ModelModeState(
                 availability=result.availability.value, reason_code=result.reason_code,
                 reason=result.reason, viable=result.viable, needs_mib=result.needs_mib,
-                env=env_state, env_mib=env_mib, weights=weights, weights_mib=weights_mib,
-                backend=backend)
+                env=state.env, env_mib=state.env_mib, supported=state.supported,
+                installed=state.installed,
+                weights="present" if state.installed else "absent", weights_mib=weights_mib,
+                loaded=m.value in loaded, device=device, offload=offload,
+                backend=BackendInfo(state.variant.engine) if diagnostics and state.variant
+                else None)
         return modes_out
 
     def _weights_mib(self) -> int:
@@ -176,9 +186,15 @@ class ModelLibraryService:
         return self.job_board.submit("prepare", model_id, steps)
 
     def fetch(self, model_id: str, mode: str, env: "Environment") -> "Job":
-        """Weights ahead of a pick (D7's own ``fetch``, never an environment): raises
-        :class:`~omnia_infer.server.services.failures.ModelNotOffered`/``ModeUnsupported`` at once,
-        before any download starts."""
+        """Download ``model_id``'s weights for ``mode`` (D7's own ``fetch``, never an
+        environment): once done, a request naming it in that mode loads it.
+
+        Raises (at once, before any download starts):
+            NotFound: no model has that id.
+            ModelNotOffered: this server's filter does not offer it in ``mode``.
+            ModeUnsupported: no engine serves it in ``mode`` here.
+            ModelNotPrepared: its engine's env is not prepared for ``mode`` (prepare it first).
+        """
         spec = self._spec(model_id)
         mode_enum = self._mode(mode)
         if (self.catalog_lookup.model_filter is not None
@@ -186,6 +202,10 @@ class ModelLibraryService:
             raise ModelNotOffered(f"{model_id!r} is not offered on this server", model=model_id,
                                  mode=mode, filter=self.catalog_lookup.model_filter.raw)
         variant = self._resolve(spec, mode_enum, env)
+        if self.engine_service.env_state(variant.engine, mode_enum, env) == "not_prepared":
+            raise ModelNotPrepared(f"{model_id!r} is not prepared for {mode}: prepare it first "
+                                   f"(POST /admin/models/{model_id}/prepare)", model=model_id,
+                                   mode=mode)
         dest = self.home.model_dir(spec.kind.value, model_id)
         step = FetchWeightsStep(model_id, mode, variant, dest,
                                self.engine_installation.model_installer, self.model_library)

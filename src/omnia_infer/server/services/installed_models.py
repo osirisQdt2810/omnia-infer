@@ -1,0 +1,287 @@
+"""``InstalledModels``: which models a ``/v1`` request may name, in which mode, and the pool that
+runs each — built and registered the first time a request needs it.
+
+A catalog model is SUPPORTED in a mode when this server offers it there (its model filter, D8),
+an engine serves it here in that mode, and that engine's env is prepared for it; it is
+INSTALLED in a mode when the weights its engine loads there are on disk. Supported and installed
+is usable: a request naming it loads it on demand. There is no selection: every usable model is
+served, and the serving layer loads and unloads them as requests come and go.
+
+The mode is the request's own ``X-Omnia-Mode`` header when it names one. Without it: the mode
+the model is loaded in now, else GPU when it is usable and viable there, else CPU, else GPU.
+
+A hand-config ``[[models]]`` model (vLLM/SDXL, unchanged since 0.5) is registered as written at
+start (:meth:`InstalledModels.register_hand_models`), in the one mode its probe gives it.
+
+Holds: ``ModeInstall``, ``InstalledModels``.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import logging
+from typing import TYPE_CHECKING, Optional
+
+from omnia_infer.client.schemas.openai.models import ModelObject
+from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.errors import BadRequest, NotConfigured
+from omnia_infer.inference.engines import ENGINES
+from omnia_infer.server.services.failures import (
+    ModelNotInstalled,
+    ModelNotOffered,
+    ModelNotPrepared,
+    UnknownModel,
+)
+
+if TYPE_CHECKING:
+    from omnia_infer.core.home import HomeLayout
+    from omnia_infer.devices.machine import Environment
+    from omnia_infer.inference.catalog import ModelCatalog
+    from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
+    from omnia_infer.inference.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
+    from omnia_infer.inference.install.state import ModelLibrary
+    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.server.services.admin.engines import EngineService
+    from omnia_infer.server.services.pool_factory import WorkerPoolFactory
+
+_LOG = logging.getLogger(__name__)
+#: An engine env this ready serves (an older lock still serves until it is updated).
+_READY_ENVS = frozenset({"prepared", "update_available"})
+
+
+@dataclasses.dataclass(frozen=True)
+class ModeInstall:
+    """One catalog model in one mode, here: offered, which variant serves it, its engine's env,
+    and whether its weights are on disk."""
+
+    offered: bool
+    variant: Optional["ModelVariant"]
+    #: ``EngineService.env_state``'s own: ``prepared`` | ``update_available`` | ``not_prepared``.
+    env: str
+    env_mib: int
+    installed: bool
+
+    @property
+    def supported(self) -> bool:
+        return self.offered and self.variant is not None and self.env in _READY_ENVS
+
+    @property
+    def usable(self) -> bool:
+        return self.supported and self.installed
+
+
+class InstalledModels:
+    def __init__(self, catalog: "ModelCatalog", model_offer: "ModelOffer",
+                availability: "AvailabilityResolver", model_library: "ModelLibrary",
+                home: "HomeLayout", engine_service: "EngineService",
+                model_manager: "ModelManager", pool_factory: "WorkerPoolFactory",
+                environment: "Environment", model_filter: Optional["ModelFilter"] = None
+                ) -> None:
+        self.catalog = catalog
+        self.model_offer = model_offer
+        self.availability = availability
+        self.model_library = model_library
+        self.home = home
+        self.engine_service = engine_service
+        self.model_manager = model_manager
+        self.pool_factory = pool_factory
+        #: Replaced by the Container when it reads the home's environment again.
+        self.environment = environment
+        self.model_filter = model_filter
+        #: Every hand-config model registered at start: id -> (kind, the one ref it runs as).
+        self._hand: dict[str, tuple[str, ModelRef]] = {}
+
+    # --- what is usable --------------------------------------------------------------------------
+    def state(self, spec: "ModelSpec", mode: Mode,
+              environment: Optional["Environment"] = None) -> ModeInstall:
+        """``spec`` in ``mode`` on this server (on ``environment``, this server's own for
+        None), read now: the install record and the disk."""
+        environment = environment or self.environment
+        offered = self.model_filter is None or self.model_filter.offered(spec, mode)
+        variant = self.model_offer.try_resolve(spec, mode, environment)
+        if variant is None:
+            return ModeInstall(offered, None, "not_prepared", 0, False)
+        plan = ENGINES.get(variant.engine)().requirements(mode, environment)
+        env = self.engine_service.env_state(variant.engine, mode, environment, plan)
+        installed = self.model_library.is_present(spec.id, variant,
+                                                  self.home.model_dir(spec.kind.value, spec.id))
+        return ModeInstall(offered, variant, env, plan.total_mib, installed)
+
+    def usable_modes(self, spec: "ModelSpec") -> tuple[Mode, ...]:
+        return tuple(mode for mode in Mode if self.state(spec, mode).usable)
+
+    # --- one request's model and mode ---------------------------------------------------------------
+    def resolve(self, kind: str, model_id: str, mode: Optional[Mode] = None) -> ModelRef:
+        """The model and mode a request for ``kind`` (any kind for "") runs on: ``model_id`` (or,
+        for "", the kind's first usable model, a loaded one first) in ``mode`` (or, for None,
+        the mode policy above).
+
+        Raises:
+            UnknownModel: no pinned model has that id.
+            BadRequest: it is a model of another kind.
+            ModelNotOffered: this server's filter does not offer it (in ``mode``).
+            ModelNotPrepared: its weights are installed but its engine's env is not prepared.
+            ModelNotInstalled: it is not installed in ``mode`` (or in any mode it runs in here).
+            NotConfigured: no model was named, and none of ``kind`` is installed.
+        """
+        if not model_id:
+            return self._first(kind, mode)
+        hand = self._hand.get(model_id)
+        if hand is not None:
+            hand_kind, ref = hand
+            self._check_kind(model_id, hand_kind, kind)
+            if mode is not None and mode is not ref.mode:
+                raise ModelNotInstalled(f"{model_id!r} runs on the {ref.mode.value.upper()} "
+                                        "only on this server", model=model_id, mode=mode.value)
+            return ref
+        try:
+            spec = self.catalog.get(model_id)
+        except KeyError:
+            raise UnknownModel(f"{model_id!r} is not a model this server has ever heard of",
+                               model=model_id) from None
+        self._check_kind(model_id, spec.kind.value, kind)
+        if mode is not None:
+            ref = ModelRef(spec.id, mode)
+            if not self.model_manager.registered(ref):
+                self._refuse_unless_usable(spec, mode, self.state(spec, mode))
+            return ref
+        loaded = self.model_manager.loaded_modes(spec.id)
+        if loaded:
+            return ModelRef(spec.id, Mode(loaded[0]))
+        states = {m: self.state(spec, m) for m in Mode}
+        chosen = self._default_mode(spec, states)
+        if chosen is None:
+            self._refuse(spec, states)
+        return ModelRef(spec.id, chosen)
+
+    def _default_mode(self, spec: "ModelSpec", states: dict) -> Optional[Mode]:
+        gpu, cpu = states[Mode.GPU], states[Mode.CPU]
+        if gpu.usable and self.availability.resolve(spec, Mode.GPU, self.environment).viable:
+            return Mode.GPU
+        if cpu.usable:
+            return Mode.CPU
+        return Mode.GPU if gpu.usable else None
+
+    def _refuse_unless_usable(self, spec: "ModelSpec", mode: Mode, state: ModeInstall) -> None:
+        if state.usable:
+            return
+        if not state.offered:
+            raise ModelNotOffered(f"{spec.id!r} is not offered on this server for {mode.value}",
+                                  model=spec.id, mode=mode.value,
+                                  filter=self.model_filter.raw if self.model_filter else "")
+        if state.installed:
+            raise ModelNotPrepared(f"{spec.id!r} is installed, but this server is not prepared "
+                                   f"to run it on the {mode.value.upper()}", model=spec.id,
+                                   mode=mode.value)
+        raise ModelNotInstalled(f"{spec.id!r} is not installed for the {mode.value.upper()} on "
+                                "this server", model=spec.id, mode=mode.value)
+
+    def _refuse(self, spec: "ModelSpec", states: dict) -> None:
+        """Say why ``spec`` runs in no mode here: the most telling reason of its modes'."""
+        if not any(state.offered for state in states.values()):
+            self._refuse_unless_usable(spec, Mode.CPU, states[Mode.CPU])
+        for mode, state in states.items():
+            if state.offered and state.installed:
+                self._refuse_unless_usable(spec, mode, state)
+        raise ModelNotInstalled(f"{spec.id!r} is not installed on this server", model=spec.id,
+                                mode="")
+
+    @staticmethod
+    def _check_kind(model_id: str, its_kind: str, kind: str) -> None:
+        if kind and its_kind != kind:
+            raise BadRequest(f"{model_id!r} is a {its_kind} model, not a {kind} one")
+
+    def _first(self, kind: str, mode: Optional[Mode]) -> ModelRef:
+        hand = [ref for hand_kind, ref in self._hand.values()
+                if hand_kind == kind and (mode is None or ref.mode is mode)]
+        specs = [s for s in self.catalog.models()
+                 if s.kind.value == kind and s.id not in self._hand]
+        for ref in hand:
+            if ref.mode.value in self.model_manager.loaded_modes(ref.id):
+                return ref
+        for spec in specs:
+            loaded = [m for m in self.model_manager.loaded_modes(spec.id)
+                      if mode is None or m == mode.value]
+            if loaded:
+                return ModelRef(spec.id, Mode(loaded[0]))
+        if hand:
+            return hand[0]
+        for spec in specs:
+            if mode is not None:
+                if self.state(spec, mode).usable:
+                    return ModelRef(spec.id, mode)
+                continue
+            chosen = self._default_mode(spec, {m: self.state(spec, m) for m in Mode})
+            if chosen is not None:
+                return ModelRef(spec.id, chosen)
+        raise NotConfigured(f"no {kind} model is installed on this server yet; an admin can "
+                            "download one (POST /admin/models/{id}/fetch)")
+
+    # --- the pools ----------------------------------------------------------------------------------
+    def ensure(self, ref: ModelRef) -> None:
+        """Register ``ref``'s pool (built once; its replica starts when a request needs it).
+
+        Raises:
+            KeyError: ``ref`` names no pinned model and no hand-config one.
+        """
+        if self.model_manager.registered(ref):
+            return
+        spec = self.catalog.get(ref.id)
+        variant = self.model_offer.resolve(spec, ref.mode, self.environment)
+        registration = self.pool_factory.build(spec, ref.mode, variant)
+        self.model_manager.register(registration.ref, registration.kind, registration.pool,
+                                    registration.probe_name, registration.engine_name)
+
+    def register_hand_models(self) -> None:
+        """Every hand-written ``[[models]]`` entry of this home's ``config.toml``, registered as
+        written; an entry naming an unknown engine is skipped with a warning."""
+        for spec in self._hand_config_models():
+            try:
+                registration = self.pool_factory.build_hand(spec)
+            except KeyError:
+                _LOG.warning("%r names an unknown engine %r; not served", spec.id, spec.engine)
+                continue
+            self.model_manager.register(registration.ref, registration.kind, registration.pool,
+                                        registration.probe_name, registration.engine_name)
+            self._hand[spec.id] = (registration.kind, registration.ref)
+
+    def _hand_config_models(self) -> list:
+        """The hand ``[[models]]`` list of this home's ``config.toml``; empty where there is
+        none (the common case)."""
+        try:  # stdlib from 3.11
+            import tomllib
+        except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
+            import tomli as tomllib  # type: ignore[no-redef]
+
+        from omnia_infer.core.errors import ConfigError
+        from omnia_infer.core.home.hand_models import SectionReader
+
+        try:
+            data = tomllib.loads(self.home.config_file.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            return []
+        reader = SectionReader()
+        specs = []
+        for index, entry in enumerate(data.get("models", [])):
+            try:
+                specs.append(reader.model(entry, index))
+            except ConfigError as exc:
+                _LOG.warning("skipping a hand [[models]] entry: %s", exc)
+        return specs
+
+    # --- /v1/models -----------------------------------------------------------------------------------
+    def listing(self, kind: str = "") -> list[ModelObject]:
+        """Every model a request may name now (of ``kind``, or every kind for ""), one per id:
+        the modes it is usable in, and those it is loaded in."""
+        out = [ModelObject(model_id, hand_kind, (ref.mode.value,),
+                           self.model_manager.loaded_modes(model_id))
+               for model_id, (hand_kind, ref) in self._hand.items()
+               if not kind or hand_kind == kind]
+        for spec in self.catalog.models():
+            if (kind and spec.kind.value != kind) or spec.id in self._hand:
+                continue
+            modes = self.usable_modes(spec)
+            if modes:
+                out.append(ModelObject(spec.id, spec.kind.value, tuple(m.value for m in modes),
+                                       self.model_manager.loaded_modes(spec.id)))
+        return out

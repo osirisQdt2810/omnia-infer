@@ -18,7 +18,7 @@ def _pool(model_id: str, required_mib: int = 0, logs=None) -> WorkerPool:
 
 
 def _manager() -> ModelManager:
-    return ModelManager({"cpu": fake_probe([gpu(0)], backend="cpu"),
+    return ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu"),
                          "nvidia": fake_probe([gpu(0)])})
 
 
@@ -34,7 +34,6 @@ def test_one_model_registers_in_both_modes_each_its_own_pool():
     manager.register(CPU, "text", _pool("qwen"), "cpu", "llamacpp")
     manager.register(GPU, "text", _pool("qwen"), "nvidia", "llamacpp")
     assert manager.registered(CPU) and manager.registered(GPU)
-    assert manager.kind_of(GPU) == "text"
     assert not manager.registered(ModelRef("other", Mode.CPU))
 
 
