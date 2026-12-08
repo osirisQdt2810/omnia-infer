@@ -61,11 +61,31 @@ def test_health_reads_the_servers_version():
     assert transport.calls[0]["url"].endswith("/health")
 
 
-def test_models_lists_what_is_served_without_starting_anything():
-    transport = FakeTransport([(200, {"data": [{"id": "qwen3-4b", "kind": "text"}]})])
+def test_models_lists_what_is_installed_and_where_it_runs_now():
+    transport = FakeTransport([(200, {"data": [{"id": "qwen3-4b", "kind": "text",
+                                                "modes": ["cpu", "gpu"],
+                                                "loaded_modes": ["gpu"]}]})])
     client = InferClient("http://127.0.0.1:8721", transport=transport)
-    listing = client.models()
-    assert listing.data[0].id == "qwen3-4b" and listing.data[0].kind == "text"
+    model = client.models().data[0]
+    assert (model.id, model.kind) == ("qwen3-4b", "text")
+    assert model.modes == ("cpu", "gpu") and model.loaded_modes == ("gpu",)
+
+
+def test_a_mode_goes_with_every_request_as_the_mode_header_never_in_the_body():
+    transport = FakeTransport([(200, {"id": "x", "model": "qwen3-4b", "choices": []}),
+                               (200, {"text": "hi"})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport, mode="cpu")
+    client.chat(ChatCompletionRequest("qwen3-4b"))
+    client.transcribe("whisper-small.en", b"RIFF")
+    assert [call["headers"]["X-Omnia-Mode"] for call in transport.calls] == ["cpu", "cpu"]
+    assert b'"model": "qwen3-4b"' in transport.calls[0]["body"]
+
+
+def test_without_a_mode_no_mode_header_is_sent():
+    transport = FakeTransport([(200, {"id": "x", "model": "qwen3-4b", "choices": []})])
+    InferClient("http://127.0.0.1:8721", transport=transport).chat(
+        ChatCompletionRequest("qwen3-4b"))
+    assert "X-Omnia-Mode" not in transport.calls[0]["headers"]
 
 
 def test_stream_chat_yields_raw_sse_bytes_on_success():

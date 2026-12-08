@@ -1,4 +1,5 @@
-"""``ModelsRouter``: ``GET /v1/models[/{id}]`` — from config, without starting anything."""
+"""``ModelsRouter``: ``GET /v1/models[/{id}]`` — every installed model a request may name, the
+modes it may name it in, and those it runs in now; listing never starts anything."""
 
 from __future__ import annotations
 
@@ -10,12 +11,12 @@ from omnia_infer.client.schemas.openai.models import ModelList, ModelObject
 from omnia_infer.core.errors import NotFound
 
 if TYPE_CHECKING:
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.server.services.installed_models import InstalledModels
 
 
 class ModelsRouter:
-    def __init__(self, model_manager: "ModelManager") -> None:
-        self.model_manager = model_manager
+    def __init__(self, installed_models: "InstalledModels") -> None:
+        self.installed_models = installed_models
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -26,11 +27,10 @@ class ModelsRouter:
         return router
 
     async def list_models(self) -> ModelList:
-        return ModelList(data=tuple(ModelObject(**entry) for entry in
-                                   self.model_manager.listing()))
+        return ModelList(data=tuple(self.installed_models.listing()))
 
     async def one_model(self, model_id: str) -> ModelObject:
-        for entry in self.model_manager.listing():
-            if entry["id"] == model_id:
-                return ModelObject(**entry)
-        raise NotFound(f"no model called {model_id!r} on this gateway")
+        for model in self.installed_models.listing():
+            if model.id == model_id:
+                return model
+        raise NotFound(f"no model called {model_id!r} is installed on this gateway")

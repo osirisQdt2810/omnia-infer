@@ -17,17 +17,21 @@ needs if this machine has none.
 1. Install: `scripts/install.sh`
 2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
 3. See the GPUs it can use: `.venv/bin/omnia-infer devices`, and what it can run on them:
-   `.venv/bin/omnia-infer models list`. Each model prefers the GPU another model is already on,
-   and takes a second one only when that one lacks room.
+   `.venv/bin/omnia-infer models list`. Models share the GPU another model is already on, and
+   use only one GPU unless you allow more
+   ([how models share the GPUs](models.md#how-models-share-the-gpus)).
 4. Prepare the engines (this takes a while: vLLM and diffusers are several gigabytes each):
    `.venv/bin/omnia-infer models prepare qwen2.5-14b-instruct --mode gpu`, then
    `.venv/bin/omnia-infer models prepare sdxl-turbo --mode gpu`, then
    `.venv/bin/omnia-infer models prepare whisper-small.en --mode cpu`
-5. Choose them. This downloads the models:
-   `.venv/bin/omnia-infer selection set --text qwen2.5-14b-instruct:gpu --image sdxl-turbo:gpu --stt whisper-small.en:cpu`
+5. Download the models:
+   `.venv/bin/omnia-infer models fetch qwen2.5-14b-instruct --mode gpu`, then
+   `.venv/bin/omnia-infer models fetch sdxl-turbo --mode gpu`, then
+   `.venv/bin/omnia-infer models fetch whisper-small.en --mode cpu`.
+   Each is then installed, and loads on the first request that asks for it.
 6. Create a token for each person or device, and copy it now, because it is shown only once:
-   `.venv/bin/omnia-infer token issue <name>`. Add `--admin` to the one Omnia uses to choose
-   models from its endpoint card.
+   `.venv/bin/omnia-infer token issue <name>`. Add `--admin` to the one Omnia uses to download
+   and remove models from its endpoint card.
 
 ## Run
 
@@ -45,7 +49,7 @@ The service expects this folder at `~/workspaces/omnia-infer`. If it is somewher
 paths in `deploy/systemd/omnia-infer.service`. To keep it running after you log out, your user
 needs lingering turned on (`loginctl enable-linger`, which may need an administrator).
 
-`selection set` and `models prepare` refuse while the server runs: change models from Omnia's
+`models prepare` and `models fetch` refuse while the server runs: download models from Omnia's
 endpoint card then, or stop the service first.
 
 ## Use it in Omnia
@@ -80,5 +84,5 @@ In `nvidia-smi`, the text model shows as `VLLM::EngineCore`, the image model as
 
 The text model can also run on llama.cpp's CUDA build (`qwen3-4b-instruct-2507-q4_k_m`, or
 `gemma-4-26b-a4b-it`), which needs a driver for CUDA 12.4 or newer; see
-[change or add models](models.md). To have Omnia choose the models and switch each between the GPU
-and the processor, see [a server you set up from Omnia](managed-server.md).
+[change or add models](models.md). To have Omnia download the models, for the GPU or the
+processor, see [a server you set up from Omnia](managed-server.md).

@@ -123,3 +123,15 @@ async def test_a_step_that_raises_because_it_was_cancelled_ends_cancelled_not_fa
     board.cancel(job.id)
     await until(lambda: board.get(job.id).state not in ("queued", "running"))
     assert (job.state, job.error_code, job.message) == ("cancelled", None, "")
+
+
+async def test_what_its_steps_freed_is_summed_into_the_job():
+    class Frees(StepTo):
+        def __init__(self, mib):
+            super().__init__(50)
+            self.freed_mib = mib
+
+    board = JobBoard()
+    job = board.submit("remove", "m", [Frees(300), Frees(200)])
+    await until(lambda: board.get(job.id).state == "done")
+    assert job.freed_mib == 500 and job.to_schema().freed_mib == 500

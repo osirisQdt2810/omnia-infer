@@ -1,21 +1,39 @@
-"""``Placement``: which device a new replica starts on, and turn-taking on a shared one.
+"""``Placement``: which GPU a new replica starts on, and the turn the loads waiting for one take.
 
-0.5's rules, carried over: prefer a device already held (models share one); with
-``[devices] single_device``, only that device will do — stopping the idle resident in the way
-when there is one, refusing when every resident is still busy past ``drain_timeout_seconds``.
-With ``[devices] exclusive`` (the probe's ``user_exclusive``), a device another user computes
-on is never chosen, held or not: the probe's ``DevicesInUse`` reaches the caller as it is.
+Models are PACKED onto the GPUs this server holds (those its running replicas sit on): many
+models share one while its memory fits. ``[devices] max_gpus`` (X, default 1) caps how many GPUs
+are held at once. A model needing M MiB goes, in this order:
 
-Holds: ``EngineBusy``, ``Resident``, ``Placement``.
+    a. onto a held GPU with room for M — the one it leaves fullest (best fit);
+    b. onto a new, free GPU, while fewer than X are held;
+    c. onto a held GPU once the least recently used IDLE models there are unloaded;
+    d. onto a held GPU (or, under X, a free one) with part of its weights in system RAM — only an
+       engine that can (``offloadable``), only up to ``max_offload`` of the weights, and only
+       while the RAM has room for that part;
+    e. otherwise it waits. The least recently used models whose going makes room are DRAINED:
+       their requests in flight finish, new ones wait at their door; once they are idle they
+       are unloaded (step c), and the load goes ahead. The wait is woken by a change (a request
+       ending, a model unloading), never by polling; ``[queue] load_wait_seconds`` bounds it.
+
+Nothing in flight is ever interrupted to make room. Loads take their turn first come, first
+served, so a steady stream of requests to one model cannot starve another's load. With
+``[devices] exclusive`` (the probe's ``user_exclusive``) a GPU another user computes on is never
+chosen: ``DevicesInUse`` when every GPU is, or when every GPU held is and no other may be taken.
+A model never spans GPUs.
+
+A model that computes on the CPU (``computes`` False) only takes a place: any device will do,
+at once.
+
+Holds: ``EngineBusy``, ``Drainable``, ``Resident``, ``Seat``, ``Placement``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import dataclasses
+import math
 import sys
-import time
-from typing import TYPE_CHECKING, Callable, ClassVar, Sequence
+from typing import TYPE_CHECKING, Callable, Optional, Protocol, Sequence
 
 from omnia_infer.devices import DevicesInUse
 
@@ -25,99 +43,198 @@ if TYPE_CHECKING:
 
 
 class EngineBusy(RuntimeError):
-    """No device has room right now. A thing to wait out (503), not a bug to report."""
+    """No device can take it, and nothing of this server's own could make room: a thing to
+    wait out (503), not a bug to report."""
+
+
+class Drainable(Protocol):
+    """A resident's pool, as placement sees it."""
+
+    def busy(self) -> int: ...
+
+    def drain(self) -> None: ...
+
+    def undrain(self) -> None: ...
 
 
 @dataclasses.dataclass(frozen=True)
 class Resident:
-    """One running replica sharing a probe with the one being placed."""
+    """One running replica on this placement's devices (the one being placed excluded)."""
 
-    model_id: str
+    name: str
     worker: "Worker"
+    #: What it holds of its device: its need, less the share it offloads.
     required_mib: int
-    in_flight: Callable[[], int]
+    pool: Drainable
+
+    @property
+    def idle(self) -> bool:
+        return self.pool.busy() == 0
+
+
+class Seat:
+    """Where a replica is to start: a device, and the share of its weights kept in system RAM.
+
+    A seat on a GPU holds placement's turn until :meth:`release` (the replica's process has
+    started, or its start failed): the next load then sees it on its device."""
+
+    def __init__(self, device: "Device", offload: float = 0.0,
+                release: Optional[Callable[[], None]] = None) -> None:
+        self.device = device
+        self.offload = offload
+        self._release = release
+
+    def release(self) -> None:
+        release, self._release = self._release, None
+        if release is not None:
+            release()
 
 
 class Placement:
-    drain_timeout_seconds: ClassVar[float] = 300.0
-    drain_poll_seconds: ClassVar[float] = 0.1
-
-    def __init__(self, probe: "DeviceProbe", *, single_device: bool = False) -> None:
+    def __init__(self, probe: "DeviceProbe", *, max_gpus: int = 1, max_offload: float = 0.25,
+                host_ram_free: Optional[Callable[[], Optional[int]]] = None) -> None:
+        """``host_ram_free()``: the system RAM free right now in MiB, None when it cannot be
+        read (then it never stops an offload)."""
         self.probe = probe
-        self.single_device = single_device
-        self._lock = asyncio.Lock()
+        self.max_gpus = max_gpus
+        self.max_offload = max_offload
+        self._host_ram_free = host_ram_free or (lambda: None)
+        self._turn = asyncio.Lock()
+        self._changed = asyncio.Event()
 
-    def held_device_ids(self, residents: Sequence[Resident]) -> list[str]:
-        return [r.worker.device.id for r in residents if r.worker.running
-               and r.worker.device is not None]
+    def notify(self) -> None:
+        """A resident may have become idle, or unloaded: every waiting load looks again."""
+        self._changed.set()
+        self._changed = asyncio.Event()
 
-    async def place(self, need_mib: int, residents: Sequence[Resident], *,
-                   computes: bool = True, make_room: bool = True) -> "Device":
-        """A device with ``need_mib`` to spare for a new replica.
+    async def place(self, need_mib: int, residents: Callable[[], Sequence[Resident]], *,
+                   computes: bool = True, offloadable: bool = False) -> Seat:
+        """A seat for a new replica needing ``need_mib``; ``residents()`` lists, each time it is
+        asked, every running replica already on this probe's devices.
 
         Raises:
-            EngineBusy: no device has the room (or, on ``single_device``, the residents in the
-                way stayed busy past the drain timeout).
-            DevicesInUse: every device is another user's (or, on ``single_device``, the one we
-                hold is).
+            EngineBusy: no device can take it, and nothing of this server's own holds enough to
+                make room by going.
+            DevicesInUse: every device is another user's (or every one held is, and no other
+                may be taken).
         """
-        if not self.single_device:
-            device = self.probe.pick(need_mib, self.held_device_ids(residents), computes=computes)
+        if not computes:
+            # ponytail: CPU memory unbounded -- add [serving] max_loaded_cpu when a user hits it
+            held = [r.worker.device.id for r in residents()
+                    if r.worker.running and r.worker.device is not None]
+            device = self.probe.pick(0, held, computes=False)
             if device is None:
-                raise EngineBusy(f"no device has {need_mib} MiB free right now")
-            return device
-        async with self._lock:
-            return await self._place_single_device(need_mib, residents, computes, make_room)
+                raise EngineBusy("there is no device to hold its place")
+            return Seat(device)
+        await self._turn.acquire()
+        try:
+            device, offload = await self._find(need_mib, residents, offloadable)
+        except BaseException:
+            self._turn.release()
+            raise
+        return Seat(device, offload, self._turn.release)
 
-    async def _place_single_device(self, need_mib: int, residents: Sequence[Resident],
-                                   computes: bool, make_room: bool) -> "Device":
-        deadline = time.monotonic() + self.drain_timeout_seconds
+    async def _find(self, need: int, residents: Callable[[], Sequence[Resident]],
+                    offloadable: bool) -> tuple["Device", float]:
+        draining: list[Resident] = []
+        #: Where room was made: the device the load takes, should it be held no more.
+        emptied: set[str] = set()
         told = False
-        while True:
-            held = [r for r in residents if r.worker.running and r.worker.device is not None]
-            if not held:
-                device = self.probe.pick(need_mib, (), single_device=True, computes=computes)
-                if device is None:
-                    raise EngineBusy(f"no device has {need_mib} MiB free right now")
-                return device
-            device_id = held[0].worker.device.id
-            same = [r for r in held if r.worker.device.id == device_id]
-            if computes and not self._ours(device_id):
-                raise DevicesInUse.held([device_id])
-            if self._room(device_id, same) >= need_mib:
-                device = next((d for d in self.probe.list_devices() if d.id == device_id), None)
-                if device is not None:
-                    return device
-            names = ", ".join(repr(r.model_id) for r in same)
-            if not make_room:
-                raise EngineBusy(f"it does not fit beside {names} on {device_id}; it starts "
-                                 "when it is asked for")
-            idle = None
-            while all(r.worker.running for r in same):
-                idle = next((r for r in same if r.in_flight() == 0), None)
-                if idle is not None:
-                    break
-                if time.monotonic() >= deadline:
-                    raise EngineBusy(f"{names} still had requests in flight after "
-                                     f"{self.drain_timeout_seconds:.0f}s; nothing was started")
+        try:
+            while True:
+                changed = self._changed
+                devices = self.probe.effective_devices()
+                running = [r for r in residents()
+                           if r.worker.running and r.worker.device is not None]
+                eligible = [d for d in devices if self.probe.eligibility(d).eligible]
+                if devices and not eligible:
+                    raise DevicesInUse.everywhere()
+                held_ids = list(dict.fromkeys(r.worker.device.id for r in running))
+                held = [d for d in eligible if d.id in held_ids]
+                room = {d.id: self._room(d, running) for d in eligible}
+                fits = [d for d in held if room[d.id] >= need]
+                if fits:
+                    return min(fits, key=lambda d: room[d.id]), 0.0
+                fresh = [d for d in eligible if d.id not in held_ids]
+                if len(held_ids) < self.max_gpus:
+                    free = [d for d in fresh if d.is_free and d.has_room(need)]
+                    if free:
+                        return max(free, key=lambda d: (d.id in emptied, d.index)), 0.0
+                elif not held:
+                    raise DevicesInUse.held(held_ids)
+                idle = self._evictions(need, held, running, room, idle_only=True)
+                if idle:
+                    for resident in idle:
+                        emptied.add(resident.worker.device.id)
+                        await resident.worker.unload("making room for another model")
+                    continue
+                if offloadable:
+                    seats = held + ([d for d in fresh if d.is_free]
+                                    if len(held_ids) < self.max_gpus else [])
+                    offload = self._offload(need, seats, room)
+                    if offload is not None:
+                        return offload
+                victims = self._evictions(need, held, running, room, idle_only=False)
+                if victims is None:
+                    raise EngineBusy(f"no GPU this server may use has {need} MiB for it, even "
+                                     "with every model of its own there unloaded")
+                for resident in victims:
+                    if resident not in draining:
+                        resident.pool.drain()
+                        draining.append(resident)
                 if not told:
                     told = True
-                    print(f"waiting for {names} to finish on {device_id}, to take its place",
-                         flush=True)
-                await asyncio.sleep(self.drain_poll_seconds)
-            if idle is not None:
-                await idle.worker.unload("making room for another model")
+                    names = ", ".join(repr(r.name) for r in victims)
+                    print(f"waiting for {names} to finish, to take its place "
+                          f"on {victims[0].worker.device.id}", flush=True)
+                await changed.wait()
+        finally:
+            for resident in draining:
+                resident.pool.undrain()
 
-    def _ours(self, device_id: str) -> bool:
-        """Whether a new model may still start on ``device_id`` (``[devices] exclusive``)."""
-        device = next((d for d in self.probe.list_devices() if d.id == device_id), None)
-        return device is None or self.probe.eligibility(device).eligible
-
-    def _room(self, device_id: str, same: Sequence[Resident]) -> int:
-        device = next((d for d in self.probe.list_devices() if d.id == device_id), None)
-        if device is None:
-            return 0
+    @staticmethod
+    def _room(device: "Device", running: Sequence[Resident]) -> int:
+        """What a new replica may take on ``device``: what is free there, and what its residents
+        have not declared, whichever is less; anything where the memory is not known."""
         if not device.memory_known:
             return sys.maxsize
-        declared = sum(r.required_mib for r in same)
+        declared = sum(r.required_mib for r in running if r.worker.device.id == device.id)
         return min(device.free_mib, device.memory_total_mib - declared)
+
+    @staticmethod
+    def _evictions(need: int, held: Sequence["Device"], running: Sequence[Resident],
+                   room: dict, *, idle_only: bool) -> Optional[list[Resident]]:
+        """The fewest least-recently-used residents of one held device whose going leaves
+        ``need`` there (only idle ones with ``idle_only``); None when no device has such."""
+        best: Optional[list[Resident]] = None
+        for device in held:
+            here = sorted((r for r in running if r.worker.device.id == device.id),
+                          key=lambda r: -r.worker.idle_seconds())
+            chosen, freed = [], 0
+            for resident in here:
+                if idle_only and not resident.idle:
+                    continue
+                chosen.append(resident)
+                freed += resident.required_mib
+                if room[device.id] + freed >= need:
+                    if best is None or len(chosen) < len(best):
+                        best = chosen
+                    break
+        return best
+
+    def _offload(self, need: int, seats: Sequence["Device"],
+                 room: dict) -> Optional[tuple["Device", float]]:
+        """The seat keeping the least of the weights in system RAM, within ``max_offload`` of
+        them and the RAM free; None when there is none."""
+        ram = self._host_ram_free()
+        best: Optional[tuple["Device", float]] = None
+        for device in seats:
+            here = room.get(device.id, 0)
+            if here <= 0 or here >= need:
+                continue
+            share = math.ceil((need - here) / need * 100) / 100
+            if share > self.max_offload or (ram is not None and ram < need - here):
+                continue
+            if best is None or share < best[1]:
+                best = (device, share)
+        return best

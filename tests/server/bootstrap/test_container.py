@@ -32,7 +32,7 @@ def test_the_openapi_schema_builds_for_every_wired_router(tmp_path):
     assert response.status_code == 200
     paths = response.json()["paths"]
     for route in ("/health", "/v1/chat/completions", "/v1/models", "/admin/machine",
-                  "/admin/models", "/admin/selection", "/admin/jobs", "/admin/settings",
+                  "/admin/models", "/admin/models/{model_id}/fetch", "/admin/jobs", "/admin/settings",
                   "/admin/status"):
         assert route in paths, f"{route} missing from the OpenAPI schema"
 
@@ -126,3 +126,23 @@ def test_refresh_environment_points_an_older_env_at_this_versions_worker_package
     before = pth.stat().st_mtime_ns
     container.refresh_environment()
     assert pth.stat().st_mtime_ns == before  # idempotent: nothing rewritten the second time
+
+
+def test_max_gpus_max_offload_and_the_load_wait_reach_the_model_manager(tmp_path, monkeypatch):
+    (tmp_path / "config.toml").write_text(
+        "[devices]\nmax_gpus = 2\nmax_offload = 0.1\n\n[queue]\nload_wait_seconds = 45\n",
+        encoding="utf-8")
+    monkeypatch.setenv("OMNIA_INFER_MAX_GPUS", "3")
+    manager = Container(tmp_path).model_manager
+    placement = next(iter(manager._placements.values()))
+    assert (placement.max_gpus, placement.max_offload) == (3, 0.1)
+    assert manager.load_wait_seconds == 45.0
+
+
+def test_a_leftover_selection_table_is_ignored(tmp_path):
+    (tmp_path / "config.toml").write_text(
+        '[selection]\ntext = { model = "qwen3-1.7b-q4_k_m", mode = "cpu" }\n',
+        encoding="utf-8")
+    container = Container(tmp_path)
+    container.register_hand_models()
+    assert container.model_manager.engines_in_use() == frozenset()

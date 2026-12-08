@@ -2,16 +2,18 @@
 
     TomlTable       read/replace ONE top-level ``[name]`` table, every other section untouched —
                     the one hand-rolled TOML writer every store here shares
-    SelectionStore  ``[selection]``: what is chosen, surviving a restart (§2.5, §2.9)
-    DevicesStore    ``[devices]``: ``operator_binaries``, ``exclusive`` and the probe settings
-                    (§2.4)
+    DevicesStore    ``[devices]``: ``operator_binaries``, ``exclusive``, ``max_gpus``,
+                    ``max_offload`` and the probe settings (§2.4)
+    QueueStore      ``[queue]``: ``load_wait_seconds``
+
+A ``[selection]`` table a 0.7 home still has is never read (0.8 serves every installed model).
 """
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping, Optional
 
 from omnia_infer.core.errors import ConfigError
 
@@ -19,6 +21,12 @@ try:  # stdlib from 3.11
     import tomllib
 except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
     import tomli as tomllib  # type: ignore[no-redef]
+
+#: How many GPUs the server may hold at once, ahead of ``[devices] max_gpus``.
+MAX_GPUS_ENV = "OMNIA_INFER_MAX_GPUS"
+#: The largest share of a model's weights kept in system RAM, ahead of ``[devices]
+#: max_offload``.
+MAX_OFFLOAD_ENV = "OMNIA_INFER_MAX_OFFLOAD"
 
 
 def _toml_value(value: Any) -> str:
@@ -87,35 +95,55 @@ class TomlTable:
         return "\n".join(kept).rstrip("\n")
 
 
-class SelectionStore:
-    """``[selection]`` in ``config.toml`` — what is chosen, as the catalog and the gateway see
-    it."""
-
-    def __init__(self, config_file: Path) -> None:
-        self._table = TomlTable(config_file, "selection")
-
-    @property
-    def config_file(self) -> Path:
-        return self._table.config_file
-
-    def read(self) -> dict:
-        return self._table.read()
-
-    def write(self, table: dict) -> None:
-        """Replace ``[selection]`` in ``config.toml``, keeping every other section untouched (a
-        hand-written ``[server]``/``[devices]``/``[[models]]`` is read, never rewritten)."""
-        self._table.write(table)
-
-
 class DevicesStore:
     """``[devices]`` in ``config.toml`` — ``operator_binaries`` and the probe settings a home's
     own ``init`` writes, read back into its ``Environment`` at every ``serve``."""
 
-    def __init__(self, config_file: Path) -> None:
+    def __init__(self, config_file: Path, environ: Optional[Mapping[str, str]] = None) -> None:
         self._table = TomlTable(config_file, "devices")
+        self._environ = os.environ if environ is None else environ
 
     def read(self) -> dict:
         return self._table.read()
+
+    def max_gpus(self) -> int:
+        """How many GPUs the server holds at once: ``OMNIA_INFER_MAX_GPUS``, else ``[devices]
+        max_gpus``, else 1. Models are packed onto those while their memory fits.
+
+        Raises:
+            ConfigError: it is not a whole number of 1 or more.
+        """
+        raw = self._setting(MAX_GPUS_ENV, "max_gpus", 1)
+        try:
+            value = int(raw) if not isinstance(raw, bool) else 0
+        except (TypeError, ValueError):
+            value = 0
+        if value < 1 or (isinstance(raw, float) and raw != value):
+            raise ConfigError(f"max_gpus ({MAX_GPUS_ENV} or [devices] max_gpus) must be a "
+                              f"whole number of 1 or more, not {raw!r}")
+        return value
+
+    def max_offload(self) -> float:
+        """The largest share (0..1) of a model's weights placement may keep in system RAM to
+        seat it on a GPU a little too small: ``OMNIA_INFER_MAX_OFFLOAD``, else ``[devices]
+        max_offload``, else 0.25. 0 never offloads.
+
+        Raises:
+            ConfigError: it is not a number from 0 to 1.
+        """
+        raw = self._setting(MAX_OFFLOAD_ENV, "max_offload", 0.25)
+        try:
+            value = float(raw) if not isinstance(raw, bool) else -1.0
+        except (TypeError, ValueError):
+            value = -1.0
+        if not 0.0 <= value <= 1.0:
+            raise ConfigError(f"max_offload ({MAX_OFFLOAD_ENV} or [devices] max_offload) must "
+                              f"be a number from 0 to 1, not {raw!r}")
+        return value
+
+    def _setting(self, env_var: str, key: str, default: Any) -> Any:
+        said = self._environ.get(env_var, "").strip()
+        return said if said else self.read().get(key, default)
 
     def operator_binaries(self) -> dict[str, str]:
         raw = self.read().get("operator_binaries", {})
@@ -141,3 +169,22 @@ class DevicesStore:
         binaries[engine] = path
         table["operator_binaries"] = binaries
         self._table.write(table)
+
+
+class QueueStore:
+    """``[queue]`` in ``config.toml``: how long a request waits for its model to load."""
+
+    def __init__(self, config_file: Path) -> None:
+        self._table = TomlTable(config_file, "queue")
+
+    def load_wait_seconds(self) -> float:
+        """Seconds a request waits for its model to load (room made for it included) before it
+        is answered ``503 model_not_ready``; the load goes on. 300 unless written.
+
+        Raises:
+            ConfigError: it is not a number above 0.
+        """
+        raw = self._table.read().get("load_wait_seconds", 300.0)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw <= 0:
+            raise ConfigError(f"[queue] load_wait_seconds must be a number above 0, not {raw!r}")
+        return float(raw)

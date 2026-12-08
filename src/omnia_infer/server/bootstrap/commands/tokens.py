@@ -25,7 +25,7 @@ class TokenCommand(Command):
                             help="adopt: read the token from stdin (the only way it is taken)")
         parser.add_argument("--admin", action="store_true",
                             help="issue/adopt: the token may also change the server "
-                                 "(PUT /admin/selection and the rest)")
+                                 "(download, prepare and remove models)")
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import HomeLayout

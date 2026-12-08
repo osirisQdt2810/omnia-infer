@@ -13,15 +13,17 @@ and the logs. Installing downloads no model: it takes a few hundred megabytes an
 Uninstalling from Omnia removes the folder and everything in it. Nothing is installed elsewhere,
 and nothing needs administrator rights.
 
-## Choosing models, and the processor or the GPU
+## Installing models, and the processor or the GPU
 
 Once it runs, its endpoint card in Omnia's **Keys** has a row for each kind of model (text, speech
-recognition): a model, and **CPU** or **GPU** for it. Each model has its own mode, so the text
-model can use the GPU while speech recognition runs on the processor. omnia-infer tells Omnia
-which models suit this computer in each mode and lists those first; the others still run, but
-slowly or with little memory to spare. Picking one downloads what it needs, with progress and a
-Cancel button, and starts it. Nothing else is interrupted for long: a request already running
-finishes first.
+recognition): **CPU** or **GPU**, and a list of the models this computer can run in that mode.
+Each says **Installed** or **Download**, with its size. Choosing one that is not installed and
+saving downloads it, with progress and a Cancel button; once installed, it can be picked
+anywhere in Omnia. Every installed model stays usable: the text model can use the GPU while
+speech recognition runs on the processor, and two features may use two different models.
+omnia-infer tells Omnia which models suit this computer in each mode and lists those first; the
+others still run, but slowly or with little memory to spare. The 🗑 on an installed model's row
+removes it (for both modes) and says how much disk it frees.
 
 - **CPU** works on every computer it supports: Windows, macOS and Linux on 64-bit Intel or AMD
   processors, and Macs with Apple Silicon.
@@ -30,8 +32,8 @@ finishes first.
   or an Intel GPU it runs on the processor in GPU mode too.
 - The first speech model picked in GPU mode on an NVIDIA GPU also downloads NVIDIA's cuBLAS
   libraries (about 600 MB), once.
-- A text model's first pick in a mode downloads llama.cpp for that mode. Switching it to the other
-  mode later downloads the other one too; both are kept.
+- A text model's first download in a mode also downloads llama.cpp for that mode. Installing it
+  for the other mode later downloads the other one too; both are kept.
 
 When the GPU cannot be used, Omnia shows the reason omnia-infer gave:
 
@@ -54,10 +56,12 @@ much is free, and downloads nothing.
 
 - It listens on this computer only, at the address Omnia shows, and every request needs the key
   Omnia shows. Other programs on the same computer can use it with that address and key.
-- A model starts with the first request and stops after a while without one, to free memory.
-  omnia-infer itself keeps running, and answers quickly again once the model has loaded.
-- Before a model is chosen, a request for text or speech is answered with "no model is set up on
-  this server yet".
+- A model starts with the first request that uses it and stops after a while without one, to
+  free memory. The first answer after a start is slower while the model loads; omnia-infer
+  itself keeps running, and answers quickly again once the model has loaded. When the GPU has no
+  room for one more model, the one used least recently makes way once it is idle.
+- Before any model is installed, a request for text or speech is answered with "no text model is
+  installed on this server yet" (or speech).
 - When Anki closes, omnia-infer and its models stop with it, even if Anki was forced to quit. When
   Anki starts again, Omnia starts it again, unless you stopped it yourself.
 

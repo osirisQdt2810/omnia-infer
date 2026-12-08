@@ -12,7 +12,7 @@ memory for your model, and Python 3.10 or newer.
 2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
 3. Check that it sees your GPUs: `.venv/bin/omnia-infer devices --probe rocm`
 4. See which models it can run on them: `.venv/bin/omnia-infer models list`. A model whose
-   `gpu` mode is `available` is prepared and chosen as on NVIDIA
+   `gpu` mode is `available` is prepared and downloaded as on NVIDIA
    ([set up](nvidia.md#set-up), steps 4 and 5). `.venv/bin/omnia-infer engines` says why an engine
    cannot run a mode here.
 5. Create a token: `.venv/bin/omnia-infer token issue <name>`

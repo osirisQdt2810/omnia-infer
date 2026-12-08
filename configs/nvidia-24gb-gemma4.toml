@@ -34,7 +34,7 @@ state = "state"             # tokens, legacy key, logs, weights (gitignored)
 [devices]
 probe = "nvidia"
 # Both models on one card: the second starts beside the first, or waits its turn there.
-single_device = true
+max_gpus = 1
 
 [[models]]
 id = "gemma-4-26b-a4b-it"   # what clients send as `model`: the model's own name

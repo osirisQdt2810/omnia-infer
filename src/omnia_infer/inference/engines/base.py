@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import abc
 import dataclasses
+import math
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, TypeVar
 
 from omnia_infer.client.schemas.values import Kind, Mode
@@ -106,6 +107,24 @@ class Engine(abc.ABC):
         """Whether a model in ``mode`` computes on a GPU with this engine; False for an engine
         that has no GPU build at all (faster-whisper's GPU mode is the exception elsewhere)."""
         return mode == Mode.GPU
+
+    def can_offload(self, model: "ServedModel") -> bool:
+        """Whether part of ``model``'s weights may stay in system RAM, so it runs on a GPU a
+        little too small for all of them (placement's bounded offload). False unless an engine
+        says how (:meth:`offloaded`)."""
+        return False
+
+    def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
+        """``model`` with ``share`` (0..1) of its weights kept in system RAM: its options say so,
+        and its ``required_mib`` is what stays on the GPU. Only asked where
+        :meth:`can_offload` said yes."""
+        raise NotImplementedError(f"{self.name} cannot keep weights in system RAM")
+
+    @staticmethod
+    def _with_offload(model: "ServedModel", share: float, **options: Any) -> "ServedModel":
+        """``model``, ``options`` laid over its own, needing ``share`` less of its device."""
+        return dataclasses.replace(model, options={**model.options, **options},
+                                   required_mib=math.ceil(model.required_mib * (1.0 - share)))
 
     def adapt_error(self, status: int, body: bytes) -> bytes:
         """A reply's body as the client is to see it; unchanged unless an engine words its own

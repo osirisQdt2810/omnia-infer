@@ -3,6 +3,8 @@ imports ``server.api``, ``server.bootstrap`` or ``cli``, not even under ``TYPE_C
 
     failures.py      the model and engine refusals, on ``core.errors.InferFailure``
     inference.py     InferenceService, ModelResolver, UpstreamCall, VoiceDirectory: ``/v1``
+    installed_models.py  InstalledModels, ModeInstall: which models a request may name, in
+                     which mode; their pools, built on first use
     tokens.py        TokenStore, TokenHolder: named, scoped access tokens
     pool_factory.py  WorkerPoolFactory: a resolved model -> a WorkerPool, wired to launch
     admin/           the server's own resources

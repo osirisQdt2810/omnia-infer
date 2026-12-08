@@ -15,8 +15,9 @@ and a speech-recognition model on its processor. There is no image model on the 
    engine has no Mac GPU build):
    `.venv/bin/omnia-infer models prepare qwen3-1.7b-q4_k_m --mode gpu`, then
    `.venv/bin/omnia-infer models prepare whisper-small.en --mode cpu`
-5. Choose them. This downloads the models (about 1.1 GB and 0.5 GB):
-   `.venv/bin/omnia-infer selection set --text qwen3-1.7b-q4_k_m:gpu --stt whisper-small.en:cpu`
+5. Download the models (about 1.1 GB and 0.5 GB):
+   `.venv/bin/omnia-infer models fetch qwen3-1.7b-q4_k_m --mode gpu`, then
+   `.venv/bin/omnia-infer models fetch whisper-small.en --mode cpu`
 6. Create a token for Omnia, and copy it now, because it is shown only once:
    `.venv/bin/omnia-infer token issue my-mac --admin`
 
@@ -44,7 +45,7 @@ with:
 | Text model | `qwen3-1.7b-q4_k_m` (press ↻ Load models and pick it) |
 | Speech model | `whisper-small.en` |
 
-On a Mac with 16 GB, `qwen3-4b-instruct-2507-q4_k_m` answers better: prepare it and choose it the
-same way, or pick it from Omnia's endpoint card. For other models, see
+On a Mac with 16 GB, `qwen3-4b-instruct-2507-q4_k_m` answers better: prepare and download it the
+same way, or download it from Omnia's endpoint card. For other models, see
 [change or add models](models.md). Omnia can also install and run all of this for you:
 [installed from Omnia](from-omnia.md).

@@ -4,9 +4,9 @@ response (§2.8's error model). No FastAPI, no httpx: a service module may be im
 without either.
 
 Holds: ``UnknownModel``, ``ModelNotReady``, ``ModelNotPrepared``, ``ModelNotOffered``,
-``ModeUnsupported``, ``EngineUnusableFailure``, ``DiskFull``, ``FetchFailed``,
-``GpuUnavailable``, ``EngineBusyFailure``, ``QueueFullFailure``, ``EngineError``, ``ExceedContextSize``,
-``ModelNotServedFailure``.
+``ModelNotInstalled``, ``ModeUnsupported``, ``EngineUnusableFailure``, ``DiskFull``,
+``FetchFailed``, ``GpuUnavailable``, ``EngineBusyFailure``, ``QueueFullFailure``, ``EngineError``,
+``ExceedContextSize``.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ from omnia_infer.core.errors import InferFailure
 
 
 class UnknownModel(InferFailure):
-    """A choice names a model id nothing pinned has ever heard of (``PUT /admin/selection``,
-    ``PUT /setup``) — a usage mistake, never a server fault."""
+    """A request names a model id nothing pinned has ever heard of — a usage mistake, never a
+    server fault."""
 
     code = ErrorCode.UNKNOWN_MODEL
 
@@ -49,6 +49,16 @@ class ModelNotOffered(InferFailure):
     def __init__(self, message: str, *, model: str, mode: str, filter: str,  # noqa: A002
                 **extra: Any) -> None:
         super().__init__(message, model=model, mode=mode, filter=filter, **extra)
+
+
+class ModelNotInstalled(InferFailure):
+    """A known model whose weights are not installed in the mode asked for (``mode``), or in any
+    mode this server can run it in (``mode`` "")."""
+
+    code = ErrorCode.MODEL_NOT_INSTALLED
+
+    def __init__(self, message: str, *, model: str, mode: str, **extra: Any) -> None:
+        super().__init__(message, model=model, mode=mode, **extra)
 
 
 class ModeUnsupported(InferFailure):
@@ -104,6 +114,3 @@ class EngineError(InferFailure):
 class ExceedContextSize(InferFailure):
     code = ErrorCode.EXCEED_CONTEXT_SIZE_ERROR
 
-
-class ModelNotServedFailure(InferFailure):
-    code = ErrorCode.MODEL_NOT_SERVED

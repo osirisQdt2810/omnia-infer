@@ -7,12 +7,12 @@ depth, explicit in the one router that needs it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
-from fastapi import Depends, Request
+from fastapi import Depends, Header, Request
 from fastapi.params import Depends as DependsType
 
-from omnia_infer.client.schemas.values import Scope
+from omnia_infer.client.schemas.values import MODE_HEADER, Scope
 from omnia_infer.core.errors import Forbidden
 
 if TYPE_CHECKING:
@@ -36,3 +36,19 @@ class ApiDependencies:
             return holder
 
         return Depends(checker)
+
+    @staticmethod
+    def mode_header() -> DependsType:
+        """A model route's ``dependencies=[...]`` entry that documents the ``X-Omnia-Mode``
+        request header in the contract; reading it is the inference service's own
+        (``ModelResolver``), so this does nothing with it."""
+
+        def documented(mode: Optional[str] = Header(
+                None, alias=MODE_HEADER,
+                description="cpu or gpu: the mode to run the model in. Without it: the mode "
+                            "it is loaded in now, else GPU where it is installed and viable, "
+                            "else CPU. A mode it is not installed in is 404 "
+                            "model_not_installed.")) -> None:
+            return None
+
+        return Depends(documented)

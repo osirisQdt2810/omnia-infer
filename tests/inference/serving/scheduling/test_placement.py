@@ -1,7 +1,10 @@
-"""``Placement``: prefer a held device; on ``single_device``, stop the idle resident in the way."""
+"""``Placement``: pack onto the held GPUs, take a new one only under ``max_gpus``, make room by
+unloading the least recently used idle models, offload a bounded share, otherwise wait for a
+busy resident to drain — never interrupting it."""
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 
 import pytest
@@ -12,103 +15,247 @@ from tests.helpers import fake_probe, gpu
 
 
 class FakeWorker:
-    def __init__(self, device=None, running=True):
+    def __init__(self, device, *, idle_for=0.0, on_unload=None):
         self.device = device
-        self.running = running
+        self.running = True
+        self.offload = 0.0
         self.unloaded_with = None
+        self._idle_for = idle_for
+        self._on_unload = on_unload
+
+    def idle_seconds(self):
+        return self._idle_for
 
     async def unload(self, reason):
         self.running = False
         self.unloaded_with = reason
+        if self._on_unload is not None:
+            self._on_unload()
 
 
-async def test_without_single_device_each_model_gets_its_own_device():
-    probe = fake_probe([gpu(0, used=0), gpu(1, used=0)])
-    placement = Placement(probe, single_device=False)
-    device = await placement.place(1000, [])
-    assert device.index in (0, 1)
+class FakePool:
+    def __init__(self, busy=0):
+        self.requests = busy
+        self.draining = False
+
+    def busy(self):
+        return self.requests
+
+    def drain(self):
+        self.draining = True
+
+    def undrain(self):
+        self.draining = False
 
 
-async def test_single_device_reuses_the_held_device_when_it_fits():
-    probe = fake_probe([gpu(0, used=1000, total=24000)])
-    placement = Placement(probe, single_device=True)
-    held = FakeWorker(device=gpu(0, used=1000, total=24000))
-    residents = [Resident("other", held, required_mib=1000, in_flight=lambda: 0)]
-    device = await placement.place(500, residents)
-    assert device.index == 0
+class Card:
+    """One GPU whose used memory follows what runs on it, as a real probe re-reads it."""
+
+    def __init__(self, index, total=24000, base_used=0):
+        self.index, self.total, self.base_used = index, total, base_used
+        self.residents: list[Resident] = []
+
+    def device(self):
+        used = self.base_used + sum(r.required_mib for r in self.residents if r.worker.running)
+        return gpu(self.index, used=used, total=self.total)
+
+    def resident(self, name, mib, *, busy=0, idle_for=0.0):
+        worker = FakeWorker(gpu(self.index, total=self.total), idle_for=idle_for)
+        resident = Resident(name, worker, mib, FakePool(busy))
+        self.residents.append(resident)
+        return resident
 
 
-async def test_single_device_stops_an_idle_resident_to_make_room():
-    """Freed memory only shows up once the probe is asked again — a real probe re-reads the
-    device after the evicted process is gone; this fake mimics that by updating what it
-    reports the moment ``unload`` runs, the same signal a real ``nvidia-smi`` read would give."""
-    state = {"used": 23000}
+class CardProbe:
+    """A probe over :class:`Card`s, eligible unless a card says otherwise."""
 
-    class ShrinkingProbe:
-        registry_name = "nvidia"
+    registry_name = "nvidia"
+    user_exclusive = True
 
-        def list_devices(self):
-            return [gpu(0, used=state["used"], total=24000)]
+    def __init__(self, *cards, foreign=()):
+        self.cards = cards
+        self.foreign = set(foreign)
 
-        def pick(self, required_mib, prefer=(), *, single_device=False, computes=True):
-            device = self.list_devices()[0]
-            return device if device.has_room(required_mib) else None
+    def effective_devices(self):
+        return [dataclasses.replace(card.device(), owners_known=True,
+                                    foreign_apps=1 if card.index in self.foreign else 0)
+                for card in self.cards]
 
-        def eligibility(self, device):
-            return device.eligibility(True)
-
-    placement = Placement(ShrinkingProbe(), single_device=True)
-    held = FakeWorker(device=gpu(0, used=23000, total=24000))
-
-    async def unload(reason):
-        held.running = False
-        held.unloaded_with = reason
-        state["used"] = 0
-
-    held.unload = unload
-    residents = [Resident("other", held, required_mib=23000, in_flight=lambda: 0)]
-    device = await placement.place(2000, residents, make_room=True)
-    assert device.index == 0
-    assert held.unloaded_with == "making room for another model"
+    def eligibility(self, device):
+        return device.eligibility(self.user_exclusive)
 
 
-async def test_single_device_refuses_without_make_room_when_it_does_not_fit():
-    probe = fake_probe([gpu(0, used=23000, total=24000)])
-    placement = Placement(probe, single_device=True)
-    held = FakeWorker(device=gpu(0, used=23000, total=24000))
-    residents = [Resident("other", held, required_mib=23000, in_flight=lambda: 0)]
-    with pytest.raises(EngineBusy, match="does not fit"):
-        await placement.place(2000, residents, make_room=False)
+def _everyone(*cards):
+    return lambda: [r for card in cards for r in card.residents]
 
 
-class TestSingleDeviceOnACardAnotherUserJoined:
-    """``single_device`` with a resident already running on the card: ``[devices] exclusive``
-    is checked on that held card itself (the probe's ``pick`` is not asked then)."""
+async def _still_waiting(task):
+    """Assert ``task`` (a placement) is waiting, then cancel it and see it end."""
+    await asyncio.sleep(0.05)
+    assert not task.done()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
-    @staticmethod
-    def _held(own_apps=0, foreign_apps=0):
-        card = dataclasses.replace(gpu(0, used=1000, total=24000), owners_known=True,
-                                   own_apps=own_apps, foreign_apps=foreign_apps)
-        worker = FakeWorker(device=card)
-        return fake_probe([card]), worker, [Resident("other", worker, 1000, lambda: 0)]
 
-    async def test_a_card_holding_only_our_own_processes_still_places(self):
-        probe, _worker, residents = self._held(own_apps=1)
-        device = await Placement(probe, single_device=True).place(500, residents)
-        assert device.id == "nvidia:0"
+async def _place(placement, need, residents, **kwargs):
+    seat = await placement.place(need, residents, **kwargs)
+    seat.release()
+    return seat
 
-    async def test_a_card_another_user_joined_is_refused_and_nothing_is_drained(self):
-        probe, worker, residents = self._held(own_apps=1, foreign_apps=1)
+
+class TestPacking:
+    async def test_two_models_share_one_gpu_while_they_fit(self):
+        card = Card(0)
+        card.resident("a", 8000)
+        seat = await _place(Placement(CardProbe(card, Card(1))), 8000, _everyone(card))
+        assert seat.device.id == "nvidia:0" and seat.offload == 0.0
+
+    async def test_the_held_gpu_left_fullest_is_chosen(self):
+        roomy, snug = Card(0), Card(1)
+        roomy.resident("a", 2000)
+        snug.resident("b", 14000)
+        placement = Placement(CardProbe(roomy, snug), max_gpus=2)
+        seat = await _place(placement, 8000, _everyone(roomy, snug))
+        assert seat.device.id == "nvidia:1"
+
+    async def test_with_nothing_held_a_free_gpu_is_taken(self):
+        seat = await _place(Placement(CardProbe(Card(0), Card(1))), 8000, lambda: [])
+        assert seat.device.id == "nvidia:1"
+
+
+class TestTheGpuCap:
+    async def test_with_one_gpu_a_second_is_never_taken_the_lru_idle_model_goes(self):
+        card = Card(0)
+        recent = card.resident("recent", 10000, idle_for=5)
+        old = card.resident("old", 10000, idle_for=600)
+        seat = await _place(Placement(CardProbe(card, Card(1)), max_gpus=1), 8000,
+                            _everyone(card))
+        assert seat.device.id == "nvidia:0"
+        assert old.worker.unloaded_with == "making room for another model"
+        assert recent.worker.running
+
+    async def test_with_two_gpus_a_second_is_taken_and_nothing_is_unloaded(self):
+        card = Card(0)
+        a = card.resident("a", 10000)
+        b = card.resident("b", 10000)
+        seat = await _place(Placement(CardProbe(card, Card(1)), max_gpus=2), 8000,
+                            _everyone(card))
+        assert seat.device.id == "nvidia:1"
+        assert a.worker.running and b.worker.running
+
+    async def test_a_busy_model_is_never_unloaded_for_room(self):
+        card = Card(0)
+        busy = card.resident("busy", 10000, busy=1, idle_for=900)
+        idle = card.resident("idle", 10000, idle_for=1)
+        await _place(Placement(CardProbe(card)), 8000, _everyone(card))
+        assert busy.worker.running and not idle.worker.running
+
+
+class TestOffload:
+    async def test_an_offloadable_model_keeps_a_bounded_share_in_ram(self):
+        card = Card(0, total=10000)
+        card.resident("a", 2000, busy=1)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 64000)
+        seat = await _place(placement, 9000, _everyone(card), offloadable=True)
+        assert seat.device.id == "nvidia:0"
+        assert seat.offload == pytest.approx(0.12)
+
+    async def test_an_engine_that_cannot_offload_waits_instead(self):
+        card = Card(0, total=10000)
+        resident = card.resident("a", 2000, busy=1)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 64000)
+        task = asyncio.create_task(placement.place(9000, _everyone(card)))
+        await asyncio.sleep(0.05)
+        assert resident.pool.draining
+        await _still_waiting(task)
+        assert not resident.pool.draining
+
+    async def test_more_than_max_offload_is_not_offloaded(self):
+        card = Card(0, total=10000)
+        card.resident("a", 4000, busy=1)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 64000)
+        await _still_waiting(asyncio.create_task(
+            placement.place(9000, _everyone(card), offloadable=True)))
+
+    async def test_no_offload_when_the_ram_has_no_room_for_it(self):
+        card = Card(0, total=10000)
+        card.resident("a", 2000, busy=1)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 500)
+        await _still_waiting(asyncio.create_task(
+            placement.place(9000, _everyone(card), offloadable=True)))
+
+    async def test_an_idle_model_is_unloaded_before_anything_is_offloaded(self):
+        card = Card(0, total=10000)
+        idle = card.resident("a", 2000)
+        placement = Placement(CardProbe(card), host_ram_free=lambda: 64000)
+        seat = await _place(placement, 9000, _everyone(card), offloadable=True)
+        assert seat.offload == 0.0 and not idle.worker.running
+
+
+class TestWaiting:
+    async def test_over_the_cap_the_load_waits_for_a_busy_model_then_takes_its_place(self):
+        card = Card(0)
+        busy = card.resident("busy", 20000, busy=1)
+        placement = Placement(CardProbe(card, Card(1)), max_gpus=1)
+        task = asyncio.create_task(_place(placement, 8000, _everyone(card)))
+        await asyncio.sleep(0.05)
+        assert not task.done() and busy.worker.running and busy.pool.draining
+        busy.pool.requests = 0
+        placement.notify()
+        seat = await asyncio.wait_for(task, 1)
+        assert seat.device.id == "nvidia:0" and not busy.worker.running
+        assert not busy.pool.draining
+
+    async def test_nothing_of_its_own_to_make_room_is_engine_busy_at_once(self):
+        card = Card(0, base_used=20000)
+        with pytest.raises(EngineBusy, match="even with every model of its own"):
+            await _place(Placement(CardProbe(card)), 8000, lambda: [])
+
+    async def test_a_model_bigger_than_any_gpu_is_engine_busy(self):
+        card = Card(0)
+        card.resident("a", 2000, busy=1)
+        with pytest.raises(EngineBusy):
+            await _place(Placement(CardProbe(card)), 30000, _everyone(card))
+
+
+class TestExclusive:
+    async def test_a_gpu_another_user_computes_on_is_never_taken(self):
+        seat = await _place(Placement(CardProbe(Card(0), Card(1), foreign={1}), max_gpus=2),
+                            8000, lambda: [])
+        assert seat.device.id == "nvidia:0"
+
+    async def test_every_gpu_another_users_is_devices_in_use(self):
+        with pytest.raises(DevicesInUse, match="every GPU is in use by another user"):
+            await _place(Placement(CardProbe(Card(0), foreign={0})), 8000, lambda: [])
+
+    async def test_a_held_gpu_another_user_joined_is_not_made_room_on(self):
+        card = Card(0)
+        idle = card.resident("idle", 20000)
+        placement = Placement(CardProbe(card, Card(1), foreign={0}), max_gpus=1)
         with pytest.raises(DevicesInUse, match="nvidia:0 is now in use by another user"):
-            await Placement(probe, single_device=True).place(500, residents, make_room=True)
-        assert worker.running and worker.unloaded_with is None
+            await _place(placement, 8000, _everyone(card))
+        assert idle.worker.running
 
-    async def test_a_model_that_only_takes_a_place_is_not_refused(self):
-        probe, _worker, residents = self._held(foreign_apps=1)
-        device = await Placement(probe, single_device=True).place(0, residents, computes=False)
-        assert device.id == "nvidia:0"
-
-    async def test_turned_off_the_shared_card_places_as_before(self):
-        probe, _worker, residents = self._held(foreign_apps=1)
+    async def test_turned_off_a_shared_gpu_is_used_as_before(self):
+        probe = CardProbe(Card(0), foreign={0})
         probe.user_exclusive = False
-        assert (await Placement(probe, single_device=True).place(500, residents)).id == "nvidia:0"
+        seat = await _place(Placement(probe), 8000, lambda: [])
+        assert seat.device.id == "nvidia:0"
+
+
+async def test_a_model_on_the_cpu_only_takes_a_place_at_once():
+    probe = fake_probe([gpu(0, used=20000, busy=True)])
+    seat = await Placement(probe).place(0, lambda: [], computes=False)
+    assert seat.device.id == "nvidia:0"
+
+
+async def test_a_seat_holds_the_turn_until_released():
+    placement = Placement(CardProbe(Card(0), Card(1)), max_gpus=2)
+    first = await placement.place(1000, lambda: [])
+    second = asyncio.create_task(placement.place(1000, lambda: []))
+    await asyncio.sleep(0.02)
+    assert not second.done()
+    first.release()
+    first.release()  # idempotent
+    (await asyncio.wait_for(second, 1)).release()

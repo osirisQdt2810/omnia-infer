@@ -13,7 +13,8 @@ def test_openapi_prints_a_json_document_with_the_known_routes(tmp_path, capsys):
     assert code == 0
     schema = json.loads(capsys.readouterr().out)
     assert "/v1/chat/completions" in schema["paths"]
-    assert "/admin/selection" in schema["paths"]
+    assert "/admin/models/{model_id}/fetch" in schema["paths"]
+    assert "/admin/selection" not in schema["paths"]
 
 
 def test_openapi_needs_no_existing_home(tmp_path, capsys):

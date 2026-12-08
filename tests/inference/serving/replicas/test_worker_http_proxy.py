@@ -20,15 +20,13 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omnia_infer.core.home import HomeLayout
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.devices.probes.cpu import CpuProbe
 from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.install.state.models import ModelLibrary
-from omnia_infer.inference.serving import ConfigSwap, ModelManager, RequestQueue, Worker, WorkerPool
+from omnia_infer.inference.serving import ModelManager, RequestQueue, Worker, WorkerPool
 from omnia_infer.server.api.routes.openai.audio import AudioRouter
 from omnia_infer.server.api.routes.openai.chat import ChatRouter
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
-from omnia_infer.server.services.jobs import JobBoard
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):
@@ -57,23 +55,37 @@ class _RunningGroup:
         return None
 
 
+class _OneModel:
+    """``InstalledModels`` resolving every request to the one model registered here."""
+
+    def __init__(self, ref: ModelRef) -> None:
+        self.ref = ref
+
+    def resolve(self, kind, model_id, mode=None) -> ModelRef:
+        return self.ref
+
+    def ensure(self, ref) -> None:
+        pass
+
+
 def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: str,
-                            worker_port: int, tmp_path) -> None:
-    pool = WorkerPool(model_id, 0, tmp_path, launch_factory=lambda port, device: None)
-    worker = Worker(model_id, lambda port, device: None, worker_port, tmp_path)
+                            worker_port: int, tmp_path) -> ModelRef:
+    pool = WorkerPool(model_id, 0, tmp_path, launch_factory=lambda port, device, offload: None)
+    worker = Worker(model_id, lambda port, device, offload: None, worker_port, tmp_path)
     worker._group = _RunningGroup()  # "already running": send() never has to start it
     pool._workers.append(worker)
     pool._queues.append(RequestQueue())
-    model_manager.register(model_id, kind, pool, "cpu", False, "echo")
+    ref = ModelRef(model_id, Mode.CPU)
+    model_manager.register(ref, kind, pool, "cpu", "echo")
+    return ref
 
 
-def _app(model_manager: ModelManager, tmp_path) -> FastAPI:
-    inference = InferenceService(model_manager, ModelResolver(model_manager),
-                                 ModelLibrary(tmp_path / "library.json"), JobBoard(),
-                                 ConfigSwap(), HomeLayout(tmp_path))
+def _app(model_manager: ModelManager, ref: ModelRef) -> FastAPI:
+    installed = _OneModel(ref)
+    inference = InferenceService(model_manager, ModelResolver(installed), installed)
     app = FastAPI()
     app.include_router(ChatRouter(inference).router())
-    app.include_router(AudioRouter(inference, VoiceDirectory(ModelCatalog(), model_manager))
+    app.include_router(AudioRouter(inference, VoiceDirectory(ModelCatalog(), installed))
                        .router())
     return app
 
@@ -84,9 +96,9 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         model_manager = ModelManager({"cpu": CpuProbe()})
-        _register_a_real_worker(model_manager, "echo-model", "text",
-                                server.server_address[1], tmp_path)
-        app = _app(model_manager, tmp_path)
+        ref = _register_a_real_worker(model_manager, "echo-model", "text",
+                                      server.server_address[1], tmp_path)
+        app = _app(model_manager, ref)
         # "model" must match the registered id exactly (routing), so Worker._rewritten()'s own
         # overwrite is a same-value no-op; a non-ASCII character still forces the rewritten
         # body to GROW (json.dumps() escapes it to "\\uXXXX", httpx's own encoder does not) —
@@ -96,7 +108,8 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
         with TestClient(app) as client:
             response = client.post(
                 "/v1/chat/completions", json=body,
-                headers={"Connection": "close", "Host": "evil.example", "X-Extra": "kept"})
+                headers={"Connection": "close", "Host": "evil.example", "X-Extra": "kept",
+                         "X-Omnia-Mode": "cpu"})
 
         assert response.status_code == 200
         echoed = response.json()
@@ -109,8 +122,9 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
         # unrelated ones:
         assert headers["host"] == f"127.0.0.1:{server.server_address[1]}"
         assert headers["connection"] == "keep-alive"
-        # an ordinary header is untouched:
+        # an ordinary header is untouched; the gateway's own mode header never reaches it:
         assert headers["x-extra"] == "kept"
+        assert "x-omnia-mode" not in headers
     finally:
         server.shutdown()
 
@@ -120,9 +134,9 @@ def test_audio_transcriptions_forwards_a_multipart_body_intact(tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         model_manager = ModelManager({"cpu": CpuProbe()})
-        _register_a_real_worker(model_manager, "echo-model", "stt",
-                                server.server_address[1], tmp_path)
-        app = _app(model_manager, tmp_path)
+        ref = _register_a_real_worker(model_manager, "echo-model", "stt",
+                                      server.server_address[1], tmp_path)
+        app = _app(model_manager, ref)
         request = httpx.Request("POST", "http://x/", files={"file": ("a.wav", b"RIFF....WAVE",
                                                                      "audio/wav")})
         content_type, raw_body = request.headers["content-type"], request.read()

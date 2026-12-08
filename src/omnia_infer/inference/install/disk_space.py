@@ -1,4 +1,5 @@
-"""Whether the disk has room for a fetch, asked before anything is downloaded.
+"""Whether the disk has room for a fetch, asked before anything is downloaded; and what a
+folder takes, so a removal says what it freed.
 
 A download that runs the disk full fails part-way, after minutes, with an operating-system error
 that names neither the fetch nor the room it needed. Asked first, the answer is immediate and
@@ -57,6 +58,19 @@ class DiskSpace:
         wanted = int(needed * HEADROOM)
         if free < wanted:
             raise DiskFullError(wanted, free)
+
+    @staticmethod
+    def used(folder: Path) -> int:
+        """Bytes every file under ``folder`` takes (0 when there is no such folder): what
+        deleting it frees."""
+        total = 0
+        for path in Path(folder).rglob("*"):
+            try:
+                if path.is_file() and not path.is_symlink():
+                    total += path.stat().st_size
+            except OSError:
+                continue
+        return total
 
     @staticmethod
     def unpacked(archives: Iterable[PinnedAsset]) -> int:
