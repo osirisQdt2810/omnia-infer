@@ -1,7 +1,8 @@
 """The launch contract between an engine and the serving layer.
 
     ServedModel   one model this gateway serves, as the catalog and the serving layer see it
-    EngineEnv     one engine's own venv: its interpreter, scripts and site-packages (§2.6, D3)
+    EngineEnv     one engine's own env: a venv (its interpreter, scripts and site-packages,
+                  §2.6, D3), or an unpacked release archive and the binary it holds
     WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``
     InsufficientMemory  ``launch()``'s refusal: the chosen device lacks the memory the model
                   needs, so nothing is started
@@ -17,7 +18,7 @@ from __future__ import annotations
 import dataclasses
 import os
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 
 @dataclasses.dataclass(frozen=True)
@@ -52,6 +53,9 @@ class EngineEnv:
     model_cache: Path
     #: Extra folders a launched worker loads libraries from (a GPU runtime's, §2.4).
     library_dirs: tuple[str, ...] = ()
+    #: Where an archive build keeps its runnable binary under ``root``: its plan's
+    #: ``BinaryRequirement.binary_path``, the one the install unpacked; "" for a venv.
+    binary_path: str = ""
 
     @property
     def python(self) -> Path:
@@ -61,6 +65,11 @@ class EngineEnv:
         folder = "Scripts" if os.name == "nt" else "bin"
         suffix = ".exe" if os.name == "nt" else ""
         return self.root / folder / f"{name}{suffix}"
+
+    @property
+    def binary(self) -> Optional[Path]:
+        """The archive build's runnable binary; None for an env with none (a venv)."""
+        return self.root / self.binary_path if self.binary_path else None
 
     @property
     def site_dir(self) -> Path:

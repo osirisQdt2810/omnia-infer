@@ -7,7 +7,10 @@ forced offline, never the real HF repo id a hand config still self-fetches."""
 
 from __future__ import annotations
 
+import io
 import sys
+import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -18,6 +21,8 @@ from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelOffer
 from omnia_infer.inference.engines.launch import EngineEnv, InsufficientMemory
+from omnia_infer.inference.engines.text.llamacpp import LlamaCppEngine
+from omnia_infer.inference.install.engine import EngineInstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 
@@ -67,7 +72,53 @@ def variant_accelerator(spec, mode: Mode) -> str:
     return "cuda"
 
 
+def _tarball(path: Path) -> None:
+    """A macOS/Linux release archive's shape: everything in a ``llama-b12977/`` folder."""
+    with tarfile.open(path, "w:gz") as bundle:
+        for name in ("llama-b12977/llama-server", "llama-b12977/libllama.so"):
+            info = tarfile.TarInfo(name)
+            bundle.addfile(info, io.BytesIO(b""))
+
+
+def _flat_zip(path: Path) -> None:
+    """A Windows release archive's shape: ``llama-server.exe`` at the root, by its DLLs."""
+    with zipfile.ZipFile(path, "w") as bundle:
+        for name in ("llama-server.exe", "llama-server-impl.dll", "ggml.dll"):
+            bundle.writestr(name, b"")
+
+
+class ArchiveFetch:
+    """A pinned fetch that writes a stand-in archive of the real one's shape."""
+
+    def __init__(self, write_archive):
+        self.write_archive = write_archive
+
+    def fetch(self, asset, dest, progress, cancelled=lambda: False):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        self.write_archive(dest)
+        return dest
+
+
 class TestLlamaCpp:
+    @pytest.mark.parametrize(("platform", "write_archive"), [
+        (Platform("macos", "arm64", "cpu"), _tarball),
+        (Platform("linux", "x86_64", "cpu"), _tarball),
+        (Platform("windows", "x86_64", "cpu"), _flat_zip),
+    ], ids=["macos", "linux", "windows"])
+    def test_with_no_operator_binary_it_runs_the_one_the_install_unpacked(
+            self, tmp_path, platform, write_archive):
+        env = Environment(platform, MemoryModel("discrete", 32768))
+        home = _home(tmp_path)
+        plan = LlamaCppEngine().requirements(Mode.CPU, env)
+        installed = EngineInstaller(home.root, home.model_cache, "0", tmp_path / "src",
+                                    fetch=ArchiveFetch(write_archive)).install(
+            "llamacpp", plan, env)
+        assert installed.binary is not None and installed.binary.is_file()
+
+        _spec, _variant, launch = _launch(tmp_path, "qwen3-1.7b-q4_k_m", Mode.CPU, env=env)
+
+        assert launch.argv[0] == str(installed.binary)
+
     def test_the_gguf_path_is_where_fetch_writes_it(self, tmp_path):
         spec, variant, launch = _launch(tmp_path, "qwen3-1.7b-q4_k_m", Mode.CPU)
         asset = variant.assets[0]

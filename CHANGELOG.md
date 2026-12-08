@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.4 (2026-12-09)
+
+### Fixed
+
+- **A model on the managed llama.cpp build starts.** With no operator binary, the gateway looked
+  for `llama-server` in `<home>/engines/llamacpp/env/bin/` (a venv's layout), where the install
+  never puts it, so the model failed to start with a `FileNotFoundError`. The launch now runs the
+  binary where the install unpacked it, read from the same pin. Nothing to reinstall: an env
+  prepared before is found where it already is.
+- **The Windows llama.cpp builds install.** Each pinned archive now names where its own
+  `llama-server` sits: the macOS and Linux tarballs keep it in `llama-b12977/`, the Windows zips
+  (CPU, Vulkan, CUDA) at their root as `llama-server.exe`. Before, every archive was read as the
+  tarballs' layout, so preparing llama.cpp on Windows stopped with `engine_unusable`.
+
+### Added
+
+- `serve` logs one warning at start for a `[context."<id>"]` table whose id a hand `[[models]]`
+  entry also serves: the hand entry takes the catalog model's place, so the table has no effect.
+
 ## 0.8.3 (2026-12-08)
 
 ### Added

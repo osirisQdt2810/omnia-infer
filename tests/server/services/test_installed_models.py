@@ -10,7 +10,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, NotConfigured
-from omnia_infer.core.home import HomeLayout
+from omnia_infer.core.home import ContextStore, HomeLayout
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import (
@@ -60,6 +60,7 @@ class Factory:
     def __init__(self, logs):
         self.logs = logs
         self.built = []
+        self.context_store = ContextStore(logs / "config.toml")
 
     def build(self, spec, mode, variant):
         self.built.append(ModelRef(spec.id, mode))
