@@ -62,5 +62,6 @@ nothing beyond the Python standard library, so a program that cannot install Fas
 copy it instead: Omnia copies `omnia_infer/__init__.py` and `omnia_infer/client/` into the add-on.
 
 What it downloads and keeps stays inside its home folder (this one, for a checkout): engines and
-llama.cpp builds in `engines/`, models in `models/`, CUDA libraries in `bin/`, tokens and logs in
+llama.cpp builds in `engines/`, models in `models/` (or the folder `serve --models-dir`,
+`OMNIA_INFER_MODELS_DIR` or `[paths] models` names), CUDA libraries in `bin/`, tokens and logs in
 `state/`, and what is chosen in `config.toml`. None of them is ever committed.

@@ -1,7 +1,7 @@
 """What is installed, as recorded under the home's ``state/``.
 
     engines.py   InstallRecord, EngineInstallEntry: ``state/installed.json``
-    models.py    ModelLibrary, LibraryEntry: ``state/library.json``
+    models.py    ModelLibrary, LibraryEntry: ``state/library.json`` (weights only)
 """
 
 from omnia_infer.inference.install.state.engines import EngineInstallEntry, InstallRecord

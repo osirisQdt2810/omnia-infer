@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 import omnia_infer
-from omnia_infer.core.home import DevicesStore, HomeLayout, SelectionStore
+from omnia_infer.core.home import DevicesStore, HomeLayout, ModelsDirResolver, SelectionStore
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
 from omnia_infer.devices.machine import Environment
@@ -54,8 +54,11 @@ class Container:
                 public_docs: bool = True,
                 model_filter_raw: Optional[str] = None,
                 operator_binaries: Optional[Mapping[str, str]] = None,
-                shared_gpus: bool = False, single_device: bool = False) -> None:
-        self.home = HomeLayout(home_root)
+                shared_gpus: bool = False, single_device: bool = False,
+                models_dir: str | Path | None = None) -> None:
+        """``models_dir``: ``serve --models-dir``, the weights folder ahead of
+        ``OMNIA_INFER_MODELS_DIR`` and ``[paths] models`` (``ModelsDirResolver``)."""
+        self.home = HomeLayout(home_root, ModelsDirResolver(home_root).resolve(models_dir))
         self.home.ensure()
         self.version = omnia_infer.__version__
         self.public_docs = public_docs
@@ -101,9 +104,8 @@ class Container:
         self.model_manager = ModelManager(probes, single_device=single_device,
                                           exclusive=not shared_gpus,
                                           user_exclusive=user_exclusive)
-        self.engine_service = EngineService(self.install_record, self.model_library,
-                                            self.engine_uninstaller, self.home.engines_dir,
-                                            self.model_manager)
+        self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
+                                            self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
         self.config_swap = ConfigSwap()
         self.selection_store = SelectionStore(self.home.config_file)
@@ -114,7 +116,8 @@ class Container:
         self.selection_service = SelectionService(
             self.catalog, self.model_offer, self.model_library, self.home, self.model_manager,
             self.config_swap, self.selection_store, self.model_installer,
-            self.worker_pool_factory, self.job_board, model_filter=self.model_filter)
+            self.worker_pool_factory, self.job_board, engine_service=self.engine_service,
+            model_filter=self.model_filter)
         self.selection_restorer = SelectionRestorer(
             self.catalog, self.model_offer, self.selection_service, self.model_manager,
             self.worker_pool_factory, self.home)

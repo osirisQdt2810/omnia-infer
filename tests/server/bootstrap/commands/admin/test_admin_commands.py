@@ -16,6 +16,15 @@ def _init(tmp_path, capsys, **extra_args):
     capsys.readouterr()
 
 
+def _prepare_llamacpp_cpu(tmp_path):
+    """What ``models prepare`` leaves: the ENGINE installed for the mode (any lock still
+    serves, so a pick takes it)."""
+    from omnia_infer.inference.install.state.engines import InstallRecord
+
+    InstallRecord(tmp_path / "state" / "installed.json").mark_installed(
+        "llamacpp", "cpu", "lock", "0.7.5")
+
+
 class TestInit:
     def test_a_fresh_home_is_ready(self, tmp_path, capsys):
         assert cli.main(["init", "--home", str(tmp_path)]) == 0
@@ -144,7 +153,7 @@ class TestSelection:
 
         monkeypatch.setattr(LocalProcessLauncher, "start", record)
         library = ModelLibrary(tmp_path / "state" / "library.json")
-        library.mark_prepared("qwen3-1.7b-q4_k_m", "cpu", "llamacpp")
+        _prepare_llamacpp_cpu(tmp_path)
         library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100)
 
         code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
@@ -186,17 +195,16 @@ class TestWriteLock:
         assert code == 1
         error = json.loads(capsys.readouterr().out.splitlines()[0])
         assert error["code"] == "home_in_use"
-        from omnia_infer.inference.install.state.models import ModelLibrary
+        from omnia_infer.inference.install.state.engines import InstallRecord
 
-        assert ModelLibrary(tmp_path / "state" / "library.json").entry(
-            "qwen3-1.7b-q4_k_m").prepared_modes == ()
+        assert "llamacpp" not in InstallRecord(tmp_path / "state" / "installed.json").read()
 
     def test_selection_set_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
         _init(tmp_path, capsys)
         from omnia_infer.inference.install.state.models import ModelLibrary
 
         library = ModelLibrary(tmp_path / "state" / "library.json")
-        library.mark_prepared("qwen3-1.7b-q4_k_m", "cpu", "llamacpp")
+        _prepare_llamacpp_cpu(tmp_path)
         library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100)
         self._hold(tmp_path)
 

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.7.5 (2026-12-08)
+
+### Changed
+
+- **A model's environment is its engine's.** "Prepared" is no longer recorded per model: a
+  model's `env` in a mode (`GET /admin/models`) comes from its resolved engine's install for
+  that mode alone, so preparing one Whisper size prepares every size on faster_whisper, and
+  `?prepared=true` lists them all. A matching lock is `prepared`, another lock is
+  `update_available`, an adopted operator binary is `prepared`, and anything else is
+  `not_prepared`. `PUT /admin/selection` refuses `409 model_not_prepared` by the same rule (an
+  `update_available` engine still serves a pick).
+- `DELETE /admin/models/{id}?part=env` (and `part=all`) removes the ENGINE's env for the mode,
+  so every model on that engine becomes not prepared there, and each one served in that mode
+  stops. The env folder, shared by an engine's modes, is deleted once no mode is left and no
+  hand-config model still runs on it.
+- `state/library.json` keeps weights only: `prepared_modes` and `engines` are no longer
+  written, and are ignored when an older file still has them.
+
+### Added
+
+- **Where the weights live**: `serve --models-dir <dir>`, `OMNIA_INFER_MODELS_DIR`, or
+  `[paths] models = "<dir>"` in `config.toml` (relative to the home), in that order of
+  precedence, instead of `<home>/models`. Every fetch, every worker's weights path and every
+  engine cache (`HF_HUB_CACHE` of a catalog pick, `LLAMA_CACHE`) follow it; engine envs and
+  state stay under the home.
+
 ## 0.7.4 (2026-12-08)
 
 - The sentence-embedding model is listed as "MiniLM".
