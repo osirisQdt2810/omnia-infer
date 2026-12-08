@@ -20,6 +20,7 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from omnia_infer.core.home import HomeLayout
 from omnia_infer.devices.probes.cpu import CpuProbe
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.install.state.models import ModelLibrary
@@ -69,7 +70,7 @@ def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: st
 def _app(model_manager: ModelManager, tmp_path) -> FastAPI:
     inference = InferenceService(model_manager, ModelResolver(model_manager),
                                  ModelLibrary(tmp_path / "library.json"), JobBoard(),
-                                 ConfigSwap())
+                                 ConfigSwap(), HomeLayout(tmp_path))
     app = FastAPI()
     app.include_router(ChatRouter(inference).router())
     app.include_router(AudioRouter(inference, VoiceDirectory(ModelCatalog(), model_manager))

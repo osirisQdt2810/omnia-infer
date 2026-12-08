@@ -23,9 +23,7 @@ class ServeCommand(Command):
                             help="serve with /docs and /openapi.json turned off")
         parser.add_argument("--exit-with-stdin", action="store_true",
                             help="stop gracefully, models first, when stdin reaches its end")
-        parser.add_argument("--models-dir",
-                            help="the folder downloaded model weights live in (default: "
-                                 "$OMNIA_INFER_MODELS_DIR, [paths] models, or <home>/models)")
+        self.add_models_dir(parser)
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import resolve_home

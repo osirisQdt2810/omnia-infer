@@ -27,6 +27,7 @@ from omnia_infer.server.services.failures import (
 )
 
 if TYPE_CHECKING:
+    from omnia_infer.core.home import HomeLayout
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.install.state import ModelLibrary
     from omnia_infer.inference.serving import ConfigSwap, ModelManager
@@ -96,10 +97,11 @@ _RECONFIGURING_JOB_KINDS = frozenset({"selection"})
 class InferenceService:
     def __init__(self, model_manager: "ModelManager", resolver: ModelResolver,
                 model_library: "ModelLibrary", job_board: "JobBoard",
-                config_swap: "ConfigSwap") -> None:
+                config_swap: "ConfigSwap", home: "HomeLayout") -> None:
         self.model_manager = model_manager
         self.resolver = resolver
         self.model_library = model_library
+        self.home = home
         self.job_board = job_board
         self.config_swap = config_swap
 
@@ -135,7 +137,7 @@ class InferenceService:
         # checked (§2.9: a hand model is ready the moment it is registered).
         if self.model_library.tracks(model_id):
             entry = self.model_library.entry(model_id)
-            if not entry.weights_present:
+            if not entry.present_in(self.home.model_dir(kind, model_id)):
                 raise ModelNotReady(f"{model_id!r} is still being prepared; try again shortly",
                                    model=model_id, mode="", missing="weights")
         # A served model keeps answering while a selection/prepare job for its own kind is

@@ -21,7 +21,8 @@ class SelectionCommand(Command):
     help = "show or change what this server serves"
 
     def configure(self, parser: argparse.ArgumentParser) -> None:
-        homed = [self.home_parent()]  # --home either side of the action (home_parent's docstring)
+        # --home (and --models-dir) either side of the action (home_parent's docstring)
+        homed = [self.home_parent(), self.models_dir_parent()]
         sub = parser.add_subparsers(dest="action", required=True)
         sub.add_parser("show", parents=homed)
 
@@ -34,7 +35,7 @@ class SelectionCommand(Command):
         from omnia_infer.core.home import resolve_home
         from omnia_infer.server.bootstrap.container import Container
 
-        container = Container(resolve_home(args.home))
+        container = Container(resolve_home(args.home), models_dir=args.models_dir)
         if args.action == "show":
             return self._show(container)
         return asyncio.run(self._set(container, args))

@@ -7,7 +7,7 @@ mode (every Whisper size on faster_whisper, say): :meth:`EngineService.env_state
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.admin.engines import EngineInfo, EngineModeSupport
 from omnia_infer.client.schemas.values import Mode
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.devices.machine import Environment
+    from omnia_infer.inference.engines.requirements import InstallPlan
     from omnia_infer.inference.install import EngineUninstaller
     from omnia_infer.inference.install.state import InstallRecord
     from omnia_infer.inference.serving import ModelManager
@@ -47,17 +48,18 @@ class EngineService:
                                   label=engine_cls.label, modes=modes))
         return out
 
-    def env_state(self, engine: str, mode: Mode, env: "Environment") -> str:
+    def env_state(self, engine: str, mode: Mode, env: "Environment",
+                 plan: "Optional[InstallPlan]" = None) -> str:
         """``engine``'s environment in ``mode``, for every model that resolves to it there:
         ``prepared`` (recorded with this plan's own lock, or an operator's adopted binary,
         which has no lock to compare), ``update_available`` (recorded with another lock) or
-        ``not_prepared``."""
+        ``not_prepared``. ``plan``: its install plan, when the caller already built it."""
         entry = self.install_record.read().get(engine)
         if entry is None or mode.value not in entry.modes:
             return "not_prepared"
         if entry.env == "operator":
             return "prepared"
-        plan = ENGINES.get(engine)().requirements(mode, env)
+        plan = plan or ENGINES.get(engine)().requirements(mode, env)
         return "prepared" if entry.lock_sha256 == lock_fingerprint(plan) else "update_available"
 
     def remove_env(self, engine: str, mode: str) -> bool:

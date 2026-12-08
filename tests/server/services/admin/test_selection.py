@@ -92,7 +92,8 @@ async def test_a_filtered_model_is_refused_as_not_offered(tmp_path):
 async def test_a_prepared_model_with_weights_already_present_updates_with_no_fetch(tmp_path):
     library = ModelLibrary(tmp_path / "library.json")
     _prepare(tmp_path, "llamacpp")
-    library.mark_weights("m", present=True, weights_mib=0)
+    library.mark_weights("m", present=True, weights_mib=0,
+                         weights_dir=HomeLayout(tmp_path).model_dir("text", "m"))
     home = HomeLayout(tmp_path)
     resolver = BackendResolver()
     service = SelectionService(_catalog(), ModelOffer(resolver), library, home,
@@ -149,9 +150,10 @@ async def test_a_second_put_never_writes_back_the_first_puts_stale_table(tmp_pat
     here (the single-consumer JobBoard, ApplySelectionStep building its own table at apply
     time), not asserted on in isolation."""
     library = ModelLibrary(tmp_path / "library.json")
-    for model_id, _kind, engine in (("m", "text", "llamacpp"), ("s", "stt", "faster_whisper")):
+    for model_id, kind, engine in (("m", "text", "llamacpp"), ("s", "stt", "faster_whisper")):
         _prepare(tmp_path, engine)
-        library.mark_weights(model_id, present=True, weights_mib=0)
+        library.mark_weights(model_id, present=True, weights_mib=0,
+                             weights_dir=HomeLayout(tmp_path).model_dir(kind, model_id))
     home = HomeLayout(tmp_path)
     resolver = BackendResolver()
     job_board = JobBoard()
@@ -182,3 +184,26 @@ class _FakeProbe:
 
     def list_devices(self):
         return []
+
+
+async def test_weights_fetched_under_another_models_dir_are_fetched_again(tmp_path):
+    """``--models-dir`` moved: the library's "present" was another folder, so the pick fetches
+    into this one rather than starting a worker on an empty folder."""
+    from omnia_infer.server.services.jobs.fetch_weights import FetchWeightsStep
+
+    _prepare(tmp_path, "llamacpp")
+    library = ModelLibrary(tmp_path / "library.json")
+    library.mark_weights("m", present=True, weights_mib=0,
+                         weights_dir=tmp_path / "old" / "text" / "m")
+    home = HomeLayout(tmp_path, tmp_path / "new")
+    service = SelectionService(_catalog(), ModelOffer(BackendResolver()), library, home,
+                               ModelManager({}), ConfigSwap(), SelectionStore(home.config_file),
+                               model_installer=None,
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path))
+    fetches = []
+
+    service._validate("text", ModelChoice("m", "cpu"), _env(), fetches)
+
+    assert [type(step) for step in fetches] == [FetchWeightsStep]
+    assert fetches[0].dest_dir == tmp_path / "new" / "text" / "m"
