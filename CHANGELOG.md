@@ -52,7 +52,7 @@ memory fits.
   one it leaves fullest; else a new free GPU while fewer than `max_gpus` are held (`[devices]
   exclusive` still keeps it off a GPU another user computes on); else the least recently used
   idle models there are unloaded; else, for an engine that can (llama.cpp's GPU layers, vLLM's
-  `--cpu-offload-gb`, diffusers' CPU offload), part of its weights stays in system RAM — at most
+  `--cpu-offload-gb`; not diffusers, whose offload is all-or-nothing), part of its weights stays in system RAM — at most
   `max_offload` of them (`OMNIA_INFER_MAX_OFFLOAD`, or `[devices] max_offload`; 0.25 by default)
   and only while the RAM has room; else it waits. A waiting load drains the least recently used
   models whose going makes room: their requests in flight finish, new requests for them wait,
