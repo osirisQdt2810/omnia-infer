@@ -55,6 +55,7 @@ _SDXL_TURBO_FILES: tuple[tuple[str, int, str], ...] = (
 IMAGE_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
         id="sdxl-turbo", kind=Kind.IMAGE, name="SDXL Turbo", licence="OpenRAIL++",
+        family="SDXL Turbo",
         variants=(ModelVariant(
             engine="diffusers", modes=(Mode.CPU, Mode.GPU),
             platforms=(PlatformPattern.ANY,),

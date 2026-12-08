@@ -30,7 +30,7 @@ def _piper_voice(voice: str, *, weights_sha256: str, weights_size: int, config_s
     )
     return ModelSpec(
         id=f"piper-{voice}", kind=Kind.TTS, name=f"Piper · {language} · {voice_name}",
-        licence="MIT", language=language,
+        licence="MIT", language=language, family="Piper", size_label=voice_name,
         voices=(VoiceSpec("default", name=name, language=language, gender=gender),),
         variants=(ModelVariant(engine="piper", modes=(Mode.CPU,), assets=assets,
                               fit={Mode.CPU: ModeFit(round(sum(a.size for a in assets)
@@ -51,7 +51,7 @@ def _kokoro() -> ModelSpec:
     assets = model_assets + voice_assets
     return ModelSpec(
         id="kokoro-82m", kind=Kind.TTS, name="Kokoro 82M · 54 English voices",
-        licence="Apache-2.0", language="en", voices=voices,
+        licence="Apache-2.0", language="en", voices=voices, family="Kokoro",
         variants=(ModelVariant(
             engine="kokoro", modes=(Mode.CPU, Mode.GPU), assets=assets,
             fit={Mode.CPU: ModeFit(round(sum(a.size for a in assets) / 1_000_000)),
@@ -81,6 +81,7 @@ def _viet_tts() -> ModelSpec:
     needed to stop the worker's own ``download_model()`` fallback from ever running."""
     return ModelSpec(
         id="viet-tts", kind=Kind.TTS, name="VietTTS", licence="Apache-2.0", language="vi",
+        family="VietTTS",
         voices=(VoiceSpec("nu-nhe-nhang", name="Nu Nhe Nhang", language="vi", gender="Female"),
                VoiceSpec("cdteam", name="CDTeam", language="vi", gender="Male")),
         variants=(ModelVariant(
