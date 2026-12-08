@@ -37,8 +37,8 @@ def _catalog():
     return ModelCatalog([model])
 
 
-def _service(tmp_path, engine_installer, model_installer=None):
-    catalog = _catalog()
+def _service(tmp_path, engine_installer, model_installer=None, catalog=None):
+    catalog = catalog or _catalog()
     resolver = BackendResolver()
     model_offer = ModelOffer(resolver)
     availability = AvailabilityResolver(resolver)
@@ -63,6 +63,20 @@ def _service(tmp_path, engine_installer, model_installer=None):
 
 def _env():
     return Environment(Platform("linux", "x86_64", "cpu"), MemoryModel("discrete", 32768))
+
+
+def test_list_carries_each_models_family_and_size(tmp_path):
+    def spec(model_id, size_label):
+        return ModelSpec(id=model_id, kind=Kind.STT, name=model_id, licence="MIT",
+                         family="Whisper", size_label=size_label,
+                         variants=(ModelVariant("faster_whisper", (Mode.CPU,),
+                                                fit={Mode.CPU: ModeFit(1)}),))
+
+    catalog = ModelCatalog([spec("whisper-tiny", "tiny"), spec("whisper-base", "base")])
+    listing = _service(tmp_path, FakeEngineInstaller(), catalog=catalog).list(
+        _env(), show_all=True)
+    assert [(m.family, m.size_label) for m in listing.models] == [("Whisper", "tiny"),
+                                                                  ("Whisper", "base")]
 
 
 async def test_prepare_runs_ensure_engine_step_only_never_a_fetcher(tmp_path):

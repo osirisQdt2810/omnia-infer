@@ -1,4 +1,4 @@
-"""Sentence vectors: all-MiniLM-L6-v2's own ONNX export, moved byte for byte from Omnia's
+"""Sentence embedding: all-MiniLM-L6-v2's own ONNX export, moved byte for byte from Omnia's
 ``speech_server.py`` ``EMBEDDING_MODEL``."""
 
 from __future__ import annotations
@@ -8,8 +8,8 @@ from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVarian
 
 EMBEDDING_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
-        id="all-minilm-l6-v2", kind=Kind.EMBEDDINGS, name="Sentence vectors (MiniLM)",
-        licence="Apache-2.0",
+        id="all-minilm-l6-v2", kind=Kind.EMBEDDINGS, name="Sentence embedding (MiniLM)",
+        licence="Apache-2.0", family="MiniLM",
         variants=(ModelVariant(
             engine="sentence_onnx", modes=(Mode.CPU,),
             assets=(
