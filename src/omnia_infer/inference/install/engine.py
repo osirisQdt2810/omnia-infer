@@ -133,6 +133,7 @@ class EngineInstaller:
         engine_root = self._home_root / "engines" / engine_name
         env_root = engine_root / "env"
         library_dirs: list[str] = []
+        binary_path = ""
         python_executable = Path(sys.executable)
         # One bar over the whole plan, each step's share by its download size: the first step
         # finishing (a Python already present, say) is not the whole install.
@@ -148,9 +149,10 @@ class EngineInstaller:
                 self._build_pip_env(step, env_root, python_executable, part, cancelled)
             elif isinstance(step, BinaryRequirement):
                 env_root = self._install_binary(engine_root, env_root, step, part, cancelled)
+                binary_path = step.binary_path
             elif isinstance(step, GpuLibsRequirement):
                 library_dirs.append(str(self._install_gpu_libs(step, part, cancelled)))
-        return EngineEnv(env_root, self._model_cache, tuple(library_dirs))
+        return EngineEnv(env_root, self._model_cache, tuple(library_dirs), binary_path)
 
     def refresh_worker_package(self, engine_names: Iterable[str]) -> list[str]:
         """Point every named engine's existing venv at THIS version's worker package: a venv
