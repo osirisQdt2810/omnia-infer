@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Mode
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import GlibcAtLeast, PlatformPattern
 from omnia_infer.inference.engines.base import TextEngine, register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch
@@ -41,7 +42,10 @@ if TYPE_CHECKING:
     from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 
 _RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/b12977"
-_UNPACKED = "llama-b12977/llama-server"
+#: Where each archive keeps ``llama-server``: the macOS and Linux tarballs under a release
+#: folder, the Windows zips at their root, beside the DLLs it loads.
+_IN_FOLDER = "llama-b12977/llama-server"
+_AT_ROOT_EXE = "llama-server.exe"
 _MIB = 1024 * 1024
 
 # cuBLAS 12.8 (CTranslate2 and llama.cpp both load it; shared, §2.4).
@@ -59,24 +63,31 @@ _CUBLAS = {
 }
 
 
-def _binary(name: str, archive_bytes: int, sha256: str) -> BinaryRequirement:
-    return BinaryRequirement(f"{_RELEASE}/{name}", sha256, archive_bytes, _UNPACKED)
+def _binary(name: str, archive_bytes: int, sha256: str, binary_path: str) -> BinaryRequirement:
+    return BinaryRequirement(f"{_RELEASE}/{name}", sha256, archive_bytes, binary_path)
 
 
 _MAC_ARM_CPU = _binary("llama-b12977-bin-macos-arm64.tar.gz", 17066377,
-                      "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9")
+                      "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
+                      _IN_FOLDER)
 _WIN_CPU = _binary("llama-b12977-bin-win-cpu-x64.zip", 25598865,
-                   "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8")
+                   "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8",
+                   _AT_ROOT_EXE)
 _LINUX_CPU = _binary("llama-b12977-bin-ubuntu-x64.tar.gz", 23770604,
-                     "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b")
+                     "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
+                     _IN_FOLDER)
 _WIN_VULKAN = _binary("llama-b12977-bin-win-vulkan-x64.zip", 38599391,
-                      "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f")
+                      "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f",
+                      _AT_ROOT_EXE)
 _LINUX_VULKAN = _binary("llama-b12977-bin-ubuntu-vulkan-x64.tar.gz", 36505403,
-                        "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a")
+                        "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a",
+                        _IN_FOLDER)
 _WIN_CUDA = _binary("llama-b12977-bin-win-cuda-12.4-x64.zip", 375547503,
-                    "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591")
+                    "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591",
+                    _AT_ROOT_EXE)
 _LINUX_CUDA = _binary("llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz", 229754183,
-                      "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9")
+                      "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9",
+                      _IN_FOLDER)
 
 
 def _plan(archive: BinaryRequirement, cuda_key: tuple[str, str] | None = None):
@@ -158,7 +169,7 @@ class LlamaCppEngine(TextEngine):
         options = self.check_options(model)
         source = (["-hf", options.hf_repo, *(["-hff", options.model] if options.model else [])]
                  if options.hf_repo else ["-m", options.model])
-        binary = options.binary or str(env.bin_path("llama-server"))
+        binary = options.binary or self._managed_binary(env)
         cache = model.kv_cache_type
         argv = (binary, *source, "--host", "127.0.0.1", "--port",
                str(port), "--alias", model.id, "-c",
@@ -170,6 +181,18 @@ class LlamaCppEngine(TextEngine):
         return WorkerLaunch(argv=tuple(argv),
                            env={"LLAMA_CACHE": str(env.model_cache / "llama.cpp")},
                            library_dirs=env.library_dirs)
+
+    @staticmethod
+    def _managed_binary(env: "EngineEnv") -> str:
+        """The ``llama-server`` this engine's install unpacked into ``env``.
+
+        Raises:
+            ConfigError: no build of it was installed for this machine and mode.
+        """
+        if env.binary is None:
+            raise ConfigError("no llama.cpp build is installed for this machine: prepare the "
+                              "model's engine, or set [devices.operator_binaries] llamacpp")
+        return str(env.binary)
 
     def can_offload(self, model: "ServedModel") -> bool:
         return int(model.options.get("layers") or 0) > 0

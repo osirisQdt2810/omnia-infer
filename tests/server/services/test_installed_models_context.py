@@ -1,9 +1,12 @@
 """``InstalledModels.check_context``: at start, every ``[context."<id>"]`` names a catalog text
 model by its id, and every installed text model can run with what it sets: else a config error
 then, not a failed request later. A request that still meets one (the table edited while
-serving) is answered ``not_configured``."""
+serving) is answered ``not_configured``. A table for an id a hand ``[[models]]`` entry takes
+changes nothing, and ``serve`` says so once at start."""
 
 from __future__ import annotations
+
+import logging
 
 import pytest
 
@@ -103,3 +106,28 @@ def test_a_request_meeting_settings_it_cannot_run_is_not_configured(tmp_path):
     assert installed.context_tokens(installed.catalog.get(QWEN), Mode.CPU,
                                     installed.state(installed.catalog.get(QWEN),
                                                     Mode.CPU).variant) == 0
+
+
+class TestAHandModelShadowsItsContext:
+    HAND = f"""
+[[models]]
+id = "{QWEN}"
+kind = "text"
+engine = "llamacpp"
+
+[models.options]
+model = "/weights/qwen3.gguf"
+"""
+
+    def test_a_table_for_a_hand_models_id_is_warned_about_once(self, tmp_path, caplog):
+        installed = _installed(tmp_path, f'{self.HAND}\n[context."{QWEN}"]\nctx_size = 8192\n')
+        with caplog.at_level(logging.WARNING, "omnia_infer.server.services.installed_models"):
+            installed.register_hand_models()
+        [warning] = [r.getMessage() for r in caplog.records if "[context." in r.getMessage()]
+        assert f'[context."{QWEN}"] has no effect' in warning
+
+    def test_a_hand_model_with_no_table_says_nothing(self, tmp_path, caplog):
+        installed = _installed(tmp_path, self.HAND)
+        with caplog.at_level(logging.WARNING, "omnia_infer.server.services.installed_models"):
+            installed.register_hand_models()
+        assert not [r for r in caplog.records if "[context." in r.getMessage()]
