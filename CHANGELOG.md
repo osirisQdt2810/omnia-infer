@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.1 (2026-12-08)
+
+### Fixed
+
+- **A gateway that died without cleaning up no longer locks its home for good.** The home lock
+  (`state/gateway.lock`) is now an OS lock held for the gateway's whole life (`flock` on macOS
+  and Linux, `msvcrt.locking` on Windows), which the OS drops when the process ends however it
+  ends. A home is in use only while a live process holds that lock: a lock file left behind is
+  stale whatever pid it names, so a pid the OS has since reused for an unrelated process no
+  longer makes `init`, `serve` and `models prepare|fetch|remove` refuse with `home_in_use`. A
+  stale lock is replaced silently, with an INFO log. On release the file is emptied, not
+  removed.
+
 ## 0.8.0 (2026-12-08)
 
 Installed models, no selection: every model whose weights are installed for a mode, with its
