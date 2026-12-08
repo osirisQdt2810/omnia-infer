@@ -44,7 +44,7 @@ _QWEN_AWQ_FILES: tuple[tuple[str, int, str], ...] = (
 TEXT_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
         id="qwen3-1.7b-q4_k_m", kind=Kind.TEXT, name="Qwen3 1.7B Instruct",
-        licence="Apache-2.0",
+        licence="Apache-2.0", family="Qwen3 Instruct", size_label="1.7B",
         variants=(ModelVariant(
             engine="llamacpp", modes=(Mode.CPU, Mode.GPU),
             assets=(_gguf("unsloth/Qwen3-1.7B-GGUF", "d7f544eead698dbd1f15126ef60b45a1e1933222",
@@ -56,7 +56,7 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
     ),
     ModelSpec(
         id="qwen3-4b-instruct-2507-q4_k_m", kind=Kind.TEXT, name="Qwen3 4B Instruct",
-        licence="Apache-2.0",
+        licence="Apache-2.0", family="Qwen3 Instruct", size_label="4B",
         variants=(ModelVariant(
             engine="llamacpp", modes=(Mode.CPU, Mode.GPU),
             assets=(_gguf("unsloth/Qwen3-4B-Instruct-2507-GGUF",
@@ -67,6 +67,7 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
     ),
     ModelSpec(
         id="gemma-4-26b-a4b-it", kind=Kind.TEXT, name="Gemma 4 26B A4B", licence="Apache-2.0",
+        family="Gemma 4",
         variants=(ModelVariant(
             engine="llamacpp", modes=(Mode.CPU, Mode.GPU),
             assets=(_gguf("unsloth/gemma-4-26B-A4B-it-GGUF",
@@ -79,7 +80,7 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
     ),
     ModelSpec(
         id="qwen2.5-14b-instruct", kind=Kind.TEXT, name="Qwen2.5 14B Instruct (AWQ)",
-        licence="Apache-2.0",
+        licence="Apache-2.0", family="Qwen2.5 Instruct",
         # vLLM's only, Linux CUDA only (D6, §2.4): no_build everywhere else. §6: verify on
         # a real GPU host before this ships.
         variants=(ModelVariant(

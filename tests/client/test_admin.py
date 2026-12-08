@@ -28,6 +28,24 @@ def test_models_builds_the_query_string_from_filters():
     assert "kind=text" in url and "mode=gpu" in url and "prepared=true" in url
 
 
+def _listing(model: dict) -> dict:
+    return {"models": [{"id": "whisper-small.en", "kind": "stt", "name": "Whisper small.en",
+                        "licence": "MIT", "size_mib": 486, "modes": {}, **model}],
+            "disk": {"weights_mib": 0, "envs_mib": 0, "free_mib": 0}}
+
+
+def test_models_decodes_a_models_family_and_size():
+    transport = FakeTransport([(200, _listing({"family": "Whisper", "size_label": "small.en"}))])
+    model = AdminClient("http://127.0.0.1:8721", transport=transport).models().models[0]
+    assert (model.family, model.size_label) == ("Whisper", "small.en")
+
+
+def test_a_server_older_than_0_7_3_has_no_family():
+    transport = FakeTransport([(200, _listing({}))])
+    model = AdminClient("http://127.0.0.1:8721", transport=transport).models().models[0]
+    assert (model.family, model.size_label) == ("", "")
+
+
 def test_prepare_model_returns_a_job():
     transport = FakeTransport([(202, {"id": "j1", "kind": "prepare", "target": "qwen3-4b",
                                       "state": "running", "percent": 0.0})])
