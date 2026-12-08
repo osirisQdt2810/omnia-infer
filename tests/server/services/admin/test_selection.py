@@ -12,9 +12,11 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelFilter, ModelOffer
+from omnia_infer.inference.install.engine import EngineUninstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.inference.serving import ConfigSwap, ModelManager
+from omnia_infer.server.services.admin.engines import EngineService
 from omnia_infer.server.services.admin.selection import SelectionService
 from omnia_infer.server.services.failures import ModelNotOffered, ModelNotPrepared, UnknownModel
 from omnia_infer.server.services.jobs import JobBoard
@@ -37,6 +39,16 @@ def _worker_pool_factory(tmp_path, env):
     return WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), env)
 
 
+def _engine_service(tmp_path):
+    return EngineService(InstallRecord(tmp_path / "installed.json"), EngineUninstaller(),
+                         tmp_path / "engines", ModelManager({}))
+
+
+def _prepare(tmp_path, engine, mode="cpu"):
+    """What ``prepare`` leaves on disk: the ENGINE installed for the mode, never the model."""
+    InstallRecord(tmp_path / "installed.json").mark_installed(engine, mode, "lock", "0.7.5")
+
+
 def _service(tmp_path, *, model_filter=None):
     home = HomeLayout(tmp_path)
     resolver = BackendResolver()
@@ -44,7 +56,8 @@ def _service(tmp_path, *, model_filter=None):
                             "library.json"), home, ModelManager({}), ConfigSwap(),
                             SelectionStore(home.config_file), model_installer=None,
                             worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
-                            job_board=JobBoard(), model_filter=model_filter)
+                            job_board=JobBoard(), engine_service=_engine_service(tmp_path),
+                            model_filter=model_filter)
 
 
 def _env():
@@ -78,8 +91,9 @@ async def test_a_filtered_model_is_refused_as_not_offered(tmp_path):
 
 async def test_a_prepared_model_with_weights_already_present_updates_with_no_fetch(tmp_path):
     library = ModelLibrary(tmp_path / "library.json")
-    library.mark_prepared("m", "cpu", "llamacpp")
-    library.mark_weights("m", present=True, weights_mib=0)
+    _prepare(tmp_path, "llamacpp")
+    library.mark_weights("m", present=True, weights_mib=0,
+                         weights_dir=HomeLayout(tmp_path).model_dir("text", "m"))
     home = HomeLayout(tmp_path)
     resolver = BackendResolver()
     service = SelectionService(_catalog(), ModelOffer(resolver), library, home,
@@ -87,7 +101,7 @@ async def test_a_prepared_model_with_weights_already_present_updates_with_no_fet
                                SelectionStore(home.config_file),
                                model_installer=_PoisonInstaller(),
                                worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
-                               job_board=JobBoard())
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path))
     job = service.update(SelectionUpdate(text=ModelChoice("m", "cpu"), load=False), _env())
     await until(lambda: job.state in ("done", "failed"))
     assert job.state == "done"
@@ -106,7 +120,7 @@ def test_current_flags_an_already_selected_model_the_filter_now_excludes(tmp_pat
                                ConfigSwap(), SelectionStore(home.config_file),
                                model_installer=None,
                                worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
-                               job_board=JobBoard(),
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path),
                                model_filter=ModelFilter("text:nothing-*"))
 
     selection = service.current()
@@ -123,7 +137,8 @@ def test_current_does_not_flag_a_model_the_filter_still_offers(tmp_path):
                                ConfigSwap(), SelectionStore(home.config_file),
                                model_installer=None,
                                worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
-                               job_board=JobBoard(), model_filter=ModelFilter("text:m"))
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path),
+                               model_filter=ModelFilter("text:m"))
 
     assert service.current().text.filtered is False
 
@@ -135,9 +150,10 @@ async def test_a_second_put_never_writes_back_the_first_puts_stale_table(tmp_pat
     here (the single-consumer JobBoard, ApplySelectionStep building its own table at apply
     time), not asserted on in isolation."""
     library = ModelLibrary(tmp_path / "library.json")
-    for model_id, _kind, engine in (("m", "text", "llamacpp"), ("s", "stt", "faster_whisper")):
-        library.mark_prepared(model_id, "cpu", engine)
-        library.mark_weights(model_id, present=True, weights_mib=0)
+    for model_id, kind, engine in (("m", "text", "llamacpp"), ("s", "stt", "faster_whisper")):
+        _prepare(tmp_path, engine)
+        library.mark_weights(model_id, present=True, weights_mib=0,
+                             weights_dir=HomeLayout(tmp_path).model_dir(kind, model_id))
     home = HomeLayout(tmp_path)
     resolver = BackendResolver()
     job_board = JobBoard()
@@ -145,7 +161,7 @@ async def test_a_second_put_never_writes_back_the_first_puts_stale_table(tmp_pat
                                ModelManager({"cpu": _FakeProbe()}), ConfigSwap(),
                                SelectionStore(home.config_file), model_installer=None,
                                worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
-                               job_board=job_board)
+                               job_board=job_board, engine_service=_engine_service(tmp_path))
 
     first = service.update(SelectionUpdate(text=ModelChoice("m", "cpu"), load=False), _env())
     second = service.update(SelectionUpdate(stt=(ModelChoice("s", "cpu"),), load=False), _env())
@@ -168,3 +184,26 @@ class _FakeProbe:
 
     def list_devices(self):
         return []
+
+
+async def test_weights_fetched_under_another_models_dir_are_fetched_again(tmp_path):
+    """``--models-dir`` moved: the library's "present" was another folder, so the pick fetches
+    into this one rather than starting a worker on an empty folder."""
+    from omnia_infer.server.services.jobs.fetch_weights import FetchWeightsStep
+
+    _prepare(tmp_path, "llamacpp")
+    library = ModelLibrary(tmp_path / "library.json")
+    library.mark_weights("m", present=True, weights_mib=0,
+                         weights_dir=tmp_path / "old" / "text" / "m")
+    home = HomeLayout(tmp_path, tmp_path / "new")
+    service = SelectionService(_catalog(), ModelOffer(BackendResolver()), library, home,
+                               ModelManager({}), ConfigSwap(), SelectionStore(home.config_file),
+                               model_installer=None,
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path))
+    fetches = []
+
+    service._validate("text", ModelChoice("m", "cpu"), _env(), fetches)
+
+    assert [type(step) for step in fetches] == [FetchWeightsStep]
+    assert fetches[0].dest_dir == tmp_path / "new" / "text" / "m"

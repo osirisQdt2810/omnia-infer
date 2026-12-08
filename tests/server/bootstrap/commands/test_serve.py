@@ -27,3 +27,18 @@ def test_a_home_already_served_is_refused(tmp_path, capsys):
 def test_a_clean_stop_exits_zero(tmp_path):
     with patch("omnia_infer.server.bootstrap.runner.ServerRunner.run", return_value=0):
         assert cli.main(["serve", "--home", str(tmp_path)]) == 0
+
+
+def test_models_dir_moves_the_weights_and_nothing_else(tmp_path):
+    seen = {}
+
+    def run(runner):
+        seen["home"] = runner.container.home
+        return 0
+
+    with patch("omnia_infer.server.bootstrap.runner.ServerRunner.run", run):
+        assert cli.main(["serve", "--home", str(tmp_path / "home"),
+                         "--models-dir", str(tmp_path / "weights")]) == 0
+    home = seen["home"]
+    assert home.model_cache == (tmp_path / "weights").resolve()
+    assert home.engines_dir == (tmp_path / "home").resolve() / "engines"

@@ -1,7 +1,9 @@
 """``SelectionService``: prepared choices -> fetch weights, serve, load (§2.6, D7).
 
-Every choice must be offered and prepared in its mode, or the request is refused at once with
-``model_not_prepared``/``model_not_offered`` — nothing changes until every choice passes.
+Every choice must be offered and prepared in its mode — its resolved engine installed there
+(``EngineService.env_state``, an install with another lock included: it still serves) — or the
+request is refused at once with ``model_not_prepared``/``model_not_offered``; nothing changes
+until every choice passes.
 Resolving, fetching and validating all happen here, at request time; nothing about HOW a model
 is served (its weights path, its engine's own environment, a device's options) does — that is
 ``WorkerPoolFactory``'s and ``ApplySelectionStep``'s own, at apply time (§2.6).
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
     from omnia_infer.inference.install import ModelInstaller
     from omnia_infer.inference.install.state import ModelLibrary
     from omnia_infer.inference.serving import ConfigSwap, ModelManager
+    from omnia_infer.server.services.admin.engines import EngineService
     from omnia_infer.server.services.jobs import Job, JobBoard
     from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 
@@ -42,6 +45,7 @@ class SelectionService:
                 model_manager: "ModelManager", config_swap: "ConfigSwap",
                 selection_store: "SelectionStore", model_installer: "ModelInstaller",
                 worker_pool_factory: "WorkerPoolFactory", job_board: "JobBoard", *,
+                engine_service: "EngineService",
                 model_filter: Optional["ModelFilter"] = None) -> None:
         self.catalog = catalog
         self.model_offer = model_offer
@@ -53,6 +57,7 @@ class SelectionService:
         self.model_installer = model_installer
         self.worker_pool_factory = worker_pool_factory
         self.job_board = job_board
+        self.engine_service = engine_service
         self.model_filter = model_filter
 
     def current(self) -> Selection:
@@ -123,17 +128,16 @@ class SelectionService:
             raise ModelNotOffered(f"{choice.model!r} is not offered on this server",
                                  model=choice.model, mode=choice.mode,
                                  filter=self.model_filter.raw)
-        entry = self.model_library.entry(spec.id)
-        if choice.mode not in entry.prepared_modes:
-            raise ModelNotPrepared(f"{choice.model!r} is not prepared for {choice.mode}",
-                                  model=choice.model, mode=choice.mode)
         try:
             variant = self.model_offer.resolve(spec, mode, env)
         except NoVariantForMode as exc:
             raise ModeUnsupported(str(exc), reason_code="no_build", model=exc.model_id,
                                  mode=exc.mode) from exc
-        if not entry.weights_present:
-            dest = self.home.model_dir(kind, spec.id)
+        if self.engine_service.env_state(variant.engine, mode, env) == "not_prepared":
+            raise ModelNotPrepared(f"{choice.model!r} is not prepared for {choice.mode}",
+                                  model=choice.model, mode=choice.mode)
+        dest = self.home.model_dir(kind, spec.id)
+        if not self.model_library.entry(spec.id).present_in(dest):
             fetch_steps.append(FetchWeightsStep(spec.id, choice.mode, variant, dest,
                                                 self.model_installer, self.model_library))
         return spec, mode, variant

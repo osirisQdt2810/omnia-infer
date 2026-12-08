@@ -35,7 +35,7 @@ class PendingRegistration:
     pool: "WorkerPool"
     probe_name: str
     on_gpu: bool
-    #: Which engine this pool launches through (``EngineService.prune()``'s own check, D7: an
+    #: Which engine this pool launches through (``EngineService.remove_env()``'s own check, D7: an
     #: env a live pool still needs must never be deleted, catalog-tracked or not).
     engine_name: str
 

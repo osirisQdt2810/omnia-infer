@@ -63,4 +63,9 @@ class ModelLibraryRouter:
         return self.library.prepare(model_id, body.modes, self.environment).to_schema()
 
     async def remove(self, model_id: str, mode: str = "", part: str = "all") -> Job:
-        return self.library.remove(model_id, mode=mode or None, part=part).to_schema()
+        """Remove a model's ``weights``, its ``env`` or ``all`` (both), in ``mode`` or every
+        mode. The env is its ENGINE's for that mode, shared by every model that resolves to
+        the same engine there (every Whisper size, say): removing it stops each of them served
+        in that mode and leaves all of them not prepared."""
+        return self.library.remove(model_id, self.environment, mode=mode or None,
+                                   part=part).to_schema()

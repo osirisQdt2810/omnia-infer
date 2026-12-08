@@ -8,11 +8,11 @@ or from the command line, and models of your own, written by hand in its `config
 | To | Run |
 |---|---|
 | See every model, and in which mode (`cpu`, `gpu`) this machine can run it | `.venv/bin/omnia-infer models list` (`--all` adds the ones it cannot run, `--kind text` one kind) |
-| Install what a model needs to run in a mode (its engine, llama.cpp, GPU libraries) | `.venv/bin/omnia-infer models prepare <model> --mode gpu` |
+| Install what a model needs to run in a mode (its engine, llama.cpp, GPU libraries). Every model on the same engine shares it: preparing one Whisper size prepares them all | `.venv/bin/omnia-infer models prepare <model> --mode gpu` |
 | Download a model ahead of time | `.venv/bin/omnia-infer models fetch <model> --mode gpu` |
 | Choose what the server serves, downloading what is missing | `.venv/bin/omnia-infer selection set --text <model>:gpu --stt <model>:cpu --image <model>:gpu` |
 | See what it serves | `.venv/bin/omnia-infer selection show` |
-| Free the disk a model takes (`--part weights` or `--part env` for one of the two) | `.venv/bin/omnia-infer models remove <model>` |
+| Free the disk a model takes (`--part weights` or `--part env` for one of the two). The env is its engine's: removing it leaves every model on that engine not prepared | `.venv/bin/omnia-infer models remove <model>` |
 
 These commands work on a stopped server: while it runs, choose from Omnia's endpoint card, or
 through the admin API with an admin token (`GET /admin/models`, `POST /admin/models/<model>/prepare`,
@@ -67,6 +67,19 @@ block with a mistake is skipped, and the server's output names the mistake.
 
 ## Other settings
 
+- **Where downloaded models are kept** (`models/` in the home folder by default): give
+  `--models-dir <folder>` (to `serve`, `models` and `selection`), set
+  `OMNIA_INFER_MODELS_DIR`, or add to `config.toml`, first one given wins. In `config.toml` a
+  relative folder is read from the home folder:
+
+  ```toml
+  [paths]
+  models = "/data/omnia-models"
+  ```
+
+  New downloads go there; what `models prepare` installs stays in the home folder. Models
+  downloaded into another folder before are not moved: one is downloaded again when it is
+  picked, unless you move its folder there yourself first.
 - **How long a model may sit unused before it stops** (30 minutes by default): set from the
   endpoint card in Omnia, between 1 minute and one day, without a restart (`PUT /admin/settings`
   for other programs). The card's GPU row sets it for the models on the GPU alone.

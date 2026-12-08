@@ -15,7 +15,8 @@ class ModelsCommand(Command):
     help = "list, prepare, fetch or remove this server's models"
 
     def configure(self, parser: argparse.ArgumentParser) -> None:
-        homed = [self.home_parent()]  # --home either side of the action (home_parent's docstring)
+        # --home (and --models-dir) either side of the action (home_parent's docstring)
+        homed = [self.home_parent(), self.models_dir_parent()]
         sub = parser.add_subparsers(dest="action", required=True)
 
         listing = sub.add_parser("list", parents=homed)
@@ -35,13 +36,15 @@ class ModelsCommand(Command):
         remove = sub.add_parser("remove", parents=homed)
         remove.add_argument("model_id")
         remove.add_argument("--mode", choices=("cpu", "gpu"))
-        remove.add_argument("--part", default="all", choices=("all", "env", "weights"))
+        remove.add_argument("--part", default="all", choices=("all", "env", "weights"),
+                            help="env is the model's ENGINE env: every model on that engine "
+                                 "loses it")
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import resolve_home
         from omnia_infer.server.bootstrap.container import Container
 
-        container = Container(resolve_home(args.home))
+        container = Container(resolve_home(args.home), models_dir=args.models_dir)
         if args.action == "list":
             return self._list(container, args)
         return asyncio.run(self._run_job(container, args))
@@ -72,8 +75,9 @@ class ModelsCommand(Command):
                     job = container.library_service.fetch(args.model_id, args.mode,
                                                            container.environment)
                 else:
-                    job = container.library_service.remove(args.model_id, mode=args.mode,
-                                                            part=args.part)
+                    job = container.library_service.remove(args.model_id,
+                                                            container.environment,
+                                                            mode=args.mode, part=args.part)
                 done = await JobWait(container.job_board).run(job)
         except HomeInUse as exc:
             return Failure(str(exc), code="home_in_use").report()
