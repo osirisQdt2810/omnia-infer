@@ -111,6 +111,9 @@ class ModelLibraryService:
 
     def _modes_for(self, spec, env, mode_filter, prepared, diagnostics, show_all):
         modes_out: dict = {}
+        # Presence by pinned assets: both modes usually share one variant's files, and
+        # ``is_present`` may rewrite ``library.json``, so it runs once per set of files.
+        presence: dict = {}
         for m in (Mode.CPU, Mode.GPU):
             if mode_filter and m.value != mode_filter:
                 continue
@@ -126,9 +129,11 @@ class ModelLibraryService:
                 plan = ENGINES.get(variant.engine)().requirements(m, env)
                 env_mib = plan.total_mib
                 env_state = self.engine_service.env_state(variant.engine, m, env, plan)
-                entry = self.model_library.entry(spec.id)
                 here = self.home.model_dir(spec.kind.value, spec.id)
-                weights = "present" if entry.present_in(here) else "absent"
+                if variant.assets not in presence:
+                    presence[variant.assets] = self.model_library.is_present(spec.id, variant,
+                                                                             here)
+                weights = "present" if presence[variant.assets] else "absent"
                 weights_mib = round(sum(a.size for a in variant.assets) / 1_000_000)
                 if diagnostics:
                     backend = BackendInfo(variant.engine)

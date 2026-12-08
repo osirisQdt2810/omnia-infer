@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from omnia_infer.inference.catalog.models import PinnedAsset
 from omnia_infer.server.api import ApiApp
 from omnia_infer.server.bootstrap.container import Container
 
@@ -210,3 +211,41 @@ def test_a_selected_model_whose_engine_cannot_run_here_is_skipped_not_fatal(tmp_
     container.restore_selection()  # must not raise
 
     assert container.model_manager.model_ids_of("text") == []
+
+
+async def test_weights_moved_with_the_models_dir_are_served_after_a_restart(tmp_path,
+                                                                           monkeypatch):
+    """The record names the folder they were fetched into; the files now sit under a new
+    ``--models-dir``. Restore refreshes the record from disk, so a request is forwarded rather
+    than refused ``ModelNotReady`` (missing weights) forever."""
+    import dataclasses
+
+    from omnia_infer.server.services.inference import UpstreamCall
+
+    model_id = "qwen3-1.7b-q4_k_m"
+    old_dir = tmp_path / "old" / "text" / model_id
+    container = Container(tmp_path)
+    container.model_library.mark_weights(model_id, present=True, weights_mib=1,
+                                         weights_dir=old_dir)
+    container.selection_store.write({"text": {"model": model_id, "mode": "cpu"}})
+
+    restarted = Container(tmp_path, models_dir=tmp_path / "new")
+    real_resolve = restarted.model_offer.try_resolve
+    asset = PinnedAsset("http://example/m.gguf", 10, "0" * 64)
+    monkeypatch.setattr(restarted.model_offer, "try_resolve", lambda *a, **k: dataclasses.replace(
+        real_resolve(*a, **k), assets=(asset,)))  # a small pinned file, not a 1 GB one
+    new_dir = restarted.home.model_dir("text", model_id)
+    new_dir.mkdir(parents=True)
+    (new_dir / "m.gguf").write_bytes(b"0" * 10)
+
+    async def forward(*args, **kwargs):
+        return "forwarded", None
+
+    monkeypatch.setattr(restarted.model_manager, "forward", forward)
+
+    restarted.restore_selection()
+    reply = await restarted.inference_service.call(
+        "text", UpstreamCall("POST", "/v1/chat/completions", b"{}"))
+
+    assert reply == ("forwarded", None)
+    assert restarted.model_library.entry(model_id).weights_dir == str(new_dir)

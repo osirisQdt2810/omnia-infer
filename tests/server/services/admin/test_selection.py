@@ -3,6 +3,8 @@ with nothing changed, never touching a fetcher or ``EngineInstaller`` in that ca
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 from omnia_infer.client.schemas.admin.selection import ModelChoice, SelectionUpdate
@@ -13,6 +15,8 @@ from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelFilter, ModelOffer
 from omnia_infer.inference.install.engine import EngineUninstaller
+from omnia_infer.inference.install.fetch.pinned import PinnedFetch
+from omnia_infer.inference.install.model import ModelInstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.inference.serving import ConfigSwap, ModelManager
@@ -20,6 +24,7 @@ from omnia_infer.server.services.admin.engines import EngineService
 from omnia_infer.server.services.admin.selection import SelectionService
 from omnia_infer.server.services.failures import ModelNotOffered, ModelNotPrepared, UnknownModel
 from omnia_infer.server.services.jobs import JobBoard
+from omnia_infer.server.services.jobs.board import CancelToken, MonotonicProgress
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 from tests.helpers import until
 
@@ -89,7 +94,8 @@ async def test_a_filtered_model_is_refused_as_not_offered(tmp_path):
     assert service.selection_store.read() == {}
 
 
-async def test_a_prepared_model_with_weights_already_present_updates_with_no_fetch(tmp_path):
+async def test_a_prepared_model_with_weights_already_present_updates_with_no_download(
+        tmp_path):
     library = ModelLibrary(tmp_path / "library.json")
     _prepare(tmp_path, "llamacpp")
     library.mark_weights("m", present=True, weights_mib=0,
@@ -99,7 +105,7 @@ async def test_a_prepared_model_with_weights_already_present_updates_with_no_fet
     service = SelectionService(_catalog(), ModelOffer(resolver), library, home,
                                ModelManager({"cpu": _FakeProbe()}), ConfigSwap(),
                                SelectionStore(home.config_file),
-                               model_installer=_PoisonInstaller(),
+                               model_installer=_verifying_installer(),
                                worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
                                job_board=JobBoard(), engine_service=_engine_service(tmp_path))
     job = service.update(SelectionUpdate(text=ModelChoice("m", "cpu"), load=False), _env())
@@ -159,7 +165,8 @@ async def test_a_second_put_never_writes_back_the_first_puts_stale_table(tmp_pat
     job_board = JobBoard()
     service = SelectionService(_catalog(), ModelOffer(resolver), library, home,
                                ModelManager({"cpu": _FakeProbe()}), ConfigSwap(),
-                               SelectionStore(home.config_file), model_installer=None,
+                               SelectionStore(home.config_file),
+                               model_installer=_verifying_installer(),
                                worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
                                job_board=job_board, engine_service=_engine_service(tmp_path))
 
@@ -174,9 +181,17 @@ async def test_a_second_put_never_writes_back_the_first_puts_stale_table(tmp_pat
     assert service.model_manager.model_ids_of("stt") == ["s"]
 
 
-class _PoisonInstaller:
-    def fetch(self, *args, **kwargs):
-        raise AssertionError("no fetch needed: weights already present")
+class _PoisonFetcher:
+    """The transport: touching it means a download, which a verified file never needs."""
+
+    def stream(self, url, *, start=0):
+        raise AssertionError("no download needed: weights already present")
+
+
+def _verifying_installer() -> ModelInstaller:
+    """The real installer and ``PinnedFetch``: files on disk are sha256-verified, and any
+    download fails the test."""
+    return ModelInstaller(fetch=PinnedFetch(_PoisonFetcher()))
 
 
 class _FakeProbe:
@@ -207,3 +222,85 @@ async def test_weights_fetched_under_another_models_dir_are_fetched_again(tmp_pa
 
     assert [type(step) for step in fetches] == [FetchWeightsStep]
     assert fetches[0].dest_dir == tmp_path / "new" / "text" / "m"
+
+
+def _single_asset_catalog(asset):
+    text = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                     variants=(ModelVariant("llamacpp", (Mode.CPU,), assets=(asset,),
+                                            fit={Mode.CPU: ModeFit(1)}),))
+    return ModelCatalog([text])
+
+
+_BODY = b"0123456789"
+
+
+async def test_weights_moved_intact_to_a_new_models_dir_are_verified_not_downloaded(tmp_path):
+    """The same move, but the files travelled with it: the pick still schedules the fetch step,
+    which verifies their sha256 once, downloads nothing, and points the record at them."""
+    from omnia_infer.inference.catalog.models import PinnedAsset
+
+    asset = PinnedAsset("http://example/m.gguf", len(_BODY), hashlib.sha256(_BODY).hexdigest())
+    _prepare(tmp_path, "llamacpp")
+    library = ModelLibrary(tmp_path / "library.json")
+    library.mark_weights("m", present=True, weights_mib=0,
+                         weights_dir=tmp_path / "old" / "text" / "m")
+    home = HomeLayout(tmp_path, tmp_path / "new")
+    new_dir = tmp_path / "new" / "text" / "m"
+    new_dir.mkdir(parents=True)
+    (new_dir / "m.gguf").write_bytes(_BODY)
+    service = SelectionService(_single_asset_catalog(asset), ModelOffer(BackendResolver()),
+                               library, home, ModelManager({}), ConfigSwap(),
+                               SelectionStore(home.config_file),
+                               model_installer=_verifying_installer(),
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path))
+    fetches = []
+
+    service._validate("text", ModelChoice("m", "cpu"), _env(), fetches)
+    for step in fetches:
+        await step.run(MonotonicProgress(), CancelToken())
+
+    assert len(fetches) == 1
+    assert (new_dir / "m.gguf").read_bytes() == _BODY
+    assert library.entry("m").weights_dir == str(new_dir)
+
+
+async def test_a_picked_models_size_matched_corrupt_file_is_fetched_again(tmp_path):
+    """A copy that arrived at full size but corrupt: the size-only listing check would call it
+    present, but the pick verifies its sha256 and replaces it."""
+    import contextlib
+
+    from omnia_infer.inference.catalog.models import PinnedAsset
+
+    class ServingFetcher:
+        def __init__(self):
+            self.calls = []
+
+        @contextlib.contextmanager
+        def stream(self, url, *, start=0):
+            self.calls.append(start)
+            yield 200, iter([_BODY])
+
+    asset = PinnedAsset("http://example/m.gguf", len(_BODY), hashlib.sha256(_BODY).hexdigest())
+    _prepare(tmp_path, "llamacpp")
+    library = ModelLibrary(tmp_path / "library.json")
+    home = HomeLayout(tmp_path)
+    folder = home.model_dir("text", "m")
+    folder.mkdir(parents=True)
+    (folder / "m.gguf").write_bytes(b"x" * len(_BODY))
+    library.mark_weights("m", present=True, weights_mib=0, weights_dir=folder)
+    fetcher = ServingFetcher()
+    service = SelectionService(_single_asset_catalog(asset), ModelOffer(BackendResolver()),
+                               library, home, ModelManager({}), ConfigSwap(),
+                               SelectionStore(home.config_file),
+                               model_installer=ModelInstaller(fetch=PinnedFetch(fetcher)),
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path))
+    fetches = []
+
+    service._validate("text", ModelChoice("m", "cpu"), _env(), fetches)
+    for step in fetches:
+        await step.run(MonotonicProgress(), CancelToken())
+
+    assert fetcher.calls == [0]
+    assert (folder / "m.gguf").read_bytes() == _BODY

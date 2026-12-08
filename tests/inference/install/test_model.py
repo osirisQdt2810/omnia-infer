@@ -89,3 +89,34 @@ def test_fetching_several_files_reports_one_bar_over_all_of_them(tmp_path):
     assert max(f for f in seen if f <= 0.011) == 0.01, "the small file is 1% of the bar"
     assert seen[-1] == 1.0
     assert len(set(seen)) >= 8
+
+
+def test_fetch_asks_disk_room_only_for_the_files_not_already_there(tmp_path):
+    """A file already at its pinned size is verified in place, not downloaded again: the room
+    asked for is what is still missing, never the whole model again."""
+    from omnia_infer.client.schemas.values import Mode
+    from omnia_infer.inference.catalog.models import ModeFit, ModelVariant, PinnedAsset
+
+    class RecordingDiskSpace:
+        def __init__(self):
+            self.required = []
+
+        def require(self, root, needed):
+            self.required.append(needed)
+
+    class NoOpFetch:
+        def fetch(self, asset, dest, progress, cancelled=None):
+            return dest
+
+    (tmp_path / "a.bin").write_bytes(b"a" * 4)  # present, at its pinned size
+    (tmp_path / "b.bin").write_bytes(b"b" * 3)  # short: still to fetch
+    variant = ModelVariant("piper", (Mode.CPU,), assets=(
+        PinnedAsset("http://x/a.bin", 4, "0" * 64, "a.bin"),
+        PinnedAsset("http://x/b.bin", 6, "1" * 64, "b.bin"),
+        PinnedAsset("http://x/c.bin", 8, "2" * 64, "c.bin")),
+        fit={Mode.CPU: ModeFit(1)})
+    disk_space = RecordingDiskSpace()
+
+    ModelInstaller(fetch=NoOpFetch(), disk_space=disk_space).fetch(variant, Mode.CPU, tmp_path)
+
+    assert disk_space.required == [6 + 8]
