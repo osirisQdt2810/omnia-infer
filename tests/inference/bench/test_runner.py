@@ -1,0 +1,133 @@
+"""``BenchRunner``: exactly the count asked for, with that many in flight; for a duration under
+a fake clock; the warmup is not measured; one client under a fake clock is reproducible to the
+byte."""
+
+from __future__ import annotations
+
+import json
+import threading
+
+from omnia_infer.inference.bench.endpoint import ChatReply
+from omnia_infer.inference.bench.plan import BenchPlan, Slo
+from omnia_infer.inference.bench.runner import BenchRunner
+from omnia_infer.inference.bench.summary import BenchSummary
+
+URL = "http://127.0.0.1:8721"
+
+
+class TickClock:
+    """Each reading 10 ms after the last, whichever thread reads it."""
+
+    def __init__(self):
+        self.now = 0.0
+        self._lock = threading.Lock()
+
+    def __call__(self):
+        with self._lock:
+            self.now += 0.01
+            return self.now
+
+
+class CountingEndpoint:
+    """Answers three tokens and a usage event, counting what is in flight at once."""
+
+    def __init__(self, hold: float = 0.0):
+        self.ids: list[str] = []
+        self.in_flight = 0
+        self.most_at_once = 0
+        self._hold = hold
+        self._lock = threading.Lock()
+
+    def open(self, body, headers):
+        with self._lock:
+            self.ids.append(headers["X-Request-Id"])
+            self.in_flight += 1
+            self.most_at_once = max(self.most_at_once, self.in_flight)
+
+        def lines():
+            if self._hold:
+                threading.Event().wait(self._hold)
+            for n in range(3):
+                yield (b'data: {"choices": [{"delta": {"content": "t%d"}}]}\n' % n)
+            yield b'data: {"choices": [], "usage": {"completion_tokens": 3}}\n'
+            yield b"data: [DONE]\n"
+
+        def close():
+            with self._lock:
+                self.in_flight -= 1
+
+        return ChatReply(200, {}, lines(), close)
+
+
+def test_the_count_asked_for_with_that_many_at_once():
+    endpoint = CountingEndpoint(hold=0.02)
+    plan = BenchPlan(URL, "qwen", concurrency=4, requests=20, warmup=0)
+    result = BenchRunner(plan, endpoint, run_id="abc").run()
+    assert len(result.timings) == 20 and all(t.ok for t in result.timings)
+    assert [t.request_id for t in result.timings] == [f"bench-abc-{n}" for n in range(1, 21)]
+    assert endpoint.most_at_once == 4 and not result.interrupted
+
+
+def test_a_duration_stops_taking_requests_at_its_deadline():
+    clock = TickClock()
+    plan = BenchPlan(URL, "qwen", concurrency=1, requests=None, duration_s=1.0, warmup=0)
+    result = BenchRunner(plan, CountingEndpoint(), clock=clock).run()
+    # each request reads the clock 6 times (send, 3 tokens, end, the next ticket): 60 ms
+    assert 10 <= len(result.timings) <= 20
+    assert all(t.started < result.started + 1.0 for t in result.timings)
+
+
+def test_the_warmup_is_sent_first_and_not_measured():
+    endpoint = CountingEndpoint()
+    seen = []
+    plan = BenchPlan(URL, "qwen", concurrency=2, requests=3, warmup=2)
+    result = BenchRunner(plan, endpoint, run_id="r", on_timing=seen.append).run()
+    assert endpoint.ids[:2] == ["bench-r-w1", "bench-r-w2"]
+    assert len(result.timings) == 3 and len(seen) == 3
+    assert not any("-w" in t.request_id for t in result.timings)
+
+
+def test_one_client_under_a_fake_clock_is_reproducible_to_the_byte():
+    plan = BenchPlan(URL, "qwen", concurrency=1, requests=8, warmup=1,
+                     slo=Slo(ttft_ms=15, tpot_ms=15))
+
+    def summary() -> str:
+        result = BenchRunner(plan, CountingEndpoint(), clock=TickClock(), run_id="x").run()
+        return json.dumps(BenchSummary.of(result, plan.slo).to_json(), sort_keys=True)
+
+    first, second = summary(), summary()
+    assert first == second
+    assert json.loads(first)["requests"]["completed"] == 8
+
+
+def test_ctrl_c_stops_the_run_with_what_was_measured():
+    """The main thread waits in short steps, so the interrupt reaches it while every client
+    is still waiting on a reply that never comes."""
+    import _thread
+
+    class Hanging:
+        def open(self, body, headers):
+            threading.Event().wait()
+
+    plan = BenchPlan(URL, "qwen", concurrency=2, requests=4, warmup=0)
+    threading.Timer(0.3, _thread.interrupt_main).start()
+    result = BenchRunner(plan, Hanging()).run()
+    assert result.interrupted and result.timings == ()
+
+
+def test_ctrl_c_during_the_warmup_stops_the_run_too():
+    """The warmup is where a cold model loads, for minutes: Ctrl+C there is a clean stop.
+    (It waits in short sleeps: a simulated interrupt, unlike a real one, wakes no blocked
+    call.)"""
+    import _thread
+    import time
+
+    class Hanging:
+        def open(self, body, headers):
+            while True:
+                time.sleep(0.02)
+
+    plan = BenchPlan(URL, "qwen", concurrency=1, requests=4, warmup=1)
+    threading.Timer(0.3, _thread.interrupt_main).start()
+    result = BenchRunner(plan, Hanging()).run()
+    assert result.interrupted and result.timings == ()

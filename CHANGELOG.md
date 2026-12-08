@@ -1,5 +1,86 @@
 # Changelog
 
+## 0.9.0 (2026-12-09)
+
+### Added
+
+- **`GET /metrics`: the server's metrics in the Prometheus text format (0.0.4)**, to any valid
+  token (scope `use`; never without one: behind a tunnel every caller looks local). A new row in
+  the scope table; nothing else in `/v1` or `/admin` changes.
+  - `omnia_infer_requests_total{route,method,status,model,mode}` and
+    `omnia_infer_request_seconds{route,model,mode}` (arrival to the response's headers);
+  - `omnia_infer_first_chunk_seconds{model,mode}` and
+    `omnia_infer_stream_seconds{model,mode,outcome}` (`completed` or `disconnected`) for a
+    streamed reply;
+  - `omnia_infer_queue_wait_seconds{model,mode,stage}`: `door` (held while a model drains),
+    `load` (waiting for its start), `slot` (waiting for a free slot);
+  - `omnia_infer_loads_total{model,mode,outcome}` (`ok`, `out_of_memory`, `failed`,
+    `cancelled`) and `omnia_infer_load_seconds{model,mode}` (successful loads, launch to
+    healthy);
+  - `omnia_infer_placements_total{probe,step}` (`cpu`, `best_fit`, `new_gpu`, `after_unload`,
+    `offload`, `after_drain`: placement's steps a to e) and
+    `omnia_infer_placement_wait_seconds{probe}`;
+  - `omnia_infer_refusals_total{model,mode,code}` (`queue_full`, `model_not_ready`,
+    `gpu_unavailable`, `engine_busy`);
+  - read at each scrape from the gateway's own pools:
+    `omnia_infer_requests_in_flight{model,mode}`, `omnia_infer_requests_waiting{model,mode}` and
+    `omnia_infer_replicas{model,mode,state}` (`running`, `starting`);
+  - `omnia_infer_build_info{version}`.
+
+  A label is only ever a route template (`unmatched` for no route), one of the usual HTTP methods
+  (`other` for any else), a resolved model id and mode, a status or one of the words above:
+  never a token's name, an address, a prompt or a raw path.
+- **`X-Request-Id` end to end.** A client's own id is kept when it is 1 to 128 of
+  `[A-Za-z0-9._:-]`, otherwise one is made up (never refused). It is echoed on every response,
+  the guard's 401, 403 and 429 included; forwarded to the engine in place of the client's
+  (vLLM adopts it as its own request id; llama.cpp and the stdlib workers ignore it); and ends
+  every log line written while the request is served, a model start it caused included.
+- **JSON-lines logs**: `[logging] format = "json"` in `config.toml`, or
+  `OMNIA_INFER_LOG_FORMAT=json` (it takes precedence). Each line is one ASCII JSON object, keys
+  sorted: `ts`, `level`, `logger`, `message`, `request_id` inside a request, `exc` for an
+  exception, and the access line's fields. `text` stays the default. Anything else stops `serve`
+  at start with the `config` error (exit 1); no other command reads it.
+- **`omnia-infer bench`**: measures any OpenAI-compatible chat endpoint (this gateway or
+  another) with streamed requests from `--concurrency` clients in a closed loop: TTFT (to the
+  first token of text), TPOT ((end - first token) / (tokens - 1)), inter-token latency,
+  end-to-end latency (p50, p90, p99, mean), output tokens and requests per second of wall time
+  (the first measured send to the last end), and, given `--slo-ttft-ms` and/or
+  `--slo-tpot-ms`, goodput (requests meeting every bound per second).
+  - Flags: `--url` (`http://127.0.0.1:8721`), `--model` (required), `--mode cpu|gpu`,
+    `--concurrency` (4), `--requests N` (32) or `--duration SECONDS`, `--warmup` (1, not
+    measured), `--prompt TEXT` or `--prompt-file PATH`, `--max-tokens` (128), `--ignore-eos`,
+    `--timeout` (600 s per request), `--slo-ttft-ms`, `--slo-tpot-ms`, `--per-request`,
+    `--quiet`.
+  - The key comes from `OMNIA_INFER_API_KEY` only, never a flag (a shared machine's process
+    list shows flags), and is never printed.
+  - JSON lines on stdout, keys sorted: `bench_start` (the plan and the version), `request`
+    (with `--per-request`), `summary`, and `error`; a table on stderr unless `--quiet`.
+  - Each request sends `X-Request-Id: bench-<run>-<n>`, so it joins the gateway's access lines.
+  - Exit codes: 0; 1 `bench_failed` when no request succeeded; 2 a usage mistake; 130 Ctrl+C,
+    after the summary of what was measured.
+  - Standard library only. CI runs it end to end against a fake streaming engine, and under a
+    fixed clock with one client its summary is the same to the byte.
+- A guide: [watching and measuring it](docs/guidance/monitoring.md).
+
+### Changed
+
+- The gateway's own log lines (a model starting or stopping, a load waiting for room, a stop
+  that failed) go through Python's `logging` to stderr, as uvicorn's already did, instead of
+  `print()` to stdout.
+- One access line per request, written by the gateway with the request id, route, status, model
+  and mode, durations, outcome and client, replaces uvicorn's access log. An answered request to
+  `/health` or `/metrics` is logged at DEBUG, below the INFO the server logs at, so it writes no
+  line (Omnia polls `/health`); a refused one (401, 403, 429) is logged at INFO like any other.
+
+### Not in this release
+
+- **vLLM's per-request OTLP spans to a local JSON-lines collector** move to the node agent
+  (0.11). vLLM's exporter speaks only OTLP protobuf (HTTP or gRPC), so a standard-library
+  collector would mean decoding protobuf by hand for one Linux-only engine, and it needs a
+  listener: a new loopback port, or a token-guarded gateway route the engine would have to
+  authenticate to. The agent is where engine metrics and spans are to be normalised. This
+  release ships the join key: the request id reaches vLLM as its own.
+
 ## 0.8.4 (2026-12-09)
 
 ### Fixed

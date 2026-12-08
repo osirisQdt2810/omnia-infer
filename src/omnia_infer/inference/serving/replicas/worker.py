@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import time
 from typing import IO, TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional, Protocol
@@ -26,11 +27,14 @@ from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
 from omnia_infer.core.process.tree import ProcessTree
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
+from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
     from omnia_infer.inference.serving.scheduling.placement import Seat
+
+_LOG = logging.getLogger(__name__)
 
 
 class WorkerLauncher(Protocol):
@@ -64,15 +68,18 @@ class Worker:
 
     def __init__(self, model_id: str,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
-                port: int, logs_dir, launcher: Optional[WorkerLauncher] = None) -> None:
+                port: int, logs_dir, launcher: Optional[WorkerLauncher] = None,
+                meter: Optional[RefMeter] = None) -> None:
         """``launch_factory(port, device, offload)`` builds the :class:`WorkerLaunch` once the
         device is known — an engine's ``launch()`` needs it (the device's backend), and the
-        share of the weights placement kept in system RAM (``offload``, 0..1)."""
+        share of the weights placement kept in system RAM (``offload``, 0..1). ``meter``: what
+        each load's outcome and duration are recorded into (its pool's)."""
         self.model_id = model_id
         self._launch_factory = launch_factory
         self.launch_spec: Optional["WorkerLaunch"] = None
         self.port = port
         self.launcher = launcher or LocalProcessLauncher()
+        self.meter = meter or RefMeter.detached(model_id)
         self._log = RunLog(logs_dir, model_id)
         self._port = LoopbackPort(port)
         self._group: Optional["ProcessTree"] = None
@@ -90,11 +97,6 @@ class Worker:
         self.on_release: Callable[[], None] = lambda: None
         self._start: Optional[asyncio.Future] = None
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
-
-    @staticmethod
-    def _say(message: str) -> None:
-        with contextlib.suppress(OSError):
-            print(message, flush=True)
 
     @property
     def running(self) -> bool:
@@ -159,19 +161,32 @@ class Worker:
                 await asyncio.shield(self._stopping)
             if self._group is not None:
                 await self.unload("exited")
-            self._say(f"[{self.model_id}] starting on {device.id}")
+            _LOG.info("[%s] starting on %s", self.model_id, device.id)
             self._starting = True
+            began, outcome = time.perf_counter(), "failed"
             try:
                 self.offload = offload
                 group = self._launch(device)
                 if launched is not None:
                     launched()
                 await self._wait_until_ready(group)
-            except BaseException:
+                outcome = "ok"
+            except BaseException as exc:
+                outcome = self._outcome_of(exc)
                 await self.unload("startup failed")
                 raise
             finally:
                 self._starting = False
+                self.meter.loaded(outcome, time.perf_counter() - began)
+
+    @staticmethod
+    def _outcome_of(exc: BaseException) -> str:
+        """How a failed start ended, for ``omnia_infer_loads_total``."""
+        if isinstance(exc, InsufficientMemory):
+            return "out_of_memory"
+        if isinstance(exc, asyncio.CancelledError):
+            return "cancelled"
+        return "failed"
 
     def _launch(self, device: "Device") -> "ProcessTree":
         if not self._port.is_free():
@@ -235,8 +250,8 @@ class Worker:
     async def _end(self, group: "ProcessTree", device, reason: str) -> None:
         try:
             group.terminate()
-            self._say(f"[{self.model_id}] stopping"
-                     f" ({device.id if device else '?'}): {reason}")
+            _LOG.info("[%s] stopping (%s): %s", self.model_id, device.id if device else "?",
+                      reason)
             if not await group.exited(within=self.shutdown_grace_seconds):
                 group.kill()
                 await group.exited(within=self.kill_wait_seconds)

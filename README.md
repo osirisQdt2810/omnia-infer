@@ -22,7 +22,10 @@ your notes and recordings only go to machines you chose.
 - **Access you control.** Every request needs a token that you issued, and a revoked token stops
   working immediately. Only an admin token can download or remove models.
 - **Easy to check.** `/health` answers without a token, with the server's version, so a client
-  can tell whether a server is up, and new enough for it.
+  can tell whether a server is up, and new enough for it. `/metrics` (any token) counts requests,
+  waits, model loads and refusals for Prometheus; every answer carries an `X-Request-Id` that
+  also ends each log line about it; `omnia-infer bench` measures how fast a model answers
+  ([watching and measuring it](docs/guidance/monitoring.md)).
 
 ## Get started
 
@@ -89,6 +92,7 @@ is optional. An environment variable, where there is one, takes precedence.
 | `[context."<model id>"]` | `ctx_size` | A text model's tokens for the whole server process (the catalog's) | `OMNIA_INFER_CTX_SIZE`, for every text model whose table sets none |
 | `[context."<model id>"]` | `parallel` | Requests it answers at once; each holds `ctx_size / parallel` (the catalog's) | |
 | `[context."<model id>"]` | `kv_cache_type` | How its KV cache is stored: `f16`, `q8_0`, `q4_0` (`f16`) | |
+| `[logging]` | `format` | How the server's log lines look: `text` or `json` (`text`) | `OMNIA_INFER_LOG_FORMAT` |
 
 What each does, and what it costs: [how models share the GPUs](docs/guidance/models.md#how-models-share-the-gpus)
 and [long prompts](docs/guidance/managed-server.md#long-prompts).

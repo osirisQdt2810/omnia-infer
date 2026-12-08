@@ -6,6 +6,7 @@
     tokens.py    TokenCommand: ``token issue|list|revoke|adopt``
     devices.py   DevicesCommand: ``devices``
     openapi.py   OpenApiCommand: ``openapi`` — this gateway's OpenAPI contract as JSON
+    bench.py     BenchCommand: ``bench`` — TTFT, TPOT, throughput and goodput of an endpoint
     admin/       InitCommand, ModelsCommand, EnginesCommand (D7): the
                  operator's own, over the services, not over HTTP
 
@@ -19,6 +20,7 @@ from omnia_infer.server.bootstrap.commands.admin import (
     ModelsCommand,
 )
 from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
+from omnia_infer.server.bootstrap.commands.bench import BenchCommand
 from omnia_infer.server.bootstrap.commands.devices import DevicesCommand
 from omnia_infer.server.bootstrap.commands.openapi import OpenApiCommand
 from omnia_infer.server.bootstrap.commands.serve import ServeCommand
@@ -26,8 +28,8 @@ from omnia_infer.server.bootstrap.commands.tokens import TokenCommand
 
 #: Every subcommand, in the order ``omnia-infer --help`` lists them.
 COMMANDS: tuple[type[Command], ...] = (ServeCommand, InitCommand, ModelsCommand, EnginesCommand,
-                                      OpenApiCommand, TokenCommand, DevicesCommand)
+                                      OpenApiCommand, TokenCommand, DevicesCommand, BenchCommand)
 
-__all__ = ["COMMANDS", "USAGE", "Command", "DevicesCommand", "EnginesCommand", "Failure",
-           "InitCommand", "ModelsCommand", "OpenApiCommand", "ServeCommand",
+__all__ = ["COMMANDS", "USAGE", "BenchCommand", "Command", "DevicesCommand", "EnginesCommand",
+           "Failure", "InitCommand", "ModelsCommand", "OpenApiCommand", "ServeCommand",
            "TokenCommand"]

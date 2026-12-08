@@ -5,6 +5,8 @@
     DevicesStore    ``[devices]``: ``operator_binaries``, ``exclusive``, ``max_gpus``,
                     ``max_offload`` and the probe settings (§2.4)
     QueueStore      ``[queue]``: ``load_wait_seconds``
+    LoggingStore    ``[logging]``: ``format``, ``text`` or ``json``, ``OMNIA_INFER_LOG_FORMAT``
+                    ahead of it (read by ``serve`` alone)
     ContextStore    ``[context."<model id>"]``: a text model's ``ctx_size``, ``parallel`` and
                     ``kv_cache_type`` (``ContextSettings``), ``ctx_size`` defaulting to
                     ``OMNIA_INFER_CTX_SIZE``
@@ -20,6 +22,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional
 
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.core.telemetry.log_format import FORMATS
 
 try:  # stdlib from 3.11
     import tomllib
@@ -33,6 +36,8 @@ MAX_GPUS_ENV = "OMNIA_INFER_MAX_GPUS"
 MAX_OFFLOAD_ENV = "OMNIA_INFER_MAX_OFFLOAD"
 #: Every text model's ``ctx_size``, unless its own ``[context."<model id>"]`` names one.
 CTX_SIZE_ENV = "OMNIA_INFER_CTX_SIZE"
+#: The gateway's log format, ahead of ``[logging] format``.
+LOG_FORMAT_ENV = "OMNIA_INFER_LOG_FORMAT"
 #: The KV cache types a ``[context."<model id>"] kv_cache_type`` may name (llama.cpp's own).
 KV_CACHE_TYPES = ("f16", "q8_0", "q4_0")
 
@@ -196,6 +201,27 @@ class QueueStore:
         if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw <= 0:
             raise ConfigError(f"[queue] load_wait_seconds must be a number above 0, not {raw!r}")
         return float(raw)
+
+
+class LoggingStore:
+    """``[logging]`` in ``config.toml``: the format of the gateway's own log lines."""
+
+    def __init__(self, config_file: Path, environ: Optional[Mapping[str, str]] = None) -> None:
+        self._table = TomlTable(config_file, "logging")
+        self._environ = os.environ if environ is None else environ
+
+    def format(self) -> str:
+        """``OMNIA_INFER_LOG_FORMAT``, else ``[logging] format``, else ``text``.
+
+        Raises:
+            ConfigError: it is neither ``text`` nor ``json``.
+        """
+        said = self._environ.get(LOG_FORMAT_ENV, "").strip()
+        raw = said if said else self._table.read().get("format", "text")
+        if raw not in FORMATS:
+            raise ConfigError(f"the log format ({LOG_FORMAT_ENV} or [logging] format) must be "
+                              f"{' or '.join(FORMATS)}, not {raw!r}")
+        return raw
 
 
 @dataclasses.dataclass(frozen=True)

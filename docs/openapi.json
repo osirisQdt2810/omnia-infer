@@ -1485,7 +1485,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.8.4"
+    "version": "0.9.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2104,6 +2104,25 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/metrics": {
+      "get": {
+        "description": "Any valid token: the gateway's metrics, as Prometheus text. Requests, their waits\nand durations, loads, placements and refusals, by route, model and mode; and the load\nthe gateway counts right now.",
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Prometheus text, format 0.0.4."
+          }
+        },
+        "summary": "Metrics"
       }
     },
     "/v1/audio/speech": {

@@ -132,3 +132,50 @@ async def test_a_streamed_reply_keeps_it_busy_and_from_the_idle_reaper(tmp_path,
     worker.finish_stream()
     assert pool.busy() == 0 and changes[-1] == "changed"
     assert await pool.stop_if_idle(0)
+
+
+class TestTheWaitsItRecords:
+    """Each wait a request goes through is observed under its stage: ``load`` on a cold
+    start, ``slot`` on every request, ``door`` while the pool drains."""
+
+    @staticmethod
+    def _stages(pool) -> dict[str, float]:
+        return {dict(labels)["stage"]: value
+                for name, labels, value in pool.meter._metrics.queue_wait.series()
+                if name.endswith("_count")}
+
+    async def test_a_cold_start_waits_for_the_load_then_every_request_for_a_slot(self, tmp_path,
+                                                                                monkeypatch):
+        FakeWorkers(monkeypatch)
+        pool, place = _pool(tmp_path), CountingPlace()
+        await pool.forward(place, "POST", "/x", b"", {})
+        await pool.forward(place, "POST", "/x", b"", {})
+        assert self._stages(pool) == {"load": 1, "slot": 2}
+
+    async def test_a_request_held_at_the_door_records_its_wait_there(self, tmp_path,
+                                                                     monkeypatch):
+        FakeWorkers(monkeypatch)
+        pool, place = _pool(tmp_path), CountingPlace()
+        await pool.forward(place, "POST", "/x", b"", {})
+        pool.drain()
+        held = asyncio.create_task(pool.forward(place, "POST", "/x", b"", {}))
+        await until(lambda: pool.waiting() == 1)
+        pool.undrain()
+        await held
+        assert self._stages(pool) == {"load": 1, "slot": 2, "door": 1}
+        assert pool.waiting() == 0
+
+
+async def test_waiting_counts_requests_for_a_slot_and_for_the_start(tmp_path, monkeypatch):
+    fakes = FakeWorkers(monkeypatch)
+    fakes.hold(fakes.ready, "m")
+    pool, place = _pool(tmp_path, max_concurrency=1), CountingPlace()
+    requests = [asyncio.create_task(pool.forward(place, "POST", "/x", b"", {}))
+                for _ in range(2)]
+    await until(lambda: pool.waiting() == 2)
+    fakes.hold(fakes.reply, "m")
+    fakes.ready["m"].set()
+    await until(lambda: pool.in_flight() == 1 and pool.waiting() == 1)
+    fakes.reply["m"].set()
+    await asyncio.gather(*requests)
+    assert pool.waiting() == 0 and pool.in_flight() == 0

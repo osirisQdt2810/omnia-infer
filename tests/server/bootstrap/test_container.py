@@ -146,3 +146,13 @@ def test_a_leftover_selection_table_is_ignored(tmp_path):
     container = Container(tmp_path)
     container.register_hand_models()
     assert container.model_manager.engines_in_use() == frozenset()
+
+
+def test_serving_and_the_gateway_record_into_the_one_registry_metrics_renders(tmp_path):
+    container = Container(tmp_path)
+    assert container.serving_metrics.registry is container.metrics
+    assert container.gateway_metrics.registry is container.metrics
+    assert container.inference_service.metrics is container.gateway_metrics
+    text = container.metrics.render()
+    assert "omnia_infer_queue_wait_seconds" in text and "omnia_infer_requests_total" in text
+    assert "omnia_infer_requests_in_flight" in text

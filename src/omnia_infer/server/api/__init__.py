@@ -4,11 +4,14 @@ aside).
 
     app.py           ApiApp: the FastAPI app — every router, the error model, the access guard
     dependencies.py  ApiDependencies: a request's token/scope, resolved once per route
+    telemetry.py     TelemetryMiddleware, RouteLabel: the request id, the request metrics and
+                     the access line, outermost
     policy/          who may call what, and how a refusal looks
     routes/          the routers: openai/ (``/v1``) and admin/ (``/admin``)
 """
 
 from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.api.dependencies import ApiDependencies
+from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 
-__all__ = ["ApiApp", "ApiDependencies"]
+__all__ = ["ApiApp", "ApiDependencies", "RouteLabel", "TelemetryMiddleware"]

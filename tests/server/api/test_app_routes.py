@@ -209,3 +209,24 @@ def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema, monkeypa
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "engine_busy"
     assert int(response.headers["Retry-After"]) > 0
+
+
+class TestMetrics:
+    """``GET /metrics``: any valid token, never none (a tunnel's callers all look local)."""
+
+    def test_without_a_token_it_is_401(self, schema):
+        client, container, _spec = schema
+        container.lockout._failures.clear()
+        container.lockout._blocked_until.clear()
+        assert client.get("/metrics").status_code == 401
+
+    def test_a_use_token_reads_prometheus_text(self, schema):
+        import omnia_infer
+
+        client, container, _spec = schema
+        response = client.get("/metrics", headers=_bearer(_token(container, "metrics-use")))
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "text/plain; version=0.0.4; charset=utf-8"
+        assert f'omnia_infer_build_info{{version="{omnia_infer.__version__}"}} 1.0' in (
+            response.text)
+        assert "# TYPE omnia_infer_requests_total counter" in response.text

@@ -17,6 +17,7 @@ _TABLE: tuple[tuple[str, str, Scope], ...] = (
     ("GET", "/v1/*", Scope.USE),
     ("POST", "/v1/*", Scope.USE),
     ("GET", "/admin/*", Scope.USE),
+    ("GET", "/metrics", Scope.USE),              # what /admin/status already shows, as counts
     ("PUT", "/admin/settings", Scope.USE),       # idle/queue settings stay any token
     ("POST", "/admin/warm", Scope.USE),
     ("POST", "/admin/stop", Scope.USE),

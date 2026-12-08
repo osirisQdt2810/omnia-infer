@@ -5,12 +5,14 @@
     omnia-infer models | engines | openapi   (over the services ``serve`` uses)
     omnia-infer token   issue <name> [--admin] | list | revoke <name> | adopt <name> --stdin
     omnia-infer devices [--probe auto|nvidia|rocm|apple|cpu|vulkan]
+    omnia-infer bench   --model ID [--url U] [--mode cpu|gpu] [--concurrency N]
+                        [--requests N | --duration S] [--slo-ttft-ms MS] [--slo-tpot-ms MS] ...
 
     JsonErrorParser   argparse, whose usage mistakes are also a JSON ``error`` line
     CommandLine       the parser built from the commands, and running the one asked for
     main()            the installed command's entry point
 
-Every command but ``devices`` takes ``--home H`` (or ``OMNIA_INFER_HOME``): the folder relative
+Every command but ``devices`` and ``bench`` takes ``--home H`` (or ``OMNIA_INFER_HOME``): the folder relative
 paths, tokens, logs and downloads live under. Without one, a checkout is its own home.
 
 A failure says why twice: an English reason on stderr (``omnia-infer: ...``), and one JSON line

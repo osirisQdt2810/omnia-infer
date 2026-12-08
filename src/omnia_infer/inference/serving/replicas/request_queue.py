@@ -54,6 +54,11 @@ class RequestQueue:
         """Requests waiting for this replica's start, to run on it the moment it is up."""
         return self._awaiting_start
 
+    @property
+    def held(self) -> int:
+        """Requests held at its pool's door while the pool drains."""
+        return self._held
+
     async def _enter(self) -> None:
         async with self._count_lock:
             if self._waiting + self._awaiting_start + self._held >= self.depth:

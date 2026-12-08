@@ -7,6 +7,7 @@ imports ``server.api``, ``server.bootstrap`` or ``cli``, not even under ``TYPE_C
                      which mode; their pools, built on first use
     tokens.py        TokenStore, TokenHolder: named, scoped access tokens
     pool_factory.py  WorkerPoolFactory: a resolved model -> a WorkerPool, wired to launch
+    metrics.py       GatewayMetrics: requests, their durations, refusals; the build's version
     admin/           the server's own resources
     jobs/            long work with progress and cancel
 

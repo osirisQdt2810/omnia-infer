@@ -1,0 +1,104 @@
+"""What serving records: the waits a request goes through, model loads, and placements; and,
+read at each scrape, the load the gateway counts itself (D11).
+
+Holds: ``ServingMetrics`` (the serving layer's instruments on one registry) and ``RefMeter`` (one
+model in one mode recording into them, injected into its pool and replicas).
+
+    omnia_infer_queue_wait_seconds{model,mode,stage}   door | load | slot
+    omnia_infer_loads_total{model,mode,outcome}        ok | out_of_memory | failed | cancelled
+    omnia_infer_load_seconds{model,mode}               successful loads, launch to healthy
+    omnia_infer_placements_total{probe,step}           cpu | best_fit | new_gpu | after_unload |
+                                                       offload | after_drain (placement's a-e)
+    omnia_infer_placement_wait_seconds{probe}          asking for a seat to getting one
+    omnia_infer_requests_in_flight{model,mode}         read at each scrape
+    omnia_infer_requests_waiting{model,mode}           queued, waiting for a start, or held
+    omnia_infer_replicas{model,mode,state}             running | starting
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Callable, Iterable
+
+from omnia_infer.core.telemetry import Histogram, MetricRegistry
+
+if TYPE_CHECKING:
+    from omnia_infer.client.schemas.values import ModelRef
+    from omnia_infer.inference.serving.model_manager import Occupancy
+
+
+class ServingMetrics:
+    """The serving layer's instruments, made once on ``registry``."""
+
+    def __init__(self, registry: MetricRegistry) -> None:
+        self.registry = registry
+        self.queue_wait = registry.histogram(
+            "omnia_infer_queue_wait_seconds", "Seconds a request waited before it was sent: at "
+            "a draining pool's door, for its replica to load, or for a free slot.",
+            ("model", "mode", "stage"))
+        self.loads = registry.counter(
+            "omnia_infer_loads_total", "Replica starts, by how they ended.",
+            ("model", "mode", "outcome"))
+        self.load_seconds = registry.histogram(
+            "omnia_infer_load_seconds", "Seconds a successful start took, launch to healthy.",
+            ("model", "mode"), buckets=Histogram.LOADS)
+        self.placements = registry.counter(
+            "omnia_infer_placements_total", "Seats found for a starting replica, by the step "
+            "that found it.", ("probe", "step"))
+        self.placement_wait = registry.histogram(
+            "omnia_infer_placement_wait_seconds", "Seconds from asking for a seat to getting "
+            "one.", ("probe",))
+
+    def for_ref(self, ref: "ModelRef") -> RefMeter:
+        """The meter ``ref``'s pool and replicas record into."""
+        return RefMeter(self, ref.id, ref.mode.value)
+
+    def placed(self, probe: str, step: str, seconds: float) -> None:
+        """A seat was found by ``step`` on ``probe``'s devices after ``seconds``."""
+        self.placements.inc(probe=probe, step=step)
+        self.placement_wait.observe(seconds, probe=probe)
+
+    def track(self, occupancy: Callable[[], Iterable["Occupancy"]]) -> None:
+        """Render the gateway's own load from ``occupancy()``, read at each scrape."""
+
+        def rows(field: str):
+            return lambda: [({"model": o.ref.id, "mode": o.ref.mode.value}, getattr(o, field))
+                            for o in occupancy()]
+
+        def replicas():
+            return [({"model": o.ref.id, "mode": o.ref.mode.value, "state": state},
+                     getattr(o, state))
+                    for o in occupancy() for state in ("running", "starting")]
+
+        self.registry.gauge("omnia_infer_requests_in_flight", "Requests being served now.",
+                            ("model", "mode"), rows("in_flight"))
+        self.registry.gauge("omnia_infer_requests_waiting", "Requests waiting now: for a slot, "
+                            "for their replica to start, or at a draining pool's door.",
+                            ("model", "mode"), rows("waiting"))
+        self.registry.gauge("omnia_infer_replicas", "Replicas, by state.",
+                            ("model", "mode", "state"), replicas)
+
+
+class RefMeter:
+    """One model in one mode, recording into :class:`ServingMetrics`."""
+
+    def __init__(self, metrics: ServingMetrics, model: str, mode: str) -> None:
+        self._metrics = metrics
+        self.model = model
+        self.mode = mode
+
+    @classmethod
+    def detached(cls, model_id: str) -> RefMeter:
+        """A meter recording into a registry nobody renders: a pool or replica built outside a
+        :class:`~omnia_infer.inference.serving.model_manager.ModelManager` records too, with no
+        check for a missing meter anywhere."""
+        return cls(ServingMetrics(MetricRegistry()), model_id, "")
+
+    def waited(self, stage: str, seconds: float) -> None:
+        """A request waited ``seconds`` at ``stage`` (``door``, ``load`` or ``slot``)."""
+        self._metrics.queue_wait.observe(seconds, model=self.model, mode=self.mode, stage=stage)
+
+    def loaded(self, outcome: str, seconds: float) -> None:
+        """A start ended with ``outcome`` after ``seconds``; only a successful one is timed."""
+        self._metrics.loads.inc(model=self.model, mode=self.mode, outcome=outcome)
+        if outcome == "ok":
+            self._metrics.load_seconds.observe(seconds, model=self.model, mode=self.mode)

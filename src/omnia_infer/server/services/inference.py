@@ -3,7 +3,8 @@
     UpstreamCall      method, path, body, headers, streaming (a value)
     ModelResolver     a request -> the model and mode it runs on (its ``model``, its mode header)
     VoiceDirectory    voices of a TTS model, from the catalog
-    InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a worker
+    InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a worker, with
+                      the request's id (``X-Request-Id``) for the engine to adopt
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, NotConfigured
 from omnia_infer.core.multipart_form import FormError, MultipartForm
+from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
 from omnia_infer.inference.serving import EngineBusy, LoadTimeout, QueueFull
@@ -27,9 +29,11 @@ from omnia_infer.server.services.failures import (
 )
 
 if TYPE_CHECKING:
+    from omnia_infer.core.errors import InferFailure
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.serving import ModelManager
     from omnia_infer.server.services.installed_models import InstalledModels
+    from omnia_infer.server.services.metrics import GatewayMetrics
 
 #: Seconds a client is told to wait before asking again for a model still loading.
 _LOADING_RETRY_AFTER = 15
@@ -119,14 +123,19 @@ class VoiceDirectory:
 
 class InferenceService:
     def __init__(self, model_manager: "ModelManager", resolver: ModelResolver,
-                installed_models: "InstalledModels") -> None:
+                installed_models: "InstalledModels", metrics: "GatewayMetrics") -> None:
         self.model_manager = model_manager
         self.resolver = resolver
         self.installed_models = installed_models
+        self.metrics = metrics
 
     async def call(self, kind: str, call: UpstreamCall) -> tuple:
         """Forward ``call`` to the model it names (or the kind's first installed), in the mode
         it asks for (or the mode policy's), loading it first if it is not running.
+
+        The request being served (its :class:`RequestContext`) is labelled with the model and
+        mode, and its id reaches the engine in ``X-Request-Id``, in place of any the client
+        sent: vLLM adopts it as its own request id.
 
         Returns:
             ``(response, worker)`` — the worker is told once a streamed reply ends.
@@ -145,17 +154,38 @@ class InferenceService:
                 could make room (``engine_busy``, Retry-After).
         """
         ref = self.resolver.resolve(kind, call)
+        context = RequestContext.current()
+        if context is not None:
+            context.label(ref.id, ref.mode.value)
         self.installed_models.ensure(ref)
         try:
             return await self.model_manager.forward(ref, call.method, call.path, call.body,
-                                                    dict(call.headers))
-        except LoadTimeout as exc:
-            raise ModelNotReady(f"{ref.id!r} is still loading: {exc}", model=ref.id,
-                                mode=ref.mode.value, missing="load",
-                                retry_after=_LOADING_RETRY_AFTER) from exc
-        except QueueFull as exc:
-            raise QueueFullFailure(str(exc)) from exc
-        except (InsufficientMemory, DevicesInUse) as exc:
-            raise GpuUnavailable(str(exc), reason_code=exc.reason_code) from exc
-        except EngineBusy as exc:
-            raise EngineBusyFailure(f"{ref.id!r} cannot start right now: {exc}") from exc
+                                                    self._forwarded(call.headers, context))
+        except (LoadTimeout, QueueFull, InsufficientMemory, DevicesInUse, EngineBusy) as exc:
+            failure = self._refusal(ref, exc)
+            self.metrics.refused(ref, failure.code)
+            raise failure from exc
+
+    @staticmethod
+    def _forwarded(headers: Mapping[str, str],
+                   context: Optional[RequestContext]) -> dict[str, str]:
+        """``headers``, with the request's own id in place of any spelling of the client's."""
+        if context is None:
+            return dict(headers)
+        wanted = REQUEST_ID_HEADER.lower()
+        forwarded = {k: v for k, v in headers.items() if k.lower() != wanted}
+        forwarded[REQUEST_ID_HEADER] = context.request_id
+        return forwarded
+
+    @staticmethod
+    def _refusal(ref: ModelRef, exc: Exception) -> "InferFailure":
+        """The serving layer's "not now", as the failure the client is answered with."""
+        if isinstance(exc, LoadTimeout):
+            return ModelNotReady(f"{ref.id!r} is still loading: {exc}", model=ref.id,
+                                 mode=ref.mode.value, missing="load",
+                                 retry_after=_LOADING_RETRY_AFTER)
+        if isinstance(exc, QueueFull):
+            return QueueFullFailure(str(exc))
+        if isinstance(exc, (InsufficientMemory, DevicesInUse)):
+            return GpuUnavailable(str(exc), reason_code=exc.reason_code)
+        return EngineBusyFailure(f"{ref.id!r} cannot start right now: {exc}")

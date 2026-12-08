@@ -31,15 +31,21 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import math
 import sys
+import time
 from typing import TYPE_CHECKING, Callable, Optional, Protocol, Sequence
 
+from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices import DevicesInUse
+from omnia_infer.inference.serving.metrics import ServingMetrics
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device, DeviceProbe
     from omnia_infer.inference.serving.replicas.worker import Worker
+
+_LOG = logging.getLogger(__name__)
 
 
 class EngineBusy(RuntimeError):
@@ -92,10 +98,14 @@ class Seat:
 
 class Placement:
     def __init__(self, probe: "DeviceProbe", *, max_gpus: int = 1, max_offload: float = 0.25,
-                host_ram_free: Optional[Callable[[], Optional[int]]] = None) -> None:
+                host_ram_free: Optional[Callable[[], Optional[int]]] = None,
+                metrics: Optional[ServingMetrics] = None, probe_name: str = "") -> None:
         """``host_ram_free()``: the system RAM free right now in MiB, None when it cannot be
-        read (then it never stops an offload)."""
+        read (then it never stops an offload). ``metrics``: where each seat found is counted,
+        by its step and as ``probe_name``'s (a registry nobody renders when None)."""
         self.probe = probe
+        self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
+        self._probe_name = probe_name
         self.max_gpus = max_gpus
         self.max_offload = max_offload
         self._host_ram_free = host_ram_free or (lambda: None)
@@ -118,6 +128,7 @@ class Placement:
             DevicesInUse: every device is another user's (or every one held is, and no other
                 may be taken).
         """
+        began = time.perf_counter()
         if not computes:
             # ponytail: CPU memory unbounded -- add [serving] max_loaded_cpu when a user hits it
             held = [r.worker.device.id for r in residents()
@@ -125,21 +136,30 @@ class Placement:
             device = self.probe.pick(0, held, computes=False)
             if device is None:
                 raise EngineBusy("there is no device to hold its place")
+            self._metrics.placed(self._probe_name, "cpu", time.perf_counter() - began)
             return Seat(device)
         await self._turn.acquire()
         try:
-            device, offload = await self._find(need_mib, residents, offloadable)
+            device, offload, step = await self._find(need_mib, residents, offloadable)
         except BaseException:
             self._turn.release()
             raise
+        self._metrics.placed(self._probe_name, step, time.perf_counter() - began)
         return Seat(device, offload, self._turn.release)
 
     async def _find(self, need: int, residents: Callable[[], Sequence[Resident]],
-                    offloadable: bool) -> tuple["Device", float]:
+                    offloadable: bool) -> tuple["Device", float, str]:
+        """The device, the share offloaded, and the step that found it (``best_fit``,
+        ``new_gpu`` or ``offload``; ``after_unload`` once idle models were unloaded for it,
+        ``after_drain`` once busy ones were drained)."""
         draining: list[Resident] = []
         #: Where room was made: the device the load takes, should it be held no more.
         emptied: set[str] = set()
         told = False
+
+        def step(own: str) -> str:
+            return "after_drain" if draining else "after_unload" if emptied else own
+
         try:
             while True:
                 changed = self._changed
@@ -154,12 +174,13 @@ class Placement:
                 room = {d.id: self._room(d, running) for d in eligible}
                 fits = [d for d in held if room[d.id] >= need]
                 if fits:
-                    return min(fits, key=lambda d: room[d.id]), 0.0
+                    return min(fits, key=lambda d: room[d.id]), 0.0, step("best_fit")
                 fresh = [d for d in eligible if d.id not in held_ids]
                 if len(held_ids) < self.max_gpus:
                     free = [d for d in fresh if d.is_free and d.has_room(need)]
                     if free:
-                        return max(free, key=lambda d: (d.id in emptied, d.index)), 0.0
+                        return (max(free, key=lambda d: (d.id in emptied, d.index)), 0.0,
+                                step("new_gpu"))
                 elif not held:
                     raise DevicesInUse.held(held_ids)
                 idle = self._evictions(need, held, running, room, idle_only=True)
@@ -173,7 +194,7 @@ class Placement:
                                     if len(held_ids) < self.max_gpus else [])
                     offload = self._offload(need, seats, room)
                     if offload is not None:
-                        return offload
+                        return (*offload, step("offload"))
                 victims = self._evictions(need, held, running, room, idle_only=False)
                 if victims is None:
                     raise EngineBusy(f"no GPU this server may use has {need} MiB for it, even "
@@ -185,8 +206,8 @@ class Placement:
                 if not told:
                     told = True
                     names = ", ".join(repr(r.name) for r in victims)
-                    print(f"waiting for {names} to finish, to take its place "
-                          f"on {victims[0].worker.device.id}", flush=True)
+                    _LOG.info("waiting for %s to finish, to take its place on %s", names,
+                              victims[0].worker.device.id)
                 await changed.wait()
         finally:
             for resident in draining:

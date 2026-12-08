@@ -65,8 +65,10 @@ src/omnia_infer/
 │   ├── registry.py        Registry[T]: the one name → class mechanism
 │   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
-│   ├── home/              resolver, layout, lock, tables ([devices]/[queue]), hand_models
-│   └── process/           tree, posix_group, windows_job, loopback_port, library_path, output
+│   ├── home/              resolver, layout, lock, tables ([devices]/[queue]/[logging]), hand_models
+│   ├── process/           tree, posix_group, windows_job, loopback_port, library_path, output
+│   └── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
+│                          request_context (X-Request-Id), log_format (text / JSON lines)
 ├── devices/               L1 · where a model can run
 │   ├── probe.py           Device, DeviceError, DeviceProbe; DEVICE_PROBES, register_device_probe
 │   ├── support.py         Support, Reason
@@ -79,15 +81,18 @@ src/omnia_infer/
 │   │                      locks/ (package data)
 │   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
 │   ├── install/           L3 · engine, model, disk_space; state/, env/, fetch/
-│   └── serving/           L3 · model_manager; replicas/ (worker, pool, request_queue);
-│                          scheduling/ (placement, idle_reaper)
+│   ├── serving/           L3 · model_manager, metrics; replicas/ (worker, pool,
+│   │                      request_queue); scheduling/ (placement, idle_reaper)
+│   └── bench/             L1 · measuring any OpenAI-compatible endpoint from outside: plan,
+│                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
-│   ├── services/          L4 · failures, inference, installed_models, tokens, pool_factory;
-│   │                      admin/; jobs/
-│   ├── api/               L5 · app, dependencies; policy/ (access, scopes, limits, errors);
-│   │                      routes/openai/ and routes/admin/ (one router per resource)
+│   ├── services/          L4 · failures, inference, installed_models, tokens, pool_factory,
+│   │                      metrics; admin/; jobs/
+│   ├── api/               L5 · app, dependencies, telemetry (the outermost middleware: request
+│   │                      id, request metrics, access line); policy/ (access, scopes, limits,
+│   │                      errors); routes/openai/ and routes/admin/ (one router per resource)
 │   └── bootstrap/         L6 · container, runner; commands/ (base, serve, tokens, devices,
-│                          openapi; admin/: init, models, engines, home_write)
+│                          openapi, bench; admin/: init, models, engines, home_write)
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
                            each a runnable package (__main__.py → app.main())
 ```
@@ -123,12 +128,13 @@ tree, that it reports a planted violation):
   `server.bootstrap` → `cli`: a module-level import reaches only its own unit or an earlier
   layer. `client` is outside the chain: every layer may import it. Strictly (even under
   `TYPE_CHECKING`, and the client aside): `core` imports nothing outside `core`;
-  `devices` only `core` (`devices/machine` only `core`); `inference.engines` only `core` and
-  `devices`; `inference.catalog` also `inference.engines` (plus one deferred read of
+  `devices` only `core` (`devices/machine` only `core`); `inference.bench` only `core` (it
+  sits beside `devices`, a client of any endpoint, never of the gateway's own code);
+  `inference.engines` only `core` and `devices`; `inference.catalog` also `inference.engines` (plus one deferred read of
   `workers/tts/pins.py`, data only); `install` and `serving` never import each other;
   `server.services` never imports `server.api`, `server.bootstrap` or `cli`. `server.api`
-  reaches `inference.*` only through services (annotations aside). `fastapi` lives only in
-  `server.api`/`server.bootstrap`, `uvicorn` only in `server.bootstrap`, `httpx` only in
+  reaches `inference.*` only through services (annotations aside). `fastapi` and `starlette`
+  live only in `server.api`/`server.bootstrap`, `uvicorn` only in `server.bootstrap`, `httpx` only in
   `inference.serving`, `inference.install.fetch` and the `/v1` stream relay.
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
   copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and

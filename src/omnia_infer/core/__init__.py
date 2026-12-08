@@ -6,6 +6,7 @@ outside ``core`` (strict), and never fastapi, uvicorn or httpx.
     multipart_form.py  MultipartForm, FormError: the one body format the workers share
     home/              the home folder: where it is, its layout, its lock, its config.toml tables
     process/           child processes: trees, loopback ports, library paths, output
+    telemetry/         metrics (Prometheus text), the request id, the gateway's log lines
 
 This file imports nothing: it is copied into every engine environment (``WorkerPackage``).
 """

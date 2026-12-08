@@ -17,9 +17,11 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import math
+import time
 from typing import TYPE_CHECKING, Awaitable, Callable
 
 from omnia_infer.core.process.loopback_port import LoopbackPort
+from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.request_queue import QueueFull, RequestQueue
 from omnia_infer.inference.serving.replicas.worker import Worker
 
@@ -70,6 +72,9 @@ class WorkerPool:
         self._listeners: list[Callable[[], None]] = []
         self._door = asyncio.Event()
         self._door.set()
+        #: What its waits and its replicas' loads are recorded into (``ModelManager.register``
+        #: sets its own before the first replica starts).
+        self.meter = RefMeter.detached(model_id)
 
     @property
     def workers(self) -> list[Worker]:
@@ -77,6 +82,11 @@ class WorkerPool:
 
     def in_flight(self) -> int:
         return sum(q.in_flight for q in self._queues)
+
+    def waiting(self) -> int:
+        """Requests waiting: for a slot, for a replica's start, or at the door while it
+        drains."""
+        return sum(q.waiting + q.awaiting_start + q.held for q in self._queues)
 
     def running(self) -> bool:
         return any(w.running for w in self._workers)
@@ -120,7 +130,8 @@ class WorkerPool:
     # --- traffic ---------------------------------------------------------------------------------
     def _new_replica(self) -> tuple[Worker, RequestQueue]:
         port = LoopbackPort.any_free()
-        worker = Worker(self.model_id, self._launch_factory, port, self._logs_dir)
+        worker = Worker(self.model_id, self._launch_factory, port, self._logs_dir,
+                        meter=self.meter)
         worker.on_release = self._changed
         queue = RequestQueue(max_concurrency=self.max_concurrency)
         self._workers.append(worker)
@@ -142,8 +153,10 @@ class WorkerPool:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.load_wait_seconds
         if self.draining and self._queues:
+            began = time.perf_counter()
             await self._queues[0].wait_for_start(self._door.wait(), self.load_wait_seconds,
                                                  held=True)
+            self.meter.waited("door", time.perf_counter() - began)
         for worker, queue in zip(self._workers, self._queues, strict=True):
             if not worker.running or worker.starting:
                 continue
@@ -160,7 +173,9 @@ class WorkerPool:
             return worker, queue
         if not worker.starting:
             worker.begin(place, self.load_wait_seconds)
+        began = time.perf_counter()
         await queue.wait_for_start(worker.started(), deadline - loop.time())
+        self.meter.waited("load", time.perf_counter() - began)
         return worker, queue
 
     async def forward(self, place: Callable[[], Awaitable["Seat"]], method: str, path: str,
@@ -173,7 +188,9 @@ class WorkerPool:
         """
         try:
             worker, queue = await self.pick(place)
+            began = time.perf_counter()
             async with queue.admit():
+                self.meter.waited("slot", time.perf_counter() - began)
                 response = await worker.send(method, path, body, headers)
             return response, worker
         finally:

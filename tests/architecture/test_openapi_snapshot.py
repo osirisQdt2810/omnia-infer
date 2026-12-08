@@ -84,3 +84,10 @@ def test_a_model_says_its_context_window():
     schemas = json.loads(SNAPSHOT.read_text(encoding="utf-8"))["components"]["schemas"]
     assert {"context_tokens", "max_output_tokens"} <= set(schemas["ModelObject"]["properties"])
     assert "context_tokens" in schemas["ModelModeState"]["properties"]
+
+
+def test_metrics_is_in_the_contract_as_text():
+    """0.9: ``GET /metrics`` answers Prometheus text, to any valid token."""
+    checked_in = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    response = checked_in["paths"]["/metrics"]["get"]["responses"]["200"]
+    assert set(response["content"]) == {"text/plain"}

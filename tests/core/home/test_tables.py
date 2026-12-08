@@ -4,9 +4,11 @@ import pytest
 
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import (
+    LOG_FORMAT_ENV,
     ContextSettings,
     ContextStore,
     DevicesStore,
+    LoggingStore,
     QueueStore,
     TomlTable,
 )
@@ -177,3 +179,29 @@ class TestContext:
     def test_an_environment_value_that_is_no_whole_number_is_a_config_error(self, tmp_path):
         with pytest.raises(ConfigError, match="OMNIA_INFER_CTX_SIZE"):
             _context(tmp_path, OMNIA_INFER_CTX_SIZE="32k").check()
+
+
+class TestLoggingFormat:
+    """``[logging] format``: text unless the operator says json; the environment first."""
+
+    def test_it_is_text_by_default(self, tmp_path):
+        assert LoggingStore(tmp_path / "config.toml", environ={}).format() == "text"
+
+    def test_the_operator_can_choose_json(self, tmp_path):
+        config = tmp_path / "config.toml"
+        config.write_text('[logging]\nformat = "json"\n', encoding="utf-8")
+        assert LoggingStore(config, environ={}).format() == "json"
+
+    def test_the_environment_comes_first(self, tmp_path):
+        config = tmp_path / "config.toml"
+        config.write_text('[logging]\nformat = "text"\n', encoding="utf-8")
+        assert LoggingStore(config, environ={LOG_FORMAT_ENV: "json"}).format() == "json"
+
+    @pytest.mark.parametrize("written, environ", [('format = "yaml"', {}),
+                                                  ("format = 1", {}),
+                                                  ("", {LOG_FORMAT_ENV: "xml"})])
+    def test_anything_else_is_a_config_error(self, tmp_path, written, environ):
+        config = tmp_path / "config.toml"
+        config.write_text(f"[logging]\n{written}\n", encoding="utf-8")
+        with pytest.raises(ConfigError, match="log format"):
+            LoggingStore(config, environ=environ).format()

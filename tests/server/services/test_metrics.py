@@ -1,0 +1,49 @@
+"""``GatewayMetrics``: one request answered, streamed or not; a refusal by its code; the
+build's version."""
+
+from __future__ import annotations
+
+from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.telemetry import MetricRegistry
+from omnia_infer.server.services.metrics import GatewayMetrics
+
+
+def _metrics():
+    registry = MetricRegistry()
+    return GatewayMetrics(registry, "9.9.9"), registry
+
+
+def test_the_build_info_says_the_version():
+    _metrics_, registry = _metrics()
+    assert 'omnia_infer_build_info{version="9.9.9"} 1.0' in registry.render()
+
+
+def test_a_plain_reply_is_counted_and_timed_with_no_stream():
+    metrics, registry = _metrics()
+    metrics.finished(route="/v1/models", method="GET", status=200, model="", mode="",
+                     seconds=0.02, first_chunk=None, stream_seconds=None, outcome="completed")
+    text = registry.render()
+    assert ('omnia_infer_requests_total{route="/v1/models",method="GET",status="200",model="",'
+            'mode=""} 1.0') in text
+    assert 'omnia_infer_request_seconds_count{route="/v1/models",model="",mode=""} 1.0' in text
+    assert "omnia_infer_first_chunk_seconds_count" not in text
+    assert "omnia_infer_stream_seconds_count" not in text
+
+
+def test_a_streamed_reply_records_its_first_chunk_and_its_stream():
+    metrics, registry = _metrics()
+    metrics.finished(route="/v1/chat/completions", method="POST", status=200, model="qwen",
+                     mode="gpu", seconds=0.1, first_chunk=0.2, stream_seconds=3.0,
+                     outcome="disconnected")
+    text = registry.render()
+    assert 'omnia_infer_first_chunk_seconds_count{model="qwen",mode="gpu"} 1.0' in text
+    assert ('omnia_infer_stream_seconds_count{model="qwen",mode="gpu",outcome="disconnected"} '
+            '1.0') in text
+
+
+def test_a_refusal_is_counted_by_its_code():
+    metrics, registry = _metrics()
+    metrics.refused(ModelRef("qwen", Mode.CPU), "queue_full")
+    metrics.refused(ModelRef("qwen", Mode.CPU), "queue_full")
+    assert ('omnia_infer_refusals_total{model="qwen",mode="cpu",code="queue_full"} 2.0'
+            in registry.render())

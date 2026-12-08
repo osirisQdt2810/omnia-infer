@@ -10,7 +10,9 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.errors import BadRequest
-from omnia_infer.inference.serving import ModelManager
+from omnia_infer.core.telemetry import MetricRegistry, RequestContext
+from omnia_infer.devices import DevicesInUse
+from omnia_infer.inference.serving import EngineBusy, LoadTimeout, ModelManager, QueueFull
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.server.services.failures import (
     EngineBusyFailure,
@@ -20,6 +22,7 @@ from omnia_infer.server.services.failures import (
     QueueFullFailure,
 )
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, UpstreamCall
+from omnia_infer.server.services.metrics import GatewayMetrics
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 from tests.server.services.test_installed_models import QWEN, _installed
 
@@ -40,8 +43,9 @@ class OneModel:
         pass
 
 
-def _service(manager, installed):
-    return InferenceService(manager, ModelResolver(installed), installed)
+def _service(manager, installed, metrics=None):
+    metrics = metrics or GatewayMetrics(MetricRegistry(), "test")
+    return InferenceService(manager, ModelResolver(installed), installed, metrics)
 
 
 def _one_gpu_model(manager, pool, model_id="qwen"):
@@ -237,3 +241,57 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
     response, _worker = await manager.forward(ref, "POST", CHAT, b"{}", {})
 
     assert response == "answered"
+
+
+class Recording:
+    """``ModelManager.forward`` as the service calls it: the headers it was handed."""
+
+    def __init__(self, error=None):
+        self.headers = None
+        self.error = error
+
+    async def forward(self, ref, method, path, body, headers):
+        self.headers = headers
+        if self.error is not None:
+            raise self.error
+        return "answered", None
+
+
+GPU_QWEN = ModelRef("qwen", Mode.GPU)
+
+
+class TestTheRequestId:
+    async def test_it_reaches_the_engine_in_place_of_the_clients_own(self):
+        manager = Recording()
+        context, token = RequestContext.begin("gateway-id")
+        try:
+            await _service(manager, OneModel(GPU_QWEN)).call(
+                "text", UpstreamCall("POST", CHAT, b"{}", {"x-REQUEST-id": "client",
+                                                           "x-extra": "kept"}))
+        finally:
+            RequestContext.end(token)
+        assert manager.headers == {"x-extra": "kept", "X-Request-Id": "gateway-id"}
+        assert (context.model, context.mode) == ("qwen", "gpu")
+
+    async def test_a_direct_call_with_no_request_passes_the_headers_as_they_are(self):
+        manager = Recording()
+        await _service(manager, OneModel(GPU_QWEN)).call(
+            "text", UpstreamCall("POST", CHAT, b"{}", {"x-request-id": "client"}))
+        assert manager.headers == {"x-request-id": "client"}
+
+
+@pytest.mark.parametrize("error, code", [
+    (LoadTimeout("slow"), "model_not_ready"),
+    (QueueFull("full"), "queue_full"),
+    (EngineBusy("taken"), "engine_busy"),
+    (DevicesInUse.everywhere(), "gpu_unavailable"),
+])
+async def test_each_refusal_is_counted_with_its_code(error, code):
+    registry = MetricRegistry()
+    with pytest.raises(Exception) as refused:
+        await _service(Recording(error), OneModel(GPU_QWEN),
+                       GatewayMetrics(registry, "test")).call(
+            "text", UpstreamCall("POST", CHAT, b"{}"))
+    assert refused.value.code == code
+    assert (f'omnia_infer_refusals_total{{model="qwen",mode="gpu",code="{code}"}} 1.0'
+            in registry.render())

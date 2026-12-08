@@ -4,20 +4,41 @@ the right pool, and shares devices between them through one ``Placement`` per pr
 
 Registered is not running: a pool starts its replica when a request needs it, and the idle
 reaper (or placement, making room) unloads it again.
+
+Holds: ``Occupancy`` (one pool's load, as the gateway counts it), ``ModelManager``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import logging
 from typing import TYPE_CHECKING, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.telemetry import MetricRegistry
+from omnia_infer.inference.serving.metrics import ServingMetrics
 from omnia_infer.inference.serving.scheduling.placement import Placement, Resident
 
 if TYPE_CHECKING:
     from omnia_infer.devices import DeviceProbe
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
     from omnia_infer.inference.serving.scheduling.placement import Seat
+
+_LOG = logging.getLogger(__name__)
+
+
+@dataclasses.dataclass(frozen=True)
+class Occupancy:
+    """One registered pool's load right now, as the gateway counts it (D11)."""
+
+    ref: ModelRef
+    in_flight: int
+    #: Queued for a slot, waiting for its start, or held at a draining pool's door.
+    waiting: int
+    #: Replicas serving, and replicas still being placed or loaded.
+    running: int
+    starting: int
 
 
 class _Entry:
@@ -39,20 +60,26 @@ class _Entry:
 class ModelManager:
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, max_gpus: int = 1,
                 max_offload: float = 0.25, load_wait_seconds: float = 300.0,
-                exclusive: bool = False, user_exclusive: bool = True) -> None:
+                exclusive: bool = False, user_exclusive: bool = True,
+                metrics: Optional[ServingMetrics] = None) -> None:
         """``exclusive`` waives the busy signals (a probe's own ``exclusive``);
         ``user_exclusive`` is ``[devices] exclusive``: no new model on another user's GPU.
         ``max_gpus``/``max_offload``: ``[devices]``, for every probe's :class:`Placement`;
-        ``load_wait_seconds``: ``[queue]``, how long a request waits for its model to load."""
+        ``load_wait_seconds``: ``[queue]``, how long a request waits for its model to load;
+        ``metrics``: what every placement and pool records into, and renders
+        :meth:`occupancy` (a registry nobody renders when None)."""
         self.probes = dict(probes)
         for probe in self.probes.values():
             probe.exclusive = exclusive
             probe.user_exclusive = user_exclusive
         self.load_wait_seconds = load_wait_seconds
+        self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
         self._placements = {name: Placement(probe, max_gpus=max_gpus, max_offload=max_offload,
-                                            host_ram_free=self._host_ram_free)
+                                            host_ram_free=self._host_ram_free,
+                                            metrics=self._metrics, probe_name=name)
                            for name, probe in self.probes.items()}
         self._entries: dict[ModelRef, _Entry] = {}
+        self._metrics.track(self.occupancy)
 
     def _host_ram_free(self) -> Optional[int]:
         """System RAM free right now, as the CPU probe reads it; None when there is none."""
@@ -67,6 +94,7 @@ class ModelManager:
         if placement is not None:
             pool.watch(placement.notify)
         pool.load_wait_seconds = self.load_wait_seconds
+        pool.meter = self._metrics.for_ref(ref)
         self._entries[ref] = _Entry(ref, kind, pool, probe_name, engine_name)
 
     def registered(self, ref: ModelRef) -> bool:
@@ -143,6 +171,17 @@ class ModelManager:
                         "in_flight": entry.pool.in_flight()})
         return rows
 
+    def occupancy(self) -> list[Occupancy]:
+        """Every registered pool's load right now (``/metrics`` reads it at each scrape, on the
+        event loop, where the pools live)."""
+        rows = []
+        for entry in self._entries.values():
+            workers = entry.pool.workers
+            rows.append(Occupancy(entry.ref, entry.pool.in_flight(), entry.pool.waiting(),
+                                  sum(1 for w in workers if w.running and not w.starting),
+                                  sum(1 for w in workers if w.starting)))
+        return rows
+
     def pools(self) -> list[tuple["WorkerPool", bool]]:
         return [(e.pool, e.on_gpu) for e in self._entries.values()]
 
@@ -156,7 +195,7 @@ class ModelManager:
         stopped = []
         for entry, result in zip(entries, results, strict=True):
             if isinstance(result, BaseException):
-                print(f"[{entry.ref}] stop failed: {result!r}", flush=True)
+                _LOG.warning("[%s] stop failed: %r", entry.ref, result)
             elif result:
                 stopped.append(entry.ref.id)
         return stopped
