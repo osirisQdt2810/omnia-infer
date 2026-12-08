@@ -12,7 +12,7 @@ class InitCommand(Command):
     """Creates this home's own folders and state.
 
     An operator's own ``llama-server`` (``--llamacpp-binary``) waives llama.cpp's own
-    environment for every mode it can serve (D7); the Rollout's own qdt-server step.
+    environment for every mode it can serve (D7); the Rollout's own server step.
     """
 
     name = "init"

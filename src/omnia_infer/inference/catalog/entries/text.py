@@ -82,7 +82,7 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
         id="qwen2.5-14b-instruct", kind=Kind.TEXT, name="Qwen2.5 14B Instruct (AWQ)",
         licence="Apache-2.0", family="Qwen2.5 Instruct",
         # vLLM's only, Linux CUDA only (D6, §2.4): no_build everywhere else. §6: verify on
-        # qdt-server before this ships.
+        # a real GPU host before this ships.
         variants=(ModelVariant(
             engine="vllm", modes=(Mode.GPU,), platforms=(PlatformPattern("linux", "x86_64",
                                                                         "cuda"),),

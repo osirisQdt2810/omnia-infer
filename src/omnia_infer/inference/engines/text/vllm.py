@@ -7,7 +7,7 @@ margin (``VllmEngine.utilization``; ``memory_margin_gib``, 2 GiB unless ``[engin
 model's own options say otherwise), and refuses with ``InsufficientMemory`` when even that is
 below what the model needs.
 
-Verify on qdt-server before the catalog prefers it over llama.cpp for a shared model
+Verify on a real GPU host before the catalog prefers it over llama.cpp for a shared model
 (§2.4): ``gpu_memory_utilization`` under the "one free device" rule, and the wheels on glibc
 2.35 (noted; not verifiable in CI without a GPU).
 
