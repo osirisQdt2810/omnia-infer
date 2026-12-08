@@ -101,6 +101,32 @@ def test_each_mode_says_the_context_one_request_holds(tmp_path):
     assert listing.models[0].modes["cpu"].context_tokens == 8192
 
 
+def test_each_text_mode_says_its_configured_window_slots_and_cache_type(tmp_path):
+    gguf = PinnedAsset("https://example.invalid/m.gguf", 1, "0" * 64)
+    model = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                      variants=(ModelVariant("llamacpp", (Mode.CPU,), assets=(gguf,),
+                                             fit={Mode.CPU: ModeFit(1)}, ctx_size=8192),))
+    service = _service(tmp_path, FakeEngineInstaller(), catalog=ModelCatalog([model]))
+    state = service.list(_env(), show_all=True).models[0].modes["cpu"]
+    assert (state.ctx_size, state.parallel, state.kv_cache_type) == (8192, 1, "f16")
+    service.home.config_file.write_text(
+        '[context."m"]\nctx_size = 32768\nparallel = 2\nkv_cache_type = "q8_0"\n',
+        encoding="utf-8")
+    state = service.list(_env(), show_all=True).models[0].modes["cpu"]
+    assert (state.context_tokens, state.ctx_size, state.parallel, state.kv_cache_type) == (
+        16384, 32768, 2, "q8_0")
+
+
+def test_a_kind_with_no_context_says_none(tmp_path):
+    whisper = ModelSpec(id="w", kind=Kind.STT, name="w", licence="MIT",
+                        variants=(ModelVariant("faster_whisper", (Mode.CPU,),
+                                               fit={Mode.CPU: ModeFit(1)}),))
+    listing = _service(tmp_path, FakeEngineInstaller(), catalog=ModelCatalog([whisper])).list(
+        _env(), show_all=True)
+    state = listing.models[0].modes["cpu"]
+    assert (state.ctx_size, state.parallel, state.kv_cache_type) == (0, 0, "")
+
+
 async def test_prepare_runs_ensure_engine_step_only_never_a_fetcher(tmp_path):
     installer = FakeEngineInstaller()
     service = _service(tmp_path, installer)

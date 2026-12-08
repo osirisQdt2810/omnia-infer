@@ -1,5 +1,5 @@
 """Fakes shared by the tests: devices with no hardware behind them, engines with no processes
-behind them, and a model-spec builder."""
+behind them, a model-spec builder, and tiny GGUF files holding a real model's header keys."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import collections
 import importlib.util
 import os
 import socket
+import struct
 import sys
 import time
 from pathlib import Path
@@ -189,3 +190,61 @@ def lock_python_version(engine: str, os_name: str, arch: str, accelerator: str) 
             major, minor = python_version.split(".")
             return int(major), int(minor)
     raise LookupError(f"no manifest row for {engine} {os_name}/{arch}/{accelerator}")
+
+
+#: The attention keys of Gemma 4 26B A4B's own GGUF header (the catalog's pinned file): 30 layers,
+#: every sixth global (2 KV heads of 512) and the rest sliding over 1024 tokens (8 of 256).
+GEMMA4_GGUF = {
+    "general.architecture": "gemma4", "gemma4.block_count": 30,
+    "gemma4.context_length": 262144, "gemma4.embedding_length": 2816,
+    "gemma4.attention.head_count": 16,
+    "gemma4.attention.head_count_kv": [8, 8, 8, 8, 8, 2] * 5,
+    "gemma4.attention.key_length": 512, "gemma4.attention.value_length": 512,
+    "gemma4.attention.sliding_window": 1024,
+    "gemma4.attention.sliding_window_pattern": [True, True, True, True, True, False] * 5,
+    "gemma4.attention.key_length_swa": 256, "gemma4.attention.value_length_swa": 256,
+    "gemma4.attention.shared_kv_layers": 0,
+}
+#: Qwen3 4B Instruct 2507's: 36 layers of 8 KV heads of 128, all global, trained on 262144.
+QWEN3_4B_GGUF = {
+    "general.architecture": "qwen3", "qwen3.block_count": 36, "qwen3.context_length": 262144,
+    "qwen3.embedding_length": 2560, "qwen3.attention.head_count": 32,
+    "qwen3.attention.head_count_kv": 8, "qwen3.attention.key_length": 128,
+    "qwen3.attention.value_length": 128,
+}
+
+
+def _gguf_string(text: str) -> bytes:
+    data = text.encode()
+    return struct.pack("<Q", len(data)) + data
+
+
+def _gguf_value(value) -> tuple[int, bytes]:
+    """A GGUF value type and its bytes: a bool, a uint32 (uint64 when larger), a float32, a
+    string, or an array of one of those."""
+    if isinstance(value, bool):
+        return 7, struct.pack("<?", value)
+    if isinstance(value, int):
+        return (4, struct.pack("<I", value)) if value < 1 << 32 else (10, struct.pack("<Q", value))
+    if isinstance(value, float):
+        return 6, struct.pack("<f", value)
+    if isinstance(value, str):
+        return 8, _gguf_string(value)
+    items = [_gguf_value(item) for item in value]
+    item_type = items[0][0] if items else 4
+    return 9, struct.pack("<IQ", item_type, len(items)) + b"".join(data for _, data in items)
+
+
+def gguf_bytes(metadata: dict, *, version: int = 3) -> bytes:
+    """A GGUF file of ``metadata`` and no tensors."""
+    out = [b"GGUF", struct.pack("<IQQ", version, 0, len(metadata))]
+    for key, value in metadata.items():
+        kind, data = _gguf_value(value)
+        out += [_gguf_string(key), struct.pack("<I", kind), data]
+    return b"".join(out)
+
+
+def write_gguf(path: Path, metadata: dict) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gguf_bytes(metadata))
+    return path

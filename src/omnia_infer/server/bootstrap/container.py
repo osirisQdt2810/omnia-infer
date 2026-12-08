@@ -162,6 +162,15 @@ class Container:
         self.installed_models.environment = self.environment
         self.engine_installer.refresh_worker_package(self.install_record.read())
 
+    def check_context(self) -> None:
+        """Before serving: every ``[context."<id>"]`` (and ``OMNIA_INFER_CTX_SIZE``) can run
+        on the models installed here (``InstalledModels.check_context``).
+
+        Raises:
+            ConfigError: one cannot.
+        """
+        self.installed_models.check_context()
+
     def register_hand_models(self) -> None:
         """Register the home's hand-config ``[[models]]`` (at start); every catalog model is
         registered by :class:`InstalledModels` the first time a request names it."""
