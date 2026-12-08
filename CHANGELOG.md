@@ -13,7 +13,8 @@
   `update_available` engine still serves a pick).
 - `DELETE /admin/models/{id}?part=env` (and `part=all`) removes the ENGINE's env for the mode,
   so every model on that engine becomes not prepared there, and each one served in that mode
-  stops. The env folder, shared by an engine's modes, is deleted once no mode is left and no
+  stops. Removing a model's weights (`part=weights` or `all`) stops it whatever mode it is
+  served in. The env folder, shared by an engine's modes, is deleted once no mode is left and no
   hand-config model still runs on it.
 - `state/library.json` keeps weights only: `prepared_modes` and `engines` are no longer
   written, and are ignored when an older file still has them.
@@ -22,9 +23,12 @@
 
 - **Where the weights live**: `serve --models-dir <dir>`, `OMNIA_INFER_MODELS_DIR`, or
   `[paths] models = "<dir>"` in `config.toml` (relative to the home), in that order of
-  precedence, instead of `<home>/models`. Every fetch, every worker's weights path and every
-  engine cache (`HF_HUB_CACHE` of a catalog pick, `LLAMA_CACHE`) follow it; engine envs and
-  state stay under the home.
+  precedence, instead of `<home>/models` (`--models-dir` also on `models` and `selection`, so
+  the CLI and the gateway look in the same folder). Every fetch, every worker's weights path
+  and every engine cache (`HF_HUB_CACHE` of a catalog pick, `LLAMA_CACHE`) follow it; engine
+  envs and state stay under the home. `state/library.json` records the folder weights were
+  fetched into: weights fetched under another folder count as absent and are fetched again on
+  a pick, rather than a worker starting on an empty folder.
 
 ## 0.7.4 (2026-12-08)
 

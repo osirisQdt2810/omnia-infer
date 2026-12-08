@@ -136,8 +136,8 @@ class SelectionService:
         if self.engine_service.env_state(variant.engine, mode, env) == "not_prepared":
             raise ModelNotPrepared(f"{choice.model!r} is not prepared for {choice.mode}",
                                   model=choice.model, mode=choice.mode)
-        if not self.model_library.entry(spec.id).weights_present:
-            dest = self.home.model_dir(kind, spec.id)
+        dest = self.home.model_dir(kind, spec.id)
+        if not self.model_library.entry(spec.id).present_in(dest):
             fetch_steps.append(FetchWeightsStep(spec.id, choice.mode, variant, dest,
                                                 self.model_installer, self.model_library))
         return spec, mode, variant

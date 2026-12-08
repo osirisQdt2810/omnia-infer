@@ -68,15 +68,18 @@ block with a mistake is skipped, and the server's output names the mistake.
 ## Other settings
 
 - **Where downloaded models are kept** (`models/` in the home folder by default): give
-  `serve --models-dir <folder>`, set `OMNIA_INFER_MODELS_DIR`, or add to `config.toml`
-  (a relative folder is read from the home folder), first one given wins:
+  `--models-dir <folder>` (to `serve`, `models` and `selection`), set
+  `OMNIA_INFER_MODELS_DIR`, or add to `config.toml`, first one given wins. In `config.toml` a
+  relative folder is read from the home folder:
 
   ```toml
   [paths]
   models = "/data/omnia-models"
   ```
 
-  Only the downloaded models move; what `models prepare` installs stays in the home folder.
+  New downloads go there; what `models prepare` installs stays in the home folder. Models
+  downloaded into another folder before are not moved: one is downloaded again when it is
+  picked, unless you move its folder there yourself first.
 - **How long a model may sit unused before it stops** (30 minutes by default): set from the
   endpoint card in Omnia, between 1 minute and one day, without a restart (`PUT /admin/settings`
   for other programs). The card's GPU row sets it for the models on the GPU alone.

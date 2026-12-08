@@ -45,21 +45,21 @@ class RemoveModelStep(JobStep):
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         for removal in self.env_removals:
-            await self._stop_served(removal)
+            served = self.model_manager.on_gpu()
+            for model_id in removal.model_ids:
+                if model_id in served and served[model_id] == (removal.mode == "gpu"):
+                    await self._stop(model_id, f"removing the {removal.engine} "
+                                               f"{removal.mode} env")
             self.engine_service.remove_env(removal.engine, removal.mode)
         progress.set(60.0)
         if self.part in ("weights", "all"):
+            # Its weights serve every mode: stopped whatever mode it is served in.
+            await self._stop(self.model_id, "removing its weights")
             self.library.remove_weights(self.model_id)
             shutil.rmtree(self.weights_dir, ignore_errors=True)
         progress.set(100.0)
 
-    async def _stop_served(self, removal: EnvRemoval) -> None:
-        on_gpu = removal.mode == "gpu"
-        served = self.model_manager.on_gpu()
-        for model_id in removal.model_ids:
-            if served.get(model_id) is not on_gpu:
-                continue
-            pool = self.model_manager.unregister(model_id)
-            if pool is not None:
-                await pool.stop_all(f"removing the {removal.engine} {removal.mode} env "
-                                    f"(for {self.model_id!r})")
+    async def _stop(self, model_id: str, why: str) -> None:
+        pool = self.model_manager.unregister(model_id)
+        if pool is not None:
+            await pool.stop_all(f"{why} (for {self.model_id!r})")

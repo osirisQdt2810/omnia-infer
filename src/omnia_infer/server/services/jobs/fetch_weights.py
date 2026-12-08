@@ -30,7 +30,7 @@ class FetchWeightsStep(JobStep):
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         from omnia_infer.inference.install.fetch.pinned import FetchCancelled
 
-        if self.library.entry(self.model_id).weights_present:
+        if self.library.entry(self.model_id).present_in(self.dest_dir):
             progress.set(100.0)
             return
 
@@ -48,4 +48,5 @@ class FetchWeightsStep(JobStep):
             # "cancelled" — this is not a failure to report.
             return
         weights_mib = round(sum(a.size for a in self.variant.assets) / 1_000_000)
-        self.library.mark_weights(self.model_id, present=True, weights_mib=weights_mib)
+        self.library.mark_weights(self.model_id, present=True, weights_mib=weights_mib,
+                                  weights_dir=self.dest_dir)

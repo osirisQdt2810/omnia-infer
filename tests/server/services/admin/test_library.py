@@ -178,7 +178,9 @@ async def test_a_sibling_size_is_accepted_on_pick_after_preparing_another(tmp_pa
     service = _whisper_service(tmp_path)
     job = service.prepare("whisper-small", ["cpu"], _env())
     await until(lambda: job.state in ("done", "failed"))
-    service.model_library.mark_weights("whisper-large-v3", present=True, weights_mib=1)
+    service.model_library.mark_weights(
+        "whisper-large-v3", present=True, weights_mib=1,
+        weights_dir=service.home.model_dir("stt", "whisper-large-v3"))
     selection = SelectionService(
         service.catalog_lookup.catalog, service.catalog_lookup.model_offer,
         service.model_library, service.home, service.model_manager, ConfigSwap(),
@@ -231,3 +233,48 @@ async def test_fetch_runs_through_the_model_installer_every_container_actually_w
     assert [dest.name for dest in fetched] == ["w.gguf"]
     assert fetched[0].is_relative_to(weights or tmp_path / "models")
     assert service.model_library.entry("m").weights_present
+
+
+def _served(service, model_id, on_gpu):
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
+
+    service.model_manager.register(model_id, "stt", WorkerPool(
+        model_id, 0, None, launch_factory=lambda port, device: None), "cpu", on_gpu,
+        "faster_whisper")
+
+
+async def test_removing_the_weights_stops_the_model_whatever_mode_it_is_served_in(tmp_path):
+    service = _whisper_service(tmp_path)
+    _served(service, "whisper-small", on_gpu=True)
+
+    job = service.remove("whisper-small", _env(), part="weights")
+    await until(lambda: job.state in ("done", "failed"))
+
+    assert job.state == "done"
+    assert service.model_manager.model_ids_of("stt") == []
+
+
+async def test_removing_all_for_the_cpu_stops_a_model_served_on_the_gpu(tmp_path):
+    """Its weights go, and they serve every mode: the GPU pool must not outlive them."""
+    service = _whisper_service(tmp_path)
+    _served(service, "whisper-small", on_gpu=True)
+
+    job = service.remove("whisper-small", _env(), mode="cpu", part="all")
+    await until(lambda: job.state in ("done", "failed"))
+
+    assert job.state == "done"
+    assert service.model_manager.model_ids_of("stt") == []
+
+
+def test_weights_fetched_under_another_models_dir_are_absent_here(tmp_path):
+    service = _whisper_service(tmp_path)
+    service.model_library.mark_weights(
+        "whisper-small", present=True, weights_mib=480,
+        weights_dir=tmp_path / "old-weights" / "stt" / "whisper-small")
+
+    assert service.model("whisper-small", _env()).modes["cpu"].weights == "absent"
+
+    service.model_library.mark_weights(
+        "whisper-small", present=True, weights_mib=480,
+        weights_dir=service.home.model_dir("stt", "whisper-small"))
+    assert service.model("whisper-small", _env()).modes["cpu"].weights == "present"

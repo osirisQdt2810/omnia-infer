@@ -21,7 +21,7 @@ def _configure(home, models: str) -> None:
 
 
 def test_the_default_is_the_homes_own_models_folder(home):
-    assert ModelsDirResolver(home).resolve() == home / "models"
+    assert ModelsDirResolver(home).resolve() == (home / "models").resolve()
 
 
 def test_config_names_it_relative_to_the_home(home):

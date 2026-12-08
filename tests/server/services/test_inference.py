@@ -6,9 +6,13 @@ for as long as that swap actually runs."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from omnia_infer.core.errors import NotConfigured
+from omnia_infer.core.home import HomeLayout
+from omnia_infer.inference.install.state.models import LibraryEntry
 from omnia_infer.inference.serving import ConfigSwap, ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.server.services.failures import ModelNotReady
@@ -61,7 +65,7 @@ def _manager(model_id="hand-model", kind="text"):
 
 def _service(model_manager, model_library, job_board, config_swap=None):
     return InferenceService(model_manager, ModelResolver(model_manager), model_library,
-                            job_board, config_swap or ConfigSwap())
+                            job_board, config_swap or ConfigSwap(), HomeLayout(Path("home")))
 
 
 async def test_a_hand_config_model_answers_with_no_library_entry_at_all():
@@ -76,7 +80,7 @@ async def test_a_catalog_tracked_model_with_no_weights_yet_is_not_ready():
     from omnia_infer.inference.install.state.models import ModelLibrary
 
     library = ModelLibrary(None)
-    library.entry = lambda model_id: type("E", (), {"weights_present": False})()
+    library.entry = lambda model_id: LibraryEntry()
     library.tracks = lambda model_id: True
     service = _service(_manager(), library, FakeJobBoard([]))
 

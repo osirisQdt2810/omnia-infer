@@ -33,4 +33,4 @@ class ModelsDirResolver:
         configured = TomlTable(self.home_root / "config.toml", "paths").read().get("models")
         if configured:
             return (self.home_root / Path(configured).expanduser()).resolve()
-        return self.home_root / "models"
+        return (self.home_root / "models").resolve()
