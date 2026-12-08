@@ -75,7 +75,13 @@ class ModelVariant:
     assets: tuple[PinnedAsset, ...] = ()
     fit: Mapping[Mode, ModeFit] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
     server_args: tuple[str, ...] = ()
+    #: A text model's context size for the whole server process (llama.cpp's ``-c``).
     ctx_size: int = 0
+    #: Requests a text model serves at once (llama.cpp's ``-np``); 0 for the engine's default.
+    parallel: int = 0
+    #: The context the model was trained on, where its weights do not say so themselves (a GGUF
+    #: does: ``<arch>.context_length``); 0 when not recorded.
+    context_length: int = 0
     #: Fixed engine options this variant always runs with — a vLLM/diffusers model's real HF
     #: repo id (``assets`` is empty for those: huggingface_hub fetches and verifies it itself),
     #: never the catalog id a learner sees (D6). ``WorkerPoolFactory`` layers the weights path

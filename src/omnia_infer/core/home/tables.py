@@ -5,12 +5,16 @@
     DevicesStore    ``[devices]``: ``operator_binaries``, ``exclusive``, ``max_gpus``,
                     ``max_offload`` and the probe settings (§2.4)
     QueueStore      ``[queue]``: ``load_wait_seconds``
+    ContextStore    ``[context."<model id>"]``: a text model's ``ctx_size``, ``parallel`` and
+                    ``kv_cache_type`` (``ContextSettings``), ``ctx_size`` defaulting to
+                    ``OMNIA_INFER_CTX_SIZE``
 
 A ``[selection]`` table a 0.7 home still has is never read (0.8 serves every installed model).
 """
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
 from typing import Any, Mapping, Optional
@@ -27,6 +31,10 @@ MAX_GPUS_ENV = "OMNIA_INFER_MAX_GPUS"
 #: The largest share of a model's weights kept in system RAM, ahead of ``[devices]
 #: max_offload``.
 MAX_OFFLOAD_ENV = "OMNIA_INFER_MAX_OFFLOAD"
+#: Every text model's ``ctx_size``, unless its own ``[context."<model id>"]`` names one.
+CTX_SIZE_ENV = "OMNIA_INFER_CTX_SIZE"
+#: The KV cache types a ``[context."<model id>"] kv_cache_type`` may name (llama.cpp's own).
+KV_CACHE_TYPES = ("f16", "q8_0", "q4_0")
 
 
 def _toml_value(value: Any) -> str:
@@ -188,3 +196,84 @@ class QueueStore:
         if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw <= 0:
             raise ConfigError(f"[queue] load_wait_seconds must be a number above 0, not {raw!r}")
         return float(raw)
+
+
+@dataclasses.dataclass(frozen=True)
+class ContextSettings:
+    """What an operator set for one text model's context; 0 and "" leave the catalog's own."""
+
+    #: Tokens the whole server process holds, shared out over its ``parallel`` slots.
+    ctx_size: int = 0
+    #: Requests served at once, each in its own slot (llama.cpp's ``-np``).
+    parallel: int = 0
+    #: How the KV cache is stored: one of :data:`KV_CACHE_TYPES`.
+    kv_cache_type: str = ""
+
+    def __bool__(self) -> bool:
+        return bool(self.ctx_size or self.parallel or self.kv_cache_type)
+
+
+class ContextStore:
+    """``[context."<model id>"]`` in ``config.toml``: one table per text model, read again each
+    time a model's pool is built. ``OMNIA_INFER_CTX_SIZE`` is every model's ``ctx_size`` where
+    its own table names none."""
+
+    _KEYS = ("ctx_size", "parallel", "kv_cache_type")
+
+    def __init__(self, config_file: Path, environ: Optional[Mapping[str, str]] = None) -> None:
+        self._table = TomlTable(config_file, "context")
+        self._environ = os.environ if environ is None else environ
+
+    def model_ids(self) -> list[str]:
+        """The model ids the operator wrote a table for."""
+        return list(self._table.read())
+
+    def settings(self, model_id: str) -> ContextSettings:
+        """``model_id``'s settings; empty where neither its table nor the environment says.
+
+        Raises:
+            ConfigError: its table, or ``OMNIA_INFER_CTX_SIZE``, holds what cannot be run.
+        """
+        raw = self._table.read().get(model_id, {})
+        where = f'[context."{model_id}"]'
+        if not isinstance(raw, dict):
+            raise ConfigError(f"{where} must be a table of {', '.join(self._KEYS)}, not {raw!r}")
+        unknown = set(raw) - set(self._KEYS)
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}; known: "
+                              f"{', '.join(self._KEYS)}")
+        ctx_size = (self._whole(raw["ctx_size"], f"{where} ctx_size") if "ctx_size" in raw
+                    else self._env_ctx_size())
+        parallel = self._whole(raw["parallel"], f"{where} parallel") if "parallel" in raw else 0
+        kv_cache_type = raw.get("kv_cache_type", "")
+        if "kv_cache_type" in raw and kv_cache_type not in KV_CACHE_TYPES:
+            raise ConfigError(f"{where} kv_cache_type must be one of "
+                              f"{', '.join(KV_CACHE_TYPES)}, not {kv_cache_type!r}")
+        return ContextSettings(ctx_size, parallel, kv_cache_type)
+
+    def check(self) -> None:
+        """Every table, and the environment, read once.
+
+        Raises:
+            ConfigError: as :meth:`settings`, for the first that cannot be run.
+        """
+        self._env_ctx_size()
+        for model_id in self.model_ids():
+            self.settings(model_id)
+
+    def _env_ctx_size(self) -> int:
+        said = self._environ.get(CTX_SIZE_ENV, "").strip()
+        if not said:
+            return 0
+        try:
+            value = int(said)
+        except ValueError:
+            value = 0
+        return self._whole(value, CTX_SIZE_ENV, raw=said)
+
+    @staticmethod
+    def _whole(value: Any, where: str, raw: Any = None) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ConfigError(f"{where} must be a whole number of 1 or more, not "
+                              f"{value if raw is None else raw!r}")
+        return value

@@ -5,6 +5,9 @@ refused to start. The share is now derived at launch from the device the placeme
 and a device without the room the model needs is refused before vLLM is ever started. The margin
 it leaves is ``memory_margin_gib`` (2 GiB by default; ``[engines.vllm]`` or the model's own
 options).
+
+An operator's ``[context."<id>"]`` maps onto ``--max-model-len``, ``--max-num-seqs`` and
+``--kv-cache-dtype``.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.core.home import ContextSettings
 from omnia_infer.inference.engines.launch import EngineEnv, InsufficientMemory, ServedModel
 from omnia_infer.inference.engines.text.vllm import MARGIN_GIB, VllmEngine
 from tests.helpers import fake_probe, gpu
@@ -115,3 +119,36 @@ def test_without_an_offload_no_cpu_offload_flag_is_passed(tmp_path):
 def test_the_context_is_max_model_len_whole():
     assert VllmEngine().context_tokens(_model()) == 4096
     assert VllmEngine().context_tokens(_model(max_model_len=16384)) == 16384
+
+
+class TestContextSettings:
+    """``[context."<id>"]`` on vLLM: ``ctx_size`` is ``--max-model-len``, ``parallel``
+    ``--max-num-seqs``, ``q8_0`` ``--kv-cache-dtype fp8``; ``q4_0`` has no equivalent."""
+
+    @staticmethod
+    def _argv(tmp_path, settings):
+        model = VllmEngine().with_context(_model(), settings, 32768)
+        return list(_launch(tmp_path, model, _picked(used_mib=10)).argv), model
+
+    def test_the_command_line_carries_the_window_the_sequences_and_fp8(self, tmp_path):
+        argv, model = self._argv(tmp_path, ContextSettings(16384, 4, "q8_0"))
+        assert argv[argv.index("--max-model-len") + 1] == "16384"
+        assert argv[argv.index("--max-num-seqs") + 1] == "4"
+        assert argv[argv.index("--kv-cache-dtype") + 1] == "fp8"
+        assert VllmEngine().context_tokens(model) == 16384
+
+    def test_f16_and_nothing_set_leave_vllms_own_defaults(self, tmp_path):
+        argv, _model_ = self._argv(tmp_path, ContextSettings(kv_cache_type="f16"))
+        assert argv[argv.index("--max-model-len") + 1] == "4096"
+        assert "--kv-cache-dtype" not in argv and "--max-num-seqs" not in argv
+
+    def test_q4_0_is_a_config_error(self):
+        with pytest.raises(ConfigError, match="no vLLM equivalent"):
+            VllmEngine().with_context(_model(), ContextSettings(kv_cache_type="q4_0"))
+
+    def test_beyond_the_catalogs_trained_context_is_a_config_error(self):
+        with pytest.raises(ConfigError, match="65536 tokens, beyond the 32768"):
+            VllmEngine().with_context(_model(), ContextSettings(ctx_size=65536), 32768)
+
+    def test_its_kv_cache_is_left_to_the_catalogs_figure(self):
+        assert VllmEngine().kv_cache_mib(_model()) is None

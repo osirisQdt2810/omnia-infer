@@ -75,8 +75,8 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
                           "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf", 16947541728,
                           "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f"),),
             fit={Mode.CPU: ModeFit(18500, viable=False), Mode.GPU: ModeFit(19000)},
-            server_args=("-np", "2", "-fa", "on", "--jinja", "--reasoning-budget", "0"),
-            ctx_size=16384),),
+            server_args=("-fa", "on", "--jinja", "--reasoning-budget", "0"),
+            ctx_size=16384, parallel=2),),
     ),
     ModelSpec(
         id="qwen2.5-14b-instruct", kind=Kind.TEXT, name="Qwen2.5 14B Instruct (AWQ)",
@@ -89,6 +89,7 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
             assets=tuple(PinnedAsset.huggingface("Qwen/Qwen2.5-14B-Instruct-AWQ",
                                                 _QWEN_AWQ_REVISION, path, size, sha256)
                         for path, size, sha256 in _QWEN_AWQ_FILES),
-            fit={Mode.GPU: ModeFit(15000)}),),
+            # config.json's max_position_embeddings (no GGUF header to read it from).
+            fit={Mode.GPU: ModeFit(15000)}, context_length=32768),),
     ),
 )

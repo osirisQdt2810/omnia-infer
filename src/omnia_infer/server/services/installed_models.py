@@ -13,6 +13,10 @@ the model is loaded in now, else GPU when it is usable and viable there, else CP
 A hand-config ``[[models]]`` model (vLLM/SDXL, unchanged since 0.5) is registered as written at
 start (:meth:`InstalledModels.register_hand_models`), in the one mode its probe gives it.
 
+An operator's ``[context."<id>"]`` tables (and ``OMNIA_INFER_CTX_SIZE``) are checked at start
+against every installed text model (:meth:`InstalledModels.check_context`), so a window a model
+cannot run is a config error then, not a failed request later.
+
 Holds: ``ModeInstall``, ``InstalledModels``.
 """
 
@@ -23,8 +27,8 @@ import logging
 from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.openai.models import ModelObject
-from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.errors import BadRequest, NotConfigured
+from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
+from omnia_infer.core.errors import BadRequest, ConfigError, NotConfigured
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.server.services.failures import (
     ModelNotInstalled,
@@ -39,6 +43,7 @@ if TYPE_CHECKING:
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.inference.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
+    from omnia_infer.inference.engines import ServedModel
     from omnia_infer.inference.install.state import ModelLibrary
     from omnia_infer.inference.serving import ModelManager
     from omnia_infer.server.services.admin.engines import EngineService
@@ -114,6 +119,43 @@ class InstalledModels:
         """The tokens one request to ``spec`` in ``mode`` (served by ``variant``) may hold,
         prompt and output together; 0 for a kind with none, or with no variant here."""
         return self.pool_factory.context_tokens(spec, mode, variant) if variant else 0
+
+    def served(self, spec: "ModelSpec", mode: Mode,
+               variant: Optional["ModelVariant"]) -> Optional["ServedModel"]:
+        """``spec`` in ``mode`` as a launch would run it now, its context settings laid over
+        (``WorkerPoolFactory.served``); None with no variant here, or settings it cannot run."""
+        if variant is None:
+            return None
+        try:
+            return self.pool_factory.served(spec, mode, variant)
+        except ConfigError:
+            return None
+
+    def check_context(self) -> None:
+        """Every ``[context."<id>"]`` names a catalog text model by its id, and every installed
+        text model can run with what its table and ``OMNIA_INFER_CTX_SIZE`` set.
+
+        Raises:
+            ConfigError: the first that cannot.
+        """
+        store = self.pool_factory.context_store
+        store.check()
+        for model_id in store.model_ids():
+            where = f'[context."{model_id}"]'
+            try:
+                spec = self.catalog.get(model_id)
+            except KeyError:
+                raise ConfigError(f"{where}: no pinned model has the id {model_id!r}") from None
+            if spec.id != model_id:
+                raise ConfigError(f"{where}: name it by its id, {spec.id!r}")
+            if spec.kind is not Kind.TEXT:
+                raise ConfigError(f"{where}: {model_id!r} is a {spec.kind.value} model; only a "
+                                  "text model has a context")
+        for spec in self.catalog.of_kind(Kind.TEXT):
+            for mode in Mode:
+                state = self.state(spec, mode)
+                if state.variant is not None and state.installed:
+                    self.pool_factory.served(spec, mode, state.variant)
 
     # --- one request's model and mode ---------------------------------------------------------------
     def resolve(self, kind: str, model_id: str, mode: Optional[Mode] = None) -> ModelRef:
@@ -228,12 +270,17 @@ class InstalledModels:
 
         Raises:
             KeyError: ``ref`` names no pinned model and no hand-config one.
+            NotConfigured: its options or context settings cannot be run.
         """
         if self.model_manager.registered(ref):
             return
         spec = self.catalog.get(ref.id)
         variant = self.model_offer.resolve(spec, ref.mode, self.environment)
-        registration = self.pool_factory.build(spec, ref.mode, variant)
+        try:
+            registration = self.pool_factory.build(spec, ref.mode, variant)
+        except ConfigError as exc:
+            raise NotConfigured(f"{ref.id!r} cannot run as this server's config.toml sets it: "
+                                f"{exc}", model=ref.id, mode=ref.mode.value) from None
         self.model_manager.register(registration.ref, registration.kind, registration.pool,
                                     registration.probe_name, registration.engine_name)
 
@@ -259,7 +306,6 @@ class InstalledModels:
         except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
             import tomli as tomllib  # type: ignore[no-redef]
 
-        from omnia_infer.core.errors import ConfigError
         from omnia_infer.core.home.hand_models import SectionReader
 
         try:
