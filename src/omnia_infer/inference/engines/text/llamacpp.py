@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer.client.schemas.values import Mode
@@ -87,6 +88,9 @@ class LlamaCppOptions:
     ctx_size: int = 4096
     #: Layers offloaded to the GPU (0 on CPU; a large number offloads everything).
     gpu_layers: int = 0
+    #: How many layers the model has (the catalog's, for a GGUF it pins): with it known, part of
+    #: them may stay in system RAM on a GPU a little too small for all (``offloaded``).
+    layers: int = 0
     extra_args: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
@@ -154,6 +158,14 @@ class LlamaCppEngine(TextEngine):
         return WorkerLaunch(argv=tuple(argv),
                            env={"LLAMA_CACHE": str(env.model_cache / "llama.cpp")},
                            library_dirs=env.library_dirs)
+
+    def can_offload(self, model: "ServedModel") -> bool:
+        return int(model.options.get("layers") or 0) > 0
+
+    def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
+        """Keep the last ``share`` of its layers in system RAM: ``-ngl`` takes the rest."""
+        layers = int(model.options["layers"])
+        return self._with_offload(model, share, gpu_layers=math.floor(layers * (1.0 - share)))
 
     def adapt_error(self, status: int, body: bytes) -> bytes:
         return ContextOverflow.adapt(status, body)

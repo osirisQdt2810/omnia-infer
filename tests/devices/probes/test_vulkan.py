@@ -84,5 +84,4 @@ class TestVulkan:
         """Unknown is not empty: compared with 0 free, every such model was a permanent 503."""
         assert VulkanProbe().pick(required_mib=0).id == "vulkan:0"
         assert VulkanProbe().pick(required_mib=4096).id == "vulkan:0"
-        assert VulkanProbe().pick(required_mib=4096, prefer=["vulkan:0"],
-                                  single_device=True).id == "vulkan:0"
+        assert VulkanProbe().pick(required_mib=4096, prefer=["vulkan:0"]).id == "vulkan:0"

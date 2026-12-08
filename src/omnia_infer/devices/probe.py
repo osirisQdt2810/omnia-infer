@@ -48,9 +48,10 @@ class DevicesInUse(RuntimeError):
 
     @classmethod
     def held(cls, device_ids: Iterable[str]) -> DevicesInUse:
-        """The device ``single_device`` holds us to has become another user's too."""
+        """Every GPU this server holds has become another user's too, and ``[devices]
+        max_gpus`` lets it take no other."""
         return cls(f"{', '.join(device_ids)} is now in use by another user, and "
-                   "[devices] single_device allows no other GPU")
+                   "[devices] max_gpus allows no other GPU")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -199,23 +200,23 @@ class DeviceProbe(abc.ABC):
         return device.eligibility(self.user_exclusive)
 
     def pick(self, required_mib: int, prefer: Iterable[str] = (), *,
-             single_device: bool = False, computes: bool = True) -> Optional[Device]:
+             computes: bool = True) -> Optional[Device]:
         """A device with ``required_mib`` to spare, preferring one we ALREADY hold.
 
         Two models are meant to share one device: a device we hold is not "free" by any honest
         definition, and asking for a free one would take a SECOND from the pool. So fill the one
         we are on until it cannot take the load, then fall back to an idle one — the highest
-        index, leaving low indices (often the display GPU) for people. With ``single_device``
-        there is no falling back: a device we hold, or none. ``computes`` False is a model that
-        runs on the CPU and only takes a place: any device, free or not.
+        index, leaving low indices (often the display GPU) for people. ``computes`` False is a
+        model that runs on the CPU and only takes a place: any device, free or not. (The
+        gateway's own placement — how many GPUs it holds, making room — is the serving layer's
+        ``Placement``.)
 
         A model that computes considers only the devices :meth:`Device.eligibility` allows,
         read again at every call: a card we hold that another user has since started on is not
         loaded again (what already runs there is left alone; that is not decided here).
 
         Raises:
-            DevicesInUse: there are devices, and every one is another user's (or, with
-                ``single_device``, the one we hold is).
+            DevicesInUse: there are devices, and every one is another user's.
         """
         prefer = tuple(prefer)
         devices = {d.id: d for d in self.effective_devices()}
@@ -227,15 +228,11 @@ class DeviceProbe(abc.ABC):
         shared = {i for i, d in devices.items() if not self.eligibility(d).eligible}
         if devices and len(shared) == len(devices):
             raise DevicesInUse.everywhere()
-        if single_device and any(i in shared for i in prefer):
-            raise DevicesInUse.held(i for i in prefer if i in shared)
         devices = {i: d for i, d in devices.items() if i not in shared}
         for wanted in prefer:
             held = devices.get(wanted)
             if held is not None and held.has_room(required_mib):
                 return held
-        if single_device and prefer:
-            return None
         free = [d for d in devices.values() if d.is_free and d.has_room(required_mib)]
         return max(free, key=lambda d: d.index) if free else None
 

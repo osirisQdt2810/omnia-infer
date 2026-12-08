@@ -4,6 +4,7 @@ behind them, and a model-spec builder."""
 from __future__ import annotations
 
 import asyncio
+import collections
 import importlib.util
 import os
 import socket
@@ -98,33 +99,60 @@ class FakeGroup:
         return self.code
 
 
-def fake_lifecycle(engine, *, ready=True, on_launch=None):
-    """Give ``engine`` fake processes; returns the ids of the devices it is launched on.
+def _open_gate() -> asyncio.Event:
+    gate = asyncio.Event()
+    gate.set()
+    return gate
 
-    ``on_launch(device)`` runs at each launch: a fake probe can then show the device as taken.
-    """
-    launched = []
 
-    def launch(device):
-        launched.append(device.id)
-        if on_launch is not None:
-            on_launch(device)
-        engine._group = FakeGroup()
-        engine._device = device
-        engine._started_at = engine._last_used = time.monotonic()
-        return engine._group
+class FakeWorkers:
+    """Patches :class:`~omnia_infer.inference.serving.replicas.worker.Worker` for one test: no
+    process ever starts. A load "launches" at once and is ready when its model's ``ready`` gate
+    is open; a request waits for its model's ``reply`` gate, then answers ``"<model> on
+    <device>"``. Every gate starts open; close one to hold a model loading or busy. Records each
+    launch ``(model, device, offload)`` and each unload, in order."""
 
-    async def wait_ready(group):
-        if not ready:
-            raise RuntimeError("exited with code 1 during startup")
+    def __init__(self, monkeypatch):
+        from omnia_infer.inference.serving.replicas.worker import Worker
 
-    async def stop(reason):
-        if engine._group is not None:
-            engine._group.code = 0
-        engine._group = engine._device = None
+        self.launched: list[tuple[str, str, float]] = []
+        self.unloaded: list[str] = []
+        self.ready: dict[str, asyncio.Event] = collections.defaultdict(_open_gate)
+        self.reply: dict[str, asyncio.Event] = collections.defaultdict(_open_gate)
+        fakes = self
 
-    engine._launch, engine._wait_until_ready, engine.stop = launch, wait_ready, stop
-    return launched
+        def launch(worker, device):
+            fakes.launched.append((worker.model_id, device.id, worker.offload))
+            worker._group, worker._device = FakeGroup(), device
+            worker._started_at = worker._last_used = time.monotonic()
+            return worker._group
+
+        async def wait_until_ready(worker, group):
+            await fakes.ready[worker.model_id].wait()
+
+        async def unload(worker, reason):
+            if worker._group is not None:
+                fakes.unloaded.append(worker.model_id)
+            worker._group = worker._device = None
+
+        async def send(worker, method, path, body, headers):
+            worker._last_used = time.monotonic()
+            device = worker._device.id
+            await fakes.reply[worker.model_id].wait()
+            worker._last_used = time.monotonic()
+            return f"{worker.model_id} on {device}"
+
+        monkeypatch.setattr(Worker, "_launch", launch)
+        monkeypatch.setattr(Worker, "_wait_until_ready", wait_until_ready)
+        monkeypatch.setattr(Worker, "unload", unload)
+        monkeypatch.setattr(Worker, "send", send)
+
+    def hold(self, gates: dict, model_id: str) -> None:
+        """Close ``model_id``'s gate in ``gates`` (``ready`` or ``reply``)."""
+        gates[model_id] = asyncio.Event()
+
+    def models_launched(self) -> list[str]:
+        return [model for model, _device, _offload in self.launched]
 
 
 async def until(condition, timeout=10.0):

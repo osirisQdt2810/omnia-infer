@@ -1,12 +1,18 @@
 """Where and when models run. Reaches ``replicas`` through ``TYPE_CHECKING`` only.
 
-    placement.py    Placement, Resident, EngineBusy: device choice and turn-taking, per replica
+    placement.py    Placement, Seat, Resident, Drainable, EngineBusy: which GPU a replica starts
+                    on (packed onto at most ``max_gpus``, room made, a bounded offload), and the
+                    turn the loads waiting for one take
     idle_reaper.py  IdleReaper: per-device idle timeouts
-    config_swap.py  ConfigSwap, DrainTimeout: drain in-flight requests, then swap
 """
 
-from omnia_infer.inference.serving.scheduling.config_swap import ConfigSwap, DrainTimeout
 from omnia_infer.inference.serving.scheduling.idle_reaper import IdleReaper
-from omnia_infer.inference.serving.scheduling.placement import EngineBusy, Placement, Resident
+from omnia_infer.inference.serving.scheduling.placement import (
+    Drainable,
+    EngineBusy,
+    Placement,
+    Resident,
+    Seat,
+)
 
-__all__ = ["ConfigSwap", "DrainTimeout", "EngineBusy", "IdleReaper", "Placement", "Resident"]
+__all__ = ["Drainable", "EngineBusy", "IdleReaper", "Placement", "Resident", "Seat"]

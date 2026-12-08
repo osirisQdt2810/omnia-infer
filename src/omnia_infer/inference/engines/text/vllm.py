@@ -68,6 +68,9 @@ class VllmOptions:
     offline: bool = False
     #: What a launch leaves free beyond vLLM's share (``[engines.vllm] memory_margin_gib``).
     memory_margin_gib: float = MARGIN_GIB
+    #: GiB of the weights kept in system RAM (``--cpu-offload-gb``); set by placement's bounded
+    #: offload, 0 otherwise.
+    cpu_offload_gb: float = 0.0
 
     def __post_init__(self) -> None:
         if self.memory_margin_gib < 0:
@@ -98,6 +101,8 @@ class VllmEngine(TextEngine):
                "--max-model-len", str(options.max_model_len),
                "--gpu-memory-utilization", str(utilization),
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
+               *(("--cpu-offload-gb", str(options.cpu_offload_gb))
+                 if options.cpu_offload_gb > 0 else ()),
                *model.server_args, *options.extra_args)
         # Only a catalog pick (``offline``) gets an HF_HUB_CACHE of ours: a hand config's own
         # HF repo id self-fetches exactly as before, into whatever cache (or none) the
@@ -130,6 +135,13 @@ class VllmEngine(TextEngine):
                 f"{model.required_mib} MiB plus {margin} MiB of headroom "
                 "([engines.vllm] memory_margin_gib), so vLLM was not started")
         return min(configured, math.floor(usable / device.memory_total_mib * 1000) / 1000)
+
+    def can_offload(self, model: "ServedModel") -> bool:
+        return True
+
+    def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
+        gib = math.ceil(model.required_mib * share / 1024 * 10) / 10
+        return self._with_offload(model, share, cpu_offload_gb=gib)
 
     def weights_options(self, weights_dir, variant) -> dict:
         return {"model": str(weights_dir), "offline": True}

@@ -1,9 +1,10 @@
 """``Worker``: one replica of one loaded model — a child process on a loopback port.
 
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
-``send``, ``touch``, idle tracking); what to run is the :class:`~omnia_infer.inference.engines.
-worker_launch.WorkerLaunch` an :class:`~omnia_infer.inference.engines.base.Engine` already built, started
-through an injected :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
+``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`); what to run is
+the :class:`~omnia_infer.inference.engines.launch.WorkerLaunch` an
+:class:`~omnia_infer.inference.engines.base.Engine` already built, started through an injected
+:class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
 
 Holds: ``WorkerLauncher``, ``LocalProcessLauncher``, ``WorkerStartFailed``, ``Worker``.
 """
@@ -15,18 +16,21 @@ import contextlib
 import json
 import os
 import time
-from typing import IO, TYPE_CHECKING, Callable, ClassVar, Optional, Protocol
+from typing import IO, TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional, Protocol
 
 import httpx
 
+from omnia_infer.client.schemas.values import MODE_HEADER
 from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
 from omnia_infer.core.process.tree import ProcessTree
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
+from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
+    from omnia_infer.inference.serving.scheduling.placement import Seat
 
 
 class WorkerLauncher(Protocol):
@@ -58,10 +62,12 @@ class Worker:
     shutdown_grace_seconds: ClassVar[float] = 20.0
     kill_wait_seconds: ClassVar[float] = 5.0
 
-    def __init__(self, model_id: str, launch_factory: Callable[[int, "Device"], "WorkerLaunch"],
+    def __init__(self, model_id: str,
+                launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
                 port: int, logs_dir, launcher: Optional[WorkerLauncher] = None) -> None:
-        """``launch_factory(port, device)`` builds the :class:`WorkerLaunch` once the device is
-        known — an engine's ``launch()`` needs it (CPU offload, the device's backend)."""
+        """``launch_factory(port, device, offload)`` builds the :class:`WorkerLaunch` once the
+        device is known — an engine's ``launch()`` needs it (the device's backend), and the
+        share of the weights placement kept in system RAM (``offload``, 0..1)."""
         self.model_id = model_id
         self._launch_factory = launch_factory
         self.launch_spec: Optional["WorkerLaunch"] = None
@@ -76,6 +82,13 @@ class Worker:
         self._last_used = 0.0
         self._started_at = 0.0
         self._starting = False
+        #: The share of its weights in system RAM rather than on its GPU, for this run.
+        self.offload = 0.0
+        #: Streamed replies still being relayed: in flight until their last chunk.
+        self.streams = 0
+        #: Called when a streamed reply ends (the pool's own change signal).
+        self.on_release: Callable[[], None] = lambda: None
+        self._start: Optional[asyncio.Future] = None
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
 
     @staticmethod
@@ -94,17 +107,51 @@ class Worker:
     def idle_seconds(self) -> float:
         return time.monotonic() - self._last_used if self._last_used else 0.0
 
+    @property
+    def starting(self) -> bool:
+        """Whether its start (placement, then the load) is under way."""
+        return self._start is not None and not self._start.done()
+
+    def begin(self, place: Callable[[], Awaitable["Seat"]], wait_seconds: float) -> None:
+        """Start this replica in the background: ``place()`` finds it a seat within
+        ``wait_seconds`` (or :class:`LoadTimeout`), then it loads there. Every request waiting
+        for it awaits :meth:`started`; none places it a second time."""
+        self._start = asyncio.ensure_future(self._run_start(place, wait_seconds))
+        # A start every waiter gave up on still ends somewhere: never an unretrieved exception.
+        self._start.add_done_callback(lambda done: done.cancelled() or done.exception())
+
+    async def started(self) -> None:
+        """Once the start under way (if any) has ended; re-raises its failure."""
+        if self._start is not None:
+            await asyncio.shield(self._start)
+
+    async def _run_start(self, place: Callable[[], Awaitable["Seat"]],
+                         wait_seconds: float) -> None:
+        try:
+            seat = await asyncio.wait_for(place(), timeout=wait_seconds)
+        except asyncio.TimeoutError:
+            raise LoadTimeout(f"no room to load {self.model_id!r} within {wait_seconds:.0f}s; "
+                              "try again shortly") from None
+        try:
+            await self.load(seat.device, offload=seat.offload, launched=seat.release)
+        finally:
+            seat.release()
+
     def status(self) -> dict:
         return {
             "model": self.model_id, "running": self.running, "starting": self._starting,
             "device": self._device.id if self.running and self._device else None,
+            "offload": self.offload if self.running else 0.0,
             "idle_seconds": round(self.idle_seconds(), 1),
             "uptime_seconds": round(time.monotonic() - self._started_at, 1)
             if self.running else 0.0,
         }
 
-    async def load(self, device: "Device") -> None:
-        """Start the replica on ``device`` if it is not running; waits for health."""
+    async def load(self, device: "Device", *, offload: float = 0.0,
+                   launched: Optional[Callable[[], None]] = None) -> None:
+        """Start the replica on ``device`` (``offload`` of its weights in system RAM) if it is
+        not running; waits for health. ``launched()`` is called once its process has started:
+        from then on it counts on its device (placement's turn may pass to the next load)."""
         async with self._lock:
             if self.running:
                 return
@@ -115,7 +162,11 @@ class Worker:
             self._say(f"[{self.model_id}] starting on {device.id}")
             self._starting = True
             try:
-                await self._wait_until_ready(self._launch(device))
+                self.offload = offload
+                group = self._launch(device)
+                if launched is not None:
+                    launched()
+                await self._wait_until_ready(group)
             except BaseException:
                 await self.unload("startup failed")
                 raise
@@ -126,7 +177,7 @@ class Worker:
         if not self._port.is_free():
             raise WorkerStartFailed(f"port {self.port} is in use (a leftover worker?); "
                                     f"nothing was started for {self.model_id!r}")
-        self.launch_spec = self._launch_factory(self.port, device)
+        self.launch_spec = self._launch_factory(self.port, device, self.offload)
         env = dict(os.environ)
         env.update(self.launch_spec.env)
         env.update(dict(device.env))
@@ -204,10 +255,12 @@ class Worker:
     #: Hop-by-hop headers (RFC 7230 §6.1), plus ``Host`` and ``Content-Length``: framing of the
     #: INBOUND request, never to be replayed onto the outbound one. httpx computes its own
     #: Content-Length from the (possibly rewritten, so differently sized) body; Host/Connection
-    #: belong to the client's own connection, not this loopback one to the worker.
+    #: belong to the client's own connection, not this loopback one to the worker. The mode
+    #: header is the gateway's own: it chose this worker, and an engine never sees it.
     _DROP_HEADERS: ClassVar[frozenset] = frozenset({
         "content-length", "host", "connection", "keep-alive", "proxy-authenticate",
-        "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"})
+        "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade",
+        MODE_HEADER.lower()})
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
         """Forward one request; the idle clock resets on the way in AND out."""
@@ -219,6 +272,7 @@ class Worker:
                 headers=forwarded)
             response = await self._client.send(request, stream=True)
             if "text/event-stream" in response.headers.get("content-type", ""):
+                self.streams += 1
                 return response
             try:
                 await response.aread()
@@ -242,8 +296,12 @@ class Worker:
         payload["model"] = self.model_id
         return json.dumps(payload).encode()
 
-    def touch(self) -> None:
+    def finish_stream(self) -> None:
+        """A streamed reply :meth:`send` returned has ended: no longer in flight, and the idle
+        clock restarts from now."""
+        self.streams = max(0, self.streams - 1)
         self._last_used = time.monotonic()
+        self.on_release()
 
     async def stop_if_idle(self, timeout_seconds: float) -> bool:
         if not self.running or not self._last_used or self.idle_seconds() < timeout_seconds:
