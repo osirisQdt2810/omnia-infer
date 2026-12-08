@@ -4,7 +4,7 @@
     layout.py       HomeLayout: config.toml, engines/, models/, bin/, runtime/, state/
     models_dir.py   ModelsDirResolver, MODELS_DIR_ENV: where the weights live (--models-dir,
                     OMNIA_INFER_MODELS_DIR, [paths] models, <home>/models)
-    lock.py         HomeLock, HomeInUse: one gateway per home (state/gateway.lock, pid + port)
+    lock.py         HomeLock, HomeInUse: one gateway per home (an OS lock on state/gateway.lock)
     tables.py       TomlTable, DevicesStore, QueueStore: one [table] of config.toml each;
                     MAX_GPUS_ENV, MAX_OFFLOAD_ENV
     hand_models.py  ModelSpec, CpuBusyOverride, KINDS, SectionReader: the hand [[models]] table
