@@ -1,0 +1,1306 @@
+# omnia-infer architecture: today, and where it is going
+
+> **Status: a design, not a promise.** This is a forward-looking ("pseudo") design written at
+> **0.8.4**. It says what omnia-infer is today, accurate to the code, and the shape it should grow
+> into: a multi-model, multi-node LLM and multimodal serving system in miniature. Nothing here is
+> a committed API until a release's CHANGELOG says so. Names of new components are working names.
+
+**Contents**
+
+1. [Goals and non-goals](#1-goals-and-non-goals)
+2. [Vocabulary](#2-vocabulary)
+3. [Today: 0.8.4](#3-today-084)
+4. [The target in one picture](#4-the-target-in-one-picture)
+5. [The cluster as processes: coordinator and node agents](#5-the-cluster-as-processes-coordinator-and-node-agents)
+6. [The layers](#6-the-layers)
+   - 6.1 [Control plane and data plane](#61-control-plane-and-data-plane)
+   - 6.2 [Gateway and router](#62-gateway-and-router)
+   - 6.3 [Coordinator: scheduling and placement across nodes](#63-coordinator-scheduling-and-placement-across-nodes)
+   - 6.4 [Node agent](#64-node-agent)
+   - 6.5 [Replica runtime](#65-replica-runtime)
+   - 6.6 [KV cache management](#66-kv-cache-management)
+   - 6.7 [Model registry and artifact store](#67-model-registry-and-artifact-store)
+   - 6.8 [Multimodal pipelines](#68-multimodal-pipelines)
+   - 6.9 [Observability and benchmarks](#69-observability-and-benchmarks)
+   - 6.10 [Security and multi-tenancy](#610-security-and-multi-tenancy)
+   - 6.11 [Deployment shapes](#611-deployment-shapes)
+   - 6.12 [The kernel layer](#612-the-kernel-layer)
+7. [Roadmap: from 0.8 to a cluster](#7-roadmap-from-08-to-a-cluster)
+8. [How other open-source servers do it](#8-how-other-open-source-servers-do-it)
+9. [Key design decisions and trade-offs](#9-key-design-decisions-and-trade-offs)
+10. [Open questions](#10-open-questions)
+11. [Sources](#11-sources)
+
+---
+
+## 1. Goals and non-goals
+
+### Goals
+
+- **One address for many models.** A client speaks the OpenAI-compatible `/v1` API to one
+  gateway and names a model; the system finds (or starts) a replica of that model and answers.
+  This is true today on one machine and stays true on a cluster.
+- **A hub routing to replicas, one model per replica.** A replica is one running engine process
+  serving one model in one mode. The hub (gateway plus coordinator) decides which replica takes
+  a request, and where a new replica starts.
+- **Zero-config on a single desktop.** `omnia-infer serve` on a laptop, or the install Omnia (the
+  Anki add-on) runs for the learner, must keep working with no cluster vocabulary, no extra
+  ports, no extra processes the user has to know about, on macOS, Windows and Linux.
+- **The same code path from one box to many.** Scaling out is "run more node agents and let them
+  join", not "switch to another product". A multi-node cluster can be simulated on one machine
+  (and in CI) with processes, including failures.
+- **Use the hardware well.** Lazy loading, idle unloading and packing many models onto few GPUs
+  (today's strengths) stay; on top of them come continuous batching through the engines,
+  cache-aware routing, tiered KV cache, prefill/decode disaggregation where it pays, and a place
+  for custom CUDA/CPU kernels.
+- **Text, speech, images and embeddings as first-class kinds**, not an LLM server with extras.
+- **Measurable.** Every routing or kernel change can be judged by numbers (TTFT, TPOT, throughput,
+  goodput under an SLO) from a benchmark the repository ships.
+
+### Non-goals
+
+- **Writing an inference engine.** vLLM, SGLang, llama.cpp, MLX, faster-whisper, diffusers and
+  the TTS engines do the model math. omnia-infer orchestrates them; custom kernels plug *into*
+  engines (section 6.12), they do not replace them.
+- **Training or fine-tuning.**
+- **A general-purpose container orchestrator.** On Kubernetes, omnia-infer uses Kubernetes for
+  pods and nodes; outside it, the node agent supervises engine processes and nothing else.
+- **Hyperscale features before they pay.** Multi-region, cross-cluster federation, a billing
+  system and a model marketplace are out of scope. Disaggregation and remote KV tiers are in the
+  design, but behind milestones that ship only when a benchmark shows the gain.
+- **Breaking Omnia's contract.** The paths Omnia calls (`/health`, `/v1/*`, `/admin/*`) and the
+  vendored `omnia_infer.client` stay stable or change with a documented migration.
+
+---
+
+## 2. Vocabulary
+
+| Term | Meaning |
+|---|---|
+| **Model** | A catalog entry or a hand-written `[[models]]` entry: weights plus the engine that runs them. Identified by a bare id (`qwen3-4b-instruct`). |
+| **Mode** | `cpu` or `gpu`. One model may be installed, and run, in both. Today a request picks one with the `X-Omnia-Mode` header. |
+| **Model ref** | A model in a mode (`ModelRef`): the unit a pool serves. |
+| **Engine** | One way of running models of one kind (llama.cpp, vLLM, faster-whisper, ...). Stateless description of what to launch. |
+| **Replica** (today: `Worker`) | One engine process serving one model ref, on one device (a "seat"). |
+| **Pool** (today: `WorkerPool`) | The replicas of one model ref. |
+| **Slice** | A set of devices a node agent owns: one GPU, several GPUs, or the CPU. |
+| **Node agent** | A process that owns one slice on one machine, starts and supervises replicas on it, and reports what it sees. Plays the role of one node's master. |
+| **Coordinator** | The control-plane process that knows every agent, decides placement, and tells agents what to run. |
+| **Gateway / router** | The data-plane front door: API, auth, admission, and the choice of replica for each request. |
+| **Seat** | Where a replica runs: an agent, a device on it, and the share of weights offloaded to system RAM. |
+
+---
+
+## 3. Today: 0.8.4
+
+### 3.1 What runs
+
+One **gateway process** (FastAPI on uvicorn) is the whole server. It speaks the
+OpenAI-compatible `/v1` API (chat, completions, embeddings, transcriptions, speech, voices,
+images, models) and the `/admin` API (models, engines, jobs, machine, settings, status, warm,
+stop), plus `/health` without a token. Behind it, every model runs as a **subprocess** started
+from the engine's own virtualenv, bound to a loopback port. The gateway forwards each request
+over HTTP to that port and relays the reply, chunk by chunk for a stream.
+
+```mermaid
+flowchart LR
+    client["Client<br/>(Omnia, any OpenAI SDK)"]
+    subgraph gw["gateway process (FastAPI)"]
+        api["server.api<br/>routes + policy<br/>(tokens, scopes, lockout, body cap)"]
+        svc["server.services<br/>InferenceService · ModelResolver<br/>InstalledModels · admin · JobBoard"]
+        mm["inference.serving<br/>ModelManager"]
+        pl["Placement<br/>(one per device probe)"]
+        reaper["IdleReaper"]
+        inst["inference.install<br/>engines · weights (sha256)"]
+        dev["devices<br/>probes: nvidia · rocm · apple · vulkan · cpu"]
+    end
+    subgraph workers["engine subprocesses (loopback ports)"]
+        w1["llama-server<br/>qwen3 · gpu"]
+        w2["vllm serve<br/>model · gpu"]
+        w3["faster-whisper<br/>worker · cpu"]
+        w4["piper / kokoro<br/>worker · cpu"]
+        w5["diffusers<br/>worker · gpu"]
+    end
+    client -->|"HTTP /v1, /admin<br/>Bearer token<br/>X-Omnia-Mode"| api
+    api --> svc --> mm
+    mm -->|"pool.forward()"| pl
+    pl -.-|"device facts"| dev
+    mm ==>|"httpx to 127.0.0.1:port"| w1 & w2 & w3 & w4 & w5
+    reaper -.->|"stop_if_idle"| mm
+    svc -.->|"prepare / fetch / remove jobs"| inst
+```
+
+### 3.2 The request path
+
+1. `server.api` checks the bearer token against hashed tokens in `state/tokens.json`
+   (`TokenStore`), applies the scope table (`ScopePolicy`: `/v1/*` needs `use`, model downloads
+   and removals need `admin`, an unmatched route needs `admin`), the wrong-token lockout and the
+   body-size cap.
+2. `InferenceService` asks `ModelResolver` for the model ref: the body's bare `model` id and the
+   `X-Omnia-Mode` header (`cpu`/`gpu`; absent: the mode it is loaded in now, else GPU where it is
+   installed and runnable, else CPU). The header never reaches an engine.
+3. `ModelManager.forward()` finds the ref's `WorkerPool` (built on first use by
+   `WorkerPoolFactory` from the catalog or the hand config) and calls `pool.forward()`.
+4. `WorkerPool.pick()` returns a running replica with a free slot, or starts one: the first
+   request to find it stopped asks `Placement` for a seat and begins the start; every later
+   request waits for that same start, inside a bounded waiting room (`RequestQueue`, `[queue]
+   depth`, `load_wait_seconds`). A full room answers `503 queue_full`; a load that takes too long
+   answers `503 model_not_ready` with `Retry-After` while the load goes on.
+5. `Worker.send()` forwards to `http://127.0.0.1:<port>` with httpx, rewriting `model` to the
+   engine's own name. A streamed reply is relayed by `StreamRelay`; the replica counts as busy
+   until the last chunk.
+
+### 3.3 Placement, packing and draining
+
+`Placement` (one per device probe) seats a replica that needs *M* MiB, in this order:
+
+- **a.** onto a GPU this server already holds with room for *M*, the one it leaves fullest (best
+  fit);
+- **b.** onto a new, free GPU while fewer than `max_gpus` are held;
+- **c.** onto a held GPU after unloading the least recently used **idle** models there;
+- **d.** with part of the weights in system RAM, for an engine that can (llama.cpp GPU layers,
+  vLLM `--cpu-offload-gb`), at most `max_offload` of them and only while RAM has room;
+- **e.** otherwise it waits: the least recently used models whose going makes room are
+  **drained** (in-flight requests finish, new ones wait at the pool's door), then unloaded, and
+  the load goes ahead. Waiting loads are served first come, first served.
+
+Nothing in flight is ever interrupted. A model never spans GPUs. With `[devices] exclusive` (on
+by default) a model never starts on a GPU where another OS user computes (process owners are
+read from `nvidia-smi`/`rocm-smi` pids). The `IdleReaper` unloads a replica idle past the
+timeout (30 minutes by default).
+
+### 3.4 Where things live
+
+| What | Where | Module |
+|---|---|---|
+| Catalog of pinned models (URL, size, sha256 per file) | package data | `inference/catalog` |
+| Engine envs (one venv per engine and platform build, from lock files) | `<home>/engines/` | `inference/install/env` |
+| Weights | `<home>/models/` or `--models-dir` | `inference/install/fetch` |
+| Install record, model library | `<home>/state/*.json` | `inference/install/state` |
+| Tokens (sha256 only) | `<home>/state/tokens.json` | `server/services/tokens.py` |
+| Settings (`[devices]`, `[queue]`, `[engines.*]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
+| Running replicas, placement, queues | gateway memory | `inference/serving` |
+| Logs | `<home>/state/logs/` (one per worker) | `core/process/output.py` |
+
+### 3.5 What is already right, and what limits it
+
+**Right, and kept:** a strict layer chain checked by `tests/architecture/`; engines as registered
+strategies (`@register_engine`) rather than switches; every asset pinned by size and sha256;
+engines isolated in their own venvs with a stdlib-only worker front; a `WorkerLauncher` protocol
+already named as the seam for a remote launcher; lazy load, idle unload, LRU room-making and
+FIFO draining; the stdlib-only client contract Omnia vendors.
+
+**Limits a larger system must lift:**
+
+- **One process is control plane and data plane.** Placement state, queues, the reaper and the
+  HTTP relay all live in the gateway's memory; it cannot see or use another machine.
+- **Admission is per replica and coarse.** A replica admits `max_concurrency` non-streamed
+  requests at a time (1 unless an engine raises it; llama.cpp via its parallel slots). Engines
+  that batch continuously (vLLM, SGLang) can take far more, and the gateway should let them,
+  while still bounding the queue in front.
+- **One replica per pool in practice.** `WorkerPool` can hold several, but nothing builds a pool
+  with `max_replicas > 1`, and the pick is "least loaded" with no other signal.
+- **No metrics endpoint, no traces.** Logs per worker exist; there is no Prometheus surface, no
+  request id that crosses the gateway-engine hop, and no benchmark in the repository.
+- **Rate limits and quotas do not exist** beyond the wrong-token lockout; scopes are `use` and
+  `admin` only.
+- **Routing ignores the KV cache.** With one replica per model it does not matter yet; with
+  several it does.
+
+---
+
+## 4. The target in one picture
+
+```mermaid
+flowchart TB
+    subgraph clients["Clients"]
+        c1["Omnia (desktop)"]
+        c2["OpenAI SDKs, tools"]
+    end
+    subgraph cp["CONTROL PLANE"]
+        coord["Coordinator<br/>cluster view · placement · autoscaling<br/>model registry · tokens · quotas"]
+        store[("durable state<br/>home/state (desktop)<br/>SQLite or k8s objects (cluster)")]
+    end
+    subgraph dp["DATA PLANE"]
+        gw["Gateway / router<br/>OpenAI API · auth · admission · flow control<br/>filter → score → pick · stream relay"]
+        idx["KV block index<br/>(router-side, from engine events)"]
+    end
+    subgraph n1["node A"]
+        a1["node agent<br/>slice: gpu0"]
+        r11["replica<br/>vLLM · model X"]
+        r12["replica<br/>llama.cpp · model Y"]
+    end
+    subgraph n2["node B"]
+        a2["node agent<br/>slice: gpu0-1"]
+        r21["replica<br/>vLLM · model X"]
+        r22["replica<br/>whisper · STT"]
+    end
+    subgraph n3["node C"]
+        a3["node agent<br/>slice: cpu"]
+        r31["replica<br/>piper · TTS"]
+    end
+    kv[("KV tiers<br/>GPU → CPU → disk → remote")]
+    art[("artifact store<br/>pinned, sha256")]
+
+    clients --> gw
+    gw <-->|"route table,<br/>replica load"| coord
+    coord --- store
+    coord <-->|"agent protocol<br/>register · heartbeat · place · drain · unload"| a1 & a2 & a3
+    gw ==>|"inference traffic"| a1 & a2 & a3
+    a1 --> r11 & r12
+    a2 --> r21 & r22
+    a3 --> r31
+    r11 & r21 -.->|"KV events"| idx
+    r11 & r21 -.-|"offload / share"| kv
+    a1 & a2 & a3 -.-|"fetch weights"| art
+```
+
+Three rules hold the picture together:
+
+1. **The coordinator decides, the agent does, the gateway routes.** Only the coordinator changes
+   what runs where; only an agent starts or stops a process; only the gateway touches a
+   request.
+2. **One protocol, any distance.** The coordinator speaks to an in-process agent through the same
+   interface it uses for an agent on another host; only the transport differs.
+3. **Agents are the source of truth for what is running.** The coordinator's view is rebuilt from
+   agent reports after any restart; it never assumes a process exists because it once asked for
+   it.
+
+---
+
+## 5. The cluster as processes: coordinator and node agents
+
+This is the central idea of the design. **A cluster is simulated with processes: one process
+plays the role of one node's master (the node agent), and the control plane talks to N of them
+over the same protocol it would use across real machines.**
+
+### 5.1 Today's gateway, split in two roles
+
+Today's gateway process already contains both roles; the design names them and puts an
+interface between them.
+
+| Today (0.8.4) | Coordinator role | Node-agent role |
+|---|---|---|
+| `ModelManager` (registered refs, `forward`) | the cluster route table and pool registry | the replicas it supervises locally |
+| `Placement` (per probe; `max_gpus`, offload, LRU, FIFO waits, draining) | cluster-wide placement over every agent's slices | a local admission check ("is the memory really free?") |
+| `DeviceProbe`s, `ProcessOwners` | consumes the inventory | runs the probes, reads owners, reports eligibility |
+| `WorkerPool` (pick, door, queues) | the gateway keeps the per-pool queue and door | — |
+| `Worker`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
+| `IdleReaper` | idle policy (decides) | reports `last_used`, executes the unload |
+| `inference/install` (envs, weights) | the registry: what should exist | the installer: makes it exist on this node's disk |
+| `server/api`, `InferenceService`, tokens | gateway (data plane) | — |
+
+On a desktop the two roles stay in **one process**: the coordinator calls a `LocalAgent` object
+directly. The split is an interface, not a deployment requirement.
+
+### 5.2 The agent contract
+
+The contract is defined once, as data classes and an abstract `NodeAgent` interface, in a new
+package beside the client contract (not inside the vendored `omnia_infer.client`, which Omnia
+copies and which must stay small). Implementations: `LocalAgent` (in-process calls),
+`RemoteAgent` (the same calls over HTTP), and a `FakeAgent` for tests.
+
+**Agent → coordinator**
+
+| Message | When | Carries |
+|---|---|---|
+| `register` | on start, and after any lost lease | agent id (stable, from its home), version, protocol version, address it can be reached at for data (if any), labels (zone, role), and the full **inventory**: slices and devices (kind, total/free MiB, utilisation, eligibility under `exclusive`), host RAM, engines prepared per mode, weights present on its disk, replicas already running (for adoption) |
+| `heartbeat` | every 1-2 s | lease renewal plus deltas: device free memory and utilisation, per replica `state`, in-flight, waiting, streams, `last_used`, engine load gauges (queue depth, KV usage) when the engine exports them |
+| `event` | as they happen | replica `starting → ready → draining → stopped/failed` (with the run-log tail on failure and a reason code such as `insufficient_memory`), job progress for fetches, eligibility changes (another user arrived on a GPU) |
+
+**Coordinator → agent (commands)**
+
+| Command | Meaning | Agent's guarantees |
+|---|---|---|
+| `place(replica_id, model_ref, seat, launch_spec, generation)` | start a replica on a device with a given offload share | idempotent on `(replica_id, generation)`; verifies free memory locally before launching and refuses with `insufficient_memory` or `in_use_by_another_user` rather than overcommitting |
+| `drain(replica_id, deadline)` / `undrain` | stop accepting new requests, let in-flight finish | never interrupts an in-flight request before `deadline` |
+| `unload(replica_id, reason)` | stop the process | process tree killed (POSIX group / Windows job), memory reported free only once the OS says so |
+| `fetch(model, mode)` / `prepare(engine, mode)` / `remove(...)` | make weights or an engine env exist (or not) on this node | runs as a local job with progress events; verifies sha256 |
+| `report` | send a full inventory now | — |
+
+**The agent speaks for its engines.** Engines differ in what they export (vLLM and SGLang name
+their Prometheus gauges differently; llama.cpp and the stdlib workers export little). The agent
+scrapes each engine on loopback, **normalises** the gauges into one small vocabulary (running,
+waiting, KV usage, cached tokens), and publishes **only what changed**, plus a slower heartbeat
+that proves it is alive. The same holds for KV events (section 6.6): the agent relays them in
+one normalised shape. The coordinator and gateway never learn an engine's own formats, and never
+poll N engines themselves.
+
+**Resync by snapshot.** Whenever a subscriber (the coordinator, or a gateway's KV index)
+connects or reconnects, it asks the agent for a full snapshot of its state, delivered **inside**
+the same ordered stream as the deltas. The snapshot's position in the stream is the boundary:
+everything after it applies on top of it, so no sequence numbers or clocks are needed to rebuild
+state after a restart. Subscribers keep that state in memory, written only by this event stream
+(one writer per store) and read without locks; the code is the same on a desktop and a cluster.
+
+**Transport.** Commands and reports travel on an **agent-initiated control channel**: the agent
+dials the coordinator (HTTP long-poll or a WebSocket; gRPC is an option once the message set is
+stable). Agent-initiated dialling works through NAT and tunnels, which matches how omnia-infer is
+deployed today (a home server published through a tunnel), and means a coordinator never needs to
+reach into a node to give orders.
+
+**Leases and generations.** Each registration gets an epoch; each `place` carries a generation.
+If an agent's lease expires, the coordinator marks its replicas `lost` and stops routing to
+them. When the agent comes back it re-registers with the replicas it still runs; the coordinator
+adopts those that match its desired state and tells the agent to unload the rest. An agent that
+loses the coordinator keeps its running replicas through a grace period (so a coordinator restart
+does not drop a learner's session), then unloads idle ones.
+
+### 5.3 Data path: proxy through the agent, or route directly
+
+Two ways for a request to reach a replica once the router has picked it:
+
+| | **Agent proxy** (default) | **Direct to replica** (optional) |
+|---|---|---|
+| Path | gateway → agent's data port → engine on loopback | gateway → engine's own port |
+| Engines exposed to the network | none; they keep binding 127.0.0.1 | yes, on a private network |
+| Auth | one node credential between gateway and agent | engine port must be protected by the network |
+| Cost | one extra local hop (sub-millisecond on loopback, a few hundred microseconds across a LAN) | fewest hops |
+| Fits | desktop, home servers, any untrusted network | Kubernetes pod network, or a GIE-style proxy that picks the endpoint |
+
+Client → replica routing that bypasses the gateway altogether is **not** offered: the gateway is
+where tokens, quotas, accounting and the KV-aware choice happen. On Kubernetes the "direct" path
+is what the Gateway API Inference Extension does: an Envoy-based proxy asks an endpoint picker
+which pod to send to and then sends the bytes itself (section 6.11).
+
+### 5.4 Where state lives
+
+| State | Owner | Durability | Rebuilt from |
+|---|---|---|---|
+| Tokens, scopes, quotas | coordinator | durable (`state/tokens.json` today; a table later) | — |
+| Model registry: what is offered, pinned assets | coordinator (catalog is package data) | durable | package + `config.toml` |
+| Desired state: which replicas should exist, where | coordinator | soft; optionally journaled | agents' reports + policy |
+| Observed state: devices, replicas, load | agents (truth), coordinator (cache) | soft | heartbeats |
+| Weights and engine envs on a node | agent | durable on that node's disk | the agent scans its disk (stat by pinned size, as 0.7.6 does) |
+| Request queues, doors, in-flight counts | gateway | soft | lost on gateway restart (clients retry) |
+| KV block index | router | soft | engines' KV events (and a full re-sync on reconnect) |
+| KV cache contents | engines and KV tiers | soft (a cache) | recomputed on a miss |
+
+The coordinator's durable state on a desktop is today's home folder. On a cluster it is a small
+embedded store (SQLite with a single writer), or Kubernetes objects when running there.
+
+### 5.5 Three phases of the split
+
+**Phase 1: the agent role in-process, behind an interface.** No new process, no new port; the
+desktop behaves exactly as 0.8.
+
+```mermaid
+flowchart LR
+    client["client"] --> gw
+    subgraph proc["one process: omnia-infer serve"]
+        gw["gateway / router"]
+        co["coordinator<br/>(cluster placement over 1 agent)"]
+        la["LocalAgent<br/>slice: whole machine"]
+        gw <--> co
+        co -->|"NodeAgent interface<br/>(direct calls)"| la
+    end
+    la --> e1["engine proc<br/>model X"] & e2["engine proc<br/>model Y"]
+    gw ==>|"loopback HTTP"| e1 & e2
+```
+
+**Phase 2: agents as separate processes on localhost.** The same interface, now over HTTP on
+loopback. One agent per GPU turns one box into an N-node cluster ("virtual nodes"); killing an
+agent process is a node failure. This is the dev, test and CI story.
+
+```mermaid
+flowchart LR
+    client["client"] --> gw
+    subgraph main["process: gateway + coordinator"]
+        gw["gateway / router"]
+        co["coordinator"]
+        gw <--> co
+    end
+    subgraph ag0["process: agent 0"]
+        a0["slice: gpu0"]
+    end
+    subgraph ag1["process: agent 1"]
+        a1["slice: gpu1"]
+    end
+    subgraph agc["process: agent cpu"]
+        ac["slice: cpu"]
+    end
+    co <-.->|"agent protocol over 127.0.0.1"| a0 & a1 & ac
+    gw ==>|"data via agent proxy"| a0 & a1 & ac
+    a0 --> e0["engine: model X"]
+    a1 --> e1["engine: model X (2nd replica)"]
+    ac --> e2["engine: whisper"]
+```
+
+**Phase 3: remote agents.** Agents on other hosts join with a node token over TLS. Nothing in the
+coordinator changes; placement simply sees more slices, with a `node` label for locality.
+
+```mermaid
+flowchart LR
+    client["clients"] --> gw
+    subgraph hostA["host A"]
+        gw["gateway / router"]
+        co["coordinator"]
+        aA["agent (local)<br/>slice: gpu0"]
+        gw <--> co
+        co --> aA
+    end
+    subgraph hostB["host B"]
+        aB["agent<br/>slice: gpu0-3"]
+    end
+    subgraph hostC["host C (laptop, CPU)"]
+        aC["agent<br/>slice: cpu"]
+    end
+    aB -.->|"dials in: register, heartbeat<br/>(TLS + node token)"| co
+    aC -.->|"dials in"| co
+    gw ==>|"data over TLS"| aB & aC
+    gw ==>|"loopback"| aA
+```
+
+### 5.6 Testing a cluster on one box
+
+- A **fake engine** (a stdlib worker that streams deterministic tokens and simulates load time,
+  memory and KV events) lets CI run 2-8 agents on a runner with no GPU and assert routing,
+  placement and failure behaviour.
+- **Failure injection:** kill an agent (lease expiry, replicas marked lost, requests retried
+  elsewhere); kill an engine (agent reports `failed`, coordinator re-places); pause an agent
+  (`SIGSTOP`: heartbeats stop but TCP stays up, the slow-node case).
+- **Partitions:** a small fault proxy between coordinator and an agent drops or delays the
+  control channel but not the data path, or the reverse, to test that a half-partitioned node
+  is drained rather than double-booked.
+- **Determinism:** the coordinator's clock and the agents' heartbeat cadence are injectable, as
+  `Lockout` already takes a clock.
+
+---
+
+## 6. The layers
+
+Each layer lists its responsibilities, its interfaces, and how today's modules evolve into it.
+
+### 6.1 Control plane and data plane
+
+| | Control plane | Data plane |
+|---|---|---|
+| Processes | coordinator (+ agents' control side) | gateway/router (+ agents' proxy side, engines) |
+| Changes | what runs where, who may do what, what is installed | nothing durable; moves bytes |
+| Latency budget | seconds (a model load takes tens of seconds anyway) | microseconds to milliseconds per request |
+| Failure | degrades to "no new placements"; running replicas keep serving | a gateway restart drops in-flight requests; clients retry |
+| Scale | one active coordinator (a standby later) | N gateways behind a load balancer, each with the same route table |
+
+The control plane publishes a **route table** to the data plane: for each model ref, its ready
+replicas, their addresses and static attributes (device kind, role, engine), plus a stream of
+load updates. Gateways never place; when no replica of a model exists, the gateway asks the
+coordinator to place one and holds the request in the model's waiting room, exactly as
+`WorkerPool.pick()` does today.
+
+**Evolution.** Today's `server.api` + `server.services.inference` become the gateway. Today's
+`ModelManager` + `Placement` + `IdleReaper` become the coordinator. Today's `Worker` +
+`WorkerLauncher` + `devices` become the agent. In phase 1 all three are one process.
+
+### 6.2 Gateway and router
+
+**Responsibilities**
+
+- **API surface.** OpenAI-compatible `/v1` (chat, completions, embeddings, audio, images,
+  models) and `/admin`; later, optionally, other wire formats (an Anthropic-style messages
+  route) as thin parsers in front of the same pipeline. `/health` stays unauthenticated.
+- **Authentication and scopes** (section 6.10).
+- **Admission and flow control.** Bound what waits: a per-model waiting room (today's
+  `RequestQueue`), then per-tenant fairness and priorities (a fair queue per flow, displacement
+  of lower-priority queued work under saturation), and a **saturation detector** that sheds load
+  early, `429` + `Retry-After`, only when **every** candidate replica is over its queue or KV
+  threshold, instead of piling up work that will miss its deadline (`503` stays the answer when
+  no replica is ready at all, as `model_not_ready` is today). This follows the flow-control
+  design of the Gateway API Inference Extension. A detector can run in shadow mode first (it records
+  what it would have refused), so its thresholds are tuned on real traffic before it refuses
+  anything.
+- **Routing**: choose a replica for each request.
+- **Relay.** Stream SSE chunk by chunk, count a stream as in flight until its last chunk, cancel
+  upstream when the client goes away.
+
+**The routing pipeline.** A request goes through **filters → scorers → picker**, each a
+registered plugin (the same registry pattern as engines and probes), configured per model by a
+named **profile**:
+
+| Stage | Plugins (first ones to build) |
+|---|---|
+| Filters | model and mode match (today's `ModelResolver`); device kind (`X-Omnia-Mode`); role (prefill, decode, encode); not draining; healthy |
+| Scorers (weighted) | **load**: in-flight + waiting **as the gateway counts them** (cheap, always on, and exact at dispatch time, when engine gauges still lag behind a burst); **queue depth** and **KV utilisation** from engine metrics; **prefix affinity** (approximate: hash of the prompt's leading blocks seen recently per replica; precise: the KV block index of section 6.6); **session affinity** (a conversation keeps returning to the replica that holds its earlier turns); **token load** (prompt tokens queued but not yet prefilled, plus the uncached part of this prompt) |
+| Picker | max score, ties broken at random; weighted random for gentle spreading |
+| Profile handler | single profile (default); P/D (pick a decode replica, then decide whether a separate prefill pays, and pick a prefill replica); E/P/D for multimodal |
+
+**Mode- and device-aware routing.** `X-Omnia-Mode` becomes a filter: `cpu` and `gpu` keep their
+exact meaning for Omnia. In a cluster, labels generalise it: a request (or a token's policy) may
+prefer `device=nvidia`, `node=...`, or `role=decode`. Absent a hint, today's default holds:
+the mode already loaded, else GPU where installed, else CPU.
+
+**SLO-aware routing.** A model profile may declare targets (TTFT, TPOT). The router predicts
+TTFT on each candidate from its queued prefill tokens and recent prefill throughput, and TPOT
+from its running batch, and either picks the candidate with the most headroom or rejects early.
+This is a scorer plus a saturation detector, not a separate system.
+
+**Interfaces**
+
+- In: HTTP from clients.
+- To coordinator: subscribe to the route table and load updates; `ensure(model_ref)` when no
+  replica exists (the gateway then waits within `load_wait_seconds`).
+- To replicas/agents: HTTP (the OpenAI-compatible engine API) with a request id header.
+- Router plugin interface: `Filter.filter(request, candidates) -> candidates`,
+  `Scorer.score(request, candidates) -> {replica: 0..1}`, `Picker.pick(scores) -> replica`,
+  each reading a shared, read-only snapshot of replica attributes and metrics. A scorer with no
+  evidence for a candidate returns a neutral middle score rather than zero, so a missing signal neither
+  attracts nor repels traffic. Profiles are validated strictly (unknown plugin or field is an
+  error); a profile that fails to build falls back to the default one and says so in a metric
+  and the log, instead of stopping the server.
+- Session affinity reads one canonical session header; the gateway maps the common client
+  spellings onto it. It is the cache-affinity signal for engines that publish no KV events
+  (llama.cpp, MLX).
+
+**Evolution.** `ModelResolver` becomes the first filter. `WorkerPool.pick()`'s "least loaded"
+becomes the load scorer. `RequestQueue` and the pool's door stay in the gateway as the admission
+stage. `StreamRelay` stays. `ScopePolicy`, `TokenStore` and `Lockout` stay in the gateway's
+policy package.
+
+### 6.3 Coordinator: scheduling and placement across nodes
+
+**Responsibilities**
+
+- **Inventory.** The live cluster view: agents, slices, devices, free memory, eligibility under
+  `exclusive`, engines prepared and weights present per node.
+- **Placement.** Choose a seat for a new replica across all agents.
+- **Room-making.** Unload idle LRU replicas, drain busy ones, never interrupt in-flight work.
+- **Idle policy and autoscaling.** Scale a model to zero after its idle timeout (today's
+  reaper), up when its replicas saturate, down when they idle.
+- **Desired-state reconciliation.** Compare desired replicas with what agents report; issue
+  `place`, `drain`, `unload` until they match.
+
+**Placement, moved from one process to the cluster.** The rules of 0.8 are kept word for word;
+they gain a node dimension:
+
+| 0.8 rule | Cluster form |
+|---|---|
+| a. best fit on a held GPU | best fit over held GPUs on all agents; tie-break by **locality**: an agent that already has the weights on disk (no fetch), then one with fewer replicas of the same model (spread for availability) |
+| b. a new GPU while fewer than `max_gpus` are held | `max_gpus` becomes a budget per agent (desktop: unchanged meaning) and optionally a cluster-wide cap |
+| c. unload LRU idle models | the same, per device; the coordinator knows idleness from heartbeats |
+| d. bounded CPU offload | the agent reports host RAM; the offload decision uses that agent's RAM |
+| e. FIFO waits and draining | one FIFO queue of pending loads **per device pool** (all GPUs of a kind); draining is a `drain` command; the wait wakes on events from agents, never by polling |
+| `exclusive` | each agent reads its own process owners and reports eligibility per device; the coordinator never seats on an ineligible device |
+| a model never spans GPUs | stays true for single-GPU engines; a replica with tensor parallelism asks for *k* GPUs on **one** agent (multi-node tensor/pipeline parallel is an engine concern, see 6.5) |
+
+**Optimistic placement.** The coordinator plans from heartbeats that are up to a second old; the
+agent re-checks free memory before launching and refuses rather than overcommit. A refused
+`place` returns the seat to the pool and the coordinator tries the next candidate. This keeps the
+coordinator simple and the agent safe.
+
+**Sleep before unload.** Engines that can release GPU memory without exiting (vLLM's sleep
+mode; kvcached's multi-model example puts idle engines to sleep the same way) give room-making a
+cheaper step: *active → sleeping → unloaded*. A sleeping replica frees its KV cache (and, at the
+deeper level, its weights) in seconds and wakes far faster than a cold start. Placement's step c
+tries "put the LRU idle replica to sleep" before "unload it"; the idle reaper does the same with
+a shorter timeout for sleep than for unload.
+
+**Preemption.** Priorities extend the drain rule: a pending load of higher priority may drain an
+idle-ish lower-priority replica first. In-flight requests are still never killed; preemption only
+chooses *which* replica drains.
+
+**Autoscaling.** Inputs: waiting requests per model, KV utilisation, queue time against the SLO,
+and load cost (seconds to load, measured per model and device). A second replica is placed when
+the model's replicas have been saturated for a window longer than its load cost; one is drained
+when utilisation stays low for a longer window. Scale-to-zero is today's idle timeout. On
+Kubernetes this policy can drive a scaler, or defer to one.
+
+Reactive rules are the start. The step after is **capacity planning from measurements**:
+`omnia-infer bench` produces, per (model, device, profile), the throughput a replica sustains
+while meeting its SLO at a given prompt and output length. The planner matches the observed
+workload conservatively (a measurement counts only if it was taken at prompt and output lengths
+at least as large as the live ones), divides demand by a target utilisation below 1 (queueing
+theory: latency grows sharply as a server approaches full utilisation, so headroom is planned,
+not guessed), and picks the replica count, and the device and profile, of least cost. At the
+scale of a few models a greedy choice is enough; a small integer program is the upgrade. Live
+gateway metrics close the loop: the measured rate replaces the declared one.
+
+**Failing well.** The coordinator reports *why* it could not act, with distinct reasons the
+admin API shows: no measurements for this model, SLO infeasible on any device here, not enough
+devices. When the planner fails it keeps the last good plan. A change of shape (a different
+device or profile for a model) is **blue/green**: the new replicas must be ready before the old
+ones drain. An agent whose devices fail health checks repeatedly gets a **flakiness score** that
+lowers its placement preference, so a marginal node is used last rather than first. A per-model
+**pause** switch freezes reconciliation for that model while an operator investigates, and each
+model shows one "most relevant" diagnostic, not a wall of events.
+
+**Interfaces**
+
+- `NodeAgent` (section 5.2) to agents.
+- Route table publication to gateways.
+- `/admin` (through the gateway) for operators: status, models, warm, stop, settings.
+- A `PlacementPolicy` plugin point (`seat(request, candidates) -> Seat | Wait`), with 0.8's
+  rules as the default implementation.
+
+**Evolution.** `Placement` moves almost unchanged; its inputs (`Device`, residents) come from the
+agent inventory instead of local probes. `ModelManager` splits: its registry and route table go
+to the coordinator, its `forward` goes to the gateway. `IdleReaper` becomes the scale-to-zero
+rule of the autoscaler.
+
+### 6.4 Node agent
+
+**Responsibilities**
+
+- Own one **slice** (one GPU, several GPUs, or the CPU) on one machine.
+- Probe devices (today's `devices/probes/*`), read process owners for `exclusive`, report.
+- Start replicas from a launch spec (today's `Engine.launch()` result), supervise their process
+  trees, health-check them, stop them, and keep their run logs.
+- Install engine envs and fetch weights on its own disk, verifying sha256, on command. An engine
+  env is marked prepared only after a smoke check (its packages import, their versions match the
+  lock), and the resolved pins are recorded next to it.
+- Health-probe its devices, probing only idle ones so a check never competes with a model, and
+  report repeated failures (they feed the coordinator's flakiness score).
+- Proxy data traffic to its replicas (default data path), with a node credential.
+- Scrape its engines' metrics and forward load gauges in heartbeats.
+
+**Interfaces.** Implements `NodeAgent`; exposes a data port (phase 2+); talks to engines on
+loopback only.
+
+**Evolution.** `Worker`, `LocalProcessLauncher`, `ProcessTree`, `devices/*` and
+`inference/install/*` move under the agent. The agent never imports the gateway's packages; the
+existing layer tests gain a rule for it. The `omnia-infer agent --join <url>` command is new; on
+a desktop the agent is constructed in-process by `serve`.
+
+**Slices on one machine.** `serve` decides the agent layout:
+
+- default (desktop): one in-process agent owning the whole machine, which is 0.8's behaviour;
+- `--agents per-gpu`: one agent process per GPU plus one for the CPU ("virtual nodes"); useful
+  on a multi-GPU server for fault isolation and for testing;
+- `--agents none`: coordinator and gateway only, waiting for remote agents.
+
+### 6.5 Replica runtime
+
+**Responsibilities.** Run one model in one engine and expose the engine's own OpenAI-compatible
+server (llama.cpp, vLLM, SGLang, MLX) or omnia's stdlib worker front (STT, TTS, image,
+embeddings).
+
+**Engine adapters.** Today's `Engine` ABC (builds per platform and mode, options, `launch()`,
+`support()`) is the adapter interface and stays. It gains declared **capabilities** the router
+and coordinator read:
+
+| Capability | Used by | Example |
+|---|---|---|
+| `batching` (continuous, slots, none) and the admission limit it implies | gateway admission | vLLM/SGLang: continuous, admit many; llama.cpp: `-np` slots; diffusers: one |
+| `metrics` (where and which gauges) | router scorers, autoscaler | vLLM and SGLang export Prometheus gauges for running/waiting requests and KV usage |
+| `kv_events` | KV block index | vLLM can publish block stored/removed events |
+| `prefix_cache` | prefix scorer | vLLM automatic prefix caching, SGLang RadixAttention, llama.cpp slot reuse |
+| `kv_connector` | P/D, KV tiers | vLLM's KV connector interface (NIXL, LMCache, Mooncake back ends) |
+| `offload` | placement step d | llama.cpp GPU layers, vLLM CPU offload |
+| `sleep` / fast reload | room-making | engines that can release GPU memory without exiting |
+| `parallelism` | placement | tensor parallel degree *k*: ask for *k* GPUs on one agent |
+| `speculative` | profile options | draft model, n-gram, EAGLE-style heads |
+
+**The adapter contract an agent relies on** is small, so a fake engine can implement it for
+tests: *ready?*, *which models do you serve?*, *generate* (streaming; cancelling the stream aborts
+the request in the engine, so a client that goes away frees its slot), *health*, *metrics*, and a
+*drain timeout* honoured on SIGTERM (finish in-flight requests, then exit). Engines that already
+serve OpenAI-compatible HTTP satisfy it through their own server; the stdlib workers satisfy it
+through `workers/server.py`.
+
+**Launch profiles are layered.** What a replica is started with is merged from three layers, in
+a fixed order: the **engine base** (the engine's env, its argv template, its shutdown policy:
+today's `Engine` and lock files), the **model and device profile** (the engine options that suit
+this model on this kind of device: context length, memory fraction, parallelism, quantisation,
+speculative settings), and the **local override** (`[engines.<engine>]` and a hand `[[models]]`
+entry's options, as today). The merged result, the exact argv and environment, is shown by
+`/admin` for each loaded replica, so "what is this model really running with?" never needs a
+shell. Profiles shipped in the catalog are immutable once released: a change is a new profile
+with a new version, so a deployment never changes under an operator's feet.
+
+**Engines run offline.** Every engine is started against weights the agent has already verified,
+with the Hugging Face hub in offline mode (`HF_HUB_OFFLINE=1`) and its cache pointed at the
+models folder, so a start never downloads anything and a network outage never fails a load.
+
+**Continuous batching** belongs to the engine. The design's job is to stop throttling it: an
+engine that batches declares so, and the gateway admits up to a limit derived from the engine's
+own configuration (for vLLM, its maximum number of sequences), keeping the waiting room in front
+of it bounded.
+
+**Prefill/decode disaggregation.** Prefill is compute-bound and decode is memory-bound; running
+them on separate replicas lets each be sized and batched for its phase, at the price of moving
+the KV cache between them. The design follows the pattern used by llm-d and vLLM:
+
+1. the router picks a **decode** replica first;
+2. a decider checks whether a separate prefill pays (prompt long enough, and not already mostly
+   cached on the decode replica);
+3. if so it picks a **prefill** replica and passes it to the decode side;
+4. the decode side (the agent's proxy, or a sidecar) sends the prompt to prefill with one output
+   token, receives KV transfer parameters, and runs decode, pulling KV through the engine's
+   connector (NIXL over RDMA or TCP, or a shared store such as Mooncake or LMCache).
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant G as gateway / router
+    participant D as decode replica (via agent)
+    participant P as prefill replica
+    C->>G: chat request
+    G->>G: pick decode replica; decider: prefill elsewhere?
+    G->>D: request + chosen prefill replica
+    D->>P: prompt, max_tokens = 1
+    P-->>D: KV transfer parameters
+    D->>P: read KV blocks (engine connector)
+    D-->>G: streamed tokens
+    G-->>C: streamed tokens
+```
+
+Roles are replica attributes (`role=prefill|decode|both`), set at placement. Disaggregation is
+opt-in per model profile, falls back to "both" when one role has no replica, and is a late
+milestone: on one GPU it only costs. vLLM's own documentation is explicit that disaggregation
+tunes TTFT and inter-token latency separately rather than raising throughput, so a profile turns
+it on only when `bench` shows the latency gain for that workload. Rules that keep it safe:
+
+- **Check compatibility before pairing.** Two replicas exchange KV only if their model, dtype,
+  attention type, head layout and block size agree; the coordinator checks this from the
+  replicas' reported capabilities when it registers them, and refuses the pairing loudly.
+- **Transfer parameters are part of the protocol.** The prefill side returns explicit KV
+  transfer parameters; if they are missing, the request fails with a clear error rather than
+  silently running a full prefill on the decode replica (which would hide a broken setup behind
+  slower answers).
+- **"Received" is not "ready".** A handoff reports *reserved → bytes received → ready on the
+  device → failed* as separate events; decode starts only at *ready*.
+- **Keep transfer code out of the engine process** where the connector allows it (a sidecar or
+  the agent), so a transfer failure cannot take the engine down with it.
+- **Decide by the time until decode can start**, measured end to end, not by raw link bandwidth.
+
+Splitting **one long prompt's prefill across several GPUs** (sequence or context parallelism,
+for example ring attention) is the remaining lever when a single prompt's TTFT misses its SLO
+even on an idle replica. It is engine territory, gains only above a prompt length that has to be
+measured, and stays out of scope until a workload needs it.
+
+**Speculative decoding** is an engine option (draft model, n-gram lookup, EAGLE-style heads),
+exposed as a per-model profile setting and measured with the benchmark harness; the coordinator
+only needs to know that a draft model adds memory to the replica's requirement.
+
+**Multi-GPU and multi-node parallelism** (tensor, pipeline, data, expert) is the engine's own
+business (vLLM, SGLang). A replica asks for *k* devices; the first version keeps them on one
+agent; a replica spanning agents (multi-node tensor/pipeline parallel) is an open question.
+
+**Evolution.** `inference/engines/*` stays. A new `engines/text/sglang.py` is an ordinary
+registered engine. The worker front (`workers/server.py`) gains `/metrics` so non-LLM engines
+report load the same way.
+
+### 6.6 KV cache management
+
+**Responsibilities.** Make a prompt's already-computed KV reusable: within a replica, across
+replicas of the same model, and across memory tiers.
+
+**Within a replica** (engine-owned): paged KV blocks, prefix caching keyed by a hash of each
+block's tokens chained to its parent (vLLM), or a radix tree of token prefixes (SGLang).
+
+**Across tiers** (engine plus a KV library):
+
+| Tier | Latency | Capacity | Mechanism |
+|---|---|---|---|
+| GPU HBM | fastest | smallest | engine paged cache |
+| CPU DRAM | PCIe copy | 10x | engine CPU swap / offload connector (LMCache CPU back end) |
+| Local disk (NVMe) | ms | 100x | LMCache local disk back end |
+| Remote (peer node, shared store) | network | cluster | LMCache remote / peer-to-peer, Mooncake store over RDMA or TCP |
+
+The design does not implement a KV store. It **configures** an engine's KV connector per model
+profile (`kv_tiers = ["gpu", "cpu", "disk"]`) and accounts for it: CPU and disk tiers consume the
+agent's RAM and disk, which placement must count.
+
+**Across replicas: cache-aware routing.**
+
+1. Engines publish **KV events** (block stored, block removed) for their prefix cache.
+2. The router keeps a **KV block index**: block hash → replicas holding it (and in which tier).
+3. For a request, the router tokenises the prompt (or uses an approximate character-block hash
+   when the tokenizer is not available), splits it into blocks of the engine's block size,
+   hashes them the same way the engine does, and scores each candidate by its longest run of
+   leading blocks it already holds.
+4. The prefix score is combined with load: a replica that holds the prefix but has a long queue
+   loses to an empty one once the queued prefill outweighs the saved prefill.
+5. Right after a pick, the router adds **speculative** index entries for the blocks it expects
+   the chosen replica to store, with a short expiry, and promotes them when the engine's event
+   confirms them (the llm-d KV indexer does this). Without them, a burst of requests sharing a
+   new prefix scatters across replicas before the first event arrives.
+
+Details that matter: block keys are a chained hash (parent, tokens, extras), seeded with the
+model, with LoRA adapter, image hashes and a tenant salt folded into the extras so cache entries
+never match across adapters or tenants; only **contiguous** leading blocks count (a block held
+without its predecessors saves nothing); a hit in a slower tier is worth less than one in GPU
+memory; and the block size is taken from what the replicas report rather than configured by
+hand, so the router's hashing cannot drift from the engine's. A replica that restarts or unloads
+drops all its entries at once.
+
+An **approximate** variant needs no engine events: the router remembers which replica it sent
+each prefix to. It is cheaper, works with llama.cpp and MLX, and is the first step; the
+**precise** variant follows when vLLM or SGLang replicas exist in numbers.
+
+**Prefix sharing across replicas** (a replica pulling another's KV from its CPU tier or a shared
+store instead of recomputing) is a KV-library feature (LMCache peer-to-peer, Mooncake store),
+enabled per profile once the network makes it faster than recomputation.
+
+**GPU memory elasticity.** Today's packing reserves each model's whole requirement. Elastic KV
+memory (virtual memory for the KV cache, so several engines on one GPU grow and shrink their KV
+on demand, as kvcached does for vLLM and SGLang) would let more models share a GPU without
+reserving their peak. It fits the placement model as a different `required_mib` (weights plus a
+KV floor) and is worth an experiment on the desktop, where many small models share one card.
+
+**Evolution.** New: the KV block index and prefix scorers in the router; KV tier options in the
+engine options for vLLM; placement counting host RAM and disk used by KV tiers.
+
+### 6.7 Model registry and artifact store
+
+**Responsibilities.** Know what can be served (catalog plus hand entries), what is installed
+where, and move bytes safely.
+
+- **Pinned assets** stay the rule: every file is a URL, a size and a sha256; engines are pinned
+  by lock files per platform. Nothing is downloaded that is not pinned, except a hand entry's own
+  source.
+- **Registry** (coordinator): catalog entries, families and size labels, per-mode fit (memory,
+  viability), aliases, and context windows (0.8.2's `context_tokens`; 0.8.3's per-model `[context."<id>"]` window, slots and KV-cache type, with KV-aware placement).
+- **Install state** becomes per node: the agent reports which weights and engine envs it holds;
+  the registry aggregates "installed in the cluster" and "installed on node X".
+- **Artifact distribution.** A node fetches pinned files itself, from the origin (Hugging Face,
+  GitHub releases) or, in a cluster, from a **peer or a shared cache first** (the coordinator
+  host, an HTTP cache, or a shared volume), always verifying sha256, so the origin is hit once per
+  cluster. On Kubernetes a shared read-only volume of weights is the common pattern.
+- **A fetch is a staged, restartable job.** (1) A cheap pre-check, every pinned file present at
+  its pinned size (a stat, as 0.7.6 does), skips work already done. (2) Each missing file
+  downloads to a temporary name, resumes after an interruption, and is renamed into place only
+  after its sha256 matches; one download per file at a time, however many callers want it.
+  (3) Weight files in safetensors format get a header check (open, no GPU), which catches a
+  truncated or mislabelled file whose hash was pinned wrong. A stalled download is detected by
+  **lack of progress** (bytes not growing for a while), not by a wall-clock timeout that a slow
+  link would trip; a stall restarts the transfer a bounded number of times, and a hard failure
+  waits for an operator instead of retrying forever.
+- **Say how strong the guarantee is.** A catalog model is byte-identical to a pinned digest; a
+  hand `[[models]]` entry downloaded by its engine is only "unchanged since it was fetched".
+  `/admin/models` reports which, rather than presenting both as "verified".
+- **Periodic checks never re-download.** A background check confirms files still exist at their
+  size; it never re-hashes the world or calls the origin, so a network outage is never reported
+  as lost weights.
+- **Installs remain explicit.** A model is downloaded only when an admin asks (`fetch`), never
+  because a request named it. Placement prefers nodes that already have the weights; with
+  `auto_fetch` (off by default) the coordinator may fetch onto a chosen node.
+
+**Evolution.** `inference/catalog` stays package data. `inference/install` moves to the agent.
+`ModelLibrary` and `InstallRecord` become per-agent reports aggregated by the coordinator. The
+`/admin/models` contract keeps its shape and gains a per-node breakdown.
+
+### 6.8 Multimodal pipelines
+
+omnia-infer already serves five kinds: text, speech-to-text, text-to-speech, images and
+embeddings. The design treats each as a **kind** with its own engines, request shapes and
+routing, and adds **pipelines** where one request uses several models.
+
+- **Single-model kinds** route exactly like text: filters by kind and mode, load scorer. Most
+  are not batched (one request per replica), so replicas scale out rather than up.
+- **Vision-language models** (images in a chat request) run in engines that support them
+  (vLLM, SGLang, llama.cpp with a projector). With several replicas, an **encode** stage (the
+  vision encoder) may be split out (E/P/D, as llm-d explores), and its outputs cached by image
+  hash so the same image is not encoded twice.
+- **Pipelines** are declared, not coded per feature: a voice turn is STT → LLM → TTS; a
+  card-picture request is LLM (prompt) → image model. A pipeline runs in the gateway as a
+  sequence of internal requests through the same router (so each step gets placement, queues
+  and metrics), streaming between steps where both sides stream (LLM tokens into TTS sentence by
+  sentence).
+- **Payloads.** Audio and images travel as multipart or base64 today; for large payloads the
+  gateway may store them in a short-lived blob area and pass a reference to replicas on the same
+  node.
+
+**Evolution.** `inference/engines/{stt,tts,image,embeddings}` and their `workers/*` stay. New:
+a pipeline definition (data in the catalog or config) and a pipeline runner in the gateway's
+services.
+
+### 6.9 Observability and benchmarks
+
+**Metrics** (Prometheus text at `/metrics`, token-protected or loopback-only):
+
+- gateway: requests by model, mode, route, status; queue wait time; time to first byte; stream
+  duration; waiting-room depth; `queue_full`/`model_not_ready` counts; tokens in and out when the
+  engine reports usage;
+- coordinator: replicas by state, loads and their duration, placements by step (a-e), drains,
+  refusals by reason, agents by state, lease expiries;
+- agent: device memory and utilisation, replica restarts, fetch throughput;
+- engines: their own metrics, scraped by the agent and re-exported with `model`, `mode`, `node`
+  labels (vLLM and SGLang already export Prometheus metrics).
+
+**Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
+crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans
+(admission, routing decision with its scores, queue wait, load wait, upstream time to first
+token, stream) are optional and off by default; the desktop pays nothing. vLLM can already export
+a span per request with queue, prefill and decode times (its OTLP traces option); the agent can
+point it at a tiny stdlib collector that writes JSON lines, so a single machine gets per-request
+timing without running a tracing backend. For deep dives, `bench --trace` merges the gateway's
+spans, the engines' spans and (optionally) a profiler capture into one timeline viewable in
+Perfetto, aligning clocks on the client's and flagging any span that appears to end before it
+began.
+
+**Cache-hit signals stay separate.** The engine's aggregate hit rate, the router's *predicted*
+cached tokens for a request, and the engine's *reported* cached tokens for that request are three
+different numbers. Keeping predicted and actual side by side is how the prefix scorer is tuned.
+
+**Logs.** Structured (JSON lines) with request id, model, replica, node. Today's per-worker run
+logs stay; the agent ships tails to the coordinator on failure, as today's start-failure message
+does.
+
+**Benchmarks.** `omnia-infer bench` (a separate command, no server dependency) replays workloads
+against any OpenAI-compatible endpoint, in the style of inference-perf and the vLLM benchmark
+scripts: constant rate, Poisson arrivals, and rate sweeps; synthetic and recorded datasets
+(Omnia-shaped short prompts, shared-prefix multi-turn chat, long-context, STT clips). It reports
+TTFT, TPOT (time per output token), inter-token latency, end-to-end latency (p50/p90/p99),
+throughput, and **goodput** (requests meeting their SLO per second). Results are JSON so CI can
+compare a change against a baseline.
+
+### 6.10 Security and multi-tenancy
+
+Today: random 32-byte tokens stored only as sha256, named per client, revocable immediately;
+scopes `use` and `admin`; a scope table that fails closed; a wrong-token lockout; a body cap;
+engines bound to loopback; process titles rewritten on shared hosts; `exclusive` keeps models
+off GPUs other users compute on.
+
+Target, in order of need:
+
+- **Finer scopes**: `infer` (per kind: `text`, `audio`, `image`), `models.read`,
+  `models.manage`, `cluster.admin`; a token can be limited to a model list.
+- **Quotas and rate limits per token**: requests per minute, tokens per minute and per day,
+  concurrent streams; enforced in the gateway (token bucket per token, shared across gateways
+  through the coordinator when there are several); answered `429` with `Retry-After`.
+- **Priorities and fairness**: a token carries a priority class used by flow control (6.2) and
+  preemption (6.3); fair queuing across tokens so one client cannot starve another.
+- **Tenants**: a tenant groups tokens, quotas and a model allow-list; usage is accounted per
+  tenant (tokens in/out, audio seconds, images) for reporting, not billing.
+- **Node identity**: an agent joins with a node token issued by the coordinator and talks over
+  TLS (mutual TLS as an option); a node token can only register and report, never call `/v1`.
+- **Data handling**: prompts and audio are never logged by default; request logging is opt-in
+  per tenant. KV tiers on disk or remote hold derived prompt data and are scoped per tenant when
+  shared (a prefix from one tenant is never served to another unless the operator allows it).
+
+### 6.11 Deployment shapes
+
+| Shape | Processes | Discovery | Install |
+|---|---|---|---|
+| **Single desktop** (Omnia runs it) | one: gateway + coordinator + in-process agent | none | Omnia installs and starts it; zero config |
+| **Single server** | one process (default) or `--agents per-gpu` | localhost | `scripts/` + systemd unit (today), optional tunnel |
+| **Small cluster** (a few hosts) | coordinator + gateway on one host; `omnia-infer agent --join` on others | agents dial in with a node token | same package on every host |
+| **Kubernetes** | gateway/coordinator Deployment; agents as a DaemonSet (one per GPU node) or engine pods managed by Kubernetes directly | Kubernetes API | a Helm chart |
+
+**On Kubernetes, two integration levels:**
+
+1. **omnia-infer as its own gateway.** The Helm chart runs the gateway/coordinator and an agent
+   DaemonSet; Kubernetes provides nodes and restarts, omnia-infer keeps its own placement
+   (including multi-model packing on one GPU, which per-pod GPU requests do not express well).
+   Weights come from a shared volume.
+2. **Gateway API Inference Extension.** Each model's replicas are pods in an `InferencePool`;
+   an Envoy-based gateway asks an **endpoint picker** which pod takes each request. omnia-infer
+   can then provide its router (the filter/scorer/picker pipeline of 6.2) as an endpoint picker
+   implementation, or use an existing one (llm-d's scheduler) and keep only the registry,
+   catalog and admin API. This level suits operators who already run a Gateway API
+   implementation and want one model per pod.
+
+The desktop path never pulls in Kubernetes, Envoy or a database: everything above it is optional
+packages or separate commands.
+
+### 6.12 The kernel layer
+
+Custom CUDA, ROCm and CPU kernels are where a serving system's last factor of performance lives.
+omnia-infer does not own a model executor, so kernels plug in **where engines already accept
+them**:
+
+| Plug point | Engine | What plugs in |
+|---|---|---|
+| Custom ops | vLLM (PyTorch custom ops registered with `torch.library`, out-of-tree platform and general plugins discovered through Python entry points) | fused activations, norms, quantised GEMMs, MoE routing |
+| Attention backend | vLLM (selectable backends: FlashAttention, FlashInfer, Triton, ...), SGLang | a paged-attention or MLA kernel tuned for a device |
+| Kernel library | SGLang (`sgl-kernel`) | same, for SGLang |
+| ggml backends | llama.cpp (CUDA, ROCm/HIP, Metal, Vulkan, CPU SIMD) | quantised matmul and attention for GGUF models; CPU paths for the desktop |
+| Metal | MLX | Apple Silicon kernels |
+| Whisper / ONNX | faster-whisper (CTranslate2), ONNX Runtime execution providers | speech and embedding kernels |
+
+**A kernel pack** is a pinned, versioned artifact (a wheel or shared library with a sha256, like
+any engine asset) that an engine env installs and an engine loads as a plugin. Prefer the
+engine's extension points in this order: its registration APIs and entry-point plugins (vLLM's
+platform and general plugins, custom-op registration, the attention-backend registry); then a
+patch applied once at plugin load; source patches to the engine only as a last resort, each with
+a recorded baseline so an engine upgrade shows exactly what to re-check. Compiled kernels are
+registered as PyTorch custom ops with a schema and a "fake" (meta) implementation, so
+`torch.compile` and CUDA graph capture can see them; each one is warmed up at start-up, before
+graph capture, never lazily in the first request.
+
+The **kernel registry** is data, not a central list: each **op** declares its schema and its
+reference implementation; each **implementation** of it declares its backend (CUDA, ROCm, CPU,
+Metal), architectures, dtypes, shape constraints, priority and whether it is experimental.
+Selection picks the highest-priority implementation whose constraints hold for this device,
+dtype and shape, falls back to the reference when none does, caches the choice per shape, and
+**logs why each other implementation was rejected**, so "why is this slow?" has an answer. The
+order of authority is: the model profile's explicit choice, then an environment variable meant
+only for A/B experiments, then the declarations; an unknown op or implementation name is an
+error at start-up, before any engine process spawns. A model profile opts in
+(`kernels = {"fused_moe" = "v2"}`); the agent installs the pack into the engine env during
+`prepare`.
+
+**Benchmarking a kernel**, three levels, each required before a kernel is turned on by default.
+One **spec** per op drives the first two: its test cases, input generators, per-dtype
+tolerances, and the FLOPs and bytes each case moves.
+
+1. **Correctness**: every implementation × dtype × case against the reference op, with
+   tolerances per dtype, plus properties that matter for serving (works under graph capture,
+   accepts strided inputs, deterministic where it claims to be). The reference side runs on CPU,
+   so CI without a GPU still checks the harness.
+2. **Microbenchmark**: the op alone over a grid of shapes taken from real models (batch, sequence
+   length, head count, hidden size), on each target device, timed interleaved with the baseline
+   and under graph capture, reporting time and achieved bandwidth or FLOPs against the device
+   peak. A candidate passes only if it is not slower than the baseline on any shape beyond a
+   **noise-aware margin** (derived from the baseline's own run-to-run variance), and a shape it
+   cannot run counts as a failure, not a skip. Results are JSON, rendered into the PR.
+3. **End to end**: `omnia-infer bench` against two replicas of the same model, with and without
+   the kernel, routed by the gateway (an A/B profile), comparing TTFT, TPOT and goodput.
+
+**Evolution.** New: a `kernels` option on engines that accept plugins, a kernel-pack asset type
+in the catalog, and a `bench kernels` harness. Nothing changes for engines that do not accept
+plugins.
+
+---
+
+## 7. Roadmap: from 0.8 to a cluster
+
+Each milestone is small enough to ship alone, keeps the desktop zero-config, and keeps Omnia's
+contract. Version numbers are indicative.
+
+| Milestone | Ships | Exit criteria |
+|---|---|---|
+| **0.9 See it** | `/metrics` on the gateway (requests, queue waits, loads, placements); request ids end to end; structured logs; vLLM's per-request spans to a local JSON-lines collector; `omnia-infer bench` with TTFT/TPOT/throughput/goodput on one endpoint | a benchmark run is reproducible on CI with a fake engine; the desktop shows no new port |
+| **0.10 Let engines batch** | engine `batching` capability; vLLM (and SGLang, as a new engine) admitted up to their own sequence limit; `max_replicas` per model in config; gateway-counted load scorer; sleep as a step before unload for engines that support it; `/admin` shows each replica's resolved launch | vLLM throughput at 8 concurrent clients scales with the engine, measured by `bench` |
+| **0.11 Agent seam (phase 1)** | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
+| **0.12 Router pipeline** | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
+| **0.13 Agents on localhost (phase 2)** | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests | killing an agent moves its models elsewhere within one lease; no request is lost that had not started |
+| **0.14 Remote agents (phase 3)** | `agent --join`; node tokens; TLS; per-node install state; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement; flakiness score | a two-host cluster serves the catalog; weights are fetched from the origin once |
+| **0.15 Tenancy** | finer scopes; per-token rate limits and quotas; priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench` |
+| **0.16 Cache-aware** | vLLM KV events → KV block index; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer |
+| **1.0 Cluster** | stable agent protocol and route table; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests |
+| **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter; kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness | each lands only with a `bench` result showing its gain on target hardware |
+
+The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
+ports, the same files in the home. Omnia (the Anki add-on) keeps installing and running
+omnia-infer locally exactly as today.
+
+---
+
+## 8. How other open-source servers do it
+
+omnia-infer sits between two families of projects. **Desktop hubs** (Ollama, LocalAI, llama-swap,
+llama.cpp's router mode) are good at one machine: pull, lazy load, unload when idle. **Cluster
+stacks** (llm-d, Dynamo, vLLM's production stack, SGLang's gateway, KServe, Ray Serve) are good at
+many replicas: cache-aware routing, disaggregation, autoscaling. The design above takes the
+desktop hub's behaviour as its zero-config floor and the cluster stacks' patterns as its ceiling.
+The table is a snapshot from public documentation at the time of writing; projects in this space
+change monthly, and a "(?)" marks what could not be confirmed.
+
+| System | Routing and scheduling | Multi-node | KV cache | P/D | Multimodal | Model management | Footprint |
+|---|---|---|---|---|---|---|---|
+| [vLLM](https://github.com/vllm-project/vllm) + [production stack](https://github.com/vllm-project/production-stack) | engine: token-budget scheduler with continuous batching and chunked prefill; router: round robin, session, load-, prefix- and KV-aware logics | Kubernetes; engine-level TP/PP/DP/EP (Ray for multi-node) | automatic prefix caching (chained block hashes), KV events, offloading connector, LMCache | yes, via KV connectors (NIXL, Mooncake, LMCache) | vision LLMs, Whisper; more through companion projects (?) | one model per server; sleep/wake; runtime LoRA | Python engine; Helm chart for the stack |
+| [llm-d](https://github.com/llm-d/llm-d) | endpoint picker: filter → weighted scorers → picker; prefix, load, latency-predicting scorers; flow control with priority and fairness | yes (Kubernetes, LeaderWorkerSet) | precise prefix index from engine KV events; CPU/disk tiers through vLLM and LMCache | yes, first-class (decode-side sidecar pulls prefill KV); E/P/D experimental | engine-dependent | declarative, Kubernetes resources; SLO-aware autoscaling | Kubernetes only (Gateway API, Helm) |
+| [SGLang](https://github.com/sgl-project/sglang) + its router / model gateway | Rust gateway: cache-aware (radix tree per worker, from KV events or request history), power of two, round robin; falls back to load balancing when imbalanced | yes (data-parallel workers, Kubernetes discovery) | RadixAttention; HiCache GPU → host → shared storage | yes (Mooncake or NIXL transfer) | vision LLMs; diffusion models | one model per server; gateway can front several | pip wheel + Rust binary |
+| [NVIDIA Dynamo](https://github.com/ai-dynamo/dynamo) | Rust frontend with a KV-aware router (overlap and load) | yes, core design | KV block manager over GPU → CPU → SSD → remote tiers; NIXL transfer | yes, with planners sizing each phase | vision, diffusion, audio through engines | weight streaming, LoRA, request migration | Rust + Python; Kubernetes operator; etcd/NATS optional |
+| [Ray Serve LLM](https://docs.ray.io/en/latest/serve/llm/index.html) | Ray Serve router with prefix-aware option | yes (Ray cluster) | engine and connector features | yes (via vLLM connectors) | through vLLM | multi-model and multi-LoRA apps, autoscaling | Python on Ray; KubeRay |
+| [KServe](https://github.com/kserve/kserve) | LLM service delegates routing to a Gateway API Inference Extension picker | yes (Kubernetes) | prefix-aware routing, offload via the picker's stack | yes (separate prefill pool) | classic predictor API covers non-LLM models | storage URIs, local model cache, scale to zero | Kubernetes operator |
+| [Hugging Face TGI](https://github.com/huggingface/text-generation-inference) | single server, continuous batching | tensor parallel only | prefix caching | no | vision LLMs | one model per server | Rust + Python container; in maintenance mode, users pointed to vLLM/SGLang |
+| [Triton Inference Server](https://github.com/triton-inference-server/server) | dynamic batching, ensembles and scripted pipelines; no cache-aware routing | via backends | through its LLM backends | no (moved to Dynamo) | any framework: vision, ASR, TTS pipelines | model repository; explicit load/unload API; several instances per GPU | C++ server, containers |
+| [Ollama](https://github.com/ollama/ollama) | local scheduler; no cluster routing | no | per-model context reuse | no | vision; image generation experimental (?) | registry pull, keep-alive TTL, a cap on loaded models, memory-aware eviction | single Go binary |
+| [LocalAI](https://github.com/mudler/LocalAI) | dispatch by model name to backend processes | federated / peer-to-peer workers | backend-dependent | no | text, vision, image, STT, TTS, embeddings | model gallery; backends downloaded on demand as OCI artifacts; idle and LRU eviction | single Go binary / container |
+| [LiteLLM proxy](https://github.com/BerriAI/litellm) | provider router: shuffle, least busy, latency-, usage- and cost-based; fallbacks and retries | stateless replicas sharing Redis | none (a gateway, not a server) | no | passes through image, audio, embeddings APIs | declared deployments; virtual keys, budgets | Python + Postgres + Redis |
+| [Gateway API Inference Extension](https://github.com/kubernetes-sigs/gateway-api-inference-extension) | Envoy ext-proc asks an endpoint picker per request; model-server protocol of queue depth, KV utilisation, LoRA gauges; saturation detection and flow control | Kubernetes-wide | routing only (prefix-aware scoring) | through picker plugins | gateway-agnostic | `InferencePool` (GA) groups the pods of one model | CRDs + picker deployment, any conforming gateway |
+| [LMCache](https://github.com/LMCache/LMCache) | not a router; a controller exposes where KV lives | yes (shared remote tiers, peer-to-peer) | GPU → CPU → disk → remote; reuse of non-prefix text | yes (transport mode) | n/a | n/a | Python library inside vLLM/SGLang, or a separate cache server |
+| [Mooncake](https://github.com/kvcache-ai/Mooncake) | KV-centric scheduling (in the paper); an indexer service for KV-aware routing | yes (RDMA, multi-NIC) | distributed DRAM/SSD KV store with leases and pins | yes (transfer engine) | encoder separation | n/a | C++/Python library used by vLLM, SGLang, LMCache |
+| [Xinference](https://github.com/xorbitsai/inference) | supervisor dispatches to workers by model id | yes (supervisor/workers) | engine-dependent | no (?) | LLM, embeddings, rerank, image, STT/TTS | built-in model registry; launch/terminate; several models per GPU | Python; pip, container, Helm |
+| [llama.cpp server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) | single model, or router mode: each model in a child process | RPC back end for split offload | slot save/restore, prompt cache reuse | no | vision and audio input | router mode: models directory, autoload, LRU, cap on loaded models | single C++ binary |
+| [llama-swap](https://github.com/mostlygeek/llama-swap) | proxy picks an upstream command by model name; groups run together | no | upstream's own | no | any OpenAI-shaped upstream | a command per model, TTL unload | single Go binary |
+
+**What omnia-infer takes, and what it leaves.**
+
+- **From the desktop hubs (Ollama, LocalAI, llama-swap, llama.cpp router mode):** keep what 0.8
+  already does like them (a process per model, lazy load, idle TTL, LRU room-making, a cap on
+  what is held) and keep their single-command install. LocalAI's "backends are downloadable
+  artifacts, separate from models" matches our per-engine envs. *Leave:* a proprietary model
+  format or registry as the only source; we stay on pinned upstream files.
+- **From Triton:** an explicit load/unload control API and a clear model-repository convention
+  for non-LLM models (speech, images). *Leave:* its LLM path; the LLM engines do that better.
+- **From the Gateway API Inference Extension and llm-d:** the filter → scorer → picker pipeline,
+  the model-server metrics contract (queue depth, running requests, KV utilisation), saturation
+  detection, priority and fairness flow control, and the decode-first P/D flow. *Leave:*
+  Kubernetes as a requirement; we implement the same pipeline in-process and offer a picker
+  adapter for Kubernetes users.
+- **From SGLang's gateway and vLLM's production stack:** cache-aware routing that falls back to
+  load balancing above an imbalance threshold, and approximate prefix routing before precise.
+  *Leave:* moving tokenisation into the gateway before scale demands it.
+- **From Dynamo, LMCache and Mooncake:** the tier vocabulary (GPU → CPU → disk → remote), KV
+  events as the source of truth for the router's index, leases and pins for in-use cache
+  entries. *Leave:* RDMA-only transports and vendor-specific pieces as dependencies; they are
+  options for the cluster milestones only.
+- **From Xinference:** the supervisor/worker split with dispatch by model id, the closest
+  existing match to the coordinator/agent design; and multi-kind support (speech, images) as a
+  first-class concern. *Leave:* coupling to particular engines in the core.
+- **From LiteLLM:** per-key budgets and fallback chains, useful if omnia-infer ever fronts a
+  cloud provider beside local models. *Leave:* mandatory databases on the desktop.
+- **From Ray Serve and KServe:** declarative model specs and scale-to-zero autoscaling.
+  *Leave:* a cluster framework as a runtime dependency.
+- **Avoid as engines:** TGI (maintenance mode) and forks with copyleft licences that would
+  constrain redistribution.
+
+---
+
+## 9. Key design decisions and trade-offs
+
+**D1. Process-level cluster simulation (coordinator + node agents) rather than a cluster
+framework.** *For:* one code path from desktop to cluster; testable on one box and in CI with
+failure injection; no heavy dependency (Ray, Kubernetes) for the common case. *Against:* we
+write leases, reconciliation and retries ourselves; mitigated by keeping the protocol small
+(five commands, three report kinds) and the agent the source of truth.
+
+**D2. Agent-initiated control channel.** *For:* works through NAT and tunnels; the coordinator
+never needs inbound reachability to nodes; one connection per agent. *Against:* the coordinator
+cannot reach an agent that has not dialled in; a long-poll or WebSocket must be kept alive.
+
+**D3. Proxy data through the agent by default.** *For:* engines stay on loopback; one credential
+per node; the same path on a desktop and across the internet. *Against:* an extra hop and an
+extra process in the byte path; a direct-to-replica mode exists for trusted networks and
+Kubernetes.
+
+**D4. Placement stays centralised and optimistic.** *For:* one place sees every device, so
+packing, LRU and FIFO fairness keep their 0.8 meaning cluster-wide; the agent's local check makes
+stale views safe. *Against:* the coordinator is a single point of decision (not of serving:
+running replicas keep serving without it); a standby coordinator is later work.
+
+**D5. Engines do the model math; omnia-infer orchestrates.** *For:* we inherit continuous
+batching, paged attention, prefix caching, parallelism and quantisation from vLLM, SGLang and
+llama.cpp, and kernels plug into them. *Against:* features arrive when engines ship them, and
+engine-specific behaviour (metrics names, KV events) needs adapters.
+
+**D6. Routing as a filter → scorer → picker pipeline of plugins.** *For:* the pattern the Gateway
+API Inference Extension and llm-d converged on; new signals are new plugins; profiles per model.
+*Against:* weights need tuning, and scores from different signals are hard to compare; mitigated
+by `bench` and by logging each decision's scores.
+
+**D7. Approximate before precise cache-aware routing.** *For:* works with every engine, needs no
+tokenizer or event stream, and is enough with few replicas. *Against:* misses evictions and
+cross-replica sharing; the precise index comes when vLLM/SGLang replicas exist in numbers.
+
+**D8. Installs stay explicit.** *For:* no surprise multi-gigabyte downloads, predictable disk
+use, matches 0.8's model. *Against:* a new node cannot serve a model until someone fetches it;
+`auto_fetch` is an opt-in.
+
+**D9. Keep the Omnia contract and the vendored client small.** *For:* the add-on keeps working
+across server versions. *Against:* cluster concepts (nodes, profiles) appear only in `/admin`
+and in a separate contract package, not in the client Omnia copies.
+
+**D10. HTTP + JSON first, gRPC later.** *For:* the codebase already has a tolerant codec and
+stdlib clients; easy to debug with curl; works on Windows. *Against:* more bytes and parsing per
+heartbeat; irrelevant at tens of agents, revisit at hundreds.
+
+**D11. The gateway counts load itself.** *For:* at dispatch time the gateway knows exactly what
+it has sent and not yet seen finish (requests, and prompt tokens not yet prefilled), while engine
+gauges arrive late and lag behind a burst. *Against:* several gateways must share their counts
+(through the coordinator) or accept approximate ones; engine gauges remain as a second signal.
+
+**D12. Agents normalise; snapshots resync.** *For:* one vocabulary for every engine's metrics
+and KV events; a restarted coordinator or gateway rebuilds its state from one snapshot per agent
+plus deltas, with no sequence numbers and no durable store on the hot path. *Against:* the agent
+must know each engine's formats (one adapter per engine, which the `Engine` registry already is).
+
+**D13. Sleep before unload.** *For:* a sleeping replica gives its memory back in seconds and
+wakes far faster than a cold start, which suits a desktop where a learner flips between a few
+models. *Against:* only some engines support it, and a sleeping replica still holds host RAM;
+placement must count it.
+
+**D14. Layered, immutable launch profiles with a visible result.** *For:* the engine base, the
+model-and-device profile and the local override each have one owner; a released profile never
+changes in place; `/admin` shows the merged argv. *Against:* more files than a single options
+table; mitigated by keeping the base layer in code (today's `Engine` classes).
+
+**D15. Tokenisation stays in the engines for now.** *For:* the gateway stays engine-agnostic and
+light, and every engine already serves the OpenAI API. *Against:* precise prefix routing needs
+the prompt's tokens; until it does, the router hashes text blocks (approximate) or uses KV events
+(precise, from the engine's own tokens). See open question 11.
+
+---
+
+## 10. Open questions
+
+1. **Replicas spanning nodes.** Multi-node tensor or pipeline parallelism needs the engine's own
+   distributed runtime (Ray or torch distributed). Does an agent group (a "gang") become a
+   placement unit, or is that left to Kubernetes-native tools?
+2. **Several gateways.** Rate limits, the KV block index and per-pool doors are per gateway
+   today. Shared through the coordinator, a store, or accepted as approximate?
+3. **Coordinator high availability.** Standby with a journaled desired state, or accept that a
+   coordinator restart only pauses placement?
+4. **Which KV library.** LMCache and Mooncake both integrate with vLLM through its connector
+   interface; which one first, and do we need either before P/D?
+5. **Elastic KV memory on the desktop.** Is virtual-memory-backed KV (kvcached-style) stable
+   enough across the desktop's engines (llama.cpp, MLX) to change how placement counts memory?
+6. **Mode header in a cluster.** Is `X-Omnia-Mode` enough, or do clients need a general
+   placement hint (`device`, `node`, `quality`)? How does Omnia express "fast" versus "cheap"?
+7. **Windows as an agent.** Engines differ (no vLLM on Windows); is a Windows agent a CPU and
+   llama.cpp node only?
+8. **Tenant isolation of shared prefixes.** When is serving one tenant's cached prefix to
+   another acceptable, if ever?
+9. **Kubernetes depth.** Is the agent DaemonSet worth keeping on Kubernetes, or should engine
+   pods be managed by Kubernetes directly with omnia-infer as gateway and endpoint picker only?
+10. **Pipelines in the gateway.** Do multi-model pipelines (voice turn, picture card) belong in
+    the server, or should the client (Omnia) keep composing them?
+11. **Token-in, token-out.** Should the gateway render chat templates and tokenise (sending
+    token ids to engines that accept them, as SGLang's gateway does), which makes precise prefix
+    routing and tool-call parsing engine-independent, at the cost of carrying tokenizers and
+    templates per model in the gateway?
+12. **Capacity measurements.** Who produces the per-device `bench` tables a planner needs on a
+    cluster with mixed hardware, and how stale may they be before they mislead?
+
+---
+
+## 11. Sources
+
+This design draws on public, open-source serving designs, described here in our own words. No
+code is copied from them.
+
+**Routing, gateways and Kubernetes**
+
+- Gateway API Inference Extension: <https://github.com/kubernetes-sigs/gateway-api-inference-extension>,
+  docs <https://gateway-api-inference-extension.sigs.k8s.io/>; endpoint picker protocol and
+  model-server protocol proposals in its `docs/proposals/`.
+- llm-d: <https://github.com/llm-d/llm-d>, <https://llm-d.ai/>; its router (endpoint picker,
+  formerly the inference scheduler) <https://github.com/llm-d/llm-d-router>; KV cache indexer
+  <https://github.com/llm-d/llm-d-kv-cache>.
+- Kubernetes Gateway API: <https://github.com/kubernetes-sigs/gateway-api>; Envoy external
+  processing filter: <https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/ext_proc_filter>.
+- vLLM production stack: <https://github.com/vllm-project/production-stack>.
+- KServe: <https://github.com/kserve/kserve>. Ray Serve LLM:
+  <https://docs.ray.io/en/latest/serve/llm/index.html>.
+- LiteLLM proxy: <https://github.com/BerriAI/litellm>.
+
+**Engines**
+
+- vLLM: <https://github.com/vllm-project/vllm>, docs <https://docs.vllm.ai/> (architecture
+  overview, automatic prefix caching, disaggregated prefill and KV connectors, speculative
+  decoding, plugin system, custom ops, attention backends, metrics, sleep mode).
+- SGLang: <https://github.com/sgl-project/sglang>, docs <https://docs.sglang.io/> (router,
+  PD disaggregation, HiCache, radix cache eviction, speculative decoding, platform plugins).
+- llama.cpp server: <https://github.com/ggml-org/llama.cpp/tree/master/tools/server>.
+- NVIDIA Dynamo: <https://github.com/ai-dynamo/dynamo>.
+- Triton Inference Server: <https://github.com/triton-inference-server/server>.
+- Hugging Face TGI: <https://github.com/huggingface/text-generation-inference>.
+
+**KV cache**
+
+- LMCache: <https://github.com/LMCache/LMCache>, docs <https://docs.lmcache.ai/>.
+- Mooncake: <https://github.com/kvcache-ai/Mooncake>, docs <https://kvcache-ai.github.io/Mooncake/>;
+  the FAST '25 paper "Mooncake: Trading More Storage for Less Computation".
+- kvcached (elastic KV memory through GPU virtual memory): <https://github.com/ovg-project/kvcached>.
+- PagedAttention: Kwon et al., "Efficient Memory Management for Large Language Model Serving with
+  PagedAttention", SOSP 2023.
+- SGLang / RadixAttention: Zheng et al., "SGLang: Efficient Execution of Structured Language Model
+  Programs", NeurIPS 2024.
+- Prefill/decode disaggregation: Zhong et al., "DistServe", OSDI 2024; Patel et al., "Splitwise",
+  ISCA 2024.
+
+**Desktop and multi-model hubs**
+
+- Ollama: <https://github.com/ollama/ollama>. LocalAI: <https://github.com/mudler/LocalAI>.
+- llama-swap: <https://github.com/mostlygeek/llama-swap>.
+- Xinference: <https://github.com/xorbitsai/inference>.
+
+**Benchmarks and metrics**
+
+- inference-perf: <https://github.com/kubernetes-sigs/inference-perf> (load types, rate sweeps,
+  TTFT/TPOT/ITL, goodput).
+- vLLM benchmarking docs: <https://docs.vllm.ai/en/latest/benchmarking/>.
+- OpenTelemetry: <https://opentelemetry.io/>; Prometheus exposition format:
+  <https://prometheus.io/docs/instrumenting/exposition_formats/>.
