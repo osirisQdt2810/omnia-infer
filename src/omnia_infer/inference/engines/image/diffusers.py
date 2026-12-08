@@ -84,5 +84,12 @@ class DiffusersEngine(ImageEngine):
             launch_env["TRANSFORMERS_OFFLINE"] = "1"
         return WorkerLaunch(argv=argv, env=launch_env)
 
+    def can_offload(self, model: "ServedModel") -> bool:
+        return True
+
+    def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
+        """Its components wait in system RAM, each moved to the GPU only for its own step."""
+        return self._with_offload(model, share, cpu_offload=True)
+
     def weights_options(self, weights_dir, variant) -> dict:
         return {"model": str(weights_dir), "offline": True}

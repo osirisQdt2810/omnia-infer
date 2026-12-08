@@ -167,8 +167,6 @@ class TestOnlyOurOwnGpus:
     def test_a_card_we_hold_is_not_loaded_again_once_another_user_is_on_it(self, smi):
         probe = smi("100, GPU-aaa, 8000\n200, GPU-aaa, 900\n", {100: True, 200: False})
         assert probe.pick(1000, prefer=["nvidia:0"]).id == "nvidia:2"
-        with pytest.raises(DevicesInUse, match="single_device"):
-            probe.pick(1000, prefer=["nvidia:0"], single_device=True)
 
     def test_turned_off_the_old_free_memory_rule_applies(self, smi):
         probe = smi("100, GPU-aaa, 8000\n200, GPU-bbb, 2900\n300, GPU-ccc, 40\n",

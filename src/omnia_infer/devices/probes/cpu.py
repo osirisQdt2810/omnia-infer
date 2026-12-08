@@ -1,14 +1,20 @@
-"""The CPU and system RAM — always available, the fallback when there is no accelerator."""
+"""The CPU and system RAM — always available, the fallback when there is no accelerator.
+
+Its one device reports the RAM in use where the system says what is available (Linux,
+Windows): placement reads it before keeping part of a model's weights in system RAM."""
 
 from __future__ import annotations
 
 import os
 import platform
+from typing import Optional
 
 from omnia_infer.devices import Device, DeviceProbe, Support, register_device_probe
 from omnia_infer.devices.machine import Host
 
 _MIB = 1024 * 1024
+#: Linux's own account of memory, MemAvailable included.
+_MEMINFO = "/proc/meminfo"
 
 
 def _total_ram_mib() -> int:
@@ -20,8 +26,23 @@ def _total_ram_mib() -> int:
         return 0
 
 
-def _windows_ram_mib() -> int:
-    """The physical memory Windows reports (it has no sysconf); 0 when it cannot be read."""
+def _available_ram_mib() -> Optional[int]:
+    """The RAM a new allocation may take without swapping; None where it cannot be read."""
+    if os.name == "nt":
+        return _windows_ram_mib(available=True) or None
+    try:
+        with open(_MEMINFO, encoding="ascii") as meminfo:
+            for line in meminfo:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def _windows_ram_mib(available: bool = False) -> int:
+    """The physical memory Windows reports (it has no sysconf), or what of it is available;
+    0 when it cannot be read."""
     import ctypes
 
     class MemoryStatus(ctypes.Structure):
@@ -37,7 +58,7 @@ def _windows_ram_mib() -> int:
             return 0
     except (AttributeError, OSError):  # pragma: no cover - not Windows
         return 0
-    return status.ullTotalPhys // _MIB
+    return (status.ullAvailPhys if available else status.ullTotalPhys) // _MIB
 
 
 @register_device_probe("cpu")
@@ -54,6 +75,9 @@ class CpuProbe(DeviceProbe):
 
     def list_devices(self) -> list[Device]:
         # Hide every GPU from the process, so a library cannot pick one up on its own.
+        total = _total_ram_mib()
+        available = _available_ram_mib()
+        used = max(0, total - available) if available is not None and total else 0
         return [Device(backend="cpu", index=0, name=platform.processor() or "CPU",
-                       memory_total_mib=_total_ram_mib(), exclusive=True,
+                       memory_total_mib=total, memory_used_mib=used, exclusive=True,
                        env=(("CUDA_VISIBLE_DEVICES", ""), ("HIP_VISIBLE_DEVICES", "")))]

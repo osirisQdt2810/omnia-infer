@@ -1,7 +1,9 @@
-"""``ModelManager``: every model this gateway serves right now — building replicas, routing a
-request to the right one, sharing devices between them.
+"""``ModelManager``: every model registered to run here, each in a mode (a ``ModelRef``) — one
+model may run on the CPU and on the GPU at once, each its own pool. It forwards a request to
+the right pool, and shares devices between them through one ``Placement`` per probe.
 
-Holds: ``ModelNotServed``, ``ModelManager``.
+Registered is not running: a pool starts its replica when a request needs it, and the idle
+reaper (or placement, making room) unloads it again.
 """
 
 from __future__ import annotations
@@ -9,139 +11,160 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Mapping, Optional
 
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.serving.scheduling.placement import Placement, Resident
 
 if TYPE_CHECKING:
-    from omnia_infer.devices import Device, DeviceProbe
+    from omnia_infer.devices import DeviceProbe
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
-
-
-class ModelNotServed(LookupError):
-    """A request named a model this server does not serve as a model of its kind."""
-
-    def __init__(self, kind: str, requested: str, served: list[str]) -> None:
-        self.kind = kind
-        self.requested = requested
-        self.served = list(served)
-        super().__init__(f"this server does not serve {requested!r} as a {kind} model; it "
-                         f"serves {', '.join(repr(s) for s in served)}")
+    from omnia_infer.inference.serving.scheduling.placement import Seat
 
 
 class _Entry:
-    __slots__ = ("model_id", "kind", "pool", "probe_name", "on_gpu", "engine_name")
+    __slots__ = ("ref", "kind", "pool", "probe_name", "engine_name")
 
-    def __init__(self, model_id: str, kind: str, pool: "WorkerPool", probe_name: str,
-                on_gpu: bool, engine_name: str) -> None:
-        self.model_id = model_id
+    def __init__(self, ref: ModelRef, kind: str, pool: "WorkerPool", probe_name: str,
+                engine_name: str) -> None:
+        self.ref = ref
         self.kind = kind
         self.pool = pool
         self.probe_name = probe_name
-        self.on_gpu = on_gpu
         self.engine_name = engine_name
+
+    @property
+    def on_gpu(self) -> bool:
+        return self.ref.mode is Mode.GPU
 
 
 class ModelManager:
-    def __init__(self, probes: Mapping[str, "DeviceProbe"], *, single_device: bool = False,
+    def __init__(self, probes: Mapping[str, "DeviceProbe"], *, max_gpus: int = 1,
+                max_offload: float = 0.25, load_wait_seconds: float = 300.0,
                 exclusive: bool = False, user_exclusive: bool = True) -> None:
         """``exclusive`` waives the busy signals (a probe's own ``exclusive``);
-        ``user_exclusive`` is ``[devices] exclusive``: no new model on another user's GPU."""
+        ``user_exclusive`` is ``[devices] exclusive``: no new model on another user's GPU.
+        ``max_gpus``/``max_offload``: ``[devices]``, for every probe's :class:`Placement`;
+        ``load_wait_seconds``: ``[queue]``, how long a request waits for its model to load."""
         self.probes = dict(probes)
         for probe in self.probes.values():
             probe.exclusive = exclusive
             probe.user_exclusive = user_exclusive
-        self._placements = {name: Placement(probe, single_device=single_device)
+        self.load_wait_seconds = load_wait_seconds
+        self._placements = {name: Placement(probe, max_gpus=max_gpus, max_offload=max_offload,
+                                            host_ram_free=self._host_ram_free)
                            for name, probe in self.probes.items()}
-        self._entries: dict[str, _Entry] = {}
+        self._entries: dict[ModelRef, _Entry] = {}
 
-    def register(self, model_id: str, kind: str, pool: "WorkerPool", probe_name: str,
-                on_gpu: bool, engine_name: str) -> None:
-        self.probes.setdefault(probe_name, self.probes.get(probe_name))
-        self._entries[model_id] = _Entry(model_id, kind, pool, probe_name, on_gpu, engine_name)
+    def _host_ram_free(self) -> Optional[int]:
+        """System RAM free right now, as the CPU probe reads it; None when there is none."""
+        host = self.probes.get("cpu")
+        devices = host.list_devices() if host is not None else []
+        return devices[0].free_mib if devices and devices[0].memory_known else None
 
-    def unregister(self, model_id: str) -> Optional["WorkerPool"]:
-        entry = self._entries.pop(model_id, None)
+    # --- registration ------------------------------------------------------------------------
+    def register(self, ref: ModelRef, kind: str, pool: "WorkerPool", probe_name: str,
+                engine_name: str) -> None:
+        placement = self._placements.get(probe_name)
+        if placement is not None:
+            pool.watch(placement.notify)
+        pool.load_wait_seconds = self.load_wait_seconds
+        self._entries[ref] = _Entry(ref, kind, pool, probe_name, engine_name)
+
+    def registered(self, ref: ModelRef) -> bool:
+        return ref in self._entries
+
+    def kind_of(self, ref: ModelRef) -> Optional[str]:
+        entry = self._entries.get(ref)
+        return entry.kind if entry is not None else None
+
+    def unregister(self, ref: ModelRef) -> Optional["WorkerPool"]:
+        entry = self._entries.pop(ref, None)
         return entry.pool if entry is not None else None
 
-    def model_ids_of(self, kind: str) -> list[str]:
-        return [e.model_id for e in self._entries.values() if e.kind == kind]
+    def unregister_all(self, model_id: str) -> list["WorkerPool"]:
+        """Every mode of ``model_id``, unregistered; their pools (still to be stopped)."""
+        refs = [ref for ref in self._entries if ref.id == model_id]
+        return [self._entries.pop(ref).pool for ref in refs]
 
     def engines_in_use(self) -> frozenset[str]:
-        """Every engine a live pool uses right now — catalog-tracked or a hand config alike
-        (``EngineService.remove_env()``'s own check, so it never deletes an env a running worker
-        still needs, install record or not)."""
+        """Every engine a registered pool uses — catalog-tracked or a hand config alike
+        (``EngineService.remove_env()``'s own check, so it never deletes an env a worker may
+        still need, install record or not)."""
         return frozenset(e.engine_name for e in self._entries.values())
 
-    # --- routing -----------------------------------------------------------------------------
-    def route(self, kind: str, requested: str = "") -> Optional[str]:
-        """The model id for ``kind`` that serves ``requested``; the first of that kind with no
-        request name. None when nothing of ``kind`` is served.
+    # --- what runs where ---------------------------------------------------------------------
+    def loaded_modes(self, model_id: str) -> tuple[str, ...]:
+        """The modes ``model_id`` runs in right now, ``cpu`` before ``gpu``."""
+        return tuple(mode.value for mode in Mode
+                    if (entry := self._entries.get(ModelRef(model_id, mode))) is not None
+                    and entry.pool.running())
 
-        Raises:
-            ModelNotServed: ``requested`` is not a model of ``kind`` this server serves.
-        """
-        of_kind = [e for e in self._entries.values() if e.kind == kind]
-        if not of_kind:
-            return None
-        if not requested:
-            return of_kind[0].model_id
-        entry = next((e for e in of_kind if e.model_id == requested), None)
-        if entry is None:
-            raise ModelNotServed(kind, requested, [e.model_id for e in of_kind])
-        return entry.model_id
-
-    def listing(self) -> list[dict]:
-        return [{"id": e.model_id, "object": "model", "owned_by": "omnia-infer", "kind": e.kind,
-                "mode": "gpu" if e.on_gpu else "cpu", "on_gpu": e.on_gpu}
-               for e in self._entries.values()]
+    def seat_of(self, ref: ModelRef) -> tuple[str, float]:
+        """Where ``ref`` runs and the share of its weights in system RAM: ``("", 0.0)`` while
+        it is not running."""
+        entry = self._entries.get(ref)
+        worker = next((w for w in entry.pool.workers if w.running), None) if entry else None
+        if worker is None or worker.device is None:
+            return "", 0.0
+        return worker.device.id, worker.offload
 
     # --- traffic -----------------------------------------------------------------------------
-    async def forward(self, model_id: str, method: str, path: str, body: bytes, headers: dict):
-        entry = self._entries[model_id]
+    async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
+                      headers: dict):
+        """``(response, worker)``; the replica is started first if it is not running.
+
+        Raises:
+            KeyError: ``ref`` is not registered.
+        """
+        entry = self._entries[ref]
         placement = self._placements[entry.probe_name]
 
-        async def place() -> "Device":
+        async def place() -> "Seat":
             # Asked only when a replica starts, so a running one is never refused for its card.
-            return await placement.place(entry.pool.required_mib, self._residents(entry),
-                                         computes=entry.on_gpu)
+            return await placement.place(entry.pool.required_mib,
+                                         lambda: self._residents(entry), computes=entry.on_gpu,
+                                         offloadable=entry.pool.offloadable)
 
         return await entry.pool.forward(place, method, path, body, headers)
 
     def _residents(self, exclude: _Entry) -> list[Resident]:
-        return [Resident(e.model_id, e.pool.workers[0], e.pool.required_mib,
-                         e.pool.in_flight)
+        return [Resident(str(e.ref), worker, e.pool.on_device_mib(worker), e.pool)
                for e in self._entries.values()
-               if e is not exclude and e.probe_name == exclude.probe_name and e.pool.workers]
+               if e is not exclude and e.probe_name == exclude.probe_name
+               for worker in e.pool.workers if worker.running]
 
     # --- lifecycle / status --------------------------------------------------------------------
-    def status(self) -> dict:
-        out = {}
+    def status(self) -> list[dict]:
+        """One row per registered model and mode: kind, mode, whether it runs, where, its
+        offload, idle seconds and requests in flight."""
+        rows = []
         for entry in self._entries.values():
-            state = entry.pool.status()
-            state["on_gpu"] = entry.on_gpu
-            out[entry.model_id] = state
-        return out
-
-    def on_gpu(self) -> dict[str, bool]:
-        return {model_id: entry.on_gpu for model_id, entry in self._entries.items()}
+            device, offload = self.seat_of(entry.ref)
+            replicas = entry.pool.status()["replicas"]
+            rows.append({"model": entry.ref.id, "kind": entry.kind, "mode": entry.ref.mode.value,
+                        "running": entry.pool.running(), "device": device or None,
+                        "offload": offload,
+                        "idle_seconds": replicas[0]["idle_seconds"] if replicas else 0.0,
+                        "in_flight": entry.pool.in_flight()})
+        return rows
 
     def pools(self) -> list[tuple["WorkerPool", bool]]:
         return [(e.pool, e.on_gpu) for e in self._entries.values()]
 
     async def stop_all(self, reason: str, *, device: Optional[str] = None) -> list[str]:
-        entries = [e for e in self._entries.values() if self._on(e, device)]
+        """Stop every model (on ``device``, ``cpu`` or ``gpu``, alone when given); the ids of
+        those that were running."""
+        entries = [e for e in self._entries.values()
+                   if device is None or e.ref.mode.value == device]
         results = await asyncio.gather(*(e.pool.stop_all(reason) for e in entries),
                                        return_exceptions=True)
         stopped = []
         for entry, result in zip(entries, results, strict=True):
             if isinstance(result, BaseException):
-                print(f"[{entry.model_id}] stop failed: {result!r}", flush=True)
+                print(f"[{entry.ref}] stop failed: {result!r}", flush=True)
             elif result:
-                stopped.append(entry.model_id)
+                stopped.append(entry.ref.id)
         return stopped
-
-    @staticmethod
-    def _on(entry: _Entry, device: Optional[str]) -> bool:
-        return device is None or entry.on_gpu == (device == "gpu")
 
     async def shutdown(self, reason: str = "gateway shutting down") -> None:
         await self.stop_all(reason)
+
