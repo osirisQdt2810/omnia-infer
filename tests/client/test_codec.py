@@ -57,3 +57,11 @@ def test_decodes_a_mapping_field():
 def test_decodes_a_list_of_dataclasses():
     message = Codec.decode(ChatMessage, {"role": "user", "content": "hi"})
     assert message == ChatMessage("user", "hi")
+
+
+def test_a_models_context_round_trips_and_an_older_server_reads_as_zero():
+    model = ModelObject("qwen3-4b", "text", ("cpu", "gpu"), ("gpu",), context_tokens=8192,
+                        max_output_tokens=0)
+    assert Codec.decode(ModelObject, Codec.encode(model)) == model
+    older = Codec.decode(ModelObject, {"id": "qwen3-4b", "kind": "text", "modes": ["gpu"]})
+    assert (older.context_tokens, older.max_output_tokens) == (0, 0)

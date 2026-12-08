@@ -110,3 +110,8 @@ def test_an_offloaded_model_keeps_its_share_in_ram_and_needs_less_of_the_card(tm
 
 def test_without_an_offload_no_cpu_offload_flag_is_passed(tmp_path):
     assert "--cpu-offload-gb" not in _launch(tmp_path, _model(), _picked(1000)).argv
+
+
+def test_the_context_is_max_model_len_whole():
+    assert VllmEngine().context_tokens(_model()) == 4096
+    assert VllmEngine().context_tokens(_model(max_model_len=16384)) == 16384

@@ -288,3 +288,41 @@ class TestOffload:
         registration = self._build(tmp_path, Mode.GPU)
         assert registration.ref == ModelRef("qwen3-4b-instruct-2507-q4_k_m", Mode.GPU)
         assert (registration.kind, registration.probe_name) == ("text", "nvidia")
+
+
+class TestContextTokens:
+    """What one request may hold, read from the catalog the way a launch would run it."""
+
+    @staticmethod
+    def _context(tmp_path, spec_id: str, mode: Mode, env=None) -> int:
+        spec = ModelCatalog().get(spec_id)
+        env = env or _env(variant_accelerator(spec, mode))
+        variant = ModelOffer(BackendResolver()).resolve(spec, mode, env)
+        return _factory(tmp_path, env).context_tokens(spec, mode, variant)
+
+    @pytest.mark.parametrize("mode", [Mode.CPU, Mode.GPU])
+    def test_a_qwen_model_holds_its_catalog_context(self, tmp_path, mode):
+        assert self._context(tmp_path, "qwen3-1.7b-q4_k_m", mode) == 8192
+
+    def test_gemmas_context_is_one_of_its_two_parallel_slots(self, tmp_path):
+        assert self._context(tmp_path, "gemma-4-26b-a4b-it", Mode.GPU) == 8192
+
+    def test_a_vllm_model_holds_its_max_model_len(self, tmp_path):
+        assert self._context(tmp_path, "qwen2.5-14b-instruct", Mode.GPU, _env("cuda")) == 4096
+
+    @pytest.mark.parametrize("spec_id", ["whisper-small.en", "kokoro-82m", "all-minilm-l6-v2"])
+    def test_a_kind_with_no_context_holds_zero(self, tmp_path, spec_id):
+        assert self._context(tmp_path, spec_id, Mode.CPU) == 0
+
+    def test_a_hand_models_context_is_its_own_option(self, tmp_path):
+        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+
+        hand = HandModelSpec(id="m", kind="text", engine="vllm",
+                             options={"model": "repo/m", "max_model_len": 32768})
+        assert _factory(tmp_path, _env("cuda")).hand_context_tokens(hand) == 32768
+
+    def test_options_a_launch_would_refuse_hold_zero(self, tmp_path):
+        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+
+        hand = HandModelSpec(id="m", kind="text", engine="vllm", options={"no_such": 1})
+        assert _factory(tmp_path, _env("cuda")).hand_context_tokens(hand) == 0

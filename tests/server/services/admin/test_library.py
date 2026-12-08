@@ -13,7 +13,7 @@ import pytest
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
+from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant, PinnedAsset
 from omnia_infer.inference.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.inference.install.model import ModelInstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
@@ -89,6 +89,16 @@ def test_list_carries_each_models_family_and_size(tmp_path):
         _env(), show_all=True)
     assert [(m.family, m.size_label) for m in listing.models] == [("Whisper", "tiny"),
                                                                   ("Whisper", "base")]
+
+
+def test_each_mode_says_the_context_one_request_holds(tmp_path):
+    gguf = PinnedAsset("https://example.invalid/m.gguf", 1, "0" * 64)
+    model = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                      variants=(ModelVariant("llamacpp", (Mode.CPU,), assets=(gguf,),
+                                             fit={Mode.CPU: ModeFit(1)}, ctx_size=8192),))
+    listing = _service(tmp_path, FakeEngineInstaller(), catalog=ModelCatalog([model])).list(
+        _env(), show_all=True)
+    assert listing.models[0].modes["cpu"].context_tokens == 8192
 
 
 async def test_prepare_runs_ensure_engine_step_only_never_a_fetcher(tmp_path):

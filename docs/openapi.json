@@ -989,6 +989,11 @@
               }
             ]
           },
+          "context_tokens": {
+            "default": 0,
+            "title": "Context Tokens",
+            "type": "integer"
+          },
           "default": {
             "default": false,
             "title": "Default",
@@ -1089,6 +1094,11 @@
       },
       "ModelObject": {
         "properties": {
+          "context_tokens": {
+            "default": 0,
+            "title": "Context Tokens",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1105,6 +1115,11 @@
             },
             "title": "Loaded Modes",
             "type": "array"
+          },
+          "max_output_tokens": {
+            "default": 0,
+            "title": "Max Output Tokens",
+            "type": "integer"
           },
           "modes": {
             "default": [],
@@ -1455,7 +1470,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.8.1"
+    "version": "0.8.2"
   },
   "openapi": "3.1.0",
   "paths": {

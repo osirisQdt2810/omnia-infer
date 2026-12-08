@@ -139,6 +139,10 @@ class VllmEngine(TextEngine):
     def can_offload(self, model: "ServedModel") -> bool:
         return True
 
+    def context_tokens(self, model: "ServedModel") -> int:
+        """``--max-model-len``: each request's own, prompt and output together."""
+        return self.check_options(model).max_model_len
+
     def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
         gib = math.ceil(model.required_mib * share / 1024 * 10) / 10
         return self._with_offload(model, share, cpu_offload_gb=gib)
