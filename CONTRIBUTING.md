@@ -11,6 +11,24 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]" ruff
 The tests need no GPU and no model: engines run against fake probes and fake processes, and the
 Windows-only tests run real processes on the Windows CI leg.
 
+## Privacy
+
+This repository is public: its files, commit messages, PR titles, bodies and comments, CI review
+comments and release notes. Never put in any of them company information (an employer's names,
+domains, products, internal repositories or hosts), personal information (real names, OS user
+names, home paths, personal e-mail addresses (only the GitHub noreply one), IP addresses, host
+names, other people's user names), or the maintainer's personal or professional background. Use
+neutral stand-ins: `work.example.com`, `home-server`, `/home/someone`, `/Users/learner`, the
+documentation address ranges (`192.0.2.x`, `198.51.100.x`, `203.0.113.x`). Check the diff and
+the PR body before every push.
+
+Two guards back this up. `tests/architecture/test_no_private_data.py` fails on a home folder,
+an IP address, an e-mail address or a tunnel host that is not a stand-in. Specific private words
+are never listed in the repository, not even hashed (a short word's hash is reversed in seconds).
+The `private-denylist` pre-commit hook (`pre-commit install`) blocks a
+commit whose added lines or message hold a word from the git-ignored
+`archive/private-denylist.txt`, where the maintainer keeps such words locally.
+
 ## Code layout
 
 The package is a tree of small packages, each named after one responsibility. A package's

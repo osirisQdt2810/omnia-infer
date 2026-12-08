@@ -34,5 +34,8 @@ build/
 dist/
 *.bak
 
+# Private local material (the private-denylist hook's word list): never committed.
+archive/
+
 # Dev venv (host tooling for this worktree)
 /.venv/
