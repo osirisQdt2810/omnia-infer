@@ -8,7 +8,8 @@ path) and ``TelemetryMiddleware`` (the middleware).
 A client going away is seen where uvicorn says so, an ``http.disconnect`` message read before
 the reply ended (a middleware in between may still close the reply cleanly afterwards), or as a
 ``send`` that fails. A disconnect before the response's headers leaves the status at 500:
-nothing was answered.
+nothing was answered. A 500 from an exception no handler takes is written by Starlette outside
+this middleware: it is counted, but carries no id.
 """
 
 from __future__ import annotations
@@ -82,9 +83,13 @@ class _Exchange:
 class TelemetryMiddleware:
     """Gives each request its :class:`RequestContext`, echoes its id on the response, and once
     it is over records it in :class:`GatewayMetrics` and writes its access line (``/health``
-    and ``/metrics`` at DEBUG: Omnia polls ``/health``)."""
+    and ``/metrics`` answered at DEBUG, Omnia polls ``/health``; refused, at INFO)."""
 
     QUIET_ROUTES: ClassVar[frozenset[str]] = frozenset({"/health", "/metrics"})
+    #: The methods a label may name; any other (h11 passes any token through) is ``other``, so
+    #: no caller, with a token or without, can grow the registry one series per request.
+    METHODS: ClassVar[frozenset[str]] = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE",
+                                                   "HEAD", "OPTIONS"})
 
     def __init__(self, app: "ASGIApp", *, metrics: "GatewayMetrics", routes: RouteLabel,
                  clock: Callable[[], float] = time.perf_counter) -> None:
@@ -148,6 +153,7 @@ class TelemetryMiddleware:
             ended = next((at for at in (exchange.gone_at, exchange.end_at) if at is not None), now)
             stream_seconds = ended - started
         method = scope.get("method", "")
+        method = method if method in self.METHODS else "other"
         self.metrics.finished(route=route, method=method, status=exchange.status,
                               model=context.model, mode=context.mode, seconds=seconds,
                               first_chunk=first_chunk, stream_seconds=stream_seconds,
@@ -165,5 +171,6 @@ class TelemetryMiddleware:
         if stream_seconds is not None:
             said += f" stream {stream_seconds:.3f}s {outcome}"
         said += f" from {fields['client']}"
-        level = logging.DEBUG if route in self.QUIET_ROUTES else logging.INFO
+        quiet = route in self.QUIET_ROUTES and exchange.status < 400
+        level = logging.DEBUG if quiet else logging.INFO
         _ACCESS.log(level, said, extra=fields)

@@ -57,16 +57,17 @@ class BenchRunner:
 
     def run(self) -> BenchResult:
         body = self._plan.body()
-        for n in range(1, self._plan.warmup + 1):
-            self._timed.run(f"bench-{self.run_id}-w{n}", body)
-        started = self._clock()
-        if self._plan.duration_s is not None:
-            self._deadline = started + self._plan.duration_s
-        clients = [threading.Thread(target=self._client, args=(body,), daemon=True,
-                                    name=f"bench-client-{n}")
-                   for n in range(self._plan.concurrency)]
+        started: Optional[float] = None
         interrupted = False
         try:
+            for n in range(1, self._plan.warmup + 1):  # a cold model loads here: Ctrl+C too
+                self._timed.run(f"bench-{self.run_id}-w{n}", body)
+            started = self._clock()
+            if self._plan.duration_s is not None:
+                self._deadline = started + self._plan.duration_s
+            clients = [threading.Thread(target=self._client, args=(body,), daemon=True,
+                                        name=f"bench-client-{n}")
+                       for n in range(self._plan.concurrency)]
             for client in clients:
                 client.start()
             for client in clients:
@@ -76,6 +77,8 @@ class BenchRunner:
             self._stop.set()
             interrupted = True
         ended = self._clock()
+        if started is None:
+            started = ended
         with self._lock:
             timings = tuple(timing for _n, timing in sorted(self._timings,
                                                             key=lambda pair: pair[0]))

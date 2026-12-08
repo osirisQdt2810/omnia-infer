@@ -113,3 +113,21 @@ def test_ctrl_c_stops_the_run_with_what_was_measured():
     threading.Timer(0.3, _thread.interrupt_main).start()
     result = BenchRunner(plan, Hanging()).run()
     assert result.interrupted and result.timings == ()
+
+
+def test_ctrl_c_during_the_warmup_stops_the_run_too():
+    """The warmup is where a cold model loads, for minutes: Ctrl+C there is a clean stop.
+    (It waits in short sleeps: a simulated interrupt, unlike a real one, wakes no blocked
+    call.)"""
+    import _thread
+    import time
+
+    class Hanging:
+        def open(self, body, headers):
+            while True:
+                time.sleep(0.02)
+
+    plan = BenchPlan(URL, "qwen", concurrency=1, requests=4, warmup=1)
+    threading.Timer(0.3, _thread.interrupt_main).start()
+    result = BenchRunner(plan, Hanging()).run()
+    assert result.interrupted and result.timings == ()

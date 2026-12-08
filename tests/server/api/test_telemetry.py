@@ -200,3 +200,32 @@ async def test_a_client_gone_before_a_clean_end_is_still_disconnected():
     await middleware(scope, receive, send)
     assert ('omnia_infer_stream_seconds_count{model="",mode="",outcome="disconnected"} 1.0'
             in registry.render())
+
+
+async def test_a_method_outside_the_known_ones_is_other():
+    """h11 passes any token through as the method: a label never holds one verbatim."""
+    registry = MetricRegistry()
+    app = _tiny(GatewayMetrics(registry, "t"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+             "method": "AAAA0001", "scheme": "http", "path": "/plain", "raw_path": b"/plain",
+             "query_string": b"", "root_path": "", "headers": [],
+             "client": ("127.0.0.1", 5000), "server": ("127.0.0.1", 8721)}
+    await app(scope, receive, send)
+    text = registry.render()
+    assert 'method="other"' in text and "AAAA0001" not in text
+
+
+def test_a_refused_scrape_is_logged_at_info(gateway, caplog):
+    client, container = gateway
+    container.lockout._failures.clear()
+    with caplog.at_level(logging.INFO, logger="omnia_infer.access"):
+        assert client.get("/metrics").status_code == 401
+    [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
+    assert record.levelno == logging.INFO and record.route == "/metrics"

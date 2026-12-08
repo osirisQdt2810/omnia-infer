@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import http.client
+import itertools
 import json
 import socket
 import time
@@ -28,6 +29,9 @@ if TYPE_CHECKING:
 _ECHOED = REQUEST_ID_HEADER.lower()
 #: The delta fields that carry a token's text.
 _TEXT_KEYS = ("content", "reasoning_content", "reasoning")
+#: The most lines read after ``[DONE]`` to reach the end of the reply (its blank line and the
+#: chunked terminator), so the kept-alive connection can carry the next request.
+_DRAIN_LINES = 8
 
 
 @dataclasses.dataclass(frozen=True)
@@ -136,12 +140,24 @@ class TimedRequest:
                     events += 1
         except (OSError, http.client.HTTPException) as exc:
             error = self._code_of(exc)
+        ended = self._clock()
+        if done:
+            self._drain(reply)
         if not error and not done:
             error = "incomplete_stream"
         tokens = usage if usage is not None else events
         return RequestTiming(request_id, reply.headers.get(_ECHOED, ""), not error,
-                             reply.status, error, started, first, self._clock(), tokens,
-                             tuple(gaps))
+                             reply.status, error, started, first, ended, tokens, tuple(gaps))
+
+    @staticmethod
+    def _drain(reply) -> None:
+        """Read what follows ``[DONE]`` (outside the measurement), at most a few lines: a server
+        writing on after it is cut off when the reply is closed."""
+        try:
+            for _line in itertools.islice(reply.lines, _DRAIN_LINES):
+                pass
+        except (OSError, http.client.HTTPException):
+            pass
 
     @staticmethod
     def _has_text(event: dict) -> bool:

@@ -27,9 +27,9 @@
     (`running`, `starting`);
   - `omnia_infer_build_info{version}`.
 
-  A label is only ever a route template (`unmatched` for no route), a resolved model id and
-  mode, a status or one of the words above: never a token's name, an address, a prompt or a raw
-  path.
+  A label is only ever a route template (`unmatched` for no route), one of the usual HTTP methods
+  (`other` for any else), a resolved model id and mode, a status or one of the words above:
+  never a token's name, an address, a prompt or a raw path.
 - **`X-Request-Id` end to end.** A client's own id is kept when it is 1 to 128 of
   `[A-Za-z0-9._:-]`, otherwise one is made up (never refused). It is echoed on every response,
   the guard's 401, 403 and 429 included; forwarded to the engine in place of the client's

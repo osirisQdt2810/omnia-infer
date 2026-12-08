@@ -125,3 +125,18 @@ def test_its_json_is_in_milliseconds():
     line = timing.to_json()
     assert line["ttft_ms"] == 1000.0 and line["e2e_ms"] == 3000.0 and line["tpot_ms"] == 2000.0
     assert line["request_id"] == "bench-1" and line["output_tokens"] == 2
+
+
+def test_a_streamed_request_leaves_its_connection_for_the_next():
+    """After ``[DONE]`` the rest of the reply is read (outside the measurement), so every
+    request of a thread rides one kept-alive connection: no handshake lands in a TTFT."""
+    from omnia_infer.inference.bench.endpoint import HttpChatEndpoint
+    from omnia_infer.inference.bench.plan import BenchPlan
+    from tests.inference.bench.fake_engine import FakeStreamingEngine
+
+    body = BenchPlan("http://x", "m", max_tokens=4).body()
+    with FakeStreamingEngine() as engine:
+        timed = TimedRequest(HttpChatEndpoint(engine.url))
+        timings = [timed.run(f"r{n}", body) for n in range(3)]
+    assert all(t.ok and t.output_tokens == 4 for t in timings)
+    assert engine.connections == 1

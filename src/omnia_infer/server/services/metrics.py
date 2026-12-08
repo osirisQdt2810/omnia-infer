@@ -8,8 +8,9 @@
     omnia_infer_refusals_total{model,mode,code}               queue_full | model_not_ready |
                                                               gpu_unavailable | engine_busy
 
-A label value is only ever a route template, a resolved model id and mode, an HTTP status or one
-of the fixed words above: never a token's name, a client's address, a prompt or a raw path.
+A label value is only ever a route template, a known HTTP method (``other`` for any else), a
+resolved model id and mode, an HTTP status or one of the fixed words above: never a token's name,
+a client's address, a prompt or a raw path.
 """
 
 from __future__ import annotations
