@@ -1,9 +1,9 @@
 """An admin CLI write on a home: held under the gateway's own lock, and waited to its end.
 
     WriteLock   the SAME ``HomeLock`` ``serve`` takes, held for one CLI write — a CLI write
-                refuses, instead of racing a live gateway's own install/selection state (or
+                refuses, instead of racing a live gateway's own install state (or
                 another CLI write on the same home), the moment one already holds it
-    JobWait     runs a long-lived service call (prepare, fetch, remove, a selection) to its
+    JobWait     runs a long-lived service call (prepare, fetch, remove) to its
                 end, printing progress — a server-side CLI has no card to poll
                 ``GET /admin/jobs/{id}`` for it
 """

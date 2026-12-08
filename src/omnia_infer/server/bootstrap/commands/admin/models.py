@@ -57,8 +57,9 @@ class ModelsCommand(Command):
             for mode, state in sorted(model.modes.items()):
                 flags = ", ".join(f for f, on in (("recommended", state.recommended),
                                                   ("default", state.default)) if on)
+                installed = "yes" if state.installed else "no"
                 print(f"  {mode:4} {state.availability:10} env={state.env:16} "
-                     f"weights={state.weights:10}" + (f"  [{flags}]" if flags else ""))
+                     f"installed={installed:3}" + (f"  [{flags}]" if flags else ""))
         print(f"\ndisk: {listing.disk.weights_mib} MiB weights, {listing.disk.free_mib} MiB free")
         return 0
 

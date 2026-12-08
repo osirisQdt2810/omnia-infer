@@ -39,7 +39,7 @@ _CASES: tuple[tuple[type, dict], ...] = (
     (failures.QueueFullFailure, {}),
     (failures.EngineError, {}),
     (failures.ExceedContextSize, {}),
-    (failures.ModelNotServedFailure, {}),
+    (failures.ModelNotInstalled, {"model": "m", "mode": "gpu"}),
 )
 #: Every code the cases above must cover between them (the client's own stable contract).
 _EVERY_CODE = {getattr(ErrorCode, name) for name in dir(ErrorCode) if not name.startswith("_")}

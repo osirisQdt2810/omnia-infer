@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI
 
 from omnia_infer.client.schemas.values import Health
+from omnia_infer.server.api.dependencies import ApiDependencies
 from omnia_infer.server.api.policy import AccessGuard
 from omnia_infer.server.api.policy.errors import ErrorHandlers
 from omnia_infer.server.api.routes.admin import (
@@ -15,7 +16,6 @@ from omnia_infer.server.api.routes.admin import (
     JobsRouter,
     MachineRouter,
     ModelLibraryRouter,
-    SelectionRouter,
     SettingsRouter,
 )
 from omnia_infer.server.api.routes.openai import (
@@ -33,9 +33,13 @@ if TYPE_CHECKING:
 
 #: What every route that reaches a model may answer while it cannot serve yet: documented once,
 #: in the contract, for the clients that retry.
-_RETRYABLE = {503: {"description": "Not now: model_not_ready, gpu_unavailable, engine_busy or "
-                                   "queue_full (the error body's code). Retry-After says how "
-                                   "many seconds to wait."}}
+_RETRYABLE = {503: {"description": "Not now: model_not_ready (still loading, or waiting for "
+                                   "room to load), gpu_unavailable, engine_busy or queue_full "
+                                   "(the error body's code). Retry-After says how many seconds "
+                                   "to wait."},
+              404: {"description": "model_not_installed: the model is not installed in the "
+                                   "mode asked for (X-Omnia-Mode), or in any mode it runs in "
+                                   "here."}}
 
 
 class ApiApp:
@@ -54,11 +58,10 @@ class ApiApp:
             MachineRouter(c.machine_service),
             ModelLibraryRouter(c.library_service, c.environment),
             EnginesRouter(c.engine_service, c.environment),
-            SelectionRouter(c.selection_service, c.environment),
             JobsRouter(c.job_board),
             SettingsRouter(c.settings_service),
             ControlRouter(c.control_service),
-            ModelsRouter(c.model_manager),
+            ModelsRouter(c.installed_models),
         ):
             app.include_router(routes.router())
         for routes in (
@@ -68,17 +71,18 @@ class ApiApp:
             AudioRouter(c.inference_service, c.voice_directory),
             ImagesRouter(c.inference_service),
         ):
-            app.include_router(routes.router(), responses=_RETRYABLE)
+            app.include_router(routes.router(), responses=_RETRYABLE,
+                               dependencies=[ApiDependencies.mode_header()])
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
-        # A restarted gateway otherwise serves nothing until the next PUT /admin/selection
-        # (§2.6): the saved selection, and a hand config's own [[models]], register again here.
-        app.router.on_startup.append(self._restore_selection)
+        # Every installed catalog model is registered when a request first names it; a hand
+        # config's own [[models]] register here, at start.
+        app.router.on_startup.append(self._register_hand_models)
         app.router.on_startup.append(c.model_manager_start_reaper)
         app.router.on_shutdown.append(c.model_manager_shutdown)
         return app
 
-    async def _restore_selection(self) -> None:
-        self.container.restore_selection()
+    async def _register_hand_models(self) -> None:
+        self.container.register_hand_models()
 
     async def health(self) -> Health:
         """No token needed: the server answers, and which version it is."""

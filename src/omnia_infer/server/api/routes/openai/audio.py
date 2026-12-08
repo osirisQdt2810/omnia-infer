@@ -38,11 +38,11 @@ class AudioRouter:
         return Response(content=response.content, status_code=response.status_code,
                         media_type=content_type)
 
-    async def speak(self, body: SpeechRequest) -> Response:
+    async def speak(self, request: Request, body: SpeechRequest) -> Response:
         raw = json.dumps(Codec.encode(body)).encode("utf-8")
+        headers = {**dict(request.headers), "content-type": "application/json"}
         response, _worker = await self.inference.call(
-            "tts", UpstreamCall("POST", "/v1/audio/speech", raw,
-                               {"content-type": "application/json"}))
+            "tts", UpstreamCall("POST", "/v1/audio/speech", raw, headers))
         content_type = response.headers.get("content-type", "") or "audio/mpeg"
         return Response(content=response.content, status_code=response.status_code,
                         media_type=content_type)

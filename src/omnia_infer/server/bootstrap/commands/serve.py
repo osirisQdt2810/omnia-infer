@@ -1,4 +1,5 @@
-"""``omnia-infer serve``: run the gateway from this home's own selection (§2.9)."""
+"""``omnia-infer serve``: run the gateway over this home (§2.9): every model installed there is
+served, loaded when a request first names it."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ DEFAULT_PORT = 8721
 
 
 class ServeCommand(Command):
-    """Serves this home's current selection until told to stop."""
+    """Serves this home's installed models until told to stop."""
 
     name = "serve"
     help = "run the gateway"

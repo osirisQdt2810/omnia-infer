@@ -1,5 +1,5 @@
-"""``omnia-infer init|models|engines|selection``: the operator's server-side CLI (D7), over the
-SAME services the admin API uses — no server needs to be running."""
+"""``omnia-infer init|models|engines``: the operator's server-side CLI (D7), over the SAME
+services the admin API uses — no server needs to be running."""
 
 from __future__ import annotations
 
@@ -18,20 +18,11 @@ def _init(tmp_path, capsys, **extra_args):
 
 def _prepare_llamacpp_cpu(tmp_path):
     """What ``models prepare`` leaves: the ENGINE installed for the mode (any lock still
-    serves, so a pick takes it)."""
+    serves)."""
     from omnia_infer.inference.install.state.engines import InstallRecord
 
     InstallRecord(tmp_path / "state" / "installed.json").mark_installed(
         "llamacpp", "cpu", "lock", "0.7.5")
-
-
-def _fetched(library, tmp_path):
-    """What a fetch of qwen3-1.7b leaves: its weights, in the home's own models folder."""
-    from omnia_infer.core.home import HomeLayout
-
-    library.mark_weights("qwen3-1.7b-q4_k_m", present=True, weights_mib=1100,
-                         weights_dir=HomeLayout(tmp_path.resolve()).model_dir(
-                             "text", "qwen3-1.7b-q4_k_m"))
 
 
 class TestInit:
@@ -115,6 +106,34 @@ class TestModels:
         assert code == 0
         assert "done" in capsys.readouterr().out
 
+    def test_list_says_which_modes_are_installed(self, tmp_path, capsys, monkeypatch):
+        from omnia_infer.inference.install.state.models import ModelLibrary
+
+        _init(tmp_path, capsys)
+        _prepare_llamacpp_cpu(tmp_path)
+        # Its pinned GGUF is a gigabyte: say it is on disk rather than write one.
+        monkeypatch.setattr(ModelLibrary, "is_present",
+                            lambda self, model_id, variant, folder:
+                            model_id == "qwen3-1.7b-q4_k_m")
+
+        assert cli.main(["models", "list", "--home", str(tmp_path), "--kind", "text",
+                         "--mode", "cpu"]) == 0
+        out = capsys.readouterr().out
+        line = out.split("qwen3-1.7b-q4_k_m", 1)[1].splitlines()[1]
+        assert "installed=yes" in line
+        assert "installed=no" in out  # another model, not fetched
+
+    def test_fetch_of_an_unprepared_model_is_refused_before_any_download(self, tmp_path,
+                                                                         capsys):
+        _init(tmp_path, capsys)
+
+        code = cli.main(["models", "fetch", "qwen3-1.7b-q4_k_m", "--mode", "cpu",
+                         "--home", str(tmp_path)])
+
+        assert code == 1
+        error = json.loads(capsys.readouterr().out.splitlines()[0])
+        assert error["code"] == "model_not_prepared"
+
     def test_fetch_an_unsupported_mode_is_refused(self, tmp_path, capsys):
         """sentence-onnx (all-minilm-l6-v2) has no GPU build at all (CPU only)."""
         _init(tmp_path, capsys)
@@ -136,68 +155,22 @@ class TestEngines:
         assert "llamacpp" in out and ("cpu" in out and "gpu" in out)
 
 
-class TestSelection:
-    def test_show_on_a_fresh_home_prints_nothing(self, tmp_path, capsys):
+class TestNoSelection:
+    def test_the_selection_command_is_gone(self, tmp_path, capsys):
+        import pytest
+
         _init(tmp_path, capsys)
 
-        assert cli.main(["selection", "show", "--home", str(tmp_path)]) == 0
-        assert capsys.readouterr().out == ""
-
-    def test_set_with_a_bad_format_is_a_usage_mistake(self, tmp_path, capsys):
-        _init(tmp_path, capsys)
-
-        code = cli.main(["selection", "set", "--text", "no-colon-here", "--home", str(tmp_path)])
-
-        assert code == 2
-        error = json.loads(capsys.readouterr().out.splitlines()[0])
-        assert error["code"] == "usage"
-
-    def test_set_on_an_unprepared_model_is_refused_with_nothing_changed(self, tmp_path, capsys):
-        _init(tmp_path, capsys)
-
-        code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
-                         "--home", str(tmp_path)])
-
-        assert code == 1
-        error = json.loads(capsys.readouterr().out.splitlines()[0])
-        assert error["code"] == "model_not_prepared"
-        from omnia_infer.core.home import HomeLayout, SelectionStore
-
-        assert SelectionStore(HomeLayout(tmp_path).config_file).read() == {}
-
-    def test_set_never_launches_a_worker_in_this_process(self, tmp_path, capsys, monkeypatch):
-        """This CLI process has no supervisor to keep a warmed worker alive, nor is it the
-        same ``ModelManager`` a live gateway serves from: ``set`` only ever writes the
-        selection, never reaches the launcher."""
-        _init(tmp_path, capsys)
-        from omnia_infer.inference.install.state.models import ModelLibrary
-        from omnia_infer.inference.serving.replicas.worker import LocalProcessLauncher
-
-        # WarmStep suppresses whatever a warm-up raises (it only reports in /status), so an
-        # assertion inside the patched launcher would never surface: record every call instead.
-        calls = []
-
-        def record(self, launch, *, env, log):
-            calls.append(launch)
-            raise RuntimeError("blocked for this test")
-
-        monkeypatch.setattr(LocalProcessLauncher, "start", record)
-        library = ModelLibrary(tmp_path / "state" / "library.json")
-        _prepare_llamacpp_cpu(tmp_path)
-        _fetched(library, tmp_path)
-
-        code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
-                         "--home", str(tmp_path)])
-
-        assert code == 0
-        out = capsys.readouterr().out
-        assert "selection: done" in out and "restart the service" in out
+        with pytest.raises(SystemExit) as exited:
+            cli.main(["selection", "show", "--home", str(tmp_path)])
+        assert exited.value.code == 2
+        assert "invalid choice: 'selection'" in capsys.readouterr().out
 
 
 class TestWriteLock:
-    """``init``, ``models prepare|fetch|remove`` and ``selection set`` all take the SAME
-    ``HomeLock`` ``serve`` does: a CLI write refuses, instead of racing a live gateway's own
-    install/selection state, the moment one already holds this home."""
+    """``init`` and ``models prepare|fetch|remove`` all take the SAME ``HomeLock`` ``serve``
+    does: a CLI write refuses, instead of racing a live gateway's own install state, the moment
+    one already holds this home."""
 
     @staticmethod
     def _hold(tmp_path) -> None:
@@ -229,24 +202,17 @@ class TestWriteLock:
 
         assert "llamacpp" not in InstallRecord(tmp_path / "state" / "installed.json").read()
 
-    def test_selection_set_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
+    def test_models_fetch_refuses_while_a_gateway_holds_the_home(self, tmp_path, capsys):
         _init(tmp_path, capsys)
-        from omnia_infer.inference.install.state.models import ModelLibrary
-
-        library = ModelLibrary(tmp_path / "state" / "library.json")
         _prepare_llamacpp_cpu(tmp_path)
-        _fetched(library, tmp_path)
         self._hold(tmp_path)
 
-        code = cli.main(["selection", "set", "--text", "qwen3-1.7b-q4_k_m:cpu",
+        code = cli.main(["models", "fetch", "qwen3-1.7b-q4_k_m", "--mode", "cpu",
                          "--home", str(tmp_path)])
 
         assert code == 1
         error = json.loads(capsys.readouterr().out.splitlines()[0])
         assert error["code"] == "home_in_use"
-        from omnia_infer.core.home import HomeLayout, SelectionStore
-
-        assert SelectionStore(HomeLayout(tmp_path).config_file).read() == {}
 
     def test_a_cli_write_releases_the_lock_once_it_is_done(self, tmp_path, capsys):
         """Two writes in a row (never a live gateway between them) must never see each other
