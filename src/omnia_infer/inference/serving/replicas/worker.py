@@ -114,13 +114,15 @@ class Worker:
         """Whether its start (placement, then the load) is under way."""
         return self._start is not None and not self._start.done()
 
-    def begin(self, place: Callable[[], Awaitable["Seat"]], wait_seconds: float) -> None:
+    def begin(self, place: Callable[[], Awaitable["Seat"]],
+              wait_seconds: float) -> "asyncio.Future[None]":
         """Start this replica in the background: ``place()`` finds it a seat within
         ``wait_seconds`` (or :class:`LoadTimeout`), then it loads there. Every request waiting
-        for it awaits :meth:`started`; none places it a second time."""
+        for it awaits :meth:`started`; none places it a second time. Returns the start."""
         self._start = asyncio.ensure_future(self._run_start(place, wait_seconds))
         # A start every waiter gave up on still ends somewhere: never an unretrieved exception.
         self._start.add_done_callback(lambda done: done.cancelled() or done.exception())
+        return self._start
 
     async def started(self) -> None:
         """Once the start under way (if any) has ended; re-raises its failure."""
@@ -140,9 +142,14 @@ class Worker:
             seat.release()
 
     def status(self) -> dict:
+        """Its state; ``argv`` is what it was started with, secrets masked (``()`` while it
+        does not run)."""
+        shown = (self.launch_spec.shown_argv()
+                 if self.running and self.launch_spec is not None else ())
         return {
             "model": self.model_id, "running": self.running, "starting": self._starting,
             "device": self._device.id if self.running and self._device else None,
+            "port": self.port, "argv": shown,
             "offload": self.offload if self.running else 0.0,
             "idle_seconds": round(self.idle_seconds(), 1),
             "uptime_seconds": round(time.monotonic() - self._started_at, 1)

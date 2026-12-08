@@ -273,6 +273,20 @@ class TestAdmission:
         config = '[context."qwen2.5-14b-instruct"]\nparallel = 8\n'
         assert self._pool(tmp_path, config).max_concurrency == 8
 
+    def test_its_replicas_come_from_the_replicas_table(self, tmp_path):
+        assert self._pool(tmp_path).max_replicas == 1
+        config = '[replicas."qwen2.5-14b-instruct"]\nmax = 2\n'
+        assert self._pool(tmp_path, config).max_replicas == 2
+
+    def test_a_hand_pool_reads_it_too(self, tmp_path):
+        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+
+        _home(tmp_path).config_file.parent.mkdir(parents=True, exist_ok=True)
+        _home(tmp_path).config_file.write_text('[replicas."m"]\nmax = 3\n', encoding="utf-8")
+        hand = HandModelSpec(id="m", kind="text", engine="vllm", required_mib=1000,
+                             options={"model": "repo/m"})
+        assert _factory(tmp_path, _env("cuda")).build_hand(hand).pool.max_replicas == 3
+
     def test_a_hand_vllm_pool_admits_256(self, tmp_path):
         from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
 

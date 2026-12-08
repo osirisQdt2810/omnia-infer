@@ -4,8 +4,11 @@ cover."""
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
+from omnia_infer.core.errors import ConfigError
+from omnia_infer.core.home import HomeLayout
 from omnia_infer.server.api import ApiApp
 from omnia_infer.server.bootstrap.container import Container
 
@@ -156,3 +159,11 @@ def test_serving_and_the_gateway_record_into_the_one_registry_metrics_renders(tm
     text = container.metrics.render()
     assert "omnia_infer_queue_wait_seconds" in text and "omnia_infer_requests_total" in text
     assert "omnia_infer_requests_in_flight" in text
+
+
+def test_a_bad_replicas_table_stops_serving_before_it_starts(tmp_path):
+    config = HomeLayout(tmp_path).config_file
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text('[replicas."qwen"]\nmax = 0\n', encoding="utf-8")
+    with pytest.raises(ConfigError, match=r'\[replicas."qwen"\] max'):
+        Container(tmp_path).check_context()

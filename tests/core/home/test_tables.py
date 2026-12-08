@@ -10,6 +10,7 @@ from omnia_infer.core.home.tables import (
     DevicesStore,
     LoggingStore,
     QueueStore,
+    ReplicaStore,
     TomlTable,
 )
 
@@ -179,6 +180,38 @@ class TestContext:
     def test_an_environment_value_that_is_no_whole_number_is_a_config_error(self, tmp_path):
         with pytest.raises(ConfigError, match="OMNIA_INFER_CTX_SIZE"):
             _context(tmp_path, OMNIA_INFER_CTX_SIZE="32k").check()
+
+
+class TestReplicas:
+    """``[replicas."<model id>"] max``: how many replicas of one model may run at once."""
+
+    @staticmethod
+    def _store(tmp_path, table: str = "") -> ReplicaStore:
+        config = tmp_path / "config.toml"
+        config.write_text(table, encoding="utf-8")
+        return ReplicaStore(config)
+
+    def test_one_unless_set(self, tmp_path):
+        assert self._store(tmp_path).max_replicas("qwen") == 1
+
+    def test_a_models_max(self, tmp_path):
+        store = self._store(tmp_path, '[replicas."qwen"]\nmax = 2\n')
+        assert store.max_replicas("qwen") == 2 and store.max_replicas("other") == 1
+        store.check()
+
+    @pytest.mark.parametrize("table, says", [
+        ('[replicas."qwen"]\nmost = 2\n', "unknown key"),
+        ("[replicas]\nqwen = 2\n", "must be a table"),
+        ('[replicas."qwen"]\nmax = 0\n', "max must be a whole number of 1 or more"),
+        ('[replicas."qwen"]\nmax = true\n', "max must be a whole number"),
+        ('[replicas."qwen"]\nmax = 1.5\n', "max must be a whole number"),
+    ])
+    def test_a_value_it_cannot_run_is_a_config_error(self, tmp_path, table, says):
+        store = self._store(tmp_path, table)
+        with pytest.raises(ConfigError, match=says):
+            store.max_replicas("qwen")
+        with pytest.raises(ConfigError, match=says):
+            store.check()
 
 
 class TestLoggingFormat:

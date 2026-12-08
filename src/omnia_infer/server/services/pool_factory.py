@@ -21,7 +21,9 @@ placement asks of it then follows its KV cache: the catalog's figure, less the c
 catalog's own window, plus the cache of the configured one, wherever the engine can tell both.
 
 A pool admits what its engine batches (``Engine.sequence_limit``: llama.cpp's ``-np`` slots,
-vLLM's ``--max-num-seqs``; one request for an engine that does not batch).
+vLLM's ``--max-num-seqs``; one request for an engine that does not batch), and runs as many
+replicas at once as ``[replicas."<id>"] max`` allows (``ReplicaStore``; 1 unless set), for a
+catalog model and a hand ``[[models]]`` one alike.
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.core.home.tables import ContextStore, TomlTable
+from omnia_infer.core.home.tables import ContextStore, ReplicaStore, TomlTable
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
@@ -55,13 +57,15 @@ class WorkerPoolFactory:
     def __init__(self, home: "HomeLayout", install_record: "InstallRecord",
                 environment: "Environment", *, cpu_probe_name: str = "cpu",
                 gpu_probe_name: str = "nvidia",
-                context_store: Optional[ContextStore] = None) -> None:
+                context_store: Optional[ContextStore] = None,
+                replica_store: Optional[ReplicaStore] = None) -> None:
         self.home = home
         self.install_record = install_record
         self.environment = environment
         self.cpu_probe_name = cpu_probe_name
         self.gpu_probe_name = gpu_probe_name
         self.context_store = context_store or ContextStore(home.config_file)
+        self.replica_store = replica_store or ReplicaStore(home.config_file)
 
     def build(self, spec: "ModelSpec", mode: Mode,
              variant: "ModelVariant") -> PendingRegistration:
@@ -80,6 +84,7 @@ class WorkerPoolFactory:
 
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
                           max_concurrency=engine.sequence_limit(served_model),
+                          max_replicas=self.replica_store.max_replicas(spec.id),
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model))
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
@@ -115,6 +120,7 @@ class WorkerPoolFactory:
         pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
                           launch_factory=launch_factory,
                           max_concurrency=engine.sequence_limit(served_model),
+                          max_replicas=self.replica_store.max_replicas(spec.id),
                           offloadable=mode == "gpu" and engine.can_offload(served_model))
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)

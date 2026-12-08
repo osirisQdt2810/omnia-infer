@@ -10,6 +10,8 @@
     ContextStore    ``[context."<model id>"]``: a text model's ``ctx_size``, ``parallel`` and
                     ``kv_cache_type`` (``ContextSettings``), ``ctx_size`` defaulting to
                     ``OMNIA_INFER_CTX_SIZE``
+    ReplicaStore    ``[replicas."<model id>"]``: ``max``, how many replicas of one model may run
+                    at once (1 unless set)
 
 A ``[selection]`` table a 0.7 home still has is never read (0.8 serves every installed model).
 """
@@ -268,9 +270,9 @@ class ContextStore:
         if unknown:
             raise ConfigError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}; known: "
                               f"{', '.join(self._KEYS)}")
-        ctx_size = (self._whole(raw["ctx_size"], f"{where} ctx_size") if "ctx_size" in raw
+        ctx_size = (_whole(raw["ctx_size"], f"{where} ctx_size") if "ctx_size" in raw
                     else self._env_ctx_size())
-        parallel = self._whole(raw["parallel"], f"{where} parallel") if "parallel" in raw else 0
+        parallel = _whole(raw["parallel"], f"{where} parallel") if "parallel" in raw else 0
         kv_cache_type = raw.get("kv_cache_type", "")
         if "kv_cache_type" in raw and kv_cache_type not in KV_CACHE_TYPES:
             raise ConfigError(f"{where} kv_cache_type must be one of "
@@ -295,11 +297,52 @@ class ContextStore:
             value = int(said)
         except ValueError:
             value = 0
-        return self._whole(value, CTX_SIZE_ENV, raw=said)
+        return _whole(value, CTX_SIZE_ENV, raw=said)
 
-    @staticmethod
-    def _whole(value: Any, where: str, raw: Any = None) -> int:
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-            raise ConfigError(f"{where} must be a whole number of 1 or more, not "
-                              f"{value if raw is None else raw!r}")
-        return value
+
+class ReplicaStore:
+    """``[replicas."<model id>"]`` in ``config.toml``: how many replicas of one model may run
+    at once, read again each time a model's pool is built."""
+
+    _KEYS = ("max",)
+
+    def __init__(self, config_file: Path) -> None:
+        self._table = TomlTable(config_file, "replicas")
+
+    def max_replicas(self, model_id: str) -> int:
+        """``model_id``'s ``max``; 1 unless set.
+
+        Raises:
+            ConfigError: its entry is not a table, names an unknown key, or ``max`` is not a
+                whole number of 1 or more.
+        """
+        raw = self._table.read().get(model_id, {})
+        where = f'[replicas."{model_id}"]'
+        if not isinstance(raw, dict):
+            raise ConfigError(f"{where} must be a table of {', '.join(self._KEYS)}, not {raw!r}")
+        unknown = set(raw) - set(self._KEYS)
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {', '.join(sorted(unknown))}; known: "
+                              f"{', '.join(self._KEYS)}")
+        return _whole(raw["max"], f"{where} max") if "max" in raw else 1
+
+    def check(self) -> None:
+        """Every table, read once.
+
+        Raises:
+            ConfigError: as :meth:`max_replicas`, for the first that is wrong.
+        """
+        for model_id in self._table.read():
+            self.max_replicas(model_id)
+
+
+def _whole(value: Any, where: str, raw: Any = None) -> int:
+    """``value`` when it is a whole number of 1 or more (never a bool or a float).
+
+    Raises:
+        ConfigError: it is not; the message shows ``raw`` when given, else ``value``.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ConfigError(f"{where} must be a whole number of 1 or more, not "
+                          f"{value if raw is None else raw!r}")
+    return value
