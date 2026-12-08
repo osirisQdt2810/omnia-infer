@@ -5,6 +5,7 @@ a file that is no GGUF, or is cut short, refused; each file read once."""
 from __future__ import annotations
 
 import io
+import os
 
 import pytest
 
@@ -68,6 +69,10 @@ def test_each_file_is_read_once_until_it_changes(tmp_path, monkeypatch):
     assert GgufHeader.read(path).context_length() == 8
     assert GgufHeader.read(path).context_length() == 8
     assert len(parsed) == 1
+    before = path.stat()
     write_gguf(path, {"general.architecture": "x", "x.context_length": 4096})
+    # A replaced file has a newer mtime. Make it explicit: on Windows two writes inside one test
+    # can share a timestamp, and the header here keeps the same size.
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns + 1_000_000_000))
     assert GgufHeader.read(path).context_length() == 4096
     assert len(parsed) == 2
