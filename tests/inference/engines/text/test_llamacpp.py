@@ -1,7 +1,8 @@
 """llama.cpp's bounded offload: with the model's layer count known, the last share of its
 layers stays in system RAM (``-ngl`` takes the rest). Its context: ``-c`` shared out over the
 parallel slots, one request to a slot; an operator's ``[context]`` settings on its command line,
-checked against the trained context, and its KV cache read from the GGUF's own header."""
+checked against the trained context, and its KV cache read from the GGUF's own header. Its
+binary: where each pinned archive keeps it, which the launch runs unless an operator's wins."""
 
 from __future__ import annotations
 
@@ -11,7 +12,9 @@ import pytest
 
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
+from omnia_infer.inference.engines.requirements import BinaryRequirement
 from omnia_infer.inference.engines.text.llamacpp import LlamaCppEngine
 from tests.helpers import GEMMA4_GGUF, QWEN3_4B_GGUF, gpu, write_gguf
 
@@ -19,6 +22,10 @@ from tests.helpers import GEMMA4_GGUF, QWEN3_4B_GGUF, gpu, write_gguf
 def _model(**options):
     return ServedModel(id="qwen3", kind="text", mode="gpu", required_mib=3900,
                        options={"model": "/weights/qwen3.gguf", "gpu_layers": 999, **options})
+
+
+def _env(tmp_path, binary_path="llama-b12977/llama-server"):
+    return EngineEnv(tmp_path / "env", tmp_path, binary_path=binary_path)
 
 
 def test_a_model_with_no_layer_count_cannot_offload():
@@ -31,8 +38,7 @@ def test_an_offloaded_model_keeps_the_rest_of_its_layers_on_the_gpu(tmp_path):
     assert engine.can_offload(model)
     offloaded = engine.offloaded(model, 0.25)
     assert offloaded.options["gpu_layers"] == 27 and offloaded.required_mib == 2925
-    argv = list(engine.launch(offloaded, gpu(0), EngineEnv(tmp_path / "env", tmp_path),
-                              8800).argv)
+    argv = list(engine.launch(offloaded, gpu(0), _env(tmp_path), 8800).argv)
     assert argv[argv.index("-ngl") + 1] == "27"
 
 
@@ -73,15 +79,14 @@ class TestContextSettings:
     def test_the_command_line_carries_the_window_the_slots_and_the_cache_type(self, tmp_path):
         model = LlamaCppEngine().with_context(_gguf_model(tmp_path),
                                               ContextSettings(32768, 2, "q8_0"))
-        argv = list(LlamaCppEngine().launch(model, gpu(0), EngineEnv(tmp_path / "env",
-                                                                    tmp_path), 8800).argv)
+        argv = list(LlamaCppEngine().launch(model, gpu(0), _env(tmp_path), 8800).argv)
         assert argv[argv.index("-c") + 1] == "32768"
         assert argv[argv.index("-np") + 1] == "2"
         assert argv[argv.index("-ctk") + 1] == argv[argv.index("-ctv") + 1] == "q8_0"
 
     def test_nothing_set_adds_no_slots_or_cache_type(self, tmp_path):
-        argv = LlamaCppEngine().launch(_gguf_model(tmp_path), gpu(0),
-                                       EngineEnv(tmp_path / "env", tmp_path), 8800).argv
+        argv = LlamaCppEngine().launch(_gguf_model(tmp_path), gpu(0), _env(tmp_path),
+                                       8800).argv
         assert "-np" not in argv and "-ctk" not in argv
 
     def test_a_setting_left_out_keeps_the_catalogs(self, tmp_path):
@@ -133,3 +138,41 @@ class TestKvCacheMemory:
         not_gguf = tmp_path / "x.gguf"
         not_gguf.write_bytes(b"nope")
         assert LlamaCppEngine().kv_cache_mib(_model(model=str(not_gguf))) is None
+
+
+class TestTheBinary:
+    """The pinned archives keep ``llama-server`` in different places (checked by listing each
+    release archive): the macOS and Linux tarballs in a ``llama-b12977/`` folder, the Windows
+    zips at their root as ``llama-server.exe``. The launch runs the one the env holds."""
+
+    @pytest.mark.parametrize("binary_path", ["llama-b12977/llama-server", "llama-server.exe"])
+    def test_with_no_operator_binary_it_runs_the_one_the_install_unpacked(self, tmp_path,
+                                                                         binary_path):
+        unpacked = tmp_path / "env" / binary_path
+        unpacked.parent.mkdir(parents=True, exist_ok=True)
+        unpacked.write_bytes(b"")
+        launch = LlamaCppEngine().launch(_model(), gpu(0), _env(tmp_path, binary_path), 8800)
+        assert launch.argv[0] == str(unpacked)
+
+    def test_an_operator_binary_wins(self, tmp_path):
+        own = str(tmp_path / "my-llama-server")
+        launch = LlamaCppEngine().launch(_model(binary=own), gpu(0), _env(tmp_path), 8800)
+        assert launch.argv[0] == own
+
+    def test_no_build_installed_and_no_operator_binary_is_a_config_error(self, tmp_path):
+        with pytest.raises(ConfigError, match="no llama.cpp build"):
+            LlamaCppEngine().launch(_model(), gpu(0), _env(tmp_path, ""), 8800)
+
+    @pytest.mark.parametrize("build", LlamaCppEngine.builds,
+                             ids=lambda b: f"{b.mode.value}-{b.pattern.os}-{b.pattern.accelerator}")
+    def test_each_pin_names_where_its_own_archive_keeps_it(self, build):
+        env = Environment(Platform(build.pattern.os, build.pattern.arch, "cpu"),
+                          MemoryModel("discrete", 16384))
+        [archive] = [step for step in build.plan(env).steps
+                     if isinstance(step, BinaryRequirement)]
+        if build.pattern.os == "windows":
+            assert archive.url.endswith(".zip")
+            assert archive.binary_path == "llama-server.exe"
+        else:
+            assert archive.url.endswith(".tar.gz")
+            assert archive.binary_path == "llama-b12977/llama-server"
