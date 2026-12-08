@@ -85,7 +85,7 @@ running, it is placed, in this order:
    on, below);
 3. in the place of models that are idle, the least recently used first: they are unloaded;
 4. with part of its weights in the computer's memory instead of on the GPU, for text models on
-   llama.cpp or vLLM and for SDXL, when that part is at most `max_offload` of the weights
+   llama.cpp or vLLM (not image models), when that part is at most `max_offload` of the weights
    (a quarter by default) and the memory has room. It answers more slowly that way, which is why
    the share is capped;
 5. otherwise it waits for the models there to finish what they are doing. The least recently
