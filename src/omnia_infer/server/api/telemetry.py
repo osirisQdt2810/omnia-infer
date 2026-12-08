@@ -5,7 +5,10 @@ too.
 Holds: ``RouteLabel`` (the route template a request matches, for a label that never holds a raw
 path) and ``TelemetryMiddleware`` (the middleware).
 
-A disconnect before the response's headers leaves the status at 500: nothing was answered.
+A client going away is seen where uvicorn says so, an ``http.disconnect`` message read before
+the reply ended (a middleware in between may still close the reply cleanly afterwards), or as a
+``send`` that fails. A disconnect before the response's headers leaves the status at 500:
+nothing was answered.
 """
 
 from __future__ import annotations
@@ -60,8 +63,8 @@ class RouteLabel:
 
 
 class _Exchange:
-    """What one request's ``send`` calls showed: its status, and when its headers, its first
-    body byte and its end went out."""
+    """What one request's messages showed: its status, and when its headers, its first body
+    byte and its end went out, or when its client went away first."""
 
     def __init__(self) -> None:
         self.status = 500
@@ -69,6 +72,11 @@ class _Exchange:
         self.headers_at: Optional[float] = None
         self.first_at: Optional[float] = None
         self.end_at: Optional[float] = None
+        self.gone_at: Optional[float] = None
+
+    @property
+    def completed(self) -> bool:
+        return self.end_at is not None and self.gone_at is None
 
 
 class TelemetryMiddleware:
@@ -97,6 +105,13 @@ class TelemetryMiddleware:
         exchange = _Exchange()
         echoed = (_HEADER, context.request_id.encode("latin-1"))
 
+        async def receiving() -> "Message":
+            message = await receive()
+            if message["type"] == "http.disconnect" and exchange.end_at is None \
+                    and exchange.gone_at is None:
+                exchange.gone_at = self.clock()
+            return message
+
         async def sending(message: "Message") -> None:
             if message["type"] == "http.response.start":
                 headers = [(k, v) for k, v in message.get("headers", ()) if k.lower() != _HEADER]
@@ -105,15 +120,15 @@ class TelemetryMiddleware:
                                          and b"text/event-stream" in v for k, v in headers)
                 exchange.headers_at = self.clock()
                 message = {**message, "headers": [*headers, echoed]}
-            elif message["type"] == "http.response.body":
+            await send(message)
+            if message["type"] == "http.response.body":
                 if exchange.first_at is None and message.get("body"):
                     exchange.first_at = self.clock()
                 if not message.get("more_body", False):
                     exchange.end_at = self.clock()
-            await send(message)
 
         try:
-            await self.app(scope, receive, sending)
+            await self.app(scope, receiving, sending)
         finally:
             try:
                 self._record(scope, route, context, started, exchange)
@@ -125,12 +140,13 @@ class TelemetryMiddleware:
                 exchange: _Exchange) -> None:
         now = self.clock()
         seconds = (exchange.headers_at if exchange.headers_at is not None else now) - started
-        outcome = "completed" if exchange.end_at is not None else "disconnected"
+        outcome = "completed" if exchange.completed else "disconnected"
         first_chunk = stream_seconds = None
         if exchange.streaming:
             if exchange.first_at is not None:
                 first_chunk = exchange.first_at - started
-            stream_seconds = (exchange.end_at if exchange.end_at is not None else now) - started
+            ended = next((at for at in (exchange.gone_at, exchange.end_at) if at is not None), now)
+            stream_seconds = ended - started
         method = scope.get("method", "")
         self.metrics.finished(route=route, method=method, status=exchange.status,
                               model=context.model, mode=context.mode, seconds=seconds,

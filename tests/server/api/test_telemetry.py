@@ -172,3 +172,31 @@ class TestTheAccessLine:
             client.get("/health")
         [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
         assert record.levelno == logging.DEBUG and record.route == "/health"
+
+
+async def test_a_client_gone_before_a_clean_end_is_still_disconnected():
+    """A middleware between (Starlette's ``BaseHTTPMiddleware``, the access guard's) may close
+    a reply cleanly after its client went away: the ``http.disconnect`` it read says so."""
+    registry = MetricRegistry()
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-type", b"text/event-stream")]})
+        await send({"type": "http.response.body", "body": b"data: one\n\n", "more_body": True})
+        assert (await receive())["type"] == "http.disconnect"
+        await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+    middleware = TelemetryMiddleware(app, metrics=GatewayMetrics(registry, "t"),
+                                     routes=RouteLabel(FastAPI()), clock=FakeClock())
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions", "headers": [],
+             "query_string": b"", "client": ("127.0.0.1", 5000)}
+    await middleware(scope, receive, send)
+    assert ('omnia_infer_stream_seconds_count{model="",mode="",outcome="disconnected"} 1.0'
+            in registry.render())
