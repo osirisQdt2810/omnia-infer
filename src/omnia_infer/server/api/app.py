@@ -1,12 +1,15 @@
-"""``ApiApp``: the FastAPI app — routers, the error model, the access guard, OpenAPI (§2.8)."""
+"""``ApiApp``: the FastAPI app — routers, the error model, the access guard, the telemetry
+middleware outside it, ``/health``, ``/metrics`` and OpenAPI (§2.8)."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 
 from omnia_infer.client.schemas.values import Health
+from omnia_infer.core.telemetry import CONTENT_TYPE
 from omnia_infer.server.api.dependencies import ApiDependencies
 from omnia_infer.server.api.policy import AccessGuard
 from omnia_infer.server.api.policy.errors import ErrorHandlers
@@ -26,6 +29,7 @@ from omnia_infer.server.api.routes.openai import (
     ImagesRouter,
     ModelsRouter,
 )
+from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 
 if TYPE_CHECKING:
     from omnia_infer.server.bootstrap.container import Container
@@ -74,6 +78,13 @@ class ApiApp:
             app.include_router(routes.router(), responses=_RETRYABLE,
                                dependencies=[ApiDependencies.mode_header()])
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
+        app.add_api_route("/metrics", self.metrics, methods=["GET"],
+                          response_class=PlainTextResponse,
+                          responses={200: {"description": "Prometheus text, format 0.0.4.",
+                                           "content": {"text/plain": {}}}})
+        # Added last, so outermost: a request the guard refuses is counted and carries its id.
+        app.add_middleware(TelemetryMiddleware, metrics=c.gateway_metrics,
+                           routes=RouteLabel(app))
         # Every installed catalog model is registered when a request first names it; a hand
         # config's own [[models]] register here, at start.
         app.router.on_startup.append(self._register_hand_models)
@@ -87,3 +98,9 @@ class ApiApp:
     async def health(self) -> Health:
         """No token needed: the server answers, and which version it is."""
         return Health(status="ok", version=self.container.version)
+
+    async def metrics(self) -> PlainTextResponse:
+        """Any valid token: the gateway's metrics, as Prometheus text. Requests, their waits
+        and durations, loads, placements and refusals, by route, model and mode; and the load
+        the gateway counts right now."""
+        return PlainTextResponse(self.container.metrics.render(), media_type=CONTENT_TYPE)

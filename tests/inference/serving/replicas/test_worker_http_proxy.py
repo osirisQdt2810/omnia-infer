@@ -21,12 +21,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices.probes.cpu import CpuProbe
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.serving import ModelManager, RequestQueue, Worker, WorkerPool
 from omnia_infer.server.api.routes.openai.audio import AudioRouter
 from omnia_infer.server.api.routes.openai.chat import ChatRouter
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
+from omnia_infer.server.services.metrics import GatewayMetrics
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):
@@ -82,7 +84,8 @@ def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: st
 
 def _app(model_manager: ModelManager, ref: ModelRef) -> FastAPI:
     installed = _OneModel(ref)
-    inference = InferenceService(model_manager, ModelResolver(installed), installed)
+    inference = InferenceService(model_manager, ModelResolver(installed), installed,
+                                 GatewayMetrics(MetricRegistry(), "test"))
     app = FastAPI()
     app.include_router(ChatRouter(inference).router())
     app.include_router(AudioRouter(inference, VoiceDirectory(ModelCatalog(), installed))

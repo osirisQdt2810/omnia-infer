@@ -1,0 +1,174 @@
+"""``TelemetryMiddleware``: every response carries the request's id (the guard's refusals
+included); each request is counted under its route template and logged once; a stream records
+its first chunk and how it ended; a disconnect is recorded and re-raised."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+
+import pytest
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from fastapi.testclient import TestClient
+
+from omnia_infer.core.telemetry import MetricRegistry
+from omnia_infer.server.api import ApiApp
+from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
+from omnia_infer.server.bootstrap.container import Container
+from omnia_infer.server.services.metrics import GatewayMetrics
+
+HEX_ID = re.compile(r"[0-9a-f]{32}")
+
+
+@pytest.fixture
+def gateway(tmp_path):
+    container = Container(tmp_path)
+    with TestClient(ApiApp(container).build()) as client:
+        yield client, container
+
+
+class TestTheIdIsOnEveryResponse:
+    def test_on_a_200(self, gateway):
+        client, _container = gateway
+        assert HEX_ID.fullmatch(client.get("/health").headers["x-request-id"])
+
+    def test_on_a_401(self, gateway):
+        client, _container = gateway
+        response = client.get("/v1/models")
+        assert response.status_code == 401
+        assert HEX_ID.fullmatch(response.headers["x-request-id"])
+
+    def test_on_a_404(self, gateway):
+        client, container = gateway
+        token = container.tokens.issue("t", admin=True)
+        response = client.get("/nowhere", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 404
+        assert HEX_ID.fullmatch(response.headers["x-request-id"])
+
+    def test_on_a_429(self, gateway):
+        client, container = gateway
+        container.lockout._blocked_until["testclient"] = time.monotonic() + 60
+        response = client.get("/v1/models")
+        assert response.status_code == 429
+        assert HEX_ID.fullmatch(response.headers["x-request-id"])
+
+    def test_a_valid_incoming_id_is_kept_and_an_unsafe_one_replaced(self, gateway):
+        client, _container = gateway
+        kept = client.get("/health", headers={"X-Request-Id": "bench-run1-7"})
+        assert kept.headers["x-request-id"] == "bench-run1-7"
+        replaced = client.get("/health", headers={"X-Request-Id": "a b"})
+        assert HEX_ID.fullmatch(replaced.headers["x-request-id"])
+
+
+class TestTheRouteLabel:
+    def test_a_refused_request_is_counted_under_its_template(self, gateway):
+        client, container = gateway
+        client.get("/admin/models/some-model")
+        text = container.metrics.render()
+        assert ('omnia_infer_requests_total{route="/admin/models/{model_id}",method="GET",'
+                'status="401",model="",mode=""} 1.0') in text
+
+    def test_an_unknown_path_is_unmatched(self, gateway):
+        client, container = gateway
+        client.get("/secret/path/42")
+        assert 'route="unmatched",method="GET",status="401"' in container.metrics.render()
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        self.now += 1.0
+        return self.now
+
+
+def _tiny(metrics):
+    app = FastAPI()
+
+    @app.get("/stream")
+    async def stream():
+        async def chunks():
+            yield b"data: one\n\n"
+            yield b"data: two\n\n"
+
+        return StreamingResponse(chunks(), media_type="text/event-stream")
+
+    @app.get("/plain")
+    async def plain():
+        return {"ok": True}
+
+    app.add_middleware(TelemetryMiddleware, metrics=metrics, routes=RouteLabel(app),
+                       clock=FakeClock())
+    return app
+
+
+def test_a_stream_records_its_first_chunk_and_completes():
+    registry = MetricRegistry()
+    with TestClient(_tiny(GatewayMetrics(registry, "t"))) as client:
+        assert client.get("/stream").text == "data: one\n\ndata: two\n\n"
+    text = registry.render()
+    assert 'omnia_infer_first_chunk_seconds_count{model="",mode=""} 1.0' in text
+    assert 'omnia_infer_stream_seconds_count{model="",mode="",outcome="completed"} 1.0' in text
+
+
+def test_a_plain_reply_records_no_stream():
+    registry = MetricRegistry()
+    with TestClient(_tiny(GatewayMetrics(registry, "t"))) as client:
+        client.get("/plain")
+    text = registry.render()
+    assert 'route="/plain",method="GET",status="200"' in text
+    assert "omnia_infer_stream_seconds_count" not in text
+
+
+async def test_a_client_gone_mid_stream_is_disconnected_and_re_raised():
+    registry = MetricRegistry()
+    app = _tiny(GatewayMetrics(registry, "t"))
+    sent = []
+
+    async def receive():
+        await asyncio.sleep(10)
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body" and sent:
+            raise OSError("the client went away")
+        sent.append(message)
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+             "scheme": "http", "path": "/stream", "raw_path": b"/stream", "query_string": b"",
+             "root_path": "", "headers": [], "client": ("127.0.0.1", 5000),
+             "server": ("127.0.0.1", 8721)}
+    with pytest.raises(BaseException) as raised:  # noqa: B017 - OSError, or a group of it
+        await app(scope, receive, send)
+    assert "client went away" in repr(raised.value) or isinstance(raised.value, OSError)
+    text = registry.render()
+    assert ('omnia_infer_stream_seconds_count{model="",mode="",outcome="disconnected"} 1.0'
+            in text)
+    assert (b"x-request-id", sent[0]["headers"][-1][1]) in sent[0]["headers"]
+
+
+class TestTheAccessLine:
+    def test_it_carries_the_request_id_and_the_fields(self, gateway, caplog):
+        client, _container = gateway
+        with caplog.at_level(logging.INFO, logger="omnia_infer.access"):
+            client.get("/v1/models", headers={"X-Request-Id": "live-090-check"})
+        [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
+        assert record.request_id == "live-090-check"
+        assert (record.method, record.route, record.status) == ("GET", "/v1/models", 401)
+        assert record.levelno == logging.INFO and record.client == "testclient"
+        from omnia_infer.core.telemetry import JsonLineFormatter
+
+        line = json.loads(JsonLineFormatter().format(record))
+        assert line["request_id"] == "live-090-check" and line["status"] == 401
+
+    def test_health_is_logged_at_debug(self, gateway, caplog):
+        client, _container = gateway
+        with caplog.at_level(logging.DEBUG, logger="omnia_infer.access"):
+            client.get("/health")
+        [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
+        assert record.levelno == logging.DEBUG and record.route == "/health"

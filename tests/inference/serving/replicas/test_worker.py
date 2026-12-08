@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
 import pytest
 
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.serving.replicas.worker import Worker, WorkerStartFailed
 from tests.helpers import free_port, gpu
@@ -50,12 +52,12 @@ class FakeResponse:
         self.status_code = status_code
 
 
-def _worker(tmp_path, launcher=None):
+def _worker(tmp_path, launcher=None, meter=None):
     def launch_factory(port, device, offload):
         return WorkerLaunch(argv=("fake", "--port", str(port)))
 
     worker = Worker("m", launch_factory, free_port(), tmp_path,
-                    launcher=launcher or FakeLauncher())
+                    launcher=launcher or FakeLauncher(), meter=meter)
     return worker
 
 
@@ -129,3 +131,77 @@ async def test_running_out_of_gpu_memory_while_starting_is_insufficient_memory(t
         await worker.load(gpu(3))
     assert raised.value.reason_code == "insufficient_memory"
     assert not worker.running
+
+
+class TestTheLoadsItRecords:
+    """``omnia_infer_loads_total`` by outcome, and the time of a successful one."""
+
+    @staticmethod
+    def _meter():
+        from omnia_infer.core.telemetry import MetricRegistry
+        from omnia_infer.inference.serving.metrics import ServingMetrics
+
+        metrics = ServingMetrics(MetricRegistry())
+        return metrics, metrics.for_ref(ModelRef("m", Mode.GPU))
+
+    @staticmethod
+    def _outcomes(metrics) -> dict[str, float]:
+        return {labels["outcome"]: value for labels, value in metrics.loads.samples()}
+
+    async def test_a_healthy_start_is_ok_and_timed(self, tmp_path, monkeypatch):
+        metrics, meter = self._meter()
+        worker = _worker(tmp_path, meter=meter)
+
+        async def fake_get(url, timeout=5.0):
+            return FakeResponse(200)
+
+        monkeypatch.setattr(worker, "_client", SimpleNamespace(get=fake_get))
+        await worker.load(gpu(0))
+        assert self._outcomes(metrics) == {"ok": 1}
+        [count] = [v for name, _labels, v in metrics.load_seconds.series()
+                   if name.endswith("_count")]
+        assert count == 1
+
+    async def test_an_exit_during_startup_is_failed_and_not_timed(self, tmp_path, monkeypatch):
+        metrics, meter = self._meter()
+        tree = FakeTree()
+        tree.code = 1
+        worker = _worker(tmp_path, launcher=FakeLauncher(tree), meter=meter)
+
+        async def fake_get(url, timeout=5.0):
+            raise OSError("not up")
+
+        monkeypatch.setattr(worker, "_client", SimpleNamespace(get=fake_get))
+        with pytest.raises(WorkerStartFailed):
+            await worker.load(gpu(0))
+        assert self._outcomes(metrics) == {"failed": 1}
+        assert metrics.load_seconds.series() == []
+
+    async def test_running_out_of_memory_is_its_own_outcome(self, tmp_path):
+        from omnia_infer.inference.engines.launch import InsufficientMemory
+
+        metrics, meter = self._meter()
+
+        def refuses(port, device, offload):
+            raise InsufficientMemory("no room")
+
+        worker = Worker("m", refuses, free_port(), tmp_path, launcher=FakeLauncher(),
+                        meter=meter)
+        with pytest.raises(InsufficientMemory):
+            await worker.load(gpu(0))
+        assert self._outcomes(metrics) == {"out_of_memory": 1}
+
+    async def test_a_cancelled_start_is_cancelled(self, tmp_path, monkeypatch):
+        metrics, meter = self._meter()
+        worker = _worker(tmp_path, meter=meter)
+
+        async def never_ready(url, timeout=5.0):
+            await asyncio.Event().wait()
+
+        monkeypatch.setattr(worker, "_client", SimpleNamespace(get=never_ready))
+        loading = asyncio.create_task(worker.load(gpu(0)))
+        await asyncio.sleep(0.02)
+        loading.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await loading
+        assert self._outcomes(metrics) == {"cancelled": 1}

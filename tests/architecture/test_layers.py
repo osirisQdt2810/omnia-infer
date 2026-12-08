@@ -61,6 +61,7 @@ ALLOWED = {("inference/catalog/entries/tts.py", "omnia_infer.workers.tts.pins")}
 THIRD_PARTY = {
     "fastapi": ("server.api", "server.bootstrap"),
     "uvicorn": ("server.bootstrap",),
+    "starlette": ("server.api", "server.bootstrap"),
     "httpx": ("inference.serving", "inference.install.fetch",
               "server.api.routes.openai.stream_relay"),
 }

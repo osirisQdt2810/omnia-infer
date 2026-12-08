@@ -14,6 +14,7 @@ from typing import Mapping, Optional
 import omnia_infer
 from omnia_infer.core.home import DevicesStore, HomeLayout, ModelsDirResolver, QueueStore
 from omnia_infer.core.home.tables import TomlTable
+from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
 from omnia_infer.devices.machine import Environment
 from omnia_infer.inference.catalog import ModelCatalog
@@ -26,7 +27,7 @@ from omnia_infer.inference.catalog.offer import (
 from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
-from omnia_infer.inference.serving import ModelManager
+from omnia_infer.inference.serving import ModelManager, ServingMetrics
 from omnia_infer.server.api.policy import Lockout
 from omnia_infer.server.services.admin import (
     ControlService,
@@ -39,6 +40,7 @@ from omnia_infer.server.services.admin.library import CatalogLookup, EngineInsta
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.server.services.installed_models import InstalledModels
 from omnia_infer.server.services.jobs import JobBoard
+from omnia_infer.server.services.metrics import GatewayMetrics
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 from omnia_infer.server.services.tokens import TokenStore
 
@@ -61,6 +63,10 @@ class Container:
         self.version = omnia_infer.__version__
         self.public_docs = public_docs
         self.devices_store = DevicesStore(self.home.config_file)
+        #: The one registry ``/metrics`` renders: serving and the gateway both record into it.
+        self.metrics = MetricRegistry()
+        self.serving_metrics = ServingMetrics(self.metrics)
+        self.gateway_metrics = GatewayMetrics(self.metrics, self.version)
 
         from omnia_infer.devices import probes as _probes  # noqa: F401 - registers device probes
 
@@ -103,7 +109,8 @@ class Container:
             probes, max_gpus=self.devices_store.max_gpus(),
             max_offload=self.devices_store.max_offload(),
             load_wait_seconds=QueueStore(self.home.config_file).load_wait_seconds(),
-            exclusive=not shared_gpus, user_exclusive=user_exclusive)
+            exclusive=not shared_gpus, user_exclusive=user_exclusive,
+            metrics=self.serving_metrics)
         self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
                                             self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
@@ -128,7 +135,7 @@ class Container:
 
         self.model_resolver = ModelResolver(self.installed_models)
         self.inference_service = InferenceService(self.model_manager, self.model_resolver,
-                                                   self.installed_models)
+                                                   self.installed_models, self.gateway_metrics)
         self.voice_directory = VoiceDirectory(self.catalog, self.installed_models)
 
         self.tokens = TokenStore(self.home.tokens_file)

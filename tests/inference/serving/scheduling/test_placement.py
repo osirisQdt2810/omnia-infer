@@ -9,7 +9,9 @@ import dataclasses
 
 import pytest
 
+from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices import DevicesInUse
+from omnia_infer.inference.serving.metrics import ServingMetrics
 from omnia_infer.inference.serving.scheduling.placement import EngineBusy, Placement, Resident
 from tests.helpers import fake_probe, gpu
 
@@ -259,3 +261,68 @@ async def test_a_seat_holds_the_turn_until_released():
     first.release()
     first.release()  # idempotent
     (await asyncio.wait_for(second, 1)).release()
+
+
+class TestTheStepItRecords:
+    """Each seat is counted once, under the step that found it (a-e, or ``cpu``)."""
+
+    @staticmethod
+    def _placement(probe, **kwargs):
+        metrics = ServingMetrics(MetricRegistry())
+        return Placement(probe, metrics=metrics, probe_name="nvidia", **kwargs), metrics
+
+    @staticmethod
+    def _steps(metrics) -> list[tuple[str, float]]:
+        return [(labels["step"], value) for labels, value in metrics.placements.samples()]
+
+    async def test_a_best_fit_on_a_held_gpu(self):
+        card = Card(0)
+        card.resident("a", 8000)
+        placement, metrics = self._placement(CardProbe(card, Card(1)))
+        await _place(placement, 8000, _everyone(card))
+        assert self._steps(metrics) == [("best_fit", 1)]
+
+    async def test_b_a_new_gpu(self):
+        placement, metrics = self._placement(CardProbe(Card(0)))
+        await _place(placement, 8000, lambda: [])
+        assert self._steps(metrics) == [("new_gpu", 1)]
+
+    async def test_c_after_unloading_an_idle_model(self):
+        card = Card(0)
+        card.resident("old", 20000, idle_for=600)
+        placement, metrics = self._placement(CardProbe(card, Card(1)), max_gpus=1)
+        await _place(placement, 8000, _everyone(card))
+        assert self._steps(metrics) == [("after_unload", 1)]
+
+    async def test_d_an_offload(self):
+        card = Card(0, total=10000)
+        card.resident("a", 2000, busy=1)
+        placement, metrics = self._placement(CardProbe(card), host_ram_free=lambda: 64000)
+        await _place(placement, 9000, _everyone(card), offloadable=True)
+        assert self._steps(metrics) == [("offload", 1)]
+
+    async def test_e_after_draining_a_busy_model(self):
+        card = Card(0)
+        busy = card.resident("busy", 20000, busy=1)
+        placement, metrics = self._placement(CardProbe(card, Card(1)), max_gpus=1)
+        task = asyncio.create_task(_place(placement, 8000, _everyone(card)))
+        await asyncio.sleep(0.05)
+        assert self._steps(metrics) == []
+        busy.pool.requests = 0
+        placement.notify()
+        await asyncio.wait_for(task, 1)
+        assert self._steps(metrics) == [("after_drain", 1)]
+        [(_name, _labels, waits)] = [s for s in metrics.placement_wait.series()
+                                     if s[0].endswith("_count")]
+        assert waits == 1
+
+    async def test_a_model_on_the_cpu(self):
+        placement, metrics = self._placement(fake_probe([gpu(0)]))
+        await placement.place(0, lambda: [], computes=False)
+        assert self._steps(metrics) == [("cpu", 1)]
+
+    async def test_a_refusal_counts_nothing(self):
+        placement, metrics = self._placement(CardProbe(Card(0, base_used=20000)))
+        with pytest.raises(EngineBusy):
+            await _place(placement, 8000, lambda: [])
+        assert self._steps(metrics) == []
