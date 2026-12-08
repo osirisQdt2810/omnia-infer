@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.4 (2026-12-08)
+
+- The sentence-embedding model is listed as "MiniLM".
+
 ## 0.7.3 (2026-12-08)
 
 ### Added

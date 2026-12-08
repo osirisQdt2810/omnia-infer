@@ -8,7 +8,7 @@ from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVarian
 
 EMBEDDING_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
-        id="all-minilm-l6-v2", kind=Kind.EMBEDDINGS, name="Sentence embedding (MiniLM)",
+        id="all-minilm-l6-v2", kind=Kind.EMBEDDINGS, name="MiniLM",
         licence="Apache-2.0", family="MiniLM",
         variants=(ModelVariant(
             engine="sentence_onnx", modes=(Mode.CPU,),
