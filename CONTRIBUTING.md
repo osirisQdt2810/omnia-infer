@@ -23,9 +23,9 @@ documentation address ranges (`192.0.2.x`, `198.51.100.x`, `203.0.113.x`). Check
 the PR body before every push.
 
 Two guards back this up. `tests/architecture/test_no_private_data.py` fails on a home folder,
-an IP address, an e-mail address or a tunnel host that is not a stand-in, and on a private word
-listed in `tests/architecture/private_terms.sha256` by its sha256 only (it reports the file and
-line, never the word). The `private-denylist` pre-commit hook (`pre-commit install`) blocks a
+an IP address, an e-mail address or a tunnel host that is not a stand-in. Specific private words
+are never listed in the repository, not even hashed (a short word's hash is reversed in seconds).
+The `private-denylist` pre-commit hook (`pre-commit install`) blocks a
 commit whose added lines or message hold a word from the git-ignored
 `archive/private-denylist.txt`, where the maintainer keeps such words locally.
 
