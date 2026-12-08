@@ -62,6 +62,20 @@ def test_a_part_file_is_resumed_with_a_range_request(tmp_path):
     assert dest.read_bytes() == _BODY
 
 
+def test_a_size_matched_but_wrong_digest_file_is_replaced(tmp_path):
+    """A file already at the pinned size, but corrupt (or from a stale pin): verified once at
+    size-match, found wrong, and re-fetched rather than trusted."""
+    dest = tmp_path / "model.bin"
+    dest.write_bytes(b"x" * len(_BODY))  # same size as the pinned asset, wrong content
+    fetcher = FakeFetcher()
+
+    PinnedFetch(fetcher).fetch(_asset(), dest)
+
+    assert fetcher.calls == [0]  # fetched fresh, not resumed
+    assert dest.read_bytes() == _BODY
+    assert not dest.with_name(dest.name + ".part").exists()
+
+
 def test_a_mismatched_digest_removes_the_part_and_raises(tmp_path):
     class WrongBytesFetcher:
         @contextlib.contextmanager

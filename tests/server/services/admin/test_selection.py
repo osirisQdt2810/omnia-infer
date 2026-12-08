@@ -207,3 +207,34 @@ async def test_weights_fetched_under_another_models_dir_are_fetched_again(tmp_pa
 
     assert [type(step) for step in fetches] == [FetchWeightsStep]
     assert fetches[0].dest_dir == tmp_path / "new" / "text" / "m"
+
+
+async def test_weights_moved_intact_to_a_new_models_dir_fetch_nothing(tmp_path):
+    """The same move, but the files travelled with it: a pick finds them already there and
+    schedules no fetch at all — not even a local re-verify."""
+    from omnia_infer.inference.catalog.models import PinnedAsset
+
+    asset = PinnedAsset("http://example/m.gguf", 10, "deadbeef")
+    text = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                     variants=(ModelVariant("llamacpp", (Mode.CPU,), assets=(asset,),
+                                            fit={Mode.CPU: ModeFit(1)}),))
+    catalog = ModelCatalog([text])
+    _prepare(tmp_path, "llamacpp")
+    library = ModelLibrary(tmp_path / "library.json")
+    library.mark_weights("m", present=True, weights_mib=0,
+                         weights_dir=tmp_path / "old" / "text" / "m")
+    home = HomeLayout(tmp_path, tmp_path / "new")
+    new_dir = tmp_path / "new" / "text" / "m"
+    new_dir.mkdir(parents=True)
+    (new_dir / "m.gguf").write_bytes(b"0" * 10)
+    service = SelectionService(catalog, ModelOffer(BackendResolver()), library, home,
+                               ModelManager({}), ConfigSwap(), SelectionStore(home.config_file),
+                               model_installer=_PoisonInstaller(),
+                               worker_pool_factory=_worker_pool_factory(tmp_path, _env()),
+                               job_board=JobBoard(), engine_service=_engine_service(tmp_path))
+    fetches = []
+
+    service._validate("text", ModelChoice("m", "cpu"), _env(), fetches)
+
+    assert fetches == []
+    assert library.entry("m").weights_dir == str(new_dir)

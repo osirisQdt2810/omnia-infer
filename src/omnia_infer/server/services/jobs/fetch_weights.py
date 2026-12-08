@@ -30,7 +30,7 @@ class FetchWeightsStep(JobStep):
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         from omnia_infer.inference.install.fetch.pinned import FetchCancelled
 
-        if self.library.entry(self.model_id).present_in(self.dest_dir):
+        if self.library.is_present(self.model_id, self.variant, self.dest_dir):
             progress.set(100.0)
             return
 

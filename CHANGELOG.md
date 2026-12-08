@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.6 (2026-12-08)
+
+- Weights are present when every pinned file is in the models folder at its pinned size, checked on
+  disk (a stat, no hashing), so moving the folder (`--models-dir`) keeps them; the record follows the
+  disk. Partial `.part` files never count. A pick whose files are already there verifies their sha256
+  once and downloads nothing.
+
 ## 0.7.5 (2026-12-08)
 
 ### Changed

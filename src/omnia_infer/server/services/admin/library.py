@@ -126,9 +126,9 @@ class ModelLibraryService:
                 plan = ENGINES.get(variant.engine)().requirements(m, env)
                 env_mib = plan.total_mib
                 env_state = self.engine_service.env_state(variant.engine, m, env, plan)
-                entry = self.model_library.entry(spec.id)
                 here = self.home.model_dir(spec.kind.value, spec.id)
-                weights = "present" if entry.present_in(here) else "absent"
+                weights = ("present" if self.model_library.is_present(spec.id, variant, here)
+                          else "absent")
                 weights_mib = round(sum(a.size for a in variant.assets) / 1_000_000)
                 if diagnostics:
                     backend = BackendInfo(variant.engine)
