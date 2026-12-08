@@ -160,3 +160,39 @@ def test_audio_transcriptions_forwards_a_multipart_body_intact(tmp_path):
         assert headers["connection"] == "keep-alive"
     finally:
         server.shutdown()
+
+
+def test_a_streamed_chat_carries_its_request_id_to_the_engine_and_into_the_metrics(tmp_path):
+    """The gateway end to end: the engine receives the request's id, the client gets it back,
+    and the scrape shows the request, its stream and its slot wait under the model's labels."""
+    from omnia_infer.inference.serving import ServingMetrics
+    from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
+    from tests.inference.bench.fake_engine import FakeStreamingEngine
+
+    registry = MetricRegistry()
+    with FakeStreamingEngine(tokens=4) as engine:
+        model_manager = ModelManager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
+        port = int(engine.url.rsplit(":", 1)[1])
+        ref = _register_a_real_worker(model_manager, "echo-model", "text", port, tmp_path)
+        installed, gateway = _OneModel(ref), GatewayMetrics(registry, "test")
+        app = FastAPI()
+        app.include_router(ChatRouter(InferenceService(
+            model_manager, ModelResolver(installed), installed, gateway)).router())
+        app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app))
+        with TestClient(app) as client:
+            response = client.post("/v1/chat/completions",
+                                   headers={"X-Request-Id": "e2e-check-1"},
+                                   json={"model": "echo-model", "stream": True,
+                                         "messages": [{"role": "user", "content": "hi"}]})
+
+    assert response.status_code == 200 and response.text.endswith("data: [DONE]\n\n")
+    assert response.headers["x-request-id"] == "e2e-check-1"
+    assert engine.received[0]["x-request-id"] == "e2e-check-1"
+    text = registry.render()
+    assert ('omnia_infer_requests_total{route="/v1/chat/completions",method="POST",'
+            'status="200",model="echo-model",mode="cpu"} 1.0') in text
+    assert ('omnia_infer_stream_seconds_count{model="echo-model",mode="cpu",'
+            'outcome="completed"} 1.0') in text
+    assert ('omnia_infer_queue_wait_seconds_count{model="echo-model",mode="cpu",'
+            'stage="slot"} 1.0') in text
+    assert 'omnia_infer_requests_in_flight{model="echo-model",mode="cpu"} 0.0' in text

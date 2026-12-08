@@ -30,7 +30,7 @@ TREE = SourceTree()
 #: Lower index = more foundational. A unit may import its own unit or an EARLIER layer (L1).
 LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"core"}),
-    frozenset({"devices"}),
+    frozenset({"devices", "inference.bench"}),  # bench: a client of any endpoint
     frozenset({"inference.engines", "inference.catalog"}),  # catalog may import engines
     frozenset({"inference.install", "inference.serving"}),  # siblings, never each other
     frozenset({"server.services"}),
@@ -49,6 +49,7 @@ ONLY = {
     "inference.engines": {"core", "devices", "inference.engines"},          # L4
     "inference.catalog": {"core", "devices", "inference.engines",           # L5
                           "inference.catalog"},
+    "inference.bench": {"core", "inference.bench"},                          # L3
 }
 NEVER = {
     "inference.install": {"inference.serving"},                              # L6
@@ -178,6 +179,8 @@ _VIOLATIONS = {
               "inference/install/a.py": "from typing import TYPE_CHECKING\n"
                                         "if TYPE_CHECKING:\n"
                                         "    from omnia_infer.inference.serving import b\n",
+              "inference/bench/__init__.py": "",
+              "inference/bench/x.py": "from omnia_infer.server.api import app\n",
               "server/__init__.py": "", "server/services/__init__.py": "",
               "server/services/c.py": "import omnia_infer.cli\n"},
     "L8": {"__init__.py": "", "server/__init__.py": "", "server/api/__init__.py": "",
@@ -188,7 +191,7 @@ _VIOLATIONS = {
     "L10": {"__init__.py": "", "inference/__init__.py": "import os\n"},
     "L11": {"__init__.py": "", "server/services/installed_models.py": "EngineInstaller = None\n"},
 }
-_EXPECTED_HITS = {"L1": 1, "L2-L7": 4, "L8": 1, "L9": 2, "L10": 1, "L11": 1}
+_EXPECTED_HITS = {"L1": 1, "L2-L7": 5, "L8": 1, "L9": 2, "L10": 1, "L11": 1}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

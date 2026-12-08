@@ -1,0 +1,22 @@
+"""Layer 1, outside the gateway: measuring any OpenAI-compatible chat endpoint (``omnia-infer
+bench``). Stdlib only; imports nothing of ``omnia_infer`` but ``core`` and ``client``.
+
+    plan.py      BenchPlan, Slo, DEFAULT_PROMPT: what a run is asked to do
+    endpoint.py  ChatEndpoint (Protocol), HttpChatEndpoint, ChatReply: where requests go, read
+                 line by line
+    timing.py    TimedRequest, RequestTiming: one request's TTFT, tokens and gaps
+    runner.py    BenchRunner, BenchResult: the warmup, then clients in a closed loop
+    summary.py   BenchSummary, Percentiles: TTFT, TPOT, ITL, E2E, throughput, goodput
+    report.py    BenchReport: the JSON lines on stdout, the table on stderr
+"""
+
+from omnia_infer.inference.bench.endpoint import ChatEndpoint, ChatReply, HttpChatEndpoint
+from omnia_infer.inference.bench.plan import DEFAULT_PROMPT, BenchPlan, Slo
+from omnia_infer.inference.bench.report import BenchReport
+from omnia_infer.inference.bench.runner import BenchResult, BenchRunner
+from omnia_infer.inference.bench.summary import BenchSummary, Percentiles
+from omnia_infer.inference.bench.timing import RequestTiming, TimedRequest
+
+__all__ = ["DEFAULT_PROMPT", "BenchPlan", "BenchReport", "BenchResult", "BenchRunner",
+           "BenchSummary", "ChatEndpoint", "ChatReply", "HttpChatEndpoint", "Percentiles",
+           "RequestTiming", "Slo", "TimedRequest"]
