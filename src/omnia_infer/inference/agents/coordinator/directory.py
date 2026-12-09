@@ -59,8 +59,8 @@ class AgentMetrics:
 class AgentDirectory:
     """Registers agents (a new epoch each time), renews their leases on each report, hands them
     their commands, and loses them: when a lease runs out (its own watch), when the fleet sees
-    the process exit, or when the agent registers again. Each loss is told to the listeners
-    (``ModelManager.revive``), unless the directory is closed (shutting down)."""
+    the process exit, or when the agent registers again. Each loss is counted and told to the
+    listeners (``ModelManager.revive``), unless the directory is closed (shutting down)."""
 
     #: How many times a heartbeat the watch looks for expired leases.
     watch_per_heartbeat: ClassVar[int] = 4
@@ -165,12 +165,13 @@ class AgentDirectory:
     def _lose(self, session: AgentSession, reason: str) -> None:
         replicas = len(session.running())
         session.lose(reason, at=self._clock())
+        if self._closed:
+            _LOG.info("agent %s ended (%s)", session.agent_id, reason)
+            return
         if self.metrics is not None:
             self.metrics.lost(session.agent_id, reason)
         _LOG.warning("agent %s lost (%s); %d replica(s) to re-place", session.agent_id, reason,
                      replicas)
-        if self._closed:
-            return
         for listener in self._listeners:
             try:
                 listener(session.agent_id)
@@ -178,7 +179,10 @@ class AgentDirectory:
                 _LOG.exception("a listener of agent %s's loss failed", session.agent_id)
 
     def expire(self) -> None:
-        """Lose every live session whose lease has run out."""
+        """Lose every live session whose lease has run out; nothing once closed (the agents
+        are being stopped, and stop reporting)."""
+        if self._closed:
+            return
         now = self._clock()
         for session in self.sessions():
             if now > session.expires_at:
@@ -203,5 +207,6 @@ class AgentDirectory:
                 await watch
 
     def close(self) -> None:
-        """Shutting down: an agent lost from now on is told to nobody."""
+        """Shutting down: an agent that ends from now on is no loss, told to nobody nor
+        counted, and leases no longer run out."""
         self._closed = True

@@ -103,12 +103,16 @@ def test_lose_is_idempotent():
     assert lost == ["nvidia-0"]
 
 
-def test_close_mutes_the_listeners():
-    directory, _clock, lost = _directory()
+def test_close_mutes_the_listeners_and_the_lease_watch():
+    directory, clock, lost = _directory()
     directory.register(_registration())
+    directory.register(_registration("nvidia-1"))
     directory.close()
     directory.lose("nvidia-0", "exited")
     assert lost == [] and directory.session("nvidia-0").lost
+    clock.now += 60.0
+    directory.expire()
+    assert not directory.session("nvidia-1").lost, "shutting down: no lease runs out"
 
 
 def test_a_listener_that_fails_stops_nothing():

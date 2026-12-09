@@ -30,6 +30,16 @@ def test_the_states_and_the_losses_render():
     assert 'omnia_infer_agent_losses_total{agent="nvidia-0",reason="fenced"} 1.0' in text
 
 
+def test_an_agent_ending_at_shutdown_is_not_counted():
+    registry = MetricRegistry()
+    directory = AgentDirectory()
+    directory.metrics = AgentMetrics(registry, directory.counts, agents=("cpu",))
+    directory.register(Registration("cpu"))
+    directory.close()
+    directory.lose("cpu", "exited")
+    assert "omnia_infer_agent_losses_total{" not in registry.render()
+
+
 def test_the_agent_label_is_bounded():
     registry = MetricRegistry()
     metrics = AgentMetrics(registry, lambda: (0, 0), agents=("cpu",))
