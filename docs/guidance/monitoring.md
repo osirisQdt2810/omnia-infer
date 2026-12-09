@@ -56,11 +56,16 @@ That access line says the route, the status, the model and mode, the time to ans
 streamed answer the time to its first chunk and to its end, and where the request came from. With
 the service from the NVIDIA guide, the lines are in its journal:
 `journalctl --user -u omnia-infer | grep <request id>`. An answered request to `/health` or
-`/metrics` gets no access line: Omnia asks for `/health` often, and the lines would bury the rest.
-A refused one still gets a line, so a scrape turned away for its token shows here.
+`/metrics` gets no access line, nor one whose caller left before it was answered: Omnia asks for
+`/health` often, and the lines would bury the rest. A refused one still gets a line, so a scrape
+turned away for its token shows here.
 
 A client that went away before the end shows as `disconnected`; one that went away before any
 answer at all shows status 500, because nothing was answered.
+
+If the server itself fails on a request, the caller gets status 500 with the code
+`internal_error` and the request id in its message and its `X-Request-Id` header. The full error
+is in the same journal under that id.
 
 ## Logs as JSON lines
 

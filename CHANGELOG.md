@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.10.1 (2026-12-09)
+
+The review notes left on 0.9.0 and 0.10.0, and the architecture document brought up to date.
+
+### Changed
+
+- **`GET /admin/status` shows a replica's `argv` to an admin token only.** The command holds the
+  server's own paths (its home, the engine's interpreter, the weights); any other token gets the
+  field empty, as for a replica that does not run. The field stays, so older clients, Omnia's
+  vendored one included, are unaffected.
+- **An exception no handler takes is answered by the gateway**: `500` with the new error code
+  `internal_error` (additive), the request's `X-Request-Id`, and the id in the message; the
+  traceback is logged under that id. Before, Starlette answered a plain-text 500 with no id.
+- A `/health` or `/metrics` request whose caller left before it was answered is logged at DEBUG
+  like an answered one, so a flaky link does not fill the log; a refused one stays at INFO.
+
+### Fixed
+
+- **vLLM's `--max-num-seqs=N`** (the `=` form) in a model's arguments is read, so the gateway
+  admits what the engine batches; when it is given twice the last one counts, as vLLM reads it.
+  llama.cpp's `-np`/`--parallel` need no such change: llama-server refuses the `=` form.
+- **Two secret flags in a row** in a launch command no longer show the second one's value in
+  `/admin/status`: both values are `***`.
+- **Scale-out waits its whole window after an eviction.** A pool at its `max` replicas kept the
+  time it became full, so once placement unloaded one of its replicas, a new one started at the
+  next full request instead of after 10 s.
+- **A spare replica no longer stalls a load that drains its pool.** A spare waiting for its seat
+  counted as starting, so the pool never went idle while the load that drained it held
+  placement's turn, and both waited until their 300 s ran out. Draining now gives up a spare that
+  has no seat yet (one already started goes on).
+- `omnia-infer bench --prompt-file` naming a file it cannot read is a usage mistake (`usage`,
+  exit 2), not `failed`.
+- A second `ModelManager` on one set of serving metrics adds its load to the same gauges instead
+  of failing on a duplicate metric, and a gauge given one label set twice renders it once, summed
+  (Prometheus refuses a whole scrape holding a duplicate).
+
+### For contributors
+
+- `core.home` no longer imports `core.telemetry`: the `[logging] format` values live beside the
+  other config tables (`LOG_FORMATS`), and a test keeps the two lists equal.
+- Ruff checks line length (`E501`, 100 columns); every line over it is wrapped.
+- New tests for each fix, plus `bench --duration` end to end, the `NaN`/`±Inf` rendering of a
+  metric, and a traceback in the text log format.
+
+### Left as they are
+
+- The request id the gateway forwards to vLLM may be a client's own, reused across requests. The
+  pinned vLLM (0.16) makes every id unique inside the engine by adding a random suffix, so two
+  requests with one id do not collide.
+- A carriage return in a metric label value is not escaped: the Prometheus text format defines
+  only `\\`, `\"` and `\n`, and no label holds client text.
+- `bench` drains at most 8 lines after `[DONE]` and does not bound that by time; `ended` is
+  taken first, so a server that stalls there delays the client thread, never a measurement.
+
 ## 0.10.0 (2026-12-09)
 
 ### Added

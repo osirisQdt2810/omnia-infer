@@ -1539,7 +1539,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.10.0"
+    "version": "0.10.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2031,6 +2031,7 @@
     },
     "/admin/status": {
       "get": {
+        "description": "Every model and mode: where each replica runs, its load and its offload. A replica's\n``argv`` (what it was started with, secrets masked) is shown to an admin token only;\nany other token gets it empty.",
         "operationId": "status_admin_status_get",
         "responses": {
           "200": {
