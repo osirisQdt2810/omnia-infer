@@ -90,9 +90,11 @@ is optional. An environment variable, where there is one, takes precedence.
 | `[queue]` | `load_wait_seconds` | How long a request waits for its model to load (300) | |
 | `[paths]` | `models` | Where downloaded models are kept (`models/`) | `OMNIA_INFER_MODELS_DIR` |
 | `[context."<model id>"]` | `ctx_size` | A text model's tokens for the whole server process (the catalog's) | `OMNIA_INFER_CTX_SIZE`, for every text model whose table sets none |
-| `[context."<model id>"]` | `parallel` | Requests it answers at once; each holds `ctx_size / parallel` (the catalog's) | |
+| `[context."<model id>"]` | `parallel` | Requests it answers at once; each holds `ctx_size / parallel`; for vLLM, its `--max-num-seqs` (the catalog's; vLLM: 256) | |
 | `[context."<model id>"]` | `kv_cache_type` | How its KV cache is stored: `f16`, `q8_0`, `q4_0` (`f16`) | |
+| `[replicas."<model id>"]` | `max` | Copies of one model that may run at once, each on its own GPU, within `max_gpus` (1) | |
 | `[logging]` | `format` | How the server's log lines look: `text` or `json` (`text`) | `OMNIA_INFER_LOG_FORMAT` |
 
 What each does, and what it costs: [how models share the GPUs](docs/guidance/models.md#how-models-share-the-gpus)
-and [long prompts](docs/guidance/managed-server.md#long-prompts).
+[long prompts](docs/guidance/managed-server.md#long-prompts) and
+[more than one copy of a model](docs/guidance/managed-server.md#more-than-one-copy-of-a-model).

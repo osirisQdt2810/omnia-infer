@@ -124,6 +124,7 @@ class FakeWorkers:
 
         def launch(worker, device):
             fakes.launched.append((worker.model_id, device.id, worker.offload))
+            worker.launch_spec = worker._launch_factory(worker.port, device, worker.offload)
             worker._group, worker._device = FakeGroup(), device
             worker._started_at = worker._last_used = time.monotonic()
             return worker._group

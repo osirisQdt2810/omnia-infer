@@ -6,7 +6,7 @@
                     OMNIA_INFER_MODELS_DIR, [paths] models, <home>/models)
     lock.py         HomeLock, HomeInUse: one gateway per home (an OS lock on state/gateway.lock)
     tables.py       TomlTable, DevicesStore, QueueStore, LoggingStore, ContextStore (+
-                    ContextSettings): one [table] of config.toml each; MAX_GPUS_ENV,
+                    ContextSettings), ReplicaStore: one [table] of config.toml each; MAX_GPUS_ENV,
                     MAX_OFFLOAD_ENV, CTX_SIZE_ENV, LOG_FORMAT_ENV, KV_CACHE_TYPES
     hand_models.py  ModelSpec, CpuBusyOverride, KINDS, SectionReader: the hand [[models]] table
 """
@@ -33,6 +33,7 @@ from omnia_infer.core.home.tables import (
     DevicesStore,
     LoggingStore,
     QueueStore,
+    ReplicaStore,
     TomlTable,
 )
 
@@ -40,4 +41,4 @@ __all__ = ["CTX_SIZE_ENV", "HOME_ENV", "INSTALLED_HOME", "KINDS", "KV_CACHE_TYPE
            "LOG_FORMAT_ENV", "MAX_GPUS_ENV", "MAX_OFFLOAD_ENV", "MODELS_DIR_ENV", "ROOT",
            "ContextSettings", "ContextStore", "CpuBusyOverride", "DevicesStore", "HomeInUse",
            "HomeLayout", "HomeLock", "HomeResolver", "LoggingStore", "ModelSpec",
-           "ModelsDirResolver", "QueueStore", "SectionReader", "TomlTable", "resolve_home"]
+           "ModelsDirResolver", "QueueStore", "ReplicaStore", "SectionReader", "TomlTable", "resolve_home"]

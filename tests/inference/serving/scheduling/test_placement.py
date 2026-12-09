@@ -326,3 +326,62 @@ class TestTheStepItRecords:
         with pytest.raises(EngineBusy):
             await _place(placement, 8000, lambda: [])
         assert self._steps(metrics) == []
+
+
+class TestASpareReplica:
+    """``place_spare``: one more replica of a running model takes only a fresh, free GPU under
+    ``max_gpus``; it never unloads, drains or offloads anything."""
+
+    @staticmethod
+    async def _spare(placement, need, residents):
+        seat = await placement.place_spare(need, residents)
+        seat.release()
+        return seat
+
+    async def test_it_takes_a_fresh_free_card_counted_as_scale_out(self):
+        card = Card(0)
+        card.resident("m", 10000)
+        metrics = ServingMetrics(MetricRegistry())
+        placement = Placement(CardProbe(card, Card(1)), max_gpus=2, metrics=metrics,
+                              probe_name="nvidia")
+        seat = await self._spare(placement, 10000, _everyone(card))
+        assert seat.device.id == "nvidia:1" and seat.offload == 0.0
+        assert [(labels["step"], value) for labels, value in metrics.placements.samples()] == [
+            ("scale_out", 1)]
+
+    async def test_its_own_replicas_card_already_making_max_gpus_is_engine_busy(self):
+        card = Card(0)
+        card.resident("m", 10000)
+        with pytest.raises(EngineBusy, match="already holds 1 of the 1"):
+            await self._spare(Placement(CardProbe(card, Card(1)), max_gpus=1), 10000,
+                              _everyone(card))
+
+    async def test_it_never_unloads_an_idle_resident_nor_drains_a_busy_one(self):
+        own, other = Card(0), Card(1)
+        own.resident("m", 10000)
+        idle = other.resident("idle", 20000, idle_for=600)
+        busy = other.resident("busy", 2000, busy=1)
+        placement = Placement(CardProbe(own, other), max_gpus=3)
+        with pytest.raises(EngineBusy, match="no free GPU"):
+            await self._spare(placement, 10000, _everyone(own, other))
+        assert idle.worker.running and busy.worker.running and not busy.pool.draining
+
+    async def test_it_skips_a_card_another_user_computes_on(self):
+        card = Card(0)
+        card.resident("m", 10000)
+        placement = Placement(CardProbe(card, Card(1), Card(2), foreign={2}), max_gpus=3)
+        seat = await self._spare(placement, 10000, _everyone(card))
+        assert seat.device.id == "nvidia:1"
+
+    async def test_every_card_another_users_is_devices_in_use(self):
+        with pytest.raises(DevicesInUse):
+            await self._spare(Placement(CardProbe(Card(0), Card(1), foreign={0, 1}),
+                                        max_gpus=2), 10000, lambda: [])
+
+    async def test_a_refusal_gives_the_turn_back(self):
+        card = Card(0)
+        card.resident("m", 10000)
+        placement = Placement(CardProbe(card), max_gpus=1)
+        with pytest.raises(EngineBusy):
+            await self._spare(placement, 10000, _everyone(card))
+        (await asyncio.wait_for(placement.place(1000, _everyone(card)), 1)).release()

@@ -114,3 +114,38 @@ async def test_its_placements_and_pools_record_into_its_metrics(monkeypatch, tmp
     text = registry.render()
     assert 'omnia_infer_queue_wait_seconds_count{model="qwen",mode="gpu",stage="slot"} 1.0' in text
     assert 'omnia_infer_replicas{model="qwen",mode="gpu",state="running"} 1.0' in text
+
+
+async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(monkeypatch,
+                                                                                tmp_path):
+    handed = {}
+
+    async def forward(pool, place, method, path, body, headers, *, spare=None):
+        handed[pool.model_id] = spare
+        return "ok", None
+
+    monkeypatch.setattr(WorkerPool, "forward", forward)
+    manager = _manager()
+    pools = {"cpu2": (WorkerPool("cpu2", 0, tmp_path, launch_factory=lambda *a: None,
+                                 max_replicas=2), CPU, "cpu"),
+             "gpu1": (WorkerPool("gpu1", 0, tmp_path, launch_factory=lambda *a: None), GPU,
+                      "nvidia"),
+             "gpu2": (WorkerPool("gpu2", 0, tmp_path, launch_factory=lambda *a: None,
+                                 max_replicas=2), GPU, "nvidia")}
+    for model_id, (pool, ref, probe) in pools.items():
+        manager.register(ModelRef(model_id, ref.mode), "text", pool, probe, "vllm")
+        await manager.forward(ModelRef(model_id, ref.mode), "POST", "/x", b"{}", {})
+    assert handed["cpu2"] is None and handed["gpu1"] is None and callable(handed["gpu2"])
+
+
+
+async def test_status_rows_list_each_replica(monkeypatch, tmp_path):
+    FakeWorkers(monkeypatch)
+    manager = _manager()
+    manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
+    [row] = manager.status()
+    assert row["replicas"] == []
+    await manager.forward(GPU, "POST", "/x", b"{}", {})
+    [row] = manager.status()
+    [replica] = row["replicas"]
+    assert replica["device"] == "nvidia:0" and replica["running"] and replica["in_flight"] == 0

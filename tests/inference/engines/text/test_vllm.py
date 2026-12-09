@@ -12,12 +12,16 @@ An operator's ``[context."<id>"]`` maps onto ``--max-model-len``, ``--max-num-se
 
 from __future__ import annotations
 
+import dataclasses
+import math
+
 import pytest
 
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
+from omnia_infer.inference.engines.base import Batching
 from omnia_infer.inference.engines.launch import EngineEnv, InsufficientMemory, ServedModel
-from omnia_infer.inference.engines.text.vllm import MARGIN_GIB, VllmEngine
+from omnia_infer.inference.engines.text.vllm import DEFAULT_MAX_NUM_SEQS, MARGIN_GIB, VllmEngine
 from tests.helpers import fake_probe, gpu
 
 TOTAL = 24564
@@ -140,7 +144,8 @@ class TestContextSettings:
     def test_f16_and_nothing_set_leave_vllms_own_defaults(self, tmp_path):
         argv, _model_ = self._argv(tmp_path, ContextSettings(kv_cache_type="f16"))
         assert argv[argv.index("--max-model-len") + 1] == "4096"
-        assert "--kv-cache-dtype" not in argv and "--max-num-seqs" not in argv
+        assert "--kv-cache-dtype" not in argv
+        assert argv[argv.index("--max-num-seqs") + 1] == "256"
 
     def test_q4_0_is_a_config_error(self):
         with pytest.raises(ConfigError, match="no vLLM equivalent"):
@@ -152,3 +157,42 @@ class TestContextSettings:
 
     def test_its_kv_cache_is_left_to_the_catalogs_figure(self):
         assert VllmEngine().kv_cache_mib(_model()) is None
+
+
+class TestContinuousBatching:
+    """vLLM batches continuously up to ``--max-num-seqs``, always passed, so the gateway admits
+    exactly what the engine batches."""
+
+    def test_it_batches_continuously(self):
+        assert VllmEngine.batching is Batching.CONTINUOUS
+
+    def test_256_by_default(self):
+        assert DEFAULT_MAX_NUM_SEQS == 256
+        assert VllmEngine().sequence_limit(_model()) == 256
+
+    def test_parallel_wins(self):
+        model = dataclasses.replace(_model(extra_args=["--max-num-seqs", "64"]), parallel=8)
+        assert VllmEngine().sequence_limit(model) == 8
+
+    def test_then_the_one_in_its_extra_args(self, tmp_path):
+        model = _model(extra_args=["--max-num-seqs", "64"])
+        assert VllmEngine().sequence_limit(model) == 64
+        argv = list(_launch(tmp_path, model, _picked(used_mib=10)).argv)
+        assert argv[argv.index("--max-num-seqs") + 1] == "64"
+
+
+class TestWhatItHolds:
+    """``WorkerLaunch.device_mib``: vLLM preallocates its share of the whole card."""
+
+    def test_a_free_card_holds_the_configured_share(self, tmp_path):
+        launch = _launch(tmp_path, _model(), _picked(used_mib=10))
+        assert launch.device_mib == math.ceil(0.9 * TOTAL)
+
+    def test_a_half_used_card_holds_the_reduced_share(self, tmp_path):
+        launch = _launch(tmp_path, _model(required_mib=8000), _picked(used_mib=TOTAL // 2))
+        assert launch.device_mib == math.ceil(_utilization(launch) * TOTAL)
+        assert launch.device_mib < TOTAL // 2
+
+    def test_unknown_memory_leaves_the_declared_need(self, tmp_path):
+        launch = _launch(tmp_path, _model(), gpu(0, used=0, total=0, backend="vulkan"))
+        assert launch.device_mib == 0

@@ -2,8 +2,15 @@
 
 A replica starts when a request needs it, on the seat :class:`~omnia_infer.inference.serving.
 scheduling.placement.Placement` finds; every request arriving while it starts waits for that
-one start, never placing it again. A second replica starts only when every one is saturated
-(off by default: ``max_replicas = 1``).
+one start, never placing it again.
+
+A request goes to the running replica with the least load, as the gateway counts it (D11):
+requests in flight, waiting for a slot, and streams still being relayed. Scale-out (off by
+default: ``max_replicas = 1``): once even the least-loaded replica has stayed full (its load at
+the engine's sequence limit) for :attr:`WorkerPool.scale_out_after_seconds`, another replica
+starts in the BACKGROUND on the seat ``spare()`` finds (a free GPU, never by unloading
+anything); the request that noticed it is never held for that start, and a start that fails is
+only logged.
 
 While placement hands its device to a waiting load the pool DRAINS: what is in flight (or
 already queued for a slot) finishes, a new request waits at the door, and once the replica is
@@ -16,9 +23,10 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import math
 import time
-from typing import TYPE_CHECKING, Awaitable, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable, Optional
 
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.inference.serving.metrics import RefMeter
@@ -32,6 +40,10 @@ if TYPE_CHECKING:
     from omnia_infer.devices import Device
     from omnia_infer.inference.engines.launch import WorkerLaunch
     from omnia_infer.inference.serving.scheduling.placement import Seat
+
+_LOG = logging.getLogger(__name__)
+#: What finds a replica a seat: placement's own ``place()``, or ``place_spare()``.
+Place = Callable[[], Awaitable["Seat"]]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -53,6 +65,8 @@ class PendingRegistration:
 class WorkerPool:
     #: Seconds a request may wait for its replica to load, door included.
     load_wait_seconds: float = 300.0
+    #: Seconds every running replica must stay full before another one starts.
+    scale_out_after_seconds: float = 10.0
 
     def __init__(self, model_id: str, required_mib: int, logs_dir: "Path", *,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
@@ -72,6 +86,8 @@ class WorkerPool:
         self._listeners: list[Callable[[], None]] = []
         self._door = asyncio.Event()
         self._door.set()
+        #: Since when even the least-loaded replica has been full; None while one has room.
+        self._saturated_since: Optional[float] = None
         #: What its waits and its replicas' loads are recorded into (``ModelManager.register``
         #: sets its own before the first replica starts).
         self.meter = RefMeter.detached(model_id)
@@ -100,7 +116,11 @@ class WorkerPool:
                 + sum(1 for w in self._workers if w.starting))
 
     def on_device_mib(self, worker: Worker) -> int:
-        """What ``worker`` holds of its device: the need, less the share it offloads."""
+        """What ``worker`` holds of its device: what its launch says it holds (vLLM's share of
+        the card), else the need, less the share it offloads."""
+        launch = worker.launch_spec
+        if launch is not None and launch.device_mib:
+            return launch.device_mib
         return math.ceil(self.required_mib * (1.0 - worker.offload))
 
     # --- the change signal and the door -----------------------------------------------------------
@@ -138,13 +158,22 @@ class WorkerPool:
         self._queues.append(queue)
         return worker, queue
 
-    async def pick(self, place: Callable[[], Awaitable["Seat"]]) -> tuple[Worker, RequestQueue]:
-        """The replica a request should use, waiting (within :attr:`load_wait_seconds`) for it
-        to start if it is not running: the first request to find it stopped begins the start,
-        every later one waits for that same start.
+    def _load(self, worker: Worker, queue: RequestQueue) -> int:
+        """One replica's load as the gateway counts it: requests in flight, waiting for a slot,
+        and streams still being relayed."""
+        return queue.in_flight + queue.waiting + worker.streams
+
+    async def pick(self, place: Place,
+                   spare: Optional[Place] = None) -> tuple[Worker, RequestQueue]:
+        """The replica a request should use: the least-loaded running one (ties: the first),
+        else the one starting, waiting (within :attr:`load_wait_seconds`) for it: the first
+        request to find the pool stopped begins the start, every later one waits for that same
+        start.
 
         ``place`` is asked only when a replica is to START: a running one keeps its device
-        whatever has happened on it since (another user starting there included).
+        whatever has happened on it since (another user starting there included). ``spare``
+        (None: no scale-out) seats another replica in the background, once the replicas have
+        stayed full (:meth:`_scale_out`).
 
         Raises:
             QueueFull: the waiting room is full.
@@ -157,20 +186,20 @@ class WorkerPool:
             await self._queues[0].wait_for_start(self._door.wait(), self.load_wait_seconds,
                                                  held=True)
             self.meter.waited("door", time.perf_counter() - began)
-        for worker, queue in zip(self._workers, self._queues, strict=True):
-            if not worker.running or worker.starting:
-                continue
-            if queue.in_flight + queue.waiting < self.max_concurrency:
-                return worker, queue
-        if len(self._workers) < self.max_replicas or not self._workers:
-            worker, queue = self._new_replica()
-        else:
-            # Every replica saturated, and no more allowed: the least-loaded one still queues it
-            # (RequestQueue's own bounded waiting room answers queue_full once that is full too).
-            worker, queue = min(zip(self._workers, self._queues, strict=True),
-                                key=lambda pair: pair[1].in_flight + pair[1].waiting)
-        if worker.running and not worker.starting:
+        pairs = list(zip(self._workers, self._queues, strict=True))
+        running = [(w, q) for w, q in pairs if w.running and not w.starting]
+        if running:
+            # The least-loaded one still queues it once all are full (RequestQueue's own
+            # bounded waiting room answers queue_full once that is full too).
+            worker, queue = min(running, key=lambda pair: self._load(*pair))
+            if self._load(worker, queue) >= self.max_concurrency:
+                self._scale_out(spare)
+            else:
+                self._saturated_since = None
             return worker, queue
+        worker, queue = (next((p for p in pairs if p[0].starting), None)
+                         or next((p for p in pairs if not p[0].running), None)
+                         or self._new_replica())
         if not worker.starting:
             worker.begin(place, self.load_wait_seconds)
         began = time.perf_counter()
@@ -178,8 +207,40 @@ class WorkerPool:
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue
 
-    async def forward(self, place: Callable[[], Awaitable["Seat"]], method: str, path: str,
-                      body: bytes, headers: dict) -> tuple:
+    def _scale_out(self, spare: Optional[Place]) -> None:
+        """Every running replica is full: once that has lasted :attr:`scale_out_after_seconds`,
+        start one more on ``spare()``'s seat, in the background. Nothing while it drains, nor
+        with as many replicas running or starting as :attr:`max_replicas` allows."""
+        if spare is None or self.draining:
+            return
+        if sum(1 for w in self._workers if w.running or w.starting) >= self.max_replicas:
+            return
+        now = time.monotonic()
+        if self._saturated_since is None:
+            self._saturated_since = now
+            return
+        if now - self._saturated_since < self.scale_out_after_seconds:
+            return
+        self._saturated_since = None
+        pair = self._spare_replica()
+        if pair is not None:
+            pair[0].begin(spare, self.load_wait_seconds).add_done_callback(self._spare_ended)
+
+    def _spare_replica(self) -> Optional[tuple[Worker, RequestQueue]]:
+        """A stopped replica to start again, else a new one while under :attr:`max_replicas`."""
+        for worker, queue in zip(self._workers, self._queues, strict=True):
+            if not worker.running and not worker.starting:
+                return worker, queue
+        return self._new_replica() if len(self._workers) < self.max_replicas else None
+
+    def _spare_ended(self, start: "asyncio.Future[None]") -> None:
+        """A spare's start ended; a failure is only logged (no request waits for it)."""
+        error = None if start.cancelled() else start.exception()
+        if error is not None:
+            _LOG.info("[%s] no second replica: %s", self.model_id, error)
+
+    async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
+                      *, spare: Optional[Place] = None) -> tuple:
         """One request: admitted through the replica's queue, forwarded, or ``QueueFull``.
 
         Returns ``(response, worker)`` — the caller tells ``worker`` once a streamed reply
@@ -187,7 +248,7 @@ class WorkerPool:
         counts in flight, and the idle clock restarts, only when the stream really finished.
         """
         try:
-            worker, queue = await self.pick(place)
+            worker, queue = await self.pick(place, spare)
             began = time.perf_counter()
             async with queue.admit():
                 self.meter.waited("slot", time.perf_counter() - began)
@@ -197,8 +258,11 @@ class WorkerPool:
             self._changed()
 
     def status(self) -> dict:
-        return {"model": self.model_id, "replicas": [w.status() for w in self._workers],
-               "in_flight": self.in_flight()}
+        """The model, its replicas (each with its load, ``in_flight``) and its requests in
+        flight."""
+        replicas = [{**w.status(), "in_flight": self._load(w, q)}
+                    for w, q in zip(self._workers, self._queues, strict=True)]
+        return {"model": self.model_id, "replicas": replicas, "in_flight": self.in_flight()}
 
     async def stop_all(self, reason: str) -> bool:
         stopped = any(w.running for w in self._workers)

@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.10.0 (2026-12-09)
+
+### Added
+
+- **Engines declare how they batch** (`none`, `slots`, `continuous`), and the gateway admits up
+  to each engine's own limit: llama.cpp's `-np` slots (also when given in its `extra_args` or
+  server arguments), and vLLM's `--max-num-seqs`. Non-streamed vLLM requests used to run one at
+  a time; they now run together. Streamed replies are unchanged (they were never held at the
+  gateway).
+- **`[replicas."<model id>"] max`** (default 1), for any kind of model, hand `[[models]]` ones
+  included. On a server whose `max_gpus` is above 1, a model whose replicas stay full for 10 s
+  gets another replica on a free GPU, never by unloading anything; with `max_gpus = 1` a second
+  replica never starts. Requests go to the replica with the fewest requests in flight, as the
+  gateway counts them (streams included). A `[replicas]` table that cannot be read stops `serve`
+  at start with the `config` error. The placement metric gains the step `scale_out`
+  (`omnia_infer_placements_total{step="scale_out"}`).
+- **`GET /admin/status`**: each model and mode lists its `replicas`: device, port,
+  running/starting, requests in flight, and the exact argv it was started with, secrets masked
+  (`--api-key`, `--hf-token`/`-hft`, `--token`; the environment is never shown). The change is
+  additive, so older clients are unaffected.
+
+### Fixed
+
+- **vLLM's place on its GPU is counted as what it really holds**: its `gpu_memory_utilization`
+  share of the card, not its declared weights. A llama.cpp request on a card holding vLLM now
+  unloads it (idle) or waits for it to finish (busy), instead of answering `engine_busy`.
+  Nothing is packed beside a vLLM that is still starting.
+
+### Changed
+
+- **vLLM is always started with `--max-num-seqs`**: 256 unless `[context."<id>"] parallel` or
+  its `extra_args` say otherwise. vLLM's own default on 70 GB+ cards is higher; raise `parallel`
+  there.
+
+### Not in this release
+
+- Sleep before unload: vLLM's sleep endpoints are development-mode only, and placement would
+  have to count a sleeping replica's system memory.
+- SGLang: a new engine needs a lock file, catalog variants and a live check.
+- Both are planned for a later 0.10.x or 0.11.
+
 ## 0.9.0 (2026-12-09)
 
 ### Added

@@ -91,3 +91,12 @@ def test_metrics_is_in_the_contract_as_text():
     checked_in = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     response = checked_in["paths"]["/metrics"]["get"]["responses"]["200"]
     assert set(response["content"]) == {"text/plain"}
+
+
+def test_status_lists_each_replica_launch():
+    """``GET /admin/status`` lists each replica: where it runs, its port and the (masked) argv
+    it was started with (0.10, additive)."""
+    schemas = json.loads(SNAPSHOT.read_text(encoding="utf-8"))["components"]["schemas"]
+    replica = schemas["ReplicaStatus"]["properties"]
+    assert {"device", "port", "argv", "in_flight", "running", "starting"} <= set(replica)
+    assert "replicas" in schemas["WorkerStatus"]["properties"]
