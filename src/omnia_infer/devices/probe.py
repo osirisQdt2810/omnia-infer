@@ -2,9 +2,9 @@
 the registry of probes.
 
     Device, DeviceError     one device, and the definition of "free" on a shared machine
-    Eligibility, DevicesInUse
-                            whether ``[devices] exclusive`` lets a model start on a device, and
-                            the refusal when it lets none
+    Eligibility, EligibilityCode, DevicesInUse
+                            whether ``[devices] exclusive`` lets a model start on a device (and
+                            why, as a code), and the refusal when it lets none
     DeviceProbe             lists one kind of hardware's devices, and picks one
     DEVICE_PROBES, register_device_probe, detect()
                             the probe registry, and ``detect()`` for ``probe = "auto"``
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import abc
 import dataclasses
+import enum
 from typing import ClassVar, Iterable, Optional
 
 from omnia_infer.core.registry import Registry
@@ -54,6 +55,18 @@ class DevicesInUse(RuntimeError):
                    "[devices] max_gpus allows no other GPU")
 
 
+class EligibilityCode(str, enum.Enum):
+    """Why a device is eligible or not, as a program reads it (the agent protocol carries it,
+    D10); :attr:`Eligibility.reason` says the same to a person."""
+
+    UNSPECIFIED = "unspecified"
+    OFF = "off"
+    UNSEEN = "unseen"
+    IDLE = "idle"
+    OURS = "ours"
+    FOREIGN = "foreign"
+
+
 @dataclasses.dataclass(frozen=True)
 class Eligibility:
     """Whether a new model may start on a device under ``[devices] exclusive``, and why. The
@@ -61,6 +74,9 @@ class Eligibility:
 
     eligible: bool
     reason: str
+    #: The reason as a code. Not compared: two eligibilities that say the same are equal.
+    code: EligibilityCode = dataclasses.field(default=EligibilityCode.UNSPECIFIED,
+                                              compare=False)
 
     OFF: ClassVar[str] = "exclusive placement is off ([devices] exclusive = false)"
     UNSEEN: ClassVar[str] = "this backend does not show who uses the device"
@@ -135,12 +151,14 @@ class Device:
         process is another user's. A backend that cannot see its processes keeps 0.7.1's
         behaviour."""
         if not user_exclusive:
-            return Eligibility(True, Eligibility.OFF)
+            return Eligibility(True, Eligibility.OFF, EligibilityCode.OFF)
         if not self.owners_known:
-            return Eligibility(True, Eligibility.UNSEEN)
+            return Eligibility(True, Eligibility.UNSEEN, EligibilityCode.UNSEEN)
         if self.foreign_apps:
-            return Eligibility(False, Eligibility.FOREIGN)
-        return Eligibility(True, Eligibility.OURS if self.own_apps else Eligibility.IDLE)
+            return Eligibility(False, Eligibility.FOREIGN, EligibilityCode.FOREIGN)
+        if self.own_apps:
+            return Eligibility(True, Eligibility.OURS, EligibilityCode.OURS)
+        return Eligibility(True, Eligibility.IDLE, EligibilityCode.IDLE)
 
     def to_dict(self) -> dict:
         return {
@@ -166,6 +184,8 @@ class DeviceProbe(abc.ABC):
     #: process is this server's own OS user's (:meth:`Device.eligibility`). On unless the
     #: operator turns it off.
     user_exclusive: bool = True
+    #: The device indices this server may use (``serve --gpus``); None: every one.
+    indices: Optional[frozenset[int]] = None
 
     @classmethod
     @abc.abstractmethod
@@ -189,8 +209,10 @@ class DeviceProbe(abc.ABC):
     def effective_devices(self) -> list[Device]:
         """:meth:`list_devices`, each device this user's own when :attr:`exclusive` says so: a
         desktop's GPU is never idle by a shared server's measure, as the display holds its
-        memory."""
+        memory. Only the :attr:`indices` this server may use, when they are set."""
         found = self.list_devices()
+        if self.indices is not None:
+            found = [d for d in found if d.index in self.indices]
         if self.exclusive:
             found = [dataclasses.replace(d, exclusive=True) for d in found]
         return found

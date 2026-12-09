@@ -8,7 +8,7 @@ import os
 import signal
 import subprocess
 import time
-from typing import IO, Optional, Sequence
+from typing import IO, Iterable, Optional, Sequence
 
 from omnia_infer.core.process.tree import ProcessTree
 
@@ -32,6 +32,19 @@ class PosixProcessGroup(ProcessTree):
         # gateway's may be the pipe its parent ends it with (serve --exit-with-stdin).
         return cls(subprocess.Popen(list(argv), env=env, stdin=subprocess.DEVNULL, stdout=stdout,
                                     stderr=stderr, start_new_session=True))
+
+    @classmethod
+    def end_orphans(cls, pids: Iterable[int]) -> None:
+        """SIGKILL each group ``pids`` lead: the engines of a node agent that died without
+        stopping them, by the leaders it last reported.
+
+        Safe by the invariant :meth:`gone` relies on: while any member of a group lives, its
+        id is given to no other group. A group already gone (or left with zombies only, which
+        macOS answers with EPERM) is skipped in silence.
+        """
+        for pid in pids:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(pid, signal.SIGKILL)
 
     def poll(self) -> Optional[int]:
         code = self.leader.poll()
