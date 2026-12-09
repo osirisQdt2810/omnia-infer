@@ -1,16 +1,18 @@
 # Research: how serving systems build each component, in which language, and where the seams are
 
 > Written 2026-12-09 from public primary sources (official docs, design docs and RFCs, source on
-> each project's main branch). It feeds omnia-infer 0.13+ planning. "(?)" marks what could not be
-> confirmed. Source tags such as `[V4]` resolve in **Sources** at the end. Paths like
-> `inference/agents/messages.py` are omnia-infer's, relative to `src/omnia_infer/`.
+> each project's main branch). Its conclusions are folded into `docs/architecture.md` (§6.13, §7,
+> §8 and §9 D10, D16), the one place decisions live; this document keeps the evidence and the
+> design input for 0.13 and later (§C). "(?)" marks what could not be confirmed. Source tags
+> such as `[V4]` resolve in **Sources** at the end. Paths like `inference/agents/messages.py` are
+> omnia-infer's, relative to `src/omnia_infer/`.
 
 **Contents**
 
 - [0. What changed since architecture.md §8 was written](#0-what-changed-since-architecturemd-8-was-written)
 - [A. The matrix: system × component](#a-the-matrix-system--component)
 - [B. Patterns that recur](#b-patterns-that-recur)
-- [C. Recommendations for omnia-infer](#c-recommendations-for-omnia-infer)
+- [C. What omnia-infer took from this](#c-what-omnia-infer-took-from-this)
 - [D. System by system: a request's journey](#d-system-by-system-a-requests-journey)
 - [Sources](#sources)
 
@@ -18,8 +20,8 @@
 
 ## 0. What changed since architecture.md §8 was written
 
-The §8 table of `docs/architecture.md` is now out of date in several places. The design doc should
-be corrected when it is next edited (in the same PR as a behaviour change, as usual).
+When this research was written, the §8 table of `docs/architecture.md` was out of date in the
+places below. They are corrected there as of 0.12.0; the table is kept here as the evidence.
 
 | System | Change | Source |
 |---|---|---|
@@ -320,46 +322,33 @@ first, and the language change came later, through that same seam.
    single source of truth for its own template. One extra hop is the price.
 
 omnia-infer's D15 ("tokenisation stays in the engines") matches answer 2. It should stay that way
-until a measured need appears (§C.5).
+until a measured need appears (the trigger in architecture §6.13).
 
 ---
-## C. Recommendations for omnia-infer
+## C. What omnia-infer took from this
 
-These rules apply throughout:
-- the desktop stays zero-config: one process, no new port, no new native dependency;
-- one maintainer;
-- SOLID;
-- the vendored Omnia client stays small and unchanged;
-- no back-compat shims while the project is experimental.
+The conclusions of this research are decisions now, and they live in one place,
+[`docs/architecture.md`](../architecture.md); this document keeps the evidence (§0, §A, §B, §D)
+and the design input the next milestones read (below).
 
-**The idea in one line:** every seam is **data that crosses a process boundary, described by a
-schema file in the repo, and proven by vectors any language can replay**. A Python object API
-alone is not a seam. The language of a component is then a private choice.
+- **Concurrency and language policy** (one asyncio loop on the hot path, threads only for
+  blocking native or OS calls, processes for CPU-bound Python, free-threaded Python watched, what
+  may go native and the `bench` trigger for it, the coordinator and agent staying Python):
+  architecture §6.13, drawn from §B.1 and §B.4 here, and [P10][P11][P12], [LL5], [V17], [RY2].
+- **The contract format** (protobuf schema in `contracts/`, proto3 JSON over HTTP/1.1 on
+  Connect-style paths, no gRPC runtime on the desktop, never pickle or msgpack): architecture §9
+  D10; the comparison behind it is C.1.
+- **Every seam is a schema plus conformance vectors, proven by a swap test**: architecture §9
+  D16, drawn from §B.2 and §B.5.
+- **The route table as a seam of its own** (`routing.v1`, `RouteTableSource`, settings carried in
+  the table): architecture §6.1 and the 0.15 milestone, drawn from §B.3.
+- **Tokenisation stays in the engines**: architecture D15, as §B.6 found.
+- **The roadmap** (contract work in 0.13, engine conformance in 0.14, the route-table seam in
+  0.15, Tenancy 0.16, Cache-aware 0.17, gated gateway workers in 0.18, frozen contracts and a Go
+  agent in 1.0): architecture §7.
+- **The §8 survey** of the architecture, corrected with §0 and given a concurrency column.
 
-### C.1 Components and their target boundaries
-
-| # | Component (today's modules) | Boundary it should sit behind | Contract | Separate process? when? |
-|---|---|---|---|---|
-| 1 | **Public API** (`server/api`, `client/`) | HTTP | OpenAI-compatible + `/admin`, pinned by `docs/openapi.json` (snapshot test exists) + error-body goldens | already a process boundary |
-| 2 | **Gateway data plane**: auth check, admission, router, relay (`server/api`, `server/services/inference.py`, `serving/replicas/pool.py`, `serving/routing/`) | an in-process `RouteTableSource` interface now; the process boundary later | `omnia.routing.v1`: route table snapshot + load updates + `ensure`, all published by the coordinator (§C.2) | **0.18**, only if `bench` triggers it (§C.5). Desktop: never |
-| 3 | **Router** (`serving/routing/`, pure since 0.12, L13) | a pure function over data: `(RouteRequest, Candidate[], memory) → key, reason` | golden **decision vectors** + the chunk-hash spec (blake2b chain) | never on its own. It lives in whichever gateway implementation exists. A GIE EPP adapter is the only out-of-process form (1.x) |
-| 4 | **Coordinator**: registry, placement, idle and scale policy, tokens and quotas (`ModelManager`, `Placement`, `IdleReaper`) | the agent protocol southbound; `routing.v1` northbound | `omnia.agent.v1`, `omnia.routing.v1` | becomes the "main" process at 0.18. **Stays Python for good**: control logic at a seconds scale, as Ray, Dynamo and LMCache keep theirs (§B.4) |
-| 5 | **Node agent**: process supervisor, probes, gauge scraping, later installs (`inference/agents/host/`, `Worker`, `ProcessTree`, `devices/`) | process + `omnia.agent.v1` | the agent protocol, **plus the process contract**: argv, env, exit codes, signals | **0.13** (opt-in `--agents per-gpu`). The easiest component to rewrite in Go, because it is pure process plumbing. No speed reason to do it; packaging is the only reason |
-| 6 | **Engine adapter**: argv build, options, sequence limit, gauges table (`inference/engines/*`) | stays Python, coordinator side; the *runtime* contract with an engine is HTTP | OpenAI HTTP + `/health` + gauges (Prometheus text or `/slots` JSON), as data (`EngineGauges`), + SIGTERM drain | engines are already processes |
-| 7 | **Stdlib workers**: STT, TTS, images, embeddings (`workers/*`) | HTTP | the same engine contract; a small OpenAPI fragment for their routes | already processes. Each could be replaced by any binary that passes the engine suite |
-| 8 | **Installer and artifact store** (`inference/install/*`) | agent commands `fetch`/`prepare` + job events (0.14) | `omnia.agent.v1` additions; the pinned catalog schema (URL, size, sha256) | runs inside the agent |
-| 9 | **KV index** (0.17) | consumes normalised KV events relayed by agents | `omnia.kv.v1` (BlockStored, BlockRemoved, AllCleared; block size; chained hashes) | in the gateway process |
-| 10 | **Tokenizer / renderer** (only for precise prefix routing) | the engine's own render endpoint (llm-d style) or HF `tokenizers` in-process | vectors: (model, messages) → token ids | no. Native only as part of a native gateway |
-| 11 | **Telemetry** | Prometheus text, JSON-lines logs, optional OTLP | already standard formats | — |
-| 12 | **Config** | `config.toml` is read **only by the coordinator**; the data plane gets its settings (routing profiles, queue sizes) *inside the route table* | `routing.v1` carries the profile | so a Rust or Go gateway never parses TOML or learns its keys |
-| 13 | **Bench and fake engine** | CLI + HTTP | results JSON (schema checked in); a shippable `fake-engine` command | process. Needed by every conformance suite |
-
-**When processes appear:**
-- 0.13: agents, opt-in.
-- 0.18: gateway workers, gated by `bench`.
-- Nothing else. The desktop stays one process at every milestone.
-
-### C.2 The contract format
+### C.1 The comparison behind D10
 
 There are three boundaries to decide:
 - **the agent protocol** (0.13): control, about 1 Hz per agent, tens of agents;
@@ -375,16 +364,10 @@ Scores out of 5, against the four criteria:
 | Rust/Go codegen | 5: prost/tonic, protoc-gen-go | **5**: the same generators, plus proto3-JSON codecs: Go `protojson` (`UseProtoNames`, `DiscardUnknown` [P4]), Rust `pbjson` (`preserve_proto_field_names`, `ignore_unknown_fields` [P5]); `connect-go` clients work unchanged | 3: typify (Rust) and go-jsonschema exist but handle `oneOf`/unions poorly [P6][P7] | 1: hand-written; positional structs (vLLM) |
 | Versioning | 5: field numbers; `buf breaking` | **5**: `buf breaking` with the **WIRE_JSON** rule set, which guards exactly the JSON encoding [P3] | 2: no standard diff for plain JSON Schema (oasdiff covers OpenAPI only [P8]) | 1 |
 
-**Recommendation: protobuf (proto3) as the IDL, proto3-JSON over HTTP/1.1 as the wire, and no gRPC
-runtime.** This applies to the agent protocol and the route table. The engine adapter keeps the
-OpenAI HTTP API plus Prometheus text, which are external standards. Its own extras (worker routes,
-gauges formats) are pinned by an OpenAPI fragment and vectors, not by protobuf.
+### C.2 Draft contracts (design input for 0.13 and 0.15)
 
-Why this over JSON Schema:
-- it is the IDL that every mixed-language serving seam in §B.2 already uses: TGI, TEI, LocalAI,
-  SMG, vLLM's Rust router, LMCache, Ray, Triton, GIE ext-proc;
-- it gives first-class Rust and Go types, and a breaking-change checker that knows about JSON;
-- the wire stays JSON, so nothing native reaches the desktop and curl keeps working.
+The drafts follow D10. They are input for the milestone that writes the real schema, not a
+committed API.
 
 **How Python keeps its frozen dataclasses** (no generated Python, no `protobuf` package at runtime):
 - The `.proto` files are the source of truth.
@@ -430,16 +413,6 @@ Why this over JSON Schema:
   beside v1 for one release.
 - `buf breaking --against '.git#branch=main'` (WIRE_JSON) blocks accidental breaks.
 - An unknown version is an unknown path: 404, and the agent exits 2.
-
-**Migration path:**
-- (0.13) Agent protocol v1 as above, JSON only.
-- (0.15) `omnia.routing.v1` in the same style; in-process at first, the wire comes at 0.18.
-- (1.0) Freeze the v1 packages; `buf breaking` becomes blocking.
-- (later, only if message rates demand it, e.g. hundreds of agents or load updates above 100 Hz)
-  serve the *same* procedures with `application/proto`, or plain gRPC, from a non-desktop
-  deployment. The schema does not change. Connect serves both encodings on the same paths [P2].
-- Never add msgpack or ZMQ. They are justified only inside an engine, for tensors, and omnia-infer
-  does not write engines (non-goal).
 
 **A sketch of `contracts/omnia/agent/v1/agent.proto`** (the 0.13 plan's messages, reshaped by the
 rules above):
@@ -540,9 +513,7 @@ The route table carries what the gateway needs and nothing it does not:
 - admission limits;
 - merged load.
 
-### C.3 What to change in the 0.13 plan before coding starts
-
-All changes are additive to the plan's structure. Nothing changes for the desktop.
+### C.3 The 0.13 contract work, item by item
 
 1. **Schema files checked in.**
    - New repo-root `contracts/` (not package data):
@@ -627,12 +598,6 @@ All changes are additive to the plan's structure. Nothing changes for the deskto
     from `tests/fakes/engine.py`'s `FakeEngineServer`. A Go agent's conformance run then launches
     real engine processes without Python test code.
 
-Effort, roughly:
-- about 400 lines of proto + vectors;
-- about 300 lines of tests;
-- one CI job;
-- a few renames.
-
 Nothing changes in the hot path or in `serve` with no flags.
 
 ### C.4 A "swap test" for each boundary
@@ -650,87 +615,7 @@ Python one. The Python implementation must pass its own suite in CI first.
 | **Public API** | existing `test_openapi_snapshot.py` + new `contracts/conformance/public/errors/*.json` | — | status, `Retry-After` and body for `queue_full` (503 and 429-saturated), `model_not_ready`, `engine_busy`, `gpu_unavailable`, auth failures |
 
 A **minimal Go agent** (about 300 lines, CI-only, never shipped) that passes the agent suite would
-be the 1.0 proof that the contract really is language-neutral (§C.6).
-
-### C.5 Concurrency policy
-
-1. **One asyncio event loop per process on the hot path. No threads there.** Every request-path
-   step (parse, auth, route, admit, relay) must be bounded, synchronous CPU work. The 0.12 router
-   already is: `route()` has no await, the body parse is capped at 1 MiB, and hashing is
-   microseconds.
-2. **Threads only for blocking calls into native code or the OS, off the hot path.** Examples:
-   `asyncio.to_thread` for probes, `nvidia-smi`, file I/O, sha256 of weights. `hashlib` releases
-   the GIL on large buffers. **Never use a thread for CPU-bound Python bytecode.**
-3. **CPU-bound Python work goes to processes.** Today that is image and audio decoding in workers
-   (already engine processes) and installs. Later it may be prompt rendering and tokenization for
-   precise routing. Use a `ProcessPoolExecutor` with `spawn` (Windows-safe) only when `bench`
-   shows the cost; until then, ask the engine to render (§B.6).
-4. **Free-threaded Python** (3.14t, "supported" under PEP 779 [P10]) is a watch item, not a basis.
-   Engines' wheels, uvicorn and httpx would all have to be free-thread clean first. Revisit at 1.x.
-5. **The multi-process gateway milestone (0.18, gated).**
-   - Shape:
-     - one **coordinator process**, which is today's process minus the HTTP data plane. It owns
-       the registry, placement, agents, tokens and quotas, and it publishes `routing.v1`;
-     - **N gateway workers**, stateless except for soft per-worker state (in-flight counts,
-       affinity memory, rate-limit token slices).
-   - Socket: the parent binds and hands the socket to each worker. uvicorn's own multi-process
-     supervisor does this on every OS, including Windows (sockets shared through `multiprocessing`
-     / `socket.share`) [P11][P12]. This avoids `SO_REUSEPORT`, which Windows lacks.
-   - Workers subscribe to the route table by long-poll, the Ray Serve way [RY2]. They report their
-     own load counts every 100–250 ms; the coordinator merges them into the next snapshot.
-     Admission and doors read `ModelRoutes.draining`. Quotas are token-bucket slices leased from
-     the coordinator.
-   - The desktop and `serve` with no flags: N = 1 **and** the coordinator in the same process,
-     exactly today's shape. `serve --gateways N` is the opt-in.
-   - Reference points:
-     - Ray Serve: a Controller + one Proxy per node [RY1];
-     - vLLM: `--api-server-count`, now superseded by its Rust frontend [V17];
-     - LiteLLM: N workers + Redis [LL3].
-6. **Candidates for a native rewrite, and the measurement that triggers each.** Every trigger comes
-   from `bench` against `omnia-infer fake-engine`, which has zero model time and a configurable
-   tokens per second, so only gateway overhead is measured:
-   - **Gateway data plane** (Rust axum/hyper or Go).
-     - Measure: req/s per core, SSE chunks/s per core, gateway-added TTFT p50/p99, and RSS per
-       worker, at 1, 4 and 16× the expected concurrency.
-     - Trigger: at 0.18 with N ≤ 4 workers, either the server's target load cannot be met, or
-       gateway-added p99 TTFT exceeds 10 ms or 5% of the model's TTFT, whichever is larger.
-     - Desktop: never.
-     - Reference numbers: LiteLLM 0.7 ms vs 257.7 ms P99 overhead [LL5]; vLLM, 1 Rust ≥ 32 Python
-       processes [V17].
-     - What the rewrite must replace: the `routing.v1` client, the router vectors, the error
-       goldens and the gateway suite. Nothing else.
-   - **Tokenizer and renderer for prefix hashing** (0.17).
-     - First choice: the engine's render endpoint, or HF `tokenizers`, which is already Rust,
-       in-process.
-     - Trigger: tokenization p99 above 1 ms per request, or above 20% of gateway CPU.
-     - Then: a process pool. Native only together with a native gateway.
-   - **KV index** (0.17).
-     - Trigger: KV event ingest above about 50 000 blocks/s, or index memory above budget.
-     - Then: consider llm-d's Go indexer design [LD5] behind the same `kv.v1` events.
-   - **Agent.** No speed trigger. A Go rewrite is only for packaging (a static binary on a node
-     without Python), and that node needs Python for vLLM anyway.
-   - **Coordinator.** Never.
-7. **`bench` gains what the triggers need.** A `--overhead` preset against `fake-engine`, and
-   process CPU from a new `omnia_infer_process_cpu_seconds_total` (stdlib `time.process_time()`).
-   That is an additive metric family, so `/metrics` stays bounded.
-
-### C.6 Roadmap edits (§7 of the design doc)
-
-| Milestone | Change | Exit criteria (added or changed) |
-|---|---|---|
-| **0.12 Router pipeline** (in progress) | Add `contracts/conformance/routing/v1/` request and decision vectors, generated from the pure router's own tests | the vectors replay bit for bit in a stdlib test |
-| **0.13 Agents on localhost** | Add §C.3 items 1–10: `contracts/`, `agent.proto` + descriptor, verified dataclasses, vectors, goldens, Connect paths, PROCESS.md, the agent-command hook, `--fake-devices`, `fake-engine` | the existing exit criterion, **plus**: the agent suite passes against the Python agent **run as an external process through `OMNIA_INFER_AGENT_COMMAND`**, on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
-| **0.14 Remote agents** | Host-neutral launch specs (`${engine_env}`, `${models_dir}` placeholders resolved by the agent); `fetch`/`prepare` commands + job events as **additive** v1 fields; the engine conformance suite + gauge vectors | a remote agent serves the catalog; `buf breaking` shows no break from 0.13; every shipped engine and stdlib worker passes the engine suite |
-| **0.15 Route-table seam** (new) | `omnia.routing.v1`; the gateway reads only a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; `bench --overhead` with baseline numbers recorded in the doc | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the desktop `/metrics` and OpenAPI are byte-equal |
-| **0.16 Tenancy** (was 0.15) | Quotas owned by the coordinator, handed to gateways as token-bucket leases (designed for N gateways from day one) | as before, plus: the same quota holds when two gateway instances share it in a test |
-| **0.17 Cache-aware** (was 0.16) | `omnia.kv.v1` normalised KV events relayed by agents; render/tokenizer vectors; tokenization cost in `bench` | as before, plus: KV-event vectors replay; tokenizer cost measured against the §C.5 trigger |
-| **0.18 Gateway workers** (new, gated) | `serve --gateways N`: a coordinator process + N gateway processes on one shared socket, long-poll route table, merged load | **built only if** the §C.5 trigger fires on a real server; then near-linear `bench --overhead` scaling to N = 4, p50 unchanged at N = 1, a killed gateway worker loses only its in-flight requests, the desktop is unchanged |
-| **1.0 Cluster** | Freeze `agent.v1`, `routing.v1`, `kv.v1`; `buf breaking` blocking; conformance suites documented in CONTRIBUTING | as before, **plus**: a minimal Go agent (CI-only) passes the agent suite |
-| **1.x Specialise** | Add: a native data-plane spike (Rust or Go gateway behind `routing.v1`), only if the 0.18 numbers call for it. The GIE endpoint-picker adapter speaks Envoy ext-proc (protobuf/gRPC): an optional extra, never on the desktop | the native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
-
-Also edit D10 ("HTTP + JSON first, gRPC later") to read: *"protobuf IDL, proto3-JSON on the wire
-first; binary proto or gRPC on the same schema later, if rates demand it"*. Add a D16: *"Every seam
-is a schema in `contracts/` plus conformance vectors; a Python object API is never a seam."*
+be the 1.0 proof that the contract really is language-neutral (architecture §7, D16).
 
 ---
 ## D. System by system: a request's journey

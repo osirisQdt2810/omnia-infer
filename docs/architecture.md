@@ -1,10 +1,14 @@
 # omnia-infer architecture: today, and where it is going
 
 > **Status: a design, not a promise.** This is a forward-looking ("pseudo") design, first written
-> at 0.8.4 and brought up to date at **0.10.1**. Section 3 says what omnia-infer is today,
-> accurate to the code; the rest is the shape it should grow into: a multi-model, multi-node LLM
-> and multimodal serving system in miniature. Nothing here is a committed API until a release's
-> CHANGELOG says so. Names of new components are working names.
+> at 0.8.4, brought up to date at 0.10.1, and updated at **0.12.0** with the conclusions of the
+> component research ([research/components-and-languages.md](research/components-and-languages.md)):
+> the §8 survey, the concurrency and language policy (§6.13), the roadmap (§7) and decisions D10
+> and D16 (§9). This document is the one place decisions live; the research keeps the evidence.
+> Section 3 says what omnia-infer is today, accurate to the code; the rest is the shape it should
+> grow into: a multi-model, multi-node LLM and multimodal serving system in miniature. Nothing
+> here is a committed API until a release's CHANGELOG says so. Names of new components are
+> working names.
 
 **Contents**
 
@@ -26,6 +30,7 @@
    - 6.10 [Security and multi-tenancy](#610-security-and-multi-tenancy)
    - 6.11 [Deployment shapes](#611-deployment-shapes)
    - 6.12 [The kernel layer](#612-the-kernel-layer)
+   - 6.13 [Concurrency and language policy](#613-concurrency-and-language-policy)
 7. [Roadmap: from 0.8 to a cluster](#7-roadmap-from-08-to-a-cluster)
 8. [How other open-source servers do it](#8-how-other-open-source-servers-do-it)
 9. [Key design decisions and trade-offs](#9-key-design-decisions-and-trade-offs)
@@ -236,7 +241,7 @@ and `omnia-infer bench` to measure any change from outside.
 - **Routing knows the KV cache only approximately.** Since 0.12, with several replicas of one
   model, a request goes where the gateway last sent its prompt's start (character-chunk hashes)
   or its session; the gateway cannot see what an engine evicted, so its prefix hits are a
-  prediction (KV events and the precise index are 0.16).
+  prediction (KV events and the precise index are 0.17).
 - **The engines' own telemetry is not collected.** `/metrics` is the gateway's view; vLLM's
   metrics and per-request spans are not scraped or merged (deferred to the node agent, 0.11),
   and there are no traces.
@@ -374,9 +379,14 @@ everything after it applies on top of it, so no sequence numbers or clocks are n
 state after a restart. Subscribers keep that state in memory, written only by this event stream
 (one writer per store) and read without locks; the code is the same on a desktop and a cluster.
 
+From 0.13 the wire form of these messages is a protobuf schema checked into `contracts/`
+(`omnia.agent.v1`), with conformance vectors; the dataclasses are verified against it rather than
+generated from it (D10, D16).
+
 **Transport.** Commands and reports travel on an **agent-initiated control channel**: the agent
-dials the coordinator (HTTP long-poll or a WebSocket; gRPC is an option once the message set is
-stable). Agent-initiated dialling works through NAT and tunnels, which matches how omnia-infer is
+dials the coordinator (proto3 JSON over HTTP/1.1 on Connect-style unary paths, with a long-poll
+for commands; binary protobuf or gRPC on the same schema only if message rates ever demand it,
+D10). Agent-initiated dialling works through NAT and tunnels, which matches how omnia-infer is
 deployed today (a home server published through a tunnel), and means a coordinator never needs to
 reach into a node to give orders.
 
@@ -526,7 +536,10 @@ The control plane publishes a **route table** to the data plane: for each model 
 replicas, their addresses and static attributes (device kind, role, engine), plus a stream of
 load updates. Gateways never place; when no replica of a model exists, the gateway asks the
 coordinator to place one and holds the request in the model's waiting room, exactly as
-`WorkerPool.pick()` does today.
+`WorkerPool.pick()` does today. From 0.15 the route table is a schema of its own
+(`omnia.routing.v1`) that the gateway reads only through a `RouteTableSource`; it also carries
+the routing profiles and admission limits, so `config.toml` is read by the coordinator alone and
+a gateway in another language would never parse it (section 6.13).
 
 **Evolution.** Today's `server.api` + `server.services.inference` become the gateway. Today's
 `ModelManager` + `Placement` + `IdleReaper` become the coordinator. Today's `Worker` +
@@ -802,7 +815,7 @@ sequenceDiagram
     participant D as decode replica (via agent)
     participant P as prefill replica
     C->>G: chat request
-    G->>G: pick decode replica; decider: prefill elsewhere?
+    G->>G: pick decode replica, then decide: prefill elsewhere?
     G->>D: request + chosen prefill replica
     D->>P: prompt, max_tokens = 1
     P-->>D: KV transfer parameters
@@ -1119,6 +1132,59 @@ tolerances, and the FLOPs and bytes each case moves.
 in the catalog, and a `bench kernels` harness. Nothing changes for engines that do not accept
 plugins.
 
+### 6.13 Concurrency and language policy
+
+Across the serving systems surveyed in section 8, native code (Rust, Go, C++) appears in four
+places only: the front door and the router inside it, bulk data movers, Kubernetes controllers,
+and the batch loop of an engine not written in Python. Control loops, planners, launchers and
+engine schedulers stay in Python, and every project that went native first spread its Python
+front over processes and only then rewrote that same tier, through that same process seam. This
+section is omnia-infer's version of that rule; the evidence is in the research's §B.
+
+**The rules**
+
+1. **One asyncio loop per process on the hot path, and no threads there.** Every step of a
+   request (parse, auth, route, admit, relay) is bounded, synchronous CPU work between awaits.
+   The 0.12 router already is: `route()` never awaits, the body parse is capped at 1 MiB and its
+   hashing takes microseconds.
+2. **Threads only for blocking native or OS calls, off the hot path:** device probes,
+   `nvidia-smi`, file I/O, the sha256 of a weight file (`asyncio.to_thread`; `hashlib` releases
+   the GIL on large buffers). A thread never runs CPU-bound Python bytecode.
+3. **CPU-bound Python work goes to processes.** Today that is image and audio decoding (already
+   inside worker processes) and installs. If prompt rendering or tokenisation for precise prefix
+   routing ever costs enough to show in `bench`, it moves to a `ProcessPoolExecutor` started with
+   `spawn` (safe on Windows); until then the engine renders (D15).
+4. **Free-threaded Python is watched, not relied on.** It is supported from Python 3.14 (PEP
+   779), but the engines' wheels, uvicorn and httpx would all have to be free-thread clean first.
+   Revisited at 1.x.
+5. **More cores means more gateway processes, not threads** (0.18, gated by the trigger below):
+   one coordinator process, which is today's process without the HTTP data plane, and N gateway
+   workers that are stateless but for soft per-worker state (in-flight counts, affinity memory,
+   rate-limit slices). The parent binds the socket and hands it to each worker, as uvicorn's own
+   multi-process supervisor does on every OS, so nothing needs `SO_REUSEPORT`, which Windows
+   lacks. Workers long-poll the route table (the Ray Serve pattern) and report their load counts
+   every 100-250 ms for the coordinator to merge into the next snapshot; quotas are token-bucket
+   slices leased from the coordinator. `serve` with no flags keeps N = 1 with the coordinator in
+   the same process: the desktop shape never changes.
+
+**What may be rewritten natively, and what triggers it.** Every trigger is measured by
+`bench --overhead` against `omnia-infer fake-engine` (no model time, a set token rate), so only
+what the gateway adds is counted; `bench` also gains `omnia_infer_process_cpu_seconds_total`.
+
+| Component | Native candidate | Trigger | Then |
+|---|---|---|---|
+| **Gateway data plane** (auth check, admission, router, relay) | Rust (axum/hyper) or Go, behind `routing.v1` | with 0.18's workers at N ≤ 4, the target load is not met, or the gateway adds more than 10 ms or 5% of the model's p99 TTFT, whichever is larger | a 1.x spike that must pass the gateway suite and beat N Python workers on `bench --overhead`; the desktop never needs it |
+| **Tokenizer for prefix hashing** (0.17) | only as part of a native gateway | tokenisation above 1 ms p99 per request, or above 20% of gateway CPU | first the engine's render endpoint or HF `tokenizers` (already Rust) in-process, then a process pool |
+| **KV block index** (0.17) | a Go or Rust indexer, as llm-d's | KV event ingest above about 50 000 blocks/s, or index memory over budget | the same `kv.v1` events in front of it |
+
+**What stays Python.** The **coordinator** (registry, placement, idle and scale policy, tokens
+and quotas) works at a seconds scale, like the control loops of Ray Serve, Dynamo and LMCache,
+none of which was rewritten for speed: it stays Python for good. The **node agent** is process
+plumbing with no speed reason to change; a Go agent would only buy a static binary on a node
+that needs Python for vLLM anyway, so the only Go agent is the CI-only one that proves the
+contract (1.0). Engine adapters, the installer and the stdlib workers stay Python behind their
+HTTP contracts; any of them can be replaced by a binary that passes its conformance suite (D16).
+
 ---
 
 ## 7. Roadmap: from 0.8 to a cluster
@@ -1132,12 +1198,14 @@ contract. Version numbers are indicative.
 | **0.10 Let engines batch** (shipped in 0.10.0, review follow-ups in 0.10.1; sleep before unload and SGLang deferred) | engine `batching` capability; vLLM (and SGLang, as a new engine) admitted up to their own sequence limit; `max_replicas` per model in config; gateway-counted load scorer; sleep as a step before unload for engines that support it; `/admin` shows each replica's resolved launch | vLLM throughput at 8 concurrent clients scales with the engine, measured by `bench` |
 | **0.11 Agent seam (phase 1)** (shipped in 0.11.0; the idle reaper and `/admin/stop` still stop models directly, and the agent's own free-memory check before a start moves to 0.13) | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
 | **0.12 Router pipeline** (shipped in 0.12.0; saturation on engine signals deferred to 0.13's heartbeats, random tie-breaking and weighted-random pickers not built) | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
-| **0.13 Agents on localhost (phase 2)** | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests | killing an agent moves its models elsewhere within one lease; no request is lost that had not started |
-| **0.14 Remote agents (phase 3)** | `agent --join`; node tokens; TLS; per-node install state; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement; flakiness score | a two-host cluster serves the catalog; weights are fetched from the origin once |
-| **0.15 Tenancy** | finer scopes; per-token rate limits and quotas; priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench` |
-| **0.16 Cache-aware** | vLLM KV events → KV block index; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer |
-| **1.0 Cluster** | stable agent protocol and route table; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests |
-| **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter; kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness | each lands only with a `bench` result showing its gain on target hardware |
+| **0.13 Agents on localhost (phase 2)** | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests. **The contract work (D10, D16):** `contracts/omnia/agent/v1/agent.proto` with its descriptor set checked in and the wire dataclasses verified against it; Connect-style paths (`/omnia.agent.v1.AgentControl/...`); conformance vectors and goldens; the process contract (`PROCESS.md`: argv, env, exit codes, signals); `OMNIA_INFER_AGENT_COMMAND` to run any agent executable; `--fake-devices`; `omnia-infer fake-engine` as a command | killing an agent moves its models elsewhere within one lease; no request is lost that had not started; the agent suite passes against the Python agent run as an external process (through `OMNIA_INFER_AGENT_COMMAND`) on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
+| **0.14 Remote agents (phase 3)** | `agent --join`; node tokens; TLS; per-node install state; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement; flakiness score; host-neutral launch specs (`${engine_env}`, `${models_dir}` resolved by the agent); `fetch`/`prepare` and their job events as additive v1 fields; the engine conformance suite and gauge vectors | a two-host cluster serves the catalog; weights are fetched from the origin once; `buf breaking` shows no break from 0.13; every shipped engine and stdlib worker passes the engine suite |
+| **0.15 Route-table seam** | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
+| **0.16 Tenancy** | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
+| **0.17 Cache-aware** | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
+| **0.18 Gateway workers** (gated) | `serve --gateways N`: a coordinator process and N gateway processes on one shared socket, the route table by long-poll, load counts merged by the coordinator (section 6.13) | **built only when** `bench --overhead` on a real server shows the gateway adding more than 10 ms or 5% of p99 TTFT, or the target load is not met with ≤ 4 workers; then near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
+| **1.0 Cluster** | stable agent protocol and route table: `agent.v1`, `routing.v1` and `kv.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
+| **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1`, only if the 0.18 numbers call for it | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
 ports, the same files in the home. Omnia (the Anki add-on) keeps installing and running
@@ -1147,38 +1215,40 @@ omnia-infer locally exactly as today.
 
 ## 8. How other open-source servers do it
 
-A deeper survey (every component of 25 systems: language, concurrency model, the channel between components, and a request-flow diagram per system) is in [research/components-and-languages.md](research/components-and-languages.md).
+A deeper survey (every component of 25 systems: language, concurrency model, the channel between components, and a request-flow diagram per system) is in [research/components-and-languages.md](research/components-and-languages.md); it is the evidence behind section 6.13 and decisions D10 and D16, which live here.
 
 omnia-infer sits between two families of projects. **Desktop hubs** (Ollama, LocalAI, llama-swap,
 llama.cpp's router mode) are good at one machine: pull, lazy load, unload when idle. **Cluster
 stacks** (llm-d, Dynamo, vLLM's production stack, SGLang's gateway, KServe, Ray Serve) are good at
 many replicas: cache-aware routing, disaggregation, autoscaling. The design above takes the
 desktop hub's behaviour as its zero-config floor and the cluster stacks' patterns as its ceiling.
-The table is a snapshot from public documentation at the time of writing; projects in this space
-change monthly, and a "(?)" marks what could not be confirmed. The first row is omnia-infer itself
-(as of 0.10), as the reference; the other rows run from the system that differs from it most to
-the one closest to it, and each says how, the biggest difference first.
+The table is a snapshot from public documentation, brought up to date at 0.12.0 with the
+research (sources read in December 2026); projects in this space change monthly, and a "(?)"
+marks what could not be confirmed. The first row is omnia-infer itself (as of 0.12), as the
+reference; the other rows run from the system that differs from it most to the one closest to
+it, and each says how, the biggest difference first. The concurrency column names the languages
+and how the parts run and talk; it is what section 6.13's policy was drawn from.
 
-| System | How it differs from omnia-infer (biggest difference first) | Routing and scheduling | Multi-node | KV cache | P/D | Multimodal | Model management | Footprint |
-|---|---|---|---|---|---|---|---|---|
-| **omnia-infer** (this repository, 0.10) | — (the reference row) | one gateway; per model and mode a pool of replicas (one by default; `[replicas."<id>"] max` adds more on free GPUs under load), each with its own slots and FIFO waiting room, admitted up to the engine's own limit (llama.cpp `-np`, vLLM `--max-num-seqs`), the least-loaded replica picked; placement packs models onto at most `max_gpus` GPUs: best fit, a new GPU, unload an idle model, partial offload, drain a busy one; KV-aware sizing from the GGUF header, vLLM counted at its real share of the card; no cache-aware routing yet (0.12) | no; planned as a coordinator with node agents (0.13 localhost, 0.14 remote) | the engine's own (llama.cpp slots, vLLM prefix caching); per-model window, slots and KV cache type (`[context."<id>"]`) | no (1.x) | text, embeddings, speech-to-text, text-to-speech and images, each kind by its own engine (llama.cpp, vLLM, MLX, faster-whisper, Kokoro, Piper, VietTTS, ONNX embeddings, diffusers) | pinned catalog (sha256 per file and platform) plus hand entries; explicit install per mode; load on the first request, idle unload; CPU or GPU chosen per request (`X-Omnia-Mode`); per-engine environments built on demand from lock files | one Python process (FastAPI) plus a subprocess per model; Windows, macOS, Linux; zero-config on a desktop; scoped tokens, `/metrics`, `bench` |
-| [Mooncake](https://github.com/kvcache-ai/Mooncake) | Not a server at all: a KV-cache transfer and storage library (RDMA, multi-NIC, distributed DRAM/SSD store with leases); it hosts no model, speaks no API and manages no lifecycle; datacenter networking is its premise, while omnia-infer serves requests on one machine and leaves the KV cache to each engine. | KV-centric scheduling (in the paper); an indexer service for KV-aware routing | yes (RDMA, multi-NIC) | distributed DRAM/SSD KV store with leases and pins | yes (transfer engine) | encoder separation | n/a | C++/Python library used by vLLM, SGLang, LMCache |
-| [LMCache](https://github.com/LMCache/LMCache) | A KV-cache layer that lives inside an engine, not a server: no API, no routing, no model install or load; it adds what omnia-infer lacks entirely (KV tiers GPU → CPU → disk → remote, reuse of non-prefix text, KV transport for P/D); for omnia-infer it would be a connector of the vLLM engine, not a peer. | not a router; a controller exposes where KV lives | yes (shared remote tiers, peer-to-peer) | GPU → CPU → disk → remote; reuse of non-prefix text | yes (transport mode) | n/a | n/a | Python library inside vLLM/SGLang, or a separate cache server |
-| [Gateway API Inference Extension](https://github.com/kubernetes-sigs/gateway-api-inference-extension) | A Kubernetes routing specification plus an endpoint picker: it hosts no model and needs an Envoy-class gateway, CRDs and pods; omnia-infer runs the models itself in one process with no cluster; what they share is the routing shape (filter → scorer → picker, queue-depth and KV metrics) that omnia-infer's 0.12 router copies in-process. | Envoy ext-proc asks an endpoint picker per request; model-server protocol of queue depth, KV utilisation, LoRA gauges; saturation detection and flow control | Kubernetes-wide | routing only (prefix-aware scoring) | through picker plugins | gateway-agnostic | `InferencePool` (GA) groups the pods of one model | CRDs + picker deployment, any conforming gateway |
-| [LiteLLM proxy](https://github.com/BerriAI/litellm) | A gateway to remote providers: it runs no model and owns no GPU, while omnia-infer installs weights and engines and places them on local devices; it needs Postgres and Redis for keys and budgets (omnia-infer: scoped tokens in a file, no budgets); the only overlap is the OpenAI-shaped API and per-key access. | provider router: shuffle, least busy, latency-, usage- and cost-based; fallbacks and retries | stateless replicas sharing Redis | none (a gateway, not a server) | no | passes through image, audio, embeddings APIs | declared deployments; virtual keys, budgets | Python + Postgres + Redis |
-| [NVIDIA Dynamo](https://github.com/ai-dynamo/dynamo) | A datacenter system: multi-node by design, disaggregated prefill/decode with planners, a KV block manager over GPU → CPU → SSD → remote tiers moved by NIXL, request migration; Rust and Python with a Kubernetes operator and optional etcd/NATS, NVIDIA-first; omnia-infer is one node, any vendor including Apple and plain CPU, no P/D, no KV tiers; both let the engines do the model math. | Rust frontend with a KV-aware router (overlap and load) | yes, core design | KV block manager over GPU → CPU → SSD → remote tiers; NIXL transfer | yes, with planners sizing each phase | vision, diffusion, audio through engines | weight streaming, LoRA, request migration | Rust + Python; Kubernetes operator; etcd/NATS optional |
-| [llm-d](https://github.com/llm-d/llm-d) | Kubernetes only, one model per pool scaled to many replicas, while omnia-infer fits many models onto few GPUs and swaps them in and out; llm-d routes on a precise prefix index fed by engine KV events, runs P/D first-class and autoscales on SLOs, none of which omnia-infer does yet; omnia-infer adds what llm-d leaves to others: installing engines and weights, CPU mode, speech, TTS and images. | endpoint picker: filter → weighted scorers → picker; prefix, load, latency-predicting scorers; flow control with priority and fairness | yes (Kubernetes, LeaderWorkerSet) | precise prefix index from engine KV events; CPU/disk tiers through vLLM and LMCache | yes, first-class (decode-side sidecar pulls prefill KV); E/P/D experimental | engine-dependent | declarative, Kubernetes resources; SLO-aware autoscaling | Kubernetes only (Gateway API, Helm) |
-| [KServe](https://github.com/kserve/kserve) | A Kubernetes operator: every model is a resource scaled by pods, to zero when idle; omnia-infer scales by loading and unloading processes inside one gateway with no cluster; KServe pulls from storage URIs and covers classic predictors (scikit-learn, XGBoost), omnia-infer installs pinned engines and weights and covers text, speech, TTS, embeddings and images. | LLM service delegates routing to a Gateway API Inference Extension picker | yes (Kubernetes) | prefix-aware routing, offload via the picker's stack | yes (separate prefill pool) | classic predictor API covers non-LLM models | storage URIs, local model cache, scale to zero | Kubernetes operator |
-| [Ray Serve LLM](https://docs.ray.io/en/latest/serve/llm/index.html) | Needs a Ray cluster as its runtime, and autoscales replicas across nodes; omnia-infer has no framework dependency and one node; Ray Serve serves multi-LoRA apps, omnia-infer serves no LoRA; both are Python and both run replicas of one model (omnia-infer within one machine's GPUs), but omnia-infer also packs different models onto shared GPUs and swaps them on demand. | Ray Serve router with prefix-aware option | yes (Ray cluster) | engine and connector features | yes (via vLLM connectors) | through vLLM | multi-model and multi-LoRA apps, autoscaling | Python on Ray; KubeRay |
-| [vLLM](https://github.com/vllm-project/vllm) + [production stack](https://github.com/vllm-project/production-stack) | vLLM is an engine serving one model per server, and omnia-infer starts it as one of its engines; the production stack routes across many vLLM pods (prefix-, KV- and session-aware) on Kubernetes with Helm, while omnia-infer routes between models and CPU/GPU modes on one machine, packs several models per GPU, and serves kinds vLLM does not (TTS, image generation) with other engines. | engine: token-budget scheduler with continuous batching and chunked prefill; router: round robin, session, load-, prefix- and KV-aware logics | Kubernetes; engine-level TP/PP/DP/EP (Ray for multi-node) | automatic prefix caching (chained block hashes), KV events, offloading connector, LMCache | yes, via KV connectors (NIXL, Mooncake, LMCache) | vision LLMs, Whisper; more through companion projects (?) | one model per server; sleep/wake; runtime LoRA | Python engine; Helm chart for the stack |
-| [SGLang](https://github.com/sgl-project/sglang) + its router / model gateway | Like vLLM, an engine for one model per server, here with a Rust gateway doing cache-aware routing over a radix tree per worker and HiCache tiers; omnia-infer has no cache-aware routing yet (0.12, 0.16) and does not ship SGLang as an engine yet; omnia-infer's own job (installing, placing and swapping many models of several kinds) is outside SGLang's scope. | Rust gateway: cache-aware (radix tree per worker, from KV events or request history), power of two, round robin; falls back to load balancing when imbalanced | yes (data-parallel workers, Kubernetes discovery) | RadixAttention; HiCache GPU → host → shared storage | yes (Mooncake or NIXL transfer) | vision LLMs; diffusion models | one model per server; gateway can front several | pip wheel + Rust binary |
-| [Hugging Face TGI](https://github.com/huggingface/text-generation-inference) | One model per server with tensor parallelism only, and in maintenance mode; omnia-infer manages many models, their installs and lifecycle, and several kinds; omnia-infer does not use TGI as an engine for that reason. | single server, continuous batching | tensor parallel only | prefix caching | no | vision LLMs | one model per server | Rust + Python container; in maintenance mode, users pointed to vLLM/SGLang |
-| [Triton Inference Server](https://github.com/triton-inference-server/server) | The closest datacenter system in spirit (many models, explicit load/unload, several instances per GPU, any framework including ASR and TTS), but: a C++ server with a model repository and a config file per model, backends shipped in containers instead of per-engine environments built from pinned lock files; it batches in the server, omnia-infer leaves batching to the engines; no load on first request or idle unload by default, while omnia-infer loads lazily and reaps idle models; GPU-server oriented, omnia-infer runs zero-config on a desktop (Windows, macOS, Linux). | dynamic batching, ensembles and scripted pipelines; no cache-aware routing | via backends | through its LLM backends | no (moved to Dynamo) | any framework: vision, ASR, TTS pipelines | model repository; explicit load/unload API; several instances per GPU | C++ server, containers |
-| [Xinference](https://github.com/xorbitsai/inference) | Supervisor and workers across machines (omnia-infer: one node until the agent milestones, 0.13–0.14); a large built-in registry of models and engines launched and terminated explicitly, while omnia-infer installs from a pinned catalog (sha256 per file and platform) and loads on the first request, unloading when idle; omnia-infer places models itself (packing onto at most `max_gpus` GPUs with partial offload and FIFO draining) and lets each request pick CPU or GPU; both serve many kinds (text, embeddings, speech, images) from Python. | supervisor dispatches to workers by model id | yes (supervisor/workers) | engine-dependent | no (?) | LLM, embeddings, rerank, image, STT/TTS | built-in model registry; launch/terminate; several models per GPU | Python; pip, container, Helm |
-| [Ollama](https://github.com/ollama/ollama) | One Go binary with its own model registry and format, built on one engine (llama.cpp-derived); omnia-infer is Python, runs several engines (llama.cpp, vLLM, MLX, faster-whisper, Kokoro, Piper, VietTTS, ONNX embeddings, diffusers) from pinned upstream files, so it also serves speech, TTS and images; omnia-infer packs models across several GPUs with partial offload and lets each request choose CPU or GPU, and guards every route but `/health` with scoped tokens (Ollama has no auth); alike: lazy load, keep-alive unload, a cap on what is loaded, memory-aware eviction. | local scheduler; no cluster routing | no | per-model context reuse | no | vision; image generation experimental (?) | registry pull, keep-alive TTL, a cap on loaded models, memory-aware eviction | single Go binary |
-| [llama-swap](https://github.com/mostlygeek/llama-swap) | A proxy that starts one command per model and swaps them by name (groups can run together), with a TTL; it installs nothing and does not measure memory, while omnia-infer installs engines and weights and places models by measured device memory across GPUs; omnia-infer serves non-text kinds and per-request CPU/GPU modes; alike: one process per model, swap on demand, idle unload. | proxy picks an upstream command by model name; groups run together | no | upstream's own | no | any OpenAI-shaped upstream | a command per model, TTL unload | single Go binary |
-| [llama.cpp server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) | Its router mode is omnia-infer's text path in miniature (a child process per model, autoload, LRU, a cap on loaded models), but for llama.cpp and GGUF only; omnia-infer adds other engines and kinds (vLLM, speech, TTS, images), installs the engine build and weights for each platform, places models across several GPUs with partial offload and FIFO draining, offers CPU or GPU per request, and has scoped tokens; omnia-infer uses llama.cpp as its own portable text engine. | single model, or router mode: each model in a child process | RPC back end for split offload | slot save/restore, prompt cache reuse | no | vision and audio input | router mode: models directory, autoload, LRU, cap on loaded models | single C++ binary |
-| [LocalAI](https://github.com/mudler/LocalAI) | The closest overall: many kinds (text, vision, images, STT, TTS, embeddings), backends downloaded on demand separately from models, idle and LRU eviction, a model gallery; the differences are a Go binary with OCI backend artifacts against Python with per-engine environments built from pinned lock files, a gallery against a pinned catalog with sha256 per file and platform, federated peer-to-peer workers (omnia-infer: one node for now), and omnia-infer's explicit GPU policy (pack onto at most max_gpus GPUs, partial offload, FIFO drain) and per-request CPU/GPU mode. | dispatch by model name to backend processes | federated / peer-to-peer workers | backend-dependent | no | text, vision, image, STT, TTS, embeddings | model gallery; backends downloaded on demand as OCI artifacts; idle and LRU eviction | single Go binary / container |
+| System | How it differs from omnia-infer (biggest difference first) | Concurrency model / languages | Routing and scheduling | Multi-node | KV cache | P/D | Multimodal | Model management | Footprint |
+|---|---|---|---|---|---|---|---|---|---|
+| **omnia-infer** (this repository, 0.12) | — (the reference row) | Python: one asyncio gateway (FastAPI on uvicorn), no threads on the hot path; a process per model, over loopback HTTP + SSE | one gateway; per model and mode a pool of replicas (one by default; `[replicas."<id>"] max` adds more on free GPUs under load), each with its own slots and FIFO waiting room, admitted up to the engine's own limit (llama.cpp `-np`, vLLM `--max-num-seqs`); with several replicas a filter → scorer → picker router (approximate prefix affinity, session affinity, load) and a saturation detector (shadow, or `429`); placement packs models onto at most `max_gpus` GPUs: best fit, a new GPU, unload an idle model, partial offload, drain a busy one; KV-aware sizing from the GGUF header, vLLM counted at its real share of the card; no precise, KV-event routing yet (0.17) | no; planned as a coordinator with node agents (0.13 localhost, 0.14 remote) | the engine's own (llama.cpp slots, vLLM prefix caching); per-model window, slots and KV cache type (`[context."<id>"]`) | no (1.x) | text, embeddings, speech-to-text, text-to-speech and images, each kind by its own engine (llama.cpp, vLLM, MLX, faster-whisper, Kokoro, Piper, VietTTS, ONNX embeddings, diffusers) | pinned catalog (sha256 per file and platform) plus hand entries; explicit install per mode; load on the first request, idle unload; CPU or GPU chosen per request (`X-Omnia-Mode`); per-engine environments built on demand from lock files | one Python process (FastAPI) plus a subprocess per model; Windows, macOS, Linux; zero-config on a desktop; scoped tokens, `/metrics`, `bench` |
+| [Mooncake](https://github.com/kvcache-ai/Mooncake) | Not a server at all: a KV-cache transfer and storage library (RDMA, multi-NIC, distributed DRAM/SSD store with leases); it hosts no model, speaks no API and manages no lifecycle; datacenter networking is its premise, while omnia-infer serves requests on one machine and leaves the KV cache to each engine. | C++ transfer engine and store master (coroutine RPC); Python bindings through nanobind; a Rust store client | KV-centric scheduling (in the paper); an indexer service for KV-aware routing | yes (RDMA, multi-NIC) | distributed DRAM/SSD KV store with leases and pins | yes (transfer engine) | encoder separation | n/a | C++/Python library used by vLLM, SGLang, LMCache |
+| [LMCache](https://github.com/LMCache/LMCache) | A KV-cache layer beside an engine, not a server of models: since v0.5.7 only a separate process per node (the in-engine mode was dropped), reached through the engine's KV connector; no API, no routing, no model install or load; it adds what omnia-infer lacks entirely (KV tiers GPU → CPU → disk → remote, reuse of non-prefix text, KV transport for P/D); for omnia-infer it would be a connector of the vLLM engine plus a process the node agent runs, not a peer. | a Python server process per node with CUDA/C++ kernels; the engine's connector calls it over gRPC, GPU KV shared by CUDA IPC | not a router; a controller exposes where KV lives | yes (shared remote tiers, peer-to-peer) | GPU → CPU → disk → remote; reuse of non-prefix text | yes (transport mode) | n/a | n/a | a Python server process per node (CUDA/C++ kernels), called by the vLLM or SGLang connector |
+| [Gateway API Inference Extension](https://github.com/kubernetes-sigs/gateway-api-inference-extension) | A Kubernetes routing specification: the `InferencePool` API, a lightweight reference endpoint picker and a conformance suite (since v1.6 the full picker, with flow control, lives in llm-d); it hosts no model and needs an Envoy-class gateway, CRDs and pods; omnia-infer runs the models itself in one process with no cluster; what they share is the routing shape (filter → scorer → picker, queue-depth and KV metrics) that omnia-infer's 0.12 router copies in-process. | a Kubernetes spec; an Envoy-class gateway (C++) asks a Go picker per request over ext-proc gRPC streams | Envoy ext-proc asks an endpoint picker per request; model-server protocol of queue depth, KV utilisation, LoRA gauges; saturation detection and flow control now come with llm-d's picker | Kubernetes-wide | routing only (prefix-aware scoring) | through picker plugins | gateway-agnostic | `InferencePool` (GA) groups the pods of one model | CRDs + picker deployment, any conforming gateway |
+| [LiteLLM proxy](https://github.com/BerriAI/litellm) | A gateway to remote providers: it runs no model and owns no GPU, while omnia-infer installs weights and engines and places them on local devices; it needs Postgres and Redis for keys and budgets (omnia-infer: scoped tokens in a file, no budgets); a Rust gateway core is in beta (its fast path covers `/v1/messages` only); the only overlap is the OpenAI-shaped API and per-key access. | Python asyncio (FastAPI), N worker processes sharing Redis; a Rust (axum) gateway in beta | provider router: shuffle, least busy, latency-, usage- and cost-based; fallbacks and retries | stateless replicas sharing Redis | none (a gateway, not a server) | no | passes through image, audio, embeddings APIs | declared deployments; virtual keys, budgets | Python + Postgres + Redis; Rust gateway in beta |
+| [NVIDIA Dynamo](https://github.com/ai-dynamo/dynamo) | A datacenter system: multi-node by design, disaggregated prefill/decode with planners, KV moved by NIXL and offloaded through LMCache or FlexKV (its own KV block manager was removed in v1.7), request migration; Rust and Python with a Kubernetes operator, etcd for discovery and NATS only as an option, NVIDIA-first; omnia-infer is one node, any vendor including Apple and plain CPU, no P/D, no KV tiers; both let the engines do the model math. | Rust frontend and router (tokio) + Python engine workers (PyO3); TCP + msgpack request plane, ZMQ events; Go operator | Rust frontend with a KV-aware router (overlap and load) | yes, core design | the engines' own; offload through LMCache or FlexKV (KVBM removed in v1.7); NIXL transfer | yes, with planners sizing each phase | vision, diffusion, audio through engines | weight streaming, LoRA, request migration | Rust + Python; Kubernetes operator; etcd (or Kubernetes) for discovery, NATS opt-in |
+| [llm-d](https://github.com/llm-d/llm-d) | Kubernetes only, one model per pool scaled to many replicas, while omnia-infer fits many models onto few GPUs and swaps them in and out; llm-d routes on a precise prefix index fed by engine KV events, runs P/D first-class and autoscales on its picker's metrics, none of which omnia-infer does yet; omnia-infer adds what llm-d leaves to others: installing engines and weights, CPU mode, speech, TTS and images. | Envoy (C++) + a Go picker, a goroutine per ext-proc stream; Python vLLM pods; a Go P/D sidecar over HTTP | endpoint picker (`llm-d-router`, formerly the inference scheduler, with the KV indexer inside): filter → weighted scorers → picker; prefix, load, latency-predicting scorers; flow control with priority and fairness | yes (Kubernetes, LeaderWorkerSet) | precise prefix index from engine KV events; CPU/disk tiers through vLLM and LMCache | yes, first-class (decode-side sidecar pulls prefill KV); E/P/D experimental | engine-dependent | declarative, Kubernetes resources; autoscaling by KEDA on the picker's metrics (the variant autoscaler is deprecated) | Kubernetes only (Gateway API, Helm) |
+| [KServe](https://github.com/kserve/kserve) | A Kubernetes operator: every model is a resource scaled by pods, to zero when idle; omnia-infer scales by loading and unloading processes inside one gateway with no cluster; KServe pulls from storage URIs and covers classic predictors (scikit-learn, XGBoost), omnia-infer installs pinned engines and weights and covers text, speech, TTS, embeddings and images. | Go controller; Python model servers (FastAPI, worker processes); LLM routing by a Go picker | LLM service delegates routing to a GIE or llm-d endpoint picker | yes (Kubernetes) | prefix-aware routing, offload via the picker's stack | yes (separate prefill pool) | classic predictor API covers non-LLM models | storage URIs, local model cache, scale to zero | Kubernetes operator |
+| [Ray Serve LLM](https://docs.ray.io/en/latest/serve/llm/index.html) | Needs a Ray cluster as its runtime, and autoscales replicas across nodes; omnia-infer has no framework dependency and one node; Ray Serve serves multi-LoRA apps, omnia-infer serves no LoRA; both are Python and both run replicas of one model (omnia-infer within one machine's GPUs), but omnia-infer also packs different models onto shared GPUs and swaps them on demand. | Python asyncio actors (controller, proxy, replicas) on Ray's C++ core: gRPC, cloudpickle | Ray Serve router with prefix-aware option | yes (Ray cluster) | engine and connector features | yes (via vLLM connectors) | through vLLM | multi-model and multi-LoRA apps, autoscaling | Python on Ray; KubeRay |
+| [vLLM](https://github.com/vllm-project/vllm) + [production stack](https://github.com/vllm-project/production-stack) | vLLM is an engine serving one model per server, and omnia-infer starts it as one of its engines (since 2026 an opt-in Rust frontend can replace its Python API servers); the production stack routes across many vLLM pods (prefix-, KV- and session-aware) on Kubernetes with Helm, while omnia-infer routes between models and CPU/GPU modes on one machine, packs several models per GPU, and serves kinds vLLM does not (TTS, image generation) with other engines. | Python asyncio API servers (N processes) or an opt-in Rust frontend, over ZMQ + msgpack to a Python engine-core process; stack router Python asyncio | engine: token-budget scheduler with continuous batching and chunked prefill; stack router: round robin, session, load-, prefix- and KV-aware logics; `vllm-project/router` is a Rust fork of SGLang's gateway | Kubernetes; engine-level TP/PP/DP/EP (Ray for multi-node) | automatic prefix caching (chained block hashes), KV events, offloading connector, LMCache | yes, via KV connectors (NIXL, Mooncake, LMCache) | vision LLMs, Whisper; more through companion projects (?) | one model per server; sleep/wake; runtime LoRA | Python engine, opt-in Rust frontend; Helm chart for the stack |
+| [SGLang](https://github.com/sgl-project/sglang) + its router (`sgl-router`) | Like vLLM, an engine for one model per server, here with a Rust router doing cache-aware routing over a radix tree per worker and HiCache tiers (its larger model gateway left the repository as SMG, the Shepherd Model Gateway); omnia-infer's cache-aware routing is approximate (0.12; precise from engine KV events in 0.17) and it does not ship SGLang as an engine yet; omnia-infer's own job (installing, placing and swapping many models of several kinds) is outside SGLang's scope. | Python processes (tokenizer, scheduler, detokenizer) over ZMQ IPC, pickle by default; Rust router (tokio) | Rust `sgl-router`: cache-aware (radix tree per worker, from KV events or request history), power of two, round robin; falls back to load balancing when imbalanced | yes (data-parallel workers, Kubernetes discovery) | RadixAttention; HiCache GPU → host → shared storage | yes (Mooncake or NIXL transfer) | vision LLMs; diffusion models | one model per server; the router can front several | pip wheel + Rust binary |
+| [Hugging Face TGI](https://github.com/huggingface/text-generation-inference) | One model per server with tensor parallelism only, and archived (its last release was v3.3.7, December 2025); omnia-infer manages many models, their installs and lifecycle, and several kinds; omnia-infer does not use TGI as an engine for that reason. | Rust router (tokio) + Python model shards over gRPC on Unix sockets | single server, continuous batching | tensor parallel only | prefix caching | no | vision LLMs | one model per server | Rust + Python container; archived, users pointed to vLLM/SGLang |
+| [Triton Inference Server](https://github.com/triton-inference-server/server) | The closest datacenter system in spirit (many models, explicit load/unload, several instances per GPU, any framework including ASR and TTS), but: a C++ server with a model repository and a config file per model, backends shipped in containers instead of per-engine environments built from pinned lock files; it batches in the server, omnia-infer leaves batching to the engines; no load on first request or idle unload by default, while omnia-infer loads lazily and reaps idle models; GPU-server oriented, omnia-infer runs zero-config on a desktop (Windows, macOS, Linux). | C++ core with threaded per-model schedulers; Python backends as stub processes over shared memory | dynamic batching, ensembles and scripted pipelines; no cache-aware routing | via backends | through its LLM backends | no (moved to Dynamo) | any framework: vision, ASR, TTS pipelines | model repository; explicit load/unload API; several instances per GPU | C++ server, containers |
+| [Xinference](https://github.com/xorbitsai/inference) | Supervisor and workers across machines (omnia-infer: one node until the agent milestones, 0.13–0.14); a large built-in registry of models and engines launched and terminated explicitly, while omnia-infer installs from a pinned catalog (sha256 per file and platform) and loads on the first request, unloading when idle; omnia-infer places models itself (packing onto at most `max_gpus` GPUs with partial offload and FIFO draining) and lets each request pick CPU or GPU; both serve many kinds (text, embeddings, speech, images) from Python. | Python asyncio actors (Xoscar), a subprocess per model; actor RPC with cloudpickle | supervisor dispatches to workers by model id | yes (supervisor/workers) | engine-dependent | no (?) | LLM, embeddings, rerank, image, STT/TTS | built-in model registry; launch/terminate; several models per GPU | Python; pip, container, Helm |
+| [Ollama](https://github.com/ollama/ollama) | One Go binary with its own model registry and format, running GGUF models in an upstream `llama-server` child process over loopback HTTP (since v0.30) and safetensors models in its own Go + cgo MLX runner; omnia-infer is Python, runs several engines (llama.cpp, vLLM, MLX, faster-whisper, Kokoro, Piper, VietTTS, ONNX embeddings, diffusers) from pinned upstream files, so it also serves speech, TTS and images; omnia-infer packs models across several GPUs with partial offload and lets each request choose CPU or GPU, and guards every route but `/health` with scoped tokens (Ollama has no auth); alike: lazy load, keep-alive unload, a cap on what is loaded, memory-aware eviction. | Go, a goroutine per request; GGUF in an upstream llama-server child (C++) over loopback HTTP; safetensors in a Go + cgo MLX runner | local scheduler; no cluster routing | no | per-model context reuse | no | vision; image generation experimental (?) | registry pull, keep-alive TTL, a cap on loaded models, memory-aware eviction | a Go binary with a bundled `llama-server` |
+| [llama-swap](https://github.com/mostlygeek/llama-swap) | A proxy that starts one command per model and swaps them by name (groups can run together), with a TTL; it installs nothing and does not measure memory, while omnia-infer installs engines and weights and places models by measured device memory across GPUs; omnia-infer serves non-text kinds and per-request CPU/GPU modes; alike: one process per model, swap on demand, idle unload. | Go reverse proxy; an upstream process per model over HTTP | proxy picks an upstream command by model name; groups run together | no | upstream's own | no | any OpenAI-shaped upstream | a command per model, TTL unload | single Go binary |
+| [llama.cpp server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) | Its router mode is omnia-infer's text path in miniature (a child process per model, autoload, LRU, a cap on loaded models), but for llama.cpp and GGUF only; omnia-infer adds other engines and kinds (vLLM, speech, TTS, images), installs the engine build and weights for each platform, places models across several GPUs with partial offload and FIFO draining, offers CPU or GPU per request, and has scoped tokens; omnia-infer uses llama.cpp as its own portable text engine. | C++: an HTTP thread pool + one main-loop thread over the slots; router mode: a child process per model over loopback HTTP, stdio control | single model, or router mode: each model in a child process | RPC back end for split offload | slot save/restore, prompt cache reuse | no | vision and audio input | router mode: models directory, autoload, LRU, cap on loaded models | single C++ binary |
+| [LocalAI](https://github.com/mudler/LocalAI) | The closest overall: many kinds (text, vision, images, STT, TTS, embeddings), backends downloaded on demand separately from models, idle and LRU eviction, a model gallery; the differences are a Go binary with OCI backend artifacts against Python with per-engine environments built from pinned lock files, a gallery against a pinned catalog with sha256 per file and platform, distributed workers joined by libp2p invite links or a PostgreSQL + NATS distributed mode (omnia-infer: one node for now), and omnia-infer's explicit GPU policy (pack onto at most max_gpus GPUs, partial offload, FIFO drain) and per-request CPU/GPU mode. | Go, goroutines; a backend process per model over gRPC (`backend.proto`), backends in C++, Python, Go or Rust | dispatch by model name to backend processes | libp2p workers, or a PostgreSQL + NATS distributed mode | backend-dependent | no | text, vision, image, STT, TTS, embeddings | model gallery; backends downloaded on demand as OCI artifacts; idle and LRU eviction | single Go binary / container |
 
 ### 8.1 Request flow, system by system
 
@@ -1187,13 +1257,13 @@ a request enters on the left and reaches an engine on the right; solid arrows ca
 dotted arrows are control, discovery or storage. Each is simplified from public documentation;
 a "(?)" marks what could not be confirmed.
 
-#### omnia-infer (0.10)
+#### omnia-infer (0.12)
 
 ```mermaid
 flowchart LR
     c["client<br/>(Omnia, OpenAI SDKs)"] -->|"/v1 + X-Omnia-Mode"| gw["gateway (FastAPI)<br/>token + scope · request id · /metrics"]
     gw --> mm["model manager<br/>model id + CPU/GPU mode"]
-    mm --> pool["pool per model and mode<br/>least-loaded replica<br/>(more replicas on free GPUs under load)"]
+    mm --> pool["pool per model and mode<br/>router: filter → score → pick<br/>(more replicas on free GPUs under load)"]
     pool -->|"cold"| pl["placement, at most max_gpus<br/>best fit → new GPU → unload idle<br/>→ partial offload → drain busy"]
     pl --> w["replica: worker subprocess<br/>its own slots + FIFO waiting room<br/>in its engine's own environment"]
     pool -->|"warm"| w
@@ -1219,7 +1289,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     c["client"] --> e["engine<br/>(vLLM, SGLang)"]
-    e <-->|"KV connector<br/>chunk hashes"| lm["LMCache<br/>inside the engine"]
+    e <-->|"KV connector · gRPC<br/>GPU KV by CUDA IPC"| lm["LMCache server<br/>(own process per node)"]
     lm <--> cpu[("CPU RAM")]
     lm <--> disk[("local disk")]
     lm <--> rem[("remote cache server<br/>Redis · Mooncake · ...")]
@@ -1232,7 +1302,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     c["client"] --> gw["Gateway<br/>(Envoy-based: kgateway, Istio, GKE ...)<br/>HTTPRoute → InferencePool"]
-    gw <-->|"ext-proc, per request"| epp["Endpoint Picker<br/>flow control · saturation<br/>filter → score → pick"]
+    gw <-->|"ext-proc, per request"| epp["endpoint picker<br/>lightweight reference EPP<br/>(full one: llm-d-router)<br/>filter → score → pick"]
     gw --> pods["model-server pods<br/>vLLM · SGLang · Triton"]
     pods -.->|"queue depth · KV use · LoRA"| epp
     crd[("CRDs<br/>InferencePool · InferenceObjective")] -.-> epp
@@ -1259,10 +1329,10 @@ flowchart LR
     rt --> pw["prefill workers"]
     rt --> dw["decode workers<br/>vLLM · SGLang · TRT-LLM"]
     pw -->|"KV via NIXL"| dw
-    dw <--> kv[("KV block manager<br/>GPU → CPU → SSD → remote")]
+    dw <--> kv[("KV offload<br/>LMCache · FlexKV")]
     dw -.->|"KV events"| rt
     pl["planner<br/>sizes each pool"] -.-> pw & dw
-    disc[("etcd · NATS<br/>discovery · events")] -.- rt
+    disc[("etcd discovery · ZMQ events<br/>(NATS opt-in)")] -.- rt
 ```
 
 #### llm-d
@@ -1270,13 +1340,13 @@ flowchart LR
 ```mermaid
 flowchart LR
     c["client"] --> gw["Gateway (Envoy)"]
-    gw <-->|"ext-proc"| epp["inference scheduler (EPP)<br/>prefix · load · predicted-latency scorers<br/>priority and fairness"]
+    gw <-->|"ext-proc"| epp["llm-d-router (EPP)<br/>prefix · load · predicted-latency scorers<br/>priority and fairness"]
     gw --> d["decode pod (vLLM)<br/>+ routing sidecar"]
     d -->|"needs prefill"| p["prefill pod (vLLM)"]
     p -->|"KV via NIXL"| d
-    d & p -.->|"KV events"| idx["KV-cache index"]
+    d & p -.->|"KV events"| idx["KV-cache index<br/>(inside the router)"]
     idx -.-> epp
-    as["variant autoscaler<br/>(SLO-aware)"] -.-> d & p
+    as["KEDA<br/>(on the picker's metrics)"] -.-> d & p
 ```
 
 #### KServe
@@ -1314,11 +1384,11 @@ flowchart LR
     obs["Prometheus · Grafana"] -.-> a & b
 ```
 
-#### SGLang + model gateway
+#### SGLang + sgl-router
 
 ```mermaid
 flowchart LR
-    c["client"] --> gwy["model gateway (Rust)<br/>cache-aware: a radix tree per worker<br/>load balancing when imbalanced"]
+    c["client"] --> gwy["sgl-router (Rust)<br/>cache-aware: a radix tree per worker<br/>load balancing when imbalanced"]
     gwy --> w1["SGLang worker<br/>RadixAttention · continuous batching"]
     gwy --> w2["SGLang worker"]
     w1 <--> hc[("HiCache<br/>GPU → host → shared storage")]
@@ -1366,7 +1436,7 @@ flowchart LR
 flowchart LR
     c["client"] -->|"Ollama API · OpenAI API"| srv["ollama serve (Go)"]
     srv --> sch["scheduler<br/>fit in VRAM · evict LRU<br/>keep-alive TTL · max loaded"]
-    sch --> run["runner subprocess<br/>(llama.cpp-based engine)"]
+    sch -->|"loopback HTTP"| run["runner child process<br/>upstream llama-server (GGUF)<br/>or Go + cgo MLX runner"]
     reg[("registry pull<br/>blobs + manifests")] -.-> sch
 ```
 
@@ -1400,7 +1470,7 @@ flowchart LR
     wd["watchdog<br/>idle + LRU eviction"] -.-> be
     gal[("model gallery")] -.-> api
     oci[("backends as OCI artifacts<br/>downloaded on demand")] -.-> be
-    p2p["federated / peer-to-peer workers"] -.-> api
+    p2p["distributed workers<br/>libp2p · or PostgreSQL + NATS"] -.-> api
 ```
 
 ### 8.2 What omnia-infer takes, and what it leaves
@@ -1431,7 +1501,7 @@ flowchart LR
   cloud provider beside local models. *Leave:* mandatory databases on the desktop.
 - **From Ray Serve and KServe:** declarative model specs and scale-to-zero autoscaling.
   *Leave:* a cluster framework as a runtime dependency.
-- **Avoid as engines:** TGI (maintenance mode) and forks with copyleft licences that would
+- **Avoid as engines:** TGI (archived) and forks with copyleft licences that would
   constrain redistribution.
 
 ---
@@ -1480,9 +1550,26 @@ use, matches 0.8's model. *Against:* a new node cannot serve a model until someo
 across server versions. *Against:* cluster concepts (nodes, profiles) appear only in `/admin`
 and in a separate contract package, not in the client Omnia copies.
 
-**D10. HTTP + JSON first, gRPC later.** *For:* the codebase already has a tolerant codec and
-stdlib clients; easy to debug with curl; works on Windows. *Against:* more bytes and parsing per
-heartbeat; irrelevant at tens of agents, revisit at hundreds.
+**D10. A protobuf schema, JSON on the wire.** Every internal protocol (the agent protocol from
+0.13, the route table from 0.15, KV events from 0.17) is a protobuf (proto3) schema checked into
+`contracts/`, sent as proto3 JSON over HTTP/1.1 on Connect-style unary paths
+(`POST /omnia.agent.v1.AgentControl/Register`, with the version in the package and so in the
+path). There is no gRPC runtime on the desktop: the Python side keeps its frozen dataclasses and
+the tolerant `Codec`, checked against the schema's descriptor set by a stdlib test, and `buf` is a
+dev and CI tool only. Binary protobuf or gRPC, on the same schema and the same paths, only if
+message rates demand it (hundreds of agents, or load updates above 100 Hz), and only off the
+desktop. Never pickle or msgpack. The engine boundary is not one of these protocols: it stays
+the engines' OpenAI-compatible HTTP and Prometheus text, external standards, with omnia-infer's
+own extras (worker routes, gauge formats) pinned by an OpenAPI fragment and vectors.
+*For:* the IDL every mixed-language serving seam already uses
+(TGI, TEI, LocalAI, SMG, vLLM's Rust router, LMCache, Ray, Triton), so a Go or Rust peer gets
+generated types; `buf breaking` with its JSON wire rules catches a breaking change; on the wire it
+is still JSON: no native dependency, curl-debuggable, works on Windows; the codec's rules (unknown
+fields ignored, a missing field means the default) already match proto3. *Against:* the
+dataclasses must mirror the schema by hand (the test catches drift); proto3 JSON constrains the
+messages (no 64-bit integers, which it writes as strings; every default the zero value; unions as
+`oneof`); and JSON costs more bytes and parsing per message than binary, irrelevant at tens of
+agents.
 
 **D11. The gateway counts load itself.** *For:* at dispatch time the gateway knows exactly what
 it has sent and not yet seen finish (requests, and prompt tokens not yet prefilled), while engine
@@ -1509,6 +1596,20 @@ light, and every engine already serves the OpenAI API. *Against:* precise prefix
 the prompt's tokens; until it does, the router hashes text blocks (approximate) or uses KV events
 (precise, from the engine's own tokens). See open question 11.
 
+**D16. Every seam is a schema plus conformance vectors.** A seam between components is the data
+that crosses a process boundary, described by a schema in `contracts/` (D10) and proven by
+conformance vectors any language can replay: canonical encodings, inputs a reader must tolerate
+or reject, and scripted exchanges. A swap test runs any executable against them
+(`omnia-infer conformance agent --exec "<argv>"`, and the same for the coordinator, gateway and
+engine sides), and the Python implementation must pass its own suite first. A Python object API
+alone is never a seam. *For:* a component's language becomes a private choice, proven rather than
+promised (the 1.0 exit criterion is a minimal Go agent passing the agent suite); vectors catch
+drift between two implementations that live in different repositories, which no surveyed system
+guards for its internal IPC; the same vectors serve as regression tests for the Python side.
+*Against:* about 400 lines of schema and vectors and a CI job before the first agent runs out of
+process; each seam's vectors must be kept current with the code, which golden files regenerated
+on request (and reviewed in the diff) make cheap.
+
 ---
 
 ## 10. Open questions
@@ -1516,8 +1617,9 @@ the prompt's tokens; until it does, the router hashes text blocks (approximate) 
 1. **Replicas spanning nodes.** Multi-node tensor or pipeline parallelism needs the engine's own
    distributed runtime (Ray or torch distributed). Does an agent group (a "gang") become a
    placement unit, or is that left to Kubernetes-native tools?
-2. **Several gateways.** Rate limits, the KV block index and per-pool doors are per gateway
-   today. Shared through the coordinator, a store, or accepted as approximate?
+2. **Several gateways.** 0.18's design merges load counts in the coordinator and leases quotas
+   as token-bucket slices (section 6.13); the KV block index and per-pool doors stay per gateway.
+   Should those be shared through the coordinator or a store, or accepted as approximate?
 3. **Coordinator high availability.** Standby with a journaled desired state, or accept that a
    coordinator restart only pauses placement?
 4. **Which KV library.** LMCache and Mooncake both integrate with vLLM through its connector
@@ -1593,6 +1695,16 @@ code is copied from them.
 - Ollama: <https://github.com/ollama/ollama>. LocalAI: <https://github.com/mudler/LocalAI>.
 - llama-swap: <https://github.com/mostlygeek/llama-swap>.
 - Xinference: <https://github.com/xorbitsai/inference>.
+
+**Contracts and concurrency** (sections 6.13 and D10, D16; the per-system evidence, with a
+source for each fact, is in [research/components-and-languages.md](research/components-and-languages.md))
+
+- proto3 JSON mapping: <https://protobuf.dev/programming-guides/json/>.
+- Connect protocol: <https://connectrpc.com/docs/protocol/>.
+- buf breaking-change rules (including the JSON wire rules): <https://buf.build/docs/breaking/>.
+- PEP 779, free-threaded Python supported: <https://peps.python.org/pep-0779/>.
+- uvicorn's multi-process supervisor (the parent binds and passes the socket):
+  <https://github.com/encode/uvicorn/blob/master/uvicorn/supervisors/multiprocess.py>.
 
 **Benchmarks and metrics**
 

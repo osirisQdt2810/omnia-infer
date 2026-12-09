@@ -45,7 +45,7 @@ unchanged.
 
 - Saturation on engine signals (KV use, the engine's own queue): with the agents' heartbeats in
   0.13.
-- Precise prefix routing from vLLM KV events (0.16); priorities and fairness (0.15).
+- Precise prefix routing from vLLM KV events (0.17); priorities and fairness (0.16).
 - Random tie-breaking: ties go to the first copy, as before.
 
 ### For contributors
