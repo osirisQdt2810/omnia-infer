@@ -1,4 +1,4 @@
-"""Layer rules (L1-L12): a higher layer may import a lower one, never the other way. A cycle, or
+"""Layer rules (L1-L13): a higher layer may import a lower one, never the other way. A cycle, or
 a low-level package reaching up, is how "the engine knows about the API" slips in a line at a
 time; these checks fail the build the day it does.
 
@@ -22,6 +22,7 @@ from tests.architecture.source_tree import (
     TYPE_CHECKING,
     SourceTree,
     root_name,
+    stdlib,
     synthetic_tree,
     unit_of,
 )
@@ -73,6 +74,9 @@ THIRD_PARTY = {
 #: L12: the only places that may name ``LocalAgent``: its own unit, and the coordinator, which
 #: builds the in-process agent in one place.
 LOCAL_AGENT_BUILDERS = ("inference/agents/", "inference/serving/model_manager.py")
+#: L13: the router is pure: it reaches only these (and the stdlib), so it tests on its own.
+ROUTING = "inference/serving/routing/"
+ROUTING_REACH = ("core", "client", "inference.serving.routing")
 #: L10: packages that only group units.
 GROUPING_INITS = ("inference/__init__.py", "server/__init__.py",
                   "server/api/routes/__init__.py")
@@ -171,9 +175,31 @@ def local_agent_outside_the_coordinator(tree: SourceTree) -> list[str]:
             if target.endswith(".LocalAgent") or target == local]
 
 
+# --- L13 ---------------------------------------------------------------------------------------
+def routing_purity(tree: SourceTree) -> list[str]:
+    """The router reads the gateway's counts and the request, nothing else: wherever an import
+    sits, it reaches only the stdlib, ``core``, ``client`` and the router itself (never httpx,
+    the replicas or an agent)."""
+    root = root_name()
+    allowed = tuple(f"{root}.{unit}" for unit in ROUTING_REACH)
+    bad = []
+    for module in tree.modules:
+        if not module.rel.as_posix().startswith(ROUTING):
+            continue
+        for imp in module.imports:
+            target = imp.targets[0]
+            if imp.top == root:
+                if not any(target == a or target.startswith(a + ".") for a in allowed):
+                    bad.append(f"{module.rel}: routing imports {target}; it reaches only "
+                               f"{', '.join(ROUTING_REACH)}")
+            elif not stdlib(imp.top):
+                bad.append(f"{module.rel}: routing imports {imp.top}; it is stdlib only")
+    return bad
+
+
 CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
           "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing,
-          "L12": local_agent_outside_the_coordinator}
+          "L12": local_agent_outside_the_coordinator, "L13": routing_purity}
 
 
 def test_every_unit_has_a_layer():
@@ -222,8 +248,18 @@ _VIOLATIONS = {
             "server/__init__.py": "", "server/services/__init__.py": "",
             "server/services/x.py": "from omnia_infer.inference.agents import (\n"
                                     "    NodeAgent,\n    LocalAgent,\n)\n"},
+    "L13": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
+            "inference/serving/routing/__init__.py": "",
+            "inference/serving/routing/x.py":
+                "import json\nimport httpx\nfrom omnia_infer.core.registry import Registry\n"
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
+                "    from omnia_infer.inference.serving.replicas.pool import WorkerPool\n",
+            "inference/serving/routing/y.py":
+                "from omnia_infer.inference.serving.routing import x\n",
+            "inference/serving/z.py": "import httpx\n"},
 }
-_EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2}
+_EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2,
+                  "L13": 2}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
