@@ -1,0 +1,17 @@
+{
+  "comment": "null reads as the field left out.",
+  "expected": {
+    "model": "m",
+    "replica_id": "m#1",
+    "state": "REPLICA_STATE_STOPPED"
+  },
+  "input": {
+    "device": null,
+    "model": "m",
+    "offload_fraction": null,
+    "pid": null,
+    "replica_id": "m#1",
+    "state": "REPLICA_STATE_STOPPED"
+  },
+  "message": "ReplicaReport"
+}

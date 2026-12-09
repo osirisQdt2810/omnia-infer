@@ -6,12 +6,16 @@ aside).
     dependencies.py  ApiDependencies: a request's token/scope, resolved once per route
     telemetry.py     TelemetryMiddleware, RouteLabel: the request id, the request metrics and
                      the access line, outermost
+    agent_app.py     AgentApp, ListenerSplit: the agents' own loopback listener
+                     (``--agents per-gpu``), and which app a connection reaches by its port
     policy/          who may call what, and how a refusal looks
     routes/          the routers: openai/ (``/v1``) and admin/ (``/admin``)
 """
 
+from omnia_infer.server.api.agent_app import AgentApp, ListenerSplit
 from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.api.dependencies import ApiDependencies
 from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 
-__all__ = ["ApiApp", "ApiDependencies", "RouteLabel", "TelemetryMiddleware"]
+__all__ = ["AgentApp", "ApiApp", "ApiDependencies", "ListenerSplit", "RouteLabel",
+           "TelemetryMiddleware"]

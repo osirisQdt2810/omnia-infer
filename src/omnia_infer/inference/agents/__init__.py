@@ -2,13 +2,23 @@
 ``core``, ``devices`` and ``inference.engines`` (and the client); it never imports serving or
 the gateway.
 
-    messages.py  DeviceReport, SliceReport, ReplicaState, ReplicaReport, LoadOrder, ReplicaLoad,
-                 LoadSnapshot: what crosses the seam, plain values ``Codec`` carries (D10)
-    node.py      NodeAgent (the ABC), UnknownReplica: the coordinator's one door to a node
-    local.py     LocalAgent, ReplicaProcess: this machine as one in-process agent (phase 1)
+    messages.py    DeviceReport, SliceReport, ReplicaState, ReplicaReport, LoadOrder, ReplicaLoad,
+                   LoadSnapshot: what crosses the seam, plain values ``Codec`` carries (D10)
+    node.py        NodeAgent (the ABC), UnknownReplica, ReplicaStartFailed, AgentLost: the
+                   coordinator's one door to a node
+    supervisor.py  ReplicaRun, ReplicaHost, ReplicaProcess, SupervisingAgent: what every agent
+                   supervising replica processes shares
+    local.py       LocalAgent: this machine as one in-process agent (phase 1)
+    protocol.py    the agent protocol v1 (``omnia.agent.v1``): its messages, paths and wire
+    wire.py        ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON
+    coordinator/   the coordinator's side (phase 2): AgentDirectory, AgentSession, RemoteRun,
+                   RemoteAgent, AgentFleet, AgentMetrics
+    host/          an agent process's side: AgentRuntime, CoordinatorLink, ReplicaBook
+
+The two sides never import each other (L14): they meet only on the wire.
 """
 
-from omnia_infer.inference.agents.local import LocalAgent, ReplicaProcess
+from omnia_infer.inference.agents.local import LocalAgent
 from omnia_infer.inference.agents.messages import (
     DeviceReport,
     LoadOrder,
@@ -18,8 +28,20 @@ from omnia_infer.inference.agents.messages import (
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.inference.agents.node import NodeAgent, UnknownReplica
+from omnia_infer.inference.agents.node import (
+    AgentLost,
+    NodeAgent,
+    ReplicaStartFailed,
+    UnknownReplica,
+)
+from omnia_infer.inference.agents.supervisor import (
+    ReplicaHost,
+    ReplicaProcess,
+    ReplicaRun,
+    SupervisingAgent,
+)
 
-__all__ = ["DeviceReport", "LoadOrder", "LoadSnapshot", "LocalAgent", "NodeAgent",
-           "ReplicaLoad", "ReplicaProcess", "ReplicaReport", "ReplicaState", "SliceReport",
+__all__ = ["AgentLost", "DeviceReport", "LoadOrder", "LoadSnapshot", "LocalAgent", "NodeAgent",
+           "ReplicaHost", "ReplicaLoad", "ReplicaProcess", "ReplicaReport", "ReplicaRun",
+           "ReplicaStartFailed", "ReplicaState", "SliceReport", "SupervisingAgent",
            "UnknownReplica"]

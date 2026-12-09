@@ -1,4 +1,4 @@
-"""Layer rules (L1-L13): a higher layer may import a lower one, never the other way. A cycle, or
+"""Layer rules (L1-L14): a higher layer may import a lower one, never the other way. A cycle, or
 a low-level package reaching up, is how "the engine knows about the API" slips in a line at a
 time; these checks fail the build the day it does.
 
@@ -71,12 +71,16 @@ THIRD_PARTY = {
     "httpx": ("inference.serving", "inference.agents", "inference.install.fetch",
               "server.api.routes.openai.stream_relay"),
 }
-#: L12: the only places that may name ``LocalAgent``: its own unit, and the coordinator, which
-#: builds the in-process agent in one place.
-LOCAL_AGENT_BUILDERS = ("inference/agents/", "inference/serving/model_manager.py")
+#: L12: the only places that may name ``LocalAgent``: its own unit, the coordinator, which
+#: builds the in-process agent in one place, and the agent process's composition root.
+LOCAL_AGENT_BUILDERS = ("inference/agents/", "inference/serving/model_manager.py",
+                        "server/bootstrap/commands/node/agent.py")
 #: L13: the router is pure: it reaches only these (and the stdlib), so it tests on its own.
 ROUTING = "inference/serving/routing/"
 ROUTING_REACH = ("core", "client", "inference.serving.routing")
+#: L14: the two sides of the agent protocol, which meet only on the wire.
+AGENT_SIDES = {"inference/agents/coordinator/": "inference.agents.host",
+               "inference/agents/host/": "inference.agents.coordinator"}
 #: L10: packages that only group units.
 GROUPING_INITS = ("inference/__init__.py", "server/__init__.py",
                   "server/api/routes/__init__.py")
@@ -166,9 +170,11 @@ def serving_installing(tree: SourceTree) -> list[str]:
 # --- L12 ---------------------------------------------------------------------------------------
 def local_agent_outside_the_coordinator(tree: SourceTree) -> list[str]:
     """The coordinator talks to a ``NodeAgent``; which one is built is decided in ONE place
-    (``ModelManager``), so a remote agent replaces it there and nowhere else."""
+    (``ModelManager``, given a factory for any other), so a remote agent replaces it there and
+    nowhere else. An agent process builds its own, in its composition root."""
     local = root_name() + ".inference.agents.local"
-    return [f"{m.rel}: imports {target}; only ModelManager builds the in-process agent"
+    return [f"{m.rel}: imports {target}; only ModelManager (and the agent process's root) "
+            "builds the in-process agent"
             for m in tree.modules
             if not m.rel.as_posix().startswith(LOCAL_AGENT_BUILDERS)
             for imp in m.imports for target in imp.targets
@@ -197,9 +203,28 @@ def routing_purity(tree: SourceTree) -> list[str]:
     return bad
 
 
+# --- L14 ---------------------------------------------------------------------------------------
+def agent_sides_apart(tree: SourceTree) -> list[str]:
+    """The coordinator's side of the agent protocol and an agent process's side never import
+    each other, wherever the statement sits: what one says the other reads off the wire, so
+    either can be replaced by another implementation (D16)."""
+    root = root_name()
+    bad = []
+    for module in tree.modules:
+        side = next((s for s in AGENT_SIDES if module.rel.as_posix().startswith(s)), None)
+        if side is None:
+            continue
+        other = f"{root}.{AGENT_SIDES[side]}"
+        bad += [f"{module.rel}: imports {imp.targets[0]}; the two agent sides meet only on "
+                "the wire" for imp in module.imports
+                if any(t == other or t.startswith(other + ".") for t in imp.targets)]
+    return bad
+
+
 CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
           "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing,
-          "L12": local_agent_outside_the_coordinator, "L13": routing_purity}
+          "L12": local_agent_outside_the_coordinator, "L13": routing_purity,
+          "L14": agent_sides_apart}
 
 
 def test_every_unit_has_a_layer():
@@ -257,9 +282,19 @@ _VIOLATIONS = {
             "inference/serving/routing/y.py":
                 "from omnia_infer.inference.serving.routing import x\n",
             "inference/serving/z.py": "import httpx\n"},
+    "L14": {"__init__.py": "", "inference/__init__.py": "", "inference/agents/__init__.py": "",
+            "inference/agents/protocol.py": "",
+            "inference/agents/coordinator/__init__.py": "",
+            "inference/agents/coordinator/a.py":
+                "from omnia_infer.inference.agents import protocol\n"
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
+                "    from omnia_infer.inference.agents.host.b import B\n",
+            "inference/agents/host/__init__.py": "",
+            "inference/agents/host/b.py":
+                "def f():\n    import omnia_infer.inference.agents.coordinator.a\n"},
 }
 _EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2,
-                  "L13": 2}
+                  "L13": 2, "L14": 2}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

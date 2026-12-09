@@ -1,0 +1,16 @@
+{
+  "comment": "Fields a reader does not know are ignored, at any depth.",
+  "expected": {
+    "epoch": 4,
+    "lease_seconds": 5.0
+  },
+  "input": {
+    "epoch": 4,
+    "lease_seconds": 5.0,
+    "limits": {
+      "x": 1
+    },
+    "zone": "rack-2"
+  },
+  "message": "Lease"
+}

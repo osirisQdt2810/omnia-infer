@@ -1,0 +1,7 @@
+{
+  "input": {
+    "lease_seconds": "Infinity"
+  },
+  "message": "Lease",
+  "reason": "floats are finite"
+}

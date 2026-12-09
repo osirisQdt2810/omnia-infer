@@ -1,0 +1,8 @@
+{
+  "input": {
+    "acked": -1,
+    "agent_id": "cpu"
+  },
+  "message": "CommandPoll",
+  "reason": "every integer is a uint32"
+}

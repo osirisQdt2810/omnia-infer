@@ -1,0 +1,7 @@
+{
+  "input": {
+    "generation": 1.5
+  },
+  "message": "AgentEvent",
+  "reason": "an integer field takes no fraction"
+}

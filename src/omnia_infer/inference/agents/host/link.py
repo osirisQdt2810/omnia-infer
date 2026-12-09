@@ -1,0 +1,89 @@
+"""``CoordinatorLink``: an agent process's one connection to its coordinator: the three calls of
+the agent protocol, as proto3 JSON over HTTP/1.1 with the run's secret as a bearer token.
+
+Holds: ``LinkDown``, ``LinkRefused``, ``CoordinatorLink``.
+
+It never uses a proxy (``trust_env`` off): the coordinator is on loopback in phase 2, and an
+``HTTP_PROXY`` meant for the internet must not capture it.
+"""
+
+from __future__ import annotations
+
+from typing import ClassVar, Optional
+
+import httpx
+
+from omnia_infer.inference.agents.protocol import (
+    AGENT_WIRE,
+    AgentPaths,
+    Beat,
+    CommandBatch,
+    CommandPoll,
+    Lease,
+    Registration,
+    Report,
+)
+from omnia_infer.inference.agents.wire import WireError
+
+
+class LinkDown(ConnectionError):
+    """The coordinator could not be reached, or did not answer as it should: try again."""
+
+
+class LinkRefused(PermissionError):
+    """The coordinator refused this agent: a wrong secret (401), or a protocol version it does
+    not serve (404). Trying again cannot help."""
+
+
+class CoordinatorLink:
+    """``register``, ``report`` and ``commands`` against one coordinator URL."""
+
+    #: The statuses no retry can change.
+    REFUSED: ClassVar[frozenset[int]] = frozenset({401, 403, 404})
+
+    def __init__(self, url: str, secret: str, *, timeout: float = 10.0,
+                 transport: Optional[httpx.AsyncBaseTransport] = None) -> None:
+        self._timeout = timeout
+        self._client = httpx.AsyncClient(
+            base_url=url, trust_env=False, timeout=timeout, transport=transport,
+            headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"})
+
+    async def register(self, registration: Registration, *,
+                       timeout: Optional[float] = None) -> Lease:
+        return await self._call(AgentPaths.REGISTER, registration, Lease, timeout=timeout)
+
+    async def report(self, report: Report, *, timeout: Optional[float] = None) -> Beat:
+        return await self._call(AgentPaths.REPORT, report, Beat, timeout=timeout)
+
+    async def commands(self, poll: CommandPoll, wait: float, *,
+                       timeout: Optional[float] = None) -> CommandBatch:
+        """Long-poll: the coordinator holds the call up to ``wait`` seconds, so it may take that
+        much longer than ``timeout``."""
+        return await self._call(AgentPaths.POLL_COMMANDS, poll, CommandBatch,
+                                timeout=wait + (timeout or self._timeout))
+
+    async def _call(self, path: str, message, reply: type, *,
+                    timeout: Optional[float] = None):
+        """Post ``message`` to ``path``; the reply read as ``reply``. ``timeout``: for this call
+        (the link's own when None).
+
+        Raises:
+            LinkRefused: 401, 403 or 404.
+            LinkDown: no answer, another status, or an answer that is not a ``reply``.
+        """
+        try:
+            response = await self._client.post(path, content=AGENT_WIRE.dumps(message),
+                                               timeout=timeout or self._timeout)
+        except httpx.HTTPError as exc:
+            raise LinkDown(f"{path}: {type(exc).__name__}: {exc}") from exc
+        if response.status_code in self.REFUSED:
+            raise LinkRefused(f"{path}: {response.status_code} {response.text[:200]}")
+        if response.status_code != 200:
+            raise LinkDown(f"{path}: {response.status_code} {response.text[:200]}")
+        try:
+            return AGENT_WIRE.loads(reply, response.content)
+        except WireError as exc:
+            raise LinkDown(f"{path}: an unreadable reply: {exc}") from exc
+
+    async def aclose(self) -> None:
+        await self._client.aclose()

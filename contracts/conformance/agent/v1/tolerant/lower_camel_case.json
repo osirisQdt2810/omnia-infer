@@ -1,0 +1,52 @@
+{
+  "comment": "Proto3 JSON readers accept the lowerCamelCase names too.",
+  "expected": {
+    "agent_id": "cpu",
+    "agent_version": "0.13.0",
+    "snapshot": {
+      "slices": [
+        {
+          "devices": [
+            {
+              "device": {
+                "backend": "cpu",
+                "memory_total_mib": 65536,
+                "memory_used_mib": 12000
+              },
+              "eligibility": {
+                "code": "ELIGIBILITY_CODE_OFF",
+                "eligible": true
+              }
+            }
+          ],
+          "name": "cpu"
+        }
+      ]
+    }
+  },
+  "input": {
+    "agentId": "cpu",
+    "agentVersion": "0.13.0",
+    "snapshot": {
+      "slices": [
+        {
+          "devices": [
+            {
+              "device": {
+                "backend": "cpu",
+                "memoryTotalMib": 65536,
+                "memoryUsedMib": 12000
+              },
+              "eligibility": {
+                "code": "ELIGIBILITY_CODE_OFF",
+                "eligible": true
+              }
+            }
+          ],
+          "name": "cpu"
+        }
+      ]
+    }
+  },
+  "message": "Registration"
+}

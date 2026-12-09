@@ -1,0 +1,977 @@
+{
+  "file": [
+    {
+      "enumType": [
+        {
+          "name": "EligibilityCode",
+          "value": [
+            {
+              "name": "ELIGIBILITY_CODE_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "ELIGIBILITY_CODE_OFF",
+              "number": 1
+            },
+            {
+              "name": "ELIGIBILITY_CODE_UNSEEN",
+              "number": 2
+            },
+            {
+              "name": "ELIGIBILITY_CODE_IDLE",
+              "number": 3
+            },
+            {
+              "name": "ELIGIBILITY_CODE_OURS",
+              "number": 4
+            },
+            {
+              "name": "ELIGIBILITY_CODE_FOREIGN",
+              "number": 5
+            }
+          ]
+        },
+        {
+          "name": "ReplicaState",
+          "value": [
+            {
+              "name": "REPLICA_STATE_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "REPLICA_STATE_STARTING",
+              "number": 1
+            },
+            {
+              "name": "REPLICA_STATE_READY",
+              "number": 2
+            },
+            {
+              "name": "REPLICA_STATE_DRAINING",
+              "number": 3
+            },
+            {
+              "name": "REPLICA_STATE_STOPPED",
+              "number": 4
+            }
+          ]
+        },
+        {
+          "name": "EventKind",
+          "value": [
+            {
+              "name": "EVENT_KIND_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "EVENT_KIND_SPAWNED",
+              "number": 1
+            },
+            {
+              "name": "EVENT_KIND_READY",
+              "number": 2
+            },
+            {
+              "name": "EVENT_KIND_FAILED",
+              "number": 3
+            },
+            {
+              "name": "EVENT_KIND_STOPPED",
+              "number": 4
+            }
+          ]
+        },
+        {
+          "name": "ReasonCode",
+          "value": [
+            {
+              "name": "REASON_CODE_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "REASON_CODE_INSUFFICIENT_MEMORY",
+              "number": 1
+            },
+            {
+              "name": "REASON_CODE_IN_USE_BY_ANOTHER_USER",
+              "number": 2
+            },
+            {
+              "name": "REASON_CODE_START_FAILED",
+              "number": 3
+            },
+            {
+              "name": "REASON_CODE_UNKNOWN_REPLICA",
+              "number": 4
+            },
+            {
+              "name": "REASON_CODE_INVALID_LAUNCH",
+              "number": 5
+            }
+          ]
+        },
+        {
+          "name": "GaugeFormat",
+          "value": [
+            {
+              "name": "GAUGE_FORMAT_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "GAUGE_FORMAT_PROMETHEUS",
+              "number": 1
+            },
+            {
+              "name": "GAUGE_FORMAT_SLOTS",
+              "number": 2
+            }
+          ]
+        }
+      ],
+      "messageType": [
+        {
+          "field": [
+            {
+              "jsonName": "backend",
+              "label": "LABEL_OPTIONAL",
+              "name": "backend",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "index",
+              "label": "LABEL_OPTIONAL",
+              "name": "index",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "name",
+              "label": "LABEL_OPTIONAL",
+              "name": "name",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "memoryTotalMib",
+              "label": "LABEL_OPTIONAL",
+              "name": "memory_total_mib",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "memoryUsedMib",
+              "label": "LABEL_OPTIONAL",
+              "name": "memory_used_mib",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "utilizationPct",
+              "label": "LABEL_OPTIONAL",
+              "name": "utilization_pct",
+              "number": 6,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "hasComputeApps",
+              "label": "LABEL_OPTIONAL",
+              "name": "has_compute_apps",
+              "number": 7,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "env",
+              "label": "LABEL_REPEATED",
+              "name": "env",
+              "number": 8,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Device.EnvEntry"
+            },
+            {
+              "jsonName": "exclusive",
+              "label": "LABEL_OPTIONAL",
+              "name": "exclusive",
+              "number": 9,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "ownersKnown",
+              "label": "LABEL_OPTIONAL",
+              "name": "owners_known",
+              "number": 10,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "ownApps",
+              "label": "LABEL_OPTIONAL",
+              "name": "own_apps",
+              "number": 11,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "foreignApps",
+              "label": "LABEL_OPTIONAL",
+              "name": "foreign_apps",
+              "number": 12,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Device",
+          "nestedType": [
+            {
+              "field": [
+                {
+                  "jsonName": "key",
+                  "label": "LABEL_OPTIONAL",
+                  "name": "key",
+                  "number": 1,
+                  "type": "TYPE_STRING"
+                },
+                {
+                  "jsonName": "value",
+                  "label": "LABEL_OPTIONAL",
+                  "name": "value",
+                  "number": 2,
+                  "type": "TYPE_STRING"
+                }
+              ],
+              "name": "EnvEntry",
+              "options": {
+                "mapEntry": true
+              }
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "eligible",
+              "label": "LABEL_OPTIONAL",
+              "name": "eligible",
+              "number": 1,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "code",
+              "label": "LABEL_OPTIONAL",
+              "name": "code",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.agent.v1.EligibilityCode"
+            },
+            {
+              "jsonName": "detail",
+              "label": "LABEL_OPTIONAL",
+              "name": "detail",
+              "number": 3,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Eligibility"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "device",
+              "label": "LABEL_OPTIONAL",
+              "name": "device",
+              "number": 1,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Device"
+            },
+            {
+              "jsonName": "eligibility",
+              "label": "LABEL_OPTIONAL",
+              "name": "eligibility",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Eligibility"
+            }
+          ],
+          "name": "DeviceReport"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "name",
+              "label": "LABEL_OPTIONAL",
+              "name": "name",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "devices",
+              "label": "LABEL_REPEATED",
+              "name": "devices",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.DeviceReport"
+            }
+          ],
+          "name": "SliceReport"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "replicaId",
+              "label": "LABEL_OPTIONAL",
+              "name": "replica_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "state",
+              "label": "LABEL_OPTIONAL",
+              "name": "state",
+              "number": 3,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.agent.v1.ReplicaState"
+            },
+            {
+              "jsonName": "device",
+              "label": "LABEL_OPTIONAL",
+              "name": "device",
+              "number": 4,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Device"
+            },
+            {
+              "jsonName": "offloadFraction",
+              "label": "LABEL_OPTIONAL",
+              "name": "offload_fraction",
+              "number": 5,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "port",
+              "label": "LABEL_OPTIONAL",
+              "name": "port",
+              "number": 6,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "idleSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "idle_seconds",
+              "number": 7,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "generation",
+              "label": "LABEL_OPTIONAL",
+              "name": "generation",
+              "number": 8,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "pid",
+              "label": "LABEL_OPTIONAL",
+              "name": "pid",
+              "number": 9,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "ReplicaReport"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "requestsRunning",
+              "label": "LABEL_OPTIONAL",
+              "name": "requests_running",
+              "number": 1,
+              "oneofIndex": 0,
+              "proto3Optional": true,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "requestsWaiting",
+              "label": "LABEL_OPTIONAL",
+              "name": "requests_waiting",
+              "number": 2,
+              "oneofIndex": 1,
+              "proto3Optional": true,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "kvUsageFraction",
+              "label": "LABEL_OPTIONAL",
+              "name": "kv_usage_fraction",
+              "number": 3,
+              "oneofIndex": 2,
+              "proto3Optional": true,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "EngineLoad",
+          "oneofDecl": [
+            {
+              "name": "_requests_running"
+            },
+            {
+              "name": "_requests_waiting"
+            },
+            {
+              "name": "_kv_usage_fraction"
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "replicaId",
+              "label": "LABEL_OPTIONAL",
+              "name": "replica_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "load",
+              "label": "LABEL_OPTIONAL",
+              "name": "load",
+              "number": 3,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.EngineLoad"
+            }
+          ],
+          "name": "ReplicaLoad"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "slices",
+              "label": "LABEL_REPEATED",
+              "name": "slices",
+              "number": 1,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.SliceReport"
+            },
+            {
+              "jsonName": "replicas",
+              "label": "LABEL_REPEATED",
+              "name": "replicas",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.ReplicaReport"
+            },
+            {
+              "jsonName": "loads",
+              "label": "LABEL_REPEATED",
+              "name": "loads",
+              "number": 3,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.ReplicaLoad"
+            }
+          ],
+          "name": "Snapshot"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "agentId",
+              "label": "LABEL_OPTIONAL",
+              "name": "agent_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "agentVersion",
+              "label": "LABEL_OPTIONAL",
+              "name": "agent_version",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "pid",
+              "label": "LABEL_OPTIONAL",
+              "name": "pid",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "snapshot",
+              "label": "LABEL_OPTIONAL",
+              "name": "snapshot",
+              "number": 4,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Snapshot"
+            }
+          ],
+          "name": "Registration"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "epoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "epoch",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "leaseSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "lease_seconds",
+              "number": 2,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "heartbeatSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "heartbeat_seconds",
+              "number": 3,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "pollSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "poll_seconds",
+              "number": 4,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "Lease"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "kind",
+              "label": "LABEL_OPTIONAL",
+              "name": "kind",
+              "number": 1,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.agent.v1.EventKind"
+            },
+            {
+              "jsonName": "replicaId",
+              "label": "LABEL_OPTIONAL",
+              "name": "replica_id",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "generation",
+              "label": "LABEL_OPTIONAL",
+              "name": "generation",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "pid",
+              "label": "LABEL_OPTIONAL",
+              "name": "pid",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "reasonCode",
+              "label": "LABEL_OPTIONAL",
+              "name": "reason_code",
+              "number": 5,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.agent.v1.ReasonCode"
+            },
+            {
+              "jsonName": "detail",
+              "label": "LABEL_OPTIONAL",
+              "name": "detail",
+              "number": 6,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "AgentEvent"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "agentId",
+              "label": "LABEL_OPTIONAL",
+              "name": "agent_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "epoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "epoch",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "events",
+              "label": "LABEL_REPEATED",
+              "name": "events",
+              "number": 3,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.AgentEvent"
+            },
+            {
+              "jsonName": "snapshot",
+              "label": "LABEL_OPTIONAL",
+              "name": "snapshot",
+              "number": 4,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Snapshot"
+            }
+          ],
+          "name": "Report"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "reregister",
+              "label": "LABEL_OPTIONAL",
+              "name": "reregister",
+              "number": 1,
+              "type": "TYPE_BOOL"
+            }
+          ],
+          "name": "Beat"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "path",
+              "label": "LABEL_OPTIONAL",
+              "name": "path",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "format",
+              "label": "LABEL_OPTIONAL",
+              "name": "format",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.agent.v1.GaugeFormat"
+            },
+            {
+              "jsonName": "running",
+              "label": "LABEL_REPEATED",
+              "name": "running",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "waiting",
+              "label": "LABEL_REPEATED",
+              "name": "waiting",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "kvUsage",
+              "label": "LABEL_REPEATED",
+              "name": "kv_usage",
+              "number": 5,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "EngineGauges"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "argv",
+              "label": "LABEL_REPEATED",
+              "name": "argv",
+              "number": 1,
+              "options": {
+                "debugRedact": true
+              },
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "env",
+              "label": "LABEL_REPEATED",
+              "name": "env",
+              "number": 2,
+              "options": {
+                "debugRedact": true
+              },
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.WorkerLaunch.EnvEntry"
+            },
+            {
+              "jsonName": "healthPath",
+              "label": "LABEL_OPTIONAL",
+              "name": "health_path",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "readyTimeoutSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "ready_timeout_seconds",
+              "number": 4,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "libraryDirs",
+              "label": "LABEL_REPEATED",
+              "name": "library_dirs",
+              "number": 5,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "deviceMib",
+              "label": "LABEL_OPTIONAL",
+              "name": "device_mib",
+              "number": 6,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "gauges",
+              "label": "LABEL_OPTIONAL",
+              "name": "gauges",
+              "number": 7,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.EngineGauges"
+            }
+          ],
+          "name": "WorkerLaunch",
+          "nestedType": [
+            {
+              "field": [
+                {
+                  "jsonName": "key",
+                  "label": "LABEL_OPTIONAL",
+                  "name": "key",
+                  "number": 1,
+                  "type": "TYPE_STRING"
+                },
+                {
+                  "jsonName": "value",
+                  "label": "LABEL_OPTIONAL",
+                  "name": "value",
+                  "number": 2,
+                  "type": "TYPE_STRING"
+                }
+              ],
+              "name": "EnvEntry",
+              "options": {
+                "mapEntry": true
+              }
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "replicaId",
+              "label": "LABEL_OPTIONAL",
+              "name": "replica_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "device",
+              "label": "LABEL_OPTIONAL",
+              "name": "device",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Device"
+            },
+            {
+              "jsonName": "offloadFraction",
+              "label": "LABEL_OPTIONAL",
+              "name": "offload_fraction",
+              "number": 3,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "generation",
+              "label": "LABEL_OPTIONAL",
+              "name": "generation",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "port",
+              "label": "LABEL_OPTIONAL",
+              "name": "port",
+              "number": 6,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "LoadOrder"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "order",
+              "label": "LABEL_OPTIONAL",
+              "name": "order",
+              "number": 1,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.LoadOrder"
+            },
+            {
+              "jsonName": "launch",
+              "label": "LABEL_OPTIONAL",
+              "name": "launch",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.WorkerLaunch"
+            }
+          ],
+          "name": "PlaceCommand"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "replicaId",
+              "label": "LABEL_OPTIONAL",
+              "name": "replica_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "generation",
+              "label": "LABEL_OPTIONAL",
+              "name": "generation",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "reason",
+              "label": "LABEL_OPTIONAL",
+              "name": "reason",
+              "number": 3,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "UnloadCommand"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "commandId",
+              "label": "LABEL_OPTIONAL",
+              "name": "command_id",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "place",
+              "label": "LABEL_OPTIONAL",
+              "name": "place",
+              "number": 2,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.PlaceCommand"
+            },
+            {
+              "jsonName": "unload",
+              "label": "LABEL_OPTIONAL",
+              "name": "unload",
+              "number": 3,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.UnloadCommand"
+            }
+          ],
+          "name": "Command",
+          "oneofDecl": [
+            {
+              "name": "body"
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "agentId",
+              "label": "LABEL_OPTIONAL",
+              "name": "agent_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "epoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "epoch",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "acked",
+              "label": "LABEL_OPTIONAL",
+              "name": "acked",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "CommandPoll"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "commands",
+              "label": "LABEL_REPEATED",
+              "name": "commands",
+              "number": 1,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Command"
+            },
+            {
+              "jsonName": "reregister",
+              "label": "LABEL_OPTIONAL",
+              "name": "reregister",
+              "number": 2,
+              "type": "TYPE_BOOL"
+            }
+          ],
+          "name": "CommandBatch"
+        }
+      ],
+      "name": "omnia/agent/v1/agent.proto",
+      "package": "omnia.agent.v1",
+      "service": [
+        {
+          "method": [
+            {
+              "inputType": ".omnia.agent.v1.Registration",
+              "name": "Register",
+              "outputType": ".omnia.agent.v1.Lease"
+            },
+            {
+              "inputType": ".omnia.agent.v1.Report",
+              "name": "Report",
+              "outputType": ".omnia.agent.v1.Beat"
+            },
+            {
+              "inputType": ".omnia.agent.v1.CommandPoll",
+              "name": "PollCommands",
+              "outputType": ".omnia.agent.v1.CommandBatch"
+            }
+          ],
+          "name": "AgentControl"
+        }
+      ],
+      "syntax": "proto3"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "detail": "nvidia:1 has 18000 MiB free; qwen3-4b holds 20480 MiB",
+  "generation": 3,
+  "kind": "EVENT_KIND_FAILED",
+  "reason_code": "REASON_CODE_INSUFFICIENT_MEMORY",
+  "replica_id": "qwen3-4b#2"
+}

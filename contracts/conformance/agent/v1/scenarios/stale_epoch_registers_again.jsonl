@@ -1,0 +1,8 @@
+{"comment": "A report or poll for an epoch the coordinator does not hold is told to register again."}
+{"call": "/omnia.agent.v1.AgentControl/Register", "body": {"agent_id": "cpu"}, "status": 200, "reply": {"epoch": 1}}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "cpu", "epoch": 1}, "status": 200, "reply": {}}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "cpu", "epoch": 2}, "status": 200, "reply": {"reregister": true}}
+{"call": "/omnia.agent.v1.AgentControl/PollCommands", "body": {"agent_id": "cpu", "epoch": 9}, "status": 200, "reply": {"reregister": true}}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "nobody", "epoch": 1}, "status": 200, "reply": {"reregister": true}}
+{"call": "/omnia.agent.v1.AgentControl/Register", "body": {"agent_id": "cpu"}, "status": 200, "reply": {"epoch": 2}}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "cpu", "epoch": 1}, "status": 200, "reply": {"reregister": true}}

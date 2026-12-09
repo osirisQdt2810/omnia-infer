@@ -27,6 +27,7 @@ MAX_MAIN_LINES = 10
 N6_EXCEPTIONS = {
     "viet_tts": ("viettts", "N1: 'viet_tts.py' would end in 'tts', its own package's word"),
     "token": ("tokens", "N3: 'token' is a stdlib module"),
+    "fake-engine": ("fake_engine", "a module name cannot hold '-'"),
 }
 
 

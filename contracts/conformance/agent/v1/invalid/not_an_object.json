@@ -1,0 +1,7 @@
+{
+  "input": [
+    true
+  ],
+  "message": "Beat",
+  "reason": "a message is a JSON object"
+}

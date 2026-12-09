@@ -1,29 +1,20 @@
 """``LocalAgent``: this whole machine as one in-process node agent (§5.5, phase 1).
 
 It owns the machine's device probes (and sets their ``exclusive`` flags), reports their
-devices with each one's eligibility, and starts, stops and marks the replica processes on it.
-It supervises those through the :class:`ReplicaProcess` protocol, which the serving layer's
-``Worker`` satisfies; it never imports serving. Reads are live in-process: one inventory is one
-probe read, as placement always made.
+devices with each one's eligibility, and starts, stops and marks the replica processes on it
+(``SupervisingAgent``'s part). It supervises those through the ``ReplicaProcess`` protocol,
+which the serving layer's ``Worker`` satisfies; it never imports serving. Reads are live
+in-process: one inventory is one probe read, as placement always made. An agent process
+(``omnia-infer agent``) runs one over its own device, under ``AgentRuntime``.
 
 Its engines' load is pulled on demand: each ready replica's ``gauges`` path is fetched on
 loopback and read into one shape (D12). Nothing in the gateway renders it yet.
-
-Holds: ``ReplicaProcess``, ``LocalAgent``.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import (
-    TYPE_CHECKING,
-    Callable,
-    ClassVar,
-    Iterable,
-    MutableMapping,
-    Optional,
-    Protocol,
-)
+from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, MutableMapping
 
 import httpx
 
@@ -32,45 +23,17 @@ from omnia_infer.inference.agents.messages import (
     LoadOrder,
     LoadSnapshot,
     ReplicaLoad,
-    ReplicaReport,
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.inference.agents.node import NodeAgent, UnknownReplica
+from omnia_infer.inference.agents.supervisor import ReplicaProcess, SupervisingAgent
 from omnia_infer.inference.engines.gauges import EngineLoad
 
 if TYPE_CHECKING:
-    from omnia_infer.devices import Device, DeviceProbe
-    from omnia_infer.inference.engines.launch import WorkerLaunch
+    from omnia_infer.devices import DeviceProbe
 
 
-class ReplicaProcess(Protocol):
-    """One replica process on this machine, as the agent supervises it."""
-
-    replica_id: str
-    model_id: str
-    port: int
-    offload: float
-    launch_spec: Optional["WorkerLaunch"]
-
-    @property
-    def running(self) -> bool: ...
-
-    @property
-    def device(self) -> Optional["Device"]: ...
-
-    @property
-    def loading(self) -> bool: ...
-
-    def idle_seconds(self) -> float: ...
-
-    async def load(self, device: "Device", *, offload: float = 0.0,
-                   launched: Optional[Callable[[], None]] = None) -> None: ...
-
-    async def unload(self, reason: str) -> None: ...
-
-
-class LocalAgent(NodeAgent):
+class LocalAgent(SupervisingAgent):
     """The whole machine, in this process."""
 
     #: How long one engine's gauges may take to answer before its load counts as unknown.
@@ -83,18 +46,11 @@ class LocalAgent(NodeAgent):
         """Keeps ``probes`` by reference (one slice each) and sets each probe's ``exclusive``
         (its busy signals waived) and ``user_exclusive`` (``[devices] exclusive``).
         ``workers()`` lists every replica process on this machine, each time it is asked."""
+        super().__init__(workers, agent_id)
         self._probes = probes
         for probe in probes.values():
             probe.exclusive = exclusive
             probe.user_exclusive = user_exclusive
-        self._workers = workers
-        self._agent_id = agent_id
-        #: The ids marked draining (:meth:`drain`); the only state the agent keeps.
-        self._draining: set[str] = set()
-
-    @property
-    def agent_id(self) -> str:
-        return self._agent_id
 
     # --- reads -------------------------------------------------------------------------------
     def slices(self) -> tuple[str, ...]:
@@ -105,47 +61,9 @@ class LocalAgent(NodeAgent):
         return SliceReport(slice_name, tuple(DeviceReport(d, probe.eligibility(d))
                                              for d in probe.effective_devices()))
 
-    def replicas(self) -> tuple[ReplicaReport, ...]:
-        return tuple(self._report(worker) for worker in self._workers())
-
-    def _report(self, worker: ReplicaProcess) -> ReplicaReport:
-        running = worker.running
-        if not running:
-            state = ReplicaState.STOPPED
-        elif worker.replica_id in self._draining:
-            state = ReplicaState.DRAINING
-        elif worker.loading:
-            state = ReplicaState.STARTING
-        else:
-            state = ReplicaState.READY
-        return ReplicaReport(worker.replica_id, worker.model_id, state, device=worker.device,
-                             offload=worker.offload if running else 0.0, port=worker.port,
-                             idle_seconds=worker.idle_seconds())
-
-    def _find(self, replica_id: str) -> Optional[ReplicaProcess]:
-        return next((w for w in self._workers() if w.replica_id == replica_id), None)
-
-    # --- commands ----------------------------------------------------------------------------
-    async def load(self, order: LoadOrder, *,
-                   launched: Optional[Callable[[], None]] = None) -> ReplicaReport:
-        worker = self._find(order.replica_id)
-        if worker is None:
-            raise UnknownReplica(f"no replica {order.replica_id!r} on agent {self.agent_id!r}")
-        await worker.load(order.device, offload=order.offload, launched=launched)
-        return self._report(worker)
-
-    async def unload(self, replica_id: str, reason: str) -> None:
-        worker = self._find(replica_id)
-        if worker is None:
-            return
-        await worker.unload(reason)
-        self._draining.discard(replica_id)
-
-    def drain(self, replica_id: str) -> None:
-        self._draining.add(replica_id)
-
-    def undrain(self, replica_id: str) -> None:
-        self._draining.discard(replica_id)
+    def _host_for(self, order: LoadOrder) -> None:
+        """Every replica of this machine starts itself, in this process."""
+        return None
 
     # --- engine load -------------------------------------------------------------------------
     async def engine_load(self) -> LoadSnapshot:

@@ -1,0 +1,3 @@
+{"comment": "The version is in the path: a version the coordinator does not serve is 404."}
+{"call": "/omnia.agent.v2.AgentControl/Register", "body": {"agent_id": "cpu"}, "status": 404, "reply": {"code": "not_found"}}
+{"call": "/agent/v1/register", "body": {"agent_id": "cpu"}, "status": 404, "reply": {"code": "not_found"}}

@@ -1,0 +1,12 @@
+{
+  "comment": "An engine load of 0 is known and written; one left out is unknown.",
+  "expected": {
+    "kv_usage_fraction": 0.0,
+    "requests_running": 0
+  },
+  "input": {
+    "kv_usage_fraction": 0,
+    "requests_running": 0
+  },
+  "message": "EngineLoad"
+}

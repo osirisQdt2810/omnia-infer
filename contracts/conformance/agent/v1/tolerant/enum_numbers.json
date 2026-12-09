@@ -1,0 +1,12 @@
+{
+  "comment": "An enum may be written as its number.",
+  "expected": {
+    "replica_id": "m#1",
+    "state": "REPLICA_STATE_READY"
+  },
+  "input": {
+    "replica_id": "m#1",
+    "state": 2
+  },
+  "message": "ReplicaReport"
+}

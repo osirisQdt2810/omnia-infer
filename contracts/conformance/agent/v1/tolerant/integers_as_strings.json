@@ -1,0 +1,16 @@
+{
+  "comment": "Proto3 JSON writes 64-bit integers as strings; a reader of these 32-bit ones accepts both.",
+  "expected": {
+    "epoch": 7,
+    "heartbeat_seconds": 1.0,
+    "lease_seconds": 5.0,
+    "poll_seconds": 2.0
+  },
+  "input": {
+    "epoch": "7",
+    "heartbeat_seconds": 1,
+    "lease_seconds": "5",
+    "poll_seconds": 2.0
+  },
+  "message": "Lease"
+}

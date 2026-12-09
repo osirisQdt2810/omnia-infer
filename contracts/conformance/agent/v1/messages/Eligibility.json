@@ -1,0 +1,5 @@
+{
+  "code": "ELIGIBILITY_CODE_OURS",
+  "detail": "only this server's own processes",
+  "eligible": true
+}

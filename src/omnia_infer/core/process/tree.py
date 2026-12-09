@@ -10,6 +10,11 @@ means ending its whole tree, and each operating system has its own way to hold a
   (:class:`~omnia_infer.core.process.windows_job.WindowsJob`).
 
 A model's replica (the serving layer's ``Worker``) only ever talks to this interface.
+
+A tree whose owner died without stopping it (a node agent killed with its engines still running,
+§5.5 phase 2) is ended from outside by the ids its owner last reported: :meth:`ProcessTree.
+end_orphans`. On POSIX that is the group id; on Windows nothing is left to end, as a closed job
+already ended its processes.
 """
 
 from __future__ import annotations
@@ -19,7 +24,7 @@ import asyncio
 import os
 import subprocess
 import time
-from typing import IO, Optional, Sequence
+from typing import IO, Iterable, Optional, Sequence
 
 
 class ProcessTree(abc.ABC):
@@ -29,6 +34,17 @@ class ProcessTree(abc.ABC):
         self.leader = leader
         #: The leader is reaped and what was left of the tree was killed when that was found.
         self.over = False
+
+    @property
+    def pid(self) -> int:
+        """The leader's process id: on POSIX also the id of its group."""
+        return self.leader.pid
+
+    @classmethod
+    def end_orphans(cls, pids: Iterable[int]) -> None:
+        """End the trees led by ``pids`` whose owner is gone without stopping them. Nothing to
+        do where the operating system ends them with their owner (a Windows job)."""
+        return None
 
     @classmethod
     def for_platform(cls) -> type[ProcessTree]:

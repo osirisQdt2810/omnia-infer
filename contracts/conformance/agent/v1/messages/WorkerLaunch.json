@@ -1,0 +1,33 @@
+{
+  "argv": [
+    "vllm",
+    "serve",
+    "/models/qwen3-4b",
+    "--port",
+    "41873",
+    "--api-key",
+    "s3cret"
+  ],
+  "device_mib": 20480,
+  "env": {
+    "HF_HUB_OFFLINE": "1"
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "vllm:kv_cache_usage_perc"
+    ],
+    "path": "/metrics",
+    "running": [
+      "vllm:num_requests_running"
+    ],
+    "waiting": [
+      "vllm:num_requests_waiting"
+    ]
+  },
+  "health_path": "/health",
+  "library_dirs": [
+    "/opt/cuda/lib"
+  ],
+  "ready_timeout_seconds": 900.0
+}

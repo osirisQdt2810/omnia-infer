@@ -1,0 +1,6 @@
+{
+  "epoch": 4,
+  "heartbeat_seconds": 1.0,
+  "lease_seconds": 5.0,
+  "poll_seconds": 2.0
+}

@@ -3,7 +3,8 @@ tests ``src/omnia_infer/<path>/<module>.py`` (or the package ``<module>/``, or t
 folder itself is), so a test is found where its subject lives.
 
 Repository-level tests sit at ``tests/`` and test the repository, not a module; the architecture
-checks live in ``tests/architecture/``.
+checks live in ``tests/architecture/``, and the contract checks (the schemas and conformance
+vectors of the repository's ``contracts/``, D16) in ``tests/contracts/``.
 """
 
 from __future__ import annotations
@@ -19,13 +20,15 @@ TESTS = Path(__file__).resolve().parents[1]
 REPOSITORY_TESTS = frozenset({"test_repository.py", "test_version_lockstep.py",
                               "test_lock_engines.py", "test_review_shards.py",
                               "test_private_denylist.py"})
+#: ``tests/`` folders about the repository, not a module: its architecture, its contracts.
+NOT_MIRRORED = frozenset({"architecture", "contracts"})
 
 
 def subjectless_tests(tests: Path, source: Path) -> list[str]:
     bad = []
     for test in sorted(tests.rglob("test_*.py")):
         rel = test.relative_to(tests)
-        if rel.parts[0] == "architecture" or (len(rel.parts) == 1 and rel.name in
+        if rel.parts[0] in NOT_MIRRORED or (len(rel.parts) == 1 and rel.name in
                                                REPOSITORY_TESTS):
             continue
         folder = source.joinpath(*rel.parts[:-1])

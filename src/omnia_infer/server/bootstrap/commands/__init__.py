@@ -9,6 +9,8 @@
     bench.py     BenchCommand: ``bench`` — TTFT, TPOT, throughput and goodput of an endpoint
     admin/       InitCommand, ModelsCommand, EnginesCommand (D7): the
                  operator's own, over the services, not over HTTP
+    node/        AgentCommand, FakeEngineCommand: ``agent`` and ``fake-engine``, the
+                 processes a node runs under the gateway
 
 Each command imports the Container, the API and the services inside ``run()`` only, so
 ``--help`` stays cheap.
@@ -22,14 +24,16 @@ from omnia_infer.server.bootstrap.commands.admin import (
 from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
 from omnia_infer.server.bootstrap.commands.bench import BenchCommand
 from omnia_infer.server.bootstrap.commands.devices import DevicesCommand
+from omnia_infer.server.bootstrap.commands.node import AgentCommand, FakeEngineCommand
 from omnia_infer.server.bootstrap.commands.openapi import OpenApiCommand
 from omnia_infer.server.bootstrap.commands.serve import ServeCommand
 from omnia_infer.server.bootstrap.commands.tokens import TokenCommand
 
 #: Every subcommand, in the order ``omnia-infer --help`` lists them.
 COMMANDS: tuple[type[Command], ...] = (ServeCommand, InitCommand, ModelsCommand, EnginesCommand,
-                                      OpenApiCommand, TokenCommand, DevicesCommand, BenchCommand)
+                                      OpenApiCommand, TokenCommand, DevicesCommand, BenchCommand,
+                                      AgentCommand, FakeEngineCommand)
 
-__all__ = ["COMMANDS", "USAGE", "BenchCommand", "Command", "DevicesCommand", "EnginesCommand",
-           "Failure", "InitCommand", "ModelsCommand", "OpenApiCommand", "ServeCommand",
-           "TokenCommand"]
+__all__ = ["COMMANDS", "USAGE", "AgentCommand", "BenchCommand", "Command", "DevicesCommand",
+           "EnginesCommand", "FakeEngineCommand", "Failure", "InitCommand", "ModelsCommand",
+           "OpenApiCommand", "ServeCommand", "TokenCommand"]

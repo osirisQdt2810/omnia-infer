@@ -1,0 +1,10 @@
+{
+  "input": {
+    "agent_id": "cpu",
+    "events": {
+      "kind": "EVENT_KIND_READY"
+    }
+  },
+  "message": "Report",
+  "reason": "a repeated field is a list"
+}

@@ -22,6 +22,13 @@ waiting for its seat is given up when the pool starts draining: it holds nothing
 would wait for placement's turn, which the load the pool drains for holds until the pool is
 idle.
 
+With agent processes (``serve --agents per-gpu``) a replica can also end because its agent was
+lost. The pool then starts it again at once (:meth:`WorkerPool.revive`, on the coordinator's
+word), and with ``resend_unsent`` a request that had not reached an engine is sent again rather
+than failed, until ``load_wait_seconds``: one whose replica was lost while it waited for a slot
+or for its start, or whose connection to the engine was refused. Never one whose request had
+begun to be sent. A desktop's pools never resend.
+
 Holds: ``PendingRegistration``, ``WorkerPool``.
 """
 
@@ -32,11 +39,18 @@ import dataclasses
 import logging
 import math
 import time
-from typing import TYPE_CHECKING, Awaitable, Callable, Optional
+from typing import TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional
+
+import httpx
 
 from omnia_infer.core.process.loopback_port import LoopbackPort
+from omnia_infer.inference.agents import AgentLost
 from omnia_infer.inference.serving.metrics import RefMeter
-from omnia_infer.inference.serving.replicas.request_queue import QueueFull, RequestQueue
+from omnia_infer.inference.serving.replicas.request_queue import (
+    LoadTimeout,
+    QueueFull,
+    RequestQueue,
+)
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing import Candidate, RouteRequest
 
@@ -52,6 +66,12 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 #: What finds a replica a seat: placement's own ``place()``, or ``place_spare()``.
 Place = Callable[[], Awaitable["Seat"]]
+#: A request's connection to its engine failed before a byte reached it: safe to send again.
+_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout)
+
+
+class _Unsent(Exception):
+    """A request that never reached an engine, and why: it may be sent again."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -76,14 +96,19 @@ class WorkerPool:
     load_wait_seconds: float = 300.0
     #: Seconds every running replica must stay full before another one starts.
     scale_out_after_seconds: float = 10.0
+    #: The pause before a request that was not sent is sent again.
+    resend_pause_seconds: ClassVar[float] = 0.1
 
     def __init__(self, model_id: str, required_mib: int, logs_dir: "Path", *,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
                 max_concurrency: int = 1, max_replicas: int = 1,
-                offloadable: bool = False, router: Optional["Router"] = None) -> None:
+                offloadable: bool = False, router: Optional["Router"] = None,
+                resend_unsent: bool = False) -> None:
         """``offloadable``: its engine can keep part of the weights in system RAM, so placement
         may seat it on a GPU a little too small for all of them. ``router``: how a request
-        chooses among its running replicas (None: the least loaded, ties to the first)."""
+        chooses among its running replicas (None: the least loaded, ties to the first).
+        ``resend_unsent``: send a request again when it never reached an engine (agent
+        processes only; see the module's docstring)."""
         self.model_id = model_id
         self.required_mib = required_mib
         self._logs_dir = logs_dir
@@ -92,6 +117,7 @@ class WorkerPool:
         self.max_replicas = max_replicas
         self.offloadable = offloadable
         self.router = router
+        self.resend_unsent = resend_unsent
         self._workers: list[Worker] = []
         self._queues: list[RequestQueue] = []
         self._listeners: list[Callable[[], None]] = []
@@ -283,17 +309,85 @@ class WorkerPool:
         Returns ``(response, worker)`` — the caller tells ``worker`` once a streamed reply
         ends (:class:`~omnia_infer.server.api.routes.openai.stream_relay.StreamRelay`), so it
         counts in flight, and the idle clock restarts, only when the stream really finished.
+        With :attr:`resend_unsent`, a request that never reached an engine is sent again until
+        :attr:`load_wait_seconds` (then ``LoadTimeout``).
         """
         try:
             request = self.router.read(body, headers) if self.router is not None else None
-            worker, queue = await self.pick(place, spare, request)
-            began = time.perf_counter()
-            async with queue.admit():
-                self.meter.waited("slot", time.perf_counter() - began)
-                response = await worker.send(method, path, body, headers)
-            return response, worker
+            if not self.resend_unsent:
+                return await self._attempt(place, spare, request, method, path, body, headers)
+            return await self._resending(place, spare, request, method, path, body, headers)
         finally:
             self._changed()
+
+    async def _attempt(self, place: Place, spare: Optional[Place],
+                       request: Optional[RouteRequest], method: str, path: str, body: bytes,
+                       headers: dict) -> tuple:
+        """One try: pick a replica, take a slot, send. With :attr:`resend_unsent`, a try that
+        never reached an engine raises ``_Unsent``."""
+        try:
+            worker, queue = await self.pick(place, spare, request)
+        except AgentLost as exc:
+            if self.resend_unsent:
+                raise _Unsent(str(exc)) from exc
+            raise
+        began = time.perf_counter()
+        async with queue.admit():
+            self.meter.waited("slot", time.perf_counter() - began)
+            if self.resend_unsent and not worker.running:
+                raise _Unsent(f"{worker.replica_id} ended while the request waited")
+            try:
+                response = await worker.send(method, path, body, headers)
+            except _NOT_SENT as exc:
+                if self.resend_unsent:
+                    raise _Unsent(f"{worker.replica_id} refused it: {exc!r}") from exc
+                raise
+        return response, worker
+
+    async def _resending(self, place: Place, spare: Optional[Place],
+                         request: Optional[RouteRequest], method: str, path: str, body: bytes,
+                         headers: dict) -> tuple:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.load_wait_seconds
+        while True:
+            try:
+                return await self._attempt(place, spare, request, method, path, body, headers)
+            except _Unsent as exc:
+                if loop.time() + self.resend_pause_seconds >= deadline:
+                    raise LoadTimeout(f"{self.model_id!r} could not take the request within "
+                                      f"{self.load_wait_seconds:.0f}s: {exc}") from exc
+                _LOG.info("[%s] a request that was not sent is sent again: %s",
+                          self.model_id, exc)
+                await asyncio.sleep(self.resend_pause_seconds)
+
+    # --- replicas whose agent was lost -----------------------------------------------------------
+    def revive(self, place: Place, spare: Optional[Place] = None) -> int:
+        """Start again, in the background, every replica whose run ended by itself (its agent
+        was lost, or it crashed) and is not starting already: the first on ``place`` when no
+        other replica runs, any other on ``spare`` (skipped without one). Nothing while the
+        pool drains. Returns how many starts were begun."""
+        if self.draining:
+            return 0
+        begun = 0
+        for worker in self._workers:
+            if not worker.ended or worker.starting:
+                continue
+            others = any(w.running for w in self._workers if w is not worker)
+            seat = spare if others or begun else place
+            if seat is None:
+                continue
+            _LOG.info("[%s] %s ended; starting it again", self.model_id, worker.replica_id)
+            worker.begin(seat, self.load_wait_seconds).add_done_callback(self._revived)
+            begun += 1
+        return begun
+
+    def _revived(self, start: "asyncio.Future[None]") -> None:
+        """A revived start ended; a failure is only logged (the requests waiting for it see it
+        themselves). Either way a load waiting for room looks again."""
+        error = None if start.cancelled() else start.exception()
+        if error is not None:
+            _LOG.info("[%s] not started again: %s", self.model_id, error)
+        self._changed()
 
     def status(self) -> dict:
         """The model, its replicas (each with its load, ``in_flight``) and its requests in

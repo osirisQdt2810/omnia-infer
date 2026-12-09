@@ -5,6 +5,14 @@ pool's data handle: requests go straight to it (§5.3, "direct to replica"). It 
 the seat placement found (``Seat.take``): the seat's agent orders the load, and the agent calls
 :meth:`Worker.load` here.
 
+In phase 2 (``serve --agents per-gpu``) the coordinator keeps one ``Worker`` per replica as its
+handle, while an agent process runs the replica with a ``Worker`` of its own. Loaded with a
+``host`` (the agent session holding the device), it takes a fresh loopback port, builds the
+launch, and orders the run there (:meth:`Worker._run_on`): its process half is then a
+``ReplicaRun`` driven by the agent's events, and requests still go straight to the engine's
+port. The lock, the launch, the generation, the meter, :meth:`send`, idle time and status stay
+here, the same in both phases.
+
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
 ``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`, its
 ``generation``, counted up at each launch); what to run is
@@ -33,12 +41,14 @@ from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
 from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.inference.agents import LoadOrder, ReplicaStartFailed
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
+    from omnia_infer.inference.agents import ReplicaHost, ReplicaRun
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
 _LOG = logging.getLogger(__name__)
@@ -61,7 +71,7 @@ class LocalProcessLauncher:
         return self.process_tree.launch(list(launch.argv), env=env, stdout=log, stderr=log)
 
 
-class WorkerStartFailed(RuntimeError):
+class WorkerStartFailed(ReplicaStartFailed):
     """The replica did not come up; the message names why (the run log's tail)."""
 
 
@@ -96,7 +106,8 @@ class Worker:
         self.meter = meter or RefMeter.detached(model_id)
         self._log = RunLog(logs_dir, model_id)
         self._port = LoopbackPort(port)
-        self._group: Optional["ProcessTree"] = None
+        #: Its run: a process tree here, or a run on an agent process.
+        self._group: Optional["ProcessTree | ReplicaRun"] = None
         self._device: Optional["Device"] = None
         self._lock = asyncio.Lock()
         self._stopping: Optional[asyncio.Task] = None
@@ -119,6 +130,16 @@ class Worker:
     @property
     def device(self) -> Optional["Device"]:
         return self._device if self.running else None
+
+    @property
+    def pid(self) -> int:
+        """Its run's leader (on POSIX also its group's id); 0 when there is none."""
+        return getattr(self._group, "pid", 0) if self._group is not None else 0
+
+    @property
+    def ended(self) -> bool:
+        """Whether its run ended without being stopped: it crashed, or its agent was lost."""
+        return self._group is not None and self._group.poll() is not None
 
     def idle_seconds(self) -> float:
         return time.monotonic() - self._last_used if self._last_used else 0.0
@@ -177,10 +198,12 @@ class Worker:
         }
 
     async def load(self, device: "Device", *, offload: float = 0.0,
-                   launched: Optional[Callable[[], None]] = None) -> None:
+                   launched: Optional[Callable[[], None]] = None,
+                   host: Optional["ReplicaHost"] = None) -> None:
         """Start the replica on ``device`` (``offload`` of its weights in system RAM) if it is
         not running; waits for health. ``launched()`` is called once its process has started:
-        from then on it counts on its device (placement's turn may pass to the next load)."""
+        from then on it counts on its device (placement's turn may pass to the next load).
+        ``host``: the agent process to run it on (phase 2); None runs it here."""
         async with self._lock:
             if self.running:
                 return
@@ -193,11 +216,14 @@ class Worker:
             began, outcome = time.perf_counter(), "failed"
             try:
                 self.offload = offload
-                self.generation += 1
-                group = self._launch(device)
-                if launched is not None:
-                    launched()
-                await self._wait_until_ready(group)
+                if host is not None:
+                    await self._run_on(host, device, launched)
+                else:
+                    self.generation += 1
+                    group = self._launch(device)
+                    if launched is not None:
+                        launched()
+                    await self._wait_until_ready(group)
                 outcome = "ok"
             except BaseException as exc:
                 outcome = self._outcome_of(exc)
@@ -215,6 +241,33 @@ class Worker:
         if isinstance(exc, asyncio.CancelledError):
             return "cancelled"
         return "failed"
+
+    async def _run_on(self, host: "ReplicaHost", device: "Device",
+                      launched: Optional[Callable[[], None]]) -> None:
+        """Order this run on ``host``, on a fresh loopback port (a lost agent's engine may still
+        hold the last one), and wait until it is ready, within
+        :attr:`startup_timeout_seconds`."""
+        self.port = LoopbackPort.any_free(besides=(self.port,))
+        self._port = LoopbackPort(self.port)
+        self.launch_spec = self._launch_factory(self.port, device, self.offload)
+        self.generation += 1
+        run = host.start(LoadOrder(self.replica_id, device, self.offload, model=self.model_id,
+                                   generation=self.generation, port=self.port),
+                         self.launch_spec)
+        self._group, self._device = run, device
+        self._started_at = self._last_used = time.monotonic()
+
+        async def started() -> None:
+            await run.spawned()
+            if launched is not None:
+                launched()
+            await run.ready()
+
+        try:
+            await asyncio.wait_for(started(), self.startup_timeout_seconds)
+        except asyncio.TimeoutError:
+            raise WorkerStartFailed(f"{self.model_id!r} did not become ready within "
+                                    f"{self.startup_timeout_seconds:.0f}s") from None
 
     def _launch(self, device: "Device") -> "ProcessTree":
         if not self._port.is_free():

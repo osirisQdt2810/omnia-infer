@@ -5,7 +5,9 @@ the right pool, and shares devices between them through one ``Placement`` per sl
 It is the coordinator over one node agent (§5.1, phase 1): it reads devices and running
 replicas only through its ``NodeAgent`` (a ``LocalAgent`` owning this machine's probes and the
 pools' workers), and orders every cold load, eviction and drain through it. A request to a
-running replica goes straight to it, as before (§5.3).
+running replica goes straight to it, as before (§5.3). With agent processes (phase 2) its
+agent comes from ``agent_factory`` (a ``RemoteAgent`` over every agent of this host), and when
+one is lost :meth:`ModelManager.revive` starts its replicas again elsewhere at once.
 
 Registered is not running: a pool starts its replica when a request needs it, and the idle
 reaper (or placement, making room) unloads it again.
@@ -18,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
-from typing import TYPE_CHECKING, Iterator, Mapping, Optional
+from typing import TYPE_CHECKING, Callable, Iterator, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
@@ -33,7 +35,7 @@ from omnia_infer.inference.serving.scheduling.placement import Placement, Reside
 
 if TYPE_CHECKING:
     from omnia_infer.devices import DeviceProbe
-    from omnia_infer.inference.serving.replicas.pool import WorkerPool
+    from omnia_infer.inference.serving.replicas.pool import Place, WorkerPool
     from omnia_infer.inference.serving.replicas.worker import Worker
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
@@ -73,20 +75,26 @@ class ModelManager:
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, max_gpus: int = 1,
                 max_offload: float = 0.25, load_wait_seconds: float = 300.0,
                 exclusive: bool = False, user_exclusive: bool = True,
-                metrics: Optional[ServingMetrics] = None) -> None:
+                metrics: Optional[ServingMetrics] = None,
+                agent_factory: Optional[
+                    Callable[[Callable[[], Iterator["Worker"]]], NodeAgent]] = None) -> None:
         """``exclusive`` waives the busy signals (a probe's own ``exclusive``);
         ``user_exclusive`` is ``[devices] exclusive``: no new model on another user's GPU.
         ``max_gpus``/``max_offload``: ``[devices]``, for every probe's :class:`Placement`;
         ``load_wait_seconds``: ``[queue]``, how long a request waits for its model to load;
         ``metrics``: what every placement and pool records into, and renders
-        :meth:`occupancy` (a registry nobody renders when None)."""
+        :meth:`occupancy` (a registry nobody renders when None). ``agent_factory(workers)``:
+        the agent to coordinate, given what lists every registered pool's workers (None: this
+        machine, in process)."""
         self.probes = dict(probes)
         self._entries: dict[ModelRef, _Entry] = {}
         #: This machine as the one node agent: it holds ``probes`` by reference (one slice
-        #: each), sets their flags, and supervises every registered pool's workers.
-        self.agent: NodeAgent = LocalAgent(self.probes, exclusive=exclusive,
-                                           user_exclusive=user_exclusive,
-                                           workers=self._workers)
+        #: each), sets their flags, and supervises every registered pool's workers; or the
+        #: agent ``agent_factory`` builds over those workers.
+        self.agent: NodeAgent = (
+            agent_factory(self._workers) if agent_factory is not None
+            else LocalAgent(self.probes, exclusive=exclusive, user_exclusive=user_exclusive,
+                            workers=self._workers))
         self.load_wait_seconds = load_wait_seconds
         self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
         self._placements = {name: Placement(SliceView(self.agent, name), max_gpus=max_gpus,
@@ -164,6 +172,10 @@ class ModelManager:
             KeyError: ``ref`` is not registered.
         """
         entry = self._entries[ref]
+        return await entry.pool.forward(self._place_for(entry), method, path, body, headers,
+                                        spare=self._spare_for(entry))
+
+    def _place_for(self, entry: _Entry) -> "Place":
         placement = self._placements[entry.probe_name]
 
         async def place() -> "Seat":
@@ -172,14 +184,27 @@ class ModelManager:
                                          lambda: self._residents(entry), computes=entry.on_gpu,
                                          offloadable=entry.pool.offloadable)
 
+        return place
+
+    def _spare_for(self, entry: _Entry) -> Optional["Place"]:
+        """One more replica beside the running ones (its own GPUs count as held); None for a
+        pool that does not scale out."""
+        if not (entry.on_gpu and entry.pool.max_replicas > 1):
+            return None
+        placement = self._placements[entry.probe_name]
+
         async def spare() -> "Seat":
-            # One more replica beside the running ones: its own GPUs count as held.
             return await placement.place_spare(entry.pool.required_mib,
                                                lambda: self._residents(entry, own=True))
 
-        scales = entry.on_gpu and entry.pool.max_replicas > 1
-        return await entry.pool.forward(place, method, path, body, headers,
-                                        spare=spare if scales else None)
+        return spare
+
+    def revive(self) -> int:
+        """Start again, at once, every replica whose run ended by itself (its agent was lost):
+        each pool places it as any cold start (:meth:`WorkerPool.revive`). Returns how many
+        starts were begun."""
+        return sum(e.pool.revive(self._place_for(e), self._spare_for(e))
+                   for e in self._entries.values() if e.probe_name in self._placements)
 
     def _residents(self, entry: _Entry, *, own: bool = False) -> list[Resident]:
         """Every running replica on ``entry``'s probe's devices: of the other models, and with

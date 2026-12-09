@@ -1,7 +1,8 @@
 """Layer 1: where a model can run — this machine, its devices, and what it allows.
 
-    probe.py          Device, DeviceError, DeviceProbe, Eligibility, DevicesInUse; DEVICE_PROBES,
-                      register_device_probe, ``detect()`` for ``auto``
+    probe.py          Device, DeviceError, DeviceProbe, Eligibility, EligibilityCode,
+                      DevicesInUse; DEVICE_PROBES, register_device_probe, ``detect()`` for
+                      ``auto``
     ownership.py      ProcessOwners: whether a GPU's process is this server's own user's
     support.py        Support, Reason: whether a managed build can run on that hardware
     machine_probe.py  MachineProbe: every registered probe -> one MachineReport
@@ -20,11 +21,12 @@ from omnia_infer.devices.probe import (
     DeviceProbe,
     DevicesInUse,
     Eligibility,
+    EligibilityCode,
     detect,
     register_device_probe,
 )
 from omnia_infer.devices.support import Reason, Support
 
 __all__ = ["DEVICE_PROBES", "Device", "DeviceError", "DeviceProbe", "DevicesInUse",
-           "Eligibility", "MachineProbe", "ProcessOwners", "Reason", "Support", "detect",
-           "register_device_probe"]
+           "Eligibility", "EligibilityCode", "MachineProbe", "ProcessOwners", "Reason", "Support",
+           "detect", "register_device_probe"]

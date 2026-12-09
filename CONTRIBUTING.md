@@ -9,8 +9,9 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]" ruff
 ```
 
 The tests need no GPU and no model: engines run against fake probes and fake processes
-(`tests/fakes/` holds a fake engine server, run as a real process too, and a fake node agent),
-and the Windows-only tests run real processes on the Windows CI leg.
+(`tests/fakes/` holds a fake engine server, run as a real process too, a fake node agent, and a
+fake cluster of real agent processes over fake GPUs), and the Windows-only tests run real
+processes on the Windows CI leg.
 
 ## Privacy
 
@@ -82,7 +83,10 @@ src/omnia_infer/
 │   │                      locks/ (package data)
 │   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
 │   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
-│   │                      (NodeAgent), local (LocalAgent: this machine, in-process)
+│   │                      (NodeAgent), supervisor (SupervisingAgent), local (LocalAgent: this
+│   │                      machine, in-process), protocol (the agent protocol v1), wire
+│   │                      (ProtoJson); coordinator/ (directory, session, run, remote, fleet)
+│   │                      and host/ (runtime, link, book): its two sides, apart
 │   ├── install/           L3 · engine, model, disk_space; state/, env/, fetch/
 │   ├── serving/           L3 · model_manager (the coordinator), metrics; replicas/ (worker,
 │   │                      pool, request_queue); scheduling/ (placement, agent_views,
@@ -92,12 +96,14 @@ src/omnia_infer/
 │                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
 │   ├── services/          L4 · failures, inference, installed_models, tokens, pool_factory,
-│   │                      metrics; admin/; jobs/
+│   │                      metrics, agent_control; admin/; jobs/
 │   ├── api/               L5 · app, dependencies, telemetry (the outermost middleware: request
-│   │                      id, request metrics, access line); policy/ (access, scopes, limits,
-│   │                      errors); routes/openai/ and routes/admin/ (one router per resource)
+│   │                      id, request metrics, access line), agent_app (the agents' loopback
+│   │                      listener); policy/ (access, scopes, limits, errors); routes/openai/
+│   │                      and routes/admin/ (one router per resource)
 │   └── bootstrap/         L6 · container, runner; commands/ (base, serve, tokens, devices,
-│                          openapi, bench; admin/: init, models, engines, home_write)
+│                          openapi, bench; admin/: init, models, engines, home_write; node/:
+│                          agent, fake_engine)
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
                            each a runnable package (__main__.py → app.main())
 ```
@@ -146,8 +152,14 @@ tree, that it reports a planted violation):
   `starlette` live only in `server.api`/`server.bootstrap`, `uvicorn` only in
   `server.bootstrap`, `httpx` only in `inference.serving`, `inference.agents`,
   `inference.install.fetch` and the `/v1` stream relay. Only `ModelManager` (and the agents'
-  own unit) names `LocalAgent`: which agent the coordinator talks to is decided in one place
-  (L12).
+  own unit, and the agent process's composition root, `commands/node/agent.py`) names
+  `LocalAgent`: which agent the coordinator talks to is decided in one place, any other given to
+  it as a factory (L12). The agent protocol's two sides, `inference/agents/coordinator/` and
+  `inference/agents/host/`, never import each other, wherever the statement sits: they meet only
+  on the wire (L14).
+- **Concurrency** (`test_concurrency.py`, C1). The API, the services, serving and the agents
+  import no thread or process pool (`threading`, `concurrent`, `multiprocessing`): see
+  [Concurrency](#concurrency).
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
   copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and
   `client/`: so a worker imports from `omnia_infer` only `omnia_infer.workers.*`,
@@ -171,8 +183,55 @@ subcommand (`server/bootstrap/commands/COMMANDS`).
 
 What never moves without a release note: the commands and their flags, JSON lines and exit
 codes; the HTTP routes, scopes, bodies and error codes; config keys; environment variables; the
-`omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the client's module paths
+`omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the agent protocol and the
+agent process contract (`contracts/`, below); the client's module paths
 (`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
 locks inside the package (`inference/engines/locks/`); and the worker packages the engines
 start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`). An engine env prepared by
 an older version is re-pointed at the current worker package when `serve` starts.
+
+## Concurrency
+
+The policy is architecture §6.13's; in short:
+
+- **One asyncio loop per process on the hot path, and no threads there.** Every step of a
+  request (parse, auth, route, admit, relay) is bounded synchronous work between awaits. The
+  same holds for the control loops: the coordinator's directory and fleet, an agent's runtime.
+- **Threads only for blocking native or OS calls, off the hot path:** a device probe
+  (`nvidia-smi`), file I/O, a weight file's sha256, through `asyncio.to_thread`. A thread never
+  runs CPU-bound Python.
+- **CPU-bound Python goes to processes** (a worker's own, an installer's; a `spawn` process pool
+  if a gateway step ever costs enough to show in `bench`).
+- More cores mean more processes, never more threads; free-threaded Python is watched, not
+  relied on.
+
+C1 checks the first two where a check can: no thread or process pool is imported on the hot
+path or in the control loops. Workers (their own processes) and the metric registry's lock (for
+a value recorded from a thread) are outside it.
+
+## Contracts
+
+A seam between processes is a schema plus conformance vectors (architecture D10, D16), at the
+repository root:
+
+- `contracts/omnia/agent/v1/agent.proto` is the agent protocol v1, the source of truth;
+  `agent.descriptor.json` beside it is its descriptor set (`buf build contracts
+  --exclude-source-info --as-file-descriptor-set -o
+  contracts/omnia/agent/v1/agent.descriptor.json`), and `PROCESS.md` the agent process's
+  contract (argv, env, exit codes, signals). `buf` is a CI tool only: `buf lint`, `buf
+  breaking` (`WIRE_JSON`) and "the descriptor is up to date" run there.
+- The Python side mirrors it by hand: frozen dataclasses (`inference/agents/protocol.py`, and
+  the messages they hold) written by `ProtoJson` as proto3 JSON. `tests/contracts/` checks them
+  against the descriptor (names, types, cardinality, presence, enums, oneofs, zero defaults),
+  the golden encodings, and the tolerant, invalid and scenario vectors in
+  `contracts/conformance/agent/v1/`. A wire change regenerates the goldens
+  (`OMNIA_INFER_UPDATE_GOLDEN=1`) and shows in their diff.
+- **The swap test** (`tests/contracts/test_agent_swap.py`) runs the agent-side suite against an
+  agent executable: `OMNIA_INFER_AGENT_COMMAND` (a JSON argv prefix, e.g.
+  `["/path/to/agent"]`; hidden, test only, never in the user guides) replaces
+  `python -m omnia_infer` wherever `serve` or a test starts an agent. Any implementation must
+  pass it, as the Python one does on every CI leg; `omnia-infer fake-engine` gives it engines
+  with no model behind them.
+
+v1 changes only additively (new fields, new enum values, new oneof members); anything else is a
+v2, served beside v1 at its own paths for a release.

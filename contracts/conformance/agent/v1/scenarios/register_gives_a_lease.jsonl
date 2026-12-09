@@ -1,0 +1,3 @@
+{"comment": "A registration opens epoch 1 and is answered with the coordinator's own timing."}
+{"call": "/omnia.agent.v1.AgentControl/Register", "body": {"agent_id": "cpu", "agent_version": "0.13.0", "snapshot": {"slices": [{"name": "cpu", "devices": [{"device": {"backend": "cpu", "memory_total_mib": 65536}, "eligibility": {"eligible": true, "code": "ELIGIBILITY_CODE_OFF"}}]}]}}, "status": 200, "reply": {"epoch": 1}, "reply_keys": ["epoch", "heartbeat_seconds", "lease_seconds", "poll_seconds"]}
+{"call": "/omnia.agent.v1.AgentControl/Register", "body": {"agent_id": "nvidia-0"}, "status": 200, "reply": {"epoch": 2}}

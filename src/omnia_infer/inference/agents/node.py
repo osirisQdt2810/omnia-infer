@@ -5,10 +5,11 @@ Reads are snapshots that never wait on the network: the coordinator plans from t
 step, with no await in between. Commands are async, except ``drain``/``undrain``, which are
 one-way: a remote agent queues them on its channel and nobody awaits them (D2). Every message
 is a value of :mod:`~omnia_infer.inference.agents.messages`, so the same calls can cross a
-process boundary (D10). Implementations: ``LocalAgent`` (in-process, phase 1), and from 0.13 a
-``RemoteAgent`` over HTTP; tests have a ``FakeAgent``.
+process boundary (D10). Implementations: ``LocalAgent`` (in-process, phase 1) and ``RemoteAgent``
+(every agent process of this host, phase 2), both on ``SupervisingAgent``; tests have a
+``FakeAgent``.
 
-Holds: ``UnknownReplica``, ``NodeAgent``.
+Holds: ``UnknownReplica``, ``ReplicaStartFailed``, ``AgentLost``, ``NodeAgent``.
 """
 
 from __future__ import annotations
@@ -27,6 +28,16 @@ if TYPE_CHECKING:
 
 class UnknownReplica(LookupError):
     """The agent supervises no replica of that id (its model was removed meanwhile)."""
+
+
+class ReplicaStartFailed(RuntimeError):
+    """A replica did not come up, on whichever agent; the message says why."""
+
+
+class AgentLost(ReplicaStartFailed):
+    """The agent the replica was ordered to went away (its process exited, or its lease
+    expired) before the replica was ready: nothing of the request had started, so it is safe
+    to try again elsewhere."""
 
 
 class NodeAgent(abc.ABC):
@@ -66,8 +77,9 @@ class NodeAgent(abc.ABC):
 
         Raises:
             UnknownReplica: it supervises no such replica.
-            WorkerStartFailed, InsufficientMemory, asyncio.CancelledError: the replica's own
-                start failures, unchanged.
+            ReplicaStartFailed, InsufficientMemory, DevicesInUse, asyncio.CancelledError: the
+                replica's own start failures, unchanged; ``AgentLost`` when its agent went
+                away first.
         """
 
     @abc.abstractmethod

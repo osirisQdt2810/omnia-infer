@@ -1,6 +1,7 @@
 """What the coordinator and a node agent tell each other (§5.2): frozen stdlib dataclasses of
 plain values, so ``client.codec.Codec`` carries each one over HTTP+JSON unchanged (D10). None
-holds a live object: a replica is named by its id, a device by its report.
+holds a live object: a replica is named by its id, a device by its report. On the agent
+protocol's wire (``protocol.py``) each is a message of ``contracts/omnia/agent/v1/agent.proto``.
 
 Holds: ``DeviceReport``, ``SliceReport`` (an agent's inventory), ``ReplicaState``,
 ``ReplicaReport`` (one replica it supervises), ``LoadOrder`` (start one), ``ReplicaLoad``,
@@ -37,8 +38,8 @@ class SliceReport:
 
 
 class ReplicaState(str, enum.Enum):
-    """Where a replica is in its life. ``failed`` and ``lost`` arrive with the agent's events
-    (0.13)."""
+    """Where a replica is in its life. A failure or a loss is an agent event (``protocol.py``),
+    not a state: what failed or was lost is stopped."""
 
     STARTING = "starting"
     READY = "ready"
@@ -61,6 +62,10 @@ class ReplicaReport:
     port: int = 0
     #: Seconds since its last request: relative, so no clock is shared between hosts.
     idle_seconds: float = 0.0
+    #: Which run of it this is: the ``generation`` of the order that started it.
+    generation: int = 0
+    #: Its process tree's leader (on POSIX its group's id); 0 while none runs.
+    pid: int = 0
 
     @property
     def running(self) -> bool:
@@ -70,11 +75,16 @@ class ReplicaReport:
 @dataclasses.dataclass(frozen=True)
 class LoadOrder:
     """Start replica ``replica_id`` on ``device``, ``offload`` of its weights in system RAM
-    (§5.2's ``place``; the launch spec and a generation join it in 0.13)."""
+    (§5.2's ``place``). An agent process also needs to know which model it is, which run
+    (``generation``, so a stale order never touches a newer run) and the loopback ``port`` its
+    engine is to serve on; an in-process agent reads those from its own replica."""
 
     replica_id: str
     device: Device
     offload: float = 0.0
+    model: str = ""
+    generation: int = 0
+    port: int = 0
 
 
 @dataclasses.dataclass(frozen=True)

@@ -2,16 +2,23 @@
 
 Everything else — every service, every router — receives its collaborators; nothing but this
 class reaches into a registry or builds a concrete class by name (DIP, §3.1).
+
+With ``agents="per-gpu"`` (``serve --agents per-gpu``, §5.5 phase 2) it also builds the agent
+processes' side of the coordinator: the directory, the fleet, the control service and the
+``RemoteAgent`` the model manager coordinates; an agent lost makes the model manager revive its
+replicas elsewhere. With ``local`` (the default) none of it exists.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import logging
+import secrets
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 import omnia_infer
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import DevicesStore, HomeLayout, ModelsDirResolver, QueueStore
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.core.telemetry import MetricRegistry
@@ -44,7 +51,13 @@ from omnia_infer.server.services.metrics import GatewayMetrics
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 from omnia_infer.server.services.tokens import TokenStore
 
+if TYPE_CHECKING:
+    from omnia_infer.devices import DeviceProbe
+    from omnia_infer.inference.agents import NodeAgent
+
 _LOG = logging.getLogger(__name__)
+#: ``serve --agents``: one process (0.12's), or an agent process per GPU and one for the CPU.
+AGENT_LAYOUTS = ("local", "per-gpu")
 
 #: ``MachineReport``/``Platform``'s accelerator family -> the ``DeviceProbe`` that serves it.
 _ACCELERATOR_PROBES = {"cuda": "nvidia", "metal": "apple", "rocm": "rocm", "vulkan": "vulkan"}
@@ -55,9 +68,19 @@ class Container:
                 public_docs: bool = True,
                 model_filter_raw: Optional[str] = None,
                 operator_binaries: Optional[Mapping[str, str]] = None,
-                shared_gpus: bool = False, models_dir: str | Path | None = None) -> None:
+                shared_gpus: bool = False, models_dir: str | Path | None = None,
+                agents: str = "local", gpus: Optional[tuple[int, ...]] = None) -> None:
         """``models_dir``: ``serve --models-dir``, the weights folder ahead of
-        ``OMNIA_INFER_MODELS_DIR`` and ``[paths] models`` (``ModelsDirResolver``)."""
+        ``OMNIA_INFER_MODELS_DIR`` and ``[paths] models`` (``ModelsDirResolver``).
+        ``agents``: ``serve --agents`` (:data:`AGENT_LAYOUTS`); ``gpus``: ``serve --gpus``, the
+        GPU indices this server may use (None: every one).
+
+        Raises:
+            ConfigError: an unknown agent layout, or a GPU index this machine does not have.
+        """
+        if agents not in AGENT_LAYOUTS:
+            raise ConfigError(f"--agents must be one of {', '.join(AGENT_LAYOUTS)}, "
+                              f"not {agents!r}")
         self.home = HomeLayout(home_root, ModelsDirResolver(home_root).resolve(models_dir))
         self.home.ensure()
         self.version = omnia_infer.__version__
@@ -105,19 +128,29 @@ class Container:
         probes = {"cpu": DEVICE_PROBES.get("cpu")()}
         if gpu_probe_name is not None:
             probes[gpu_probe_name] = DEVICE_PROBES.get(gpu_probe_name)()
+        self._pin_gpus(probes.get(gpu_probe_name or ""), gpus)
         user_exclusive = self.devices_store.exclusive()
+        #: ``serve --agents``; with ``per-gpu`` the agent processes' side below is built.
+        self.agents = agents
+        #: Where the agents dial: the control listener's URL, set by ``ServerRunner``.
+        self.agents_url = ""
+        self.agent_directory = self.agent_fleet = self.agent_control = None
+        agent_factory = (self._agent_processes(probes, gpu_probe_name)
+                         if agents == "per-gpu" else None)
         self.model_manager = ModelManager(
             probes, max_gpus=self.devices_store.max_gpus(),
             max_offload=self.devices_store.max_offload(),
             load_wait_seconds=QueueStore(self.home.config_file).load_wait_seconds(),
             exclusive=not shared_gpus, user_exclusive=user_exclusive,
-            metrics=self.serving_metrics)
+            metrics=self.serving_metrics, agent_factory=agent_factory)
+        if self.agent_directory is not None:
+            self.agent_directory.on_lost(lambda _agent_id: self.model_manager.revive())
         self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
                                             self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
         self.worker_pool_factory = WorkerPoolFactory(
             self.home, self.install_record, self.environment, cpu_probe_name="cpu",
-            gpu_probe_name=gpu_probe_name or "nvidia")
+            gpu_probe_name=gpu_probe_name or "nvidia", resend_unsent=agents == "per-gpu")
         self.installed_models = InstalledModels(
             self.catalog, self.model_offer, self.availability, self.model_library, self.home,
             self.engine_service, self.model_manager, self.worker_pool_factory,
@@ -141,6 +174,53 @@ class Container:
 
         self.tokens = TokenStore(self.home.tokens_file)
         self.lockout = Lockout()
+
+    @staticmethod
+    def _pin_gpus(probe: Optional["DeviceProbe"], gpus: Optional[tuple[int, ...]]) -> None:
+        """Limit the GPU probe to ``gpus`` (``serve --gpus``); nothing when None.
+
+        Raises:
+            ConfigError: there is no GPU, or no GPU of one of those indices.
+        """
+        if gpus is None:
+            return
+        if probe is None:
+            raise ConfigError("--gpus names GPUs, but this machine has no GPU to use")
+        present = sorted(d.index for d in probe.list_devices())
+        missing = sorted(set(gpus) - set(present))
+        if missing:
+            raise ConfigError(f"--gpus {','.join(map(str, missing))}: no such GPU here "
+                              f"(this machine has {', '.join(map(str, present)) or 'none'})")
+        probe.indices = frozenset(gpus)
+
+    def _agent_processes(self, probes: Mapping[str, "DeviceProbe"], gpu_probe_name: Optional[str]
+                         ) -> Callable[[Callable], "NodeAgent"]:
+        """``--agents per-gpu``: the directory (with its metrics), the fleet that runs an agent
+        per GPU and one for the CPU, the control service that hears them, all sharing this
+        run's secret; the factory of the ``RemoteAgent`` the model manager coordinates."""
+        from omnia_infer.inference.agents.coordinator import (
+            AgentDirectory,
+            AgentFleet,
+            AgentMetrics,
+            RemoteAgent,
+        )
+        from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
+        from omnia_infer.server.services.agent_control import AgentControl
+
+        plan = AgentFleet.plan(probes, gpu_probe_name)
+        directory = AgentDirectory()
+        directory.metrics = AgentMetrics(self.metrics, directory.counts,
+                                         agents=[spec.agent_id for spec in plan])
+        secret = secrets.token_urlsafe(32)
+        home = self.home.root
+        self.agent_directory = directory
+        self.agent_fleet = AgentFleet(
+            plan, lambda spec, url: AgentCommand.command_line(spec, url, home=home), directory,
+            secret=secret, logs_dir=self.home.logs_dir)
+        self.agent_control = AgentControl(directory, secret)
+        _LOG.info("agent processes: %s", ", ".join(spec.agent_id for spec in plan))
+        slices = tuple(probes)
+        return lambda workers: RemoteAgent(directory, slices=slices, workers=workers)
 
     def _warn_if_filter_matches_nothing(self) -> None:
         """Every pattern of a multi-pattern filter is checked (never short-circuited the way
@@ -195,7 +275,24 @@ class Container:
                                       self.settings_service.idle_timeout_seconds_on)
         self.idle_reaper.start()
 
+    async def start_agents(self) -> None:
+        """``--agents per-gpu``: watch the agents' leases and start their processes, pointed at
+        :attr:`agents_url`. It does not wait for them to register: the server listens only once
+        its startup is over. Nothing in one process."""
+        if self.agent_fleet is None:
+            return
+        self.agent_directory.start()
+        await self.agent_fleet.start(self.agents_url)
+
     async def model_manager_shutdown(self) -> None:
+        """Stop the idle reaper, then every model. With agent processes: no agent lost from
+        here on is revived, each agent stops its own models and exits, then the coordinator's
+        handles are let go and the lease watch stops."""
         if hasattr(self, "idle_reaper"):
             await self.idle_reaper.stop()
+        if self.agent_fleet is not None:
+            self.agent_directory.close()
+            await self.agent_fleet.stop()
         await self.model_manager.shutdown()
+        if self.agent_directory is not None:
+            await self.agent_directory.stop()
