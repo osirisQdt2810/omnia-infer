@@ -85,3 +85,25 @@ def test_a_listing_says_whether_the_token_may_manage_and_what_each_mode_has():
     assert listing.can_manage is False and model.installed_mib == 466
     cpu = model.modes["cpu"]
     assert (cpu.supported, cpu.installed, cpu.loaded, cpu.device) == (True, True, True, "cpu:0")
+
+
+def _status(worker: dict) -> dict:
+    return {"version": "0.10.0", "workers": [{"model": "q", "kind": "text", "running": True,
+                                              **worker}]}
+
+
+def test_a_status_from_a_server_older_than_0_10_has_no_replicas():
+    transport = FakeTransport([(200, _status({}))])
+    [worker] = AdminClient("http://127.0.0.1:8721", transport=transport).status().workers
+    assert worker.replicas == ()
+
+
+def test_a_status_lists_each_replica_launch():
+    from omnia_infer.client.schemas.admin.status import ReplicaStatus
+
+    replica = {"device": "nvidia:1", "port": 41001, "running": True, "starting": False,
+               "in_flight": 3, "argv": ["serve", "--max-num-seqs", "8"], "later": "ignored"}
+    transport = FakeTransport([(200, _status({"replicas": [replica]}))])
+    [worker] = AdminClient("http://127.0.0.1:8721", transport=transport).status().workers
+    assert worker.replicas == (ReplicaStatus("nvidia:1", 41001, True, False, 3,
+                                             ("serve", "--max-num-seqs", "8")),)

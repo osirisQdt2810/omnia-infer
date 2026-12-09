@@ -16,6 +16,11 @@ An operator's ``[context."<model id>"]`` maps onto vLLM's own flags: ``ctx_size`
 share), ``parallel`` is ``--max-num-seqs``, and ``kv_cache_type`` ``q8_0`` is ``--kv-cache-dtype
 fp8``; ``q4_0`` has no vLLM equivalent and is refused.
 
+It batches continuously: ``--max-num-seqs`` is always passed (``parallel``, else the one in its
+arguments, else :data:`DEFAULT_MAX_NUM_SEQS`), so the gateway admits exactly what the engine
+batches. Its launch records what it really holds of the card, ``utilization × total``
+(``WorkerLaunch.device_mib``), so placement counts its preallocation, not its declared weights.
+
 Holds: ``VllmOptions``, ``VllmEngine``.
 """
 
@@ -28,7 +33,7 @@ from typing import TYPE_CHECKING, ClassVar
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import PlatformPattern
-from omnia_infer.inference.engines.base import TextEngine, register_engine
+from omnia_infer.inference.engines.base import Batching, TextEngine, register_engine
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (
@@ -54,6 +59,9 @@ _PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
 MARGIN_GIB = 2.0
 #: ``[context] kv_cache_type`` -> ``--kv-cache-dtype``; f16 is vLLM's own default (none passed).
 _KV_CACHE_DTYPES = {"f16": "", "q8_0": "fp8"}
+#: ``--max-num-seqs`` unless ``parallel`` or its arguments say otherwise (vLLM's own default on
+#: most cards).
+DEFAULT_MAX_NUM_SEQS = 256
 
 
 def _plan(env: "Environment") -> InstallPlan:
@@ -94,6 +102,7 @@ class VllmOptions:
 class VllmEngine(TextEngine):
     label: ClassVar[str] = "vLLM"
     Options = VllmOptions
+    batching: ClassVar[Batching] = Batching.CONTINUOUS
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild(Mode.GPU, _plan, PlatformPattern("linux", "x86_64", "cuda")),
@@ -109,7 +118,7 @@ class VllmEngine(TextEngine):
         argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
                "--host", "127.0.0.1", "--port", str(port), "--served-model-name", model.id,
                "--max-model-len", str(model.ctx_size or options.max_model_len),
-               *(("--max-num-seqs", str(model.parallel)) if model.parallel else ()),
+               "--max-num-seqs", str(self.sequence_limit(model)),
                *(("--kv-cache-dtype", kv_dtype) if kv_dtype else ()),
                "--gpu-memory-utilization", str(utilization),
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
@@ -124,7 +133,21 @@ class VllmEngine(TextEngine):
             launch_env["HF_HUB_CACHE"] = str(env.model_cache / "huggingface" / "hub")
             launch_env["HF_HUB_OFFLINE"] = "1"
             launch_env["TRANSFORMERS_OFFLINE"] = "1"
-        return WorkerLaunch(argv=argv, env=launch_env)
+        held = math.ceil(utilization * device.memory_total_mib) if device.memory_known else 0
+        return WorkerLaunch(argv=argv, env=launch_env, device_mib=held)
+
+    def sequence_limit(self, model: "ServedModel") -> int:
+        """``--max-num-seqs``: ``parallel``, else the one in its server or extra arguments,
+        else :data:`DEFAULT_MAX_NUM_SEQS`."""
+        if model.parallel:
+            return model.parallel
+        args = (*model.server_args, *model.options.get("extra_args", ()))
+        if "--max-num-seqs" in args:
+            try:
+                return max(1, int(args[args.index("--max-num-seqs") + 1]))
+            except (IndexError, ValueError):
+                pass
+        return DEFAULT_MAX_NUM_SEQS
 
     @staticmethod
     def utilization(options: VllmOptions, model: "ServedModel", device: "Device") -> float:

@@ -15,6 +15,10 @@ are held at once. A model needing M MiB goes, in this order:
        are unloaded (step c), and the load goes ahead. The wait is woken by a change (a request
        ending, a model unloading), never by polling; ``[queue] load_wait_seconds`` bounds it.
 
+Scale-out (:meth:`Placement.place_spare`): one more replica of a model already running takes
+only a new, free GPU, while fewer than X are held (its own replicas' GPUs count); it never
+unloads, drains or offloads anything, and when there is no such GPU it is refused at once.
+
 Nothing in flight is ever interrupted to make room. Loads take their turn first come, first
 served, so a steady stream of requests to one model cannot starve another's load. With
 ``[devices] exclusive`` (the probe's ``user_exclusive``) a GPU another user computes on is never
@@ -146,6 +150,39 @@ class Placement:
             raise
         self._metrics.placed(self._probe_name, step, time.perf_counter() - began)
         return Seat(device, offload, self._turn.release)
+
+    async def place_spare(self, need_mib: int,
+                          residents: Callable[[], Sequence[Resident]]) -> Seat:
+        """A seat for one more replica of a running model: only a free GPU this server does not
+        hold yet, while fewer than ``max_gpus`` are held (``residents()`` includes the model's
+        own replicas); never unloads, drains or offloads. Takes the turn like :meth:`place`;
+        counted as the step ``scale_out``.
+
+        Raises:
+            EngineBusy: there is no such GPU.
+            DevicesInUse: every device is another user's.
+        """
+        began = time.perf_counter()
+        await self._turn.acquire()
+        try:
+            devices = self.probe.effective_devices()
+            eligible = [d for d in devices if self.probe.eligibility(d).eligible]
+            if devices and not eligible:
+                raise DevicesInUse.everywhere()
+            held_ids = {r.worker.device.id for r in residents()
+                        if r.worker.running and r.worker.device is not None}
+            if len(held_ids) >= self.max_gpus:
+                raise EngineBusy(f"this server already holds {len(held_ids)} of the "
+                                 f"{self.max_gpus} GPU(s) it may use")
+            free = [d for d in eligible
+                    if d.id not in held_ids and d.is_free and d.has_room(need_mib)]
+            if not free:
+                raise EngineBusy(f"no free GPU has {need_mib} MiB for another replica")
+        except BaseException:
+            self._turn.release()
+            raise
+        self._metrics.placed(self._probe_name, "scale_out", time.perf_counter() - began)
+        return Seat(max(free, key=lambda d: d.index), 0.0, self._turn.release)
 
     async def _find(self, need: int, residents: Callable[[], Sequence[Resident]],
                     offloadable: bool) -> tuple["Device", float, str]:

@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Optional, Sequence
 
+from omnia_infer.client.codec import Codec
 from omnia_infer.client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
 from omnia_infer.core.errors import BadRequest
 
@@ -29,7 +30,8 @@ class ControlService:
         self.model_filter_raw = model_filter_raw
 
     def status(self) -> ServerStatus:
-        workers = tuple(WorkerStatus(**row) for row in self.model_manager.status())
+        # The tolerant decode: a row's (and a replica's) keys beyond the contract are dropped.
+        workers = tuple(Codec.decode(WorkerStatus, row) for row in self.model_manager.status())
         devices: tuple[DeviceStatus, ...] = ()
         running = [job for job in self.job_board.list() if job.state == "running"]
         return ServerStatus(version=self.version, workers=workers, devices=devices,

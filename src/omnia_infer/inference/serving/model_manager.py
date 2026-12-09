@@ -148,18 +148,28 @@ class ModelManager:
                                          lambda: self._residents(entry), computes=entry.on_gpu,
                                          offloadable=entry.pool.offloadable)
 
-        return await entry.pool.forward(place, method, path, body, headers)
+        async def spare() -> "Seat":
+            # One more replica beside the running ones: its own GPUs count as held.
+            return await placement.place_spare(entry.pool.required_mib,
+                                               lambda: self._residents(entry, own=True))
 
-    def _residents(self, exclude: _Entry) -> list[Resident]:
+        scales = entry.on_gpu and entry.pool.max_replicas > 1
+        return await entry.pool.forward(place, method, path, body, headers,
+                                        spare=spare if scales else None)
+
+    def _residents(self, entry: _Entry, *, own: bool = False) -> list[Resident]:
+        """Every running replica on ``entry``'s probe's devices: of the other models, and with
+        ``own`` of ``entry``'s too."""
         return [Resident(str(e.ref), worker, e.pool.on_device_mib(worker), e.pool)
                for e in self._entries.values()
-               if e is not exclude and e.probe_name == exclude.probe_name
+               if (own or e is not entry) and e.probe_name == entry.probe_name
                for worker in e.pool.workers if worker.running]
 
     # --- lifecycle / status --------------------------------------------------------------------
     def status(self) -> list[dict]:
         """One row per registered model and mode: kind, mode, whether it runs, where, its
-        offload, idle seconds and requests in flight."""
+        offload, idle seconds, requests in flight, and each replica (its device, port, load
+        and masked argv)."""
         rows = []
         for entry in self._entries.values():
             device, offload = self.seat_of(entry.ref)
@@ -168,7 +178,7 @@ class ModelManager:
                         "running": entry.pool.running(), "device": device or None,
                         "offload": offload,
                         "idle_seconds": replicas[0]["idle_seconds"] if replicas else 0.0,
-                        "in_flight": entry.pool.in_flight()})
+                        "in_flight": entry.pool.in_flight(), "replicas": replicas})
         return rows
 
     def occupancy(self) -> list[Occupancy]:

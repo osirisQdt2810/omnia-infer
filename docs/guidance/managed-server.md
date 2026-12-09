@@ -105,6 +105,34 @@ longer per request than the model was trained on, `parallel` below 1, or a cache
 engine does not have. For models served by vLLM, `ctx_size` is the window of each request
 (`parallel` is how many it answers at once), and `q8_0` is its `fp8` cache.
 
+### More than one copy of a model
+
+On a server with several GPUs and many people asking one model at once, that model can run as
+more than one copy, each on its own GPU. Requests then go to the copy with the fewest requests
+under way.
+
+Two settings in the server's `config.toml` turn it on; restart omnia-infer after the change:
+
+```toml
+[devices]
+max_gpus = 2            # GPUs the server may use at once (or OMNIA_INFER_MAX_GPUS=2)
+
+[replicas."qwen2.5-14b-instruct"]
+max = 2                 # copies of this model that may run at once
+```
+
+A second copy starts by itself once every copy has been full for about 10 seconds, on a GPU
+nobody uses; nothing else is unloaded for it. How many requests one copy takes before it counts
+as full is its `parallel` (see [Long prompts](#long-prompts)): for vLLM models 256 unless you set
+it, for llama.cpp models the number of parallel requests.
+
+To see the copies, open `GET /admin/status` with your token: each model lists its
+`replicas`, with the GPU each runs on, the requests it has under way, and the command it was
+started with (keys and tokens are shown as `***`).
+
+**Watch out:** with `max_gpus = 1` (the default) a second copy never starts, whatever `max`
+says. Each copy takes a whole GPU's worth of memory for a vLLM model.
+
 ## When a mode is not supported
 
 `.venv/bin/omnia-infer models list` says, for each model and mode, whether this machine can run

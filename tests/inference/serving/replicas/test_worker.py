@@ -10,6 +10,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.serving.replicas.worker import Worker, WorkerStartFailed
+from omnia_infer.inference.serving.scheduling.placement import Seat
 from tests.helpers import free_port, gpu
 
 
@@ -205,3 +206,37 @@ class TestTheLoadsItRecords:
         with pytest.raises(asyncio.CancelledError):
             await loading
         assert self._outcomes(metrics) == {"cancelled": 1}
+
+
+async def test_begin_returns_its_start(tmp_path, monkeypatch):
+    worker = _worker(tmp_path)
+
+    async def healthy(url, timeout=5.0):
+        return FakeResponse(200)
+
+    monkeypatch.setattr(worker, "_client", SimpleNamespace(get=healthy))
+
+    async def place():
+        return Seat(gpu(0))
+
+    start = worker.begin(place, 5.0)
+    assert isinstance(start, asyncio.Future)
+    await start
+    assert worker.running
+
+
+async def test_status_shows_its_port_and_its_masked_argv_while_running(tmp_path, monkeypatch):
+    def launch_factory(port, device, offload):
+        return WorkerLaunch(argv=("fake", "--port", str(port), "--api-key", "s3cret"))
+
+    worker = Worker("m", launch_factory, free_port(), tmp_path, launcher=FakeLauncher())
+    assert worker.status()["port"] == worker.port and worker.status()["argv"] == ()
+
+    async def healthy(url, timeout=5.0):
+        return FakeResponse(200)
+
+    monkeypatch.setattr(worker, "_client", SimpleNamespace(get=healthy))
+    await worker.load(gpu(0))
+    assert worker.status()["argv"] == ("fake", "--port", str(worker.port), "--api-key", "***")
+    await worker.unload("test")
+    assert worker.status()["argv"] == ()

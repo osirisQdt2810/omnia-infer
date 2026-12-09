@@ -88,6 +88,10 @@ class TestTheWindow:
         server = Server(tmp_path, _table(QWEN, parallel=3))
         assert server.build(QWEN).pool.max_concurrency == 3
 
+    def test_an_np_in_its_engines_extra_args_counts_too(self, tmp_path):
+        server = Server(tmp_path, '[engines.llamacpp]\nextra_args = ["-np", "4"]\n')
+        assert server.build(QWEN).pool.max_concurrency == 4
+
     def test_a_window_beyond_the_trained_context_is_a_config_error(self, tmp_path):
         server = Server(tmp_path, _table(QWEN, ctx_size=524288))
         with pytest.raises(ConfigError, match="beyond the 262144 it was trained on"):
