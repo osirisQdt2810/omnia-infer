@@ -331,10 +331,13 @@ directly. The split is an interface, not a deployment requirement.
 
 ### 5.2 The agent contract
 
-The contract is defined once, as data classes and an abstract `NodeAgent` interface, in a new
-package beside the client contract (not inside the vendored `omnia_infer.client`, which Omnia
-copies and which must stay small). Implementations: `LocalAgent` (in-process calls),
-`RemoteAgent` (the same calls over HTTP), and a `FakeAgent` for tests.
+The contract is defined once, as data classes and an abstract `NodeAgent` interface, in
+`inference/agents/` (since 0.11.0: `messages.py`, `node.py`, `local.py`). It sits beside the
+engines it reads, in the layer below serving, rather than beside the client contract: the
+package root already holds its six subpackages, and the vendored `omnia_infer.client`, which
+Omnia copies, must stay small. The messages are frozen dataclasses of plain values that the
+client's `Codec` round-trips, so they cross HTTP unchanged. Implementations: `LocalAgent`
+(in-process calls), `RemoteAgent` (the same calls over HTTP), and a `FakeAgent` for tests.
 
 **Agent → coordinator**
 
@@ -1097,7 +1100,7 @@ contract. Version numbers are indicative.
 |---|---|---|
 | **0.9 See it** (shipped in 0.9.0; vLLM's OTLP spans deferred to the node agent, 0.11) | `/metrics` on the gateway (requests, queue waits, loads, placements); request ids end to end; structured logs; vLLM's per-request spans to a local JSON-lines collector; `omnia-infer bench` with TTFT/TPOT/throughput/goodput on one endpoint | a benchmark run is reproducible on CI with a fake engine; the desktop shows no new port |
 | **0.10 Let engines batch** (shipped in 0.10.0, review follow-ups in 0.10.1; sleep before unload and SGLang deferred) | engine `batching` capability; vLLM (and SGLang, as a new engine) admitted up to their own sequence limit; `max_replicas` per model in config; gateway-counted load scorer; sleep as a step before unload for engines that support it; `/admin` shows each replica's resolved launch | vLLM throughput at 8 concurrent clients scales with the engine, measured by `bench` |
-| **0.11 Agent seam (phase 1)** | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
+| **0.11 Agent seam (phase 1)** (shipped in 0.11.0; the idle reaper and `/admin/stop` still stop models directly, and the agent's own free-memory check before a start moves to 0.13) | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
 | **0.12 Router pipeline** | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
 | **0.13 Agents on localhost (phase 2)** | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests | killing an agent moves its models elsewhere within one lease; no request is lost that had not started |
 | **0.14 Remote agents (phase 3)** | `agent --join`; node tokens; TLS; per-node install state; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement; flakiness score | a two-host cluster serves the catalog; weights are fetched from the origin once |

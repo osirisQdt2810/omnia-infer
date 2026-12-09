@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.11.0 (2026-12-09)
+
+The agent seam, phase 1: the server places and starts models through a node-agent interface,
+with the agent in the same process. Nothing to do when upgrading.
+
+### Changed
+
+Internal; the rules are those of 0.8 to 0.10.
+
+- **Placement goes through a node agent.** An in-process "local" agent owns this machine's
+  devices and model processes. Placement reads the devices and the running models from the
+  agent's reports, and asks the agent to load, unload and drain them.
+- **Engines declare where they publish their load**: vLLM's Prometheus gauges, and llama.cpp's
+  slots. The agent reads them in one shape (requests running, requests waiting, KV cache use),
+  each one "unknown" when the engine does not say. Nothing shows them yet. The load the gateway
+  counts itself, which `/metrics` and the replica choice use, is unchanged.
+- This prepares agents in separate processes (0.13).
+
+### Unchanged
+
+- The HTTP API (`/v1`, `/admin`, `/metrics`, `/health`), the error codes, the config, the
+  commands and their flags, the engines' command lines, and the client Omnia vendors. The
+  OpenAPI document changes only in its version.
+- `/admin/status` does not name the agent yet; that comes with `serve --agents` in 0.13.
+
+### Not in this release
+
+- The idle reaper and `/admin/stop` still stop models directly; they move with agents as
+  processes.
+- The agent's own free-memory check before a start.
+- Replica failure events.
+
+### For contributors
+
+- New unit `inference/agents/` (layer 2, beside the engines): the `NodeAgent` interface, its
+  messages (frozen dataclasses that `Codec` round-trips) and `LocalAgent`. It imports only
+  `core`, `devices` and `inference.engines`, and only `ModelManager` names `LocalAgent` (new
+  layer rule L12).
+- `tests/fakes/`: a fake engine server (in a thread, or as a real process), a `FakeEngine` that
+  launches it, and a `FakeAgent`. A contract suite runs over every agent.
+- Every existing placement and serving test passes unchanged through the agent, and the probe
+  is read as often as in 0.10.
+
 ## 0.10.1 (2026-12-09)
 
 The review notes left on 0.9.0 and 0.10.0, and the architecture document brought up to date.

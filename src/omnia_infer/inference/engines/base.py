@@ -3,7 +3,8 @@
     Batching          how one replica serves requests at once: ``none``, fixed ``slots``, or
                       ``continuous`` batching (§6.5)
     Engine            the ABC: ``builds`` per platform and mode, ``launch()``, ``support()``,
-                      ``batching`` and ``sequence_limit()``
+                      ``batching`` and ``sequence_limit()``, ``gauges`` (where one replica
+                      publishes its load, §6.5)
     EngineSupport     per mode: supported | viable | reason_code | backend
     ENGINES, register_engine
                       name -> Engine subclass, one registry for every kind
@@ -32,6 +33,7 @@ from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, TypeVar
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.registry import Registry
+from omnia_infer.inference.engines.gauges import EngineGauges
 from omnia_infer.inference.engines.options import EngineOptions, NoOptions
 from omnia_infer.inference.engines.requirements import InstallPlan
 
@@ -83,6 +85,8 @@ class Engine(abc.ABC):
     Options: ClassVar[type] = NoOptions
     #: How one replica serves requests at once (§6.5): none, fixed slots, or continuous batching.
     batching: ClassVar[Batching] = Batching.NONE
+    #: Where one replica publishes its load (§6.5); the agent scrapes it (D12). None by default.
+    gauges: ClassVar[EngineGauges] = EngineGauges()
     #: Per platform and mode: data, never an ``if os ==`` (§2.4).
     builds: ClassVar[tuple["PlatformBuild", ...]] = ()
 

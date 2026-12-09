@@ -26,9 +26,15 @@ chosen: ``DevicesInUse`` when every GPU is, or when every GPU held is and no oth
 A model never spans GPUs.
 
 A model that computes on the CPU (``computes`` False) only takes a place: any device will do,
-at once.
+at once (the one its residents hold first, else the highest index).
 
-Holds: ``EngineBusy``, ``Drainable``, ``Resident``, ``Seat``, ``Placement``.
+This is the coordinator's side of the node-agent seam (§6.3): it reads devices through
+``SliceDevices`` (a :class:`~omnia_infer.inference.serving.scheduling.agent_views.SliceView` of
+an agent's inventory; a ``DeviceProbe`` read directly works too), residents as ``Occupant``s,
+and the seat it hands out carries the agent that starts the replica (:meth:`Seat.take`).
+
+Holds: ``EngineBusy``, ``Drainable``, ``SliceDevices``, ``Occupant``, ``Resident``, ``Seat``,
+``Placement``.
 """
 
 from __future__ import annotations
@@ -43,10 +49,12 @@ from typing import TYPE_CHECKING, Callable, Optional, Protocol, Sequence
 
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices import DevicesInUse
+from omnia_infer.inference.agents import LoadOrder
 from omnia_infer.inference.serving.metrics import ServingMetrics
 
 if TYPE_CHECKING:
-    from omnia_infer.devices import Device, DeviceProbe
+    from omnia_infer.devices import Device, Eligibility
+    from omnia_infer.inference.agents import NodeAgent
     from omnia_infer.inference.serving.replicas.worker import Worker
 
 _LOG = logging.getLogger(__name__)
@@ -67,12 +75,36 @@ class Drainable(Protocol):
     def undrain(self) -> None: ...
 
 
+class SliceDevices(Protocol):
+    """The devices placement chooses from, and whether a new model may start on each: an
+    agent's slice (``SliceView``), or a ``DeviceProbe`` read directly."""
+
+    def effective_devices(self) -> list["Device"]: ...
+
+    def eligibility(self, device: "Device") -> "Eligibility": ...
+
+
+class Occupant(Protocol):
+    """A resident's replica, as placement sees it: a ``ReplicaView`` of an agent's report (a
+    ``Worker`` or a test's fake does as well)."""
+
+    @property
+    def device(self) -> Optional["Device"]: ...
+
+    @property
+    def running(self) -> bool: ...
+
+    def idle_seconds(self) -> float: ...
+
+    async def unload(self, reason: str) -> None: ...
+
+
 @dataclasses.dataclass(frozen=True)
 class Resident:
     """One running replica on this placement's devices (the one being placed excluded)."""
 
     name: str
-    worker: "Worker"
+    worker: Occupant
     #: What it holds of its device: its need, less the share it offloads.
     required_mib: int
     pool: Drainable
@@ -86,13 +118,26 @@ class Seat:
     """Where a replica is to start: a device, and the share of its weights kept in system RAM.
 
     A seat on a GPU holds placement's turn until :meth:`release` (the replica's process has
-    started, or its start failed): the next load then sees it on its device."""
+    started, or its start failed): the next load then sees it on its device. A seat carries the
+    agent whose device it is (§2: "seat = an agent, a device, an offload")."""
 
     def __init__(self, device: "Device", offload: float = 0.0,
-                release: Optional[Callable[[], None]] = None) -> None:
+                release: Optional[Callable[[], None]] = None,
+                agent: Optional["NodeAgent"] = None) -> None:
         self.device = device
         self.offload = offload
+        self.agent = agent
         self._release = release
+
+    async def take(self, worker: "Worker") -> None:
+        """Start ``worker`` here: ordered through the seat's agent (every seat the coordinator
+        hands out), else in place (a seat made by hand). Once its process has started, the
+        turn is released."""
+        if self.agent is None:
+            await worker.load(self.device, offload=self.offload, launched=self.release)
+            return
+        await self.agent.load(LoadOrder(worker.replica_id, self.device, self.offload),
+                              launched=self.release)
 
     def release(self) -> None:
         release, self._release = self._release, None
@@ -101,13 +146,17 @@ class Seat:
 
 
 class Placement:
-    def __init__(self, probe: "DeviceProbe", *, max_gpus: int = 1, max_offload: float = 0.25,
+    def __init__(self, devices: SliceDevices, *, max_gpus: int = 1, max_offload: float = 0.25,
                 host_ram_free: Optional[Callable[[], Optional[int]]] = None,
-                metrics: Optional[ServingMetrics] = None, probe_name: str = "") -> None:
-        """``host_ram_free()``: the system RAM free right now in MiB, None when it cannot be
-        read (then it never stops an offload). ``metrics``: where each seat found is counted,
-        by its step and as ``probe_name``'s (a registry nobody renders when None)."""
-        self.probe = probe
+                metrics: Optional[ServingMetrics] = None, probe_name: str = "",
+                agent: Optional["NodeAgent"] = None) -> None:
+        """``devices``: what it chooses from, read again at each step. ``host_ram_free()``: the
+        system RAM free right now in MiB, None when it cannot be read (then it never stops an
+        offload). ``metrics``: where each seat found is counted, by its step and as
+        ``probe_name``'s (a registry nobody renders when None). ``agent``: the one that starts
+        a replica on each seat handed out (None: the replica starts itself, in place)."""
+        self.devices = devices
+        self.agent = agent
         self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
         self._probe_name = probe_name
         self.max_gpus = max_gpus
@@ -137,11 +186,15 @@ class Placement:
             # ponytail: CPU memory unbounded -- add [serving] max_loaded_cpu when a user hits it
             held = [r.worker.device.id for r in residents()
                     if r.worker.running and r.worker.device is not None]
-            device = self.probe.pick(0, held, computes=False)
-            if device is None:
+            devices = {d.id: d for d in self.devices.effective_devices()}
+            # Any device will do, someone else's busy one included: the one held first, else
+            # the highest index.
+            chosen = ([devices[i] for i in held if i in devices]
+                      or sorted(devices.values(), key=lambda d: -d.index))
+            if not chosen:
                 raise EngineBusy("there is no device to hold its place")
             self._metrics.placed(self._probe_name, "cpu", time.perf_counter() - began)
-            return Seat(device)
+            return Seat(chosen[0], agent=self.agent)
         await self._turn.acquire()
         try:
             device, offload, step = await self._find(need_mib, residents, offloadable)
@@ -149,7 +202,7 @@ class Placement:
             self._turn.release()
             raise
         self._metrics.placed(self._probe_name, step, time.perf_counter() - began)
-        return Seat(device, offload, self._turn.release)
+        return Seat(device, offload, self._turn.release, self.agent)
 
     async def place_spare(self, need_mib: int,
                           residents: Callable[[], Sequence[Resident]]) -> Seat:
@@ -165,8 +218,8 @@ class Placement:
         began = time.perf_counter()
         await self._turn.acquire()
         try:
-            devices = self.probe.effective_devices()
-            eligible = [d for d in devices if self.probe.eligibility(d).eligible]
+            devices = self.devices.effective_devices()
+            eligible = [d for d in devices if self.devices.eligibility(d).eligible]
             if devices and not eligible:
                 raise DevicesInUse.everywhere()
             held_ids = {r.worker.device.id for r in residents()
@@ -182,7 +235,7 @@ class Placement:
             self._turn.release()
             raise
         self._metrics.placed(self._probe_name, "scale_out", time.perf_counter() - began)
-        return Seat(max(free, key=lambda d: d.index), 0.0, self._turn.release)
+        return Seat(max(free, key=lambda d: d.index), 0.0, self._turn.release, self.agent)
 
     async def _find(self, need: int, residents: Callable[[], Sequence[Resident]],
                     offloadable: bool) -> tuple["Device", float, str]:
@@ -200,10 +253,10 @@ class Placement:
         try:
             while True:
                 changed = self._changed
-                devices = self.probe.effective_devices()
+                devices = self.devices.effective_devices()
                 running = [r for r in residents()
                            if r.worker.running and r.worker.device is not None]
-                eligible = [d for d in devices if self.probe.eligibility(d).eligible]
+                eligible = [d for d in devices if self.devices.eligibility(d).eligible]
                 if devices and not eligible:
                     raise DevicesInUse.everywhere()
                 held_ids = list(dict.fromkeys(r.worker.device.id for r in running))

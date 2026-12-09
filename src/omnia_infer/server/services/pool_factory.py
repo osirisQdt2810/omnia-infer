@@ -3,7 +3,8 @@
 ``FetchWeightsStep`` actually wrote, the engine's own environment (its dedicated venv, or the
 binary its build's archive holds, where ``EngineInstaller`` found it), an operator's own binary,
 the CUDA libraries an ``EngineInstaller`` actually placed under ``<home>/bin/cuda/<version>``,
-and the share of the weights placement keeps in system RAM.
+and the share of the weights placement keeps in system RAM; each launch carries its engine's
+``gauges``, where the node agent reads the replica's load.
 
 The ONE place this is done (§2.6, D7): ``InstalledModels`` builds every catalog model's pool
 through :meth:`~WorkerPoolFactory.build` the first time a request needs it;
@@ -80,7 +81,8 @@ class WorkerPoolFactory:
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
             env_obj = EngineEnv(env_root, self.home.model_cache, library_dirs, binary_path)
             model = engine.offloaded(served_model, offload) if offload else served_model
-            return engine.launch(model, device, env_obj, port)
+            return dataclasses.replace(engine.launch(model, device, env_obj, port),
+                                       gauges=engine.gauges)
 
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
                           max_concurrency=engine.sequence_limit(served_model),
@@ -115,7 +117,8 @@ class WorkerPoolFactory:
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
             env_obj = EngineEnv(env_root, self.home.model_cache, binary_path=binary_path)
             model = engine.offloaded(served_model, offload) if offload else served_model
-            return engine.launch(model, device, env_obj, port)
+            return dataclasses.replace(engine.launch(model, device, env_obj, port),
+                                       gauges=engine.gauges)
 
         pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
                           launch_factory=launch_factory,

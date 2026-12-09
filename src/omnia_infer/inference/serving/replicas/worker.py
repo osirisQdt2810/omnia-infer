@@ -1,5 +1,10 @@
 """``Worker``: one replica of one loaded model — a child process on a loopback port.
 
+It is the replica process the node agent (``LocalAgent``) supervises, and in phase 1 also the
+pool's data handle: requests go straight to it (§5.3, "direct to replica"). It starts through
+the seat placement found (``Seat.take``): the seat's agent orders the load, and the agent calls
+:meth:`Worker.load` here.
+
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
 ``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`); what to run is
 the :class:`~omnia_infer.inference.engines.launch.WorkerLaunch` an
@@ -13,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import json
 import logging
 import os
@@ -65,6 +71,8 @@ class Worker:
     startup_poll_seconds: ClassVar[float] = 2.0
     shutdown_grace_seconds: ClassVar[float] = 20.0
     kill_wait_seconds: ClassVar[float] = 5.0
+    #: Numbers every replica this process makes, so each one's id is unique here.
+    _ids: ClassVar[itertools.count] = itertools.count(1)
 
     def __init__(self, model_id: str,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
@@ -75,6 +83,8 @@ class Worker:
         share of the weights placement kept in system RAM (``offload``, 0..1). ``meter``: what
         each load's outcome and duration are recorded into (its pool's)."""
         self.model_id = model_id
+        #: Its name on its node agent's reports and orders: ``<model id>#<n>``.
+        self.replica_id = f"{model_id}#{next(Worker._ids)}"
         self._launch_factory = launch_factory
         self.launch_spec: Optional["WorkerLaunch"] = None
         self.port = port
@@ -110,6 +120,12 @@ class Worker:
         return time.monotonic() - self._last_used if self._last_used else 0.0
 
     @property
+    def loading(self) -> bool:
+        """Whether its process is being started and is not ready yet (its start's second
+        half; :attr:`starting` also covers the wait for a seat)."""
+        return self._starting
+
+    @property
     def starting(self) -> bool:
         """Whether its start (placement, then the load) is under way."""
         return self._start is not None and not self._start.done()
@@ -137,7 +153,7 @@ class Worker:
             raise LoadTimeout(f"no room to load {self.model_id!r} within {wait_seconds:.0f}s; "
                               "try again shortly") from None
         try:
-            await self.load(seat.device, offload=seat.offload, launched=seat.release)
+            await seat.take(self)
         finally:
             seat.release()
 

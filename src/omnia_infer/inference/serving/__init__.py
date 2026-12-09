@@ -1,11 +1,13 @@
 """Layer 3: running models — gateway-side supervision of worker processes. Never imports
 ``inference.install``.
 
-    model_manager.py  ModelManager: the one façade — ModelRef (a model in a mode) -> WorkerPool;
-                      Occupancy: a pool's load, as the gateway counts it
+    model_manager.py  ModelManager: the one façade — ModelRef (a model in a mode) -> WorkerPool,
+                      and the coordinator over the node agent; Occupancy: a pool's load, as the
+                      gateway counts it
     metrics.py        ServingMetrics, RefMeter: the waits, loads and placements it records
     replicas/         one model's running copies: Worker, WorkerPool, RequestQueue
-    scheduling/       where and when models run: Placement, IdleReaper
+    scheduling/       where and when models run: Placement, IdleReaper; SliceView,
+                      ReplicaView, PoolDrain (placement over a NodeAgent)
 """
 
 from omnia_infer.inference.serving.metrics import ServingMetrics

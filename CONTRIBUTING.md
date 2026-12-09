@@ -8,8 +8,9 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]" ruff
 .venv/bin/ruff check .
 ```
 
-The tests need no GPU and no model: engines run against fake probes and fake processes, and the
-Windows-only tests run real processes on the Windows CI leg.
+The tests need no GPU and no model: engines run against fake probes and fake processes
+(`tests/fakes/` holds a fake engine server, run as a real process too, and a fake node agent),
+and the Windows-only tests run real processes on the Windows CI leg.
 
 ## Privacy
 
@@ -80,9 +81,12 @@ src/omnia_infer/
 │   │                      platform_build, requirements; text/ stt/ tts/ embeddings/ image/;
 │   │                      locks/ (package data)
 │   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
+│   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
+│   │                      (NodeAgent), local (LocalAgent: this machine, in-process)
 │   ├── install/           L3 · engine, model, disk_space; state/, env/, fetch/
-│   ├── serving/           L3 · model_manager, metrics; replicas/ (worker, pool,
-│   │                      request_queue); scheduling/ (placement, idle_reaper)
+│   ├── serving/           L3 · model_manager (the coordinator), metrics; replicas/ (worker,
+│   │                      pool, request_queue); scheduling/ (placement, agent_views,
+│   │                      idle_reaper)
 │   └── bench/             L1 · measuring any OpenAI-compatible endpoint from outside: plan,
 │                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
@@ -123,20 +127,25 @@ tree, that it reports a planted violation):
   probe, a command, a router, a job step) and catalog data are exempt. Value objects,
   exceptions and small helpers of one family share the family's module, an exception beside
   the code that raises it; a module holding several public classes names them in its docstring.
-- **Layers** (`test_layers.py`). `core` → `devices` → `inference.engines`/`inference.catalog`
-  → `inference.install`/`inference.serving` → `server.services` → `server.api` →
+- **Layers** (`test_layers.py`). `core` → `devices` →
+  `inference.engines`/`inference.catalog`/`inference.agents` →
+  `inference.install`/`inference.serving` → `server.services` → `server.api` →
   `server.bootstrap` → `cli`: a module-level import reaches only its own unit or an earlier
   layer. `client` is outside the chain: every layer may import it. Strictly (even under
   `TYPE_CHECKING`, and the client aside): `core` imports nothing outside `core`;
   `devices` only `core` (`devices/machine` only `core`); `inference.bench` only `core` (it
   sits beside `devices`, a client of any endpoint, never of the gateway's own code);
   `inference.engines` only `core` and `devices`; `inference.catalog` also `inference.engines`
-  (plus one deferred read of `workers/tts/pins.py`, data only); `install` and `serving` never
-  import each other; `server.services` never imports `server.api`, `server.bootstrap` or `cli`.
+  (plus one deferred read of `workers/tts/pins.py`, data only); `inference.agents` only `core`,
+  `devices` and `inference.engines` (an agent never knows the gateway); `install` and `serving`
+  never import each other; `server.services` never imports `server.api`, `server.bootstrap` or
+  `cli`.
   `server.api` reaches `inference.*` only through services (annotations aside). `fastapi` and
   `starlette` live only in `server.api`/`server.bootstrap`, `uvicorn` only in
-  `server.bootstrap`, `httpx` only in `inference.serving`, `inference.install.fetch` and the
-  `/v1` stream relay.
+  `server.bootstrap`, `httpx` only in `inference.serving`, `inference.agents`,
+  `inference.install.fetch` and the `/v1` stream relay. Only `ModelManager` (and the agents'
+  own unit) names `LocalAgent`: which agent the coordinator talks to is decided in one place
+  (L12).
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
   copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and
   `client/`: so a worker imports from `omnia_infer` only `omnia_infer.workers.*`,
