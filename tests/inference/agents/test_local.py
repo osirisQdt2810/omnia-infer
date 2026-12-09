@@ -1,0 +1,202 @@
+"""``LocalAgent``: this machine as one in-process agent: its inventory (the probes' flags set
+here), each replica's state, the orders it carries out on the replica processes, and the
+engines' own load read from their gauges; once with a real engine process."""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import threading
+import urllib.request
+
+from omnia_infer.devices import Device, Eligibility
+from omnia_infer.inference.agents import LoadOrder, LocalAgent, ReplicaState
+from omnia_infer.inference.engines import (
+    EngineEnv,
+    EngineGauges,
+    EngineLoad,
+    ServedModel,
+    WorkerLaunch,
+)
+from omnia_infer.inference.engines.text.vllm import VllmEngine
+from omnia_infer.inference.serving.replicas.worker import Worker
+from tests.fakes.engine import FakeEngine
+from tests.fakes.engine_server import FakeEngineServer
+from tests.helpers import FakeWorkers, fake_probe, free_port, gpu, until
+
+FOREIGN = dataclasses.replace(gpu(1), owners_known=True, foreign_apps=1)
+
+
+class Replica:
+    """A replica process as the agent sees it, with nothing behind it but what a test sets."""
+
+    def __init__(self, replica_id="m#1", *, port=0, gauges=VllmEngine.gauges, running=True,
+                 loading=False):
+        self.replica_id, self.model_id, self.port, self.offload = replica_id, "m", port, 0.0
+        self.launch_spec = WorkerLaunch(argv=("m",), gauges=gauges)
+        self.running, self.loading = running, loading
+        self.device = gpu(0) if running else None
+        self.unloaded: list[str] = []
+
+    def idle_seconds(self):
+        return 3.0
+
+    async def load(self, device, *, offload=0.0, launched=None):
+        self.running, self.device, self.offload = True, device, offload
+
+    async def unload(self, reason):
+        self.unloaded.append(reason)
+        self.running, self.device = False, None
+
+
+class TestInventory:
+    def test_it_sets_the_probes_flags_and_reports_their_devices(self):
+        probe = fake_probe([gpu(0, used=900, util=50)])
+        agent = LocalAgent({"nvidia": probe}, exclusive=True, user_exclusive=False)
+        assert (probe.exclusive, probe.user_exclusive) == (True, False)
+        [card] = agent.inventory("nvidia").devices
+        assert card.device.exclusive and card.device.is_free
+        assert card.eligibility == Eligibility(True, Eligibility.OFF)
+
+    def test_another_users_card_is_not_eligible(self):
+        agent = LocalAgent({"nvidia": fake_probe([gpu(0), FOREIGN])})
+        eligible = [d.eligibility.eligible for d in agent.inventory("nvidia").devices]
+        assert eligible == [True, False]
+
+    def test_one_inventory_is_one_probe_read(self):
+        probe = fake_probe([gpu(0), gpu(1)])
+        reads = []
+        probe.list_devices = lambda: reads.append(1) or [gpu(0), gpu(1)]
+        agent = LocalAgent({"nvidia": probe})
+        agent.inventory("nvidia")
+        agent.inventory("nvidia")
+        assert len(reads) == 2
+
+    def test_the_probes_are_kept_by_reference(self):
+        probes = {}
+        agent = LocalAgent(probes)
+        probes["cpu"] = fake_probe([gpu(0, backend="cpu")], backend="cpu")
+        assert agent.slices() == ("cpu",)
+
+
+class TestReplicaStates:
+    async def test_stopped_starting_ready_draining_stopped(self, monkeypatch, tmp_path):
+        fakes = FakeWorkers(monkeypatch)
+        fakes.hold(fakes.ready, "m")
+        worker = Worker("m", lambda port, device, offload: None, 0, tmp_path)
+        agent = LocalAgent({}, workers=lambda: [worker])
+
+        def state():
+            return agent.replicas()[0].state
+
+        assert state() is ReplicaState.STOPPED
+        launched = []
+        loading = asyncio.create_task(agent.load(LoadOrder(worker.replica_id, gpu(0), 0.25),
+                                                 launched=lambda: launched.append(state())))
+        await until(lambda: launched)
+        assert launched == [ReplicaState.STARTING] and state() is ReplicaState.STARTING
+        fakes.ready["m"].set()
+        report = await loading
+        assert (report.state, report.device, report.offload) == (ReplicaState.READY, gpu(0),
+                                                                 0.25)
+        assert fakes.launched == [("m", "nvidia:0", 0.25)]
+        agent.drain(worker.replica_id)
+        assert state() is ReplicaState.DRAINING
+        await worker.unload("gone by itself")  # the idle reaper's way: not through the agent
+        assert state() is ReplicaState.STOPPED  # stopped wins over draining
+        agent.undrain(worker.replica_id)
+        assert state() is ReplicaState.STOPPED
+
+    async def test_an_order_reaches_its_own_replica_only(self):
+        one, two = Replica("a#1", running=False), Replica("b#2", running=False)
+        agent = LocalAgent({}, workers=lambda: [one, two])
+        await agent.load(LoadOrder("b#2", gpu(1), 0.1))
+        assert not one.running and (two.device, two.offload) == (gpu(1), 0.1)
+
+    async def test_unload_passes_its_reason_and_clears_the_drain_mark(self):
+        replica = Replica()
+        agent = LocalAgent({}, workers=lambda: [replica])
+        agent.drain("m#1")
+        await agent.unload("m#1", "making room for another model")
+        assert replica.unloaded == ["making room for another model"]
+        await replica.load(gpu(0))
+        assert agent.replicas()[0].state is ReplicaState.READY
+
+    def test_a_report_carries_port_offload_and_idle_time(self):
+        replica = Replica(port=41000)
+        replica.offload = 0.2
+        [report] = LocalAgent({}, workers=lambda: [replica]).replicas()
+        assert (report.port, report.offload, report.idle_seconds) == (41000, 0.2, 3.0)
+        stopped = Replica(running=False)
+        stopped.offload = 0.2
+        [report] = LocalAgent({}, workers=lambda: [stopped]).replicas()
+        assert (report.device, report.offload) == (None, 0.0)
+
+
+def _chat(url: str) -> None:
+    request = urllib.request.Request(f"{url}/v1/chat/completions", data=b'{"max_tokens": 2}',
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=10) as reply:
+        reply.read()
+
+
+class TestEngineLoad:
+    async def test_a_ready_replicas_gauges_are_read_and_follow_a_held_request(self):
+        with FakeEngineServer() as engine:
+            replica = Replica(port=engine.port)
+            agent = LocalAgent({}, workers=lambda: [replica])
+            assert (await agent.engine_load()).replicas[0].load == EngineLoad(0, 0, 0.0)
+
+            engine.gate.clear()
+            asking = threading.Thread(target=_chat, args=(engine.url,))
+            asking.start()
+            await until(lambda: engine.running == 1)
+            [held] = (await agent.engine_load()).replicas
+            engine.gate.set()
+            await asyncio.to_thread(asking.join)
+        assert (held.replica_id, held.model) == ("m#1", "m")
+        assert held.load == EngineLoad(1, 0, 1 / 16)
+
+    async def test_unknown_without_gauges_while_starting_or_when_nobody_answers(self):
+        with FakeEngineServer() as engine:
+            replicas = [Replica("none#1", port=engine.port, gauges=EngineGauges()),
+                        Replica("starting#2", port=engine.port, loading=True),
+                        Replica("deaf#3", port=free_port()),
+                        Replica("stopped#4", port=engine.port, running=False)]
+            snapshot = await LocalAgent({}, workers=lambda: replicas).engine_load()
+        assert snapshot.agent_id == "local"
+        assert [(r.replica_id, r.load) for r in snapshot.replicas] == [
+            ("none#1", EngineLoad()), ("starting#2", EngineLoad()), ("deaf#3", EngineLoad())]
+
+    async def test_a_status_other_than_200_is_unknown(self):
+        with FakeEngineServer() as engine:
+            gauges = dataclasses.replace(VllmEngine.gauges, path="/slots")
+            replica = Replica(port=engine.port, gauges=gauges)
+            [read] = (await LocalAgent({}, workers=lambda: [replica]).engine_load()).replicas
+        assert read.load == EngineLoad()
+
+
+async def test_a_real_engine_process_from_load_to_unload(monkeypatch, tmp_path):
+    """A real ``Worker`` running :class:`FakeEngine`'s process: ready through the agent, its
+    gauges read, unloaded, and its port free again."""
+    monkeypatch.setattr(Worker, "startup_poll_seconds", 0.05)
+    port = free_port()
+    model = ServedModel(id="fake-model", kind="text", mode="gpu", required_mib=1000)
+
+    def launch_factory(port, device, offload):
+        return FakeEngine(load_seconds=0.2).launch(model, device, EngineEnv(tmp_path, tmp_path),
+                                                   port)
+
+    worker = Worker("fake-model", launch_factory, port, tmp_path)
+    agent = LocalAgent({}, workers=lambda: [worker])
+    card = Device(backend="cpu", index=0, name="cpu", memory_total_mib=0)
+    try:
+        report = await agent.load(LoadOrder(worker.replica_id, card))
+        assert (report.state, report.port, report.device) == (ReplicaState.READY, port, card)
+        assert worker.launch_spec.device_mib == 1000
+        [read] = (await agent.engine_load()).replicas
+        assert read.load == EngineLoad(0, 0, 0.0)
+    finally:
+        await agent.unload(worker.replica_id, "test over")
+    assert agent.replicas()[0].state is ReplicaState.STOPPED
+    assert worker._port.is_free()

@@ -1,0 +1,40 @@
+"""``FakeEngine``: an engine whose replica is a real process, a :class:`FakeEngineServer`, so the
+agent seam is tested end to end with no GPU and no model. It declares vLLM's own gauges, so the
+production declaration is the one read. Never registered: no catalog, lock or ``/admin/engines``
+ever sees it."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar
+
+from omnia_infer.inference.engines import Batching, EngineGauges, TextEngine, WorkerLaunch
+from omnia_infer.inference.engines.text.vllm import VllmEngine
+
+if TYPE_CHECKING:
+    from omnia_infer.devices import Device
+    from omnia_infer.inference.engines import EngineEnv, ServedModel
+
+#: The repository root: where ``tests.fakes.engine_server`` is importable from.
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class FakeEngine(TextEngine):
+    name: ClassVar[str] = "fake"
+    label: ClassVar[str] = "fake engine"
+    batching: ClassVar[Batching] = Batching.CONTINUOUS
+    gauges: ClassVar[EngineGauges] = VllmEngine.gauges
+
+    def __init__(self, *, load_seconds: float = 0.0, tokens: int = 8, delay: float = 0.0) -> None:
+        self.load_seconds = load_seconds
+        self.tokens = tokens
+        self.delay = delay
+
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
+        argv = (sys.executable, "-m", "tests.fakes.engine_server", "--port", str(port),
+                "--model", model.id, "--load-seconds", str(self.load_seconds),
+                "--tokens", str(self.tokens), "--delay", str(self.delay))
+        return WorkerLaunch(argv=argv, env={"PYTHONPATH": str(ROOT)}, health_path="/health",
+                            device_mib=model.required_mib, gauges=self.gauges)

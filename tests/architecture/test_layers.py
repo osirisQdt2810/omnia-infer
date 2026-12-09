@@ -31,7 +31,8 @@ TREE = SourceTree()
 LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"core"}),
     frozenset({"devices", "inference.bench"}),  # bench: a client of any endpoint
-    frozenset({"inference.engines", "inference.catalog"}),  # catalog may import engines
+    frozenset({"inference.engines", "inference.catalog",  # catalog may import engines
+               "inference.agents"}),  # the node-agent seam: never serving or the gateway
     frozenset({"inference.install", "inference.serving"}),  # siblings, never each other
     frozenset({"server.services"}),
     frozenset({"server.api"}),
@@ -50,6 +51,8 @@ ONLY = {
     "inference.catalog": {"core", "devices", "inference.engines",           # L5
                           "inference.catalog"},
     "inference.bench": {"core", "inference.bench"},                          # L3b
+    "inference.agents": {"core", "devices", "inference.engines",            # L5b
+                         "inference.agents"},
 }
 NEVER = {
     "inference.install": {"inference.serving"},                              # L6
@@ -63,7 +66,7 @@ THIRD_PARTY = {
     "fastapi": ("server.api", "server.bootstrap"),
     "uvicorn": ("server.bootstrap",),
     "starlette": ("server.api", "server.bootstrap"),
-    "httpx": ("inference.serving", "inference.install.fetch",
+    "httpx": ("inference.serving", "inference.agents", "inference.install.fetch",
               "server.api.routes.openai.stream_relay"),
 }
 #: L10: packages that only group units.
