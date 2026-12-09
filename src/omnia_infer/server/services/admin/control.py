@@ -1,9 +1,15 @@
 """``ControlService``: ``GET /admin/status`` (every model and mode: where it runs, its offload),
-``POST /admin/warm``/``/stop`` (per device)."""
+``POST /admin/warm``/``/stop`` (per device).
+
+Each replica's ``argv`` is shown to an admin token only: it holds the server's own paths (its
+home, the engine's interpreter, the weights), which a token that may only use the server has no
+need of. Any other token sees the field empty, as for a replica that does not run.
+"""
 
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 from typing import TYPE_CHECKING, Optional, Sequence
 
 from omnia_infer.client.codec import Codec
@@ -29,9 +35,14 @@ class ControlService:
         self.version = version
         self.model_filter_raw = model_filter_raw
 
-    def status(self) -> ServerStatus:
+    def status(self, *, admin: bool = False) -> ServerStatus:
+        """Every model and mode; ``admin`` False (a ``use`` token): each replica's ``argv``
+        empty."""
         # The tolerant decode: a row's (and a replica's) keys beyond the contract are dropped.
         workers = tuple(Codec.decode(WorkerStatus, row) for row in self.model_manager.status())
+        if not admin:
+            workers = tuple(dataclasses.replace(w, replicas=tuple(
+                dataclasses.replace(r, argv=()) for r in w.replicas)) for w in workers)
         devices: tuple[DeviceStatus, ...] = ()
         running = [job for job in self.job_board.list() if job.state == "running"]
         return ServerStatus(version=self.version, workers=workers, devices=devices,

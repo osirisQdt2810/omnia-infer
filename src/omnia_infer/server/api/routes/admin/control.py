@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from omnia_infer.client.schemas.admin.status import ServerStatus, StopRequest, WarmRequest
 
@@ -24,8 +24,11 @@ class ControlRouter:
         router.add_api_route("/admin/stop", self.stop, methods=["POST"])
         return router
 
-    async def status(self) -> ServerStatus:
-        return self.control.status()
+    async def status(self, request: Request) -> ServerStatus:
+        """Every model and mode: where each replica runs, its load and its offload. A replica's
+        ``argv`` (what it was started with, secrets masked) is shown to an admin token only;
+        any other token gets it empty."""
+        return self.control.status(admin=request.state.holder.admin)
 
     async def warm(self, body: Optional[WarmRequest] = None) -> dict:
         body = body or WarmRequest()
