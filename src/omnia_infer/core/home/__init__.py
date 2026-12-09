@@ -41,4 +41,5 @@ __all__ = ["CTX_SIZE_ENV", "HOME_ENV", "INSTALLED_HOME", "KINDS", "KV_CACHE_TYPE
            "LOG_FORMAT_ENV", "MAX_GPUS_ENV", "MAX_OFFLOAD_ENV", "MODELS_DIR_ENV", "ROOT",
            "ContextSettings", "ContextStore", "CpuBusyOverride", "DevicesStore", "HomeInUse",
            "HomeLayout", "HomeLock", "HomeResolver", "LoggingStore", "ModelSpec",
-           "ModelsDirResolver", "QueueStore", "ReplicaStore", "SectionReader", "TomlTable", "resolve_home"]
+           "ModelsDirResolver", "QueueStore", "ReplicaStore", "SectionReader", "TomlTable",
+           "resolve_home"]

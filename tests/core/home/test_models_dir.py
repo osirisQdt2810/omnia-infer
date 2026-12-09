@@ -44,5 +44,6 @@ def test_the_flag_wins_over_the_environment(home, tmp_path, monkeypatch):
 
 def test_only_the_weights_move(home, tmp_path):
     layout = HomeLayout(home, tmp_path / "weights")
-    assert layout.model_dir("stt", "whisper-small") == tmp_path / "weights" / "stt" / "whisper-small"
+    assert (layout.model_dir("stt", "whisper-small")
+            == tmp_path / "weights" / "stt" / "whisper-small")
     assert layout.engines_dir == home / "engines" and layout.state_dir == home / "state"

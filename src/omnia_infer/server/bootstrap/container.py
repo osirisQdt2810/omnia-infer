@@ -71,7 +71,8 @@ class Container:
         from omnia_infer.devices import probes as _probes  # noqa: F401 - registers device probes
 
         report = MachineProbe().report()
-        # The home's own [devices] operator_binaries (init --llamacpp-binary) unless the caller is explicit (tests, mainly).
+        # The home's own [devices] operator_binaries (init --llamacpp-binary) unless the caller
+        # is explicit (tests, mainly).
         binaries = (self.devices_store.operator_binaries() if operator_binaries is None
                    else dict(operator_binaries))
         self.environment = Environment.from_report(report, shared_gpus=shared_gpus,

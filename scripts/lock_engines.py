@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate every engine's hashed pip lock, checked in under ``src/omnia_infer/inference/engines/locks/``.
+"""Generate every engine's hashed pip lock, checked in under
+``src/omnia_infer/inference/engines/locks/``.
 
     python scripts/lock_engines.py              # every engine, every platform it is pinned for
     python scripts/lock_engines.py kokoro        # one engine only

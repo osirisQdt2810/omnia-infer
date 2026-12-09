@@ -12,8 +12,9 @@
     CommandLine       the parser built from the commands, and running the one asked for
     main()            the installed command's entry point
 
-Every command but ``devices`` and ``bench`` takes ``--home H`` (or ``OMNIA_INFER_HOME``): the folder relative
-paths, tokens, logs and downloads live under. Without one, a checkout is its own home.
+Every command but ``devices`` and ``bench`` takes ``--home H`` (or ``OMNIA_INFER_HOME``): the
+folder relative paths, tokens, logs and downloads live under. Without one, a checkout is its own
+home.
 
 A failure says why twice: an English reason on stderr (``omnia-infer: ...``), and one JSON line
 on stdout, ``{"event": "error", "code": "...", "message": "..."}``. Exit codes: 0 done; 1 refused

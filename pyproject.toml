@@ -49,5 +49,5 @@ testpaths = ["tests"]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E9", "F", "B", "SIM", "I"]
+select = ["E9", "E501", "F", "B", "SIM", "I"]
 ignore = ["SIM108", "SIM117"]

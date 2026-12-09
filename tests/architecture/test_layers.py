@@ -49,7 +49,7 @@ ONLY = {
     "inference.engines": {"core", "devices", "inference.engines"},          # L4
     "inference.catalog": {"core", "devices", "inference.engines",           # L5
                           "inference.catalog"},
-    "inference.bench": {"core", "inference.bench"},                          # L3
+    "inference.bench": {"core", "inference.bench"},                          # L3b
 }
 NEVER = {
     "inference.install": {"inference.serving"},                              # L6

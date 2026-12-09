@@ -35,8 +35,8 @@ def test_the_openapi_schema_builds_for_every_wired_router(tmp_path):
     assert response.status_code == 200
     paths = response.json()["paths"]
     for route in ("/health", "/v1/chat/completions", "/v1/models", "/admin/machine",
-                  "/admin/models", "/admin/models/{model_id}/fetch", "/admin/jobs", "/admin/settings",
-                  "/admin/status"):
+                  "/admin/models", "/admin/models/{model_id}/fetch", "/admin/jobs",
+                  "/admin/settings", "/admin/status"):
         assert route in paths, f"{route} missing from the OpenAPI schema"
 
 

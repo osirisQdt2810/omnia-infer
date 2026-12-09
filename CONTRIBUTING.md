@@ -130,12 +130,13 @@ tree, that it reports a planted violation):
   `TYPE_CHECKING`, and the client aside): `core` imports nothing outside `core`;
   `devices` only `core` (`devices/machine` only `core`); `inference.bench` only `core` (it
   sits beside `devices`, a client of any endpoint, never of the gateway's own code);
-  `inference.engines` only `core` and `devices`; `inference.catalog` also `inference.engines` (plus one deferred read of
-  `workers/tts/pins.py`, data only); `install` and `serving` never import each other;
-  `server.services` never imports `server.api`, `server.bootstrap` or `cli`. `server.api`
-  reaches `inference.*` only through services (annotations aside). `fastapi` and `starlette`
-  live only in `server.api`/`server.bootstrap`, `uvicorn` only in `server.bootstrap`, `httpx` only in
-  `inference.serving`, `inference.install.fetch` and the `/v1` stream relay.
+  `inference.engines` only `core` and `devices`; `inference.catalog` also `inference.engines`
+  (plus one deferred read of `workers/tts/pins.py`, data only); `install` and `serving` never
+  import each other; `server.services` never imports `server.api`, `server.bootstrap` or `cli`.
+  `server.api` reaches `inference.*` only through services (annotations aside). `fastapi` and
+  `starlette` live only in `server.api`/`server.bootstrap`, `uvicorn` only in
+  `server.bootstrap`, `httpx` only in `inference.serving`, `inference.install.fetch` and the
+  `/v1` stream relay.
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
   copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and
   `client/`: so a worker imports from `omnia_infer` only `omnia_infer.workers.*`,

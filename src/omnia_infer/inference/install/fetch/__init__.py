@@ -16,5 +16,5 @@ from omnia_infer.inference.install.fetch.pinned import (
     no_progress,
 )
 
-__all__ = ["Archive", "CombinedProgress", "FetchCancelled", "FetchError", "FetchProgress", "Fetcher", "PinnedFetch",
-           "UnsafeArchive", "no_progress"]
+__all__ = ["Archive", "CombinedProgress", "FetchCancelled", "FetchError", "FetchProgress",
+           "Fetcher", "PinnedFetch", "UnsafeArchive", "no_progress"]
