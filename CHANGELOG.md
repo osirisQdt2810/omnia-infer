@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.13.0 (2026-12-09)
+
+Agents on localhost (phase 2): with `serve --agents per-gpu`, each GPU, and the CPU, gets a
+process of its own that starts, watches and stops the models on it. If one of them dies, its
+models move to another GPU at once. `serve` without the flag is unchanged.
+
+### Added
+
+- **`serve --agents per-gpu`:** one agent process per GPU and one for the CPU on this machine.
+  Each starts, watches and stops the models on its own device. The gateway places models across
+  them as it always has: packing, the GPU limit, unloading idle models, and waiting its turn.
+  Before it starts a model, an agent looks at its device itself and refuses rather than
+  overcommit (another user's GPU, or too little free memory for what the launch holds).
+- **If an agent process dies or stops answering, its models move to another GPU at once.** The
+  move begins within its 5-second lease, or immediately when the process is seen to exit.
+  Requests waiting for that model are sent again rather than failed; only requests already
+  being answered are lost. The agent is started again (after 5 seconds, doubling to 60 while it
+  keeps failing), and its GPU comes back. An agent that stays unreachable but alive for three
+  leases is stopped and started again; an agent that cannot reach its gateway for three leases
+  stops its models and exits.
+- **`serve --gpus 0,2`:** use only these GPUs, in either mode. An index the machine does not
+  have stops `serve` at start with a `config` error.
+- **`omnia-infer agent`:** the agent process, started by `serve` with a secret made for each run
+  in `OMNIA_INFER_AGENT_SECRET` (read and removed from its environment, never in its command
+  line). Exit codes: 0 stopped, 2 refused.
+- **`omnia-infer fake-engine`:** an engine with no model behind it (deterministic tokens at a
+  set rate, vLLM's load gauges), for tests and conformance runs. It is never in the catalog.
+- **Metrics, `per-gpu` only:** `omnia_infer_agents{state}` (live or lost) and
+  `omnia_infer_agent_losses_total{agent,reason}` (`lease`, `exited`, `replaced`, `fenced`).
+
+### Security
+
+- Agents talk to the gateway only on a loopback-only port of their own, with a secret made
+  fresh for each run and compared in constant time. Nothing new listens off this machine, the
+  public API gains no route, and agents open no port at all.
+
+### Unchanged
+
+- `serve` without `--agents`: one process, the same behaviour, ports, `/metrics` and files.
+- Every route, error code and body; the OpenAPI document changes only in its version.
+- The client Omnia vendors, the config keys, and the engines' command lines.
+
+### Not in this release
+
+- Agents on other hosts, node tokens, TLS, and the agent's data proxy (0.14). On one host,
+  requests go straight to each model's loopback port, as before.
+- Adopting a returning agent's models: it is told to stop them, and they start again elsewhere
+  or on it.
+- Drain on the wire, delta heartbeats, and the engines' own load figures in routing.
+
+### For contributors
+
+- **The agent protocol v1 is a schema:** `contracts/omnia/agent/v1/agent.proto` (proto3), its
+  descriptor set checked in, proto3 JSON over HTTP/1.1 on Connect-style paths
+  (`POST /omnia.agent.v1.AgentControl/Register`, `Report`, `PollCommands`). The Python side keeps
+  frozen dataclasses (`inference/agents/protocol.py`) written by `ProtoJson`
+  (`inference/agents/wire.py`), and `tests/contracts/` checks them against the descriptor, the
+  golden encodings, tolerant and invalid inputs, and coordinator scenarios in
+  `contracts/conformance/agent/v1/`. `PROCESS.md` there is the agent process's contract.
+- **The swap test:** `tests/contracts/test_agent_swap.py` runs the agent-side suite against any
+  executable named by `OMNIA_INFER_AGENT_COMMAND` (a JSON argv prefix, test only); omnia-infer's
+  own agent passes it as an external process on Linux, macOS and Windows.
+- New packages `inference/agents/coordinator/` (`AgentDirectory`, `AgentSession`, `RemoteRun`,
+  `RemoteAgent`, `AgentFleet`, `AgentMetrics`) and `inference/agents/host/` (`AgentRuntime`,
+  `CoordinatorLink`, `ReplicaBook`), which never import each other (layer rule L14);
+  `SupervisingAgent` under both `LocalAgent` and `RemoteAgent`, whose contract suite now runs
+  over both.
+- `Worker.load(host=...)` runs a replica on an agent process; `WorkerPool(resend_unsent=True)`
+  and `WorkerPool.revive()`; `ModelManager(agent_factory=...)` and `ModelManager.revive()`.
+- A fake-engine cluster in CI kills, pauses and cuts off agents, and checks each outcome.
+- The concurrency policy is in CONTRIBUTING, and its checkable half is a rule (C1): no thread
+  or process pool on the gateway's hot path or in its control loops.
+
 ## 0.12.0 (2026-12-09)
 
 The router pipeline: with several copies of one model, each request goes to the copy most likely

@@ -397,6 +397,33 @@ adopts those that match its desired state and tells the agent to unload the rest
 loses the coordinator keeps its running replicas through a grace period (so a coordinator restart
 does not drop a learner's session), then unloads idle ones.
 
+**As built in 0.13 (protocol v1).** `contracts/omnia/agent/v1/agent.proto` is the schema and
+`PROCESS.md` beside it the agent process's contract; the calls are `Register`, `Report` and
+`PollCommands` on `/omnia.agent.v1.AgentControl/`, with the run's secret as a bearer token, on a
+loopback port of the coordinator's own. Simplifications, each to be lifted additively:
+
+- every report carries the agent's whole state (its slices with eligibility, its replicas with
+  generation and pid, its engines' last loads): no deltas yet. One sender posts the queued
+  events in order, then a snapshot taken after them, every heartbeat and at once when an event
+  is queued; a run is ended only when a snapshot after its `SPAWNED` no longer shows it;
+- the commands are `place` and `unload` (a oneof); `drain`/`undrain` stay on the coordinator
+  (with the direct data path, below, the gateway's door is the only way in), `report` is
+  unneeded, and `fetch`/`prepare` come with 0.14;
+- no adoption: an agent that registers again is told to unload every replica it reports, and
+  its models start again wherever placement puts them;
+- the timing is the coordinator's: a 5 s lease, a 1 s heartbeat, a 2 s long-poll. A lease runs
+  out after 5 s without a report; the fleet loses an agent at once when its process exits
+  (and kills, by the group ids it last reported, the engines it left on POSIX); an agent lost
+  but alive for three leases is killed and started again; an agent with no answer from the
+  coordinator for three leases unloads everything and exits;
+- the agent looks before it starts anything (the device is its own, eligible, and has the
+  launch's `device_mib` free) and refuses rather than overcommit (D4).
+
+The Python dataclasses keep their attribute names; `ProtoJson`'s schema maps the few that differ
+on the wire (`offload` is `offload_fraction`, `kv_usage` is `kv_usage_fraction`, an
+eligibility's `reason` is its `detail`), and `tests/contracts/` checks every message against the
+descriptor set.
+
 ### 5.3 Data path: proxy through the agent, or route directly
 
 Two ways for a request to reach a replica once the router has picked it:
@@ -408,6 +435,16 @@ Two ways for a request to reach a replica once the router has picked it:
 | Auth | one node credential between gateway and agent | engine port must be protected by the network |
 | Cost | one extra local hop (sub-millisecond on loopback, a few hundred microseconds across a LAN) | fewest hops |
 | Fits | desktop, home servers, any untrusted network | Kubernetes pod network, or a GIE-style proxy that picks the endpoint |
+
+**Phase 2 routes directly (0.13).** With every agent on the gateway's own host, a request goes
+straight to its replica's loopback port, as in phase 1; the agent proxy arrives with remote
+agents in 0.14. Three reasons: a refused connection to the engine's port means no byte reached
+it, so a request is resent with certainty that it had not started (through a proxy, a 502 is
+ambiguous); a stalled control plane (a paused agent) never stalls the data path, so the
+requests its engines hold finish; and the hot path stays byte-identical to the in-process one,
+so the two modes compare like for like. On one host nothing is exposed either way: engines
+still bind 127.0.0.1. The seam for 0.14 is the replica's target, `127.0.0.1:<port>` today and
+the agent's proxy then.
 
 Client → replica routing that bypasses the gateway altogether is **not** offered: the gateway is
 where tokens, quotas, accounting and the KV-aware choice happen. On Kubernetes the "direct" path
@@ -476,6 +513,9 @@ flowchart LR
     a1 --> e1["engine: model X (2nd replica)"]
     ac --> e2["engine: whisper"]
 ```
+
+As built in 0.13: `serve --agents per-gpu`, with the data path direct to each replica's port
+rather than through the agent (section 5.3).
 
 **Phase 3: remote agents.** Agents on other hosts join with a node token over TLS. Nothing in the
 coordinator changes; placement simply sees more slices, with a `node` label for locality.
@@ -743,10 +783,15 @@ a desktop the agent is constructed in-process by `serve`.
 
 **Slices on one machine.** `serve` decides the agent layout:
 
-- default (desktop): one in-process agent owning the whole machine, which is 0.8's behaviour;
-- `--agents per-gpu`: one agent process per GPU plus one for the CPU ("virtual nodes"); useful
-  on a multi-GPU server for fault isolation and for testing;
-- `--agents none`: coordinator and gateway only, waiting for remote agents.
+- default (desktop, `--agents local`): one in-process agent owning the whole machine, which is
+  0.8's behaviour;
+- `--agents per-gpu` (0.13): one agent process per GPU plus one for the CPU ("virtual nodes");
+  useful on a multi-GPU server for fault isolation and for testing. Each is `omnia-infer agent`
+  started by `serve` with the run's secret in its environment; it takes no home lock;
+- `--agents none` (0.14): coordinator and gateway only, waiting for remote agents.
+
+`serve --gpus I[,J...]` names the GPUs this server may use, in every layout (a probe's
+`indices`): an operator pins cards on a shared box with it.
 
 ### 6.5 Replica runtime
 
@@ -1198,7 +1243,7 @@ contract. Version numbers are indicative.
 | **0.10 Let engines batch** (shipped in 0.10.0, review follow-ups in 0.10.1; sleep before unload and SGLang deferred) | engine `batching` capability; vLLM (and SGLang, as a new engine) admitted up to their own sequence limit; `max_replicas` per model in config; gateway-counted load scorer; sleep as a step before unload for engines that support it; `/admin` shows each replica's resolved launch | vLLM throughput at 8 concurrent clients scales with the engine, measured by `bench` |
 | **0.11 Agent seam (phase 1)** (shipped in 0.11.0; the idle reaper and `/admin/stop` still stop models directly, and the agent's own free-memory check before a start moves to 0.13) | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
 | **0.12 Router pipeline** (shipped in 0.12.0; saturation on engine signals deferred to 0.13's heartbeats, random tie-breaking and weighted-random pickers not built) | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
-| **0.13 Agents on localhost (phase 2)** | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests. **The contract work (D10, D16):** `contracts/omnia/agent/v1/agent.proto` with its descriptor set checked in and the wire dataclasses verified against it; Connect-style paths (`/omnia.agent.v1.AgentControl/...`); conformance vectors and goldens; the process contract (`PROCESS.md`: argv, env, exit codes, signals); `OMNIA_INFER_AGENT_COMMAND` to run any agent executable; `--fake-devices`; `omnia-infer fake-engine` as a command | killing an agent moves its models elsewhere within one lease; no request is lost that had not started; the agent suite passes against the Python agent run as an external process (through `OMNIA_INFER_AGENT_COMMAND`) on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
+| **0.13 Agents on localhost (phase 2)** (shipped in 0.13.0; the data path goes direct to each replica's port, the agent proxy moving to 0.14 (D3); v1 sends whole snapshots, has only `place`/`unload`, and adopts nothing; the scenario vectors cover the coordinator's side and the swap suite, a test module driven by `OMNIA_INFER_AGENT_COMMAND`, the agent's, so no `omnia-infer conformance` command yet; the `buf` CI job lands in its own change) | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests. **The contract work (D10, D16):** `contracts/omnia/agent/v1/agent.proto` with its descriptor set checked in and the wire dataclasses verified against it; Connect-style paths (`/omnia.agent.v1.AgentControl/...`); conformance vectors and goldens; the process contract (`PROCESS.md`: argv, env, exit codes, signals); `OMNIA_INFER_AGENT_COMMAND` to run any agent executable; `--fake-devices`; `omnia-infer fake-engine` as a command | killing an agent moves its models elsewhere within one lease; no request is lost that had not started; the agent suite passes against the Python agent run as an external process (through `OMNIA_INFER_AGENT_COMMAND`) on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
 | **0.14 Remote agents (phase 3)** | `agent --join`; node tokens; TLS; per-node install state; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement; flakiness score; host-neutral launch specs (`${engine_env}`, `${models_dir}` resolved by the agent); `fetch`/`prepare` and their job events as additive v1 fields; the engine conformance suite and gauge vectors | a two-host cluster serves the catalog; weights are fetched from the origin once; `buf breaking` shows no break from 0.13; every shipped engine and stdlib worker passes the engine suite |
 | **0.15 Route-table seam** | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
 | **0.16 Tenancy** | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
@@ -1521,7 +1566,9 @@ cannot reach an agent that has not dialled in; a long-poll or WebSocket must be 
 **D3. Proxy data through the agent by default.** *For:* engines stay on loopback; one credential
 per node; the same path on a desktop and across the internet. *Against:* an extra hop and an
 extra process in the byte path; a direct-to-replica mode exists for trusted networks and
-Kubernetes.
+Kubernetes. *Note (0.13):* phase 2, with every agent on the gateway's host, routes directly to
+each replica's loopback port (section 5.3): an unstarted request is then known for certain, and
+a stalled agent never stalls its engines' requests. The proxy comes with remote agents (0.14).
 
 **D4. Placement stays centralised and optimistic.** *For:* one place sees every device, so
 packing, LRU and FIFO fairness keep their 0.8 meaning cluster-wide; the agent's local check makes

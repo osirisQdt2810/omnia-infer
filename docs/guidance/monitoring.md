@@ -29,6 +29,11 @@ enough; it never needs an admin one). It counts:
   `missed`: the share expected is matched / (matched + missed); the engine's own counters say
   what really was), and the times every copy was saturated (`omnia_infer_router_saturated_total`,
   `shadow` or `refused`);
+- with one process per GPU (`serve --agents per-gpu`, see [One process per GPU](managed-server.md#one-process-per-gpu)):
+  those processes, `live` or `lost` (`omnia_infer_agents`), and each time one was lost, by the
+  GPU's process and why (`omnia_infer_agent_losses_total`): `lease` (it stopped answering),
+  `exited` (it ended), `replaced` (it came back and started over) or `fenced` (it stayed silent
+  and was stopped). These two appear only in that mode;
 - the server's version (`omnia_infer_build_info`).
 
 No metric carries a token's name, an address, a prompt or a request's text.

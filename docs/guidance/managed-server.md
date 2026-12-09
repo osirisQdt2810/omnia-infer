@@ -189,6 +189,51 @@ it at start with a message that names it.
 it on, a client gets `429` (try again after the `Retry-After` seconds) while every copy is busy;
 Omnia shows it as "too many requests waiting".
 
+### One process per GPU
+
+On a server with several GPUs, omnia-infer can run each GPU's models under a process of its own,
+plus one for the processor's: start it with `--agents per-gpu`.
+
+```
+.venv/bin/omnia-infer serve --port 8721 --agents per-gpu
+```
+
+Nothing else changes for Omnia or any other client: the same address, the same tokens, the same
+models, loaded and unloaded the same way. What changes is what happens when something goes
+wrong on one GPU:
+
+- **A GPU's process dies, or stops answering for 5 seconds.** Its models start again on another
+  GPU at once (within those 5 seconds; at once when the process is seen to end). Requests that
+  were waiting for those models are sent again, not failed; only the requests the dead process's
+  models were answering at that moment are lost, and the client gets an error for them.
+  omnia-infer then starts that GPU's process again, and the GPU is used again.
+- **A GPU's process is stuck (alive but silent).** After 15 seconds it is stopped and started
+  again.
+
+To use only some of the GPUs, name them, in either mode (indices as `nvidia-smi` shows them):
+
+```
+.venv/bin/omnia-infer serve --port 8721 --agents per-gpu --gpus 0,2
+```
+
+`--gpus` alone (without `--agents`) works too: the one omnia-infer process then uses only those
+GPUs. A GPU number this machine does not have stops omnia-infer at start, with a message that
+names it.
+
+To see the processes: `GET /metrics` with a token shows how many are running and how many were
+lost, and why (see [Watching and measuring it](monitoring.md)). Each one writes its own log next
+to omnia-infer's (`state/logs/agent-<gpu>.log` in the server's home).
+
+**Watch out:**
+
+- The GPU limit still applies: with `max_gpus = 1` (the default), a model moved off a lost GPU
+  can only go where the server's other models already run, or wait for room there. Set
+  `[devices] max_gpus` to the number of GPUs it may use, so a model can move to a free one.
+- In the first seconds after a start, before the GPUs' processes are up, a request answers
+  `503` with the code `engine_busy`: try again after the `Retry-After` seconds.
+- Stopping omnia-infer stops every GPU's process and its models. On Windows a forced stop (from
+  Task Manager) ends them at once as well.
+
 ## When a mode is not supported
 
 `.venv/bin/omnia-infer models list` says, for each model and mode, whether this machine can run
