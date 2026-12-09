@@ -3,10 +3,10 @@ bench``). Stdlib only; imports nothing of ``omnia_infer`` but ``core`` and ``cli
 
     plan.py      BenchPlan, Slo, DEFAULT_PROMPT: what a run is asked to do
     workload.py  Workload: what each request sends (a shared prefix per group, if asked)
-    endpoint.py  ChatEndpoint (Protocol), HttpChatEndpoint, ChatReply: where requests go, read
-                 line by line
+    endpoint.py  ChatEndpoint (Protocol), HttpChatEndpoint, ChatReply, HttpProtocolError: where
+                 requests go, read line by line on one asyncio loop
     timing.py    TimedRequest, RequestTiming: one request's TTFT, tokens and gaps
-    runner.py    BenchRunner, BenchResult: the warmup, then clients in a closed loop
+    runner.py    BenchRunner, BenchResult: the warmup, then clients (tasks) in a closed loop
     summary.py   BenchSummary, Percentiles: TTFT, TPOT, ITL, E2E, throughput, goodput
     report.py    BenchReport: the JSON lines on stdout, the table on stderr
 """

@@ -1,14 +1,20 @@
 """``BenchRunner``: exactly the count asked for, with that many in flight; for a duration under
 a fake clock; the warmup is not measured; one client under a fake clock is reproducible to the
-byte."""
+byte, and prints exactly what the threaded runner of 0.13.0 printed; Ctrl+C stops it with what
+was measured."""
 
 from __future__ import annotations
 
+import asyncio
+import io
 import json
+import re
 import threading
+from pathlib import Path
 
 from omnia_infer.inference.bench.endpoint import ChatReply
 from omnia_infer.inference.bench.plan import BenchPlan, Slo
+from omnia_infer.inference.bench.report import BenchReport
 from omnia_infer.inference.bench.runner import BenchRunner
 from omnia_infer.inference.bench.summary import BenchSummary
 
@@ -38,15 +44,15 @@ class CountingEndpoint:
         self._hold = hold
         self._lock = threading.Lock()
 
-    def open(self, body, headers):
+    async def open(self, body, headers):
         with self._lock:
             self.ids.append(headers["X-Request-Id"])
             self.in_flight += 1
             self.most_at_once = max(self.most_at_once, self.in_flight)
 
-        def lines():
+        async def lines():
             if self._hold:
-                threading.Event().wait(self._hold)
+                await asyncio.sleep(self._hold)
             for n in range(3):
                 yield (b'data: {"choices": [{"delta": {"content": "t%d"}}]}\n' % n)
             yield b'data: {"choices": [], "usage": {"completion_tokens": 3}}\n'
@@ -101,13 +107,13 @@ def test_one_client_under_a_fake_clock_is_reproducible_to_the_byte():
 
 
 def test_ctrl_c_stops_the_run_with_what_was_measured():
-    """The main thread waits in short steps, so the interrupt reaches it while every client
-    is still waiting on a reply that never comes."""
+    """The loop wakes in short steps, so the interrupt reaches it while every client is still
+    waiting on a reply that never comes."""
     import _thread
 
     class Hanging:
-        def open(self, body, headers):
-            threading.Event().wait()
+        async def open(self, body, headers):
+            await asyncio.Event().wait()
 
     plan = BenchPlan(URL, "qwen", concurrency=2, requests=4, warmup=0)
     threading.Timer(0.3, _thread.interrupt_main).start()
@@ -116,18 +122,33 @@ def test_ctrl_c_stops_the_run_with_what_was_measured():
 
 
 def test_ctrl_c_during_the_warmup_stops_the_run_too():
-    """The warmup is where a cold model loads, for minutes: Ctrl+C there is a clean stop.
-    (It waits in short sleeps: a simulated interrupt, unlike a real one, wakes no blocked
-    call.)"""
+    """The warmup is where a cold model loads, for minutes: Ctrl+C there is a clean stop."""
     import _thread
-    import time
 
     class Hanging:
-        def open(self, body, headers):
+        async def open(self, body, headers):
             while True:
-                time.sleep(0.02)
+                await asyncio.sleep(0.02)
 
     plan = BenchPlan(URL, "qwen", concurrency=1, requests=4, warmup=1)
     threading.Timer(0.3, _thread.interrupt_main).start()
     result = BenchRunner(plan, Hanging()).run()
     assert result.interrupted and result.timings == ()
+
+
+#: What the threaded runner (0.13.0) printed for this plan under the tick clock, its version
+#: aside: the asyncio runner must print the same bytes.
+GOLDEN = Path(__file__).with_name("runner_golden.jsonl")
+
+
+def test_the_output_is_byte_identical_to_the_threaded_runners():
+    plan = BenchPlan(URL, "qwen", concurrency=1, requests=8, warmup=1,
+                     slo=Slo(ttft_ms=15, tpot_ms=15))
+    out = io.StringIO()
+    report = BenchReport(out, io.StringIO(), quiet=True, per_request=True)
+    report.start(plan)
+    result = BenchRunner(plan, CountingEndpoint(), clock=TickClock(), run_id="x",
+                         on_timing=report.timing).run()
+    report.summary(BenchSummary.of(result, plan.slo))
+    printed = re.sub(r'"version": "[^"]*"', '"version": "V"', out.getvalue())
+    assert printed == GOLDEN.read_text(encoding="utf-8")

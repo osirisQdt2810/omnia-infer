@@ -1,11 +1,11 @@
-"""``BenchReport``: the event lines' shapes; each request line whole under eight threads; quiet
+"""``BenchReport``: the event lines' shapes; each request line whole under eight clients; quiet
 leaves only the JSON."""
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
-import threading
 
 import omnia_infer
 from omnia_infer.inference.bench.plan import BenchPlan, Slo
@@ -52,23 +52,30 @@ def test_quiet_writes_nothing_on_stderr():
 
 
 class ChoppyStream(io.StringIO):
-    """Writes in two halves with a pause between, to interleave unguarded writers."""
+    """Writes in two halves, counting the writes: a line is one write, never two."""
+
+    def __init__(self):
+        super().__init__()
+        self.writes = 0
 
     def write(self, text):
+        self.writes += 1
         half = len(text) // 2
         super().write(text[:half])
-        threading.Event().wait(0.0005)
         return super().write(text[half:])
 
 
-def test_each_line_stays_whole_under_eight_threads():
+async def test_each_line_stays_whole_under_eight_clients():
+    """Every client is a task on the one loop: a line is written in one go, between awaits."""
     out = ChoppyStream()
     report = BenchReport(out, io.StringIO(), per_request=True)
-    threads = [threading.Thread(target=lambda: [report.timing(TIMING) for _ in range(25)])
-               for _ in range(8)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
+
+    async def client():
+        for _ in range(25):
+            report.timing(TIMING)
+            await asyncio.sleep(0)
+
+    await asyncio.gather(*(client() for _ in range(8)))
     lines = _lines(out)
-    assert len(lines) == 200 and all(line["request_id"] == "bench-x-1" for line in lines)
+    assert len(lines) == 200 and out.writes == 200
+    assert all(line["request_id"] == "bench-x-1" for line in lines)
