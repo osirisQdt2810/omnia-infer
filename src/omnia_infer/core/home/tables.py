@@ -24,7 +24,6 @@ from pathlib import Path
 from typing import Any, Mapping, Optional
 
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.core.telemetry.log_format import FORMATS
 
 try:  # stdlib from 3.11
     import tomllib
@@ -42,6 +41,9 @@ CTX_SIZE_ENV = "OMNIA_INFER_CTX_SIZE"
 LOG_FORMAT_ENV = "OMNIA_INFER_LOG_FORMAT"
 #: The KV cache types a ``[context."<model id>"] kv_cache_type`` may name (llama.cpp's own).
 KV_CACHE_TYPES = ("f16", "q8_0", "q4_0")
+#: The formats ``[logging] format`` may name (``LogSetup``'s own; kept here so the config store
+#: imports nothing of the telemetry package).
+LOG_FORMATS = ("text", "json")
 
 
 def _toml_value(value: Any) -> str:
@@ -220,9 +222,9 @@ class LoggingStore:
         """
         said = self._environ.get(LOG_FORMAT_ENV, "").strip()
         raw = said if said else self._table.read().get("format", "text")
-        if raw not in FORMATS:
+        if raw not in LOG_FORMATS:
             raise ConfigError(f"the log format ({LOG_FORMAT_ENV} or [logging] format) must be "
-                              f"{' or '.join(FORMATS)}, not {raw!r}")
+                              f"{' or '.join(LOG_FORMATS)}, not {raw!r}")
         return raw
 
 

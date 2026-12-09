@@ -118,7 +118,9 @@ class Histogram:
 
 class CallbackGauge:
     """A value per label set read from its owner each time it is rendered (requests in flight,
-    replicas running): never set, so it can never go stale."""
+    replicas running): never set, so it can never go stale. Rows ``read()`` gives under one
+    label set are summed into one series: a scrape never holds a duplicate, which Prometheus
+    would refuse whole."""
 
     kind: ClassVar[str] = "gauge"
 
@@ -130,7 +132,9 @@ class CallbackGauge:
         self._read = read
 
     def series(self) -> list[Sample]:
-        rows = sorted((_key(self.name, self.labels, labels), float(value))
-                      for labels, value in self._read())
+        totals: dict[tuple[str, ...], float] = {}
+        for labels, value in self._read():
+            key = _key(self.name, self.labels, labels)
+            totals[key] = totals.get(key, 0.0) + float(value)
         return [(self.name, tuple(zip(self.labels, key, strict=True)), value)
-                for key, value in rows]
+                for key, value in sorted(totals.items())]

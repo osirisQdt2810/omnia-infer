@@ -62,6 +62,15 @@ def test_a_callback_gauge_is_read_at_render():
     assert 'g{model="a"} 3.0' in registry.render()
 
 
+def test_not_a_number_and_the_infinities_render_as_prometheus_spells_them():
+    registry = MetricRegistry()
+    registry.gauge("g", "h", ("v",), lambda: [({"v": "nan"}, float("nan")),
+                                              ({"v": "pos"}, float("inf")),
+                                              ({"v": "neg"}, float("-inf"))])
+    text = registry.render()
+    assert 'g{v="nan"} NaN' in text and 'g{v="pos"} +Inf' in text and 'g{v="neg"} -Inf' in text
+
+
 def test_eight_threads_count_exactly():
     registry = MetricRegistry()
     counter = registry.counter("c_total", "h", ("model",))

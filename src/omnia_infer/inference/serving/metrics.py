@@ -17,7 +17,7 @@ model in one mode recording into them, injected into its pool and replicas).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable, Iterator
 
 from omnia_infer.core.telemetry import Histogram, MetricRegistry
 
@@ -47,6 +47,8 @@ class ServingMetrics:
         self.placement_wait = registry.histogram(
             "omnia_infer_placement_wait_seconds", "Seconds from asking for a seat to getting "
             "one.", ("probe",))
+        #: What :meth:`track` was given: every source the load gauges read, in order.
+        self._occupancies: list[Callable[[], Iterable["Occupancy"]]] = []
 
     def for_ref(self, ref: "ModelRef") -> RefMeter:
         """The meter ``ref``'s pool and replicas record into."""
@@ -58,16 +60,21 @@ class ServingMetrics:
         self.placement_wait.observe(seconds, probe=probe)
 
     def track(self, occupancy: Callable[[], Iterable["Occupancy"]]) -> None:
-        """Render the gateway's own load from ``occupancy()``, read at each scrape."""
+        """Render the gateway's own load from ``occupancy()``, read at each scrape. Each
+        source tracked adds to the same gauges (made at the first): two managers on one
+        ``ServingMetrics`` are summed, never a duplicate metric."""
+        self._occupancies.append(occupancy)
+        if len(self._occupancies) > 1:
+            return
 
         def rows(field: str):
             return lambda: [({"model": o.ref.id, "mode": o.ref.mode.value}, getattr(o, field))
-                            for o in occupancy()]
+                            for o in self._occupied()]
 
         def replicas():
             return [({"model": o.ref.id, "mode": o.ref.mode.value, "state": state},
                      getattr(o, state))
-                    for o in occupancy() for state in ("running", "starting")]
+                    for o in self._occupied() for state in ("running", "starting")]
 
         self.registry.gauge("omnia_infer_requests_in_flight", "Requests being served now.",
                             ("model", "mode"), rows("in_flight"))
@@ -76,6 +83,10 @@ class ServingMetrics:
                             ("model", "mode"), rows("waiting"))
         self.registry.gauge("omnia_infer_replicas", "Replicas, by state.",
                             ("model", "mode", "state"), replicas)
+
+    def _occupied(self) -> Iterator["Occupancy"]:
+        for occupancy in self._occupancies:
+            yield from occupancy()
 
 
 class RefMeter:

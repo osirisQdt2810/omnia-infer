@@ -45,8 +45,11 @@ _CASES: tuple[tuple[type, dict], ...] = (
 _EVERY_CODE = {getattr(ErrorCode, name) for name in dir(ErrorCode) if not name.startswith("_")}
 #: Raised directly as an ``ErrorResponse`` by ``AccessGuard`` (a request the token itself
 #: refuses, before any service sees it) — never through an ``InferFailure``, so there is no
-#: case for them here; ``test_container.py``'s own ``401`` test is their contract test.
-_RAISED_OUTSIDE_INFER_FAILURE = frozenset({ErrorCode.UNAUTHORIZED, ErrorCode.LOCKED})
+#: case for them here; ``test_container.py``'s own ``401`` test is their contract test. And
+#: ``internal_error``, the telemetry middleware's answer to an exception no handler takes
+#: (``test_telemetry.py`` is its contract test).
+_RAISED_OUTSIDE_INFER_FAILURE = frozenset({ErrorCode.UNAUTHORIZED, ErrorCode.LOCKED,
+                                           ErrorCode.INTERNAL_ERROR})
 
 
 def test_every_error_code_has_a_case():
