@@ -162,14 +162,19 @@ class AgentFleet:
             elif session is not None and not session.lost \
                     and session.epoch > member.epoch_at_start:
                 member.backoff = self.restart_seconds  # it registered: its failures are over
-            elif session is not None and session.lost and not member.fenced \
-                    and session.lost_at is not None \
-                    and now - session.lost_at >= self.fence_after_leases * \
-                    self._directory.lease_seconds:
+            elif self._stayed_lost(member, session, now):
                 member.fenced = True
                 member.tree.kill()
                 self._process_tree.end_orphans(session.pids())
                 self._directory.fence(member.spec.agent_id)
+
+    def _stayed_lost(self, member: _Member, session, now: float) -> bool:
+        """Whether ``member``'s own session (one it registered since it started, not its last
+        run's) has been lost for ``fence_after_leases`` leases while the process lives on."""
+        return (session is not None and session.lost and not member.fenced
+                and session.epoch > member.epoch_at_start and session.lost_at is not None
+                and now - session.lost_at
+                >= self.fence_after_leases * self._directory.lease_seconds)
 
     def _exited(self, member: _Member, code: int, now: float) -> None:
         """``member``'s process exited with ``code``: end the engines it left unless it stopped

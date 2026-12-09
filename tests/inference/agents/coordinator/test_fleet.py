@@ -184,6 +184,9 @@ async def test_lost_but_alive_for_three_leases_is_killed_fenced_and_restarted(tm
     clock.now += AgentFleet.restart_seconds
     fleet.check()
     assert len(FakeTree.launched) == 2
+    clock.now += 10 * directory.lease_seconds
+    fleet.check()
+    assert FakeTree.launched[1].signals == [], "its last run's lost session is not its own"
     await fleet.stop()
 
 
