@@ -14,7 +14,10 @@ only logged.
 
 While placement hands its device to a waiting load the pool DRAINS: what is in flight (or
 already queued for a slot) finishes, a new request waits at the door, and once the replica is
-unloaded the door opens and that request starts it again like any other cold one.
+unloaded the door opens and that request starts it again like any other cold one. A spare still
+waiting for its seat is given up when the pool starts draining: it holds nothing yet, and it
+would wait for placement's turn, which the load the pool drains for holds until the pool is
+idle.
 
 Holds: ``PendingRegistration``, ``WorkerPool``.
 """
@@ -49,9 +52,10 @@ Place = Callable[[], Awaitable["Seat"]]
 @dataclasses.dataclass(frozen=True)
 class PendingRegistration:
     """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.inference.serving.model_manager.
-    ModelManager.register`: what a :class:`~omnia_infer.server.services.pool_factory.WorkerPoolFactory`
-    (a catalog model's factory, or a hand config's) hands back, so the caller never has to know
-    how either was built."""
+    ModelManager.register`: what a
+    :class:`~omnia_infer.server.services.pool_factory.WorkerPoolFactory` (a catalog model's
+    factory, or a hand config's) hands back, so the caller never has to know how either was
+    built."""
 
     ref: "ModelRef"
     kind: str
@@ -88,6 +92,8 @@ class WorkerPool:
         self._door.set()
         #: Since when even the least-loaded replica has been full; None while one has room.
         self._saturated_since: Optional[float] = None
+        #: The last spare begun, and its start (:meth:`_scale_out`).
+        self._spare: Optional[tuple[Worker, "asyncio.Future[None]"]] = None
         #: What its waits and its replicas' loads are recorded into (``ModelManager.register``
         #: sets its own before the first replica starts).
         self.meter = RefMeter.detached(model_id)
@@ -139,8 +145,13 @@ class WorkerPool:
 
     def drain(self) -> None:
         """Hold every new request at the door: what is in flight or queued finishes, nothing
-        new starts on it (it is about to give its device to a waiting load)."""
+        new starts on it (it is about to give its device to a waiting load), and a spare still
+        waiting for its seat is given up."""
         self._door.clear()
+        if self._spare is not None:
+            worker, start = self._spare
+            if not start.done() and not worker.running:
+                start.cancel()
 
     def undrain(self) -> None:
         """Open the door again: the requests held there go on (starting it again if it was
@@ -210,10 +221,12 @@ class WorkerPool:
     def _scale_out(self, spare: Optional[Place]) -> None:
         """Every running replica is full: once that has lasted :attr:`scale_out_after_seconds`,
         start one more on ``spare()``'s seat, in the background. Nothing while it drains, nor
-        with as many replicas running or starting as :attr:`max_replicas` allows."""
-        if spare is None or self.draining:
-            return
-        if sum(1 for w in self._workers if w.running or w.starting) >= self.max_replicas:
+        with as many replicas running or starting as :attr:`max_replicas` allows: then the
+        window closes too, so a replica that goes later (evicted by placement) is replaced only
+        after a whole window of its own."""
+        if (spare is None or self.draining
+                or sum(1 for w in self._workers if w.running or w.starting) >= self.max_replicas):
+            self._saturated_since = None
             return
         now = time.monotonic()
         if self._saturated_since is None:
@@ -224,7 +237,9 @@ class WorkerPool:
         self._saturated_since = None
         pair = self._spare_replica()
         if pair is not None:
-            pair[0].begin(spare, self.load_wait_seconds).add_done_callback(self._spare_ended)
+            start = pair[0].begin(spare, self.load_wait_seconds)
+            start.add_done_callback(self._spare_ended)
+            self._spare = (pair[0], start)
 
     def _spare_replica(self) -> Optional[tuple[Worker, RequestQueue]]:
         """A stopped replica to start again, else a new one while under :attr:`max_replicas`."""
@@ -234,10 +249,12 @@ class WorkerPool:
         return self._new_replica() if len(self._workers) < self.max_replicas else None
 
     def _spare_ended(self, start: "asyncio.Future[None]") -> None:
-        """A spare's start ended; a failure is only logged (no request waits for it)."""
+        """A spare's start ended; a failure is only logged (no request waits for it). Either
+        way the pool may be idle now: a load waiting for it looks again."""
         error = None if start.cancelled() else start.exception()
         if error is not None:
             _LOG.info("[%s] no second replica: %s", self.model_id, error)
+        self._changed()
 
     async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
                       *, spare: Optional[Place] = None) -> tuple:

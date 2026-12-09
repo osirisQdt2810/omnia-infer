@@ -7,7 +7,10 @@ import asyncio
 
 import pytest
 
+from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.inference.engines.launch import WorkerLaunch
+from omnia_infer.inference.serving.metrics import ServingMetrics
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, QueueFull
 from omnia_infer.inference.serving.scheduling.placement import EngineBusy, Seat
@@ -142,30 +145,39 @@ class TestTheWaitsItRecords:
     start, ``slot`` on every request, ``door`` while the pool drains."""
 
     @staticmethod
-    def _stages(pool) -> dict[str, float]:
+    def _metered(pool) -> ServingMetrics:
+        """The metrics ``pool`` records into from now on, as ``ModelManager.register`` sets."""
+        metrics = ServingMetrics(MetricRegistry())
+        pool.meter = metrics.for_ref(ModelRef("m", Mode.GPU))
+        return metrics
+
+    @staticmethod
+    def _stages(metrics) -> dict[str, float]:
         return {dict(labels)["stage"]: value
-                for name, labels, value in pool.meter._metrics.queue_wait.series()
+                for name, labels, value in metrics.queue_wait.series()
                 if name.endswith("_count")}
 
     async def test_a_cold_start_waits_for_the_load_then_every_request_for_a_slot(self, tmp_path,
                                                                                 monkeypatch):
         FakeWorkers(monkeypatch)
         pool, place = _pool(tmp_path), CountingPlace()
+        metrics = self._metered(pool)
         await pool.forward(place, "POST", "/x", b"", {})
         await pool.forward(place, "POST", "/x", b"", {})
-        assert self._stages(pool) == {"load": 1, "slot": 2}
+        assert self._stages(metrics) == {"load": 1, "slot": 2}
 
     async def test_a_request_held_at_the_door_records_its_wait_there(self, tmp_path,
                                                                      monkeypatch):
         FakeWorkers(monkeypatch)
         pool, place = _pool(tmp_path), CountingPlace()
+        metrics = self._metered(pool)
         await pool.forward(place, "POST", "/x", b"", {})
         pool.drain()
         held = asyncio.create_task(pool.forward(place, "POST", "/x", b"", {}))
         await until(lambda: pool.waiting() == 1)
         pool.undrain()
         await held
-        assert self._stages(pool) == {"load": 1, "slot": 2, "door": 1}
+        assert self._stages(metrics) == {"load": 1, "slot": 2, "door": 1}
         assert pool.waiting() == 0
 
 
@@ -297,6 +309,64 @@ class TestReplicas:
         pool._scale_out(spare)
         await asyncio.sleep(0.02)
         assert spare.calls == 0 and len(pool.workers) == 1
+
+    async def test_after_an_eviction_at_max_replicas_the_window_starts_over(self, tmp_path,
+                                                                             monkeypatch):
+        """Full at ``max_replicas`` keeps no old window: once a replica is evicted, a spare
+        waits a whole window of its own."""
+        FakeWorkers(monkeypatch)
+        pool, spare = self._scaling(tmp_path), CountingPlace(index=1)
+        first, _ = pool._new_replica()
+        second, _ = pool._new_replica()
+        await first.load(gpu(0))
+        await second.load(gpu(1))
+        pool._saturated_since = -1e9  # full for long, at max_replicas
+        pool._scale_out(spare)
+        assert pool._saturated_since is None
+        await second.unload("making room for another model")
+        pool._scale_out(spare)  # full again, one replica short: the window only opens
+        await asyncio.sleep(0.02)
+        assert spare.calls == 0 and pool._saturated_since is not None
+
+    async def test_a_spare_waiting_for_its_seat_is_given_up_when_it_drains(self, tmp_path,
+                                                                            monkeypatch):
+        """The load this pool drains for holds placement's turn until the pool is idle; a spare
+        waiting for that turn would keep it busy, so draining gives the spare up at once."""
+        FakeWorkers(monkeypatch)
+        pool = self._scaling(tmp_path)
+        changes = []
+        pool.watch(lambda: changes.append("changed"))
+        await pool.forward(CountingPlace(), "POST", "/x", b"", {})
+        turn = asyncio.Event()  # never set: placement's turn stays with the other load
+
+        async def spare():
+            await turn.wait()
+            return Seat(gpu(1))
+
+        pool._saturated_since = -1e9
+        pool._scale_out(spare)
+        await until(lambda: pool.workers[1].starting)
+        assert pool.busy() == 1
+        changes.clear()
+        pool.drain()
+        await until(lambda: not pool.workers[1].starting)
+        assert pool.busy() == 0 and changes == ["changed"]
+        assert not pool.workers[1].running and pool.workers[0].running
+
+    async def test_a_spare_already_launched_is_not_given_up(self, tmp_path, monkeypatch):
+        fakes = FakeWorkers(monkeypatch)
+        pool, spare = self._scaling(tmp_path), CountingPlace(index=1)
+        await pool.forward(CountingPlace(), "POST", "/x", b"", {})
+        fakes.hold(fakes.ready, "m")  # launched, not ready yet
+        pool._saturated_since = -1e9
+        pool._scale_out(spare)
+        await until(lambda: pool.workers[1].running)
+        pool.drain()
+        await asyncio.sleep(0.02)
+        assert pool.workers[1].starting
+        fakes.ready["m"].set()
+        await until(lambda: not pool.workers[1].starting)
+        assert pool.workers[1].running
 
     async def test_status_lists_each_replica_with_its_load_port_and_argv(self, tmp_path,
                                                                          monkeypatch):
