@@ -89,6 +89,8 @@ class ApiApp:
         # config's own [[models]] register here, at start.
         app.router.on_startup.append(self._register_hand_models)
         app.router.on_startup.append(c.model_manager_start_reaper)
+        # --agents per-gpu: the agent processes (nothing in one process).
+        app.router.on_startup.append(c.start_agents)
         app.router.on_shutdown.append(c.model_manager_shutdown)
         return app
 

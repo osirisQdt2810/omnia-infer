@@ -1,5 +1,6 @@
 """``omnia-infer serve``: run the gateway over this home (§2.9): every model installed there is
-served, loaded when a request first names it."""
+served, loaded when a request first names it. ``--agents per-gpu`` runs the models through an
+agent process per GPU and one for the CPU (§5.5 phase 2); ``--gpus`` names the GPUs it uses."""
 
 from __future__ import annotations
 
@@ -24,7 +25,23 @@ class ServeCommand(Command):
                             help="serve with /docs and /openapi.json turned off")
         parser.add_argument("--exit-with-stdin", action="store_true",
                             help="stop gracefully, models first, when stdin reaches its end")
+        parser.add_argument("--agents", choices=("local", "per-gpu"), default="local",
+                            help="local: one process (the default); per-gpu: an agent process "
+                                 "per GPU and one for the CPU, each running its own models")
+        parser.add_argument("--gpus", type=self._indices, metavar="I[,J...]",
+                            help="only these GPU indices (default: every one)")
         self.add_models_dir(parser)
+
+    @staticmethod
+    def _indices(raw: str) -> tuple[int, ...]:
+        """``0,2`` as ``(0, 2)``."""
+        try:
+            indices = tuple(int(part) for part in raw.split(","))
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{raw!r} is not a list of GPU indices") from None
+        if not indices or min(indices) < 0:
+            raise argparse.ArgumentTypeError(f"{raw!r} is not a list of GPU indices")
+        return indices
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import resolve_home
@@ -32,7 +49,7 @@ class ServeCommand(Command):
         from omnia_infer.server.bootstrap.runner import HOME_IN_USE, PORT_IN_USE, ServerRunner
 
         container = Container(resolve_home(args.home), public_docs=not args.no_docs,
-                              models_dir=args.models_dir)
+                              models_dir=args.models_dir, agents=args.agents, gpus=args.gpus)
         runner = ServerRunner(container, host=args.host, port=args.port,
                               exit_with_stdin=args.exit_with_stdin)
         code = runner.run()

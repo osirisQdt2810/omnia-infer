@@ -71,9 +71,10 @@ THIRD_PARTY = {
     "httpx": ("inference.serving", "inference.agents", "inference.install.fetch",
               "server.api.routes.openai.stream_relay"),
 }
-#: L12: the only places that may name ``LocalAgent``: its own unit, and the coordinator, which
-#: builds the in-process agent in one place.
-LOCAL_AGENT_BUILDERS = ("inference/agents/", "inference/serving/model_manager.py")
+#: L12: the only places that may name ``LocalAgent``: its own unit, the coordinator, which
+#: builds the in-process agent in one place, and the agent process's composition root.
+LOCAL_AGENT_BUILDERS = ("inference/agents/", "inference/serving/model_manager.py",
+                        "server/bootstrap/commands/node/agent.py")
 #: L13: the router is pure: it reaches only these (and the stdlib), so it tests on its own.
 ROUTING = "inference/serving/routing/"
 ROUTING_REACH = ("core", "client", "inference.serving.routing")
@@ -166,9 +167,11 @@ def serving_installing(tree: SourceTree) -> list[str]:
 # --- L12 ---------------------------------------------------------------------------------------
 def local_agent_outside_the_coordinator(tree: SourceTree) -> list[str]:
     """The coordinator talks to a ``NodeAgent``; which one is built is decided in ONE place
-    (``ModelManager``), so a remote agent replaces it there and nowhere else."""
+    (``ModelManager``, given a factory for any other), so a remote agent replaces it there and
+    nowhere else. An agent process builds its own, in its composition root."""
     local = root_name() + ".inference.agents.local"
-    return [f"{m.rel}: imports {target}; only ModelManager builds the in-process agent"
+    return [f"{m.rel}: imports {target}; only ModelManager (and the agent process's root) "
+            "builds the in-process agent"
             for m in tree.modules
             if not m.rel.as_posix().startswith(LOCAL_AGENT_BUILDERS)
             for imp in m.imports for target in imp.targets

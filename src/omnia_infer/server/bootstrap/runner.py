@@ -12,12 +12,17 @@ access log is off, the gateway's own access line (``TelemetryMiddleware``) takes
 
 ``--exit-with-stdin`` is how a parent that may die without a word (killed from a task manager)
 ends the gateway: its end of the pipe closes with it, whatever killed it.
+
+With ``--agents per-gpu`` the same server also listens on a second socket, a loopback port of
+its own that only the agent processes dial (``ListenerSplit`` sends each connection to its app
+by the port it came in on); without it, uvicorn runs exactly as before.
 """
 
 from __future__ import annotations
 
 import os
 import signal
+import socket
 import sys
 import threading
 from typing import TYPE_CHECKING, Optional
@@ -85,9 +90,12 @@ class ServerRunner:
             self.container.check_context()
             LogSetup.configure(log_format)
             app = ApiApp(self.container).build()
-            server = uvicorn.Server(uvicorn.Config(app, host=self.host, port=self.port,
-                                                   log_level="info", log_config=None,
-                                                   access_log=False))
+            control = self._control_socket() if self.container.agents == "per-gpu" else None
+            if control is not None:
+                app = self._split(app, control)
+            config = uvicorn.Config(app, host=self.host, port=self.port, log_level="info",
+                                    log_config=None, access_log=False)
+            server = uvicorn.Server(config)
             if self.exit_with_stdin:
                 StdinWatch(server).start()
             # Closing the terminal sends SIGHUP, whose default is to die on the spot, without
@@ -95,13 +103,33 @@ class ServerRunner:
             # holding their devices. Taken as uvicorn takes SIGTERM, it is a graceful exit.
             previous = self._on_hangup(server.handle_exit)
             try:
-                server.run()
+                if control is None:
+                    server.run()
+                else:
+                    server.run(sockets=[config.bind_socket(), control])
             finally:
                 if previous is not None:
                     self._on_hangup(previous)
+                if control is not None:
+                    control.close()
         finally:
             self._lock.release()
         return 0
+
+    @staticmethod
+    def _control_socket() -> socket.socket:
+        """The agents' listener: a port of its own on 127.0.0.1 only, never on ``--host``."""
+        control = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        control.bind(("127.0.0.1", 0))
+        return control
+
+    def _split(self, app, control: socket.socket):
+        """``app`` on the public socket, the agents' control app on ``control``."""
+        from omnia_infer.server.api.agent_app import AgentApp, ListenerSplit
+
+        port = control.getsockname()[1]
+        self.container.agents_url = f"http://127.0.0.1:{port}"
+        return ListenerSplit(app, AgentApp(self.container.agent_control).build(), port)
 
     @staticmethod
     def _on_hangup(handler) -> Optional[object]:

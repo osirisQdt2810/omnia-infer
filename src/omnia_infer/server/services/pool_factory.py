@@ -63,7 +63,10 @@ class WorkerPoolFactory:
                 gpu_probe_name: str = "nvidia",
                 context_store: Optional[ContextStore] = None,
                 replica_store: Optional[ReplicaStore] = None,
-                routing_store: Optional[RoutingStore] = None) -> None:
+                routing_store: Optional[RoutingStore] = None,
+                resend_unsent: bool = False) -> None:
+        """``resend_unsent``: every pool sends again a request that never reached an engine
+        (agent processes only, ``WorkerPool``)."""
         self.home = home
         self.install_record = install_record
         self.environment = environment
@@ -72,6 +75,7 @@ class WorkerPoolFactory:
         self.context_store = context_store or ContextStore(home.config_file)
         self.replica_store = replica_store or ReplicaStore(home.config_file)
         self.routing_store = routing_store or RoutingStore(home.config_file)
+        self.resend_unsent = resend_unsent
 
     def build(self, spec: "ModelSpec", mode: Mode,
              variant: "ModelVariant") -> PendingRegistration:
@@ -94,7 +98,8 @@ class WorkerPoolFactory:
                           max_concurrency=engine.sequence_limit(served_model),
                           max_replicas=max_replicas,
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model),
-                          router=self._router(spec.id, max_replicas))
+                          router=self._router(spec.id, max_replicas),
+                          resend_unsent=self.resend_unsent)
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
                                    variant.engine)
@@ -133,7 +138,8 @@ class WorkerPoolFactory:
                           max_concurrency=engine.sequence_limit(served_model),
                           max_replicas=max_replicas,
                           offloadable=mode == "gpu" and engine.can_offload(served_model),
-                          router=self._router(spec.id, max_replicas))
+                          router=self._router(spec.id, max_replicas),
+                          resend_unsent=self.resend_unsent)
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
 
