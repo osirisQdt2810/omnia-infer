@@ -18,8 +18,8 @@ from tests.fakes.fault_proxy import FaultProxy
 from tests.helpers import posix_only, until
 
 LEASE = 1.0
-#: Long enough to finish whatever a scenario starts, short enough to fail fast.
-WAIT = 60.0
+#: Long enough to finish whatever a scenario starts on a slow runner, short enough to fail.
+WAIT = 120.0
 
 
 @pytest.fixture

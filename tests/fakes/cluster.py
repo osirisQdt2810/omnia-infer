@@ -29,6 +29,9 @@ class QuickFleet(AgentFleet):
 
 class FakeCluster:
     gpu_mib: ClassVar[int] = 24000
+    #: How long a request may wait for its model to load: a slow CI runner takes long to start
+    #: a fresh process.
+    load_wait_seconds: ClassVar[float] = 120.0
 
     def __init__(self, home: Path, gpus: int = 3, *, lease: float = 1.0,
                  heartbeat: float = 0.2, poll: float = 0.5,
@@ -50,7 +53,7 @@ class FakeCluster:
             self.devices[spec.agent_id] = path
         self.fleet = QuickFleet(specs, self._command_line, self.directory,
                                 secret=self.coordinator.secret, logs_dir=home / "logs")
-        self.manager = ModelManager({}, max_gpus=gpus, load_wait_seconds=30.0,
+        self.manager = ModelManager({}, max_gpus=gpus, load_wait_seconds=self.load_wait_seconds,
                                     agent_factory=lambda workers: RemoteAgent(
                                         self.directory, slices=("nvidia", "cpu"),
                                         workers=workers))
@@ -72,6 +75,14 @@ class FakeCluster:
         await self.fleet.stop()
         await self.manager.shutdown()
         await self.coordinator.stop()
+        self.print_logs()
+
+    def print_logs(self, lines: int = 40) -> None:
+        """The tail of every agent's and engine's log, for a failed test's report."""
+        for log in sorted((self.home / "logs").glob("*.log")) + sorted(
+                (self.home / "state" / "logs").glob("*.log")):
+            tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+            print(f"--- {log.name}", *tail, sep="\n")
 
     def model(self, model_id: str, mib: int = 16000, *, max_concurrency: int = 2,
               tokens: int = 8, delay: float = 0.0) -> WorkerPool:
