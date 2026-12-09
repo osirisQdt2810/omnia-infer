@@ -25,6 +25,7 @@ from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import GlibcAtLeast, PlatformPattern
 from omnia_infer.inference.engines.base import Batching, TextEngine, register_engine
+from omnia_infer.inference.engines.gauges import EngineGauges
 from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (
@@ -148,6 +149,8 @@ class LlamaCppEngine(TextEngine):
     Options = LlamaCppOptions
     #: One request to a slot, ``-np`` slots (``sequence_limit``).
     batching: ClassVar[Batching] = Batching.SLOTS
+    #: Its ``/slots`` list (on by default; ``/metrics`` would need ``--metrics`` in its argv).
+    gauges: ClassVar[EngineGauges] = EngineGauges.slots()
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild(Mode.CPU, _plan(_MAC_ARM_CPU), PlatformPattern("macos", "arm64")),

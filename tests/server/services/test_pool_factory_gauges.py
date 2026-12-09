@@ -1,0 +1,50 @@
+"""``WorkerPoolFactory`` stamps each launch with its engine's ``gauges``: where the node agent
+reads that replica's load. The launch is otherwise the engine's own."""
+
+from __future__ import annotations
+
+from omnia_infer.client.schemas.values import Mode
+from omnia_infer.core.home import HomeLayout
+from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+from omnia_infer.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.devices.probe import Device
+from omnia_infer.inference.catalog import ModelCatalog
+from omnia_infer.inference.catalog.offer import BackendResolver, ModelOffer
+from omnia_infer.inference.engines.text.llamacpp import LlamaCppEngine
+from omnia_infer.inference.engines.text.vllm import VllmEngine
+from omnia_infer.inference.install.state.engines import InstallRecord
+from omnia_infer.server.services.pool_factory import WorkerPoolFactory
+
+CUDA = Device(backend="cuda", index=0, name="cuda", memory_total_mib=24000)
+
+
+def _factory(tmp_path, accelerator: str) -> WorkerPoolFactory:
+    env = Environment(Platform("linux", "x86_64", accelerator), MemoryModel("discrete", 32768))
+    return WorkerPoolFactory(HomeLayout(tmp_path), InstallRecord(tmp_path / "installed.json"),
+                             env)
+
+
+def _catalog_launch(tmp_path, spec_id: str, mode: Mode, accelerator: str, device: Device):
+    factory = _factory(tmp_path, accelerator)
+    spec = ModelCatalog().get(spec_id)
+    variant = ModelOffer(BackendResolver()).resolve(spec, mode, factory.environment)
+    return factory.build(spec, mode, variant).pool._launch_factory(9000, device)
+
+
+def test_a_vllm_catalog_launch_carries_vllms_gauges(tmp_path):
+    launch = _catalog_launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU, "cuda", CUDA)
+    assert launch.gauges == VllmEngine.gauges
+    assert launch.argv[1:4] == ("-m", "vllm.entrypoints.cli.main", "serve")
+
+
+def test_a_llamacpp_catalog_launch_carries_its_slots(tmp_path):
+    cpu = Device(backend="cpu", index=0, name="cpu", memory_total_mib=24000)
+    launch = _catalog_launch(tmp_path, "qwen3-1.7b-q4_k_m", Mode.CPU, "cpu", cpu)
+    assert launch.gauges == LlamaCppEngine.gauges
+
+
+def test_a_hand_launch_carries_its_engines_gauges(tmp_path):
+    hand = HandModelSpec(id="m", kind="text", engine="vllm", required_mib=1000,
+                         options={"model": "repo/m"})
+    launch = _factory(tmp_path, "cuda").build_hand(hand).pool._launch_factory(9000, CUDA)
+    assert launch.gauges == VllmEngine.gauges

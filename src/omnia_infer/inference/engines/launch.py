@@ -4,7 +4,8 @@
     EngineEnv     one engine's own env: a venv (its interpreter, scripts and site-packages,
                   §2.6, D3), or an unpacked release archive and the binary it holds
     WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``; its
-                  ``shown_argv()`` masks the secrets an operator may pass
+                  ``shown_argv()`` masks the secrets an operator may pass, and its ``gauges``
+                  say where it publishes its load
     InsufficientMemory  ``launch()``'s refusal: the chosen device lacks the memory the model
                   needs, so nothing is started
 
@@ -20,6 +21,8 @@ import dataclasses
 import os
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
+
+from omnia_infer.inference.engines.gauges import EngineGauges
 
 
 @dataclasses.dataclass(frozen=True)
@@ -94,6 +97,9 @@ class WorkerLaunch:
     #: Device memory this replica holds once up, when the engine knows better than the model's
     #: declared need (vLLM preallocates its share of the card); 0: the declared need.
     device_mib: int = 0
+    #: Where this replica publishes its load (its engine's ``gauges``; ``WorkerPoolFactory``
+    #: stamps it): what the node agent scrapes.
+    gauges: EngineGauges = EngineGauges()
 
     #: Flags whose value is a secret: never shown (``/admin/status``).
     SECRET_FLAGS: ClassVar[frozenset[str]] = frozenset({"--api-key", "--hf-token", "-hft",

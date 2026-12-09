@@ -4,6 +4,8 @@
                        kind bases
     launch.py          ServedModel, EngineEnv, WorkerLaunch, InsufficientMemory: the launch
                        contract with serving
+    gauges.py          EngineGauges, EngineLoad: where an engine publishes one replica's load,
+                       and that load read in one shape (§6.5, D12)
     options.py         EngineOptions, NoOptions: a model's ``[models.options]`` -> its Options
     platform_build.py  PlatformBuild: mode × PlatformPattern -> InstallPlan, checks
     requirements.py    Requirement and its kinds, InstallPlan: what an engine needs installed
@@ -24,6 +26,7 @@ from omnia_infer.inference.engines.base import (
     TextToSpeechEngine,
     register_engine,
 )
+from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
 from omnia_infer.inference.engines.launch import (
     EngineEnv,
     InsufficientMemory,
@@ -42,8 +45,8 @@ from omnia_infer.inference.engines.requirements import (
 )
 
 __all__ = ["ENGINES", "Batching", "BinaryRequirement", "EmbeddingEngine", "Engine", "EngineEnv",
-           "EngineOptions", "EngineSupport", "GpuLibsRequirement", "ImageEngine", "InstallPlan",
-           "InsufficientMemory",
+           "EngineGauges", "EngineLoad", "EngineOptions", "EngineSupport", "GpuLibsRequirement",
+           "ImageEngine", "InstallPlan", "InsufficientMemory",
            "NoOptions", "PipLockRequirement", "PlatformBuild", "PythonRequirement", "Requirement",
            "ServedModel", "SpeechToTextEngine", "TextEngine", "TextToSpeechEngine",
            "WorkerLaunch", "register_engine"]

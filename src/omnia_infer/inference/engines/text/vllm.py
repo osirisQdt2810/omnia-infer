@@ -34,6 +34,7 @@ from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.engines.base import Batching, TextEngine, register_engine
+from omnia_infer.inference.engines.gauges import EngineGauges
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (
@@ -103,6 +104,10 @@ class VllmEngine(TextEngine):
     label: ClassVar[str] = "vLLM"
     Options = VllmOptions
     batching: ClassVar[Batching] = Batching.CONTINUOUS
+    #: Its Prometheus gauges; KV usage under V1's name, else V0's.
+    gauges: ClassVar[EngineGauges] = EngineGauges.prometheus(
+        running=("vllm:num_requests_running",), waiting=("vllm:num_requests_waiting",),
+        kv_usage=("vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"))
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild(Mode.GPU, _plan, PlatformPattern("linux", "x86_64", "cuda")),
