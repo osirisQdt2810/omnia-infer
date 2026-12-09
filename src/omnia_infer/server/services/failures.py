@@ -5,8 +5,8 @@ and tested without either.
 
 Holds: ``UnknownModel``, ``ModelNotReady``, ``ModelNotPrepared``, ``ModelNotOffered``,
 ``ModelNotInstalled``, ``ModeUnsupported``, ``EngineUnusableFailure``, ``DiskFull``,
-``FetchFailed``, ``GpuUnavailable``, ``EngineBusyFailure``, ``QueueFullFailure``, ``EngineError``,
-``ExceedContextSize``.
+``FetchFailed``, ``GpuUnavailable``, ``EngineBusyFailure``, ``QueueFullFailure``,
+``SaturatedFailure``, ``EngineError``, ``ExceedContextSize``.
 """
 
 from __future__ import annotations
@@ -105,6 +105,19 @@ class QueueFullFailure(InferFailure):
     def __init__(self, message: str, *, retry_after: int = 5, **extra: Any) -> None:
         super().__init__(message, **extra)
         self.retry_after = retry_after
+
+
+class SaturatedFailure(QueueFullFailure):
+    """Every replica of the model is over its saturation threshold (``[routing] saturation =
+    "enforce"``): 429, with the code ``queue_full`` every client already knows, ``reason``
+    ``saturated``, and ``Retry-After``."""
+
+    def __init__(self, message: str, *, retry_after: int = 5, **extra: Any) -> None:
+        super().__init__(message, retry_after=retry_after, reason="saturated", **extra)
+
+    @property
+    def status(self) -> int:
+        return 429
 
 
 class EngineError(InferFailure):

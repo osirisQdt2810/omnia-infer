@@ -13,6 +13,14 @@ model in one mode recording into them, injected into its pool and replicas).
     omnia_infer_requests_in_flight{model,mode}         read at each scrape
     omnia_infer_requests_waiting{model,mode}           queued, waiting for a start, or held
     omnia_infer_replicas{model,mode,state}             running | starting
+    omnia_infer_router_picks_total{model,mode,reason}  only | tie | <filter> | <scorer> |
+                                                       <picker> (several replicas only)
+    omnia_infer_router_prefix_chunks_total{model,mode,outcome}
+                                                       matched | missed: the router's predicted
+                                                       prefix hits; ratio = matched / (matched
+                                                       + missed)
+    omnia_infer_router_saturated_total{model,mode,action}
+                                                       shadow | refused
 """
 
 from __future__ import annotations
@@ -47,6 +55,16 @@ class ServingMetrics:
         self.placement_wait = registry.histogram(
             "omnia_infer_placement_wait_seconds", "Seconds from asking for a seat to getting "
             "one.", ("probe",))
+        self.router_picks = registry.counter(
+            "omnia_infer_router_picks_total", "Replicas the router chose, by the reason that "
+            "decided.", ("model", "mode", "reason"))
+        self.router_prefix = registry.counter(
+            "omnia_infer_router_prefix_chunks_total", "Prompt chunks the router predicted "
+            "cached (matched) or not (missed) on the replica it chose.",
+            ("model", "mode", "outcome"))
+        self.router_saturated = registry.counter(
+            "omnia_infer_router_saturated_total", "Routes that found every replica saturated: "
+            "counted only (shadow), or refused with 429.", ("model", "mode", "action"))
         #: What :meth:`track` was given: every source the load gauges read, in order.
         self._occupancies: list[Callable[[], Iterable["Occupancy"]]] = []
 
@@ -113,3 +131,19 @@ class RefMeter:
         self._metrics.loads.inc(model=self.model, mode=self.mode, outcome=outcome)
         if outcome == "ok":
             self._metrics.load_seconds.observe(seconds, model=self.model, mode=self.mode)
+
+    def routed(self, reason: str) -> None:
+        """The router chose a replica; ``reason`` decided it."""
+        self._metrics.router_picks.inc(model=self.model, mode=self.mode, reason=reason)
+
+    def prefix_chunks(self, matched: int, missed: int) -> None:
+        """The router predicted ``matched`` of a prompt's chunks cached on the replica it
+        chose, and ``missed`` not; a count of 0 adds nothing."""
+        for outcome, count in (("matched", matched), ("missed", missed)):
+            if count:
+                self._metrics.router_prefix.inc(count, model=self.model, mode=self.mode,
+                                                outcome=outcome)
+
+    def saturated(self, action: str) -> None:
+        """Every replica was saturated: ``shadow`` (counted only) or ``refused``."""
+        self._metrics.router_saturated.inc(model=self.model, mode=self.mode, action=action)

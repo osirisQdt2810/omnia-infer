@@ -20,12 +20,13 @@ from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving import EngineBusy, LoadTimeout, QueueFull
+from omnia_infer.inference.serving import EngineBusy, LoadTimeout, QueueFull, Saturated
 from omnia_infer.server.services.failures import (
     EngineBusyFailure,
     GpuUnavailable,
     ModelNotReady,
     QueueFullFailure,
+    SaturatedFailure,
 )
 
 if TYPE_CHECKING:
@@ -147,6 +148,8 @@ class InferenceService:
             ModelNotReady: still loading (or waiting for room to load) after ``[queue]
                 load_wait_seconds``; the load goes on (``Retry-After``).
             QueueFullFailure: its waiting room is full (``Retry-After``).
+            SaturatedFailure: every replica of it has too many requests waiting, and
+                ``[routing] saturation`` is ``enforce`` (429, ``queue_full``, ``Retry-After``).
             GpuUnavailable: the device chosen for it lacks the memory it needs right now
                 (``insufficient_memory``, its start included), or every GPU is in use by
                 another user (``in_use_by_another_user``, ``[devices] exclusive``).
@@ -161,7 +164,8 @@ class InferenceService:
         try:
             return await self.model_manager.forward(ref, call.method, call.path, call.body,
                                                     self._forwarded(call.headers, context))
-        except (LoadTimeout, QueueFull, InsufficientMemory, DevicesInUse, EngineBusy) as exc:
+        except (Saturated, LoadTimeout, QueueFull, InsufficientMemory, DevicesInUse,
+                EngineBusy) as exc:
             failure = self._refusal(ref, exc)
             self.metrics.refused(ref, failure.code)
             raise failure from exc
@@ -180,6 +184,8 @@ class InferenceService:
     @staticmethod
     def _refusal(ref: ModelRef, exc: Exception) -> "InferFailure":
         """The serving layer's "not now", as the failure the client is answered with."""
+        if isinstance(exc, Saturated):
+            return SaturatedFailure(str(exc), retry_after=exc.retry_after)
         if isinstance(exc, LoadTimeout):
             return ModelNotReady(f"{ref.id!r} is still loading: {exc}", model=ref.id,
                                  mode=ref.mode.value, missing="load",
