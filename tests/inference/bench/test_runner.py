@@ -136,6 +136,29 @@ def test_ctrl_c_during_the_warmup_stops_the_run_too():
     assert result.interrupted and result.timings == ()
 
 
+def test_a_generator_left_suspended_is_closed_before_the_loop_is():
+    """An async generator a run left half-read is finalised on its own loop, not after it."""
+    finalised = []
+    left = []
+
+    class Leaving(CountingEndpoint):
+        async def open(self, body, headers):
+            async def orphan():
+                try:
+                    yield b""
+                    yield b""
+                finally:
+                    finalised.append(True)
+
+            gen = orphan()
+            await gen.__anext__()
+            left.append(gen)  # still referenced: only the loop's shutdown can close it
+            return await super().open(body, headers)
+
+    BenchRunner(BenchPlan(URL, "qwen", concurrency=1, requests=1, warmup=0), Leaving()).run()
+    assert finalised == [True] and len(left) == 1
+
+
 #: What the threaded runner (0.13.0) printed for this plan under the tick clock, its version
 #: aside: the asyncio runner must print the same bytes.
 GOLDEN = Path(__file__).with_name("runner_golden.jsonl")

@@ -76,6 +76,8 @@ class BenchRunner:
             close = getattr(self._endpoint, "close", None)
             if close is not None:
                 close()
+            with contextlib.suppress(BaseException):
+                loop.run_until_complete(loop.shutdown_asyncgens())  # a reply's lines, unread
             loop.close()
         ended = self._clock()
         started = self._started if self._started is not None else ended

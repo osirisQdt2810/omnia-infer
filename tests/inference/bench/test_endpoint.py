@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+import omnia_infer
 from omnia_infer.inference.bench.endpoint import HttpChatEndpoint, HttpProtocolError
 from omnia_infer.inference.bench.plan import BenchPlan
 from omnia_infer.inference.bench.timing import TimedRequest
@@ -72,6 +73,37 @@ async def test_the_key_the_mode_and_the_callers_headers_are_sent():
     [headers] = engine.received
     assert headers["authorization"] == "Bearer secret-key"
     assert headers["x-omnia-mode"] == "gpu" and headers["x-request-id"] == "bench-1"
+
+
+async def test_identity_encoding_and_a_user_agent_are_sent():
+    with FakeStreamingEngine() as engine:
+        reply = await HttpChatEndpoint(engine.url).open(_body(), {})
+        [line async for line in reply.lines]
+        reply.close()
+    [headers] = engine.received
+    assert headers["accept-encoding"] == "identity"
+    assert headers["user-agent"] == f"omnia-infer-bench/{omnia_infer.__version__}"
+
+
+@pytest.mark.parametrize("headers", [{"X-Request-Id": "a\r\nX-Evil: 1"},
+                                     {"X-Request-Id": "a\nb"}, {"X-A\r\nB": "c"}])
+async def test_a_cr_or_lf_in_a_header_is_refused_before_sending(headers):
+    with FakeStreamingEngine() as engine:
+        with pytest.raises(ValueError):
+            await HttpChatEndpoint(engine.url).open(_body(), headers)
+    assert engine.received == [] and engine.connections == 0
+
+
+async def test_a_cr_or_lf_in_the_key_is_refused():
+    with FakeStreamingEngine() as engine:
+        with pytest.raises(ValueError):
+            await HttpChatEndpoint(engine.url, "key\r\nX-Evil: 1").open(_body(), {})
+
+
+def test_the_protocol_error_is_exported_with_the_package():
+    import omnia_infer.inference.bench as bench
+
+    assert bench.HttpProtocolError is HttpProtocolError and "HttpProtocolError" in bench.__all__
 
 
 async def test_nothing_listening_is_an_os_error():

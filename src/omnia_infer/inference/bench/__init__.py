@@ -11,7 +11,12 @@ bench``). Stdlib only; imports nothing of ``omnia_infer`` but ``core`` and ``cli
     report.py    BenchReport: the JSON lines on stdout, the table on stderr
 """
 
-from omnia_infer.inference.bench.endpoint import ChatEndpoint, ChatReply, HttpChatEndpoint
+from omnia_infer.inference.bench.endpoint import (
+    ChatEndpoint,
+    ChatReply,
+    HttpChatEndpoint,
+    HttpProtocolError,
+)
 from omnia_infer.inference.bench.plan import DEFAULT_PROMPT, BenchPlan, Slo
 from omnia_infer.inference.bench.report import BenchReport
 from omnia_infer.inference.bench.runner import BenchResult, BenchRunner
@@ -20,5 +25,5 @@ from omnia_infer.inference.bench.timing import RequestTiming, TimedRequest
 from omnia_infer.inference.bench.workload import Workload
 
 __all__ = ["DEFAULT_PROMPT", "BenchPlan", "BenchReport", "BenchResult", "BenchRunner",
-           "BenchSummary", "ChatEndpoint", "ChatReply", "HttpChatEndpoint", "Percentiles",
-           "RequestTiming", "Slo", "TimedRequest", "Workload"]
+           "BenchSummary", "ChatEndpoint", "ChatReply", "HttpChatEndpoint", "HttpProtocolError",
+           "Percentiles", "RequestTiming", "Slo", "TimedRequest", "Workload"]

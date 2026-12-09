@@ -206,8 +206,8 @@ The policy is architecture §6.13's; in short:
   relied on.
 
 C1 checks the first two where a check can: no thread or process pool is imported on the hot
-path, in the control loops, or in `bench` (a load generator). Workers (their own processes) and the metric registry's lock (for
-a value recorded from a thread) are outside it.
+path, in the control loops, or in `bench` (a load generator). Workers (their own processes) and
+the metric registry's lock (for a value recorded from a thread) are outside it.
 
 ## Contracts
 

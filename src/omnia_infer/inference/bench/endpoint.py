@@ -17,6 +17,7 @@ import ssl
 from typing import AsyncIterator, Callable, ClassVar, Mapping, Optional, Protocol
 from urllib.parse import urlsplit
 
+import omnia_infer
 from omnia_infer.client.schemas.values import MODE_HEADER
 
 #: The most a status line or a header line may hold.
@@ -75,7 +76,10 @@ class HttpChatEndpoint:
         self._path = parts.path.rstrip("/") + self.PATH
         self._timeout = timeout_s
         self._headers = {"Host": parts.netloc or self._host,
-                         "Content-Type": "application/json", "Accept": "text/event-stream"}
+                         "Content-Type": "application/json", "Accept": "text/event-stream",
+                         # no compression: a gzipped stream would hold tokens back in its buffer
+                         "Accept-Encoding": "identity",
+                         "User-Agent": f"omnia-infer-bench/{omnia_infer.__version__}"}
         if api_key:
             self._headers["Authorization"] = f"Bearer {api_key}"
         if mode:
@@ -83,7 +87,12 @@ class HttpChatEndpoint:
         self._idle: list[_Connection] = []
 
     async def open(self, body: bytes, headers: Mapping[str, str]) -> ChatReply:
+        """Raises ``ValueError`` when a header name or value holds a CR or an LF (it would end
+        the header early and smuggle in another)."""
         sent = {**self._headers, **headers, "Content-Length": str(len(body))}
+        for name, value in sent.items():
+            if any(c in name or c in value for c in "\r\n"):
+                raise ValueError(f"a CR or LF in the {name.strip()!r} header")
         connection = self._idle.pop() if self._idle else None
         if connection is not None:
             try:
