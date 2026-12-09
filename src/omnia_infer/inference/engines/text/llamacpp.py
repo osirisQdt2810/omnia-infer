@@ -253,7 +253,9 @@ class LlamaCppEngine(TextEngine):
 
     @staticmethod
     def _parallel(model: "ServedModel", args: tuple[str, ...]) -> int:
-        """Its slots: its own ``parallel``, else an ``-np`` among its arguments, else one."""
+        """Its slots: its own ``parallel``, else an ``-np`` among its arguments, else one.
+        Only the spaced form is read: llama-server refuses ``--parallel=N`` as an unknown
+        argument, so a model given one never starts."""
         if model.parallel:
             return model.parallel
         for flag in ("-np", "--parallel"):

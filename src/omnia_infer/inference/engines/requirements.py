@@ -42,10 +42,11 @@ class Requirement(abc.ABC):
 class PipLockRequirement(Requirement):
     """A ``pip install --require-hashes --no-deps -r <lock>`` into the engine's own venv.
 
-    ``engine``/``os``/``arch``/``accelerator`` are what :class:`~omnia_infer.inference.install.env.LockSelector`
-    resolves to a path under ``inference/engines/locks/``; this value object carries only what the
-    install plan needs to show and size, never the path itself (that is a filesystem concern of
-    ``install/``, which ``engines/`` never touches).
+    ``engine``/``os``/``arch``/``accelerator`` are what
+    :class:`~omnia_infer.inference.install.env.LockSelector` resolves to a path under
+    ``inference/engines/locks/``; this value object carries only what the install plan needs to
+    show and size, never the path itself (that is a filesystem concern of ``install/``, which
+    ``engines/`` never touches).
     """
 
     engine: str

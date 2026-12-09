@@ -21,6 +21,11 @@ def test_the_equals_form_is_masked():
     assert _shown("serve", "--hf-token=s3cret") == ("serve", "--hf-token=***")
 
 
+def test_two_secret_flags_in_a_row_show_neither_value():
+    assert _shown("serve", "--api-key", "--token", "s3cret", "--port", "9000") == (
+        "serve", "--api-key", "***", "***", "--port", "9000")
+
+
 def test_a_trailing_secret_flag_with_no_value_stays_as_it_is():
     assert _shown("serve", "--api-key") == ("serve", "--api-key")
 

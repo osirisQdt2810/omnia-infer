@@ -180,6 +180,20 @@ class TestContinuousBatching:
         argv = list(_launch(tmp_path, model, _picked(used_mib=10)).argv)
         assert argv[argv.index("--max-num-seqs") + 1] == "64"
 
+    def test_the_equals_form_is_read_too(self, tmp_path):
+        model = _model(extra_args=["--max-num-seqs=48"])
+        assert VllmEngine().sequence_limit(model) == 48
+        argv = list(_launch(tmp_path, model, _picked(used_mib=10)).argv)
+        assert argv[argv.index("--max-num-seqs") + 1] == "48"
+
+    def test_the_last_one_wins_as_in_vllm(self):
+        model = _model(extra_args=["--max-num-seqs", "16", "--max-num-seqs=32"])
+        assert VllmEngine().sequence_limit(model) == 32
+
+    @pytest.mark.parametrize("extra", [["--max-num-seqs"], ["--max-num-seqs=many"]])
+    def test_a_value_it_cannot_read_leaves_the_default(self, extra):
+        assert VllmEngine().sequence_limit(_model(extra_args=extra)) == DEFAULT_MAX_NUM_SEQS
+
 
 class TestWhatItHolds:
     """``WorkerLaunch.device_mib``: vLLM preallocates its share of the whole card."""

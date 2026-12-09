@@ -101,14 +101,15 @@ class WorkerLaunch:
 
     def shown_argv(self) -> tuple[str, ...]:
         """:attr:`argv` as it may be shown: the value after a :attr:`SECRET_FLAGS` flag, and
-        the value of its ``--flag=value`` form, become ``***``; nothing else changes."""
+        the value of its ``--flag=value`` form, become ``***``; nothing else changes. A secret
+        flag in a masked place (two in a row) is masked too, and so is the value after it."""
         shown: list[str] = []
         masked = False
         for arg in self.argv:
             flag, equals, _value = arg.partition("=")
             if masked:
                 shown.append("***")
-                masked = False
+                masked = arg in self.SECRET_FLAGS
             elif arg in self.SECRET_FLAGS:
                 shown.append(arg)
                 masked = True
