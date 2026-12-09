@@ -1,4 +1,4 @@
-"""Layer rules (L1-L11): a higher layer may import a lower one, never the other way. A cycle, or
+"""Layer rules (L1-L12): a higher layer may import a lower one, never the other way. A cycle, or
 a low-level package reaching up, is how "the engine knows about the API" slips in a line at a
 time; these checks fail the build the day it does.
 
@@ -21,6 +21,7 @@ from tests.architecture.source_tree import (
     MODULE,
     TYPE_CHECKING,
     SourceTree,
+    root_name,
     synthetic_tree,
     unit_of,
 )
@@ -69,6 +70,9 @@ THIRD_PARTY = {
     "httpx": ("inference.serving", "inference.agents", "inference.install.fetch",
               "server.api.routes.openai.stream_relay"),
 }
+#: L12: the only places that may name ``LocalAgent``: its own unit, and the coordinator, which
+#: builds the in-process agent in one place.
+LOCAL_AGENT_BUILDERS = ("inference/agents/", "inference/serving/model_manager.py")
 #: L10: packages that only group units.
 GROUPING_INITS = ("inference/__init__.py", "server/__init__.py",
                   "server/api/routes/__init__.py")
@@ -155,8 +159,21 @@ def serving_installing(tree: SourceTree) -> list[str]:
             and "EngineInstaller" in m.text]
 
 
+# --- L12 ---------------------------------------------------------------------------------------
+def local_agent_outside_the_coordinator(tree: SourceTree) -> list[str]:
+    """The coordinator talks to a ``NodeAgent``; which one is built is decided in ONE place
+    (``ModelManager``), so a remote agent replaces it there and nowhere else."""
+    local = root_name() + ".inference.agents.local"
+    return [f"{m.rel}: imports {target}; only ModelManager builds the in-process agent"
+            for m in tree.modules
+            if not m.rel.as_posix().startswith(LOCAL_AGENT_BUILDERS)
+            for imp in m.imports for target in imp.targets
+            if target.endswith(".LocalAgent") or target == local]
+
+
 CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
-          "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing}
+          "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing,
+          "L12": local_agent_outside_the_coordinator}
 
 
 def test_every_unit_has_a_layer():
@@ -184,6 +201,8 @@ _VIOLATIONS = {
                                         "    from omnia_infer.inference.serving import b\n",
               "inference/bench/__init__.py": "",
               "inference/bench/x.py": "from omnia_infer.server.api import app\n",
+              "inference/agents/__init__.py": "",
+              "inference/agents/x.py": "from omnia_infer.inference.serving import b\n",
               "server/__init__.py": "", "server/services/__init__.py": "",
               "server/services/c.py": "import omnia_infer.cli\n"},
     "L8": {"__init__.py": "", "server/__init__.py": "", "server/api/__init__.py": "",
@@ -193,8 +212,18 @@ _VIOLATIONS = {
            "server/services/y.py": "def f():\n    import uvicorn\n"},
     "L10": {"__init__.py": "", "inference/__init__.py": "import os\n"},
     "L11": {"__init__.py": "", "server/services/installed_models.py": "EngineInstaller = None\n"},
+    "L12": {"__init__.py": "", "inference/__init__.py": "", "inference/agents/__init__.py":
+            "from omnia_infer.inference.agents.local import LocalAgent\n",
+            "inference/agents/local.py": "class LocalAgent:\n    pass\n",
+            "inference/serving/__init__.py": "",
+            "inference/serving/model_manager.py":
+                "from omnia_infer.inference.agents import LocalAgent\n",
+            "inference/serving/z.py": "def f():\n    import omnia_infer.inference.agents.local\n",
+            "server/__init__.py": "", "server/services/__init__.py": "",
+            "server/services/x.py": "from omnia_infer.inference.agents import (\n"
+                                    "    NodeAgent,\n    LocalAgent,\n)\n"},
 }
-_EXPECTED_HITS = {"L1": 1, "L2-L7": 5, "L8": 1, "L9": 2, "L10": 1, "L11": 1}
+_EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
