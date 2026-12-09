@@ -144,3 +144,21 @@ async def test_a_streamed_request_leaves_its_connection_for_the_next():
         timings = [await timed.run(f"r{n}", body) for n in range(3)]
     assert all(t.ok and t.output_tokens == 4 for t in timings)
     assert engine.connections == 1
+
+
+async def test_an_error_body_cut_short_is_failed_with_its_status():
+    class Cut(FakeEndpoint):
+        async def open(self, body, headers):
+            reply = await super().open(body, headers)
+
+            async def lines():
+                yield b'{"error": '
+                raise ConnectionResetError()
+
+            reply.lines = lines()
+            return reply
+
+    endpoint = Cut([], status=503)
+    timing = await TimedRequest(endpoint, StepClock()).run("r", b"{}")
+    assert (timing.ok, timing.status, timing.error) == (False, 503, "http_503")
+    assert endpoint.closed

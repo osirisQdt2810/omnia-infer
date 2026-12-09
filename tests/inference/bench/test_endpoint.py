@@ -9,8 +9,9 @@ import time
 
 import pytest
 
-from omnia_infer.inference.bench.endpoint import HttpChatEndpoint
+from omnia_infer.inference.bench.endpoint import HttpChatEndpoint, HttpProtocolError
 from omnia_infer.inference.bench.plan import BenchPlan
+from omnia_infer.inference.bench.timing import TimedRequest
 from tests.helpers import free_port
 from tests.inference.bench.fake_engine import FakeStreamingEngine
 
@@ -88,3 +89,42 @@ async def test_a_kept_alive_socket_the_server_closed_is_reopened_once():
             await asyncio.sleep(0.05)  # the server has closed it by now
         assert reply.status == 200
     assert engine.connections == 2
+
+
+async def _raw_server(reply: bytes):
+    """A loopback server that answers every request with ``reply``, byte for byte."""
+
+    async def handle(reader, writer):
+        head = await reader.readuntil(b"\r\n\r\n")
+        length = next((int(line.split(b":")[1]) for line in head.split(b"\r\n")
+                       if line.lower().startswith(b"content-length:")), 0)
+        await reader.readexactly(length)
+        writer.write(reply)
+        await writer.drain()
+        await asyncio.sleep(0.5)
+        writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    return server, f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+
+
+@pytest.mark.parametrize("reply", [
+    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\ndata: x\r\n",
+    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\r\n",
+    b"HTTP/1.1 200 OK\r\nContent-Length: 10, 10\r\n\r\n0123456789",
+])
+async def test_a_malformed_framing_is_a_protocol_error(reply):
+    server, url = await _raw_server(reply)
+    async with server:
+        answered = await HttpChatEndpoint(url).open(_body(), {})
+        with pytest.raises(HttpProtocolError):
+            [line async for line in answered.lines]
+        answered.close()
+
+
+async def test_a_malformed_reply_fails_one_request_not_the_run():
+    server, url = await _raw_server(
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n")
+    async with server:
+        timing = await TimedRequest(HttpChatEndpoint(url)).run("r", _body())
+    assert not timing.ok and timing.error == "connection_error"

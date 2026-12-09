@@ -159,7 +159,10 @@ class HttpChatEndpoint:
         if headers.get("transfer-encoding", "").lower() == "chunked":
             pending = b""
             while (size_line := await self._line(connection)):
-                size = int(size_line.split(b";")[0].strip() or b"0", 16)
+                try:
+                    size = int(size_line.split(b";")[0].strip(), 16)
+                except ValueError:
+                    raise HttpProtocolError(f"not a chunk size: {size_line[:40]!r}") from None
                 if size == 0:
                     while await self._line(connection) not in (b"\r\n", b"\n", b""):
                         pass  # trailers
@@ -174,7 +177,10 @@ class HttpChatEndpoint:
                     yield line + b"\n"
             raise HttpProtocolError("the server closed the connection mid-reply")
         length = headers.get("content-length")
-        remaining = int(length) if length is not None else None
+        try:
+            remaining = int(length) if length is not None else None
+        except ValueError:
+            raise HttpProtocolError(f"not a content length: {length[:40]!r}") from None
         pending = b""
         while remaining is None or remaining > 0:
             data = await self._some(connection, remaining)
