@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.12.0 (2026-12-09)
+
+The router pipeline: with several copies of one model, each request goes to the copy most likely
+to answer it fastest. A model with one copy, which is every desktop and Omnia's own server, is
+unchanged.
+
+### Added
+
+- **Requests spread smarter over several copies of one model** (only with `[replicas."<id>"]
+  max` above 1). Each request goes to the copy most likely to hold the start of its prompt in
+  its cache already (approximate prefix affinity: the gateway remembers which prompt starts it
+  sent where), or to the copy that answered its conversation last (`X-Session-Id`, or the OpenAI
+  `user` field, kept 10 minutes). Both are weighed against the requests each copy has under way,
+  and a copy never takes a request it would have to queue while another has room.
+- **`[routing]` and `[routing."<id>"]` in `config.toml`**: `filters` (`free_slot`, `balanced`),
+  `scorers` with their weights (`prefix`, `session`, `load`), `picker` (`max_score`,
+  `round_robin`), `saturation` and `saturation_waiting`. Every name is a registered plugin.
+- **A saturation detector.** When every copy has `saturation_waiting` (8) requests waiting for a
+  slot, it counts and logs it (`saturation = "shadow"`, the default). With
+  `saturation = "enforce"` it answers **429** with the code `queue_full`, `reason: "saturated"`
+  and `Retry-After`.
+- **Metrics:** `omnia_infer_router_picks_total{reason}`,
+  `omnia_infer_router_prefix_chunks_total{outcome}` (the router's predicted prefix hits; the
+  ratio is matched / (matched + missed)) and `omnia_infer_router_saturated_total{action}`.
+- **`bench --shared-prefix CHARS --prefix-groups N`:** each request starts with one of N long
+  system prompts, chosen in a fixed pseudo-random order, to measure cache-aware routing.
+
+### Changed
+
+- With several copies, the default is no longer "the fewest requests under way". To restore it
+  for a model: `[routing."<id>"] filters = []` and `scorers = { load = 1.0 }`.
+- A `[routing]` entry that cannot run stops `serve` at start with a `config` error.
+
+### Unchanged
+
+- A model with one copy: no request is parsed for routing and no new series appears (only the
+  three metrics' `# HELP` and `# TYPE` lines).
+- Every route, error body and code, and the client Omnia vendors (`queue_full` was already
+  known; the `429` comes only with `enforce`). The engines' command lines, the other config
+  keys, and the environment variables. The OpenAPI document changes only in its version.
+
+### Not in this release
+
+- Saturation on engine signals (KV use, the engine's own queue): with the agents' heartbeats in
+  0.13.
+- Precise prefix routing from vLLM KV events (0.16); priorities and fairness (0.15).
+- Random tie-breaking: ties go to the first copy, as before.
+
+### For contributors
+
+- New package `inference/serving/routing/`: `Router` (filters, then weighted scorers, then a
+  picker), `RouteRequest`, `AffinityMemory`, `SaturationDetector`, and the plugins in
+  `filters/`, `scorers/` and `pickers/`, each registered with `@register_filter`,
+  `@register_scorer` or `@register_picker`. It imports only the stdlib, `core`, `client` and
+  itself (new layer rule L13).
+- `Worker.generation` counts launches; the router keys what it remembers by
+  `<replica id>/<generation>`.
+- A CI test simulates two replicas' prefix caches under the bench's shared-prefix workload and
+  checks the default profile beats round robin.
+
 ## 0.11.0 (2026-12-09)
 
 The agent seam, phase 1: the server places and starts models through a node-agent interface,

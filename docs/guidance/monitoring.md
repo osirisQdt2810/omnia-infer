@@ -23,6 +23,12 @@ enough; it never needs an admin one). It counts:
   `engine_busy` (`omnia_infer_refusals_total`);
 - right now: requests being answered and waiting, and models running or starting, per model
   (`omnia_infer_requests_in_flight`, `omnia_infer_requests_waiting`, `omnia_infer_replicas`);
+- for a model with more than one copy, how its requests were spread: each choice by the reason
+  that decided it (`omnia_infer_router_picks_total`), the prompt parts omnia-infer expected the
+  chosen copy to hold already, or not (`omnia_infer_router_prefix_chunks_total`, `matched` or
+  `missed`: the share expected is matched / (matched + missed); the engine's own counters say
+  what really was), and the times every copy was saturated (`omnia_infer_router_saturated_total`,
+  `shadow` or `refused`);
 - the server's version (`omnia_infer_build_info`).
 
 No metric carries a token's name, an address, a prompt or a request's text.
@@ -103,6 +109,9 @@ export OMNIA_INFER_API_KEY=<token>
 - `--max-tokens` and `--ignore-eos` make every answer the same length, so runs compare.
 - `--slo-ttft-ms` and `--slo-tpot-ms` set what counts as a good answer, for the goodput.
 - `--per-request` writes a line for each request; `--quiet` leaves only the JSON lines.
+- `--shared-prefix CHARS` starts each request with a long system prompt of that many
+  characters, and `--prefix-groups N` uses N different ones, in an order that is the same every
+  run: how a model with several copies does when many requests start the same way.
 
 It prints a table on the terminal and JSON lines on its output (`bench_start`, `request`,
 `summary`), so a run can be kept and compared:

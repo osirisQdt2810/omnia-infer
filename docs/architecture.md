@@ -227,14 +227,16 @@ and `omnia-infer bench` to measure any change from outside.
   metrics and the HTTP relay all live in the gateway's memory; it cannot see or use another
   machine.
 - **Admission counts requests, not work.** A replica admits up to its engine's sequence limit and
-  queues 16 more; it does not weigh prompt length, KV-cache use or the engine's own queue, and
-  nothing sheds load before the room is full (the saturation detector is 0.12).
+  queues 16 more; it does not weigh prompt length, KV-cache use or the engine's own queue. Since
+  0.12 a saturation detector can shed load before the room is full, but it counts requests the
+  gateway holds, not the engine's own queue or KV use (those come with 0.13's heartbeats).
 - **Replicas are few and simple.** `[replicas."<id>"] max` adds replicas only on a free GPU,
   never by making room, and only after 10 s of saturation; nothing scales a pool down when its
   load falls but the idle reaper, and the pick is "least loaded" with no other signal.
-- **Routing ignores the KV cache.** With several replicas of one model, a request that shares a
-  prefix with an earlier one may land where that prefix is not cached (prefix affinity is 0.12,
-  KV events 0.16).
+- **Routing knows the KV cache only approximately.** Since 0.12, with several replicas of one
+  model, a request goes where the gateway last sent its prompt's start (character-chunk hashes)
+  or its session; the gateway cannot see what an engine evicted, so its prefix hits are a
+  prediction (KV events and the precise index are 0.16).
 - **The engines' own telemetry is not collected.** `/metrics` is the gateway's view; vLLM's
   metrics and per-request spans are not scraped or merged (deferred to the node agent, 0.11),
   and there are no traces.
@@ -593,6 +595,34 @@ This is a scorer plus a saturation detector, not a separate system.
 becomes the load scorer. `RequestQueue` and the pool's door stay in the gateway as the admission
 stage. `StreamRelay` stays. `ScopePolicy`, `TokenStore` and `Lockout` stay in the gateway's
 policy package.
+
+**Since 0.12.0.** The pipeline runs in-process, per pool, in `inference/serving/routing/` (a pure
+package: stdlib, `core` and `client` only, layer rule L13), and only for a model whose
+`[replicas."<id>"] max` is above 1; a pool of one replica picks exactly as before and never
+parses a body. It ships filters `free_slot` (never queue behind a full replica while another has
+a free slot) and `balanced` (drop a replica loaded more than `max(4, ⌈0.25 × least⌉)` above the
+least loaded one, so one shared system prompt cannot pin all traffic to one replica), scorers
+`load` (min-max over the gateway's own count), `prefix` (approximate, below) and `session`
+(`X-Session-Id`, else the OpenAI `user` field, kept 10 minutes as a digest), and pickers
+`max_score` (the weighted mean) and `round_robin`, each registered by name
+(`@register_filter`, `@register_scorer`, `@register_picker`). `[routing]` holds every model's
+profile and `[routing."<id>"]` overrides it key by key; the default is
+`filters = ["free_slot", "balanced"]`, `scorers = { prefix = 2.0, session = 1.0, load = 1.0 }`,
+`picker = "max_score"`. The prefix scorer reads the router's own memory of what it sent where:
+chained hashes of the prompt's leading 512-character chunks per replica run (`<replica
+id>/<generation>`, so a restarted replica starts empty), with no tokenizer and no KV events
+(section 6.6). Each decision counts its reason (`only`, the narrowing filter, `tie`, the scorer
+with the largest weighted margin, or the picker) in `omnia_infer_router_picks_total`, and the
+predicted prefix hits in `omnia_infer_router_prefix_chunks_total` (section 6.9: a prediction,
+kept apart from the engine's own counters). The saturation detector counts what the gateway
+holds: a pool is saturated when every replica has `saturation_waiting` (8) requests waiting for
+a slot. `saturation = "shadow"` (the default) counts and logs it; `"enforce"` answers `429` with
+the existing code `queue_full`, `reason: "saturated"` and `Retry-After`, so no client changes.
+The engine's own queue and KV use are not read per request; they arrive with the agents'
+heartbeats (0.13, D12). Two deviations from the design above: ties go to the first candidate,
+not a random one (deterministic, and 0.11's own behaviour); and a profile that cannot be built
+(an unknown plugin or field) stops `serve` at start with a `config` error, like `[context]` and
+`[replicas]`, instead of falling back to a default profile.
 
 ### 6.3 Coordinator: scheduling and placement across nodes
 
@@ -1101,7 +1131,7 @@ contract. Version numbers are indicative.
 | **0.9 See it** (shipped in 0.9.0; vLLM's OTLP spans deferred to the node agent, 0.11) | `/metrics` on the gateway (requests, queue waits, loads, placements); request ids end to end; structured logs; vLLM's per-request spans to a local JSON-lines collector; `omnia-infer bench` with TTFT/TPOT/throughput/goodput on one endpoint | a benchmark run is reproducible on CI with a fake engine; the desktop shows no new port |
 | **0.10 Let engines batch** (shipped in 0.10.0, review follow-ups in 0.10.1; sleep before unload and SGLang deferred) | engine `batching` capability; vLLM (and SGLang, as a new engine) admitted up to their own sequence limit; `max_replicas` per model in config; gateway-counted load scorer; sleep as a step before unload for engines that support it; `/admin` shows each replica's resolved launch | vLLM throughput at 8 concurrent clients scales with the engine, measured by `bench` |
 | **0.11 Agent seam (phase 1)** (shipped in 0.11.0; the idle reaper and `/admin/stop` still stop models directly, and the agent's own free-memory check before a start moves to 0.13) | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
-| **0.12 Router pipeline** | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
+| **0.12 Router pipeline** (shipped in 0.12.0; saturation on engine signals deferred to 0.13's heartbeats, random tie-breaking and weighted-random pickers not built) | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
 | **0.13 Agents on localhost (phase 2)** | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests | killing an agent moves its models elsewhere within one lease; no request is lost that had not started |
 | **0.14 Remote agents (phase 3)** | `agent --join`; node tokens; TLS; per-node install state; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement; flakiness score | a two-host cluster serves the catalog; weights are fetched from the origin once |
 | **0.15 Tenancy** | finer scopes; per-token rate limits and quotas; priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench` |
