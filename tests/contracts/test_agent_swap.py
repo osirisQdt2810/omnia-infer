@@ -140,6 +140,16 @@ def _agent(tmp_path: Path, url: str, secret: str, devices=(CARD, FOREIGN)):
         return ProcessTree.for_platform().launch(argv, env=env, stdout=log, stderr=log)
 
 
+def _can_ask_to_stop() -> bool:
+    """Whether this process can ask an agent to stop: always on POSIX (SIGTERM); on Windows
+    only with a console to send CTRL_BREAK through (PROCESS.md)."""
+    if sys.platform != "win32":
+        return True
+    from omnia_infer.core.process.windows_job import WindowsJob
+
+    return WindowsJob._shared_api().has_console()
+
+
 async def _exits(tree: ProcessTree, within: float) -> int:
     assert await tree.exited(within=within), "the agent did not exit"
     await tree.gone(within=5.0)
@@ -219,12 +229,16 @@ async def test_the_agent_keeps_the_protocol(coordinator, tmp_path):
         session = directory.session(AGENT_ID)
         assert session.epoch > 1
 
-        # Stopped (SIGTERM; CTRL_BREAK on Windows): its engines unloaded, exit 0.
+        # Stopped (SIGTERM; CTRL_BREAK on Windows): its engines unloaded, exit 0. A Windows
+        # parent with no console cannot send the break: it ends the agent's job, and the
+        # engines' jobs, nested in it, end with it.
         port = free_port()
         await asyncio.wait_for(session.start(*_engine(port, generation=2)).ready(), START)
         tree.terminate()
-        assert await _exits(tree, START) == 0
-        assert LoopbackPort(port).is_free()
+        code = await _exits(tree, START)
+        if _can_ask_to_stop():
+            assert code == 0
+        await until(lambda: LoopbackPort(port).is_free(), timeout=10)
     finally:
         tree.kill()
 

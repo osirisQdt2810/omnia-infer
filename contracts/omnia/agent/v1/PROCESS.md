@@ -42,7 +42,9 @@ same suite against whatever `OMNIA_INFER_AGENT_COMMAND` names).
 
 - POSIX: `SIGTERM` (and `SIGINT`, `SIGHUP`) means unload every replica, then exit 0.
 - Windows: `CTRL_BREAK_EVENT` (and `CTRL_C_EVENT`) means the same. The coordinator starts each
-  agent in a process group of its own, so the break reaches it alone.
+  agent in a process group of its own, so the break reaches it alone. A coordinator with no
+  console cannot send a break: it ends the agent's job object instead, and the agent's engines,
+  in jobs nested in it, end with it (nothing is unloaded gracefully then).
 
 ## Liveness
 
