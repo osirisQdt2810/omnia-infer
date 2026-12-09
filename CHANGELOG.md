@@ -36,6 +36,12 @@ models move to another GPU at once. `serve` without the flag is unchanged.
   fresh for each run and compared in constant time. Nothing new listens off this machine, the
   public API gains no route, and agents open no port at all.
 
+### Changed
+
+- **`bench` sends its requests from one asyncio loop** instead of a thread per client (the
+  concurrency policy: no threads in a load generator). Its flags, its output and Ctrl+C's
+  partial summary are the same; under the test's fixed clock it prints the same bytes.
+
 ### Unchanged
 
 - `serve` without `--agents`: one process, the same behaviour, ports, `/metrics` and files.

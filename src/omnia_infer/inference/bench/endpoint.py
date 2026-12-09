@@ -1,22 +1,26 @@
 """Where a benchmark's requests go: an OpenAI-compatible chat endpoint, read line by line.
 
 Holds: ``ChatReply`` (a reply's status, headers and lines as they arrive), ``ChatEndpoint`` (the
-one call a run makes, so a test can stand in for the network) and ``HttpChatEndpoint`` (stdlib
-``http.client``).
+one call a run makes, so a test can stand in for the network), ``HttpProtocolError`` and
+``HttpChatEndpoint`` (HTTP/1.1 over asyncio streams).
 
-``http.client``'s ``readline()`` hands over each line the moment it arrives; the vendored
-client's transport reads 8 KiB blocks, which would hide the time of each token.
+One event loop, no threads (architecture §6.13): each client of a run is a task, and each holds
+a kept-alive connection of its own while it reads a reply. A line is handed over the moment it
+arrives, chunked framing removed, so each token's time is its own.
 """
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
-import http.client
-import threading
-from typing import Callable, ClassVar, Iterator, Mapping, Protocol
+import ssl
+from typing import AsyncIterator, Callable, ClassVar, Mapping, Optional, Protocol
 from urllib.parse import urlsplit
 
 from omnia_infer.client.schemas.values import MODE_HEADER
+
+#: The most a status line or a header line may hold.
+_LINE_LIMIT = 64 * 1024
 
 
 @dataclasses.dataclass
@@ -24,79 +28,188 @@ class ChatReply:
     status: int
     #: Header names in lower case.
     headers: Mapping[str, str]
-    lines: Iterator[bytes]
+    lines: AsyncIterator[bytes]
     #: Called once the reply is read, or given up on.
     close: Callable[[], None]
 
 
 class ChatEndpoint(Protocol):
-    def open(self, body: bytes, headers: Mapping[str, str]) -> ChatReply:
+    async def open(self, body: bytes, headers: Mapping[str, str]) -> ChatReply:
         """Send one chat request; its reply, before its body is read.
 
         Raises:
-            OSError: it could not be sent (refused, reset, timed out).
+            OSError: it could not be sent (refused, reset, timed out, not HTTP).
         """
         ...
 
 
+class HttpProtocolError(OSError):
+    """The server's answer is not the HTTP/1.1 it should be (or it closed mid-reply)."""
+
+
+class _Connection:
+    """One kept-alive connection to the endpoint."""
+
+    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self.reader = reader
+        self.writer = writer
+
+    def close(self) -> None:
+        self.writer.close()
+
+
 class HttpChatEndpoint:
-    """``POST <base url>/v1/chat/completions`` over one kept-alive connection per thread."""
+    """``POST <base url>/v1/chat/completions``; the idle kept-alive connections are reused, one
+    per client in flight."""
 
     PATH: ClassVar[str] = "/v1/chat/completions"
 
     def __init__(self, base_url: str, api_key: str = "", *, mode: str = "",
                  timeout_s: float = 600.0) -> None:
-        """``api_key``: sent as a bearer token; ``mode``: the ``X-Omnia-Mode`` header."""
+        """``api_key``: sent as a bearer token; ``mode``: the ``X-Omnia-Mode`` header;
+        ``timeout_s``: the longest any one step (connecting, a line) may take."""
         parts = urlsplit(base_url)
         self._https = parts.scheme == "https"
         self._host = parts.hostname or "127.0.0.1"
-        self._port = parts.port
+        self._port = parts.port or (443 if self._https else 80)
         self._path = parts.path.rstrip("/") + self.PATH
         self._timeout = timeout_s
-        self._headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        self._headers = {"Host": parts.netloc or self._host,
+                         "Content-Type": "application/json", "Accept": "text/event-stream"}
         if api_key:
             self._headers["Authorization"] = f"Bearer {api_key}"
         if mode:
             self._headers[MODE_HEADER] = mode
-        self._local = threading.local()
+        self._idle: list[_Connection] = []
 
-    def open(self, body: bytes, headers: Mapping[str, str]) -> ChatReply:
-        sent = {**self._headers, **headers}
-        reused = getattr(self._local, "connection", None) is not None
+    async def open(self, body: bytes, headers: Mapping[str, str]) -> ChatReply:
+        sent = {**self._headers, **headers, "Content-Length": str(len(body))}
+        connection = self._idle.pop() if self._idle else None
+        if connection is not None:
+            try:
+                return await self._send(connection, body, sent)
+            except (ConnectionError, HttpProtocolError, asyncio.IncompleteReadError):
+                pass  # the kept-alive socket had gone stale: once more, on a new one
+        return await self._send(await self._connect(), body, sent)
+
+    async def _connect(self) -> _Connection:
+        context = ssl.create_default_context() if self._https else None
         try:
-            response = self._send(body, sent)
-        except (http.client.RemoteDisconnected, ConnectionResetError, ConnectionAbortedError,
-                BrokenPipeError):  # Windows says aborted where POSIX says reset
-            self._drop()
-            if not reused:
-                raise
-            response = self._send(body, sent)  # the kept-alive socket had gone stale: once more
-        connection = self._local.connection
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(self._host, self._port, ssl=context,
+                                        limit=_LINE_LIMIT), self._timeout)
+        except asyncio.TimeoutError:
+            raise TimeoutError(f"no connection to {self._host}:{self._port} within "
+                               f"{self._timeout:g}s") from None
+        return _Connection(reader, writer)
+
+    async def _send(self, connection: _Connection, body: bytes,
+                    headers: Mapping[str, str]) -> ChatReply:
+        try:
+            head = f"POST {self._path} HTTP/1.1\r\n" + "".join(
+                f"{name}: {value}\r\n" for name, value in headers.items()) + "\r\n"
+            connection.writer.write(head.encode("latin-1") + body)
+            await connection.writer.drain()
+            status, reply_headers = await self._head(connection)
+        except BaseException:
+            connection.close()
+            raise
+        state = {"done": False}
+
+        async def lines() -> AsyncIterator[bytes]:
+            async for line in self._body(connection, reply_headers):
+                yield line
+            state["done"] = True
 
         def close() -> None:
-            if not response.isclosed():  # left unread: the connection cannot be reused
-                response.close()
-                if getattr(self._local, "connection", None) is connection:
-                    self._drop()
+            if state["done"] and reply_headers.get("connection", "").lower() != "close":
+                self._idle.append(connection)  # read to its end: reusable
+            else:
+                connection.close()  # left unread: the connection cannot be reused
 
-        return ChatReply(response.status, {k.lower(): v for k, v in response.getheaders()},
-                         iter(response.readline, b""), close)
+        return ChatReply(status, reply_headers, lines(), close)
 
-    def _send(self, body: bytes, headers: Mapping[str, str]) -> http.client.HTTPResponse:
-        connection = getattr(self._local, "connection", None)
-        if connection is None:
-            kind = http.client.HTTPSConnection if self._https else http.client.HTTPConnection
-            connection = kind(self._host, self._port, timeout=self._timeout)
-            self._local.connection = connection
+    async def _line(self, connection: _Connection) -> bytes:
         try:
-            connection.request("POST", self._path, body=body, headers=dict(headers))
-            return connection.getresponse()
-        except BaseException:
-            self._drop()
-            raise
+            line = await asyncio.wait_for(connection.reader.readline(), self._timeout)
+        except asyncio.TimeoutError:
+            raise TimeoutError(f"no answer within {self._timeout:g}s") from None
+        except ValueError as exc:  # a line past the limit
+            raise HttpProtocolError(str(exc)) from None
+        return line
 
-    def _drop(self) -> None:
-        connection = getattr(self._local, "connection", None)
-        self._local.connection = None
-        if connection is not None:
+    async def _head(self, connection: _Connection) -> tuple[int, dict[str, str]]:
+        status_line = await self._line(connection)
+        if not status_line:
+            raise HttpProtocolError("the server closed the connection without answering")
+        parts = status_line.decode("latin-1").split(" ", 2)
+        if len(parts) < 2 or not parts[0].startswith("HTTP/") or not parts[1].isdigit():
+            raise HttpProtocolError(f"not an HTTP status line: {status_line[:80]!r}")
+        headers: dict[str, str] = {}
+        while (line := await self._line(connection)) not in (b"\r\n", b"\n"):
+            if not line:
+                raise HttpProtocolError("the server closed the connection mid-headers")
+            name, _, value = line.decode("latin-1").partition(":")
+            headers[name.strip().lower()] = value.strip()
+        return int(parts[1]), headers
+
+    async def _body(self, connection: _Connection,
+                    headers: Mapping[str, str]) -> AsyncIterator[bytes]:
+        """The reply's body, one line at a time, as each arrives."""
+        if headers.get("transfer-encoding", "").lower() == "chunked":
+            pending = b""
+            while (size_line := await self._line(connection)):
+                size = int(size_line.split(b";")[0].strip() or b"0", 16)
+                if size == 0:
+                    while await self._line(connection) not in (b"\r\n", b"\n", b""):
+                        pass  # trailers
+                    if pending:
+                        yield pending
+                    return
+                chunk = await self._exactly(connection, size)
+                await self._exactly(connection, 2)  # the chunk's own CRLF
+                pending += chunk
+                *whole, pending = pending.split(b"\n")
+                for line in whole:
+                    yield line + b"\n"
+            raise HttpProtocolError("the server closed the connection mid-reply")
+        length = headers.get("content-length")
+        remaining = int(length) if length is not None else None
+        pending = b""
+        while remaining is None or remaining > 0:
+            data = await self._some(connection, remaining)
+            if not data:
+                if remaining is not None:
+                    raise HttpProtocolError("the server closed the connection mid-reply")
+                break
+            if remaining is not None:
+                remaining -= len(data)
+            pending += data
+            *whole, pending = pending.split(b"\n")
+            for line in whole:
+                yield line + b"\n"
+        if pending:
+            yield pending
+
+    async def _some(self, connection: _Connection, most: Optional[int]) -> bytes:
+        """What has arrived of the body, at most ``most`` bytes (any amount when None)."""
+        try:
+            return await asyncio.wait_for(connection.reader.read(min(most or 65536, 65536)),
+                                          self._timeout)
+        except asyncio.TimeoutError:
+            raise TimeoutError(f"no answer within {self._timeout:g}s") from None
+
+    async def _exactly(self, connection: _Connection, size: int) -> bytes:
+        try:
+            return await asyncio.wait_for(connection.reader.readexactly(size), self._timeout)
+        except asyncio.TimeoutError:
+            raise TimeoutError(f"no answer within {self._timeout:g}s") from None
+        except asyncio.IncompleteReadError:
+            raise HttpProtocolError("the server closed the connection mid-reply") from None
+
+    def close(self) -> None:
+        """Let go of every idle connection."""
+        for connection in self._idle:
             connection.close()
+        self._idle.clear()
+

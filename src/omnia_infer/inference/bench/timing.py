@@ -13,8 +13,6 @@ text are counted.
 from __future__ import annotations
 
 import dataclasses
-import http.client
-import itertools
 import json
 import socket
 import time
@@ -86,31 +84,34 @@ class TimedRequest:
         self._endpoint = endpoint
         self._clock = clock
 
-    def run(self, request_id: str, body: bytes) -> RequestTiming:
+    async def run(self, request_id: str, body: bytes) -> RequestTiming:
         """Send ``body`` as ``request_id``; never raises for what the network or the server
         does: that is a failed timing, with its error code."""
         started = self._clock()
         try:
-            reply = self._endpoint.open(body, {REQUEST_ID_HEADER: request_id})
-        except (OSError, http.client.HTTPException) as exc:
+            reply = await self._endpoint.open(body, {REQUEST_ID_HEADER: request_id})
+        except OSError as exc:
             return RequestTiming(request_id, "", False, 0, self._code_of(exc), started, None,
                                  self._clock(), 0, ())
         try:
             if reply.status >= 400:
-                said = b"".join(reply.lines)
+                try:
+                    said = b"".join([line async for line in reply.lines])
+                except OSError:
+                    said = b""
                 return RequestTiming(request_id, reply.headers.get(_ECHOED, ""), False,
                                      reply.status, self._error_in(said, reply.status), started,
                                      None, self._clock(), 0, ())
-            return self._stream(request_id, reply, started)
+            return await self._stream(request_id, reply, started)
         finally:
             reply.close()
 
-    def _stream(self, request_id: str, reply, started: float) -> RequestTiming:
+    async def _stream(self, request_id: str, reply, started: float) -> RequestTiming:
         first = last = None
         gaps: list[float] = []
         events, usage, error, done = 0, None, "", False
         try:
-            for raw in reply.lines:
+            async for raw in reply.lines:
                 line = raw.strip()
                 if not line.startswith(b"data:"):
                     continue
@@ -138,11 +139,11 @@ class TimedRequest:
                         gaps.append(now - last)
                     last = now
                     events += 1
-        except (OSError, http.client.HTTPException) as exc:
+        except OSError as exc:
             error = self._code_of(exc)
         ended = self._clock()
         if done:
-            self._drain(reply)
+            await self._drain(reply)
         if not error and not done:
             error = "incomplete_stream"
         tokens = usage if usage is not None else events
@@ -150,13 +151,16 @@ class TimedRequest:
                              reply.status, error, started, first, ended, tokens, tuple(gaps))
 
     @staticmethod
-    def _drain(reply) -> None:
+    async def _drain(reply) -> None:
         """Read what follows ``[DONE]`` (outside the measurement), at most a few lines: a server
         writing on after it is cut off when the reply is closed."""
+        read = 0
         try:
-            for _line in itertools.islice(reply.lines, _DRAIN_LINES):
-                pass
-        except (OSError, http.client.HTTPException):
+            async for _line in reply.lines:
+                read += 1
+                if read >= _DRAIN_LINES:
+                    break
+        except OSError:
             pass
 
     @staticmethod

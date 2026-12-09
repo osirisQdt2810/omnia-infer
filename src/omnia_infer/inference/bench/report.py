@@ -4,15 +4,14 @@
     {"event": "request", ...one timing}        with --per-request, as each one ends
     {"event": "summary", ...the summary}
 
-Keys are sorted, so a run under a fixed clock prints the same bytes every time. Lines written
-from several clients at once are each written whole.
+Keys are sorted, so a run under a fixed clock prints the same bytes every time. Every client
+runs on the one event loop, so each line is written whole.
 """
 
 from __future__ import annotations
 
 import json
 import sys
-import threading
 from typing import TYPE_CHECKING, Optional, TextIO
 
 import omnia_infer
@@ -32,7 +31,6 @@ class BenchReport:
         self._err = err if err is not None else sys.stderr
         self._quiet = quiet
         self._per_request = per_request
-        self._lock = threading.Lock()
 
     def start(self, plan: "BenchPlan") -> None:
         self._line({"event": "bench_start", **plan.describe(),
@@ -53,11 +51,9 @@ class BenchReport:
             self._say(summary.text())
 
     def _line(self, line: dict) -> None:
-        with self._lock:
-            self._out.write(json.dumps(line, sort_keys=True) + "\n")
-            self._out.flush()
+        self._out.write(json.dumps(line, sort_keys=True) + "\n")
+        self._out.flush()
 
     def _say(self, text: str) -> None:
-        with self._lock:
-            self._err.write(text + "\n")
-            self._err.flush()
+        self._err.write(text + "\n")
+        self._err.flush()
