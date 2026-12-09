@@ -1,6 +1,11 @@
 """``ModelManager``: every model registered to run here, each in a mode (a ``ModelRef``) — one
 model may run on the CPU and on the GPU at once, each its own pool. It forwards a request to
-the right pool, and shares devices between them through one ``Placement`` per probe.
+the right pool, and shares devices between them through one ``Placement`` per slice.
+
+It is the coordinator over one node agent (§5.1, phase 1): it reads devices and running
+replicas only through its ``NodeAgent`` (a ``LocalAgent`` owning this machine's probes and the
+pools' workers), and orders every cold load, eviction and drain through it. A request to a
+running replica goes straight to it, as before (§5.3).
 
 Registered is not running: a pool starts its replica when a request needs it, and the idle
 reaper (or placement, making room) unloads it again.
@@ -13,16 +18,23 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
-from typing import TYPE_CHECKING, Mapping, Optional
+from typing import TYPE_CHECKING, Iterator, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
+from omnia_infer.inference.agents import LocalAgent, NodeAgent
 from omnia_infer.inference.serving.metrics import ServingMetrics
+from omnia_infer.inference.serving.scheduling.agent_views import (
+    PoolDrain,
+    ReplicaView,
+    SliceView,
+)
 from omnia_infer.inference.serving.scheduling.placement import Placement, Resident
 
 if TYPE_CHECKING:
     from omnia_infer.devices import DeviceProbe
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
+    from omnia_infer.inference.serving.replicas.worker import Worker
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
 _LOG = logging.getLogger(__name__)
@@ -69,23 +81,35 @@ class ModelManager:
         ``metrics``: what every placement and pool records into, and renders
         :meth:`occupancy` (a registry nobody renders when None)."""
         self.probes = dict(probes)
-        for probe in self.probes.values():
-            probe.exclusive = exclusive
-            probe.user_exclusive = user_exclusive
+        self._entries: dict[ModelRef, _Entry] = {}
+        #: This machine as the one node agent: it holds ``probes`` by reference (one slice
+        #: each), sets their flags, and supervises every registered pool's workers.
+        self.agent: NodeAgent = LocalAgent(self.probes, exclusive=exclusive,
+                                           user_exclusive=user_exclusive,
+                                           workers=self._workers)
         self.load_wait_seconds = load_wait_seconds
         self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
-        self._placements = {name: Placement(probe, max_gpus=max_gpus, max_offload=max_offload,
+        self._placements = {name: Placement(SliceView(self.agent, name), max_gpus=max_gpus,
+                                            max_offload=max_offload,
                                             host_ram_free=self._host_ram_free,
-                                            metrics=self._metrics, probe_name=name)
-                           for name, probe in self.probes.items()}
-        self._entries: dict[ModelRef, _Entry] = {}
+                                            metrics=self._metrics, probe_name=name,
+                                            agent=self.agent)
+                           for name in self.agent.slices()}
         self._metrics.track(self.occupancy)
 
     def _host_ram_free(self) -> Optional[int]:
-        """System RAM free right now, as the CPU probe reads it; None when there is none."""
-        host = self.probes.get("cpu")
-        devices = host.list_devices() if host is not None else []
-        return devices[0].free_mib if devices and devices[0].memory_known else None
+        """System RAM free right now, as the agent's CPU slice reports it; None when there is
+        none."""
+        if "cpu" not in self.agent.slices():
+            return None
+        devices = self.agent.inventory("cpu").devices
+        host = devices[0].device if devices else None
+        return host.free_mib if host is not None and host.memory_known else None
+
+    def _workers(self) -> Iterator["Worker"]:
+        """Every worker of every registered pool: the replica processes the agent supervises."""
+        for entry in self._entries.values():
+            yield from entry.pool.workers
 
     # --- registration ------------------------------------------------------------------------
     def register(self, ref: ModelRef, kind: str, pool: "WorkerPool", probe_name: str,
@@ -159,11 +183,16 @@ class ModelManager:
 
     def _residents(self, entry: _Entry, *, own: bool = False) -> list[Resident]:
         """Every running replica on ``entry``'s probe's devices: of the other models, and with
-        ``own`` of ``entry``'s too."""
-        return [Resident(str(e.ref), worker, e.pool.on_device_mib(worker), e.pool)
+        ``own`` of ``entry``'s too; each as the agent reports it, unloaded and drained through
+        the agent."""
+        reports = {r.replica_id: r for r in self.agent.replicas() if r.running}
+        return [Resident(str(e.ref), ReplicaView(self.agent, worker.replica_id,
+                                                 reports[worker.replica_id]),
+                         e.pool.on_device_mib(worker),
+                         PoolDrain(e.pool, self.agent, worker.replica_id))
                for e in self._entries.values()
                if (own or e is not entry) and e.probe_name == entry.probe_name
-               for worker in e.pool.workers if worker.running]
+               for worker in e.pool.workers if worker.replica_id in reports]
 
     # --- lifecycle / status --------------------------------------------------------------------
     def status(self) -> list[dict]:

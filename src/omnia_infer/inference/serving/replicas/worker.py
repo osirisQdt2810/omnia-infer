@@ -1,7 +1,9 @@
 """``Worker``: one replica of one loaded model — a child process on a loopback port.
 
 It is the replica process the node agent (``LocalAgent``) supervises, and in phase 1 also the
-pool's data handle: requests go straight to it (§5.3, "direct to replica").
+pool's data handle: requests go straight to it (§5.3, "direct to replica"). It starts through
+the seat placement found (``Seat.take``): the seat's agent orders the load, and the agent calls
+:meth:`Worker.load` here.
 
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
 ``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`); what to run is
@@ -151,7 +153,7 @@ class Worker:
             raise LoadTimeout(f"no room to load {self.model_id!r} within {wait_seconds:.0f}s; "
                               "try again shortly") from None
         try:
-            await self.load(seat.device, offload=seat.offload, launched=seat.release)
+            await seat.take(self)
         finally:
             seat.release()
 
