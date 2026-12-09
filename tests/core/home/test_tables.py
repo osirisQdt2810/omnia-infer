@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import (
     LOG_FORMAT_ENV,
+    LOG_FORMATS,
     ContextSettings,
     ContextStore,
     DevicesStore,
@@ -229,6 +235,22 @@ class TestLoggingFormat:
         config = tmp_path / "config.toml"
         config.write_text('[logging]\nformat = "text"\n', encoding="utf-8")
         assert LoggingStore(config, environ={LOG_FORMAT_ENV: "json"}).format() == "json"
+
+    def test_its_formats_are_the_ones_the_log_setup_takes(self):
+        from omnia_infer.core.telemetry import FORMATS
+
+        assert LOG_FORMATS == FORMATS
+
+    def test_the_config_store_imports_nothing_of_telemetry(self):
+        import omnia_infer
+
+        source = str(Path(omnia_infer.__file__).resolve().parents[1])
+        env = {**os.environ, "PYTHONPATH": source}
+        loaded = subprocess.run(
+            [sys.executable, "-c", "import sys, omnia_infer.core.home; "
+             "print(any(m.startswith('omnia_infer.core.telemetry') for m in sys.modules))"],
+            capture_output=True, text=True, env=env, check=True).stdout.strip()
+        assert loaded == "False"
 
     @pytest.mark.parametrize("written, environ", [('format = "yaml"', {}),
                                                   ("format = 1", {}),

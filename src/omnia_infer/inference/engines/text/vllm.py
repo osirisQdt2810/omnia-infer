@@ -137,17 +137,22 @@ class VllmEngine(TextEngine):
         return WorkerLaunch(argv=argv, env=launch_env, device_mib=held)
 
     def sequence_limit(self, model: "ServedModel") -> int:
-        """``--max-num-seqs``: ``parallel``, else the one in its server or extra arguments,
-        else :data:`DEFAULT_MAX_NUM_SEQS`."""
+        """``--max-num-seqs``: ``parallel``, else the one in its server or extra arguments
+        (``--max-num-seqs N`` or ``--max-num-seqs=N``; the last one, as vLLM reads them), else
+        :data:`DEFAULT_MAX_NUM_SEQS`."""
         if model.parallel:
             return model.parallel
         args = (*model.server_args, *model.options.get("extra_args", ()))
-        if "--max-num-seqs" in args:
-            try:
-                return max(1, int(args[args.index("--max-num-seqs") + 1]))
-            except (IndexError, ValueError):
-                pass
-        return DEFAULT_MAX_NUM_SEQS
+        said = None
+        for index, arg in enumerate(args):
+            if arg == "--max-num-seqs":
+                said = args[index + 1] if index + 1 < len(args) else None
+            elif arg.startswith("--max-num-seqs="):
+                said = arg.partition("=")[2]
+        try:
+            return max(1, int(said)) if said is not None else DEFAULT_MAX_NUM_SEQS
+        except ValueError:
+            return DEFAULT_MAX_NUM_SEQS
 
     @staticmethod
     def utilization(options: VllmOptions, model: "ServedModel", device: "Device") -> float:

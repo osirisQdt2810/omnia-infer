@@ -52,8 +52,9 @@ class BackendResolver:
 class NoVariantForMode(Exception):
     """No engine serves a model in a mode here (D6: a model/mode pair, never an engine name).
     ``catalog`` never imports ``server.services.failures`` (§3.2's own layer order); a caller in
-    ``services`` catches this and raises :class:`~omnia_infer.server.services.failures.ModeUnsupported`
-    with the same ``model_id``/``mode``, its own ``reason_code="no_build"``."""
+    ``services`` catches this and raises
+    :class:`~omnia_infer.server.services.failures.ModeUnsupported` with the same
+    ``model_id``/``mode``, its own ``reason_code="no_build"``."""
 
     def __init__(self, model_id: str, mode: str) -> None:
         super().__init__(f"{model_id!r} has no build for {mode} here")

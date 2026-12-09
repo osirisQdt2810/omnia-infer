@@ -73,6 +73,10 @@ def test_each_replica_decodes_and_keys_beyond_the_contract_are_dropped():
                                    "idle_seconds": 1.0, "uptime_seconds": 9.0, "in_flight": 1,
                                    "argv": ("serve", "--api-key", "***")}]}]
 
-    [worker] = ControlService(OneRow(), None, JobBoard(), "0.10.0").status().workers
+    control = ControlService(OneRow(), None, JobBoard(), "0.10.0")
+    [worker] = control.status(admin=True).workers
     assert worker.replicas == (ReplicaStatus(device="nvidia:0", port=41000, running=True,
                                              in_flight=1, argv=("serve", "--api-key", "***")),)
+    [as_use] = control.status().workers
+    assert as_use.replicas == (ReplicaStatus(device="nvidia:0", port=41000, running=True,
+                                             in_flight=1),)

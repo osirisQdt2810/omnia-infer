@@ -72,8 +72,11 @@ class BenchCommand(Command):
             Slo,
         )
 
-        prompt = (Path(args.prompt_file).read_text(encoding="utf-8") if args.prompt_file
-                  else args.prompt or DEFAULT_PROMPT)
+        try:
+            prompt = (Path(args.prompt_file).read_text(encoding="utf-8") if args.prompt_file
+                      else args.prompt or DEFAULT_PROMPT)
+        except (OSError, UnicodeDecodeError) as exc:
+            return Failure.usage(f"cannot read --prompt-file {args.prompt_file}: {exc}").report()
         requests = (args.requests if args.requests is not None or args.duration is not None
                     else 32)
         try:

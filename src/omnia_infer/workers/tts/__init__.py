@@ -18,5 +18,5 @@ from omnia_infer.workers.tts.synthesizers import (
     VietTtsWorker,
 )
 
-__all__ = ["AudioEncoder", "EspeakDataPath", "KokoroWorker", "PiperWorker", "RequestError", "Synthesizer", "TtsApp",
-           "VietTtsWorker", "main"]
+__all__ = ["AudioEncoder", "EspeakDataPath", "KokoroWorker", "PiperWorker", "RequestError",
+           "Synthesizer", "TtsApp", "VietTtsWorker", "main"]

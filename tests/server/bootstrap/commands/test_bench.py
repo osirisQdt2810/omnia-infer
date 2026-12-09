@@ -100,6 +100,21 @@ def test_the_prompt_can_come_from_a_file(capsys, tmp_path):
     assert code == 0 and lines[0]["prompt_chars"] == len("a prompt from a file")
 
 
+def test_a_prompt_file_it_cannot_read_is_a_usage_mistake(capsys, tmp_path):
+    code, lines, _err = _bench(capsys, "http://127.0.0.1:1", "--prompt-file",
+                               str(tmp_path / "missing.txt"))
+    assert code == 2 and lines[-1]["code"] == "usage" and "--prompt-file" in lines[-1]["message"]
+
+
+def test_a_duration_runs_until_it_is_up(capsys):
+    with FakeStreamingEngine(delay=0.001) as engine:
+        code, lines, _err = _bench(capsys, engine.url, "--duration", "0.2", "--warmup", "0",
+                                   "--max-tokens", "4", "--quiet")
+    assert code == 0
+    assert lines[0]["event"] == "bench_start" and lines[0]["requests"] is None
+    assert lines[0]["duration_s"] == 0.2 and _summary(lines)["requests"]["completed"] > 0
+
+
 def test_an_interrupted_run_prints_its_summary_and_exits_130(capsys, monkeypatch):
     from omnia_infer.inference.bench import BenchRunner
     from omnia_infer.inference.bench.runner import BenchResult

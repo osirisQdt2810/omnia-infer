@@ -51,9 +51,9 @@ class CudaDriverAtLeast(EnvCheck):
 @dataclasses.dataclass(frozen=True)
 class PythonInRange(EnvCheck):
     """Whether a standalone interpreter in this range can be provisioned here (ADR-051, moved
-    server-side: ``inference/install/env/python_provisioner.py``). Blocks only on a platform no standalone
-    Python build targets at all — the provisioner, not the host's own interpreter, is what every
-    engine env actually runs on."""
+    server-side: ``inference/install/env/python_provisioner.py``). Blocks only on a platform no
+    standalone Python build targets at all — the provisioner, not the host's own interpreter, is
+    what every engine env actually runs on."""
 
     minimum: tuple[int, int]
     maximum: Optional[tuple[int, int]] = None

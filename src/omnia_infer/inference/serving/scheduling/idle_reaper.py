@@ -15,8 +15,9 @@ class IdleReaper:
     def __init__(self, pools: Callable[[], list[tuple["WorkerPool", bool]]],
                 idle_timeout_seconds_on: Callable[[str], float],
                 interval_seconds: float = 20.0) -> None:
-        """``pools()`` lists every ``(WorkerPool, on_gpu)`` live right now; ``idle_timeout_seconds_on("cpu"|"gpu")``
-        reads the timeout in force for that kind of device."""
+        """``pools()`` lists every ``(WorkerPool, on_gpu)`` live right now;
+        ``idle_timeout_seconds_on("cpu"|"gpu")`` reads the timeout in force for that kind of
+        device."""
         self._pools = pools
         self._idle_timeout_seconds_on = idle_timeout_seconds_on
         self.interval_seconds = interval_seconds

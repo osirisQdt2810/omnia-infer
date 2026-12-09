@@ -157,7 +157,7 @@ class InstalledModels:
                 if state.variant is not None and state.installed:
                     self.pool_factory.served(spec, mode, state.variant)
 
-    # --- one request's model and mode ---------------------------------------------------------------
+    # --- one request's model and mode -------------------------------------------------------------
     def resolve(self, kind: str, model_id: str, mode: Optional[Mode] = None) -> ModelRef:
         """The model and mode a request for ``kind`` (any kind for "") runs on: ``model_id`` (or,
         for "", the kind's first usable model, a loaded one first) in ``mode`` (or, for None,
@@ -264,7 +264,7 @@ class InstalledModels:
         raise NotConfigured(f"no {kind} model is installed on this server yet; an admin can "
                             "download one (POST /admin/models/{id}/fetch)")
 
-    # --- the pools ----------------------------------------------------------------------------------
+    # --- the pools --------------------------------------------------------------------------------
     def ensure(self, ref: ModelRef) -> None:
         """Register ``ref``'s pool (built once; its replica starts when a request needs it).
 
@@ -328,7 +328,7 @@ class InstalledModels:
                 _LOG.warning("skipping a hand [[models]] entry: %s", exc)
         return specs
 
-    # --- /v1/models -----------------------------------------------------------------------------------
+    # --- /v1/models -------------------------------------------------------------------------------
     def listing(self, kind: str = "") -> list[ModelObject]:
         """Every model a request may name now (of ``kind``, or every kind for ""), one per id:
         the modes it is usable in, those it is loaded in, and its context window (the largest

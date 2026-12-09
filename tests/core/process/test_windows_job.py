@@ -4,8 +4,9 @@ The Win32 calls are a stand-in (:class:`FakeJobApi`) everywhere but in ``TestOnW
 runs real processes in a real job on a Windows machine.
 
 0.5's ``TestTheEngineStopsIt`` (``ProcessEngine`` on Windows: CTRL_BREAK, the grace period, then
-the job is ended) is re-tested against :class:`~omnia_infer.inference.serving.replicas.worker.Worker` in PR A step 4,
-which ports this same stop/grace/kill sequence.
+the job is ended) is re-tested against
+:class:`~omnia_infer.inference.serving.replicas.worker.Worker` in PR A step 4, which ports this
+same stop/grace/kill sequence.
 """
 
 from __future__ import annotations

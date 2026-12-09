@@ -8,8 +8,12 @@ path) and ``TelemetryMiddleware`` (the middleware).
 A client going away is seen where uvicorn says so, an ``http.disconnect`` message read before
 the reply ended (a middleware in between may still close the reply cleanly afterwards), or as a
 ``send`` that fails. A disconnect before the response's headers leaves the status at 500:
-nothing was answered. A 500 from an exception no handler takes is written by Starlette outside
-this middleware: it is counted, but carries no id.
+nothing was answered. An exception no handler takes, raised before any answer went out, is
+logged with its traceback and answered here: 500 ``internal_error``, with the id, so a caller
+can quote the id that finds the traceback. Once the headers are out it is re-raised.
+
+A reply is a stream when its ``Content-Type`` is ``text/event-stream``: only that one records
+its first chunk and how long it streamed (a streamed audio reply does not).
 """
 
 from __future__ import annotations
@@ -22,8 +26,10 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 from fastapi import Request
 from starlette.routing import compile_path
 
+from omnia_infer.client.errors import ErrorCode
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.server.api.policy.access import ClientAddress
+from omnia_infer.server.api.policy.errors import ErrorResponse
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -32,6 +38,7 @@ if TYPE_CHECKING:
     from omnia_infer.server.services.metrics import GatewayMetrics
 
 _ACCESS = logging.getLogger("omnia_infer.access")
+_LOG = logging.getLogger(__name__)
 _HEADER = REQUEST_ID_HEADER.lower().encode("latin-1")
 
 
@@ -83,7 +90,8 @@ class _Exchange:
 class TelemetryMiddleware:
     """Gives each request its :class:`RequestContext`, echoes its id on the response, and once
     it is over records it in :class:`GatewayMetrics` and writes its access line (``/health``
-    and ``/metrics`` answered at DEBUG, Omnia polls ``/health``; refused, at INFO)."""
+    and ``/metrics`` answered, or left with no answer by a client gone first, at DEBUG: Omnia
+    polls ``/health``; refused, at INFO)."""
 
     QUIET_ROUTES: ClassVar[frozenset[str]] = frozenset({"/health", "/metrics"})
     #: The methods a label may name; any other (h11 passes any token through) is ``other``, so
@@ -134,6 +142,13 @@ class TelemetryMiddleware:
 
         try:
             await self.app(scope, receiving, sending)
+        except Exception:
+            if exchange.headers_at is not None or exchange.gone_at is not None:
+                raise
+            _LOG.exception("%s failed", route)
+            await ErrorResponse(500, f"the server failed on this request; its log has the "
+                                f"details under request id {context.request_id}",
+                                ErrorCode.INTERNAL_ERROR)(scope, receiving, sending)
         finally:
             try:
                 self._record(scope, route, context, started, exchange)
@@ -171,6 +186,7 @@ class TelemetryMiddleware:
         if stream_seconds is not None:
             said += f" stream {stream_seconds:.3f}s {outcome}"
         said += f" from {fields['client']}"
-        quiet = route in self.QUIET_ROUTES and exchange.status < 400
+        answered = exchange.headers_at is not None
+        quiet = route in self.QUIET_ROUTES and (exchange.status < 400 or not answered)
         level = logging.DEBUG if quiet else logging.INFO
         _ACCESS.log(level, said, extra=fields)

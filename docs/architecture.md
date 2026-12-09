@@ -1,15 +1,16 @@
 # omnia-infer architecture: today, and where it is going
 
-> **Status: a design, not a promise.** This is a forward-looking ("pseudo") design written at
-> **0.8.4**. It says what omnia-infer is today, accurate to the code, and the shape it should grow
-> into: a multi-model, multi-node LLM and multimodal serving system in miniature. Nothing here is
-> a committed API until a release's CHANGELOG says so. Names of new components are working names.
+> **Status: a design, not a promise.** This is a forward-looking ("pseudo") design, first written
+> at 0.8.4 and brought up to date at **0.10.1**. Section 3 says what omnia-infer is today,
+> accurate to the code; the rest is the shape it should grow into: a multi-model, multi-node LLM
+> and multimodal serving system in miniature. Nothing here is a committed API until a release's
+> CHANGELOG says so. Names of new components are working names.
 
 **Contents**
 
 1. [Goals and non-goals](#1-goals-and-non-goals)
 2. [Vocabulary](#2-vocabulary)
-3. [Today: 0.8.4](#3-today-084)
+3. [Today: 0.10](#3-today-010)
 4. [The target in one picture](#4-the-target-in-one-picture)
 5. [The cluster as processes: coordinator and node agents](#5-the-cluster-as-processes-coordinator-and-node-agents)
 6. [The layers](#6-the-layers)
@@ -91,14 +92,15 @@
 
 ---
 
-## 3. Today: 0.8.4
+## 3. Today: 0.10
 
 ### 3.1 What runs
 
 One **gateway process** (FastAPI on uvicorn) is the whole server. It speaks the
 OpenAI-compatible `/v1` API (chat, completions, embeddings, transcriptions, speech, voices,
-images, models) and the `/admin` API (models, engines, jobs, machine, settings, status, warm,
-stop), plus `/health` without a token. Behind it, every model runs as a **subprocess** started
+images, models), the `/admin` API (models, engines, jobs, machine, settings, status, warm,
+stop) and `GET /metrics` (Prometheus text, any valid token), plus `/health` without a token.
+Behind it, every model runs as a **subprocess** started
 from the engine's own virtualenv, bound to a loopback port. The gateway forwards each request
 over HTTP to that port and relays the reply, chunk by chunk for a stream.
 
@@ -106,7 +108,7 @@ over HTTP to that port and relays the reply, chunk by chunk for a stream.
 flowchart LR
     client["Client<br/>(Omnia, any OpenAI SDK)"]
     subgraph gw["gateway process (FastAPI)"]
-        api["server.api<br/>routes + policy<br/>(tokens, scopes, lockout, body cap)"]
+        api["server.api<br/>telemetry: request id · metrics · access line<br/>routes + policy<br/>(tokens, scopes, lockout, body cap)"]
         svc["server.services<br/>InferenceService · ModelResolver<br/>InstalledModels · admin · JobBoard"]
         mm["inference.serving<br/>ModelManager"]
         pl["Placement<br/>(one per device probe)"]
@@ -132,21 +134,34 @@ flowchart LR
 
 ### 3.2 The request path
 
-1. `server.api` checks the bearer token against hashed tokens in `state/tokens.json`
+1. The outermost middleware (`TelemetryMiddleware`) gives the request its id: the client's
+   `X-Request-Id` when it is 1 to 128 of `[A-Za-z0-9._:-]`, else a new one. The id is echoed on
+   every response (the guard's refusals and a 500 from an exception no handler takes included),
+   forwarded to the engine in place of the client's, and ends every log line written while the
+   request is served. Once the request is over it is counted under its route template in the
+   metrics `/metrics` renders, and logged once: the access line, as text or JSON lines
+   (`[logging] format`).
+2. `server.api` checks the bearer token against hashed tokens in `state/tokens.json`
    (`TokenStore`), applies the scope table (`ScopePolicy`: `/v1/*` needs `use`, model downloads
    and removals need `admin`, an unmatched route needs `admin`), the wrong-token lockout and the
    body-size cap.
-2. `InferenceService` asks `ModelResolver` for the model ref: the body's bare `model` id and the
+3. `InferenceService` asks `ModelResolver` for the model ref: the body's bare `model` id and the
    `X-Omnia-Mode` header (`cpu`/`gpu`; absent: the mode it is loaded in now, else GPU where it is
    installed and runnable, else CPU). The header never reaches an engine.
-3. `ModelManager.forward()` finds the ref's `WorkerPool` (built on first use by
+4. `ModelManager.forward()` finds the ref's `WorkerPool` (built on first use by
    `WorkerPoolFactory` from the catalog or the hand config) and calls `pool.forward()`.
-4. `WorkerPool.pick()` returns a running replica with a free slot, or starts one: the first
-   request to find it stopped asks `Placement` for a seat and begins the start; every later
-   request waits for that same start, inside a bounded waiting room (`RequestQueue`, `[queue]
-   depth`, `load_wait_seconds`). A full room answers `503 queue_full`; a load that takes too long
-   answers `503 model_not_ready` with `Retry-After` while the load goes on.
-5. `Worker.send()` forwards to `http://127.0.0.1:<port>` with httpx, rewriting `model` to the
+5. `WorkerPool.pick()` sends the request to the running replica with the least load as the
+   gateway counts it (requests in flight, waiting for a slot, and streams still being relayed),
+   or starts one: the first request to find the pool stopped asks `Placement` for a seat and
+   begins the start; every later request waits for that same start, at most `[queue]
+   load_wait_seconds`, else `503 model_not_ready` with `Retry-After` while the load goes on.
+6. The replica admits as many requests at once as its engine batches
+   (`Engine.sequence_limit()`: one for an engine that does not batch, llama.cpp's `-np` slots,
+   vLLM's `--max-num-seqs`, which it is always started with, 256 unless set); a streamed reply
+   holds its slot until its headers, then counts in the replica's load until its last chunk.
+   Past the limit a request waits in the replica's FIFO room (`RequestQueue`, 16 deep); a full
+   room answers `503 queue_full`.
+7. `Worker.send()` forwards to `http://127.0.0.1:<port>` with httpx, rewriting `model` to the
    engine's own name. A streamed reply is relayed by `StreamRelay`; the replica counts as busy
    until the last chunk.
 
@@ -164,6 +179,18 @@ flowchart LR
   **drained** (in-flight requests finish, new ones wait at the pool's door), then unloaded, and
   the load goes ahead. Waiting loads are served first come, first served.
 
+What a replica holds of its device is what its launch says when the engine knows better than
+the model's declared need: vLLM preallocates `gpu_memory_utilization` of the whole card, so it
+counts as that share (`utilization × total`, the share possibly reduced to what was free at its
+start); any other replica counts as its need, less the share it offloads.
+
+**More replicas** (`[replicas."<id>"] max`, 1 unless set): once every running replica of a pool
+has stayed full (its load at the sequence limit) for 10 s, one more starts in the background on
+a fresh, free GPU, while fewer than `max_gpus` are held (`Placement.place_spare`). It never
+unloads, drains or offloads anything; the request that noticed is never held for it; a spare
+with no seat is only logged, and one still waiting for its seat is given up when its pool starts
+draining. With `max_gpus = 1` a second replica never starts.
+
 Nothing in flight is ever interrupted. A model never spans GPUs. With `[devices] exclusive` (on
 by default) a model never starts on a GPU where another OS user computes (process owners are
 read from `nvidia-smi`/`rocm-smi` pids). The `IdleReaper` unloads a replica idle past the
@@ -178,34 +205,43 @@ timeout (30 minutes by default).
 | Weights | `<home>/models/` or `--models-dir` | `inference/install/fetch` |
 | Install record, model library | `<home>/state/*.json` | `inference/install/state` |
 | Tokens (sha256 only) | `<home>/state/tokens.json` | `server/services/tokens.py` |
-| Settings (`[devices]`, `[queue]`, `[engines.*]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
+| Settings (`[devices]`, `[queue]`, `[logging]`, `[engines.*]`, `[context."<id>"]`, `[replicas."<id>"]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
 | Running replicas, placement, queues | gateway memory | `inference/serving` |
-| Logs | `<home>/state/logs/` (one per worker) | `core/process/output.py` |
+| Metrics (rendered at `/metrics`) | gateway memory | `core/telemetry`, `inference/serving/metrics.py`, `server/services/metrics.py` |
+| Engine logs | `<home>/state/logs/` (one per worker) | `core/process/output.py` |
+| The gateway's own log and access lines | stderr, text or JSON lines | `core/telemetry/log_format.py`, `server/api/telemetry.py` |
 
 ### 3.5 What is already right, and what limits it
 
 **Right, and kept:** a strict layer chain checked by `tests/architecture/`; engines as registered
-strategies (`@register_engine`) rather than switches; every asset pinned by size and sha256;
-engines isolated in their own venvs with a stdlib-only worker front; a `WorkerLauncher` protocol
-already named as the seam for a remote launcher; lazy load, idle unload, LRU room-making and
-FIFO draining; the stdlib-only client contract Omnia vendors.
+strategies (`@register_engine`) rather than switches, each declaring how it batches; every asset
+pinned by size and sha256; engines isolated in their own venvs with a stdlib-only worker front;
+a `WorkerLauncher` protocol already named as the seam for a remote launcher; lazy load, idle
+unload, LRU room-making and FIFO draining; the stdlib-only client contract Omnia vendors; one
+request id from the client to the engine, a `/metrics` whose labels are bounded by construction,
+and `omnia-infer bench` to measure any change from outside.
 
 **Limits a larger system must lift:**
 
-- **One process is control plane and data plane.** Placement state, queues, the reaper and the
-  HTTP relay all live in the gateway's memory; it cannot see or use another machine.
-- **Admission is per replica and coarse.** A replica admits `max_concurrency` non-streamed
-  requests at a time (1 unless an engine raises it; llama.cpp via its parallel slots). Engines
-  that batch continuously (vLLM, SGLang) can take far more, and the gateway should let them,
-  while still bounding the queue in front.
-- **One replica per pool in practice.** `WorkerPool` can hold several, but nothing builds a pool
-  with `max_replicas > 1`, and the pick is "least loaded" with no other signal.
-- **No metrics endpoint, no traces.** Logs per worker exist; there is no Prometheus surface, no
-  request id that crosses the gateway-engine hop, and no benchmark in the repository.
+- **One process is control plane and data plane.** Placement state, queues, the reaper, the
+  metrics and the HTTP relay all live in the gateway's memory; it cannot see or use another
+  machine.
+- **Admission counts requests, not work.** A replica admits up to its engine's sequence limit and
+  queues 16 more; it does not weigh prompt length, KV-cache use or the engine's own queue, and
+  nothing sheds load before the room is full (the saturation detector is 0.12).
+- **Replicas are few and simple.** `[replicas."<id>"] max` adds replicas only on a free GPU,
+  never by making room, and only after 10 s of saturation; nothing scales a pool down when its
+  load falls but the idle reaper, and the pick is "least loaded" with no other signal.
+- **Routing ignores the KV cache.** With several replicas of one model, a request that shares a
+  prefix with an earlier one may land where that prefix is not cached (prefix affinity is 0.12,
+  KV events 0.16).
+- **The engines' own telemetry is not collected.** `/metrics` is the gateway's view; vLLM's
+  metrics and per-request spans are not scraped or merged (deferred to the node agent, 0.11),
+  and there are no traces.
+- **No sleep before unload, no SGLang.** An idle vLLM is unloaded whole, and SGLang is not an
+  engine yet (both deferred from 0.10).
 - **Rate limits and quotas do not exist** beyond the wrong-token lockout; scopes are `use` and
-  `admin` only.
-- **Routing ignores the KV cache.** With one replica per model it does not matter yet; with
-  several it does.
+  `admin` only (`/admin/status` shows a replica's launch command to `admin` only).
 
 ---
 
@@ -279,12 +315,12 @@ over the same protocol it would use across real machines.**
 Today's gateway process already contains both roles; the design names them and puts an
 interface between them.
 
-| Today (0.8.4) | Coordinator role | Node-agent role |
+| Today (0.10) | Coordinator role | Node-agent role |
 |---|---|---|
 | `ModelManager` (registered refs, `forward`) | the cluster route table and pool registry | the replicas it supervises locally |
 | `Placement` (per probe; `max_gpus`, offload, LRU, FIFO waits, draining) | cluster-wide placement over every agent's slices | a local admission check ("is the memory really free?") |
 | `DeviceProbe`s, `ProcessOwners` | consumes the inventory | runs the probes, reads owners, reports eligibility |
-| `WorkerPool` (pick, door, queues) | the gateway keeps the per-pool queue and door | — |
+| `WorkerPool` (pick by load, door, queues, scale-out) | the gateway keeps the per-pool queue and door | — |
 | `Worker`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
 | `IdleReaper` | idle policy (decides) | reports `last_used`, executes the unload |
 | `inference/install` (envs, weights) | the registry: what should exist | the installer: makes it exist on this node's disk |
@@ -1059,8 +1095,8 @@ contract. Version numbers are indicative.
 
 | Milestone | Ships | Exit criteria |
 |---|---|---|
-| **0.9 See it** | `/metrics` on the gateway (requests, queue waits, loads, placements); request ids end to end; structured logs; vLLM's per-request spans to a local JSON-lines collector; `omnia-infer bench` with TTFT/TPOT/throughput/goodput on one endpoint | a benchmark run is reproducible on CI with a fake engine; the desktop shows no new port |
-| **0.10 Let engines batch** (shipped in 0.10.0; sleep before unload and SGLang deferred) | engine `batching` capability; vLLM (and SGLang, as a new engine) admitted up to their own sequence limit; `max_replicas` per model in config; gateway-counted load scorer; sleep as a step before unload for engines that support it; `/admin` shows each replica's resolved launch | vLLM throughput at 8 concurrent clients scales with the engine, measured by `bench` |
+| **0.9 See it** (shipped in 0.9.0; vLLM's OTLP spans deferred to the node agent, 0.11) | `/metrics` on the gateway (requests, queue waits, loads, placements); request ids end to end; structured logs; vLLM's per-request spans to a local JSON-lines collector; `omnia-infer bench` with TTFT/TPOT/throughput/goodput on one endpoint | a benchmark run is reproducible on CI with a fake engine; the desktop shows no new port |
+| **0.10 Let engines batch** (shipped in 0.10.0, review follow-ups in 0.10.1; sleep before unload and SGLang deferred) | engine `batching` capability; vLLM (and SGLang, as a new engine) admitted up to their own sequence limit; `max_replicas` per model in config; gateway-counted load scorer; sleep as a step before unload for engines that support it; `/admin` shows each replica's resolved launch | vLLM throughput at 8 concurrent clients scales with the engine, measured by `bench` |
 | **0.11 Agent seam (phase 1)** | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
 | **0.12 Router pipeline** | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
 | **0.13 Agents on localhost (phase 2)** | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests | killing an agent moves its models elsewhere within one lease; no request is lost that had not started |

@@ -56,3 +56,20 @@ def test_track_renders_the_load_read_at_each_scrape():
     assert 'omnia_infer_replicas{model="qwen",mode="gpu",state="starting"} 0.0' in text
     rows[0] = Occupancy(GPU, 0, 0, 0, 0)
     assert 'omnia_infer_requests_in_flight{model="qwen",mode="gpu"} 0.0' in registry.render()
+
+
+def test_two_sources_tracked_on_one_metrics_add_up():
+    """A second ``ModelManager`` on the same ``ServingMetrics`` adds its load to the same gauges
+    instead of failing on a duplicate metric."""
+    from omnia_infer.inference.serving import ModelManager
+
+    registry = MetricRegistry()
+    metrics = ServingMetrics(registry)
+    ModelManager({}, metrics=metrics)
+    ModelManager({}, metrics=metrics)
+    metrics.track(lambda: [Occupancy(GPU, in_flight=1, waiting=0, running=1, starting=0)])
+    metrics.track(lambda: [Occupancy(GPU, in_flight=2, waiting=0, running=1, starting=0)])
+    text = registry.render()
+    assert text.count("# TYPE omnia_infer_requests_in_flight gauge") == 1
+    assert 'omnia_infer_requests_in_flight{model="qwen",mode="gpu"} 3.0' in text
+    assert 'omnia_infer_replicas{model="qwen",mode="gpu",state="running"} 2.0' in text

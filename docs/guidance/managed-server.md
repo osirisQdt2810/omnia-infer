@@ -127,8 +127,9 @@ as full is its `parallel` (see [Long prompts](#long-prompts)): for vLLM models 2
 it, for llama.cpp models the number of parallel requests.
 
 To see the copies, open `GET /admin/status` with your token: each model lists its
-`replicas`, with the GPU each runs on, the requests it has under way, and the command it was
-started with (keys and tokens are shown as `***`).
+`replicas`, with the GPU each runs on and the requests it has under way. With an admin token
+each copy also shows the command it was started with (keys and tokens are shown as `***`); any
+other token sees that list empty, as it names the server's own folders.
 
 **Watch out:** with `max_gpus = 1` (the default) a second copy never starts, whatever `max`
 says. Each copy takes a whole GPU's worth of memory for a vLLM model.

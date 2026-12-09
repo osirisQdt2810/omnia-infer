@@ -75,7 +75,8 @@ class Command(abc.ABC):
     """A subcommand: its name and help, the arguments it takes, and what it does.
 
     Add one: subclass, declare ``name`` and ``help``, add its arguments in :meth:`configure`,
-    and list it in ``omnia_infer.server.bootstrap.commands.COMMANDS`` where it should show in ``--help``.
+    and list it in ``omnia_infer.server.bootstrap.commands.COMMANDS`` where it should show in
+    ``--help``.
     """
 
     name: ClassVar[str]

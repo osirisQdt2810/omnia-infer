@@ -66,6 +66,15 @@ class TestText:
             RequestContext.end(token)
         assert TextFormatter().format(inside) == "INFO     hello [id req-7]"
 
+    def test_a_traceback_follows_on_the_next_lines(self):
+        try:
+            raise RuntimeError("boom")
+        except RuntimeError:
+            record = _record(exc_info=sys.exc_info())
+        lines = TextFormatter().format(record).splitlines()
+        assert lines[0] == "INFO     hello" and lines[1].startswith("Traceback")
+        assert lines[-1] == "RuntimeError: boom"
+
     def test_a_record_carrying_its_own_id_keeps_it(self):
         _context, token = RequestContext.begin("current")
         try:

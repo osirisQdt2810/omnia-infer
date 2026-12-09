@@ -179,6 +179,21 @@ def test_a_use_only_listing_cannot_manage_and_an_admin_one_can(schema):
     assert as_admin["can_manage"] is True and as_admin["models"]
 
 
+def test_a_replicas_argv_is_shown_to_an_admin_token_only(schema, monkeypatch):
+    """``/admin/status``: the launch command holds the server's own paths; a ``use`` token gets
+    the field, empty."""
+    client, container, _spec = schema
+    row = {"model": "q", "kind": "text", "mode": "gpu", "running": True, "device": "nvidia:0",
+           "replicas": [{"device": "nvidia:0", "port": 41000, "running": True,
+                         "argv": ("/home/someone/env/bin/python", "-m", "vllm", "serve")}]}
+    monkeypatch.setattr(container.model_manager, "status", lambda: [row])
+    use, admin = _token(container, "status-use"), _token(container, "status-admin", admin=True)
+    [as_use] = client.get("/admin/status", headers=_bearer(use)).json()["workers"]
+    [as_admin] = client.get("/admin/status", headers=_bearer(admin)).json()["workers"]
+    assert as_use["replicas"][0]["argv"] == [] and as_use["replicas"][0]["port"] == 41000
+    assert as_admin["replicas"][0]["argv"][0] == "/home/someone/env/bin/python"
+
+
 def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema, monkeypatch):
     """The whole HTTP path: a model whose only device is taken answers the one error shape
     with ``engine_busy`` and a ``Retry-After`` header, not a 500."""

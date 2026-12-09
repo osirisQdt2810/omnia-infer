@@ -54,7 +54,9 @@ def _windows_ram_mib(available: bool = False) -> int:
     status = MemoryStatus()
     status.dwLength = ctypes.sizeof(status)
     try:
-        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+        ok = ctypes.windll.kernel32.GlobalMemoryStatusEx(  # type: ignore[attr-defined]
+            ctypes.byref(status))
+        if not ok:
             return 0
     except (AttributeError, OSError):  # pragma: no cover - not Windows
         return 0

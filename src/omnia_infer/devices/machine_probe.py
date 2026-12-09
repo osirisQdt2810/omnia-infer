@@ -37,7 +37,8 @@ def _ram_mib() -> int:
 
         status = _MemoryStatusEx()
         status.dwLength = ctypes.sizeof(_MemoryStatusEx)
-        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))  # type: ignore[attr-defined]
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(  # type: ignore[attr-defined]
+            ctypes.byref(status))
         return int(status.ullTotalPhys / (1024 * 1024))
     except Exception:  # noqa: BLE001 - unknown is better than a crashed report
         return 0

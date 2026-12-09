@@ -66,3 +66,10 @@ def test_a_callback_gauge_reads_its_owner_each_time():
     assert gauge.series() == [("g", (("model", "a"),), 1.0)]
     state["n"] = 0
     assert gauge.series() == [("g", (("model", "a"),), 0.0)]
+
+
+def test_a_callback_gauge_sums_rows_under_one_label_set():
+    """Prometheus refuses a whole scrape holding one series twice: never render a duplicate."""
+    gauge = CallbackGauge("g", "help", ("model",),
+                          lambda: [({"model": "b"}, 1), ({"model": "a"}, 2), ({"model": "b"}, 3)])
+    assert gauge.series() == [("g", (("model", "a"),), 2.0), ("g", (("model", "b"),), 4.0)]

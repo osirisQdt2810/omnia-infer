@@ -1,6 +1,7 @@
 """Layer 2: what an engine is. Imports only ``core`` and ``devices`` (strict, §3.2).
 
-    base.py            Engine (ABC), Batching, EngineSupport, ENGINES, register_engine; the kind bases
+    base.py            Engine (ABC), Batching, EngineSupport, ENGINES, register_engine; the
+                       kind bases
     launch.py          ServedModel, EngineEnv, WorkerLaunch, InsufficientMemory: the launch
                        contract with serving
     options.py         EngineOptions, NoOptions: a model's ``[models.options]`` -> its Options

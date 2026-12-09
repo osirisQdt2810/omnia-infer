@@ -102,6 +102,10 @@ def _tiny(metrics):
     async def plain():
         return {"ok": True}
 
+    @app.get("/broken")
+    async def broken():
+        raise RuntimeError("a bug")
+
     app.add_middleware(TelemetryMiddleware, metrics=metrics, routes=RouteLabel(app),
                        clock=FakeClock())
     return app
@@ -223,9 +227,87 @@ async def test_a_method_outside_the_known_ones_is_other():
 
 
 def test_a_refused_scrape_is_logged_at_info(gateway, caplog):
-    client, container = gateway
-    container.lockout._failures.clear()
+    client, _container = gateway
     with caplog.at_level(logging.INFO, logger="omnia_infer.access"):
         assert client.get("/metrics").status_code == 401
     [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
     assert record.levelno == logging.INFO and record.route == "/metrics"
+
+
+class TestAnExceptionNoHandlerTakes:
+    """Answered here, 500 ``internal_error`` with the request's id, and logged with its
+    traceback under that id."""
+
+    def test_it_is_a_500_carrying_the_id(self, caplog):
+        registry = MetricRegistry()
+        with caplog.at_level(logging.ERROR, logger="omnia_infer.server.api.telemetry"), \
+                TestClient(_tiny(GatewayMetrics(registry, "t"))) as client:
+            response = client.get("/broken", headers={"X-Request-Id": "bug-500"})
+        assert response.status_code == 500
+        assert response.headers["x-request-id"] == "bug-500"
+        assert response.json()["error"]["code"] == "internal_error"
+        assert "bug-500" in response.json()["error"]["message"]
+        [record] = [r for r in caplog.records if r.name == "omnia_infer.server.api.telemetry"]
+        assert record.exc_info is not None and "a bug" in str(record.exc_info[1])
+        assert 'route="/broken",method="GET",status="500"' in registry.render()
+
+    def test_through_the_whole_app_too(self, gateway, monkeypatch):
+        """The access guard (a ``BaseHTTPMiddleware``) sits between: the exception still
+        reaches this middleware, not Starlette's id-less 500."""
+        client, container = gateway
+
+        def broken(**_kwargs):
+            raise RuntimeError("a bug")
+
+        monkeypatch.setattr(container.control_service, "status", broken)
+        token = container.tokens.issue("t")
+        response = client.get("/admin/status", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 500
+        assert response.json()["error"]["code"] == "internal_error"
+        assert HEX_ID.fullmatch(response.headers["x-request-id"])
+
+    async def test_once_the_answer_started_it_is_re_raised(self):
+        async def app(scope, receive, send):
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            raise RuntimeError("mid-reply")
+
+        middleware = TelemetryMiddleware(app, metrics=GatewayMetrics(MetricRegistry(), "t"),
+                                         routes=RouteLabel(FastAPI()), clock=FakeClock())
+        sent = []
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "method": "GET", "path": "/x", "headers": [],
+                 "query_string": b"", "client": ("127.0.0.1", 5000)}
+        with pytest.raises(RuntimeError, match="mid-reply"):
+            await middleware(scope, receive, send)
+        assert [m["type"] for m in sent] == ["http.response.start"]
+
+
+async def test_a_health_poll_left_with_no_answer_stays_quiet(caplog):
+    """A client gone before ``/health`` was answered is not a refusal: no INFO line."""
+
+    async def app(scope, receive, send):
+        assert (await receive())["type"] == "http.disconnect"
+
+    routed = FastAPI()
+    routed.get("/health")(lambda: {})
+    middleware = TelemetryMiddleware(app, metrics=GatewayMetrics(MetricRegistry(), "t"),
+                                     routes=RouteLabel(routed), clock=FakeClock())
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "method": "GET", "path": "/health", "headers": [],
+             "query_string": b"", "client": ("127.0.0.1", 5000)}
+    with caplog.at_level(logging.DEBUG, logger="omnia_infer.access"):
+        await middleware(scope, receive, send)
+    [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
+    assert record.levelno == logging.DEBUG and (record.route, record.status) == ("/health", 500)
