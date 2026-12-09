@@ -1,7 +1,7 @@
 # PR pipeline: tests + lint -> Claude review -> gated auto-merge. The same gate as Omnia's.
 #
 # Merge gate — a PR auto-merges ONLY when ALL of these hold:
-#   1. tests + lint are green on the PR's head commit,
+#   1. tests + lint are green on the PR's head commit, and so is the contracts job (buf),
 #   1b. the PR description carries every section of the PR template,
 #   2. the Claude review job produced an explicit APPROVE verdict for this run, which
 #      it does only when EVERY review shard approved (a missing/garbled/failed shard
@@ -77,6 +77,63 @@ jobs:
         run: ruff check .
       - name: Run test suite
         run: python -m pytest -q
+
+  contracts:
+    name: Contracts (buf)
+    # The agent protocol's schema (contracts/, docs/architecture.md D10): lint, no breaking
+    # change against the base (WIRE_JSON: what breaks a proto3-JSON peer), and the descriptor
+    # set the Python side is checked against (tests/contracts/) rebuilt and compared. buf is a
+    # CI tool only, so this one Linux leg is enough; every step passes while the base has no
+    # contracts/ yet.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - name: Lint
+        run: |
+          if [ ! -f contracts/buf.yaml ]; then echo "no contracts/ here"; exit 0; fi
+          buf lint contracts
+      - name: No breaking change against the base (WIRE_JSON)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ ! -f contracts/buf.yaml ]; then echo "no contracts/ here"; exit 0; fi
+          if ! git cat-file -e "$BASE:contracts/buf.yaml" 2>/dev/null; then
+            echo "the base has no contracts/ yet: nothing to compare against"
+            exit 0
+          fi
+          buf breaking contracts --against ".git#ref=$BASE,subdir=contracts"
+      - name: The descriptor set is up to date
+        run: |
+          if [ ! -f contracts/buf.yaml ]; then echo "no contracts/ here"; exit 0; fi
+          buf build contracts --exclude-source-info --as-file-descriptor-set -o built.json
+          python3 - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          def files(path):
+              return {f["name"]: f for f in json.loads(Path(path).read_text())["file"]}
+
+          built = files("built.json")
+          kept = {}
+          for descriptor in Path("contracts").rglob("*.descriptor.json"):
+              kept.update(files(descriptor))
+          if built != kept:
+              print("A checked-in descriptor set is stale: rebuild it with")
+              print("  buf build contracts --exclude-source-info --as-file-descriptor-set "
+                    "-o contracts/omnia/agent/v1/agent.descriptor.json")
+              print(json.dumps({"built": built}, indent=1, sort_keys=True)[:20000])
+              sys.exit(1)
+          print(f"{len(built)} file(s) up to date")
+          PY
 
   pr-body:
     name: PR description
@@ -485,7 +542,7 @@ jobs:
 
   merge:
     name: Auto-merge
-    needs: [test, pr-body, review]
+    needs: [test, contracts, pr-body, review]
     if: needs.review.outputs.verdict == 'APPROVE' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
