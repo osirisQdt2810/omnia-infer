@@ -18,6 +18,7 @@ import uuid
 from typing import TYPE_CHECKING, Callable, Optional
 
 from omnia_infer.inference.bench.timing import RequestTiming, TimedRequest
+from omnia_infer.inference.bench.workload import Workload
 
 if TYPE_CHECKING:
     from omnia_infer.inference.bench.endpoint import ChatEndpoint
@@ -45,6 +46,7 @@ class BenchRunner:
                  on_timing: Callable[[RequestTiming], None] = lambda timing: None,
                  run_id: Optional[str] = None) -> None:
         self._plan = plan
+        self._workload = Workload(plan)
         self._timed = TimedRequest(endpoint, clock)
         self._clock = clock
         self._on_timing = on_timing
@@ -56,16 +58,15 @@ class BenchRunner:
         self._timings: list[tuple[int, RequestTiming]] = []
 
     def run(self) -> BenchResult:
-        body = self._plan.body()
         started: Optional[float] = None
         interrupted = False
         try:
             for n in range(1, self._plan.warmup + 1):  # a cold model loads here: Ctrl+C too
-                self._timed.run(f"bench-{self.run_id}-w{n}", body)
+                self._timed.run(f"bench-{self.run_id}-w{n}", self._workload.body(-n))
             started = self._clock()
             if self._plan.duration_s is not None:
                 self._deadline = started + self._plan.duration_s
-            clients = [threading.Thread(target=self._client, args=(body,), daemon=True,
+            clients = [threading.Thread(target=self._client, daemon=True,
                                         name=f"bench-client-{n}")
                        for n in range(self._plan.concurrency)]
             for client in clients:
@@ -96,9 +97,9 @@ class BenchRunner:
             self._issued += 1
             return self._issued
 
-    def _client(self, body: bytes) -> None:
+    def _client(self) -> None:
         while (n := self._ticket()) is not None:
-            timing = self._timed.run(f"bench-{self.run_id}-{n}", body)
+            timing = self._timed.run(f"bench-{self.run_id}-{n}", self._workload.body(n))
             with self._lock:
                 self._timings.append((n, timing))
             self._on_timing(timing)

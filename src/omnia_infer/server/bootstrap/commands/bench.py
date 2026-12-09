@@ -50,6 +50,12 @@ class BenchCommand(Command):
         prompt.add_argument("--prompt", help="the prompt every request sends")
         prompt.add_argument("--prompt-file", help="a file holding the prompt")
         parser.add_argument("--max-tokens", type=int, default=128)
+        parser.add_argument("--shared-prefix", type=int, default=0, metavar="CHARS",
+                            help="start each request with a system prompt this long, shared "
+                                 "by its group (default 0: none)")
+        parser.add_argument("--prefix-groups", type=int, default=1, metavar="N",
+                            help="how many different shared prompts, drawn in a fixed "
+                                 "pseudo-random order (default 1)")
         parser.add_argument("--ignore-eos", action="store_true",
                             help="ask the engine to write all max tokens (vLLM, llama.cpp)")
         parser.add_argument("--timeout", type=float, default=600.0, metavar="SECONDS",
@@ -86,7 +92,8 @@ class BenchCommand(Command):
                              max_tokens=args.max_tokens, ignore_eos=args.ignore_eos,
                              timeout_s=args.timeout,
                              slo=Slo(ttft_ms=args.slo_ttft_ms, tpot_ms=args.slo_tpot_ms),
-                             per_request=args.per_request)
+                             per_request=args.per_request, shared_prefix=args.shared_prefix,
+                             prefix_groups=args.prefix_groups)
         except ValueError as exc:
             return Failure.usage(str(exc)).report()
         endpoint = HttpChatEndpoint(plan.url, os.environ.get(self.API_KEY_ENV, ""),
