@@ -6,7 +6,8 @@ the seat placement found (``Seat.take``): the seat's agent orders the load, and 
 :meth:`Worker.load` here.
 
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
-``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`); what to run is
+``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`, its
+``generation``, counted up at each launch); what to run is
 the :class:`~omnia_infer.inference.engines.launch.WorkerLaunch` an
 :class:`~omnia_infer.inference.engines.base.Engine` already built, started through an injected
 :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
@@ -85,6 +86,9 @@ class Worker:
         self.model_id = model_id
         #: Its name on its node agent's reports and orders: ``<model id>#<n>``.
         self.replica_id = f"{model_id}#{next(Worker._ids)}"
+        #: How many times it has been launched: each run is a fresh cache, so the router keys
+        #: what it remembers by ``<replica id>/<generation>``.
+        self.generation = 0
         self._launch_factory = launch_factory
         self.launch_spec: Optional["WorkerLaunch"] = None
         self.port = port
@@ -189,6 +193,7 @@ class Worker:
             began, outcome = time.perf_counter(), "failed"
             try:
                 self.offload = offload
+                self.generation += 1
                 group = self._launch(device)
                 if launched is not None:
                     launched()

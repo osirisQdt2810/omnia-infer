@@ -6,6 +6,8 @@
                       gateway counts it
     metrics.py        ServingMetrics, RefMeter: the waits, loads and placements it records
     replicas/         one model's running copies: Worker, WorkerPool, RequestQueue
+    routing/          choosing a replica per request: Router (filters, scorers, a picker),
+                      its affinity memory, Saturated
     scheduling/       where and when models run: Placement, IdleReaper; SliceView,
                       ReplicaView, PoolDrain (placement over a NodeAgent)
 """
@@ -23,6 +25,7 @@ from omnia_infer.inference.serving.replicas import (
     WorkerPool,
     WorkerStartFailed,
 )
+from omnia_infer.inference.serving.routing import Router, Saturated
 from omnia_infer.inference.serving.scheduling import (
     Drainable,
     EngineBusy,
@@ -34,5 +37,5 @@ from omnia_infer.inference.serving.scheduling import (
 
 __all__ = ["Drainable", "EngineBusy", "IdleReaper", "LoadTimeout", "LocalProcessLauncher",
            "ModelManager", "PendingRegistration", "Placement", "QueueFull", "RequestQueue",
-           "Resident", "Seat", "ServingMetrics", "Worker", "WorkerLauncher", "WorkerPool",
-           "WorkerStartFailed"]
+           "Resident", "Router", "Saturated", "Seat", "ServingMetrics", "Worker",
+           "WorkerLauncher", "WorkerPool", "WorkerStartFailed"]

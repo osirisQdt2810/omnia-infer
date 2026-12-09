@@ -1,0 +1,55 @@
+"""``load``, ``prefix`` and ``session``: each scorer's rule, and its neutral answer with no
+evidence."""
+
+from __future__ import annotations
+
+from omnia_infer.inference.serving.routing.affinity import AffinityMemory
+from omnia_infer.inference.serving.routing.base import NEUTRAL, Candidate
+from omnia_infer.inference.serving.routing.request import RouteRequest
+from omnia_infer.inference.serving.routing.scorers import LoadScorer, PrefixScorer, SessionScorer
+
+
+def _candidates(*loads):
+    return [Candidate(f"r{i}/1", load=load, waiting=0, limit=8) for i, load in enumerate(loads)]
+
+
+class TestLoad:
+    def test_min_max_scaled(self):
+        assert LoadScorer().score(RouteRequest(), _candidates(2, 6, 4), AffinityMemory()) == [
+            1.0, 0.0, 0.5]
+
+    def test_all_one_when_the_loads_are_equal(self):
+        assert LoadScorer().score(RouteRequest(), _candidates(3, 3), AffinityMemory()) == [
+            1.0, 1.0]
+        assert LoadScorer().score(RouteRequest(), [], AffinityMemory()) == []
+
+
+class TestPrefix:
+    def test_the_share_of_the_leading_run_each_holds(self):
+        memory = AffinityMemory()
+        memory.prefixes.add("r0/1", [1, 2, 3, 4])
+        memory.prefixes.add("r1/1", [1, 9])
+        request = RouteRequest(chunks=(1, 2, 3, 4))
+        assert PrefixScorer().score(request, _candidates(0, 0, 0), memory) == [1.0, 0.25, 0.0]
+
+    def test_neutral_with_no_chunk(self):
+        assert PrefixScorer().score(RouteRequest(), _candidates(0, 0), AffinityMemory()) == [
+            NEUTRAL, NEUTRAL]
+
+
+class TestSession:
+    def test_its_replica_scores_one_the_others_zero(self):
+        memory = AffinityMemory()
+        memory.sessions.put("s", "r1/1")
+        assert SessionScorer().score(RouteRequest(session="s"), _candidates(0, 0),
+                                     memory) == [0.0, 1.0]
+
+    def test_neutral_with_no_session_an_unknown_one_or_its_replica_not_here(self):
+        memory = AffinityMemory()
+        memory.sessions.put("s", "r9/1")
+        neutral = [NEUTRAL, NEUTRAL]
+        assert SessionScorer().score(RouteRequest(), _candidates(0, 0), memory) == neutral
+        assert SessionScorer().score(RouteRequest(session="t"), _candidates(0, 0),
+                                     memory) == neutral
+        assert SessionScorer().score(RouteRequest(session="s"), _candidates(0, 0),
+                                     memory) == neutral

@@ -19,7 +19,8 @@ TREE = SourceTree()
 #: Names that say nothing about what a package or module is responsible for (N5).
 GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "lib", "shared"})
 #: ``base.py`` is only for the ABCs a package's extensions subclass (N5).
-BASE_ALLOWED = frozenset({("inference", "engines"), ("server", "bootstrap", "commands")})
+BASE_ALLOWED = frozenset({("inference", "engines"), ("inference", "serving", "routing"),
+                          ("server", "bootstrap", "commands")})
 #: The longest a ``__main__.py`` shim may be (N4).
 MAX_MAIN_LINES = 10
 #: Registry keys whose module cannot carry the key's own name (N6), and why.
@@ -134,10 +135,13 @@ def _registered_extensions() -> dict[str, type]:
     import omnia_infer.devices.probes  # noqa: F401 - registers every probe
     from omnia_infer.devices import DEVICE_PROBES
     from omnia_infer.inference.engines import ENGINES
+    from omnia_infer.inference.serving.routing import FILTERS, PICKERS, SCORERS
     from omnia_infer.server.bootstrap.commands import COMMANDS
 
     found = dict(ENGINES.items())
     found.update(DEVICE_PROBES.items())
+    for registry in (FILTERS, SCORERS, PICKERS):
+        found.update(registry.items())
     found.update({command.name: command for command in COMMANDS})
     return found
 

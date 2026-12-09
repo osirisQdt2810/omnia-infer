@@ -86,7 +86,8 @@ src/omnia_infer/
 │   ├── install/           L3 · engine, model, disk_space; state/, env/, fetch/
 │   ├── serving/           L3 · model_manager (the coordinator), metrics; replicas/ (worker,
 │   │                      pool, request_queue); scheduling/ (placement, agent_views,
-│   │                      idle_reaper)
+│   │                      idle_reaper); routing/ (base, request, affinity, saturation,
+│   │                      router; filters/ scorers/ pickers/, one plugin per module)
 │   └── bench/             L1 · measuring any OpenAI-compatible endpoint from outside: plan,
 │                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
@@ -139,7 +140,8 @@ tree, that it reports a planted violation):
   (plus one deferred read of `workers/tts/pins.py`, data only); `inference.agents` only `core`,
   `devices` and `inference.engines` (an agent never knows the gateway); `install` and `serving`
   never import each other; `server.services` never imports `server.api`, `server.bootstrap` or
-  `cli`.
+  `cli`. `inference/serving/routing/` is pure: wherever the statement sits, it imports only the
+  stdlib, `core`, `client` and itself, so the router tests on its own (L13).
   `server.api` reaches `inference.*` only through services (annotations aside). `fastapi` and
   `starlette` live only in `server.api`/`server.bootstrap`, `uvicorn` only in
   `server.bootstrap`, `httpx` only in `inference.serving`, `inference.agents`,
@@ -164,6 +166,7 @@ Beyond what the checks can see: **one primary class per module** for real classe
 lines; **classes own their data and behaviour**, and a class that has grown a second
 responsibility is split into collaborators, which are passed in; **extend through registries,
 not switches**: an engine (`@register_engine`), a device probe (`@register_device_probe`), a
+router filter, scorer or picker (`@register_filter`, `@register_scorer`, `@register_picker`), a
 subcommand (`server/bootstrap/commands/COMMANDS`).
 
 What never moves without a release note: the commands and their flags, JSON lines and exit

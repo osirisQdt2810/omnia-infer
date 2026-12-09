@@ -62,6 +62,11 @@ class BenchPlan:
     timeout_s: float = 600.0
     slo: Slo = Slo()
     per_request: bool = False
+    #: Characters of a system prompt shared by each group of requests; 0 sends ``prompt``
+    #: alone (:class:`~omnia_infer.inference.bench.workload.Workload`).
+    shared_prefix: int = 0
+    #: How many different shared prompts the requests are spread over.
+    prefix_groups: int = 1
 
     def __post_init__(self) -> None:
         """Raises ValueError naming the first thing that cannot be run."""
@@ -81,6 +86,10 @@ class BenchPlan:
             (self.timeout_s <= 0, "the timeout is above 0"),
             (any(v is not None and v <= 0 for v in (self.slo.ttft_ms, self.slo.tpot_ms)),
              "an SLO is above 0 ms"),
+            (self.shared_prefix < 0, "the shared prefix is 0 characters or more"),
+            (self.prefix_groups < 1, "the prefix groups are 1 or more"),
+            (self.prefix_groups > 1 and self.shared_prefix == 0,
+             "prefix groups need a shared prefix"),
         ]
         for wrong, said in problems:
             if wrong:
@@ -102,4 +111,5 @@ class BenchPlan:
                 "duration_s": self.duration_s, "warmup": self.warmup,
                 "max_tokens": self.max_tokens, "ignore_eos": self.ignore_eos,
                 "timeout_s": self.timeout_s, "prompt_chars": len(self.prompt),
+                "shared_prefix": self.shared_prefix, "prefix_groups": self.prefix_groups,
                 "slo": self.slo.to_json()}

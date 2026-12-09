@@ -172,14 +172,16 @@ class Container:
 
     def check_context(self) -> None:
         """Before serving: every ``[context."<id>"]`` (and ``OMNIA_INFER_CTX_SIZE``) can run
-        on the models installed here (``InstalledModels.check_context``), and every
-        ``[replicas."<id>"]`` reads.
+        on the models installed here (``InstalledModels.check_context``), every
+        ``[replicas."<id>"]`` reads, and ``[routing]`` (with each ``[routing."<id>"]``) builds
+        a router.
 
         Raises:
             ConfigError: one cannot.
         """
         self.installed_models.check_context()
         self.worker_pool_factory.replica_store.check()
+        self.worker_pool_factory.check_routing()
 
     def register_hand_models(self) -> None:
         """Register the home's hand-config ``[[models]]`` (at start); every catalog model is

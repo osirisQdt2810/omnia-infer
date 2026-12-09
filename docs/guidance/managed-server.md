@@ -108,8 +108,8 @@ engine does not have. For models served by vLLM, `ctx_size` is the window of eac
 ### More than one copy of a model
 
 On a server with several GPUs and many people asking one model at once, that model can run as
-more than one copy, each on its own GPU. Requests then go to the copy with the fewest requests
-under way.
+more than one copy, each on its own GPU. Each request then goes to the copy most likely to answer
+it fastest (see [How requests are spread](#how-requests-are-spread)).
 
 Two settings in the server's `config.toml` turn it on; restart omnia-infer after the change:
 
@@ -133,6 +133,61 @@ other token sees that list empty, as it names the server's own folders.
 
 **Watch out:** with `max_gpus = 1` (the default) a second copy never starts, whatever `max`
 says. Each copy takes a whole GPU's worth of memory for a vLLM model.
+
+#### How requests are spread
+
+With more than one copy allowed, omnia-infer chooses a copy for each request:
+
+- **The start of the prompt.** A copy that was recently sent a prompt beginning the same way
+  (the same long system prompt, the same earlier turns) probably still holds that start in its
+  cache, and answers sooner. omnia-infer remembers which start it sent where; it never keeps the
+  text itself.
+- **The conversation.** A request that names its conversation, with an `X-Session-Id` header or
+  the OpenAI `user` field, goes back to the copy that answered its last turn, for 10 minutes.
+- **How busy each copy is.** Both are weighed against the requests each copy has under way. A
+  copy that is full never takes a request while another has room, and no copy gets more than a
+  few requests ahead of the least busy one.
+
+A model with one copy (every desktop, and Omnia's own server) is not affected.
+
+To change how a model's requests are spread, add a `[routing]` table to `config.toml`; restart
+omnia-infer after the change. Its settings apply to every model; a `[routing."<model id>"]` table
+changes them for one model, setting by setting:
+
+```toml
+[routing]
+filters = ["free_slot", "balanced"]          # the default
+scorers = { prefix = 2.0, session = 1.0, load = 1.0 }
+picker = "max_score"                         # or "round_robin"
+saturation = "shadow"                        # "off", "shadow" or "enforce"
+saturation_waiting = 8
+
+[routing."qwen2.5-14b-instruct"]
+filters = []
+scorers = { load = 1.0 }
+```
+
+- `filters` drop the copies a request should not go to: `free_slot` (not a full copy while
+  another has room) and `balanced` (not a copy too far ahead of the least busy one).
+- `scorers` say what counts, and how much: `prefix` (the start of the prompt), `session` (the
+  conversation) and `load` (the requests under way). A weight of 0 turns one off.
+- `picker` chooses: `max_score` takes the best-scored copy; `round_robin` takes each copy in
+  turn and ignores the scores.
+- The `[routing."qwen2.5-14b-instruct"]` table above goes back to the behaviour before 0.12:
+  each request to the copy with the fewest requests under way.
+
+When **every** copy of a model has `saturation_waiting` requests (8 unless set) waiting for a
+free slot, the model is saturated. With `saturation = "shadow"` (the default), omnia-infer only
+counts it (`omnia_infer_router_saturated_total`, see [Watching and measuring it](monitoring.md))
+and writes it in its log, at most once a minute. With `saturation = "enforce"`, it answers new
+requests at once with `429` and the code `queue_full`, instead of letting them wait.
+
+A setting omnia-infer cannot run (an unknown name, a negative weight, a misspelt setting) stops
+it at start with a message that names it.
+
+**Watch out:** turn `enforce` on only after watching the `shadow` counts on real traffic. With
+it on, a client gets `429` (try again after the `Retry-After` seconds) while every copy is busy;
+Omnia shows it as "too many requests waiting".
 
 ## When a mode is not supported
 

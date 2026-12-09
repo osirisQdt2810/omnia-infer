@@ -24,7 +24,9 @@ catalog's own window, plus the cache of the configured one, wherever the engine 
 A pool admits what its engine batches (``Engine.sequence_limit``: llama.cpp's ``-np`` slots,
 vLLM's ``--max-num-seqs``; one request for an engine that does not batch), and runs as many
 replicas at once as ``[replicas."<id>"] max`` allows (``ReplicaStore``; 1 unless set), for a
-catalog model and a hand ``[[models]]`` one alike.
+catalog model and a hand ``[[models]]`` one alike. A pool that may run more than one is given a
+:class:`~omnia_infer.inference.serving.routing.Router` built from ``[routing]`` and its
+``[routing."<id>"]`` (``RoutingStore``); a pool of one replica has none, and routes as before.
 """
 
 from __future__ import annotations
@@ -36,11 +38,12 @@ from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.core.home.tables import ContextStore, ReplicaStore, TomlTable
+from omnia_infer.core.home.tables import ContextStore, ReplicaStore, RoutingStore, TomlTable
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
 from omnia_infer.inference.serving.replicas.pool import PendingRegistration, WorkerPool
+from omnia_infer.inference.serving.routing import Router
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
@@ -59,7 +62,8 @@ class WorkerPoolFactory:
                 environment: "Environment", *, cpu_probe_name: str = "cpu",
                 gpu_probe_name: str = "nvidia",
                 context_store: Optional[ContextStore] = None,
-                replica_store: Optional[ReplicaStore] = None) -> None:
+                replica_store: Optional[ReplicaStore] = None,
+                routing_store: Optional[RoutingStore] = None) -> None:
         self.home = home
         self.install_record = install_record
         self.environment = environment
@@ -67,6 +71,7 @@ class WorkerPoolFactory:
         self.gpu_probe_name = gpu_probe_name
         self.context_store = context_store or ContextStore(home.config_file)
         self.replica_store = replica_store or ReplicaStore(home.config_file)
+        self.routing_store = routing_store or RoutingStore(home.config_file)
 
     def build(self, spec: "ModelSpec", mode: Mode,
              variant: "ModelVariant") -> PendingRegistration:
@@ -84,10 +89,12 @@ class WorkerPoolFactory:
             return dataclasses.replace(engine.launch(model, device, env_obj, port),
                                        gauges=engine.gauges)
 
+        max_replicas = self.replica_store.max_replicas(spec.id)
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
                           max_concurrency=engine.sequence_limit(served_model),
-                          max_replicas=self.replica_store.max_replicas(spec.id),
-                          offloadable=mode is Mode.GPU and engine.can_offload(served_model))
+                          max_replicas=max_replicas,
+                          offloadable=mode is Mode.GPU and engine.can_offload(served_model),
+                          router=self._router(spec.id, max_replicas))
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
                                    variant.engine)
@@ -120,13 +127,36 @@ class WorkerPoolFactory:
             return dataclasses.replace(engine.launch(model, device, env_obj, port),
                                        gauges=engine.gauges)
 
+        max_replicas = self.replica_store.max_replicas(spec.id)
         pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
                           launch_factory=launch_factory,
                           max_concurrency=engine.sequence_limit(served_model),
-                          max_replicas=self.replica_store.max_replicas(spec.id),
-                          offloadable=mode == "gpu" and engine.can_offload(served_model))
+                          max_replicas=max_replicas,
+                          offloadable=mode == "gpu" and engine.can_offload(served_model),
+                          router=self._router(spec.id, max_replicas))
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
+
+    def _router(self, model_id: str, max_replicas: int) -> Optional[Router]:
+        """``model_id``'s router; None for a pool of one replica, which routes as before.
+
+        Raises:
+            ConfigError: its ``[routing]`` settings cannot be read or built.
+        """
+        if max_replicas <= 1:
+            return None
+        return Router.from_settings(self.routing_store.settings(model_id), model=model_id)
+
+    def check_routing(self) -> None:
+        """``[routing]`` and every ``[routing."<id>"]`` read, and a router built from each
+        (``serve``'s start).
+
+        Raises:
+            ConfigError: for the first that cannot be built.
+        """
+        self.routing_store.check()
+        for model_id in ("", *self.routing_store.model_ids()):
+            Router.from_settings(self.routing_store.settings(model_id), model=model_id)
 
     def context_tokens(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant") -> int:
         """The tokens one request to ``spec`` in ``mode`` may hold, prompt and output together,

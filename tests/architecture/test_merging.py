@@ -28,6 +28,7 @@ EXEMPT = {
     "server/bootstrap/commands/admin/*.py": "an admin command, one module each",
     "server/api/routes/*/*.py": "a router, one module each",
     "server/services/jobs/*.py": "a job step, one module each",
+    "inference/serving/routing/*/*.py": "a router filter, scorer or picker, one module each",
 }
 
 

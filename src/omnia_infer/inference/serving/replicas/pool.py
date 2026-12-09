@@ -1,11 +1,14 @@
-"""``WorkerPool``: 1..N replicas of one model in one mode; dispatches to the least-loaded one.
+"""``WorkerPool``: 1..N replicas of one model in one mode; dispatches to one of them.
 
 A replica starts when a request needs it, on the seat :class:`~omnia_infer.inference.serving.
 scheduling.placement.Placement` finds; every request arriving while it starts waits for that
 one start, never placing it again.
 
 A request goes to the running replica with the least load, as the gateway counts it (D11):
-requests in flight, waiting for a slot, and streams still being relayed. Scale-out (off by
+requests in flight, waiting for a slot, and streams still being relayed. A pool that may run
+more than one replica is given a :class:`~omnia_infer.inference.serving.routing.Router`
+instead, which chooses among them by its filters, scorers and picker (§6.2) and may refuse a
+saturated pool (``Saturated``); the scale-out below is counted before it routes. Scale-out (off by
 default: ``max_replicas = 1``): once even the least-loaded replica has stayed full (its load at
 the engine's sequence limit) for :attr:`WorkerPool.scale_out_after_seconds`, another replica
 starts in the BACKGROUND on the seat ``spare()`` finds (a free GPU, never by unloading
@@ -35,6 +38,7 @@ from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.request_queue import QueueFull, RequestQueue
 from omnia_infer.inference.serving.replicas.worker import Worker
+from omnia_infer.inference.serving.routing import Candidate, RouteRequest
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,6 +46,7 @@ if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
     from omnia_infer.devices import Device
     from omnia_infer.inference.engines.launch import WorkerLaunch
+    from omnia_infer.inference.serving.routing import Router
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
 _LOG = logging.getLogger(__name__)
@@ -75,9 +80,10 @@ class WorkerPool:
     def __init__(self, model_id: str, required_mib: int, logs_dir: "Path", *,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
                 max_concurrency: int = 1, max_replicas: int = 1,
-                offloadable: bool = False) -> None:
+                offloadable: bool = False, router: Optional["Router"] = None) -> None:
         """``offloadable``: its engine can keep part of the weights in system RAM, so placement
-        may seat it on a GPU a little too small for all of them."""
+        may seat it on a GPU a little too small for all of them. ``router``: how a request
+        chooses among its running replicas (None: the least loaded, ties to the first)."""
         self.model_id = model_id
         self.required_mib = required_mib
         self._logs_dir = logs_dir
@@ -85,6 +91,7 @@ class WorkerPool:
         self.max_concurrency = max_concurrency
         self.max_replicas = max_replicas
         self.offloadable = offloadable
+        self.router = router
         self._workers: list[Worker] = []
         self._queues: list[RequestQueue] = []
         self._listeners: list[Callable[[], None]] = []
@@ -174,12 +181,12 @@ class WorkerPool:
         and streams still being relayed."""
         return queue.in_flight + queue.waiting + worker.streams
 
-    async def pick(self, place: Place,
-                   spare: Optional[Place] = None) -> tuple[Worker, RequestQueue]:
-        """The replica a request should use: the least-loaded running one (ties: the first),
-        else the one starting, waiting (within :attr:`load_wait_seconds`) for it: the first
-        request to find the pool stopped begins the start, every later one waits for that same
-        start.
+    async def pick(self, place: Place, spare: Optional[Place] = None,
+                   request: Optional[RouteRequest] = None) -> tuple[Worker, RequestQueue]:
+        """The replica a request should use: a running one (the least loaded, ties to the
+        first; or the one its :attr:`router` chooses for ``request``), else the one starting,
+        waiting (within :attr:`load_wait_seconds`) for it: the first request to find the pool
+        stopped begins the start, every later one waits for that same start.
 
         ``place`` is asked only when a replica is to START: a running one keeps its device
         whatever has happened on it since (another user starting there included). ``spare``
@@ -189,6 +196,8 @@ class WorkerPool:
         Raises:
             QueueFull: the waiting room is full.
             LoadTimeout: it did not start within :attr:`load_wait_seconds`.
+            Saturated: its router refuses a saturated pool (``[routing] saturation =
+                "enforce"``).
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.load_wait_seconds
@@ -202,12 +211,17 @@ class WorkerPool:
         if running:
             # The least-loaded one still queues it once all are full (RequestQueue's own
             # bounded waiting room answers queue_full once that is full too).
-            worker, queue = min(running, key=lambda pair: self._load(*pair))
-            if self._load(worker, queue) >= self.max_concurrency:
+            loads = [self._load(*pair) for pair in running]
+            if min(loads) >= self.max_concurrency:
                 self._scale_out(spare)
             else:
                 self._saturated_since = None
-            return worker, queue
+            if self.router is None:
+                return running[loads.index(min(loads))]
+            candidates = [Candidate(self._key(w), load, q.waiting, self.max_concurrency)
+                          for (w, q), load in zip(running, loads, strict=True)]
+            key = self.router.route(request or RouteRequest(), candidates, self.meter)
+            return next(pair for pair in running if self._key(pair[0]) == key)
         worker, queue = (next((p for p in pairs if p[0].starting), None)
                          or next((p for p in pairs if not p[0].running), None)
                          or self._new_replica())
@@ -217,6 +231,12 @@ class WorkerPool:
         await queue.wait_for_start(worker.started(), deadline - loop.time())
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue
+
+    @staticmethod
+    def _key(worker: Worker) -> str:
+        """One run of ``worker``, as the router remembers it: a restarted replica inherits
+        nothing."""
+        return f"{worker.replica_id}/{worker.generation}"
 
     def _scale_out(self, spare: Optional[Place]) -> None:
         """Every running replica is full: once that has lasted :attr:`scale_out_after_seconds`,
@@ -265,7 +285,8 @@ class WorkerPool:
         counts in flight, and the idle clock restarts, only when the stream really finished.
         """
         try:
-            worker, queue = await self.pick(place, spare)
+            request = self.router.read(body, headers) if self.router is not None else None
+            worker, queue = await self.pick(place, spare, request)
             began = time.perf_counter()
             async with queue.admit():
                 self.meter.waited("slot", time.perf_counter() - began)

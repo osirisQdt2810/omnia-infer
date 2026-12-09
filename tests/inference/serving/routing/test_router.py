@@ -1,0 +1,198 @@
+"""``Router``: built from ``[routing]`` by name; filters, then weighted scorers, then a picker;
+each route counted with the reason that decided it; affinity that follows prefixes and
+sessions without piling every request onto one replica; saturation shadowed or enforced."""
+
+from __future__ import annotations
+
+import random
+
+import pytest
+
+from omnia_infer.core.errors import ConfigError
+from omnia_infer.core.home.tables import RoutingSettings
+from omnia_infer.inference.serving.routing import Candidate, Router, RouteRequest, Saturated
+
+DEFAULTS = RoutingSettings()
+LOAD_ONLY = RoutingSettings(filters=(), scorers=(("load", 1.0),))
+
+
+class SpyMeter:
+    """A ``RouteMeter`` recording every call."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def routed(self, reason: str) -> None:
+        self.calls.append(("routed", reason))
+
+    def prefix_chunks(self, matched: int, missed: int) -> None:
+        self.calls.append(("prefix_chunks", matched, missed))
+
+    def saturated(self, action: str) -> None:
+        self.calls.append(("saturated", action))
+
+    def reasons(self) -> list[str]:
+        return [call[1] for call in self.calls if call[0] == "routed"]
+
+
+def _candidates(*loads, limit=12, keys=None):
+    keys = keys or [f"r{i}/1" for i in range(len(loads))]
+    return [Candidate(key, load=load, waiting=max(0, load - limit), limit=limit)
+            for key, load in zip(keys, loads, strict=True)]
+
+
+def _router(settings=DEFAULTS, **kwargs) -> Router:
+    return Router.from_settings(settings, model="m", **kwargs)
+
+
+class TestFromSettings:
+    @pytest.mark.parametrize("settings, said", [
+        (RoutingSettings(filters=("nope",)), "unknown router filter 'nope'; known: balanced, "
+                                             "free_slot"),
+        (RoutingSettings(scorers=(("nope", 1.0),)), "known: load, prefix, session"),
+        (RoutingSettings(picker="nope"), "known: max_score, round_robin"),
+        (RoutingSettings(scorers=(("load", 0.0),)), "needs a scorer with a weight above 0"),
+        (RoutingSettings(scorers=()), "needs a scorer"),
+        (RoutingSettings(saturation="loud"), "saturation must be one of"),
+    ])
+    def test_what_cannot_be_built_is_a_config_error(self, settings, said):
+        with pytest.raises(ConfigError, match=said):
+            Router.from_settings(settings, model="m")
+
+    def test_a_scorer_of_weight_zero_is_dropped(self):
+        router = _router(RoutingSettings(scorers=(("prefix", 0.0), ("load", 1.0))))
+        assert [scorer.registry_name for scorer, _weight in router._scorers] == ["load"]
+
+    def test_round_robin_needs_no_scorer(self):
+        _router(RoutingSettings(scorers=(), picker="round_robin"))
+
+    def test_read_is_route_request_of(self):
+        assert Router.read(b"", {"X-Session-Id": "s"}) == RouteRequest.of(b"", {"X-Session-Id":
+                                                                              "s"})
+
+
+def test_load_only_with_no_filter_is_the_least_loaded_with_ties_to_the_first():
+    """0.11's pick, as a property over random loads."""
+    rng = random.Random(7)
+    router = _router(LOAD_ONLY)
+    for _ in range(500):
+        loads = [rng.randrange(6) for _ in range(rng.randrange(1, 5))]
+        candidates = _candidates(*loads)
+        chosen = router.route(RouteRequest(), candidates, SpyMeter())
+        assert chosen == candidates[loads.index(min(loads))].key
+
+
+class TestTheReason:
+    def test_one_candidate_is_only(self):
+        meter = SpyMeter()
+        assert _router().route(RouteRequest(), _candidates(5), meter) == "r0/1"
+        assert meter.reasons() == ["only"]
+
+    def test_a_filter_that_leaves_one_names_itself(self):
+        meter = SpyMeter()
+        assert _router().route(RouteRequest(), _candidates(12, 3), meter) == "r1/1"
+        assert meter.reasons() == ["free_slot"]
+
+    def test_equal_totals_are_a_tie_to_the_first(self):
+        meter = SpyMeter()
+        assert _router().route(RouteRequest(), _candidates(2, 2), meter) == "r0/1"
+        assert meter.reasons() == ["tie"]
+
+    def test_the_scorer_that_set_the_winner_furthest_ahead(self):
+        router, meter = _router(), SpyMeter()
+        router.memory.prefixes.add("r1/1", [1, 2])
+        assert router.route(RouteRequest(chunks=(1, 2)), _candidates(0, 1), meter) == "r1/1"
+        assert router.route(RouteRequest(chunks=(5, 6)), _candidates(1, 0), meter) == "r1/1"
+        assert meter.reasons() == ["prefix", "load"]
+
+    def test_a_picker_that_ignores_scores_names_itself(self):
+        router, meter = _router(RoutingSettings(filters=(), picker="round_robin")), SpyMeter()
+        chosen = [router.route(RouteRequest(), _candidates(0, 9), meter) for _ in range(3)]
+        assert chosen == ["r0/1", "r1/1", "r0/1"]
+        assert meter.reasons() == ["round_robin"] * 3
+
+    def test_a_filter_that_keeps_none_is_ignored(self):
+        class KeepsNone:
+            registry_name = "keeps_none"
+
+            def keep(self, request, candidates, memory):
+                return []
+
+        router = _router(LOAD_ONLY)
+        router._filters = [KeepsNone()]
+        assert router.route(RouteRequest(), _candidates(3, 1), SpyMeter()) == "r1/1"
+
+
+def test_a_repeated_prefix_sticks_to_its_replica():
+    router, meter = _router(), SpyMeter()
+    first = router.route(RouteRequest(chunks=(1, 2, 3)), _candidates(1, 0), meter)
+    assert first == "r1/1"
+    assert router.route(RouteRequest(chunks=(1, 2, 3, 4)), _candidates(1, 2), meter) == "r1/1"
+    assert meter.calls[-2] == ("prefix_chunks", 3, 1)
+
+
+def test_a_session_returns_to_its_replica():
+    """With equal weights a session outweighs a load difference that is not the widest (the
+    load scorer is min-max scaled); on equal loads it beats the tie to the first."""
+    router, meter = _router(), SpyMeter()
+    request = RouteRequest(session="s")
+    assert router.route(request, _candidates(1, 0, 2), meter) == "r1/1"
+    assert router.route(request, _candidates(2, 2, 2), meter) == "r1/1"
+    assert router.route(request, _candidates(0, 1, 2), meter) == "r1/1"
+    assert meter.reasons() == ["load", "session", "session"]
+
+
+def test_one_shared_prefix_spills_over_past_the_slack_then_balances():
+    """Every request shares one system prompt and none ends: it sticks to the first replica
+    until that one is more than the slack ahead, then the second learns it too."""
+    router, meter = _router(), SpyMeter()
+    loads = {"r0/1": 0, "r1/1": 0}
+    sent = []
+    for _ in range(20):
+        candidates = _candidates(*loads.values(), limit=64)
+        key = router.route(RouteRequest(chunks=(7, 8)), candidates, meter)
+        loads[key] += 1
+        sent.append(key)
+    assert sent[:5] == ["r0/1"] * 5
+    assert sent[5] == "r1/1" and meter.reasons()[5] == "balanced"
+    assert abs(loads["r0/1"] - loads["r1/1"]) <= 4
+
+
+def test_a_new_generation_inherits_nothing():
+    router = _router()
+    router.route(RouteRequest(chunks=(1,), session="s"), _candidates(0, 1), SpyMeter())
+    meter = SpyMeter()
+    renewed = _candidates(1, 0, keys=["r0/2", "r1/1"])
+    assert router.route(RouteRequest(chunks=(1,), session="s"), renewed, meter) == "r1/1"
+    assert ("prefix_chunks", 0, 1) in meter.calls
+    assert router.memory.prefixes.run("r0/1", [1]) == 0
+
+
+class TestSaturation:
+    def test_enforce_refuses_and_remembers_nothing(self):
+        router = _router(RoutingSettings(saturation="enforce", saturation_waiting=2))
+        meter = SpyMeter()
+        with pytest.raises(Saturated, match="every replica of 'm'") as refused:
+            router.route(RouteRequest(chunks=(1,), session="s"), _candidates(14, 15), meter)
+        assert refused.value.retry_after == 5
+        assert meter.calls == [("saturated", "refused")]
+        assert router.memory.prefixes.run("r0/1", [1]) == 0
+        assert router.memory.sessions.owner("s") is None
+
+    def test_shadow_counts_and_still_routes(self):
+        router = _router(RoutingSettings(saturation_waiting=2))
+        meter = SpyMeter()
+        assert router.route(RouteRequest(), _candidates(14, 15), meter) == "r0/1"
+        assert meter.calls[0] == ("saturated", "shadow")
+
+
+def test_the_meter_hears_each_route_in_order():
+    router, meter = _router(), SpyMeter()
+    router.route(RouteRequest(chunks=(1, 2)), _candidates(0, 0), meter)
+    router.route(RouteRequest(), _candidates(0, 0), meter)
+    assert meter.calls == [("prefix_chunks", 0, 2), ("routed", "tie"), ("routed", "tie")]
+
+
+def test_no_candidate_is_an_error():
+    with pytest.raises(ValueError):
+        _router().route(RouteRequest(), [], SpyMeter())
