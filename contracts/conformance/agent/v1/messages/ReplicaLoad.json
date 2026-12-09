@@ -1,0 +1,9 @@
+{
+  "load": {
+    "kv_usage_fraction": 0.125,
+    "requests_running": 2,
+    "requests_waiting": 0
+  },
+  "model": "qwen3-4b",
+  "replica_id": "qwen3-4b#2"
+}

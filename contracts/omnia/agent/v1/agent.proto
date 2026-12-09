@@ -1,0 +1,235 @@
+// The agent protocol, version 1: what a node agent process and the coordinator say to each
+// other (docs/architecture.md section 5.2). The agent dials; the coordinator answers.
+//
+// The wire is proto3 JSON over HTTP/1.1 on Connect-style unary paths
+// (POST /omnia.agent.v1.AgentControl/Register, ...), with the run's secret as a bearer token.
+// Writers emit proto field names and leave zero values out; readers accept lowerCamelCase, read
+// null as absent, and ignore unknown fields and enum names. Every integer is 32-bit, every
+// float finite. The conformance vectors beside this file pin these rules
+// (contracts/conformance/agent/v1/), and PROCESS.md is the agent process's own contract.
+syntax = "proto3";
+
+package omnia.agent.v1;
+
+service AgentControl {
+  // On start, and whenever told to: the agent's whole state; it opens a new epoch.
+  rpc Register(Registration) returns (Lease);
+  // The one ordered stream: events in order, then a snapshot taken after them. It renews the
+  // lease, every heartbeat and at once when an event is queued. (The message is named in full:
+  // inside the service, "Report" is this method.)
+  rpc Report(.omnia.agent.v1.Report) returns (Beat);
+  // A long-poll for commands: at least once, until acknowledged.
+  rpc PollCommands(CommandPoll) returns (CommandBatch);
+}
+
+// One device as its agent reads it.
+message Device {
+  string backend = 1;
+  uint32 index = 2;
+  string name = 3;
+  uint32 memory_total_mib = 4;
+  uint32 memory_used_mib = 5;
+  uint32 utilization_pct = 6;
+  bool has_compute_apps = 7;
+  // What pins a process to exactly this device (e.g. CUDA_VISIBLE_DEVICES).
+  map<string, string> env = 8;
+  bool exclusive = 9;
+  bool owners_known = 10;
+  uint32 own_apps = 11;
+  uint32 foreign_apps = 12;
+}
+
+enum EligibilityCode {
+  ELIGIBILITY_CODE_UNSPECIFIED = 0;
+  ELIGIBILITY_CODE_OFF = 1;
+  ELIGIBILITY_CODE_UNSEEN = 2;
+  ELIGIBILITY_CODE_IDLE = 3;
+  ELIGIBILITY_CODE_OURS = 4;
+  ELIGIBILITY_CODE_FOREIGN = 5;
+}
+
+// Whether a new model may start on a device, why as a code, and the same in words.
+message Eligibility {
+  bool eligible = 1;
+  EligibilityCode code = 2;
+  string detail = 3;
+}
+
+message DeviceReport {
+  Device device = 1;
+  Eligibility eligibility = 2;
+}
+
+message SliceReport {
+  string name = 1;
+  repeated DeviceReport devices = 2;
+}
+
+enum ReplicaState {
+  REPLICA_STATE_UNSPECIFIED = 0;
+  REPLICA_STATE_STARTING = 1;
+  REPLICA_STATE_READY = 2;
+  REPLICA_STATE_DRAINING = 3;
+  REPLICA_STATE_STOPPED = 4;
+}
+
+message ReplicaReport {
+  string replica_id = 1;
+  string model = 2;
+  ReplicaState state = 3;
+  Device device = 4;
+  double offload_fraction = 5;
+  uint32 port = 6;
+  // Relative: no clock is shared between hosts.
+  double idle_seconds = 7;
+  uint32 generation = 8;
+  uint32 pid = 9;
+}
+
+// An engine's own load figures; absent is unknown, never zero.
+message EngineLoad {
+  optional uint32 requests_running = 1;
+  optional uint32 requests_waiting = 2;
+  optional double kv_usage_fraction = 3;
+}
+
+message ReplicaLoad {
+  string replica_id = 1;
+  string model = 2;
+  EngineLoad load = 3;
+}
+
+// The agent's whole state; it replaces what the coordinator held.
+message Snapshot {
+  repeated SliceReport slices = 1;
+  repeated ReplicaReport replicas = 2;
+  repeated ReplicaLoad loads = 3;
+}
+
+// No protocol field: the path is the version.
+message Registration {
+  string agent_id = 1;
+  string agent_version = 2;
+  uint32 pid = 3;
+  Snapshot snapshot = 4;
+}
+
+// Set by the coordinator alone.
+message Lease {
+  uint32 epoch = 1;
+  double lease_seconds = 2;
+  double heartbeat_seconds = 3;
+  double poll_seconds = 4;
+}
+
+enum EventKind {
+  EVENT_KIND_UNSPECIFIED = 0;
+  EVENT_KIND_SPAWNED = 1;
+  EVENT_KIND_READY = 2;
+  EVENT_KIND_FAILED = 3;
+  EVENT_KIND_STOPPED = 4;
+}
+
+enum ReasonCode {
+  REASON_CODE_UNSPECIFIED = 0;
+  REASON_CODE_INSUFFICIENT_MEMORY = 1;
+  REASON_CODE_IN_USE_BY_ANOTHER_USER = 2;
+  REASON_CODE_START_FAILED = 3;
+  REASON_CODE_UNKNOWN_REPLICA = 4;
+  REASON_CODE_INVALID_LAUNCH = 5;
+}
+
+message AgentEvent {
+  EventKind kind = 1;
+  string replica_id = 2;
+  uint32 generation = 3;
+  // SPAWNED: the leader of its process tree.
+  uint32 pid = 4;
+  // FAILED: why.
+  ReasonCode reason_code = 5;
+  string detail = 6;
+}
+
+message Report {
+  string agent_id = 1;
+  uint32 epoch = 2;
+  repeated AgentEvent events = 3;
+  Snapshot snapshot = 4;
+}
+
+// Was Beat.ok = true in the plan: a non-zero default has no place on this wire.
+message Beat {
+  bool reregister = 1;
+}
+
+enum GaugeFormat {
+  GAUGE_FORMAT_UNSPECIFIED = 0;
+  GAUGE_FORMAT_PROMETHEUS = 1;
+  GAUGE_FORMAT_SLOTS = 2;
+}
+
+// Where an engine publishes its load, and under which names.
+message EngineGauges {
+  string path = 1;
+  GaugeFormat format = 2;
+  repeated string running = 3;
+  repeated string waiting = 4;
+  repeated string kv_usage = 5;
+}
+
+// What to run for one replica.
+message WorkerLaunch {
+  // May hold secrets (--api-key): never logged.
+  repeated string argv = 1 [debug_redact = true];
+  map<string, string> env = 2 [debug_redact = true];
+  // Required: empty is REASON_CODE_INVALID_LAUNCH.
+  string health_path = 3;
+  // Required: 0 is REASON_CODE_INVALID_LAUNCH.
+  double ready_timeout_seconds = 4;
+  repeated string library_dirs = 5;
+  uint32 device_mib = 6;
+  EngineGauges gauges = 7;
+}
+
+message LoadOrder {
+  string replica_id = 1;
+  Device device = 2;
+  double offload_fraction = 3;
+  string model = 4;
+  uint32 generation = 5;
+  // The loopback port its engine serves on.
+  uint32 port = 6;
+}
+
+// Idempotent on (order.replica_id, order.generation).
+message PlaceCommand {
+  LoadOrder order = 1;
+  WorkerLaunch launch = 2;
+}
+
+message UnloadCommand {
+  string replica_id = 1;
+  uint32 generation = 2;
+  string reason = 3;
+}
+
+// Exactly one member of body is set; a member a reader does not know is skipped, and acked.
+message Command {
+  uint32 command_id = 1;
+  oneof body {
+    PlaceCommand place = 2;
+    UnloadCommand unload = 3;
+  }
+}
+
+message CommandPoll {
+  string agent_id = 1;
+  uint32 epoch = 2;
+  // Every command up to this id is done.
+  uint32 acked = 3;
+}
+
+message CommandBatch {
+  repeated Command commands = 1;
+  bool reregister = 2;
+}

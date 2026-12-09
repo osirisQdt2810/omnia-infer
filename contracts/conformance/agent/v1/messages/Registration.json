@@ -1,0 +1,72 @@
+{
+  "agent_id": "nvidia-1",
+  "agent_version": "0.13.0",
+  "pid": 48100,
+  "snapshot": {
+    "loads": [
+      {
+        "load": {
+          "kv_usage_fraction": 0.125,
+          "requests_running": 2,
+          "requests_waiting": 0
+        },
+        "model": "qwen3-4b",
+        "replica_id": "qwen3-4b#2"
+      }
+    ],
+    "replicas": [
+      {
+        "device": {
+          "backend": "nvidia",
+          "env": {
+            "CUDA_VISIBLE_DEVICES": "1"
+          },
+          "has_compute_apps": true,
+          "index": 1,
+          "memory_total_mib": 24564,
+          "memory_used_mib": 912,
+          "name": "NVIDIA RTX A5000",
+          "own_apps": 1,
+          "owners_known": true,
+          "utilization_pct": 7
+        },
+        "generation": 3,
+        "idle_seconds": 12.5,
+        "model": "qwen3-4b",
+        "offload_fraction": 0.25,
+        "pid": 48211,
+        "port": 41873,
+        "replica_id": "qwen3-4b#2",
+        "state": "REPLICA_STATE_READY"
+      }
+    ],
+    "slices": [
+      {
+        "devices": [
+          {
+            "device": {
+              "backend": "nvidia",
+              "env": {
+                "CUDA_VISIBLE_DEVICES": "1"
+              },
+              "has_compute_apps": true,
+              "index": 1,
+              "memory_total_mib": 24564,
+              "memory_used_mib": 912,
+              "name": "NVIDIA RTX A5000",
+              "own_apps": 1,
+              "owners_known": true,
+              "utilization_pct": 7
+            },
+            "eligibility": {
+              "code": "ELIGIBILITY_CODE_OURS",
+              "detail": "only this server's own processes",
+              "eligible": true
+            }
+          }
+        ],
+        "name": "nvidia"
+      }
+    ]
+  }
+}

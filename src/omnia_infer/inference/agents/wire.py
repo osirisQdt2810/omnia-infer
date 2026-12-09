@@ -171,7 +171,7 @@ class ProtoJson:
         if field.kind == "message":
             return written or None
         if field.kind == "enum":
-            return None if written == self._enum_names(field.type)[0] else written
+            return None if written == self.enum_names(field.type)[0] else written
         zero = self._zero(field.type)
         return None if written == zero and type(written) is type(zero) else written
 
@@ -180,7 +180,7 @@ class ProtoJson:
         if field.kind == "message":
             return {}
         if field.kind == "enum":
-            return self._enum_names(field.type)[0]
+            return self.enum_names(field.type)[0]
         return self._zero(field.type)
 
     def _item(self, kind: str, typ: Any, value: Any, attr: str) -> Any:
@@ -323,7 +323,7 @@ class ProtoJson:
             raise WireError(f"{name}: expected a number, got {raw!r}") from None
 
     def _read_enum(self, typ: type, raw: Any, name: str, strings: bool = False) -> Any:
-        names = self._enum_names(typ)
+        names = self.enum_names(typ)
         if isinstance(raw, bool) or not isinstance(raw, (str, int)):
             raise WireError(f"{name}: expected an enum name, got {raw!r}")
         index = raw if isinstance(raw, int) else (names.index(raw) if raw in names else 0)
@@ -339,7 +339,7 @@ class ProtoJson:
         unspecified = next((m for m in typ if m.name == "UNSPECIFIED"), None)
         return [unspecified, *members]
 
-    def _enum_names(self, typ: type) -> list[str]:
+    def enum_names(self, typ: type) -> list[str]:
         """Every proto value name of ``typ``, by number: ``<PREFIX>UNSPECIFIED`` first."""
         prefix = self.schema.enums[typ]
         return [prefix + (m.name if m is not None else "UNSPECIFIED")

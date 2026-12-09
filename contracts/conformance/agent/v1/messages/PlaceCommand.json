@@ -1,0 +1,56 @@
+{
+  "launch": {
+    "argv": [
+      "vllm",
+      "serve",
+      "/models/qwen3-4b",
+      "--port",
+      "41873",
+      "--api-key",
+      "s3cret"
+    ],
+    "device_mib": 20480,
+    "env": {
+      "HF_HUB_OFFLINE": "1"
+    },
+    "gauges": {
+      "format": "GAUGE_FORMAT_PROMETHEUS",
+      "kv_usage": [
+        "vllm:kv_cache_usage_perc"
+      ],
+      "path": "/metrics",
+      "running": [
+        "vllm:num_requests_running"
+      ],
+      "waiting": [
+        "vllm:num_requests_waiting"
+      ]
+    },
+    "health_path": "/health",
+    "library_dirs": [
+      "/opt/cuda/lib"
+    ],
+    "ready_timeout_seconds": 900.0
+  },
+  "order": {
+    "device": {
+      "backend": "nvidia",
+      "env": {
+        "CUDA_VISIBLE_DEVICES": "1"
+      },
+      "has_compute_apps": true,
+      "index": 1,
+      "memory_total_mib": 24564,
+      "memory_used_mib": 912,
+      "name": "NVIDIA RTX A5000",
+      "own_apps": 1,
+      "owners_known": true,
+      "utilization_pct": 7
+    },
+    "generation": 3,
+    "model": "qwen3-4b",
+    "offload_fraction": 0.25,
+    "port": 41873,
+    "replica_id": "qwen3-4b#2"
+  }
+}

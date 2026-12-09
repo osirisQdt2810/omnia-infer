@@ -1,0 +1,12 @@
+{
+  "comment": "Every field left out reads as its zero value; a written zero is the same message.",
+  "expected": {
+    "agent_id": "cpu"
+  },
+  "input": {
+    "acked": 0,
+    "agent_id": "cpu",
+    "epoch": 0
+  },
+  "message": "CommandPoll"
+}

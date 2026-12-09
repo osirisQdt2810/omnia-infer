@@ -1,0 +1,11 @@
+{
+  "input": {
+    "command_id": 1,
+    "place": {},
+    "unload": {
+      "replica_id": "m#1"
+    }
+  },
+  "message": "Command",
+  "reason": "a oneof has at most one member set"
+}

@@ -48,20 +48,24 @@ class CoordinatorLink:
             base_url=url, trust_env=False, timeout=timeout, transport=transport,
             headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"})
 
-    async def register(self, registration: Registration) -> Lease:
-        return await self._call(AgentPaths.REGISTER, registration, Lease)
+    async def register(self, registration: Registration, *,
+                       timeout: Optional[float] = None) -> Lease:
+        return await self._call(AgentPaths.REGISTER, registration, Lease, timeout=timeout)
 
-    async def report(self, report: Report) -> Beat:
-        return await self._call(AgentPaths.REPORT, report, Beat)
+    async def report(self, report: Report, *, timeout: Optional[float] = None) -> Beat:
+        return await self._call(AgentPaths.REPORT, report, Beat, timeout=timeout)
 
-    async def commands(self, poll: CommandPoll, wait: float) -> CommandBatch:
-        """Long-poll: the coordinator holds the call up to ``wait`` seconds."""
+    async def commands(self, poll: CommandPoll, wait: float, *,
+                       timeout: Optional[float] = None) -> CommandBatch:
+        """Long-poll: the coordinator holds the call up to ``wait`` seconds, so it may take that
+        much longer than ``timeout``."""
         return await self._call(AgentPaths.POLL_COMMANDS, poll, CommandBatch,
-                                timeout=wait + self._timeout)
+                                timeout=wait + (timeout or self._timeout))
 
     async def _call(self, path: str, message, reply: type, *,
                     timeout: Optional[float] = None):
-        """Post ``message`` to ``path``; the reply read as ``reply``.
+        """Post ``message`` to ``path``; the reply read as ``reply``. ``timeout``: for this call
+        (the link's own when None).
 
         Raises:
             LinkRefused: 401, 403 or 404.

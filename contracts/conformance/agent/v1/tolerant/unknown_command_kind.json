@@ -1,0 +1,13 @@
+{
+  "comment": "A command whose oneof member a reader does not know is one it skips (and acknowledges).",
+  "expected": {
+    "command_id": 9
+  },
+  "input": {
+    "command_id": 9,
+    "drain": {
+      "replica_id": "m#1"
+    }
+  },
+  "message": "Command"
+}

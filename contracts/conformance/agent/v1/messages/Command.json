@@ -1,0 +1,8 @@
+{
+  "command_id": 7,
+  "unload": {
+    "generation": 3,
+    "reason": "making room",
+    "replica_id": "qwen3-4b#2"
+  }
+}

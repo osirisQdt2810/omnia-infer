@@ -2,7 +2,10 @@
 snapshot, report on one ordered stream (queued events, then a snapshot taken after them) every
 heartbeat and at once when an event is queued, long-poll for commands and carry them out on its
 ``NodeAgent``; register again when told to; unload everything and stop when told to, or when the
-coordinator has been out of reach for ``orphan_leases`` leases."""
+coordinator has been out of reach for ``orphan_leases`` leases.
+
+No call waits longer than a lease beyond what it is asked to wait (a long-poll's own wait): an
+answer later than that is useless, and a cut-off link is noticed, and healed, within a lease."""
 
 from __future__ import annotations
 
@@ -134,7 +137,8 @@ class AgentRuntime:
                 return None
             try:
                 lease = await self._link.register(Registration(
-                    self.agent_id, self._version, os.getpid(), self._snapshot()))
+                    self.agent_id, self._version, os.getpid(), self._snapshot()),
+                    timeout=self._lease.lease_seconds)
             except LinkDown as exc:
                 _LOG.info("registering: %s", exc)
                 await self._pause(self.retry_seconds)
@@ -186,7 +190,7 @@ class AgentRuntime:
             events, self._events = self._events, []
             report = Report(self.agent_id, lease.epoch, tuple(events), self._snapshot())
             try:
-                beat = await self._link.report(report)
+                beat = await self._link.report(report, timeout=lease.lease_seconds)
             except LinkDown as exc:
                 self._events = events + self._events  # sent again first, in order
                 _LOG.info("reporting: %s", exc)
@@ -204,7 +208,8 @@ class AgentRuntime:
         while True:
             try:
                 batch = await self._link.commands(
-                    CommandPoll(self.agent_id, lease.epoch, self._acked), lease.poll_seconds)
+                    CommandPoll(self.agent_id, lease.epoch, self._acked), lease.poll_seconds,
+                    timeout=lease.lease_seconds)
             except LinkDown as exc:
                 _LOG.info("polling: %s", exc)
                 if self._cut_off():

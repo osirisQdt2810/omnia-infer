@@ -1,0 +1,3 @@
+{"comment": "A body that is not the call's message is 400 invalid_argument."}
+{"call": "/omnia.agent.v1.AgentControl/Register", "raw": "{not json", "status": 400, "reply": {"code": "invalid_argument"}}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "cpu", "epoch": -1}, "status": 400, "reply": {"code": "invalid_argument"}}

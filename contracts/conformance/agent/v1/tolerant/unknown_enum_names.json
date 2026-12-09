@@ -1,0 +1,12 @@
+{
+  "comment": "An enum name a reader does not know reads as the unspecified value.",
+  "expected": {
+    "replica_id": "m#1"
+  },
+  "input": {
+    "kind": "EVENT_KIND_PAUSED",
+    "reason_code": "REASON_CODE_DISK_FULL",
+    "replica_id": "m#1"
+  },
+  "message": "AgentEvent"
+}

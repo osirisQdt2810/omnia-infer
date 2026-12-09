@@ -1,0 +1,10 @@
+{
+  "input": {
+    "argv": [
+      "engine"
+    ],
+    "ready_timeout_seconds": 900
+  },
+  "message": "WorkerLaunch",
+  "reason": "WorkerLaunch.health_path is required (REASON_CODE_INVALID_LAUNCH)"
+}

@@ -1,0 +1,10 @@
+{"comment": "Reports renew the lease; once it runs out the agent is lost and told to register again."}
+{"call": "/omnia.agent.v1.AgentControl/Register", "body": {"agent_id": "cpu"}, "status": 200, "reply": {"epoch": 1}}
+{"advance_leases": 0.8}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "cpu", "epoch": 1}, "status": 200, "reply": {}}
+{"advance_leases": 0.8}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "cpu", "epoch": 1}, "status": 200, "reply": {}}
+{"advance_leases": 1.1}
+{"call": "/omnia.agent.v1.AgentControl/Report", "body": {"agent_id": "cpu", "epoch": 1}, "status": 200, "reply": {"reregister": true}}
+{"call": "/omnia.agent.v1.AgentControl/PollCommands", "body": {"agent_id": "cpu", "epoch": 1}, "status": 200, "reply": {"reregister": true}}
+{"call": "/omnia.agent.v1.AgentControl/Register", "body": {"agent_id": "cpu"}, "status": 200, "reply": {"epoch": 2}}

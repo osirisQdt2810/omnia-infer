@@ -49,19 +49,19 @@ class Link:
         if self.down:
             raise LinkDown("no answer")
 
-    async def register(self, registration):
+    async def register(self, registration, *, timeout=None):
         self._check()
         self.epoch += 1
         self.registrations.append(registration)
         self.reregister = False
         return dataclasses.replace(LEASE, epoch=self.epoch)
 
-    async def report(self, report):
+    async def report(self, report, *, timeout=None):
         self._check()
         self.reports.append(report)
         return Beat(self.reregister)
 
-    async def commands(self, poll, wait):
+    async def commands(self, poll, wait, *, timeout=None):
         self._check()
         self.polls.append(poll)
         pending = tuple(c for c in self.queue if c.command_id > poll.acked)
