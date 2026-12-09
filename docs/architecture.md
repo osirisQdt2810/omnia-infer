@@ -1117,6 +1117,8 @@ omnia-infer locally exactly as today.
 
 ## 8. How other open-source servers do it
 
+A deeper survey (every component of 25 systems: language, concurrency model, the channel between components, and a request-flow diagram per system) is in [research/components-and-languages.md](research/components-and-languages.md).
+
 omnia-infer sits between two families of projects. **Desktop hubs** (Ollama, LocalAI, llama-swap,
 llama.cpp's router mode) are good at one machine: pull, lazy load, unload when idle. **Cluster
 stacks** (llm-d, Dynamo, vLLM's production stack, SGLang's gateway, KServe, Ray Serve) are good at
