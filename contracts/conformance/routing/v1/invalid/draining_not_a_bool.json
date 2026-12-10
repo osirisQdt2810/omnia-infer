@@ -1,0 +1,7 @@
+{
+  "input": {
+    "draining": "yes"
+  },
+  "message": "ModelRoutes",
+  "reason": "a bool is a bool"
+}

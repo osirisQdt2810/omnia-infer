@@ -1,0 +1,33 @@
+{
+  "comment": "Fields a reader does not know are ignored, at any depth.",
+  "expected": {
+    "limits": {
+      "sequence_limit": 4
+    },
+    "mode": "MODE_GPU",
+    "model": "m",
+    "replicas": [
+      {
+        "key": "a/1",
+        "state": "ROUTE_STATE_READY"
+      }
+    ]
+  },
+  "input": {
+    "limits": {
+      "burst": 9,
+      "sequence_limit": 4
+    },
+    "mode": "MODE_GPU",
+    "model": "m",
+    "region": "rack-2",
+    "replicas": [
+      {
+        "key": "a/1",
+        "state": "ROUTE_STATE_READY",
+        "token": "x"
+      }
+    ]
+  },
+  "message": "ModelRoutes"
+}

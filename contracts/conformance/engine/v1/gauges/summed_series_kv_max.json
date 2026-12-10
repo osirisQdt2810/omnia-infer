@@ -1,0 +1,23 @@
+{
+  "body": "vllm:num_requests_running{engine=\"0\"} 2\nvllm:num_requests_running{engine=\"1\"} 3\nvllm:num_requests_waiting{engine=\"0\"} 1\nvllm:num_requests_waiting{engine=\"1\"} 4\nvllm:kv_cache_usage_perc{engine=\"0\"} 0.2\nvllm:kv_cache_usage_perc{engine=\"1\"} 0.7\n",
+  "comment": "Several series: running and waiting are summed, KV usage is the largest.",
+  "expected": {
+    "kv_usage_fraction": 0.7,
+    "requests_running": 5,
+    "requests_waiting": 5
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "vllm:kv_cache_usage_perc",
+      "vllm:gpu_cache_usage_perc"
+    ],
+    "path": "/metrics",
+    "running": [
+      "vllm:num_requests_running"
+    ],
+    "waiting": [
+      "vllm:num_requests_waiting"
+    ]
+  }
+}

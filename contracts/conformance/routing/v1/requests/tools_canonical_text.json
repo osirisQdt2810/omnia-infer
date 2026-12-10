@@ -1,0 +1,10 @@
+{
+  "body_text": "{\"tools\": [{\"type\": \"function\", \"function\": {\"name\": \"f\\u00e9\", \"parameters\": {\"z\": 1.0, \"a\": [1e-05, 1e+16, 0.1], \"m\": {\"y\": null, \"b\": true}}}}], \"messages\": [{\"role\": \"user\", \"content\": \"The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. \"}]}",
+  "chunks": [
+    "e41e644400f2ce5f",
+    "145bdd144ca5eda4"
+  ],
+  "comment": "Tools are written as Python's json.dumps(sort_keys=True): ensure_ascii, separators ', ' and ': ', float repr (1.0, 1e-05, 1e+16), nested keys sorted.",
+  "headers": {},
+  "session": ""
+}

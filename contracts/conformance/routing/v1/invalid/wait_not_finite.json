@@ -1,0 +1,7 @@
+{
+  "input": {
+    "wait_seconds": "NaN"
+  },
+  "message": "WatchRequest",
+  "reason": "floats are finite"
+}

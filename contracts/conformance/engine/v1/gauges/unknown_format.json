@@ -1,0 +1,12 @@
+{
+  "body": "x 3\n",
+  "comment": "A format this reader does not know: everything unknown.",
+  "expected": {},
+  "gauges": {
+    "format": "GAUGE_FORMAT_FUTURE",
+    "path": "/stats",
+    "running": [
+      "x"
+    ]
+  }
+}

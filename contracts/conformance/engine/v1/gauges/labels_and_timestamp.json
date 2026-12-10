@@ -1,0 +1,22 @@
+{
+  "body": "vllm:num_requests_running{model_name=\"a {b} \\\"c\\\" d\",engine=\"0\"} 5 1733800000000\nvllm:num_requests_waiting{x=\"}\"} 2\n",
+  "comment": "Label values with spaces, braces and escaped quotes; a timestamp suffix.",
+  "expected": {
+    "requests_running": 5,
+    "requests_waiting": 2
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "vllm:kv_cache_usage_perc",
+      "vllm:gpu_cache_usage_perc"
+    ],
+    "path": "/metrics",
+    "running": [
+      "vllm:num_requests_running"
+    ],
+    "waiting": [
+      "vllm:num_requests_waiting"
+    ]
+  }
+}

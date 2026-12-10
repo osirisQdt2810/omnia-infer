@@ -1,0 +1,22 @@
+{
+  "body": "sglang:num_running_reqs{model_name=\"m\"} 2\nsglang:num_queue_reqs{model_name=\"m\"} 0\nsglang:token_usage{model_name=\"m\"} 0.1\n",
+  "comment": "SGLang-style names, read through the same table.",
+  "expected": {
+    "kv_usage_fraction": 0.1,
+    "requests_running": 2,
+    "requests_waiting": 0
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "sglang:token_usage"
+    ],
+    "path": "/metrics",
+    "running": [
+      "sglang:num_running_reqs"
+    ],
+    "waiting": [
+      "sglang:num_queue_reqs"
+    ]
+  }
+}

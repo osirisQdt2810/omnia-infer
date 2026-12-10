@@ -1,0 +1,22 @@
+{
+  "body": "vllm:gpu_cache_usage_perc 0.3\nvllm:num_requests_running 1\n",
+  "comment": "An older engine's KV name: the first name present wins, a later one is not read.",
+  "expected": {
+    "kv_usage_fraction": 0.3,
+    "requests_running": 1
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "vllm:kv_cache_usage_perc",
+      "vllm:gpu_cache_usage_perc"
+    ],
+    "path": "/metrics",
+    "running": [
+      "vllm:num_requests_running"
+    ],
+    "waiting": [
+      "vllm:num_requests_waiting"
+    ]
+  }
+}

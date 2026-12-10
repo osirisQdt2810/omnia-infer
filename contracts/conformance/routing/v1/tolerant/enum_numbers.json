@@ -1,0 +1,12 @@
+{
+  "comment": "Enum numbers are read too.",
+  "expected": {
+    "key": "a/1",
+    "state": "ROUTE_STATE_READY"
+  },
+  "input": {
+    "key": "a/1",
+    "state": 2
+  },
+  "message": "RouteReplica"
+}

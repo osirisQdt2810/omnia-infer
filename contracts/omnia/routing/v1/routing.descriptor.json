@@ -1,0 +1,412 @@
+{
+  "file": [
+    {
+      "enumType": [
+        {
+          "name": "Mode",
+          "value": [
+            {
+              "name": "MODE_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "MODE_CPU",
+              "number": 1
+            },
+            {
+              "name": "MODE_GPU",
+              "number": 2
+            }
+          ]
+        },
+        {
+          "name": "RouteState",
+          "value": [
+            {
+              "name": "ROUTE_STATE_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "ROUTE_STATE_STARTING",
+              "number": 1
+            },
+            {
+              "name": "ROUTE_STATE_READY",
+              "number": 2
+            }
+          ]
+        },
+        {
+          "name": "SaturationMode",
+          "value": [
+            {
+              "name": "SATURATION_MODE_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "SATURATION_MODE_OFF",
+              "number": 1
+            },
+            {
+              "name": "SATURATION_MODE_SHADOW",
+              "number": 2
+            },
+            {
+              "name": "SATURATION_MODE_ENFORCE",
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "messageType": [
+        {
+          "field": [
+            {
+              "jsonName": "knownEpoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "known_epoch",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "knownVersion",
+              "label": "LABEL_OPTIONAL",
+              "name": "known_version",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "waitSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "wait_seconds",
+              "number": 3,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "readerId",
+              "label": "LABEL_OPTIONAL",
+              "name": "reader_id",
+              "number": 4,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "WatchRequest"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "epoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "epoch",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "version",
+              "label": "LABEL_OPTIONAL",
+              "name": "version",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "models",
+              "label": "LABEL_REPEATED",
+              "name": "models",
+              "number": 3,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.routing.v1.ModelRoutes"
+            }
+          ],
+          "name": "RouteTableSnapshot"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "name",
+              "label": "LABEL_OPTIONAL",
+              "name": "name",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "weight",
+              "label": "LABEL_OPTIONAL",
+              "name": "weight",
+              "number": 2,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "ScorerWeight"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "filters",
+              "label": "LABEL_REPEATED",
+              "name": "filters",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "scorers",
+              "label": "LABEL_REPEATED",
+              "name": "scorers",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.routing.v1.ScorerWeight"
+            },
+            {
+              "jsonName": "picker",
+              "label": "LABEL_OPTIONAL",
+              "name": "picker",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "saturation",
+              "label": "LABEL_OPTIONAL",
+              "name": "saturation",
+              "number": 4,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.routing.v1.SaturationMode"
+            },
+            {
+              "jsonName": "saturationWaiting",
+              "label": "LABEL_OPTIONAL",
+              "name": "saturation_waiting",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "RouteProfile"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "sequenceLimit",
+              "label": "LABEL_OPTIONAL",
+              "name": "sequence_limit",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "queueDepth",
+              "label": "LABEL_OPTIONAL",
+              "name": "queue_depth",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "queueTimeoutSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "queue_timeout_seconds",
+              "number": 3,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "loadWaitSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "load_wait_seconds",
+              "number": 4,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "AdmissionLimits"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "requestsRunning",
+              "label": "LABEL_OPTIONAL",
+              "name": "requests_running",
+              "number": 1,
+              "oneofIndex": 0,
+              "proto3Optional": true,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "requestsWaiting",
+              "label": "LABEL_OPTIONAL",
+              "name": "requests_waiting",
+              "number": 2,
+              "oneofIndex": 1,
+              "proto3Optional": true,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "kvUsageFraction",
+              "label": "LABEL_OPTIONAL",
+              "name": "kv_usage_fraction",
+              "number": 3,
+              "oneofIndex": 2,
+              "proto3Optional": true,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "ReplicaGauges",
+          "oneofDecl": [
+            {
+              "name": "_requests_running"
+            },
+            {
+              "name": "_requests_waiting"
+            },
+            {
+              "name": "_kv_usage_fraction"
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "key",
+              "label": "LABEL_OPTIONAL",
+              "name": "key",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "state",
+              "label": "LABEL_OPTIONAL",
+              "name": "state",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.routing.v1.RouteState"
+            },
+            {
+              "jsonName": "node",
+              "label": "LABEL_OPTIONAL",
+              "name": "node",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "device",
+              "label": "LABEL_OPTIONAL",
+              "name": "device",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "deviceKind",
+              "label": "LABEL_OPTIONAL",
+              "name": "device_kind",
+              "number": 5,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "baseUrl",
+              "label": "LABEL_OPTIONAL",
+              "name": "base_url",
+              "number": 6,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "proxied",
+              "label": "LABEL_OPTIONAL",
+              "name": "proxied",
+              "number": 7,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "gauges",
+              "label": "LABEL_OPTIONAL",
+              "name": "gauges",
+              "number": 8,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.routing.v1.ReplicaGauges"
+            }
+          ],
+          "name": "RouteReplica"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "mode",
+              "label": "LABEL_OPTIONAL",
+              "name": "mode",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.routing.v1.Mode"
+            },
+            {
+              "jsonName": "kind",
+              "label": "LABEL_OPTIONAL",
+              "name": "kind",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "engine",
+              "label": "LABEL_OPTIONAL",
+              "name": "engine",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "maxReplicas",
+              "label": "LABEL_OPTIONAL",
+              "name": "max_replicas",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "profile",
+              "label": "LABEL_OPTIONAL",
+              "name": "profile",
+              "number": 6,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.routing.v1.RouteProfile"
+            },
+            {
+              "jsonName": "limits",
+              "label": "LABEL_OPTIONAL",
+              "name": "limits",
+              "number": 7,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.routing.v1.AdmissionLimits"
+            },
+            {
+              "jsonName": "draining",
+              "label": "LABEL_OPTIONAL",
+              "name": "draining",
+              "number": 8,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "replicas",
+              "label": "LABEL_REPEATED",
+              "name": "replicas",
+              "number": 9,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.routing.v1.RouteReplica"
+            }
+          ],
+          "name": "ModelRoutes"
+        }
+      ],
+      "name": "omnia/routing/v1/routing.proto",
+      "package": "omnia.routing.v1",
+      "service": [
+        {
+          "method": [
+            {
+              "inputType": ".omnia.routing.v1.WatchRequest",
+              "name": "Watch",
+              "outputType": ".omnia.routing.v1.RouteTableSnapshot"
+            }
+          ],
+          "name": "RouteTable"
+        }
+      ],
+      "syntax": "proto3"
+    }
+  ]
+}

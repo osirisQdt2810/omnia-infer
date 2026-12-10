@@ -1,0 +1,12 @@
+{
+  "comment": "An empty profile object is present: a router with the default picker, no filter and no scorer.",
+  "expected": {
+    "model": "m",
+    "profile": {}
+  },
+  "input": {
+    "model": "m",
+    "profile": {}
+  },
+  "message": "ModelRoutes"
+}

@@ -1,0 +1,12 @@
+{
+  "comment": "A gauge of 0 is present and written; an absent one is unknown, never 0.",
+  "expected": {
+    "kv_usage_fraction": 0.0,
+    "requests_running": 0
+  },
+  "input": {
+    "kv_usage_fraction": 0,
+    "requests_running": 0
+  },
+  "message": "ReplicaGauges"
+}

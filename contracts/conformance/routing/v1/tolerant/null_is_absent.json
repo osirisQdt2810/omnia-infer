@@ -1,0 +1,13 @@
+{
+  "comment": "null reads as absent: no profile means no router.",
+  "expected": {
+    "model": "m"
+  },
+  "input": {
+    "draining": null,
+    "model": "m",
+    "profile": null,
+    "replicas": null
+  },
+  "message": "ModelRoutes"
+}

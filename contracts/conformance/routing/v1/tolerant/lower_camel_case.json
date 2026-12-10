@@ -1,0 +1,16 @@
+{
+  "comment": "lowerCamelCase names are read too.",
+  "expected": {
+    "known_epoch": 7,
+    "known_version": 3,
+    "reader_id": "r",
+    "wait_seconds": 2.5
+  },
+  "input": {
+    "knownEpoch": 7,
+    "knownVersion": 3,
+    "readerId": "r",
+    "waitSeconds": 2.5
+  },
+  "message": "WatchRequest"
+}
