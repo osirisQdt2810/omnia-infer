@@ -108,13 +108,9 @@ class ModelManager:
         self._metrics.track(self.occupancy)
 
     def _host_ram_free(self, device: "Device") -> Optional[int]:
-        """System RAM free right now on ``device``'s machine, as the agent's CPU slice reports
-        it; None when there is none."""
-        if "cpu" not in self.agent.slices():
-            return None
-        host = next((d.device for d in self.agent.inventory("cpu").devices
-                     if d.device.node == device.node), None)
-        return host.free_mib if host is not None and host.memory_known else None
+        """System RAM free right now on ``device``'s machine, as its agent reports it; None
+        when there is none."""
+        return self.agent.host_ram_free(device)
 
     def _workers(self) -> Iterator["Worker"]:
         """Every worker of every registered pool: the replica processes the agent supervises."""

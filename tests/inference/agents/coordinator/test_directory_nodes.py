@@ -90,18 +90,10 @@ def test_plain_http_to_loopback_is_allowed_and_a_local_id_is_not_taken():
         directory.register(_registration("cpu", url="http://127.0.0.1:9002"), node="cpu")
 
 
-def test_a_slice_outside_the_terms_is_said_and_never_offered(caplog):
+def test_a_slice_outside_the_terms_is_said(caplog):
     directory, _clock, _lost = _directory()
-    lease = directory.register(_registration(slices=("nvidia", "rocm")), node="gpu-b")
+    directory.register(_registration(slices=("nvidia", "rocm")), node="gpu-b")
     assert "offers rocm, not in [nodes] slices" in caplog.text
-    session = directory.session("gpu-b")
-    assert session.devices("rocm") == () and session.devices("nvidia")
-    directory.report(Report("gpu-b", lease.epoch, snapshot=_registration(
-        slices=("rocm", "nvidia")).snapshot), node="gpu-b")
-    assert session.devices("rocm") == () and session.devices("nvidia")
-    local = directory.register(Registration("cpu", snapshot=_registration(
-        slices=("rocm",)).snapshot))
-    assert local.epoch and directory.session("cpu").devices("rocm")
 
 
 async def test_a_call_from_another_credential_registers_again():

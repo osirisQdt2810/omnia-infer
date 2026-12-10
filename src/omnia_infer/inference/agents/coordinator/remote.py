@@ -28,17 +28,21 @@ class RemoteAgent(SupervisingAgent):
                  workers: Callable[[], Iterable[ReplicaProcess]],
                  agent_id: str = "remote",
                  local_only: Callable[[str], bool] = lambda _engine: False,
-                 local_holds: Callable[[str, str, str], bool] = lambda *_held: True) -> None:
+                 local_holds: Callable[[str, str, str], bool] = lambda *_held: True,
+                 node_slices: Sequence[str] = ()) -> None:
         """``slices``: the slices this host's agents are declared to cover, so a placement is
         built for each even while its agents restart. ``local_only(engine)``: an engine this
         host runs from a binary of its own (an operator's), whose path no node has.
         ``local_holds(engine, mode, model)``: whether this host itself can run ``model`` there
-        (with nodes, a model may be installed on a node only)."""
+        (with nodes, a model may be installed on a node only). ``node_slices``: the only slices
+        a node's devices are offered from (none named: any); a node's others still report its
+        machine (its RAM)."""
         super().__init__(workers, agent_id)
         self.directory = directory
         self._slices = tuple(slices)
         self._local_only = local_only
         self._local_holds = local_holds
+        self._node_slices = frozenset(node_slices)
 
     def slices(self) -> tuple[str, ...]:
         return self._slices
@@ -49,9 +53,20 @@ class RemoteAgent(SupervisingAgent):
         double-booked)."""
         if slice_name not in self._slices:
             raise KeyError(slice_name)
-        devices = [d for s in self.directory.sessions() for d in s.devices(slice_name)]
+        devices = [d for s in self.directory.sessions() if self._offers(s, slice_name)
+                   for d in s.devices(slice_name)]
         return SliceReport(slice_name, tuple(sorted(
             devices, key=lambda d: (d.device.node, d.device.index))))
+
+    def _offers(self, session: "AgentSession", slice_name: str) -> bool:
+        return not session.node or not self._node_slices or slice_name in self._node_slices
+
+    def host_ram_free(self, device: "Device") -> Optional[int]:
+        """System RAM free on ``device``'s machine, from the CPU its agent last reported, offered
+        for placement or not (``[nodes] slices`` limits what runs there, not what is known)."""
+        hosts = [d.device for s in self.directory.sessions() if s.node == device.node
+                 for d in s.devices("cpu")]
+        return hosts[0].free_mib if hosts and hosts[0].memory_known else None
 
     # --- what a node holds ---------------------------------------------------------------------
     def accepts(self, engine: str, model: str,

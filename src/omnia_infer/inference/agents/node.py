@@ -80,6 +80,15 @@ class NodeAgent(abc.ABC):
         placement, or None for every one (a machine that holds all it serves)."""
         return None
 
+    def host_ram_free(self, device: "Device") -> Optional[int]:
+        """System RAM free now, in MiB, on ``device``'s machine, as its CPU slice reports it;
+        None when it cannot be read."""
+        if "cpu" not in self.slices():
+            return None
+        host = next((d.device for d in self.inventory("cpu").devices
+                     if d.device.node == device.node), None)
+        return host.free_mib if host is not None and host.memory_known else None
+
     @abc.abstractmethod
     def replicas(self) -> tuple[ReplicaReport, ...]:
         """Every replica it supervises, running or not."""

@@ -190,8 +190,7 @@ class AgentDirectory:
         token = secrets.token_urlsafe(32) if node else ""
         session = AgentSession(agent_id, epoch, registration, expires_at=self._clock() + lease,
                                node=node, lease_seconds=lease, data_token=token,
-                               routes=self.routes, paths=self.paths,
-                               slices=self.terms.slices if node and self.terms else ())
+                               routes=self.routes, paths=self.paths)
         self._sessions[agent_id] = session
         running = session.running()
         for replica in running:

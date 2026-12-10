@@ -189,3 +189,21 @@ def test_an_engine_run_from_this_hosts_own_binary_stays_here():
     accepts = agent.accepts("llamacpp", "m", "gpu")
     assert [accepts(d.device) for d in agent.inventory("nvidia").devices] == [True, False]
     assert not agent.holds("llamacpp", "gpu", "m")
+
+
+def test_a_nodes_slice_outside_its_slices_is_never_offered_but_still_reports_its_ram():
+    directory = AgentDirectory()
+    host_b = dataclasses.replace(gpu(0, backend="cpu", total=64000, used=63000))
+    reports = (SliceReport("nvidia", (DeviceReport(gpu(0), gpu(0).eligibility(True)),)),
+               SliceReport("cpu", (DeviceReport(host_b, host_b.eligibility(True)),)))
+    directory.register(Registration("gpu-b", "test", snapshot=Snapshot(reports),
+                                    data_url="http://127.0.0.1:9"), node="gpu-b")
+    local_cpu = gpu(0, backend="cpu", total=64000, used=32000)
+    _register(directory, "cpu", local_cpu, slice_name="cpu")
+    agent = RemoteAgent(directory, slices=("nvidia", "cpu"), workers=tuple,
+                        node_slices=("nvidia",))
+    assert [d.device.id for d in agent.inventory("cpu").devices] == ["cpu:0"]
+    assert [d.device.id for d in agent.inventory("nvidia").devices] == ["gpu-b/nvidia:0"]
+    on_b = dataclasses.replace(gpu(0), node="gpu-b")
+    assert agent.host_ram_free(on_b) == 1000 and agent.host_ram_free(gpu(3)) == 32000
+    assert agent.host_ram_free(dataclasses.replace(gpu(0), node="gpu-c")) is None

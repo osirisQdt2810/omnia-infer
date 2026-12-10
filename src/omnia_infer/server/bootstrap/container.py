@@ -255,7 +255,8 @@ class Container:
         slices = tuple(dict.fromkeys((*(probes if plan else ()),
                                       *((nodes.slices or tuple(probes)) if nodes else ()))))
         local_only = self._local_only
-        held = {"local_holds": self._held_here} if nodes else {}
+        held = ({"local_holds": self._held_here, "node_slices": nodes.slices or tuple(probes)}
+                if nodes else {})
         return lambda workers: RemoteAgent(directory, slices=slices, workers=workers,
                                            local_only=local_only, **held)
 
