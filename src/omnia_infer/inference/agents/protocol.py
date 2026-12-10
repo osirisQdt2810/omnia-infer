@@ -21,6 +21,7 @@ import ipaddress
 import urllib.parse
 from typing import ClassVar, Optional
 
+from omnia_infer.core.wire import ProtoJson, WireSchema
 from omnia_infer.devices.probe import Device, Eligibility, EligibilityCode
 from omnia_infer.inference.agents.messages import (
     DeviceReport,
@@ -30,7 +31,6 @@ from omnia_infer.inference.agents.messages import (
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.inference.agents.wire import ProtoJson, WireSchema
 from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
 from omnia_infer.inference.engines.launch import WorkerLaunch
 

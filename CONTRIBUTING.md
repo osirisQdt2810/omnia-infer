@@ -68,6 +68,7 @@ src/omnia_infer/
 │   ├── registry.py        Registry[T]: the one name → class mechanism
 │   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
+│   ├── wire.py            ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON (D10)
 │   ├── home/              resolver, layout, lock, tables ([devices]/[queue]/[logging]), hand_models
 │   ├── process/           tree, posix_group, windows_job, loopback_port, library_path, output
 │   └── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
@@ -85,8 +86,8 @@ src/omnia_infer/
 │   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
 │   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
 │   │                      (NodeAgent), supervisor (SupervisingAgent), local (LocalAgent: this
-│   │                      machine, in-process), protocol (the agent protocol v1), wire
-│   │                      (ProtoJson); coordinator/ (directory, session, run, remote, fleet,
+│   │                      machine, in-process), protocol (the agent protocol v1);
+│   │                      coordinator/ (directory, session, run, remote, fleet,
 │   │                      dataplane: the routes to other machines' proxies) and host/
 │   │                      (runtime, link, book, proxy: a node's data port, ledger: its
 │   │                      orphans): its two sides, apart

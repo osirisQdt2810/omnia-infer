@@ -22,6 +22,7 @@ import os
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
+from omnia_infer.core.wire import WireError
 from omnia_infer.devices.probe import DeviceError, DevicesInUse, EligibilityCode
 from omnia_infer.inference.agents.host.link import LinkDown, LinkRefused
 from omnia_infer.inference.agents.messages import LoadOrder, ReplicaLoad, SliceReport
@@ -39,7 +40,6 @@ from omnia_infer.inference.agents.protocol import (
     Report,
     Snapshot,
 )
-from omnia_infer.inference.agents.wire import WireError
 from omnia_infer.inference.engines.launch import InsufficientMemory
 
 if TYPE_CHECKING:

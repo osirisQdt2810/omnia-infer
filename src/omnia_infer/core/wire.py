@@ -1,6 +1,7 @@
-"""``ProtoJson``: frozen dataclasses written and read as proto3 JSON (D10), the agent protocol's
-wire, with no protobuf runtime: a :class:`WireSchema` says only where a dataclass differs from
-its message (a field's proto name, an enum's value prefix, a oneof, a required field).
+"""``ProtoJson``: frozen dataclasses written and read as proto3 JSON (D10), the wire of every
+contract between processes (``agent.v1``, ``routing.v1``), with no protobuf runtime: a
+:class:`WireSchema` says only where a dataclass differs from its message (a field's proto name,
+an enum's value prefix, a oneof, a required field).
 
 The rules are the portable subset of proto3 JSON that ``contracts/conformance`` pins:
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 import hmac
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional, Protocol
 
+from omnia_infer.core.wire import WireError
 from omnia_infer.inference.agents.coordinator import AgentRefused
 from omnia_infer.inference.agents.protocol import (
     AGENT_WIRE,
@@ -24,7 +25,6 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
-from omnia_infer.inference.agents.wire import WireError
 
 if TYPE_CHECKING:
     from omnia_infer.inference.agents.coordinator import AgentDirectory

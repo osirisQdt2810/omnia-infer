@@ -12,7 +12,7 @@ from typing import Optional
 
 import pytest
 
-from omnia_infer.inference.agents.wire import UINT32_MAX, ProtoJson, WireError, WireSchema
+from omnia_infer.core.wire import UINT32_MAX, ProtoJson, WireError, WireSchema
 
 
 class Color(str, enum.Enum):

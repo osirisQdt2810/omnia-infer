@@ -10,7 +10,7 @@ the gateway.
                    what every agent supervising replica processes shares
     local.py       LocalAgent: this machine as one in-process agent (phase 1)
     protocol.py    the agent protocol v1 (``omnia.agent.v1``): its messages, paths and wire
-    wire.py        ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON
+                   (written by ``core.wire.ProtoJson``)
     coordinator/   the coordinator's side (phase 2): AgentDirectory, AgentSession, RemoteRun,
                    RemoteAgent, AgentFleet, AgentMetrics
     host/          an agent process's side: AgentRuntime, CoordinatorLink, ReplicaBook
