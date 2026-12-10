@@ -111,9 +111,9 @@ def test_a_taken_nodes_port_stops_serve_with_code_3(tmp_path, capsys):
 
 def test_a_nodes_certificate_that_cannot_be_read_stops_serve_with_a_config_error(tmp_path,
                                                                                 capsys):
+    cert, key = (tmp_path / "missing.pem").as_posix(), (tmp_path / "missing.key").as_posix()
     (tmp_path / "config.toml").write_text(
-        f'[nodes]\nlisten = "0.0.0.0:{free_port()}"\ntls_cert = "{tmp_path / "missing.pem"}"\n'
-        f'tls_key = "{tmp_path / "missing.key"}"\n'.replace("\\\\", "/"))
+        f'[nodes]\nlisten = "0.0.0.0:{free_port()}"\ntls_cert = "{cert}"\ntls_key = "{key}"\n')
     code = CommandLine().run(["serve", "--agents", "none", "--home", str(tmp_path),
                               "--port", str(free_port())])
     out = capsys.readouterr()

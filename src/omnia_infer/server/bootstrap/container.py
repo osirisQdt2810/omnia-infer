@@ -272,11 +272,12 @@ class Container:
 
     def _held_here(self, engine: str, mode: str, model: str) -> bool:
         """Whether this host itself can run ``model`` on ``engine`` in ``mode``: its engine
-        prepared (or an operator's binary) and its weights here. A model the catalog does not
-        list (a hand ``[[models]]`` entry) is this host's own."""
+        prepared (or an operator's binary) and its weights here. A hand ``[[models]]`` entry
+        (registered as one, even under a catalog id) is this host's own."""
         from omnia_infer.inference.install.state import Holdings
 
-        if model not in {spec.id for spec in self.catalog.models()}:
+        if self.installed_models.is_hand(model) \
+                or model not in {spec.id for spec in self.catalog.models()}:
             return True
         held = Holdings(self.install_record, self.model_library, self.home.model_cache).read()
         return ((engine in self.environment.operator_binaries or held.holds_engine(engine, mode))

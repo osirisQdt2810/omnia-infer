@@ -89,6 +89,8 @@ async def test_a_node_joins_over_its_listener_and_the_shutdown_closes_it(tmp_pat
         assert container.model_manager.agent.holds("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
         assert not container._held_here("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
         assert container._held_here("vllm", "gpu", "a-hand-model")
+        container.installed_models._hand["qwen3-1.7b-q4_k_m"] = ("text", None)  # shadows it
+        assert container._held_here("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
         text = container.metrics.render()
         assert 'omnia_infer_node_up{node="gpu-b"} 1.0' in text
         assert [n["node"] for n in container.node_service.nodes()] == ["gpu-b"]

@@ -131,6 +131,10 @@ class InstalledModels:
             env, installed = "prepared", True
         return ModeInstall(offered, variant, env, plan.total_mib, installed)
 
+    def is_hand(self, model_id: str) -> bool:
+        """Whether ``model_id`` is a hand ``[[models]]`` entry (one may shadow a catalog id)."""
+        return model_id in self._hand
+
     def context_tokens(self, spec: "ModelSpec", mode: Mode,
                        variant: Optional["ModelVariant"]) -> int:
         """The tokens one request to ``spec`` in ``mode`` (served by ``variant``) may hold,
