@@ -60,6 +60,16 @@ class TrackedText:
             and (self._root / path).resolve() not in own
         ]
 
+    def binaries(self) -> Iterator[tuple[str, str]]:
+        """Yield ``(path, text)`` for every tracked binary file, its bytes read as UTF-8 with
+        replacements: a binary may still hold a path (a coverage or SQLite database does)."""
+        for path in self.paths():
+            file = self._root / path
+            if file.is_file():
+                data = file.read_bytes()
+                if b"\0" in data[:8192]:
+                    yield path, data.decode("utf-8", errors="replace")
+
     def lines(self) -> Iterator[tuple[str, int, str]]:
         """Yield ``(path, line number, line)`` for every line of every tracked text file."""
         for path in self.paths():
@@ -222,6 +232,30 @@ class TestTheRepoHoldsNoPrivateData:
             "rename these files with a stand-in (CONTRIBUTING.md, 'Privacy'):\n  "
             + _at(found)
         )
+
+    def test_no_tracked_binary_holds_a_home_folder(self):
+        """A binary is skipped by the line check; a home folder is still read in it (only that:
+        an image's bytes may look like an address)."""
+        patterns = GenericPatterns(_allowlist())
+        found = [
+            f"{path}: a home folder named after a real user"
+            for path, text in TrackedText(REPO_ROOT).binaries()
+            for m in patterns.HOME.finditer(text)
+            if not patterns._stand_in_user(m["name"])
+        ]
+
+        assert found == [], "untrack these files (an artifact, not a source):\n  " + _at(found)
+
+    def test_a_binary_is_read_for_home_folders(self, tmp_path):
+        if shutil.which("git") is None:
+            pytest.skip("git is not installed")
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+        home = _join("/Users/", "alice", "/x").encode()
+        (tmp_path / "x.db").write_bytes(b"SQLite format 3\0" + home)
+        (tmp_path / "y.txt").write_text("text\n")
+        subprocess.run(["git", "add", "x.db", "y.txt"], cwd=tmp_path, check=True)
+        [(path, text)] = list(TrackedText(tmp_path).binaries())
+        assert path == "x.db" and GenericPatterns.HOME.search(text)
 
     def test_every_allowlisted_value_is_still_used(self, tracked):
         text = "\n".join(line for _, _, line in tracked)
