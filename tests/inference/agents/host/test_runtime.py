@@ -387,3 +387,19 @@ async def test_a_rotated_token_keeps_the_session_and_its_replicas(monkeypatch, t
     await until(lambda: len(link.reports) > reports + 3 and link.secret == "new")
     assert len(link.registrations) == 1 and fakes.unloaded == []
     await _stop(runtime, task)
+
+
+async def test_after_a_coordinator_restart_its_generation_1_replaces_an_old_generation_2(
+        monkeypatch, tmp_path):
+    runtime, link, book, fakes = _runtime(monkeypatch, tmp_path, remote=True)
+    task = await _running(runtime)
+    link.queue.append(_place(1, generation=2))
+    await until(lambda: (EventKind.READY, "m#1", 2) in link.events())
+    link.queue.clear()
+    link.reregister = True  # another coordinator: a new epoch, generations from 1
+    await until(lambda: len(link.registrations) == 2)
+    link.queue += [_unload(1, generation=2), _place(2, generation=1)]
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    assert book.generation("m#1") == 1 and book.process("m#1").running
+    assert (EventKind.STOPPED, "m#1", 2) in link.events()
+    await _stop(runtime, task)

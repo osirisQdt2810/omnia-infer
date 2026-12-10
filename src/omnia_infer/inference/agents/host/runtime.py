@@ -208,7 +208,9 @@ class AgentRuntime:
             self._lease, self._acked = lease, 0
             self._events.clear()
             # A new epoch: the stopped runs' generations are done with (a coordinator started
-            # again counts from 1); one still starting is left to its task.
+            # again counts from 1); one still starting is left to its task. A run still going
+            # is of the old epoch: a place of the new one replaces it, whatever its generation.
+            self._book.renew()
             for process in self._book.processes():
                 if not process.running and process.replica_id not in self._starting:
                     self._book.forget(process.replica_id)
