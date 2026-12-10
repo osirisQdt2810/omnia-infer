@@ -2,13 +2,16 @@
 to an engine's port, over TLS verified against the operator's CA, with the node's data token for
 the epoch. One HTTP client per node; a node whose proxy cannot be connected to
 :attr:`NodeRoutes.unreachable_to_lose` times in a row, with no answer between, is lost
-(``unreachable``), as a lease that runs out is.
+(``unreachable``), as a lease that runs out is, and its client is closed: a request it held on
+a connection that went quiet with the node fails now (it had been sent: it is never sent again)
+instead of after the read timeout.
 
 Holds: ``NodeTarget`` (one run's door on its node: a ``ReplicaTarget``), ``NodeRoutes``.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import ssl
 from typing import TYPE_CHECKING, Callable, ClassVar, Mapping, Union
@@ -71,6 +74,8 @@ class NodeRoutes:
         self._clients: dict[str, httpx.AsyncClient] = {}
         #: node -> (epoch, failed connections in a row in it).
         self._misses: dict[str, tuple[int, int]] = {}
+        #: Clients being closed, kept until they are.
+        self._closing: set[asyncio.Task] = set()
 
     @staticmethod
     def context(ca: str) -> Verify:
@@ -99,9 +104,19 @@ class NodeRoutes:
         if count == self.unreachable_to_lose:
             _LOG.warning("node %s: its proxy could not be reached %d times in a row", node,
                          count)
+            self._drop(node)
             self._on_unreachable(node)
+
+    def _drop(self, node: str) -> None:
+        """Close ``node``'s client in the background; the next target makes a new one."""
+        client = self._clients.pop(node, None)
+        if client is not None:
+            task = asyncio.ensure_future(client.aclose())
+            self._closing.add(task)
+            task.add_done_callback(self._closing.discard)
 
     async def aclose(self) -> None:
         clients, self._clients = list(self._clients.values()), {}
         for client in clients:
             await client.aclose()
+        await asyncio.gather(*self._closing, return_exceptions=True)

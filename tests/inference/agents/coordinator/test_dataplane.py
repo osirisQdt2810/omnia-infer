@@ -52,7 +52,7 @@ def test_the_ca_makes_the_verification(tmp_path):
     assert isinstance(context, ssl.SSLContext) and context.verify_mode is ssl.CERT_REQUIRED
 
 
-def test_three_failures_in_a_row_lose_the_node_once():
+async def test_three_failures_in_a_row_lose_the_node_once_and_close_its_client():
     routes, lost = _routes()
     target = routes.target(_session(), LoadOrder("m#1", gpu(0)))
     target.unreachable()
@@ -64,9 +64,13 @@ def test_three_failures_in_a_row_lose_the_node_once():
     for _ in range(4):
         target.unreachable()
     assert lost == ["gpu-b"]
+    fresh = routes.target(_session(), LoadOrder("m#1", gpu(0)))
+    assert fresh.client is not target.client
+    await routes.aclose()
+    assert target.client.is_closed and fresh.client.is_closed
 
 
-def test_a_new_epoch_counts_afresh_and_an_older_ones_failures_do_not_count():
+async def test_a_new_epoch_counts_afresh_and_an_older_ones_failures_do_not_count():
     routes, lost = _routes()
     old = routes.target(_session(epoch=5), LoadOrder("m#1", gpu(0)))
     old.unreachable()
@@ -79,4 +83,5 @@ def test_a_new_epoch_counts_afresh_and_an_older_ones_failures_do_not_count():
     new.unreachable()
     new.unreachable()
     assert lost == ["gpu-b"]
+    await routes.aclose()
 
