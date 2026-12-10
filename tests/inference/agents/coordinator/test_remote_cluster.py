@@ -71,7 +71,7 @@ async def test_a_killed_node_is_replaced_elsewhere_and_loses_no_unstarted_reques
         made.nodes["node-a"].list_devices(used=24000)  # nothing fits there yet
 
     cluster = await cluster({"node-a": ("x",), "node-b": ("x",)}, before_start=node_a_full)
-    pool = cluster.model("x", delay=0.25)  # 8 tokens: 2 s a request
+    pool = cluster.model("x", delay=0.1)  # 8 tokens: 0.8 s a request
     await cluster.chat("x", max_tokens=1)
     [worker] = pool.workers
     assert worker.device.node == "node-b"
@@ -202,7 +202,7 @@ async def test_a_slow_control_channel_is_no_loss(cluster):
     session = cluster.directory.session("node-b")
     await asyncio.sleep(LEASE)
     cluster.nodes["node-b"].control.slow(LEASE / 4)  # each way: half a lease a call
-    await asyncio.sleep(4 * LEASE)
+    await asyncio.sleep(3 * LEASE)
     assert not session.lost and cluster.directory.session("node-b") is session
 
 

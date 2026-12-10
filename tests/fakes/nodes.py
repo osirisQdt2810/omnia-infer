@@ -187,6 +187,9 @@ class NodeCluster:
         await self.manager.shutdown()
         await self.routes.aclose()  # no kept-alive data connection holds a node's proxy open
         for node in self.nodes.values():
+            for proxy in (node.control, node.data):
+                if proxy is not None:
+                    proxy.heal()  # no link held in a hole keeps a node's listener open
             if node.tree is not None and node.tree.poll() is None:
                 node.tree.terminate()
                 if not await node.tree.exited(within=20):

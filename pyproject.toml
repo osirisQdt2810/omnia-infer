@@ -27,7 +27,7 @@ dependencies = [
 # into ITS OWN venv (inference/install/env/EnvBuilder, from inference/engines/locks/), never the gateway's — `pip
 # install omnia-infer` is now just the gateway.
 # trustme: a throwaway CA for the TLS tests (nodes, their proxies); never at run time.
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "trustme>=1.1"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "trustme>=1.1"]
 
 [project.scripts]
 omnia-infer = "omnia_infer.cli:main"
@@ -45,6 +45,9 @@ omnia_infer = ["inference/engines/locks/*/*.txt"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# A test that hangs fails with every thread's stack, rather than using up the CI job's time.
+timeout = 180
+timeout_method = "thread"
 
 [tool.ruff]
 line-length = 100

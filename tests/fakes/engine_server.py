@@ -112,7 +112,7 @@ class FakeEngineServer:
                     if request.get("stream"):
                         try:
                             self._stream(count)
-                        except (BrokenPipeError, ConnectionResetError):
+                        except ConnectionError:  # reset, aborted (Windows), broken pipe
                             with server._lock:
                                 server.cancelled += 1
                     else:
