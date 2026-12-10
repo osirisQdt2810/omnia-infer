@@ -145,11 +145,13 @@ class AgentRuntime:
     async def _call(self, call, *args, **kwargs):
         """``call`` on the link; refused, once more with the token read again if it changed
         (a rotation whose grace ended), so the session goes on: registering again would
-        unload every replica."""
+        unload every replica. Changed since the call began counts too: the report and the
+        poll may both be refused, and the first one reads the new token."""
+        sent_with = self._secret
         try:
             return await call(*args, **kwargs)
         except LinkRefused as exc:
-            if not self._token_changed():
+            if self._secret == sent_with and not self._token_changed():
                 raise
             _LOG.info("refused (%s); calling again with the token read again", exc)
             return await call(*args, **kwargs)

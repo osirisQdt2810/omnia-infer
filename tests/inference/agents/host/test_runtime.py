@@ -403,3 +403,26 @@ async def test_after_a_coordinator_restart_its_generation_1_replaces_an_old_gene
     assert book.generation("m#1") == 1 and book.process("m#1").running
     assert (EventKind.STOPPED, "m#1", 2) in link.events()
     await _stop(runtime, task)
+
+
+async def test_a_call_refused_after_another_one_read_the_new_token_is_made_again(monkeypatch,
+                                                                                  tmp_path):
+    runtime, link, _book, _fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                            token=lambda: "new")
+    runtime._secret = "old"
+    tries = []
+
+    async def refused_once():
+        tries.append(runtime._secret)
+        if len(tries) == 1:
+            runtime._secret = "new"  # the concurrent call read the new token meanwhile
+            raise LinkRefused("401")
+        return "ok"
+
+    assert await runtime._call(refused_once) == "ok" and tries == ["old", "new"]
+
+    async def always_refused():
+        raise LinkRefused("401")
+
+    with pytest.raises(LinkRefused):
+        await runtime._call(always_refused)
