@@ -1,6 +1,8 @@
 """``omnia-infer serve``: run the gateway over this home (§2.9): every model installed there is
 served, loaded when a request first names it. ``--agents per-gpu`` runs the models through an
-agent process per GPU and one for the CPU (§5.5 phase 2); ``--gpus`` names the GPUs it uses."""
+agent process per GPU and one for the CPU (§5.5 phase 2); ``--gpus`` names the GPUs it uses.
+``--agents none`` runs no agent of this machine's own: only other machines' agents, which join
+through ``[nodes]`` (phase 3)."""
 
 from __future__ import annotations
 
@@ -25,9 +27,10 @@ class ServeCommand(Command):
                             help="serve with /docs and /openapi.json turned off")
         parser.add_argument("--exit-with-stdin", action="store_true",
                             help="stop gracefully, models first, when stdin reaches its end")
-        parser.add_argument("--agents", choices=("local", "per-gpu"), default="local",
+        parser.add_argument("--agents", choices=("local", "per-gpu", "none"), default="local",
                             help="local: one process (the default); per-gpu: an agent process "
-                                 "per GPU and one for the CPU, each running its own models")
+                                 "per GPU and one for the CPU, each running its own models; "
+                                 "none: only other machines' agents ([nodes] listen)")
         parser.add_argument("--gpus", type=self._indices, metavar="I[,J...]",
                             help="only these GPU indices (default: every one)")
         self.add_models_dir(parser)
@@ -54,7 +57,7 @@ class ServeCommand(Command):
                               exit_with_stdin=args.exit_with_stdin)
         code = runner.run()
         if code == PORT_IN_USE:
-            return Failure(f"port {args.port} on {args.host} is in use; nothing was started",
+            return Failure(f"{runner.busy} is in use; nothing was started",
                            code="port_in_use", exit_code=code).report()
         if code == HOME_IN_USE:
             return Failure(f"{container.home.root} is already served by another gateway",

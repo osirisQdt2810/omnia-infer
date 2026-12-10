@@ -1975,6 +1975,30 @@
         "summary": "Prepare"
       }
     },
+    "/admin/nodes": {
+      "get": {
+        "description": "Each node: its state, why it was lost, its epoch, version, platform and proxy, how\nlong since it reported, its devices and replicas, and what it holds installed.",
+        "operationId": "list_nodes_admin_nodes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Nodes Admin Nodes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The cluster's other machines (admin)"
+      }
+    },
     "/admin/settings": {
       "get": {
         "operationId": "get_settings_admin_settings_get",

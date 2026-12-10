@@ -132,3 +132,46 @@ class TestTheAdminScope:
         with pytest.raises(ValueError, match="already adopted as 'omnia'"):
             store.adopt("other", "omnia-" + "k" * 40)
         assert store.verify("omnia-" + "j" * 40) is None
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1_000_000.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_rotating_keeps_the_old_token_for_its_grace_then_only_the_new(tmp_path):
+    clock = Clock()
+    store = TokenStore(tmp_path / "node_tokens.json", clock=clock)
+    old = store.issue("gpu-b")
+    new = store.rotate("gpu-b", grace_seconds=600)
+    assert new != old and store.verify(new).name == "gpu-b"
+    clock.now += 599
+    assert store.verify(old).name == "gpu-b"
+    clock.now += 2
+    assert store.verify(old) is None and store.verify(new).name == "gpu-b"
+
+
+def test_a_rotated_token_keeps_its_scopes_and_a_revoke_ends_both(tmp_path):
+    store = TokenStore(tmp_path / "tokens.json", clock=Clock())
+    old = store.issue("ops", admin=True)
+    new = store.rotate("ops", grace_seconds=60)
+    assert store.verify(new).admin and store.verify(old).admin
+    assert store.revoke("ops")
+    assert store.verify(new) is None and store.verify(old) is None
+
+
+def test_rotating_an_unknown_name_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="no token called"):
+        TokenStore(tmp_path / "tokens.json").rotate("nobody", grace_seconds=0)
+
+
+def test_the_nodes_store_is_its_own(tmp_path):
+    from omnia_infer.core.home import HomeLayout
+
+    home = HomeLayout(tmp_path)
+    node_token = TokenStore(home.node_tokens_file).issue("gpu-b")
+    assert TokenStore(home.tokens_file).verify(node_token) is None
+    assert home.node_tokens_file != home.tokens_file

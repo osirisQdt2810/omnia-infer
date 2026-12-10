@@ -85,3 +85,25 @@ def test_serve_starts_its_agents_and_leaves_none_behind(tmp_path):
         if serve.poll() is None:
             serve.kill()
             serve.wait()
+
+
+def test_none_is_a_layout_and_needs_nodes(tmp_path, capsys):
+    assert CommandLine().parser().parse_args(["serve", "--agents", "none"]).agents == "none"
+    assert CommandLine().run(["serve", "--agents", "none", "--home", str(tmp_path)]) == 1
+    assert "[nodes] listen" in capsys.readouterr().err
+
+
+def test_a_taken_nodes_port_stops_serve_with_code_3(tmp_path, capsys):
+    import socket
+
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen()
+    port = taken.getsockname()[1]
+    (tmp_path / "config.toml").write_text(f'[nodes]\nlisten = "127.0.0.1:{port}"\n')
+    try:
+        code = CommandLine().run(["serve", "--agents", "none", "--home", str(tmp_path),
+                                  "--port", str(free_port())])
+    finally:
+        taken.close()
+    assert code == 3 and f"127.0.0.1:{port} is in use" in capsys.readouterr().err

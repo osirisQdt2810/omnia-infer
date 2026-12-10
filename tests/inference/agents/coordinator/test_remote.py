@@ -155,3 +155,13 @@ async def test_a_load_on_a_nodes_device_runs_on_that_node():
     agent = RemoteAgent(directory, slices=("nvidia",), workers=lambda: [replica])
     await agent.load(LoadOrder("m#1", dataclasses.replace(gpu(0), node="gpu-b")))
     assert replica.hosts == [directory.session("gpu-b")]
+
+
+def test_an_engine_run_from_this_hosts_own_binary_stays_here():
+    directory = AgentDirectory()
+    _register(directory, "nvidia-0", gpu(0))
+    _node(directory, "gpu-b", gpu(0), engines=("llamacpp",), models=("m",))
+    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple,
+                        local_only=lambda engine: engine == "llamacpp")
+    accepts = agent.accepts("llamacpp", "m", "gpu")
+    assert [accepts(d.device) for d in agent.inventory("nvidia").devices] == [True, False]

@@ -26,12 +26,15 @@ class RemoteAgent(SupervisingAgent):
 
     def __init__(self, directory: "AgentDirectory", *, slices: Sequence[str],
                  workers: Callable[[], Iterable[ReplicaProcess]],
-                 agent_id: str = "remote") -> None:
+                 agent_id: str = "remote",
+                 local_only: Callable[[str], bool] = lambda _engine: False) -> None:
         """``slices``: the slices this host's agents are declared to cover, so a placement is
-        built for each even while its agents restart."""
+        built for each even while its agents restart. ``local_only(engine)``: an engine this
+        host runs from a binary of its own (an operator's), whose path no node has."""
         super().__init__(workers, agent_id)
         self.directory = directory
         self._slices = tuple(slices)
+        self._local_only = local_only
 
     def slices(self) -> tuple[str, ...]:
         return self._slices
@@ -50,10 +53,14 @@ class RemoteAgent(SupervisingAgent):
     def accepts(self, engine: str, model: str,
                 mode: str) -> Optional[Callable[["Device"], bool]]:
         """A device of this host always; a node's only while it is live and holds ``engine``
-        for ``mode`` and ``model``'s weights."""
+        for ``mode`` and ``model``'s weights (never for an engine :attr:`local_only`)."""
+        local_only = self._local_only(engine)
+
         def accepted(device: "Device") -> bool:
             if not device.node:
                 return True
+            if local_only:
+                return False
             session = self.directory.session(device.node)
             if session is None or session.lost:
                 return False

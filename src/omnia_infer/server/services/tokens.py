@@ -1,7 +1,8 @@
 """Named access tokens: issued by an operator on this machine, stored only as hashes, revocable.
 
     TokenHolder   who presented a token, and what it may do (its ``Scope``s)
-    TokenStore    ``state/tokens.json``: issue, verify, revoke, adopt
+    TokenStore    ``state/tokens.json``: issue, verify, rotate, revoke, adopt (and, over
+                  ``state/node_tokens.json``, the nodes' own)
 
 The gateway is reachable from the internet (through ngrok), so a token is the whole boundary.
 That is acceptable because a token can only be MADE here, by someone with a shell on this box
@@ -13,6 +14,9 @@ and read access to this directory — and it is made safe by four properties:
   printed once, at issue, and nowhere else. Reading the file grants nothing.
 * **Named, one per client**, so a leaked one is revoked without disturbing the others.
 * **Revocation is immediate**: the file is re-read whenever it changes, no restart needed.
+
+Rotation issues a new token under the same name; the old one keeps working until its grace
+period ends, so a client (or a node reading its token file) can change over without a gap.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ import os
 import secrets
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from omnia_infer.client.schemas.values import Scope
 
@@ -50,8 +54,10 @@ def _digest(token: str) -> str:
 class TokenStore:
     """The set of live tokens, backed by a 0600 JSON file of hashes."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, clock: Callable[[], float] = time.time) -> None:
+        """``clock``: the wall clock a rotated token's grace period is read on."""
         self._path = path
+        self._clock = clock
         self._mtime: Optional[tuple] = None
         self._entries: list[dict] = []
 
@@ -78,10 +84,14 @@ class TokenStore:
             return None
         digest = _digest(presented)
         match = None
+        now = self._clock()
         for entry in self._load():
             # Every entry is compared, not stopping at the first hit, so timing does not tell
             # where in the list a token sits.
-            if secrets.compare_digest(digest, entry["sha256"]):
+            current = secrets.compare_digest(digest, entry["sha256"])
+            previous = secrets.compare_digest(digest, entry.get("previous_sha256", "")) \
+                and now < entry.get("previous_until", 0)
+            if current or previous:
                 scopes = frozenset(Scope(s) for s in entry.get("scopes", [Scope.USE.value]))
                 match = TokenHolder(entry["name"], scopes or frozenset({Scope.USE}))
         return match
@@ -135,6 +145,23 @@ class TokenStore:
         if admin:
             entry["scopes"] = [Scope.ADMIN.value]
         return entry
+
+    def rotate(self, name: str, *, grace_seconds: float) -> str:
+        """Issue ``name`` a new token, keeping its scopes; the old one stays valid for
+        ``grace_seconds``. The new plaintext, the only time it exists.
+
+        Raises:
+            ValueError: there is no token called ``name``.
+        """
+        entries = self._load()
+        entry = next((e for e in entries if e["name"] == name), None)
+        if entry is None:
+            raise ValueError(f"there is no token called {name!r}")
+        token = PREFIX + secrets.token_urlsafe(_TOKEN_BYTES)
+        entry["previous_sha256"], entry["sha256"] = entry["sha256"], _digest(token)
+        entry["previous_until"] = self._clock() + grace_seconds
+        self._save(entries)
+        return token
 
     def revoke(self, name: str) -> bool:
         """Remove ``name``; effective on the gateway's next request. False if unknown."""

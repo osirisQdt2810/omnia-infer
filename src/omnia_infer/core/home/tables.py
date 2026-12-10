@@ -15,6 +15,8 @@
     RoutingStore    ``[routing]`` and ``[routing."<model id>"]``: how requests are spread over a
                     model's replicas (``RoutingSettings``: ``filters``, ``scorers``, ``picker``,
                     ``saturation``, ``saturation_waiting``); read only where ``max`` is above 1
+    NodesStore      ``[nodes]``: where other machines' agents dial, its TLS, and their lease
+                    (``NodeSettings``); absent, the gateway has no remote nodes
 
 A ``[selection]`` table a 0.7 home still has is never read (0.8 serves every installed model).
 """
@@ -22,6 +24,7 @@ A ``[selection]`` table a 0.7 home still has is never read (0.8 serves every ins
 from __future__ import annotations
 
 import dataclasses
+import ipaddress
 import os
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
@@ -448,6 +451,82 @@ class RoutingStore:
             fields["saturation_waiting"] = _whole(raw["saturation_waiting"],
                                                   f"{where} saturation_waiting")
         return fields
+
+
+@dataclasses.dataclass(frozen=True)
+class NodeSettings:
+    """``[nodes]``: the listener other machines' agents dial, its certificate, the CA their data
+    ports are checked against ("" for the system's), the slices they may offer (none named:
+    this machine's own) and their lease."""
+
+    host: str
+    port: int
+    tls_cert: str = ""
+    tls_key: str = ""
+    ca: str = ""
+    slices: tuple[str, ...] = ()
+    lease_seconds: float = 5.0
+
+    @property
+    def loopback(self) -> bool:
+        return self.host == "localhost" or _is_loopback(self.host)
+
+
+def _is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+class NodesStore:
+    """``[nodes]`` in ``config.toml``: whether, and how, other machines' agents join."""
+
+    def __init__(self, config_file: Path) -> None:
+        self._table = TomlTable(config_file, "nodes")
+
+    def settings(self) -> Optional[NodeSettings]:
+        """None when ``listen`` is absent or empty (no remote nodes).
+
+        Raises:
+            ConfigError: ``listen`` is not ``host:port``; a listener off loopback has no
+                certificate and key; ``slices`` is not a list of names; ``lease_seconds`` is
+                not a number above 1.
+        """
+        raw = self._table.read()
+        listen = raw.get("listen", "")
+        if not isinstance(listen, str):
+            raise ConfigError(f"[nodes] listen must be a string, not {listen!r}")
+        if not listen.strip():
+            return None
+        host, port = self._address(listen.strip())
+        cert, key, ca = (self._text(raw, name) for name in ("tls_cert", "tls_key", "ca"))
+        slices = raw.get("slices", [])
+        if not isinstance(slices, list) or not all(isinstance(s, str) and s for s in slices):
+            raise ConfigError(f"[nodes] slices must be a list of slice names, not {slices!r}")
+        lease = raw.get("lease_seconds", 5.0)
+        if isinstance(lease, bool) or not isinstance(lease, (int, float)) or lease <= 1.0:
+            raise ConfigError(f"[nodes] lease_seconds must be a number above 1, not {lease!r}")
+        settings = NodeSettings(host, port, cert, key, ca, tuple(slices), float(lease))
+        if not settings.loopback and not (cert and key):
+            raise ConfigError(f"[nodes] listen = {listen!r} is off loopback: tls_cert and "
+                              "tls_key are required")
+        return settings
+
+    @staticmethod
+    def _address(listen: str) -> tuple[str, int]:
+        host, sep, port = listen.rpartition(":")
+        host = host[1:-1] if host.startswith("[") and host.endswith("]") else host
+        if not sep or not host or not port.isdigit() or not 0 < int(port) < 65536:
+            raise ConfigError(f"[nodes] listen must be host:port, not {listen!r}")
+        return host, int(port)
+
+    @staticmethod
+    def _text(raw: Mapping[str, Any], name: str) -> str:
+        value = raw.get(name, "")
+        if not isinstance(value, str):
+            raise ConfigError(f"[nodes] {name} must be a path, not {value!r}")
+        return value
 
 
 def _whole(value: Any, where: str, raw: Any = None) -> int:

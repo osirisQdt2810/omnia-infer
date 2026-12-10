@@ -51,6 +51,12 @@ class Platform:
     def matches(self, pattern: PlatformPattern) -> bool:
         return pattern.matches(self)
 
+    @property
+    def family(self) -> str:
+        """``<os>/<accelerator>`` (``linux/cuda``): what a cluster's machines must share, as a
+        launch is built for the coordinator's own."""
+        return f"{self.os}/{self.accelerator}"
+
 
 @dataclasses.dataclass(frozen=True)
 class MemoryModel:

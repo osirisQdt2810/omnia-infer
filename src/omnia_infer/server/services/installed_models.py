@@ -4,7 +4,9 @@ runs each — built and registered the first time a request needs it.
 A catalog model is SUPPORTED in a mode when this server offers it there (its model filter, D8),
 an engine serves it here in that mode, and that engine's env is prepared for it; it is
 INSTALLED in a mode when the weights its engine loads there are on disk. Supported and installed
-is usable: a request naming it loads it on demand. There is no selection: every usable model is
+is usable: a request naming it loads it on demand. With other machines' agents (a cluster), what
+a live node holds counts too: its prepared engine, its weights; such a model is placed only on
+the nodes that hold both. There is no selection: every usable model is
 served, and the serving layer loads and unloads them as requests come and go.
 
 The mode is the request's own ``X-Omnia-Mode`` header when it names one. Without it: the mode
@@ -17,14 +19,14 @@ An operator's ``[context."<id>"]`` tables (and ``OMNIA_INFER_CTX_SIZE``) are che
 against every installed text model (:meth:`InstalledModels.check_context`), so a window a model
 cannot run is a config error then, not a failed request later.
 
-Holds: ``ModeInstall``, ``InstalledModels``.
+Holds: ``ModeInstall``, ``ClusterHoldings``, ``InstalledModels``.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import logging
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Protocol
 
 from omnia_infer.client.schemas.openai.models import ModelObject
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
@@ -75,13 +77,23 @@ class ModeInstall:
         return self.supported and self.installed
 
 
+class ClusterHoldings(Protocol):
+    """What the live nodes of a cluster hold installed (``RemoteAgent``)."""
+
+    def holds_engine(self, engine: str, mode: str) -> bool: ...
+
+    def holds_model(self, model: str) -> bool: ...
+
+
 class InstalledModels:
     def __init__(self, catalog: "ModelCatalog", model_offer: "ModelOffer",
                 availability: "AvailabilityResolver", model_library: "ModelLibrary",
                 home: "HomeLayout", engine_service: "EngineService",
                 model_manager: "ModelManager", pool_factory: "WorkerPoolFactory",
-                environment: "Environment", model_filter: Optional["ModelFilter"] = None
-                ) -> None:
+                environment: "Environment", model_filter: Optional["ModelFilter"] = None,
+                cluster: Optional[ClusterHoldings] = None) -> None:
+        """``cluster``: other machines' holdings, which count as this server's own (None: this
+        machine only)."""
         self.catalog = catalog
         self.model_offer = model_offer
         self.availability = availability
@@ -93,6 +105,7 @@ class InstalledModels:
         #: Replaced by the Container when it reads the home's environment again.
         self.environment = environment
         self.model_filter = model_filter
+        self.cluster = cluster
         #: Every hand-config model registered at start: id -> (kind, the one ref it runs as).
         self._hand: dict[str, tuple[str, ModelRef]] = {}
         #: Each hand-config model's context window (``WorkerPoolFactory.hand_context_tokens``).
@@ -102,7 +115,7 @@ class InstalledModels:
     def state(self, spec: "ModelSpec", mode: Mode,
               environment: Optional["Environment"] = None) -> ModeInstall:
         """``spec`` in ``mode`` on this server (on ``environment``, this server's own for
-        None), read now: the install record and the disk."""
+        None), read now: the install record and the disk, and any live node's holdings."""
         environment = environment or self.environment
         offered = self.model_filter is None or self.model_filter.offered(spec, mode)
         variant = self.model_offer.try_resolve(spec, mode, environment)
@@ -112,6 +125,10 @@ class InstalledModels:
         env = self.engine_service.env_state(variant.engine, mode, environment, plan)
         installed = self.model_library.is_present(spec.id, variant,
                                                   self.home.model_dir(spec.kind.value, spec.id))
+        if self.cluster is not None:
+            if env not in _READY_ENVS and self.cluster.holds_engine(variant.engine, mode.value):
+                env = "prepared"
+            installed = installed or self.cluster.holds_model(spec.id)
         return ModeInstall(offered, variant, env, plan.total_mib, installed)
 
     def context_tokens(self, spec: "ModelSpec", mode: Mode,

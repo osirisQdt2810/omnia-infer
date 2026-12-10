@@ -14,7 +14,7 @@ from omnia_infer.inference.agents.protocol import AgentPaths
 from omnia_infer.server.api import ApiApp
 from omnia_infer.server.api.agent_app import AgentApp, ListenerSplit
 from omnia_infer.server.bootstrap.container import Container
-from omnia_infer.server.services.agent_control import AgentControl
+from omnia_infer.server.services.agent_control import AgentControl, RunSecret
 
 SECRET = "s3cret"
 
@@ -25,7 +25,7 @@ def _client(app, port=0):
 
 
 def _agent_app():
-    return AgentApp(AgentControl(AgentDirectory(poll_seconds=0.01), SECRET)).build()
+    return AgentApp(AgentControl(AgentDirectory(poll_seconds=0.01), RunSecret(SECRET))).build()
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}])

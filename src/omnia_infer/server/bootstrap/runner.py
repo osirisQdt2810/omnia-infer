@@ -15,7 +15,9 @@ ends the gateway: its end of the pipe closes with it, whatever killed it.
 
 With ``--agents per-gpu`` the same server also listens on a second socket, a loopback port of
 its own that only the agent processes dial (``ListenerSplit`` sends each connection to its app
-by the port it came in on); without it, uvicorn runs exactly as before.
+by the port it came in on); without it, uvicorn runs exactly as before. With ``[nodes] listen``
+other machines' agents dial a listener of their own (the container's ``SideListener``), whose
+port is checked here with the public one.
 """
 
 from __future__ import annotations
@@ -70,6 +72,8 @@ class ServerRunner:
         self.host = host
         self.port = port
         self.exit_with_stdin = exit_with_stdin
+        #: The address found in use, when :meth:`run` returns ``PORT_IN_USE``.
+        self.busy = f"{host}:{port}"
         self._lock = HomeLock(container.home.gateway_lock_file)
 
     def run(self) -> int:
@@ -79,6 +83,10 @@ class ServerRunner:
         from omnia_infer.server.api.app import ApiApp
 
         if not LoopbackPort(self.port, self.host).is_free():
+            return PORT_IN_USE
+        nodes = self.container.node_settings
+        if nodes is not None and not LoopbackPort(nodes.port, nodes.host).is_free():
+            self.busy = f"{nodes.host}:{nodes.port}"
             return PORT_IN_USE
         try:
             self._lock.acquire(self.port)

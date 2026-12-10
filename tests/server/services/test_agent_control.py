@@ -1,5 +1,6 @@
-"""``AgentControl``: the secret compared in constant time, each body read as its v1 message and
-the reply written as proto3 JSON, and every refusal a Connect error (400, 401, 404)."""
+"""``AgentControl``: the run's secret compared in constant time, a node token naming its node,
+each body read as its v1 message and the reply written as proto3 JSON, and every refusal a
+Connect error (400, 401, 403, 404)."""
 
 from __future__ import annotations
 
@@ -10,14 +11,20 @@ import pytest
 
 from omnia_infer.inference.agents.coordinator import AgentDirectory
 from omnia_infer.inference.agents.protocol import AgentPaths
-from omnia_infer.server.services.agent_control import AgentControl, AgentDenied
+from omnia_infer.server.services.agent_control import (
+    AgentControl,
+    AgentDenied,
+    NodeTokens,
+    RunSecret,
+)
+from omnia_infer.server.services.tokens import TokenStore
 
 SECRET = "the-run-secret"
 BEARER = f"Bearer {SECRET}"
 
 
 def _control():
-    return AgentControl(AgentDirectory(poll_seconds=0.01, epoch_start=1), SECRET)
+    return AgentControl(AgentDirectory(poll_seconds=0.01, epoch_start=1), RunSecret(SECRET))
 
 
 def test_the_secret_is_compared_in_constant_time(monkeypatch):
@@ -29,11 +36,38 @@ def test_the_secret_is_compared_in_constant_time(monkeypatch):
         return real(a, b)
 
     monkeypatch.setattr(hmac, "compare_digest", spy)
-    control = _control()
-    assert control.authorised(BEARER) and control.authorised(f"bearer {SECRET}")
-    assert not control.authorised("Bearer wrong") and not control.authorised(SECRET)
-    assert not control.authorised("")
+    run = RunSecret(SECRET)
+    assert run.identify(BEARER) == "" and run.identify(f"bearer {SECRET}") == ""
+    assert run.identify("Bearer wrong") is None and run.identify(SECRET) is None
+    assert run.identify("") is None
     assert (b"wrong", SECRET.encode()) in compared
+
+
+def test_a_node_token_names_its_node(tmp_path):
+    store = TokenStore(tmp_path / "node_tokens.json")
+    token = store.issue("gpu-b")
+    nodes = NodeTokens(store)
+    assert nodes.identify(f"Bearer {token}") == "gpu-b"
+    assert nodes.identify("Bearer wrong") is None and nodes.identify("") is None
+    assert RunSecret(SECRET).identify(f"Bearer {token}") is None
+
+
+async def test_a_node_is_registered_under_its_token_and_a_refusal_is_403(tmp_path):
+    store = TokenStore(tmp_path / "node_tokens.json")
+    bearer = f"Bearer {store.issue('gpu-b')}"
+    directory = AgentDirectory(poll_seconds=0.01)
+    control = AgentControl(directory, NodeTokens(store))
+    body = {"agent_id": "gpu-b", "data_url": "https://gpu-b.example:8724"}
+    lease = await control.call(AgentPaths.REGISTER, bearer, json.dumps(body).encode())
+    assert lease["data_token"] and directory.session("gpu-b").node == "gpu-b"
+    with pytest.raises(AgentDenied) as denied:
+        await control.call(AgentPaths.REGISTER, bearer,
+                           json.dumps({**body, "agent_id": "gpu-c"}).encode())
+    assert (denied.value.status, denied.value.body()["code"]) == (403, "permission_denied")
+    report = json.dumps({"agent_id": "gpu-b", "epoch": lease["epoch"]}).encode()
+    assert await control.call(AgentPaths.REPORT, bearer, report) == {}
+    run = AgentControl(directory, RunSecret(SECRET))
+    assert await run.call(AgentPaths.REPORT, BEARER, report) == {"reregister": True}
 
 
 async def test_a_register_report_commands_exchange():
