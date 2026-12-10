@@ -129,7 +129,7 @@ tree, that it reports a planted violation):
   `__init__.py` has a docstring listing its modules and re-exports its public names in
   `__all__` — except the root, `core/`, `server/bootstrap/`, `server/services/`, `workers/` and
   `client/schemas/` (each shape imported by its own module), which import nothing. A module
-  declares no `__all__` of its own: its package's says what is public.
+  declares no `__all__` of its own: its package's says what is public (S8).
 - **Merging** (`test_merging.py`). A module under 40 lines that exactly one sibling imports,
   and nothing else does, is merged into that sibling — one-per-module extensions (an engine, a
   probe, a command, an API route's router, a job step, a request router's filter, scorer or

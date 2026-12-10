@@ -33,7 +33,7 @@ A fix release: a model with several replicas refuses a request only when all of 
 
 - `Candidate.queue_full` and `RequestQueue.full`; architecture D17 records why the rooms stay
   per replica (a shared per-model room waits for the flow-control work).
-- A module declares no `__all__` of its own (its package's says what is public); the layer check
+- A module declares no `__all__` of its own (its package's says what is public; checked as S8); the layer check
   L13 names a relative import as one; CONTRIBUTING's merging exemptions name the router plugins.
 
 ## 0.13.0 (2026-12-09)
