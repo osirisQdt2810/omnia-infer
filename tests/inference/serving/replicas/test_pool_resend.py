@@ -10,7 +10,7 @@ import asyncio
 import httpx
 import pytest
 
-from omnia_infer.inference.agents import AgentLost
+from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 from omnia_infer.inference.serving.replicas.worker import Worker
@@ -61,7 +61,8 @@ async def test_a_start_lost_with_its_agent_is_sent_again(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError("refused"),
-                                   httpx.ConnectTimeout("no answer")])
+                                   httpx.ConnectTimeout("no answer"),
+                                   NotForwarded("its node did not forward it")])
 async def test_a_refused_connection_is_sent_again(tmp_path, monkeypatch, error):
     FakeWorkers(monkeypatch)
     calls = _refusing_once(monkeypatch, error)

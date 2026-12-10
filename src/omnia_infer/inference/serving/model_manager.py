@@ -7,7 +7,9 @@ replicas only through its ``NodeAgent`` (a ``LocalAgent`` owning this machine's 
 pools' workers), and orders every cold load, eviction and drain through it. A request to a
 running replica goes straight to it, as before (§5.3). With agent processes (phase 2) its
 agent comes from ``agent_factory`` (a ``RemoteAgent`` over every agent of this host), and when
-one is lost :meth:`ModelManager.revive` starts its replicas again elsewhere at once.
+one is lost :meth:`ModelManager.revive` starts its replicas again elsewhere at once. Its agent
+says which devices may take each model (``NodeAgent.accepts``: another machine's only when it
+holds the model's engine and weights), and an offload is bounded by its own machine's RAM.
 
 Registered is not running: a pool starts its replica when a request needs it, and the idle
 reaper (or placement, making room) unloads it again.
@@ -34,7 +36,7 @@ from omnia_infer.inference.serving.scheduling.agent_views import (
 from omnia_infer.inference.serving.scheduling.placement import Placement, Resident
 
 if TYPE_CHECKING:
-    from omnia_infer.devices import DeviceProbe
+    from omnia_infer.devices import Device, DeviceProbe
     from omnia_infer.inference.serving.replicas.pool import Place, WorkerPool
     from omnia_infer.inference.serving.replicas.worker import Worker
     from omnia_infer.inference.serving.scheduling.placement import Seat
@@ -105,13 +107,13 @@ class ModelManager:
                            for name in self.agent.slices()}
         self._metrics.track(self.occupancy)
 
-    def _host_ram_free(self) -> Optional[int]:
-        """System RAM free right now, as the agent's CPU slice reports it; None when there is
-        none."""
+    def _host_ram_free(self, device: "Device") -> Optional[int]:
+        """System RAM free right now on ``device``'s machine, as the agent's CPU slice reports
+        it; None when there is none."""
         if "cpu" not in self.agent.slices():
             return None
-        devices = self.agent.inventory("cpu").devices
-        host = devices[0].device if devices else None
+        host = next((d.device for d in self.agent.inventory("cpu").devices
+                     if d.device.node == device.node), None)
         return host.free_mib if host is not None and host.memory_known else None
 
     def _workers(self) -> Iterator["Worker"]:
@@ -182,7 +184,8 @@ class ModelManager:
             # Asked only when a replica starts, so a running one is never refused for its card.
             return await placement.place(entry.pool.required_mib,
                                          lambda: self._residents(entry), computes=entry.on_gpu,
-                                         offloadable=entry.pool.offloadable)
+                                         offloadable=entry.pool.offloadable,
+                                         accepts=self._accepts(entry))
 
         return place
 
@@ -195,9 +198,14 @@ class ModelManager:
 
         async def spare() -> "Seat":
             return await placement.place_spare(entry.pool.required_mib,
-                                               lambda: self._residents(entry, own=True))
+                                               lambda: self._residents(entry, own=True),
+                                               accepts=self._accepts(entry))
 
         return spare
+
+    def _accepts(self, entry: _Entry):
+        """Which devices may take ``entry``'s model, as its agent says (None: any)."""
+        return self.agent.accepts(entry.engine_name, entry.ref.id, entry.ref.mode.value)
 
     def revive(self) -> int:
         """Start again, at once, every replica whose run ended by itself (its agent was lost):

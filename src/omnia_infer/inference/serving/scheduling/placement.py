@@ -28,6 +28,10 @@ A model never spans GPUs.
 A model that computes on the CPU (``computes`` False) only takes a place: any device will do,
 at once (the one its residents hold first, else the highest index).
 
+Across machines (0.14) ``max_gpus`` caps the GPUs held on every node together (D19), and a load
+sees only the devices ``accepts`` lets it (a node's only when it holds the model's engine and
+weights); its offload is bounded by the RAM of its seat's own machine.
+
 This is the coordinator's side of the node-agent seam (§6.3): it reads devices through
 ``SliceDevices`` (a :class:`~omnia_infer.inference.serving.scheduling.agent_views.SliceView` of
 an agent's inventory; a ``DeviceProbe`` read directly works too), residents as ``Occupant``s,
@@ -147,21 +151,22 @@ class Seat:
 
 class Placement:
     def __init__(self, devices: SliceDevices, *, max_gpus: int = 1, max_offload: float = 0.25,
-                host_ram_free: Optional[Callable[[], Optional[int]]] = None,
+                host_ram_free: Optional[Callable[["Device"], Optional[int]]] = None,
                 metrics: Optional[ServingMetrics] = None, probe_name: str = "",
                 agent: Optional["NodeAgent"] = None) -> None:
-        """``devices``: what it chooses from, read again at each step. ``host_ram_free()``: the
-        system RAM free right now in MiB, None when it cannot be read (then it never stops an
-        offload). ``metrics``: where each seat found is counted, by its step and as
-        ``probe_name``'s (a registry nobody renders when None). ``agent``: the one that starts
-        a replica on each seat handed out (None: the replica starts itself, in place)."""
+        """``devices``: what it chooses from, read again at each step. ``host_ram_free(device)``:
+        the system RAM free right now in MiB on ``device``'s machine, None when it cannot be
+        read (then it never stops an offload). ``metrics``: where each seat found is counted,
+        by its step and as ``probe_name``'s (a registry nobody renders when None). ``agent``:
+        the one that starts a replica on each seat handed out (None: the replica starts
+        itself, in place)."""
         self.devices = devices
         self.agent = agent
         self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
         self._probe_name = probe_name
         self.max_gpus = max_gpus
         self.max_offload = max_offload
-        self._host_ram_free = host_ram_free or (lambda: None)
+        self._host_ram_free = host_ram_free or (lambda _device: None)
         self._turn = asyncio.Lock()
         self._changed = asyncio.Event()
 
@@ -170,10 +175,17 @@ class Placement:
         self._changed.set()
         self._changed = asyncio.Event()
 
+    def _devices(self, accepts: Optional[Callable[["Device"], bool]]) -> list["Device"]:
+        """The devices now, those ``accepts`` lets the load have (all for None)."""
+        devices = self.devices.effective_devices()
+        return devices if accepts is None else [d for d in devices if accepts(d)]
+
     async def place(self, need_mib: int, residents: Callable[[], Sequence[Resident]], *,
-                   computes: bool = True, offloadable: bool = False) -> Seat:
+                   computes: bool = True, offloadable: bool = False,
+                   accepts: Optional[Callable[["Device"], bool]] = None) -> Seat:
         """A seat for a new replica needing ``need_mib``; ``residents()`` lists, each time it is
-        asked, every running replica already on this probe's devices.
+        asked, every running replica already on this probe's devices; ``accepts(device)``: may
+        it take that device (None: any).
 
         Raises:
             EngineBusy: no device can take it, and nothing of this server's own holds enough to
@@ -186,7 +198,7 @@ class Placement:
             # ponytail: CPU memory unbounded -- add [serving] max_loaded_cpu when a user hits it
             held = [r.worker.device.id for r in residents()
                     if r.worker.running and r.worker.device is not None]
-            devices = {d.id: d for d in self.devices.effective_devices()}
+            devices = {d.id: d for d in self._devices(accepts)}
             # Any device will do, someone else's busy one included: the one held first, else
             # the highest index.
             chosen = ([devices[i] for i in held if i in devices]
@@ -197,15 +209,15 @@ class Placement:
             return Seat(chosen[0], agent=self.agent)
         await self._turn.acquire()
         try:
-            device, offload, step = await self._find(need_mib, residents, offloadable)
+            device, offload, step = await self._find(need_mib, residents, offloadable, accepts)
         except BaseException:
             self._turn.release()
             raise
         self._metrics.placed(self._probe_name, step, time.perf_counter() - began)
         return Seat(device, offload, self._turn.release, self.agent)
 
-    async def place_spare(self, need_mib: int,
-                          residents: Callable[[], Sequence[Resident]]) -> Seat:
+    async def place_spare(self, need_mib: int, residents: Callable[[], Sequence[Resident]], *,
+                          accepts: Optional[Callable[["Device"], bool]] = None) -> Seat:
         """A seat for one more replica of a running model: only a free GPU this server does not
         hold yet, while fewer than ``max_gpus`` are held (``residents()`` includes the model's
         own replicas); never unloads, drains or offloads. Takes the turn like :meth:`place`;
@@ -218,7 +230,7 @@ class Placement:
         began = time.perf_counter()
         await self._turn.acquire()
         try:
-            devices = self.devices.effective_devices()
+            devices = self._devices(accepts)
             eligible = [d for d in devices if self.devices.eligibility(d).eligible]
             if devices and not eligible:
                 raise DevicesInUse.everywhere()
@@ -238,7 +250,8 @@ class Placement:
         return Seat(max(free, key=lambda d: d.index), 0.0, self._turn.release, self.agent)
 
     async def _find(self, need: int, residents: Callable[[], Sequence[Resident]],
-                    offloadable: bool) -> tuple["Device", float, str]:
+                    offloadable: bool, accepts: Optional[Callable[["Device"], bool]] = None
+                    ) -> tuple["Device", float, str]:
         """The device, the share offloaded, and the step that found it (``best_fit``,
         ``new_gpu`` or ``offload``; ``after_unload`` once idle models were unloaded for it,
         ``after_drain`` once busy ones were drained)."""
@@ -253,7 +266,7 @@ class Placement:
         try:
             while True:
                 changed = self._changed
-                devices = self.devices.effective_devices()
+                devices = self._devices(accepts)
                 running = [r for r in residents()
                            if r.worker.running and r.worker.device is not None]
                 eligible = [d for d in devices if self.devices.eligibility(d).eligible]
@@ -272,6 +285,9 @@ class Placement:
                         return (max(free, key=lambda d: (d.id in emptied, d.index)), 0.0,
                                 step("new_gpu"))
                 elif not held:
+                    if accepts is not None and self._held_elsewhere(held_ids):
+                        raise EngineBusy(f"the {self.max_gpus} GPU(s) this server may hold are "
+                                         "held, and none of them can run this model")
                     raise DevicesInUse.held(held_ids)
                 idle = self._evictions(need, held, running, room, idle_only=True)
                 if idle:
@@ -302,6 +318,11 @@ class Placement:
         finally:
             for resident in draining:
                 resident.pool.undrain()
+
+    def _held_elsewhere(self, held_ids: Sequence[str]) -> bool:
+        """Whether a held GPU is still one a new model may start on, only not this one's."""
+        return any(d.id in held_ids and self.devices.eligibility(d).eligible
+                   for d in self.devices.effective_devices())
 
     @staticmethod
     def _room(device: "Device", running: Sequence[Resident]) -> int:
@@ -337,14 +358,16 @@ class Placement:
                  room: dict) -> Optional[tuple["Device", float]]:
         """The seat keeping the least of the weights in system RAM, within ``max_offload`` of
         them and the RAM free; None when there is none."""
-        ram = self._host_ram_free()
         best: Optional[tuple["Device", float]] = None
         for device in seats:
             here = room.get(device.id, 0)
             if here <= 0 or here >= need:
                 continue
             share = math.ceil((need - here) / need * 100) / 100
-            if share > self.max_offload or (ram is not None and ram < need - here):
+            if share > self.max_offload:
+                continue
+            ram = self._host_ram_free(device)
+            if ram is not None and ram < need - here:
                 continue
             if best is None or share < best[1]:
                 best = (device, share)

@@ -158,7 +158,7 @@ class TestOffload:
     async def test_an_offloadable_model_keeps_a_bounded_share_in_ram(self):
         card = Card(0, total=10000)
         card.resident("a", 2000, busy=1)
-        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 64000)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda _d: 64000)
         seat = await _place(placement, 9000, _everyone(card), offloadable=True)
         assert seat.device.id == "nvidia:0"
         assert seat.offload == pytest.approx(0.12)
@@ -166,7 +166,7 @@ class TestOffload:
     async def test_an_engine_that_cannot_offload_waits_instead(self):
         card = Card(0, total=10000)
         resident = card.resident("a", 2000, busy=1)
-        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 64000)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda _d: 64000)
         task = asyncio.create_task(placement.place(9000, _everyone(card)))
         await asyncio.sleep(0.05)
         assert resident.pool.draining
@@ -176,21 +176,21 @@ class TestOffload:
     async def test_more_than_max_offload_is_not_offloaded(self):
         card = Card(0, total=10000)
         card.resident("a", 4000, busy=1)
-        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 64000)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda _d: 64000)
         await _still_waiting(asyncio.create_task(
             placement.place(9000, _everyone(card), offloadable=True)))
 
     async def test_no_offload_when_the_ram_has_no_room_for_it(self):
         card = Card(0, total=10000)
         card.resident("a", 2000, busy=1)
-        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda: 500)
+        placement = Placement(CardProbe(card), max_offload=0.25, host_ram_free=lambda _d: 500)
         await _still_waiting(asyncio.create_task(
             placement.place(9000, _everyone(card), offloadable=True)))
 
     async def test_an_idle_model_is_unloaded_before_anything_is_offloaded(self):
         card = Card(0, total=10000)
         idle = card.resident("a", 2000)
-        placement = Placement(CardProbe(card), host_ram_free=lambda: 64000)
+        placement = Placement(CardProbe(card), host_ram_free=lambda _d: 64000)
         seat = await _place(placement, 9000, _everyone(card), offloadable=True)
         assert seat.offload == 0.0 and not idle.worker.running
 
@@ -297,7 +297,7 @@ class TestTheStepItRecords:
     async def test_d_an_offload(self):
         card = Card(0, total=10000)
         card.resident("a", 2000, busy=1)
-        placement, metrics = self._placement(CardProbe(card), host_ram_free=lambda: 64000)
+        placement, metrics = self._placement(CardProbe(card), host_ram_free=lambda _d: 64000)
         await _place(placement, 9000, _everyone(card), offloadable=True)
         assert self._steps(metrics) == [("offload", 1)]
 

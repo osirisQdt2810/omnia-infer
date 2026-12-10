@@ -13,6 +13,11 @@ launch, and orders the run there (:meth:`Worker._run_on`): its process half is t
 port. The lock, the launch, the generation, the meter, :meth:`send`, idle time and status stay
 here, the same in both phases.
 
+On another machine (phase 3) the run has a ``target``, its node agent's proxy: :meth:`send` goes
+there with the run's headers, and a request the proxy says never reached the engine (or that
+could not connect) is :class:`NotForwarded`, which the pool may send again. A port the node
+has taken is tried once more on another one.
+
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
 ``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`, its
 ``generation``, counted up at each launch); what to run is
@@ -20,7 +25,8 @@ the :class:`~omnia_infer.inference.engines.launch.WorkerLaunch` an
 :class:`~omnia_infer.inference.engines.base.Engine` already built, started through an injected
 :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
 
-Holds: ``WorkerLauncher``, ``LocalProcessLauncher``, ``WorkerStartFailed``, ``Worker``.
+Holds: ``WorkerLauncher``, ``LocalProcessLauncher``, ``WorkerStartFailed``, ``PortInUse``,
+``Worker``.
 """
 
 from __future__ import annotations
@@ -41,14 +47,20 @@ from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
 from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.inference.agents import LoadOrder, ReplicaStartFailed
+from omnia_infer.inference.agents import (
+    LoadOrder,
+    NotForwarded,
+    PortTaken,
+    ReplicaStartFailed,
+)
+from omnia_infer.inference.agents.protocol import UNSENT_HEADER
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
-    from omnia_infer.inference.agents import ReplicaHost, ReplicaRun
+    from omnia_infer.inference.agents import ReplicaHost, ReplicaRun, ReplicaTarget
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
 _LOG = logging.getLogger(__name__)
@@ -73,6 +85,10 @@ class LocalProcessLauncher:
 
 class WorkerStartFailed(ReplicaStartFailed):
     """The replica did not come up; the message names why (the run log's tail)."""
+
+
+class PortInUse(WorkerStartFailed, PortTaken):
+    """Its loopback port is taken: nothing was started (an agent says ``PORT_IN_USE``)."""
 
 
 class Worker:
@@ -244,9 +260,18 @@ class Worker:
 
     async def _run_on(self, host: "ReplicaHost", device: "Device",
                       launched: Optional[Callable[[], None]]) -> None:
-        """Order this run on ``host``, on a fresh loopback port (a lost agent's engine may still
-        hold the last one), and wait until it is ready, within
-        :attr:`startup_timeout_seconds`."""
+        """Order this run on ``host``, on a fresh port (a lost agent's engine may still hold the
+        last one), and wait until it is ready, within :attr:`startup_timeout_seconds`. A port
+        the host finds taken (another machine, whose ports this one cannot see) is tried once
+        more on another."""
+        try:
+            await self._run_once_on(host, device, launched)
+        except PortTaken as exc:
+            _LOG.info("[%s] %s; trying another port", self.model_id, exc)
+            await self._run_once_on(host, device, launched)
+
+    async def _run_once_on(self, host: "ReplicaHost", device: "Device",
+                           launched: Optional[Callable[[], None]]) -> None:
         self.port = LoopbackPort.any_free(besides=(self.port,))
         self._port = LoopbackPort(self.port)
         self.launch_spec = self._launch_factory(self.port, device, self.offload)
@@ -271,8 +296,8 @@ class Worker:
 
     def _launch(self, device: "Device") -> "ProcessTree":
         if not self._port.is_free():
-            raise WorkerStartFailed(f"port {self.port} is in use (a leftover worker?); "
-                                    f"nothing was started for {self.model_id!r}")
+            raise PortInUse(f"port {self.port} is in use (a leftover worker?); "
+                            f"nothing was started for {self.model_id!r}")
         self.launch_spec = self._launch_factory(self.port, device, self.offload)
         env = dict(os.environ)
         env.update(self.launch_spec.env)
@@ -359,14 +384,23 @@ class Worker:
         MODE_HEADER.lower()})
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
-        """Forward one request; the idle clock resets on the way in AND out."""
+        """Forward one request; the idle clock resets on the way in AND out.
+
+        Raises:
+            NotForwarded: its node's proxy could not be reached, or says nothing reached the
+                engine (a run on another machine only).
+        """
         self._last_used = time.monotonic()
         try:
             forwarded = {k: v for k, v in headers.items() if k.lower() not in self._DROP_HEADERS}
-            request = self._client.build_request(
-                method, f"http://127.0.0.1:{self.port}{path}", content=self._rewritten(body),
-                headers=forwarded)
-            response = await self._client.send(request, stream=True)
+            target: Optional["ReplicaTarget"] = getattr(self._group, "target", None)
+            if target is None:
+                request = self._client.build_request(
+                    method, f"http://127.0.0.1:{self.port}{path}",
+                    content=self._rewritten(body), headers=forwarded)
+                response = await self._client.send(request, stream=True)
+            else:
+                response = await self._send_to(target, method, path, body, forwarded)
             if "text/event-stream" in response.headers.get("content-type", ""):
                 self.streams += 1
                 return response
@@ -377,6 +411,26 @@ class Worker:
             return response
         finally:
             self._last_used = time.monotonic()
+
+    async def _send_to(self, target: "ReplicaTarget", method: str, path: str, body: bytes,
+                       forwarded: dict) -> httpx.Response:
+        """One request through its node's proxy; :class:`NotForwarded` when nothing reached the
+        engine."""
+        request = target.client.build_request(method, target.url(path),
+                                              content=self._rewritten(body),
+                                              headers={**forwarded, **target.headers()})
+        try:
+            response = await target.client.send(request, stream=True)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            target.unreachable()
+            raise NotForwarded(f"{self.model_id!r}: its node could not be reached: {exc}") \
+                from exc
+        target.reached()
+        if response.headers.get(UNSENT_HEADER) == "1":
+            await response.aclose()
+            raise NotForwarded(f"{self.model_id!r}: its node did not forward the request "
+                               f"({response.status_code})")
+        return response
 
     def _rewritten(self, body: bytes) -> bytes:
         """Set the request's ``model`` to this worker's own: an unknown id reaches the engine
