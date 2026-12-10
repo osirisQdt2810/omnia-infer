@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import ipaddress
+import urllib.parse
 from typing import ClassVar, Optional
 
 from omnia_infer.devices.probe import Device, Eligibility, EligibilityCode
@@ -51,6 +53,22 @@ class AgentPaths:
     REGISTER: ClassVar[str] = f"/{SERVICE}/Register"
     REPORT: ClassVar[str] = f"/{SERVICE}/Report"
     POLL_COMMANDS: ClassVar[str] = f"/{SERVICE}/PollCommands"
+
+    @staticmethod
+    def secure(url: str) -> bool:
+        """Whether ``url`` may carry a node's calls or its data: ``https``, or plain ``http`` to
+        a loopback host (one machine, as tests run it)."""
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme == "https":
+            return bool(parts.hostname)
+        if parts.scheme != "http" or not parts.hostname:
+            return False
+        if parts.hostname == "localhost":
+            return True
+        try:
+            return ipaddress.ip_address(parts.hostname).is_loopback
+        except ValueError:
+            return False
 
 
 class EventKind(str, enum.Enum):

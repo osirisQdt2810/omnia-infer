@@ -4,12 +4,20 @@ and the engines' loads from the agents' last reports."""
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from omnia_infer.inference.agents import AgentLost, LoadOrder, ReplicaReport, ReplicaState
 from omnia_infer.inference.agents.coordinator import AgentDirectory, RemoteAgent
 from omnia_infer.inference.agents.messages import DeviceReport, ReplicaLoad, SliceReport
-from omnia_infer.inference.agents.protocol import Registration, Report, Snapshot
+from omnia_infer.inference.agents.protocol import (
+    Installed,
+    InstalledEngine,
+    Registration,
+    Report,
+    Snapshot,
+)
 from omnia_infer.inference.engines import EngineLoad
 from tests.helpers import gpu
 
@@ -102,3 +110,48 @@ def test_its_replicas_are_the_coordinators_handles():
     replica.running = True
     [report] = RemoteAgent(AgentDirectory(), slices=(), workers=lambda: [replica]).replicas()
     assert report == ReplicaReport("m#1", "m", ReplicaState.READY)
+
+
+def _node(directory, node, *devices, engines=(), models=()):
+    reports = tuple(DeviceReport(d, d.eligibility(True)) for d in devices)
+    held = Installed(tuple(InstalledEngine(e, ("gpu",)) for e in engines), tuple(models))
+    return directory.register(Registration(
+        node, "test", snapshot=Snapshot((SliceReport("nvidia", reports),), installed=held),
+        data_url=f"http://127.0.0.1:{9000 + len(node)}"), node=node)
+
+
+def test_the_inventory_is_this_hosts_then_each_nodes_by_index():
+    directory = AgentDirectory()
+    _node(directory, "gpu-b", gpu(1), gpu(0))
+    _register(directory, "nvidia-3", gpu(3))
+    _node(directory, "gpu-a", gpu(2))
+    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
+    assert [d.device.id for d in agent.inventory("nvidia").devices] == [
+        "nvidia:3", "gpu-a/nvidia:2", "gpu-b/nvidia:0", "gpu-b/nvidia:1"]
+
+
+def test_a_node_accepts_a_model_only_with_its_engine_and_weights():
+    directory = AgentDirectory()
+    _register(directory, "nvidia-0", gpu(0))
+    _node(directory, "gpu-b", gpu(0), engines=("vllm",), models=("m",))
+    _node(directory, "gpu-c", gpu(0), engines=("vllm",))
+    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
+    accepts = agent.accepts("vllm", "m", "gpu")
+    devices = {d.device.id: accepts(d.device) for d in agent.inventory("nvidia").devices}
+    assert devices == {"nvidia:0": True, "gpu-b/nvidia:0": True, "gpu-c/nvidia:0": False}
+    assert not agent.accepts("vllm", "m", "cpu")(agent.inventory("nvidia").devices[1].device)
+    assert agent.holds_engine("vllm", "gpu") and not agent.holds_engine("vllm", "cpu")
+    assert agent.holds_model("m") and not agent.holds_model("x")
+    directory.lose("gpu-b", "lease")
+    assert not accepts(dataclasses.replace(gpu(0), node="gpu-b"))
+    assert not agent.holds_model("m")
+
+
+async def test_a_load_on_a_nodes_device_runs_on_that_node():
+    directory = AgentDirectory()
+    _register(directory, "nvidia-0", gpu(0))
+    _node(directory, "gpu-b", gpu(0))
+    replica = Replica()
+    agent = RemoteAgent(directory, slices=("nvidia",), workers=lambda: [replica])
+    await agent.load(LoadOrder("m#1", dataclasses.replace(gpu(0), node="gpu-b")))
+    assert replica.hosts == [directory.session("gpu-b")]

@@ -15,6 +15,7 @@ from omnia_infer.inference.engines.launch import InsufficientMemory
 if TYPE_CHECKING:
     from omnia_infer.inference.agents.coordinator.session import AgentSession
     from omnia_infer.inference.agents.messages import LoadOrder
+    from omnia_infer.inference.agents.supervisor import ReplicaTarget
 
 
 class RemoteRun:
@@ -37,9 +38,12 @@ class RemoteRun:
         ReasonCode.PORT_IN_USE: PortTaken,
     }
 
-    def __init__(self, session: "AgentSession", order: "LoadOrder") -> None:
+    def __init__(self, session: "AgentSession", order: "LoadOrder",
+                 target: Optional["ReplicaTarget"] = None) -> None:
+        """``target``: where its requests go, on another machine; None: its loopback port."""
         self._session = session
         self.order = order
+        self.target = target
         #: Its process tree's leader, once spawned.
         self.pid = 0
         self._code: Optional[int] = None

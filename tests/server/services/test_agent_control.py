@@ -17,7 +17,7 @@ BEARER = f"Bearer {SECRET}"
 
 
 def _control():
-    return AgentControl(AgentDirectory(poll_seconds=0.01), SECRET)
+    return AgentControl(AgentDirectory(poll_seconds=0.01, epoch_start=1), SECRET)
 
 
 def test_the_secret_is_compared_in_constant_time(monkeypatch):

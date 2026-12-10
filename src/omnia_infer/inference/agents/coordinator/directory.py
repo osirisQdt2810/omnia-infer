@@ -1,21 +1,31 @@
 """``AgentDirectory``: every agent process that has registered with this coordinator, by id: their
 sessions and leases, and the one place an agent is declared lost (§5.2).
 
-Holds: ``AgentMetrics`` (the agents as ``/metrics`` shows them, ``serve --agents per-gpu``
-only: a desktop's ``/metrics`` never changes), ``AgentDirectory``.
+An agent of this host is known by the run's secret; another machine's (a node, 0.14) by its node
+token, whose name is the node: it must register under that name, meet this coordinator's terms
+(:class:`NodeTerms`: the same minor version and platform), and say where its proxy is. Its session
+gets a lease of its own, a data token for its proxy, and an epoch from a base drawn at random for
+each run of the coordinator, so a node that outlived a restart never reuses an epoch.
+
+Holds: ``AgentRefused``, ``NodeTerms``, ``AgentMetrics`` (the agents as ``/metrics`` shows them,
+``serve --agents per-gpu`` or nodes only: a desktop's ``/metrics`` never changes),
+``AgentDirectory``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import itertools
 import logging
+import secrets
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Mapping, Optional
 
 from omnia_infer.inference.agents.coordinator.session import AgentSession
 from omnia_infer.inference.agents.protocol import (
+    AgentPaths,
     Beat,
     CommandBatch,
     CommandPoll,
@@ -27,70 +37,160 @@ from omnia_infer.inference.agents.protocol import (
 
 if TYPE_CHECKING:
     from omnia_infer.core.telemetry import MetricRegistry
+    from omnia_infer.inference.agents.coordinator.dataplane import NodeRoutes
+    from omnia_infer.inference.engines.launch import HostPaths
 
 _LOG = logging.getLogger(__name__)
+#: One remote node as ``/metrics`` shows it: its name, live, seconds since its last report, and
+#: its running replicas.
+NodeRow = tuple[str, bool, float, int]
+
+
+class AgentRefused(PermissionError):
+    """A node may not register: another name than its token's, another version or platform than
+    this coordinator's, or no secure proxy. Registering again cannot help (403)."""
+
+
+@dataclasses.dataclass(frozen=True)
+class NodeTerms:
+    """What a node must share with this coordinator in 0.14: the ``major.minor`` version and the
+    platform (``linux/cuda``), as its launches are built from this host's environment; and the
+    slices it may offer (none named: any)."""
+
+    version: str
+    platform: str
+    slices: tuple[str, ...] = ()
+
+    @staticmethod
+    def minor(version: str) -> str:
+        """``0.14.2`` -> ``0.14``."""
+        return ".".join(version.split(".")[:2])
+
+    def refusal(self, registration: Registration) -> str:
+        """Why ``registration`` does not meet these terms; "" when it does."""
+        if self.minor(registration.agent_version) != self.version:
+            return (f"agent version {registration.agent_version or '?'} is not this "
+                    f"coordinator's {self.version}")
+        if registration.platform != self.platform:
+            return (f"platform {registration.platform or '?'} is not this coordinator's "
+                    f"{self.platform}")
+        return ""
 
 
 class AgentMetrics:
-    """``omnia_infer_agents{state}`` and ``omnia_infer_agent_losses_total{agent,reason}``. The
-    ``agent`` label takes only the ids the fleet started (GPUs + 1); any other is ``other``."""
+    """``omnia_infer_agents{state}`` and ``omnia_infer_agent_losses_total{agent,reason}``, and with
+    nodes ``omnia_infer_node_up``, ``omnia_infer_node_report_age_seconds`` and
+    ``omnia_infer_node_replicas`` (``{node}``). The ``agent`` label takes only the ids the fleet
+    started (GPUs + 1) and the names of issued node tokens; any other is ``other``."""
 
     def __init__(self, registry: "MetricRegistry", directory_view: Callable[[], tuple[int, int]],
-                 *, agents: Iterable[str] = ()) -> None:
-        """``directory_view()``: ``(live, lost)`` right now."""
+                 *, agents: Iterable[str] = (),
+                 nodes: Optional[Callable[[], Iterable[NodeRow]]] = None,
+                 node_names: Callable[[], Iterable[str]] = tuple) -> None:
+        """``directory_view()``: ``(live, lost)`` right now; ``nodes()``: one row per node
+        (None: no nodes, and no node families); ``node_names()``: the issued node tokens'."""
         self._view = directory_view
         self._agents = frozenset(agents)
+        self._node_names = node_names
         registry.gauge("omnia_infer_agents",
                        "Node agent processes: live (holding a lease) or lost.",
                        ("state",), self._read)
         self._losses = registry.counter(
             "omnia_infer_agent_losses_total",
             "Node agents lost: its lease ran out, its process exited, it registered again "
-            "(replaced), or it was killed after staying lost (fenced).", ("agent", "reason"))
+            "(replaced), it was killed after staying lost (fenced), its proxy could not be "
+            "reached (unreachable), or its token was revoked.", ("agent", "reason"))
+        if nodes is not None:
+            self._nodes = nodes
+            registry.gauge("omnia_infer_node_up", "A remote node: 1 live, 0 lost.", ("node",),
+                           lambda: self._rows(1))
+            registry.gauge("omnia_infer_node_report_age_seconds",
+                           "Seconds since a remote node last reported.", ("node",),
+                           lambda: self._rows(2))
+            registry.gauge("omnia_infer_node_replicas",
+                           "Replicas a remote node runs, as it last reported.", ("node",),
+                           lambda: self._rows(3))
 
     def _read(self) -> list[tuple[Mapping[str, str], float]]:
         live, lost = self._view()
         return [({"state": "live"}, float(live)), ({"state": "lost"}, float(lost))]
 
+    def _rows(self, column: int) -> list[tuple[Mapping[str, str], float]]:
+        return [({"node": row[0]}, float(row[column])) for row in self._nodes()]
+
     def lost(self, agent_id: str, reason: str) -> None:
-        self._losses.inc(agent=agent_id if agent_id in self._agents else "other", reason=reason)
+        known = agent_id in self._agents or agent_id in set(self._node_names())
+        self._losses.inc(agent=agent_id if known else "other", reason=reason)
 
 
 class AgentDirectory:
     """Registers agents (a new epoch each time), renews their leases on each report, hands them
     their commands, and loses them: when a lease runs out (its own watch), when the fleet sees
-    the process exit, or when the agent registers again. Each loss is counted and told to the
-    listeners (``ModelManager.revive``), unless the directory is closed (shutting down)."""
+    the process exit, when a node's proxy stays out of reach, or when the agent registers again.
+    Each loss is counted and told to the listeners (``ModelManager.revive``), unless the
+    directory is closed (shutting down)."""
 
     #: How many times a heartbeat the watch looks for expired leases.
     watch_per_heartbeat: ClassVar[int] = 4
+    #: A node reports this many times a lease.
+    node_beats_per_lease: ClassVar[int] = 5
 
     def __init__(self, *, lease_seconds: float = 5.0, heartbeat_seconds: float = 1.0,
-                 poll_seconds: float = 2.0, clock: Callable[[], float] = time.monotonic,
+                 poll_seconds: float = 2.0, node_lease_seconds: float = 5.0,
+                 terms: Optional[NodeTerms] = None, routes: Optional["NodeRoutes"] = None,
+                 paths: Optional["HostPaths"] = None,
+                 issued: Optional[Callable[[str], bool]] = None,
+                 epoch_start: Optional[int] = None, clock: Callable[[], float] = time.monotonic,
                  metrics: Optional[AgentMetrics] = None) -> None:
+        """``node_lease_seconds``, ``terms``, ``routes`` (to the nodes' proxies), ``paths`` (this
+        host's folders, by token in what a node is sent) and ``issued(node)`` (whether its
+        token is still issued, so an expiry says ``revoked``) are for nodes. ``epoch_start``:
+        the first epoch (a random 30-bit base when None)."""
         self.lease_seconds = lease_seconds
         self.heartbeat_seconds = heartbeat_seconds
         self.poll_seconds = poll_seconds
+        self.node_lease_seconds = node_lease_seconds
+        self.terms = terms
+        self.routes = routes
+        self.paths = paths
         self.metrics = metrics
+        self._issued = issued
         self._clock = clock
         self._sessions: dict[str, AgentSession] = {}
-        self._epochs = itertools.count(1)
+        start = epoch_start if epoch_start is not None else secrets.randbelow(2 ** 30) + 1
+        self._epochs = itertools.count(start)
         self._listeners: list[Callable[[str], None]] = []
         self._closed = False
         self._watch: Optional[asyncio.Task] = None
 
     # --- the three calls -------------------------------------------------------------------------
-    def register(self, registration: Registration) -> Lease:
+    def register(self, registration: Registration, *, node: str = "") -> Lease:
         """A new session for ``registration.agent_id``, replacing (and losing) any live one. Its
         snapshot replaces whatever was held for it, and every replica it reports running is
-        ordered to unload: v1 adopts nothing."""
+        ordered to unload: v1 adopts nothing. ``node``: the node its credential names ("" for
+        this host's own agent).
+
+        Raises:
+            AgentRefused: a node registering under another name, against the terms, or with no
+                secure proxy; or an id another kind of agent holds.
+        """
         agent_id = registration.agent_id
+        if node:
+            self._admit(registration, node)
         old = self._sessions.get(agent_id)
+        if old is not None and old.node != node:
+            raise AgentRefused(f"agent id {agent_id!r} is taken by another agent")
         if old is not None and not old.lost:
+            if node:
+                _LOG.warning("node %s registered again while live: one agent per token", node)
             self._lose(old, "replaced")
         epoch = next(self._epochs)
-        session = AgentSession(agent_id, epoch, registration,
-                               expires_at=self._clock() + self.lease_seconds)
+        lease = self.node_lease_seconds if node else self.lease_seconds
+        beat = lease / self.node_beats_per_lease if node else self.heartbeat_seconds
+        token = secrets.token_urlsafe(32) if node else ""
+        session = AgentSession(agent_id, epoch, registration, expires_at=self._clock() + lease,
+                               node=node, lease_seconds=lease, data_token=token,
+                               routes=self.routes, paths=self.paths)
         self._sessions[agent_id] = session
         running = session.running()
         for replica in running:
@@ -99,21 +199,40 @@ class AgentDirectory:
         devices = sum(len(s.devices) for s in registration.snapshot.slices)
         _LOG.info("agent %s registered (epoch %d, %d device(s), %d replica(s) to unload)",
                   agent_id, epoch, devices, len(running))
-        return Lease(epoch, self.lease_seconds, self.heartbeat_seconds, self.poll_seconds)
+        return Lease(epoch, lease, beat, self.poll_seconds, token)
 
-    def report(self, report: Report) -> Beat:
+    def _admit(self, registration: Registration, node: str) -> None:
+        if registration.agent_id != node:
+            raise AgentRefused(f"a token of node {node!r} cannot register as "
+                               f"{registration.agent_id!r}")
+        if not AgentPaths.secure(registration.data_url):
+            raise AgentRefused(f"node {node} needs an https data_url, got "
+                               f"{registration.data_url or 'none'}")
+        if self.terms is None:
+            return
+        refusal = self.terms.refusal(registration)
+        if refusal:
+            raise AgentRefused(f"node {node}: {refusal}")
+        offered = {s.name for s in registration.snapshot.slices}
+        ignored = sorted(offered - set(self.terms.slices)) if self.terms.slices else []
+        if ignored:
+            _LOG.warning("node %s offers %s, not in [nodes] slices: ignored", node,
+                         ", ".join(ignored))
+
+    def report(self, report: Report, *, node: str = "") -> Beat:
         """Apply ``report`` and renew the lease; ``reregister`` for an epoch it does not hold
-        live."""
-        session = self._current(report.agent_id, report.epoch)
+        live, or a session ``node`` does not own."""
+        session = self._current(report.agent_id, report.epoch, node)
         if session is None:
             return Beat(reregister=True)
-        session.apply(report, expires_at=self._clock() + self.lease_seconds)
+        session.apply(report, expires_at=self._clock() + session.lease_seconds)
         return Beat()
 
-    async def commands(self, poll: CommandPoll) -> CommandBatch:
+    async def commands(self, poll: CommandPoll, *, node: str = "") -> CommandBatch:
         """The commands not yet acknowledged (a long-poll of up to ``poll_seconds``);
-        ``reregister`` for an epoch it does not hold live, or once it is lost meanwhile."""
-        session = self._current(poll.agent_id, poll.epoch)
+        ``reregister`` for an epoch it does not hold live (or a session ``node`` does not own),
+        or once it is lost meanwhile."""
+        session = self._current(poll.agent_id, poll.epoch, node)
         if session is None:
             return CommandBatch(reregister=True)
         commands = await session.take(poll.acked, self.poll_seconds)
@@ -121,9 +240,9 @@ class AgentDirectory:
             return CommandBatch(reregister=True)
         return CommandBatch(commands)
 
-    def _current(self, agent_id: str, epoch: int) -> Optional[AgentSession]:
+    def _current(self, agent_id: str, epoch: int, node: str) -> Optional[AgentSession]:
         session = self._sessions.get(agent_id)
-        if session is None or session.lost or session.epoch != epoch:
+        if session is None or session.lost or session.epoch != epoch or session.node != node:
             return None
         return session
 
@@ -135,6 +254,16 @@ class AgentDirectory:
     def session(self, agent_id: str) -> Optional[AgentSession]:
         """``agent_id``'s latest session, live or lost; None when it never registered."""
         return self._sessions.get(agent_id)
+
+    def nodes(self) -> tuple[AgentSession, ...]:
+        """The latest session of every remote node, live or lost."""
+        return tuple(s for s in self._sessions.values() if s.node)
+
+    def node_rows(self) -> list[NodeRow]:
+        """Every remote node as ``/metrics`` shows it."""
+        now = self._clock()
+        return [(s.node, not s.lost, max(0.0, now - s.reported_at), len(s.running()))
+                for s in self.nodes()]
 
     def host_of(self, device_id: str) -> Optional[AgentSession]:
         """The live session whose agent holds ``device_id``."""
@@ -179,24 +308,29 @@ class AgentDirectory:
                 _LOG.exception("a listener of agent %s's loss failed", session.agent_id)
 
     def expire(self) -> None:
-        """Lose every live session whose lease has run out; nothing once closed (the agents
-        are being stopped, and stop reporting)."""
+        """Lose every live session whose lease has run out (a node whose token is no longer
+        issued as ``revoked``); nothing once closed (the agents are being stopped, and stop
+        reporting)."""
         if self._closed:
             return
         now = self._clock()
         for session in self.sessions():
             if now > session.expires_at:
-                self._lose(session, "lease")
+                revoked = session.node and self._issued is not None \
+                    and not self._issued(session.node)
+                self._lose(session, "revoked" if revoked else "lease")
 
     # --- life ------------------------------------------------------------------------------------
     def start(self) -> None:
-        """Watch the leases, :attr:`watch_per_heartbeat` times a heartbeat."""
+        """Watch the leases, :attr:`watch_per_heartbeat` times a heartbeat (a node's, when
+        shorter)."""
         if self._watch is None:
             self._watch = asyncio.ensure_future(self._watching())
 
     async def _watching(self) -> None:
+        beat = min(self.heartbeat_seconds, self.node_lease_seconds / self.node_beats_per_lease)
         while True:
-            await asyncio.sleep(self.heartbeat_seconds / self.watch_per_heartbeat)
+            await asyncio.sleep(beat / self.watch_per_heartbeat)
             self.expire()
 
     async def stop(self) -> None:

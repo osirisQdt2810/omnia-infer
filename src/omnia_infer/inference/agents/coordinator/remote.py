@@ -1,11 +1,13 @@
-"""``RemoteAgent``: every agent process of this host as the coordinator's one ``NodeAgent``
-(§5.5, phase 2). Its devices are the union of the live agents' last snapshots; a replica runs on
-the agent that holds its seat's device. ``ModelManager``, ``Placement`` and their views are the
-same as over ``LocalAgent``."""
+"""``RemoteAgent``: every agent process of this host, and of every node that joined, as the
+coordinator's one ``NodeAgent`` (§5.5, phases 2 and 3). Its devices are the union of the live
+agents' last snapshots, this host's first, then each node's by name; a replica runs on the agent
+that holds its seat's device. A node's device takes a model only if that node holds its engine
+for the mode and its weights (:meth:`RemoteAgent.accepts`); this host's take anything (one home).
+``ModelManager``, ``Placement`` and their views are the same as over ``LocalAgent``."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Iterable, Sequence
+from typing import TYPE_CHECKING, Callable, Iterable, Optional, Sequence
 
 from omnia_infer.inference.agents.messages import LoadSnapshot, ReplicaLoad, SliceReport
 from omnia_infer.inference.agents.node import AgentLost
@@ -13,6 +15,7 @@ from omnia_infer.inference.agents.supervisor import ReplicaProcess, SupervisingA
 from omnia_infer.inference.engines.gauges import EngineLoad
 
 if TYPE_CHECKING:
+    from omnia_infer.devices import Device
     from omnia_infer.inference.agents.coordinator.directory import AgentDirectory
     from omnia_infer.inference.agents.coordinator.session import AgentSession
     from omnia_infer.inference.agents.messages import LoadOrder
@@ -34,12 +37,41 @@ class RemoteAgent(SupervisingAgent):
         return self._slices
 
     def inventory(self, slice_name: str) -> SliceReport:
-        """The live agents' devices of ``slice_name``, as last reported, in index order: a lost
-        agent's devices are not among them (never double-booked)."""
+        """The live agents' devices of ``slice_name``, as last reported: this host's first, then
+        each node's, each in index order. A lost agent's devices are not among them (never
+        double-booked)."""
         if slice_name not in self._slices:
             raise KeyError(slice_name)
         devices = [d for s in self.directory.sessions() for d in s.devices(slice_name)]
-        return SliceReport(slice_name, tuple(sorted(devices, key=lambda d: d.device.index)))
+        return SliceReport(slice_name, tuple(sorted(
+            devices, key=lambda d: (d.device.node, d.device.index))))
+
+    # --- what a node holds ---------------------------------------------------------------------
+    def accepts(self, engine: str, model: str,
+                mode: str) -> Optional[Callable[["Device"], bool]]:
+        """A device of this host always; a node's only while it is live and holds ``engine``
+        for ``mode`` and ``model``'s weights."""
+        def accepted(device: "Device") -> bool:
+            if not device.node:
+                return True
+            session = self.directory.session(device.node)
+            if session is None or session.lost:
+                return False
+            held = session.installed()
+            return held.holds_engine(engine, mode) and held.holds_model(model)
+
+        return accepted
+
+    def holds_engine(self, engine: str, mode: str) -> bool:
+        """Whether a live node holds ``engine`` prepared for ``mode``."""
+        return any(s.installed().holds_engine(engine, mode) for s in self._live_nodes())
+
+    def holds_model(self, model: str) -> bool:
+        """Whether a live node holds ``model``'s weights."""
+        return any(s.installed().holds_model(model) for s in self._live_nodes())
+
+    def _live_nodes(self) -> Iterable["AgentSession"]:
+        return (s for s in self.directory.sessions() if s.node)
 
     async def engine_load(self) -> LoadSnapshot:
         """Every running replica's engine load, as its agent last reported it; unknown where it

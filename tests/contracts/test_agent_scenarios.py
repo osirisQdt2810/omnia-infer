@@ -45,7 +45,7 @@ def test_there_are_scenarios():
 @pytest.mark.parametrize("path", SCENARIOS, ids=lambda p: p.stem)
 async def test_each_scenario_replays(path):
     clock = Clock()
-    directory = AgentDirectory(clock=clock, poll_seconds=0.01)
+    directory = AgentDirectory(clock=clock, poll_seconds=0.01, epoch_start=1)
     app = AgentApp(AgentControl(directory, SECRET)).build()
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:

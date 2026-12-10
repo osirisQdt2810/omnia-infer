@@ -45,7 +45,7 @@ async def test_a_full_register_report_commands_exchange():
                                  content=b'{"agent_id": "cpu", "epoch": %d}' % lease["epoch"])
         batch = await client.post(AgentPaths.POLL_COMMANDS, headers=auth,
                                   content=b'{"agent_id": "cpu", "epoch": %d}' % lease["epoch"])
-    assert lease["epoch"] == 1
+    assert lease["epoch"] >= 1
     assert (beat.status_code, beat.json()) == (200, {})
     assert (batch.status_code, batch.json()) == (200, {})
 

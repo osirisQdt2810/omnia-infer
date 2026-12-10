@@ -3,14 +3,15 @@ replica, the commands, and the drain marks. ``LocalAgent`` supervises this machi
 in-process; ``RemoteAgent`` supervises the coordinator's handles on processes that agent
 processes run, each through the :class:`ReplicaHost` its device lives on.
 
-Holds: ``ReplicaRun`` (one run's process tree, wherever it lives), ``ReplicaHost`` (where a run
-is started), ``ReplicaProcess`` (one replica, as an agent supervises it), ``SupervisingAgent``.
+Holds: ``ReplicaTarget`` (where a run's requests go, when not straight to its loopback port),
+``ReplicaRun`` (one run's process tree, wherever it lives), ``ReplicaHost`` (where a run is
+started), ``ReplicaProcess`` (one replica, as an agent supervises it), ``SupervisingAgent``.
 """
 
 from __future__ import annotations
 
 import abc
-from typing import TYPE_CHECKING, Callable, Iterable, Optional, Protocol
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Protocol
 
 from omnia_infer.inference.agents.messages import (
     LoadOrder,
@@ -20,13 +21,37 @@ from omnia_infer.inference.agents.messages import (
 from omnia_infer.inference.agents.node import NodeAgent, UnknownReplica
 
 if TYPE_CHECKING:
+    import httpx
+
     from omnia_infer.devices import Device
     from omnia_infer.inference.engines.launch import WorkerLaunch
 
 
+class ReplicaTarget(Protocol):
+    """Where one run's requests go when it is on another machine: its node agent's proxy, with
+    the headers that name the run and carry the node's data token."""
+
+    client: "httpx.AsyncClient"
+
+    def url(self, path: str) -> str: ...
+
+    def headers(self) -> Mapping[str, str]:
+        """The bearer data token and ``X-Omnia-Replica``."""
+        ...
+
+    def reached(self) -> None:
+        """An answer came back from the node."""
+        ...
+
+    def unreachable(self) -> None:
+        """No connection to the node could be made."""
+        ...
+
+
 class ReplicaRun(Protocol):
     """One run of a replica: its process tree, on this machine (a ``ProcessTree`` satisfies the
-    first half) or on an agent process (``RemoteRun``)."""
+    first half) or on an agent process (``RemoteRun``). A run on another machine also has a
+    ``target`` (a :class:`ReplicaTarget`); any other's requests go to its loopback port."""
 
     @property
     def pid(self) -> int: ...
