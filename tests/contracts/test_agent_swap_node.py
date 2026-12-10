@@ -67,7 +67,7 @@ class Coordinator:
         self.port = free_port()
         platform = Environment.from_report(MachineProbe().report()).platform.family
         self.routes = NodeRoutes(verify=NodeRoutes.context(self.certs.ca),
-                                 on_unreachable=lambda _node: None)
+                                 on_unreachable=lambda _node, _epoch: None)
         self.directory = AgentDirectory(
             node_lease_seconds=LEASE, poll_seconds=0.3, routes=self.routes,
             terms=NodeTerms(NodeTerms.minor(omnia_infer.__version__), platform),

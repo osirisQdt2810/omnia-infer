@@ -20,7 +20,7 @@ def _session(node="gpu-b", epoch=5, url="https://gpu-b.example:8724/"):
 
 def _routes(verify=True):
     lost = []
-    return NodeRoutes(verify=verify, on_unreachable=lost.append), lost
+    return NodeRoutes(verify=verify, on_unreachable=lambda node, _epoch: lost.append(node)), lost
 
 
 async def test_one_client_per_node_without_the_environments_proxy(monkeypatch):

@@ -279,10 +279,12 @@ class AgentDirectory:
         """Call ``listener(agent_id)`` after each agent lost (never once :meth:`close` d)."""
         self._listeners.append(listener)
 
-    def lose(self, agent_id: str, reason: str) -> None:
-        """Lose ``agent_id``'s live session; nothing when there is none (idempotent)."""
+    def lose(self, agent_id: str, reason: str, *, epoch: Optional[int] = None) -> None:
+        """Lose ``agent_id``'s live session; nothing when there is none (idempotent), or when
+        ``epoch`` names another one (an older session's failure never loses a newer one)."""
         session = self._sessions.get(agent_id)
-        if session is not None and not session.lost:
+        if session is not None and not session.lost \
+                and (epoch is None or session.epoch == epoch):
             self._lose(session, reason)
 
     def fence(self, agent_id: str) -> None:

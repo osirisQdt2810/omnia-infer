@@ -295,7 +295,8 @@ class Container:
         self.node_tokens = store
         self.node_routes = NodeRoutes(
             verify=NodeRoutes.context(nodes.ca),
-            on_unreachable=lambda node: self.agent_directory.lose(node, "unreachable"))
+            on_unreachable=lambda node, epoch: self.agent_directory.lose(
+                node, "unreachable", epoch=epoch))
         terms = NodeTerms(NodeTerms.minor(self.version), self.environment.platform.family,
                           nodes.slices or tuple(probes))
         _LOG.info("remote nodes dial %s:%d (%s)", nodes.host, nodes.port,
