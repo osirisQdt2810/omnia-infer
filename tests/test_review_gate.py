@@ -77,6 +77,16 @@ class TestCodeRabbitsVerdict:
         outcome = GATE.CodeRabbitReading(HEAD, [], [], [notice], []).judge()
         assert outcome.verdict == GATE.BLOCKING and outcome.reason.startswith("config:")
 
+    def test_a_pause_naming_the_head_by_its_short_sha_blocks(self):
+        notice = {"user": {"login": "coderabbitai[bot]"},
+                  "body": f"> ## Reviews paused\n> \n> - **Commit**: [{HEAD[:7]}](<link>)\n"}
+        assert GATE.CodeRabbitReading(HEAD, [], [], [notice], []).judge().verdict == GATE.BLOCKING
+
+    def test_a_pause_about_another_commit_is_ignored(self):
+        notice = {"user": {"login": "coderabbitai[bot]"}, "updated_at": "2026-12-10T14:00:00Z",
+                  "body": "> ## Reviews paused\n> \n> - **Commit**: [0a1b2c3](<link>)\n"}
+        assert GATE.CodeRabbitReading(HEAD, [], [], [notice], [], SINCE).judge() is None
+
     def test_an_open_minor_thread_blocks_and_is_listed(self):
         outcome = reading("reviewed_unresolved_minor").judge()
         assert outcome.verdict == GATE.BLOCKING
