@@ -289,9 +289,10 @@ class Placement:
                         # Every GPU it may hold runs models this one cannot share: give up an
                         # idle one, so a GPU it can take is free to hold (nothing busy goes).
                         idle_elsewhere = self._idle_gpu(running, held_ids)
-                        if idle_elsewhere:
-                            for resident in idle_elsewhere:
-                                await resident.worker.unload("making room for another model")
+                        takes = [d for d in eligible if d.id not in held_ids and d.is_free
+                                 and (d.has_room(need) or offloadable)]
+                        if idle_elsewhere and takes:
+                            await self._give_up(idle_elsewhere)
                             continue
                         raise EngineBusy(f"the {self.max_gpus} GPU(s) this server may hold are "
                                          "held, and none of them can run this model")
@@ -324,6 +325,21 @@ class Placement:
                 await changed.wait()
         finally:
             for resident in draining:
+                resident.pool.undrain()
+
+    @staticmethod
+    async def _give_up(residents: Sequence[Resident]) -> None:
+        """Unload ``residents`` (one GPU's, all idle): every door closed before the first
+        unload, so none admits a request while another is going; a resident that became busy
+        meanwhile stays. The doors open again after, however this ends."""
+        for resident in residents:
+            resident.pool.drain()
+        try:
+            for resident in residents:
+                if resident.idle:
+                    await resident.worker.unload("making room for another model")
+        finally:
+            for resident in residents:
                 resident.pool.undrain()
 
     @staticmethod

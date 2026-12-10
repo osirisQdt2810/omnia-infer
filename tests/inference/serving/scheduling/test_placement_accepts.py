@@ -112,3 +112,24 @@ async def test_an_offload_is_bounded_by_its_seats_own_ram():
     seat = await _place(placement, 9000, _everyone(a, b), offloadable=True)
     assert seat.device.id == "gpu-b/nvidia:0" and seat.offload == pytest.approx(0.12)
     assert set(asked) == {"gpu-a", "gpu-b"}
+
+
+async def test_nothing_is_given_up_for_a_gpu_that_could_not_take_the_model_anyway():
+    a0, b0 = NodeCard("gpu-a", 0), NodeCard("gpu-b", 0, total=4000)
+    x = a0.resident("x", 20000, idle_for=60)
+    placement = Placement(CardProbe(a0, b0), max_gpus=1)
+    with pytest.raises(EngineBusy):
+        await placement.place(8000, _everyone(a0), accepts=_on("gpu-b"))
+    assert x.worker.running
+
+
+async def test_every_door_on_the_gpu_given_up_closes_before_the_first_unload():
+    a0, b0 = NodeCard("gpu-a", 0), NodeCard("gpu-b", 0)
+    x = a0.resident("x", 10000, idle_for=60)
+    y = a0.resident("y", 10000, idle_for=50)
+    seen = []
+    x.worker._on_unload = lambda: seen.append((x.pool.draining, y.pool.draining))
+    placement = Placement(CardProbe(a0, b0), max_gpus=1)
+    seat = await _place(placement, 8000, _everyone(a0), accepts=_on("gpu-b"))
+    assert seat.device.node == "gpu-b" and seen == [(True, True)]
+    assert not x.pool.draining and not y.pool.draining
