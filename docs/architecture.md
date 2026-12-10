@@ -412,7 +412,7 @@ loopback port of the coordinator's own. Simplifications, each to be lifted addit
   is queued; a run is ended only when a snapshot after its `SPAWNED` no longer shows it;
 - the commands are `place` and `unload` (a oneof); `drain`/`undrain` stay on the coordinator
   (with the direct data path, below, the gateway's door is the only way in), `report` is
-  unneeded, and `fetch`/`prepare` come with 0.14;
+  unneeded, and `fetch`/`prepare` come with 0.14.1 (0.14 reports holdings, section 6.7);
 - no adoption: an agent that registers again is told to unload every replica it reports, and
   its models start again wherever placement puts them;
 - the timing is the coordinator's: a 5 s lease, a 1 s heartbeat, a 2 s long-poll. A lease runs
@@ -427,6 +427,33 @@ The Python dataclasses keep their attribute names; `ProtoJson`'s schema maps the
 on the wire (`offload` is `offload_fraction`, `kv_usage` is `kv_usage_fraction`, an
 eligibility's `reason` is its `detail`), and `tests/contracts/` checks every message against the
 descriptor set.
+
+**As built in 0.14 (remote agents, D18).** Other machines' agents speak the same v1, every
+change an additive proto3 field or enum value (`buf breaking` stays green):
+
+- **Identity.** A node agent dials the coordinator's `[nodes]` listener, a second listener of
+  its own with TLS, and presents a node token (`token issue --node`), kept in a store of its
+  own (`state/node_tokens.json`). The token's name is the node: it registers under that name
+  only (403 otherwise), and a report or poll made with another node's token is told to
+  register again. Its registration carries `data_url` (its proxy) and `platform`
+  (`linux/cuda`); a node of another minor version or platform is refused (403), as its launches
+  are built from the coordinator's own environment.
+- **Holdings.** Each snapshot carries `installed`: the engines prepared on the node (an
+  operator's own binary aside) with their modes, and the models whose weights are in its
+  weights folder. Every device a node reports is stamped with its node (`gpu-b/nvidia:0`), and
+  stripped again in what it is sent; this host's agents keep 0.13's ids and bytes.
+- **Lease and epochs.** A node's lease is `[nodes] lease_seconds` (5 by default), its heartbeat a
+  fifth of it; this host's agents keep 0.13's timing. Each registration gets a data token for
+  its proxy (`Lease.data_token`, new at every epoch). Epochs start at a random 30-bit base for
+  each run of the coordinator, so the epochs of a node that outlived a restart are never reused.
+- **No exit on orphan.** A node agent cut off for three leases unloads everything and keeps
+  registering, with a backoff: nothing on its machine would start it again. A refusal (a
+  revoked token, another version) is still exit 2; with `--token-file` the token is read again
+  first, so a rotated token needs no restart.
+- **Still no adoption.** A node that registers again (after a partition, or a coordinator
+  restart) is told to unload what it reports; its models start again wherever placement puts
+  them. A node ends what its last run left behind at its next start (Linux: an orphan ledger,
+  and only engines carrying its mark).
 
 ### 5.3 Data path: proxy through the agent, or route directly
 
@@ -447,8 +474,20 @@ it, so a request is resent with certainty that it had not started (through a pro
 ambiguous); a stalled control plane (a paused agent) never stalls the data path, so the
 requests its engines hold finish; and the hot path stays byte-identical to the in-process one,
 so the two modes compare like for like. On one host nothing is exposed either way: engines
-still bind 127.0.0.1. The seam for 0.14 is the replica's target, `127.0.0.1:<port>` today and
-the agent's proxy then.
+still bind 127.0.0.1. The seam is the replica's target: `127.0.0.1:<port>` for this host's
+agents, the agent's proxy for another machine's (0.14).
+
+**Phase 3 proxies (0.14).** A replica on another machine is reached through its node agent's
+data port (`ReplicaProxy`), never at its engine's port: over TLS checked against the operator's
+CA (`[nodes] ca`), with the node's data token for the epoch and `X-Omnia-Replica: <replica
+id>/<generation>`. The certainty of phase 2 is kept: the proxy answers `503` with
+`X-Omnia-Unsent: 1` when nothing reached an engine (a run it does not hold, or an engine that
+refused the connection), and that, like a connection to the proxy that could not be made, is
+sent again within `load_wait_seconds`; anything after the proxy began to forward is never sent
+again. Streams pass through chunk by chunk, and a caller that leaves closes the engine's
+response at once. A node whose proxy cannot be connected to three times in a row is lost
+(`unreachable`) as a lease that runs out is, and the requests it held on quiet connections fail
+then. This host's agents keep the direct path: a `per-gpu` request is byte-identical to 0.13's.
 
 Client → replica routing that bypasses the gateway altogether is **not** offered: the gateway is
 where tokens, quotas, accounting and the KV-aware choice happen. On Kubernetes the "direct" path
@@ -523,6 +562,11 @@ rather than through the agent (section 5.3).
 
 **Phase 3: remote agents.** Agents on other hosts join with a node token over TLS. Nothing in the
 coordinator changes; placement simply sees more slices, with a `node` label for locality.
+
+As built in 0.14: `omnia-infer agent --coordinator https://gw:8723 --agent-id gpu-b
+--data-listen ...` on the other host, `[nodes]` on the gateway, with `serve --agents per-gpu`
+(local agents and nodes) or `--agents none` (nodes only). A cluster is homogeneous in 0.14: every
+node shares the gateway's OS and accelerator family and its minor version.
 
 ```mermaid
 flowchart LR
@@ -712,12 +756,19 @@ they gain a node dimension:
 | 0.8 rule | Cluster form |
 |---|---|
 | a. best fit on a held GPU | best fit over held GPUs on all agents; tie-break by **locality**: an agent that already has the weights on disk (no fetch), then one with fewer replicas of the same model (spread for availability) |
-| b. a new GPU while fewer than `max_gpus` are held | `max_gpus` becomes a budget per agent (desktop: unchanged meaning) and optionally a cluster-wide cap |
+| b. a new GPU while fewer than `max_gpus` are held | `max_gpus` caps the GPUs held on every node together (D19, 0.14; desktop: unchanged meaning); a node limits itself with `--device` |
 | c. unload LRU idle models | the same, per device; the coordinator knows idleness from heartbeats |
 | d. bounded CPU offload | the agent reports host RAM; the offload decision uses that agent's RAM |
 | e. FIFO waits and draining | one FIFO queue of pending loads **per device pool** (all GPUs of a kind); draining is a `drain` command; the wait wakes on events from agents, never by polling |
 | `exclusive` | each agent reads its own process owners and reports eligibility per device; the coordinator never seats on an ineligible device |
 | a model never spans GPUs | stays true for single-GPU engines; a replica with tensor parallelism asks for *k* GPUs on **one** agent (multi-node tensor/pipeline parallel is an engine concern, see 6.5) |
+
+**As built in 0.14.** A model is placed on a node's device only if that node holds its engine
+for the mode and its weights (`NodeAgent.accepts`, from the snapshot's `installed`); this host's
+devices take anything (one home). A model's offload is bounded by the RAM of its seat's own
+machine. When every GPU `max_gpus` lets the server hold is one the model may not take, it is
+`engine_busy`, not `in_use_by_another_user`. Locality as a tie-break and the flakiness score are
+0.14.1's.
 
 **Optimistic placement.** The coordinator plans from heartbeats that are up to a second old; the
 agent re-checks free memory before launching and refuses rather than overcommit. A refused
@@ -804,7 +855,15 @@ a desktop the agent is constructed in-process by `serve`.
 - `--agents per-gpu` (0.13): one agent process per GPU plus one for the CPU ("virtual nodes");
   useful on a multi-GPU server for fault isolation and for testing. Each is `omnia-infer agent`
   started by `serve` with the run's secret in its environment; it takes no home lock;
-- `--agents none` (0.14): coordinator and gateway only, waiting for remote agents.
+- `--agents none` (0.14): coordinator and gateway only, waiting for remote agents (`[nodes]`
+  required); `[nodes]` with `per-gpu` serves both.
+
+**A node agent (0.14)** is the same `omnia-infer agent` with `--data-listen HOST:PORT`, its
+proxy's address, and `--data-url`, `--tls-cert`/`--tls-key`, `--ca`, `--token-file`,
+`--models-dir` and repeated `--slice` (`PROCESS.md`). Its `--coordinator` is the gateway's
+`[nodes]` listener (`--join` was the plan's name; the contract kept `--coordinator`). It reports
+what its own home holds, runs each launch with its own folders, and writes down its engines to
+end those its last run left.
 
 `serve --gpus I[,J...]` names the GPUs this server may use, in every layout (a probe's
 `indices`): an operator pins cards on a shared box with it.
@@ -1017,6 +1076,13 @@ where, and move bytes safely.
   because a request named it. Placement prefers nodes that already have the weights; with
   `auto_fetch` (off by default) the coordinator may fetch onto a chosen node.
 
+*As built in 0.14:* install state is per node, and reported, not fetched: an operator prepares
+engines and fetches weights on each node with the same `omnia-infer models prepare|fetch` there,
+and its agent reports them in every snapshot (`installed`). A model counts as installed when this
+server's home or any live node holds it, so a gateway with `--agents none` needs no weights of
+its own. A hand `[[models]]` entry and an operator's own binary stay on the gateway's host (their
+paths are its own). `fetch`/`prepare` on the wire, from a peer first, are 0.14.1's.
+
 **Evolution.** `inference/catalog` stays package data. `inference/install` moves to the agent.
 `ModelLibrary` and `InstallRecord` become per-agent reports aggregated by the coordinator. The
 `/admin/models` contract keeps its shape and gains a per-node breakdown.
@@ -1058,6 +1124,14 @@ services.
 - agent: device memory and utilisation, replica restarts, fetch throughput;
 - engines: their own metrics, scraped by the agent and re-exported with `model`, `mode`, `node`
   labels (vLLM and SGLang already export Prometheus metrics).
+
+*As built in 0.14:* with `[nodes]` configured, `/metrics` gains `omnia_infer_node_up{node}`,
+`omnia_infer_node_report_age_seconds{node}` and `omnia_infer_node_replicas{node}`, and
+`omnia_infer_agent_losses_total` counts nodes (by name, bounded by the issued node tokens) with the
+reasons `unreachable` and `revoked`; without `[nodes]` `/metrics` is byte-equal to 0.13's.
+`GET /admin/nodes` (admin scope, not in the client) shows each node's state, epoch, version,
+platform, proxy, report age, devices, replicas and holdings; `/admin/status` keeps its shape, a
+replica's `device` reading `gpu-b/nvidia:0` on a node.
 
 **Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
 crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans
@@ -1104,8 +1178,12 @@ Target, in order of need:
   preemption (6.3); fair queuing across tokens so one client cannot starve another.
 - **Tenants**: a tenant groups tokens, quotas and a model allow-list; usage is accounted per
   tenant (tokens in/out, audio seconds, images) for reporting, not billing.
-- **Node identity**: an agent joins with a node token issued by the coordinator and talks over
-  TLS (mutual TLS as an option); a node token can only register and report, never call `/v1`.
+- **Node identity** (as built in 0.14, D18): an agent joins with a node token issued by the
+  coordinator (`token issue|rotate|revoke --node`, a store of its own, rotation with a grace
+  period) and talks over TLS checked against the operator's CA; a node token can only register
+  and report, never call `/v1` or `/admin`. The gateway reaches a node's proxy over TLS with a
+  data token new at every epoch; engines still bind 127.0.0.1. Mutual TLS remains an option, not
+  built: a bearer over verified TLS suffices, and mTLS would add a certificate per node.
 - **Data handling**: prompts and audio are never logged by default; request logging is opt-in
   per tenant. KV tiers on disk or remote hold derived prompt data and are scoped per tenant when
   shared (a prefix from one tenant is never served to another unless the operator allows it).
@@ -1116,7 +1194,7 @@ Target, in order of need:
 |---|---|---|---|
 | **Single desktop** (Omnia runs it) | one: gateway + coordinator + in-process agent | none | Omnia installs and starts it; zero config |
 | **Single server** | one process (default) or `--agents per-gpu` | localhost | `scripts/` + systemd unit (today), optional tunnel |
-| **Small cluster** (a few hosts) | coordinator + gateway on one host; `omnia-infer agent --join` on others | agents dial in with a node token | same package on every host |
+| **Small cluster** (a few hosts; 0.14) | coordinator + gateway on one host (`[nodes]`, `--agents per-gpu` or `none`); `omnia-infer agent --coordinator https://... --data-listen ...` on others, under a service manager | agents dial in over TLS with a node token; the gateway reaches each node's proxy (LAN or VPN) | same package and version on every host, one OS and accelerator family; models prepared on each node |
 | **Kubernetes** | gateway/coordinator Deployment; agents as a DaemonSet (one per GPU node) or engine pods managed by Kubernetes directly | Kubernetes API | a Helm chart |
 
 **On Kubernetes, two integration levels:**
@@ -1260,7 +1338,8 @@ contract. Version numbers are indicative.
 | **0.11 Agent seam (phase 1)** (shipped in 0.11.0; the idle reaper and `/admin/stop` still stop models directly, and the agent's own free-memory check before a start moves to 0.13) | `NodeAgent` interface and data classes; `LocalAgent` in-process; the engine-adapter contract and a fake engine; normalised engine metrics; `Placement` driven by the coordinator over one agent's inventory; layer tests for the new packages | no behaviour change: the 0.8 placement tests pass unchanged through the interface |
 | **0.12 Router pipeline** (shipped in 0.12.0; saturation on engine signals deferred to 0.13's heartbeats, random tie-breaking and weighted-random pickers not built) | filters/scorers/picker as registered plugins; model profiles; approximate prefix-affinity and session-affinity scorers; saturation detector (shadow mode first, then `429`) | with 2 replicas of one model, shared-prefix workloads show higher prefix hit rate and lower TTFT than round robin |
 | **0.13 Agents on localhost (phase 2)** (shipped in 0.13.0; the data path goes direct to each replica's port, the agent proxy moving to 0.14 (D3); v1 sends whole snapshots, has only `place`/`unload`, and adopts nothing; the scenario vectors cover the coordinator's side and the swap suite, a test module driven by `OMNIA_INFER_AGENT_COMMAND`, the agent's, so no `omnia-infer conformance` command yet; the `buf` CI job lands in its own change) | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests. **The contract work (D10, D16):** `contracts/omnia/agent/v1/agent.proto` with its descriptor set checked in and the wire dataclasses verified against it; Connect-style paths (`/omnia.agent.v1.AgentControl/...`); conformance vectors and goldens; the process contract (`PROCESS.md`: argv, env, exit codes, signals); `OMNIA_INFER_AGENT_COMMAND` to run any agent executable; `--fake-devices`; `omnia-infer fake-engine` as a command | killing an agent moves its models elsewhere within one lease; no request is lost that had not started; the agent suite passes against the Python agent run as an external process (through `OMNIA_INFER_AGENT_COMMAND`) on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
-| **0.14 Remote agents (phase 3)** | `agent --join`; node tokens; TLS; per-node install state; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement; flakiness score; host-neutral launch specs (`${engine_env}`, `${models_dir}` resolved by the agent); `fetch`/`prepare` and their job events as additive v1 fields; the engine conformance suite and gauge vectors | a two-host cluster serves the catalog; weights are fetched from the origin once; `buf breaking` shows no break from 0.13; every shipped engine and stdlib worker passes the engine suite |
+| **0.14 Remote agents (phase 3)** (shipped in 0.14.0; the agent keeps `--coordinator` rather than `--join`; installs stay the operator's on each node, reported in snapshots; the cluster is homogeneous (one OS and accelerator family, one minor version); `max_gpus` is a cluster-wide cap (D19); no adoption, no mTLS; the fetch, locality, flakiness and engine-suite items move to 0.14.1) | node tokens with rotation; TLS both ways; `[nodes]` and `serve --agents none`; the agent proxy data path with its unsent marker; per-node install state (`installed`) and placement by holdings; host-neutral launch specs (`${OMNIA_HOME}`, `${OMNIA_MODELS}` resolved by the agent); node-qualified device ids; `/admin/nodes` and node metrics; a node agent that never exits when cut off, and sweeps its orphans (Linux) | a two-host cluster serves the catalog; a killed or partitioned node's models move to another node within a lease, with no unstarted request lost; `buf breaking` shows no break from 0.13; the swap suite's node leg passes on Linux, macOS and Windows CI |
+| **0.14.1 Node installs** | `fetch`/`prepare` and their job events as additive v1 fields; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement (a node that already has the weights); flakiness score; the engine conformance suite and gauge vectors | weights are fetched from the origin once per cluster; every shipped engine and stdlib worker passes the engine suite |
 | **0.15 Route-table seam** | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
 | **0.16 Tenancy** | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
 | **0.17 Cache-aware** | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
@@ -1585,6 +1664,9 @@ extra process in the byte path; a direct-to-replica mode exists for trusted netw
 Kubernetes. *Note (0.13):* phase 2, with every agent on the gateway's host, routes directly to
 each replica's loopback port (section 5.3): an unstarted request is then known for certain, and
 a stalled agent never stalls its engines' requests. The proxy comes with remote agents (0.14).
+*Note (0.14):* realised for remote sessions (section 5.3), with an unsent marker that keeps
+phase 2's certainty about what may be sent again; this host's agents stay direct, byte for
+byte.
 
 **D4. Placement stays centralised and optimistic.** *For:* one place sees every device, so
 packing, LRU and FIFO fairness keep their 0.8 meaning cluster-wide; the agent's local check makes
@@ -1685,6 +1767,26 @@ A shared per-model waiting room in front of the router (late binding: a request 
 when a slot frees anywhere) would give one model-wide order and route on fresher state, and is
 the shape the fair, per-tenant flow control of section 6.2 needs; it moves admission ahead of
 routing and changes what the saturation detector counts, so it waits for that work.
+
+**D18. Node identity and transport (0.14).** A node is known by a node token whose name is the
+node, from a store apart from the clients' (`token issue --node`; rotation keeps the old token
+for a grace period, revocation ends it at the next call), and both channels run over TLS checked
+against the operator's CA: the agent dials the gateway's `[nodes]` listener, the gateway reaches
+the agent's proxy with a data token new at every epoch. Plain HTTP only between loopback
+addresses (tests). A cluster is homogeneous in 0.14: one OS and accelerator family and one minor
+version, as launches are built from the gateway's environment and made host-neutral only by
+path (`${OMNIA_HOME}`, `${OMNIA_MODELS}`). *For:* a token per node is revocable alone and opens
+nothing else; a bearer over verified TLS needs one certificate per host, made with `openssl`
+(the package generates none: that would need a compiled wheel); engines never leave loopback.
+*Against:* certificates are the operator's to make and renew, and a wrong one shows as a node
+`unreachable`; mixed clusters, mTLS and a NAT-traversing data tunnel are later work.
+
+**D19. `max_gpus` is a cluster-wide cap (0.14).** `[devices] max_gpus` caps the GPUs the server
+holds on every node together: one `Placement` per slice sees every node's devices, and packing,
+LRU unloading and draining keep their meaning across them. A node limits itself with its agent's
+`--device`. *For:* no code change, and one server's meaning (`max_gpus = 1` on a shared box)
+stays exactly what it was; *Against:* no per-node budget; a model that only some nodes hold can
+find the cap taken by models on others, and is then `engine_busy` until one goes idle.
 
 ---
 
