@@ -80,9 +80,9 @@ class ModeInstall:
 class ClusterHoldings(Protocol):
     """What the live nodes of a cluster hold installed (``RemoteAgent``)."""
 
-    def holds_engine(self, engine: str, mode: str) -> bool: ...
-
-    def holds_model(self, model: str) -> bool: ...
+    def holds(self, engine: str, mode: str, model: str) -> bool:
+        """Whether one live node holds both the engine for the mode and the model's weights."""
+        ...
 
 
 class InstalledModels:
@@ -125,10 +125,10 @@ class InstalledModels:
         env = self.engine_service.env_state(variant.engine, mode, environment, plan)
         installed = self.model_library.is_present(spec.id, variant,
                                                   self.home.model_dir(spec.kind.value, spec.id))
-        if self.cluster is not None:
-            if env not in _READY_ENVS and self.cluster.holds_engine(variant.engine, mode.value):
-                env = "prepared"
-            installed = installed or self.cluster.holds_model(spec.id)
+        local = env in _READY_ENVS and installed
+        if not local and self.cluster is not None \
+                and self.cluster.holds(variant.engine, mode.value, spec.id):
+            env, installed = "prepared", True
         return ModeInstall(offered, variant, env, plan.total_mib, installed)
 
     def context_tokens(self, spec: "ModelSpec", mode: Mode,

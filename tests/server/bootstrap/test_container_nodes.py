@@ -77,7 +77,9 @@ async def test_a_node_joins_over_its_listener_and_the_shutdown_closes_it(tmp_pat
                 registration), headers={"Authorization": f"Bearer {token}"})
         assert refused.status_code == 401
         assert lease.status_code == 200 and lease.json()["data_token"]
-        assert container.model_manager.agent.holds_model("qwen3-1.7b-q4_k_m")
+        assert container.model_manager.agent.holds("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
+        assert not container._held_here("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
+        assert container._held_here("vllm", "gpu", "a-hand-model")
         text = container.metrics.render()
         assert 'omnia_infer_node_up{node="gpu-b"} 1.0' in text
         assert [n["node"] for n in container.node_service.nodes()] == ["gpu-b"]

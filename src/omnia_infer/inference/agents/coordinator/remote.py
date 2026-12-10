@@ -27,14 +27,18 @@ class RemoteAgent(SupervisingAgent):
     def __init__(self, directory: "AgentDirectory", *, slices: Sequence[str],
                  workers: Callable[[], Iterable[ReplicaProcess]],
                  agent_id: str = "remote",
-                 local_only: Callable[[str], bool] = lambda _engine: False) -> None:
+                 local_only: Callable[[str], bool] = lambda _engine: False,
+                 local_holds: Callable[[str, str, str], bool] = lambda *_held: True) -> None:
         """``slices``: the slices this host's agents are declared to cover, so a placement is
         built for each even while its agents restart. ``local_only(engine)``: an engine this
-        host runs from a binary of its own (an operator's), whose path no node has."""
+        host runs from a binary of its own (an operator's), whose path no node has.
+        ``local_holds(engine, mode, model)``: whether this host itself can run ``model`` there
+        (with nodes, a model may be installed on a node only)."""
         super().__init__(workers, agent_id)
         self.directory = directory
         self._slices = tuple(slices)
         self._local_only = local_only
+        self._local_holds = local_holds
 
     def slices(self) -> tuple[str, ...]:
         return self._slices
@@ -52,30 +56,33 @@ class RemoteAgent(SupervisingAgent):
     # --- what a node holds ---------------------------------------------------------------------
     def accepts(self, engine: str, model: str,
                 mode: str) -> Optional[Callable[["Device"], bool]]:
-        """A device of this host always; a node's only while it is live and holds ``engine``
-        for ``mode`` and ``model``'s weights (never for an engine :attr:`local_only`)."""
+        """A device of this host when this host can run ``model`` there; a node's only while it
+        is live and holds ``engine`` for ``mode`` and ``model``'s weights, both (never for an
+        engine :attr:`local_only`)."""
         local_only = self._local_only(engine)
+        here = self._local_holds(engine, mode, model)
 
         def accepted(device: "Device") -> bool:
             if not device.node:
-                return True
+                return here
             if local_only:
                 return False
             session = self.directory.session(device.node)
-            if session is None or session.lost:
-                return False
-            held = session.installed()
-            return held.holds_engine(engine, mode) and held.holds_model(model)
+            return session is not None and not session.lost \
+                and self._held(session, engine, mode, model)
 
         return accepted
 
-    def holds_engine(self, engine: str, mode: str) -> bool:
-        """Whether a live node holds ``engine`` prepared for ``mode``."""
-        return any(s.installed().holds_engine(engine, mode) for s in self._live_nodes())
+    def holds(self, engine: str, mode: str, model: str) -> bool:
+        """Whether one live node holds both ``engine`` prepared for ``mode`` and ``model``'s
+        weights (an engine this host runs from its own binary never counts)."""
+        return not self._local_only(engine) and any(
+            self._held(s, engine, mode, model) for s in self._live_nodes())
 
-    def holds_model(self, model: str) -> bool:
-        """Whether a live node holds ``model``'s weights."""
-        return any(s.installed().holds_model(model) for s in self._live_nodes())
+    @staticmethod
+    def _held(session: "AgentSession", engine: str, mode: str, model: str) -> bool:
+        installed = session.installed()
+        return installed.holds_engine(engine, mode) and installed.holds_model(model)
 
     def _live_nodes(self) -> Iterable["AgentSession"]:
         return (s for s in self.directory.sessions() if s.node)

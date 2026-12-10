@@ -254,8 +254,9 @@ class Container:
         slices = tuple(dict.fromkeys((*(probes if plan else ()),
                                       *((nodes.slices or tuple(probes)) if nodes else ()))))
         local_only = self._local_only
+        held = {"local_holds": self._held_here} if nodes else {}
         return lambda workers: RemoteAgent(directory, slices=slices, workers=workers,
-                                           local_only=local_only)
+                                           local_only=local_only, **held)
 
     def _node_listener(self, nodes: "NodeSettings", directory: "AgentDirectory"):
         """The listener other machines' agents dial, over TLS, each known by its node token."""
@@ -266,6 +267,18 @@ class Container:
         control = AgentControl(directory, NodeTokens(self.node_tokens))
         return SideListener(AgentApp(control).build(), host=nodes.host, port=nodes.port,
                             certfile=nodes.tls_cert, keyfile=nodes.tls_key)
+
+    def _held_here(self, engine: str, mode: str, model: str) -> bool:
+        """Whether this host itself can run ``model`` on ``engine`` in ``mode``: its engine
+        prepared (or an operator's binary) and its weights here. A model the catalog does not
+        list (a hand ``[[models]]`` entry) is this host's own."""
+        from omnia_infer.inference.install.state import Holdings
+
+        if model not in {spec.id for spec in self.catalog.models()}:
+            return True
+        held = Holdings(self.install_record, self.model_library, self.home.model_cache).read()
+        return ((engine in self.environment.operator_binaries or held.holds_engine(engine, mode))
+                and held.holds_model(model))
 
     def _local_only(self, engine: str) -> bool:
         """An engine this host runs from an operator's own binary: its path no node has."""
