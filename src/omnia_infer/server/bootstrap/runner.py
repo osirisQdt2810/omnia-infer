@@ -88,6 +88,8 @@ class ServerRunner:
         if nodes is not None and not LoopbackPort(nodes.port, nodes.host).is_free():
             self.busy = f"{nodes.host}:{nodes.port}"
             return PORT_IN_USE
+        if nodes is not None and nodes.tls_cert:
+            self._check_tls(nodes.tls_cert, nodes.tls_key)
         try:
             self._lock.acquire(self.port)
         except HomeInUse:
@@ -123,6 +125,23 @@ class ServerRunner:
         finally:
             self._lock.release()
         return 0
+
+    @staticmethod
+    def _check_tls(cert: str, key: str) -> None:
+        """Load ``[nodes]``' certificate and key now: a failure at the listener's start, inside
+        the server's startup, would end ``serve`` with code 0 having served nothing.
+
+        Raises:
+            ConfigError: they cannot be read, or do not go together.
+        """
+        import ssl
+
+        from omnia_infer.core.errors import ConfigError
+
+        try:
+            ssl.create_default_context(ssl.Purpose.CLIENT_AUTH).load_cert_chain(cert, key)
+        except (OSError, ssl.SSLError) as exc:
+            raise ConfigError(f"[nodes] tls_cert/tls_key cannot be used: {exc}") from None
 
     @staticmethod
     def _control_socket() -> socket.socket:

@@ -107,3 +107,14 @@ def test_a_taken_nodes_port_stops_serve_with_code_3(tmp_path, capsys):
     finally:
         taken.close()
     assert code == 3 and f"127.0.0.1:{port} is in use" in capsys.readouterr().err
+
+
+def test_a_nodes_certificate_that_cannot_be_read_stops_serve_with_a_config_error(tmp_path,
+                                                                                capsys):
+    (tmp_path / "config.toml").write_text(
+        f'[nodes]\nlisten = "0.0.0.0:{free_port()}"\ntls_cert = "{tmp_path / "missing.pem"}"\n'
+        f'tls_key = "{tmp_path / "missing.key"}"\n'.replace("\\\\", "/"))
+    code = CommandLine().run(["serve", "--agents", "none", "--home", str(tmp_path),
+                              "--port", str(free_port())])
+    out = capsys.readouterr()
+    assert code == 1 and "tls_cert/tls_key cannot be used" in out.err

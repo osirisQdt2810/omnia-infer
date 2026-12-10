@@ -21,9 +21,10 @@ class LoopbackPort:
         Bound with SO_REUSEADDR, as the engines' own servers and uvicorn bind: a connection from
         the last run still in TIME_WAIT is not a listener. Not on Windows: there SO_REUSEADDR
         binds over a live listener, so every port would look free, and a plain bind already
-        ignores TIME_WAIT.
+        ignores TIME_WAIT. An IPv6 host (``::1``) is bound with an IPv6 socket.
         """
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        family = socket.AF_INET6 if ":" in self.host else socket.AF_INET
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
             if os.name != "nt":
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
