@@ -175,3 +175,19 @@ def test_the_nodes_store_is_its_own(tmp_path):
     node_token = TokenStore(home.node_tokens_file).issue("gpu-b")
     assert TokenStore(home.tokens_file).verify(node_token) is None
     assert home.node_tokens_file != home.tokens_file
+
+
+def test_a_rotation_inside_the_last_ones_grace_is_refused_unless_it_has_none(tmp_path):
+    clock = Clock()
+    store = TokenStore(tmp_path / "node_tokens.json", clock=clock)
+    first = store.issue("gpu-b")
+    second = store.rotate("gpu-b", grace_seconds=600)
+    clock.now += 60
+    with pytest.raises(ValueError, match="rotated less than its grace ago"):
+        store.rotate("gpu-b", grace_seconds=600)
+    assert store.verify(first).name == "gpu-b", "the first token keeps its grace"
+    third = store.rotate("gpu-b", grace_seconds=0)
+    assert store.verify(third).name == "gpu-b" and store.verify(first) is None
+    assert store.verify(second) is None
+    clock.now += 600
+    assert store.rotate("gpu-b", grace_seconds=600)
