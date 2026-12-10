@@ -1,7 +1,10 @@
 """``WorkerPoolFactory`` stamps each launch with its engine's ``gauges``: where the node agent
-reads that replica's load. The launch is otherwise the engine's own."""
+reads that replica's load, unless the launch names gauges of its own, which it keeps. The launch
+is otherwise the engine's own."""
 
 from __future__ import annotations
+
+import dataclasses
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.home import HomeLayout
@@ -10,6 +13,7 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelOffer
+from omnia_infer.inference.engines import EngineGauges
 from omnia_infer.inference.engines.text.llamacpp import LlamaCppEngine
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 from omnia_infer.inference.install.state.engines import InstallRecord
@@ -48,3 +52,16 @@ def test_a_hand_launch_carries_its_engines_gauges(tmp_path):
                          options={"model": "repo/m"})
     launch = _factory(tmp_path, "cuda").build_hand(hand).pool._launch_factory(9000, CUDA)
     assert launch.gauges == VllmEngine.gauges
+
+
+def test_a_launch_that_names_its_own_gauges_keeps_them(tmp_path, monkeypatch):
+    own = EngineGauges.prometheus(running=("own_running",), waiting=(), kv_usage=(),
+                                  path="/own")
+    launch = VllmEngine.launch
+
+    def launch_with_own_gauges(self, *args):
+        return dataclasses.replace(launch(self, *args), gauges=own)
+
+    monkeypatch.setattr(VllmEngine, "launch", launch_with_own_gauges)
+    built = _catalog_launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU, "cuda", CUDA)
+    assert built.gauges == own

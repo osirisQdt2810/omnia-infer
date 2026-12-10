@@ -6,8 +6,12 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import threading
 import urllib.request
+
+import httpx
+import pytest
 
 from omnia_infer.devices import Device, Eligibility
 from omnia_infer.inference.agents import LoadOrder, LocalAgent, ReplicaState
@@ -33,6 +37,7 @@ class Replica:
     def __init__(self, replica_id="m#1", *, port=0, gauges=VllmEngine.gauges, running=True,
                  loading=False):
         self.replica_id, self.model_id, self.port, self.offload = replica_id, "m", port, 0.0
+        self.generation = 1
         self.launch_spec = WorkerLaunch(argv=("m",), gauges=gauges)
         self.running, self.loading = running, loading
         self.device = gpu(0) if running else None
@@ -174,6 +179,52 @@ class TestEngineLoad:
             replica = Replica(port=engine.port, gauges=gauges)
             [read] = (await LocalAgent({}, workers=lambda: [replica]).engine_load()).replicas
         assert read.load == EngineLoad()
+
+
+class TestUnpublishedGauges:
+    """One client for every scrape; a run whose engine says its gauges path is not there
+    (404, or llama.cpp's 501 under ``--no-slots``) is said once and never asked again."""
+
+    @staticmethod
+    def _agent(replicas, status):
+        asked: list[str] = []
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            asked.append(request.url.path)
+            return httpx.Response(status, json={"error": {"code": status}})
+
+        agent = LocalAgent({}, workers=lambda: replicas)
+        agent._client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+        return agent, asked
+
+    @pytest.mark.parametrize("status", [404, 501])
+    async def test_it_is_asked_once_per_run_and_said_once(self, status, caplog):
+        replica = Replica(gauges=EngineGauges.slots())
+        agent, asked = self._agent([replica], status)
+        with caplog.at_level(logging.INFO, logger="omnia_infer.inference.agents.local"):
+            for _ in range(3):
+                [read] = (await agent.engine_load()).replicas
+                assert read.load == EngineLoad()
+        assert asked == ["/slots"]
+        assert len([r for r in caplog.records if "publishes no load" in r.getMessage()]) == 1
+        replica.generation = 2  # a new run may publish: asked again
+        await agent.engine_load()
+        assert asked == ["/slots", "/slots"]
+
+    async def test_another_refusal_is_asked_again(self):
+        agent, asked = self._agent([Replica()], 503)
+        for _ in range(2):
+            await agent.engine_load()
+        assert asked == ["/metrics", "/metrics"]
+
+    async def test_one_client_serves_every_scrape(self):
+        with FakeEngineServer() as engine:
+            agent = LocalAgent({}, workers=lambda: [Replica(port=engine.port)])
+            await agent.engine_load()
+            client = agent._client
+            await agent.engine_load()
+            assert agent._client is client and not client.is_closed
+            await client.aclose()
 
 
 async def test_a_real_engine_process_from_load_to_unload(monkeypatch, tmp_path):

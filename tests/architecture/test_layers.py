@@ -194,7 +194,10 @@ def routing_purity(tree: SourceTree) -> list[str]:
             continue
         for imp in module.imports:
             target = imp.targets[0]
-            if imp.top == root:
+            if target.startswith("<relative>"):
+                bad.append(f"{module.rel}:{imp.line}: routing uses a relative import; write it "
+                           "absolute, so its reach can be checked")
+            elif imp.top == root:
                 if not any(target == a or target.startswith(a + ".") for a in allowed):
                     bad.append(f"{module.rel}: routing imports {target}; it reaches only "
                                f"{', '.join(ROUTING_REACH)}")
@@ -315,3 +318,16 @@ def test_every_layer_may_import_the_client(rule, tmp_path):
         "devices/machine/host.py": importer, "inference/__init__.py": "",
         "inference/engines/__init__.py": "", "inference/engines/base.py": importer})
     assert CHECKS[rule](tree) == []
+
+
+def test_a_relative_import_in_routing_is_named_as_one(tmp_path):
+    """L13 checks a dotted name, so a relative import is reported for what it is, not as a
+    third-party one."""
+    tree = synthetic_tree(tmp_path, {
+        "__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
+        "inference/serving/routing/__init__.py": "",
+        "inference/serving/routing/x.py": "from . import y\n",
+        "inference/serving/routing/y.py": ""})
+    assert routing_purity(tree) == [
+        "inference/serving/routing/x.py:1: routing uses a relative import; write it absolute, "
+        "so its reach can be checked"]
