@@ -1,6 +1,7 @@
 """``Placement`` across machines: ``accepts`` narrows the devices of a load, a spare and a CPU
 model alike; ``max_gpus`` counts the GPUs held on every node together; when every held GPU is
-one this model may not take, it is busy, not another user's; and an offload is bounded by the RAM
+one this model may not take, an idle one gives its place up, a busy one makes it busy (not
+another user's); and an offload is bounded by the RAM
 of its seat's own machine."""
 
 from __future__ import annotations
@@ -85,6 +86,15 @@ async def test_held_gpus_this_model_cannot_take_make_it_busy_not_foreign():
     placement = Placement(CardProbe(a0, b0), max_gpus=1)
     with pytest.raises(EngineBusy, match="none of them can run this model"):
         await placement.place(8000, _everyone(a0), accepts=_on("gpu-b"))
+
+
+async def test_an_idle_model_on_a_gpu_this_model_cannot_take_gives_its_place_up():
+    a0, b0 = NodeCard("gpu-a", 0), NodeCard("gpu-b", 0)
+    x = a0.resident("x", 20000, idle_for=60)
+    placement = Placement(CardProbe(a0, b0), max_gpus=1)
+    seat = await _place(placement, 8000, _everyone(a0), accepts=_on("gpu-b"))
+    assert seat.device.id == "gpu-b/nvidia:0"
+    assert x.worker.unloaded_with == "making room for another model"
 
 
 async def test_an_offload_is_bounded_by_its_seats_own_ram():
