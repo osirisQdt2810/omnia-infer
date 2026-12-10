@@ -369,3 +369,78 @@ async def test_its_engines_are_written_down_while_they_run(monkeypatch, tmp_path
     await until(lambda: (EventKind.STOPPED, "m#1", 1) in link.events())
     assert ledger.forgotten == [4242] and book.process("m#1") is None
     await _stop(runtime, task)
+
+
+async def test_a_rotated_token_keeps_the_session_and_its_replicas(monkeypatch, tmp_path):
+    """The old token's grace ends: the refused call is made again with the new one, in the same
+    epoch, and nothing is unloaded."""
+    current = ["old"]
+    runtime, link, _book, fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                           token=lambda: current[0])
+    link.secret = "old"
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    current[0] = "new"
+    link.refused_secrets = {"old"}
+    reports = len(link.reports)
+    await until(lambda: len(link.reports) > reports + 3 and link.secret == "new")
+    assert len(link.registrations) == 1 and fakes.unloaded == []
+    await _stop(runtime, task)
+
+
+async def test_after_a_coordinator_restart_its_generation_1_replaces_an_old_generation_2(
+        monkeypatch, tmp_path):
+    runtime, link, book, fakes = _runtime(monkeypatch, tmp_path, remote=True)
+    task = await _running(runtime)
+    link.queue.append(_place(1, generation=2))
+    await until(lambda: (EventKind.READY, "m#1", 2) in link.events())
+    link.queue.clear()
+    link.reregister = True  # another coordinator: a new epoch, generations from 1
+    await until(lambda: len(link.registrations) == 2)
+    link.queue += [_unload(1, generation=2), _place(2, generation=1)]
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    assert book.generation("m#1") == 1 and book.process("m#1").running
+    assert (EventKind.STOPPED, "m#1", 2) in link.events()
+    await _stop(runtime, task)
+
+
+async def test_a_call_refused_after_another_one_read_the_new_token_is_made_again(monkeypatch,
+                                                                                  tmp_path):
+    runtime, link, _book, _fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                            token=lambda: "new")
+    runtime._secret = "old"
+    tries = []
+
+    async def refused_once():
+        tries.append(runtime._secret)
+        if len(tries) == 1:
+            runtime._secret = "new"  # the concurrent call read the new token meanwhile
+            raise LinkRefused("401")
+        return "ok"
+
+    assert await runtime._call(refused_once) == "ok" and tries == ["old", "new"]
+
+    async def always_refused():
+        raise LinkRefused("401")
+
+    with pytest.raises(LinkRefused):
+        await runtime._call(always_refused)
+
+
+async def test_a_start_replaced_by_a_new_epochs_place_starts_nothing(monkeypatch, tmp_path):
+    runtime, link, book, fakes = _runtime(monkeypatch, tmp_path, remote=True)
+    fakes.hold(fakes.ready, "m")
+    task = await _running(runtime)
+    link.queue.append(_place(1, generation=2))
+    await until(lambda: (EventKind.SPAWNED, "m#1", 2) in link.events())
+    link.queue.clear()
+    link.reregister = True  # another coordinator, while generation 2 is still starting
+    await until(lambda: len(link.registrations) == 2)
+    link.queue.append(_place(1, generation=1))
+    await until(lambda: (EventKind.FAILED, "m#1", 2) in link.events())
+    fakes.ready["m"].set()
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    assert (EventKind.READY, "m#1", 2) not in link.events()
+    assert book.generation("m#1") == 1 and book.process("m#1").running
+    await _stop(runtime, task)

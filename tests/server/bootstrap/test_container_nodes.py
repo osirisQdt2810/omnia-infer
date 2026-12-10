@@ -30,10 +30,19 @@ def _nodes(tmp_path, port=None, extra=""):
     return port
 
 
-def test_nodes_with_local_agents_is_a_config_error(tmp_path):
+def test_a_home_with_nodes_still_serves_every_local_command(tmp_path):
     _nodes(tmp_path)
-    with pytest.raises(ConfigError, match="need --agents per-gpu or none"):
-        Container(tmp_path)
+    container = Container(tmp_path)
+    assert container.node_settings is None and container.node_listener is None
+
+
+def test_serve_refuses_nodes_with_local_agents(tmp_path, capsys):
+    from omnia_infer.cli import CommandLine
+
+    _nodes(tmp_path)
+    assert CommandLine().run(["serve", "--home", str(tmp_path)]) == 1
+    assert "need --agents per-gpu or none" in capsys.readouterr().err
+    assert CommandLine().run(["models", "list", "--home", str(tmp_path)]) == 0
 
 
 def test_none_without_nodes_is_a_config_error(tmp_path):
@@ -77,7 +86,11 @@ async def test_a_node_joins_over_its_listener_and_the_shutdown_closes_it(tmp_pat
                 registration), headers={"Authorization": f"Bearer {token}"})
         assert refused.status_code == 401
         assert lease.status_code == 200 and lease.json()["data_token"]
-        assert container.model_manager.agent.holds_model("qwen3-1.7b-q4_k_m")
+        assert container.model_manager.agent.holds("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
+        assert not container._held_here("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
+        assert container._held_here("vllm", "gpu", "a-hand-model")
+        container.installed_models._hand["qwen3-1.7b-q4_k_m"] = ("text", None)  # shadows it
+        assert container._held_here("llamacpp", "cpu", "qwen3-1.7b-q4_k_m")
         text = container.metrics.render()
         assert 'omnia_infer_node_up{node="gpu-b"} 1.0' in text
         assert [n["node"] for n in container.node_service.nodes()] == ["gpu-b"]
@@ -86,3 +99,9 @@ async def test_a_node_joins_over_its_listener_and_the_shutdown_closes_it(tmp_pat
     async with httpx.AsyncClient() as client:
         with pytest.raises(httpx.ConnectError):
             await client.get(f"http://127.0.0.1:{port}/")
+
+
+def test_nodes_need_a_weights_folder_apart_from_the_home(tmp_path):
+    _nodes(tmp_path)
+    with pytest.raises(ConfigError, match="weights folder apart from the home"):
+        Container(tmp_path, agents="none", models_dir=tmp_path)

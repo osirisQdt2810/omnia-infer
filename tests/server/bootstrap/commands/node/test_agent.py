@@ -179,6 +179,8 @@ def test_on_loopback_the_bound_address_is_advertised(tmp_path):
     assert NodeRole("::1", 0, tls_cert="c").advertised(5) == "https://[::1]:5"
     assert NodeRole("0.0.0.0", 1, "https://n.example:1").advertised(1) == "https://n.example:1"
     assert NodeRole("127.0.0.1", 0, token_file=tmp_path / "missing").token() == ""
+    (tmp_path / "garbled").write_bytes(b"\xff\xfe\xfa")
+    assert NodeRole("127.0.0.1", 0, token_file=tmp_path / "garbled").token() == ""
 
 
 def test_a_node_agents_place_runs_with_its_own_folders_and_the_mark(tmp_path):
@@ -194,3 +196,26 @@ def test_a_node_agents_place_runs_with_its_own_folders_and_the_mark(tmp_path):
     placed = worker._launch_factory(4100, gpu(0), 0.0)
     assert placed.argv == (f"{home.root}/engines/x/bin/x", f"{home.model_cache}/text/m")
     assert placed.env["OMNIA_INFER_AGENT_RUN"] == "gpu-b"
+
+
+async def test_a_second_node_agent_of_the_same_id_never_sweeps_the_first_ones(tmp_path,
+                                                                             monkeypatch,
+                                                                             capsys):
+    from omnia_infer.core.home import HomeLayout, HomeLock
+    from omnia_infer.inference.agents.host import OrphanLedger
+    from omnia_infer.server.bootstrap.commands.node.agent import NodeRole
+
+    swept = []
+    monkeypatch.setattr(OrphanLedger, "sweep", lambda ledger: swept.append(1) or 0)
+    home = HomeLayout(tmp_path)
+    home.ensure()
+    first = HomeLock(home.agent_lock_file("gpu-b"))
+    first.acquire(8724)
+    try:
+        process = AgentProcess({}, coordinator="https://127.0.0.1:9", agent_id="gpu-b",
+                               secret="t", logs_dir=tmp_path, user_exclusive=True,
+                               role=NodeRole("127.0.0.1", 0), home=home)
+        assert await process._run_node(ReplicaBook(process.replica)) == 1
+    finally:
+        first.release()
+    assert swept == [] and "already runs" in capsys.readouterr().err

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import socket
 
+import pytest
+
 from omnia_infer.core.process import LoopbackPort
 
 
@@ -23,3 +25,20 @@ def test_any_free_port_skips_the_ones_already_taken():
 
 async def test_released_returns_at_once_for_a_free_port():
     await LoopbackPort(LoopbackPort.any_free()).released(within=5.0)
+
+
+def test_an_ipv6_host_is_checked_with_an_ipv6_socket():
+    if not socket.has_ipv6:
+        pytest.skip("no IPv6 here")
+    try:
+        taken = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        taken.bind(("::1", 0))
+    except OSError:
+        pytest.skip("no IPv6 loopback here")
+    taken.listen()
+    port = taken.getsockname()[1]
+    try:
+        assert LoopbackPort(port, "::1").is_free() is False
+    finally:
+        taken.close()
+    assert LoopbackPort(port, "::1").is_free() is True

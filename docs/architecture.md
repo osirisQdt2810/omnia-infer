@@ -795,8 +795,9 @@ they gain a node dimension:
 **As built in 0.14.** A model is placed on a node's device only if that node holds its engine
 for the mode and its weights (`NodeAgent.accepts`, from the snapshot's `installed`); this host's
 devices take anything (one home). A model's offload is bounded by the RAM of its seat's own
-machine. When every GPU `max_gpus` lets the server hold is one the model may not take, it is
-`engine_busy`, not `in_use_by_another_user`. Locality as a tie-break and the flakiness score are
+machine. When every GPU `max_gpus` lets the server hold is one the model may not take, a GPU
+whose models are all idle gives its place up; while each has a busy one it is `engine_busy`, not
+`in_use_by_another_user`. Locality as a tie-break and the flakiness score are
 0.14.1's.
 
 **Optimistic placement.** The coordinator plans from heartbeats that are up to a second old; the
@@ -1843,7 +1844,8 @@ holds on every node together: one `Placement` per slice sees every node's device
 LRU unloading and draining keep their meaning across them. A node limits itself with its agent's
 `--device`. *For:* no code change, and one server's meaning (`max_gpus = 1` on a shared box)
 stays exactly what it was; *Against:* no per-node budget; a model that only some nodes hold can
-find the cap taken by models on others, and is then `engine_busy` until one goes idle.
+find the cap taken by models on others: an idle one gives its place up, a busy one makes it
+`engine_busy` until it is idle.
 
 **D20. The route table (0.15).** The coordinator publishes every model's replicas, routing
 profile and admission limits as one table (`omnia.routing.v1`), and the gateway reads routes

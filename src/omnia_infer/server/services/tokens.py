@@ -151,12 +151,18 @@ class TokenStore:
         ``grace_seconds``. The new plaintext, the only time it exists.
 
         Raises:
-            ValueError: there is no token called ``name``.
+            ValueError: there is no token called ``name``, or (with a grace period) its last
+                rotation's old token is still in its own: it would lose it early. A rotation
+                with no grace may always go ahead.
         """
         entries = self._load()
         entry = next((e for e in entries if e["name"] == name), None)
         if entry is None:
             raise ValueError(f"there is no token called {name!r}")
+        left = entry.get("previous_until", 0) - self._clock()
+        if grace_seconds > 0 and left > 0:
+            raise ValueError(f"{name!r} was rotated less than its grace ago: its old token works "
+                             f"{left / 60:.0f} more minute(s); wait, or rotate with no grace")
         token = PREFIX + secrets.token_urlsafe(_TOKEN_BYTES)
         entry["previous_sha256"], entry["sha256"] = entry["sha256"], _digest(token)
         entry["previous_until"] = self._clock() + grace_seconds

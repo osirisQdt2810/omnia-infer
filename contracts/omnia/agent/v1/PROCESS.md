@@ -133,7 +133,9 @@ engine a node starts carries `OMNIA_INFER_AGENT_RUN=<agent_id>` in its environme
 
 ## Orphans on a node
 
-A node agent writes down the process group leader of each engine it starts
+A node agent owns its id on its home for its whole life (an OS lock on
+`<home>/runtime/agent-<agent_id>.lock`): a second one with the same id and home exits 1 before it
+touches anything. It writes down the process group leader of each engine it starts
 (`<home>/runtime/agent-<agent_id>.pids`) and forgets it once the engine is stopped. At start
 it ends the groups still written down, on Linux only and only a group one of whose processes
 carries its `OMNIA_INFER_AGENT_RUN` mark; then it clears the file. On Windows the engines' jobs,

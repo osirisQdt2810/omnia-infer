@@ -157,3 +157,14 @@ def test_the_node_families_render_only_with_nodes():
     assert 'omnia_infer_node_replicas{node="gpu-b"} 1.0' in text
     assert 'omnia_infer_agent_losses_total{agent="gpu-b",reason="unreachable"} 1.0' in text
     assert 'omnia_infer_agent_losses_total{agent="other",reason="lease"} 1.0' in text
+
+
+def test_an_older_epochs_failure_never_loses_a_newer_session():
+    directory, _clock, lost = _directory()
+    old = directory.register(_registration(), node="gpu-b")
+    new = directory.register(_registration(), node="gpu-b")
+    lost.clear()
+    directory.lose("gpu-b", "unreachable", epoch=old.epoch)
+    assert not directory.session("gpu-b").lost and lost == []
+    directory.lose("gpu-b", "unreachable", epoch=new.epoch)
+    assert directory.session("gpu-b").lost_reason == "unreachable" and lost == ["gpu-b"]

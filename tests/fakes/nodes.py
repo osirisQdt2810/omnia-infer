@@ -78,6 +78,7 @@ class Node:
         for model_id in models:
             folder = self.home.model_dir("text", model_id)
             folder.mkdir(parents=True, exist_ok=True)
+            (folder / "weights.bin").write_bytes(b"fake")
             library.mark_weights(model_id, present=True, weights_dir=folder)
 
     def list_devices(self, used: int = 0, total: int = 24000, count: int = 2) -> None:
@@ -109,8 +110,8 @@ class NodeCluster:
             node.list_devices()
             node.token_file.write_text(self.tokens.issue(node.name))
         self.routes = NodeRoutes(verify=NodeRoutes.context(self.certs.ca),
-                                 on_unreachable=lambda name: self.directory.lose(
-                                     name, "unreachable"),
+                                 on_unreachable=lambda name, epoch: self.directory.lose(
+                                     name, "unreachable", epoch=epoch),
                                  timeout=httpx.Timeout(600.0, connect=0.5))
         self._coordinator()
         self.manager = ModelManager({}, max_gpus=max_gpus,

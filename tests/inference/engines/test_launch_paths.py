@@ -52,7 +52,8 @@ def test_placed_is_idempotent():
 
 
 @pytest.mark.parametrize("arg", ["/srv/omniax/models", "x/srv/omnia/models", "/srv/omnia.bak",
-                                 "omnia", "/srv"])
+                                 "omnia", "/srv", "/srv/omnia old/llama-server",
+                                 "/srv/omnia-2/x", "/srv/omnia@x"])
 def test_a_folder_inside_another_word_is_left_alone(arg):
     assert WorkerLaunch((arg,)).portable(GATEWAY).argv == (arg,)
 

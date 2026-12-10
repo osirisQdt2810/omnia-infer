@@ -287,6 +287,14 @@ class Placement:
                                 step("new_gpu"))
                 elif not held:
                     if accepts is not None and self._held_elsewhere(held_ids):
+                        # Every GPU it may hold runs models this one cannot share: give up an
+                        # idle one, so a GPU it can take is free to hold (nothing busy goes).
+                        idle_elsewhere = self._idle_gpu(running, held_ids)
+                        takes = [d for d in eligible if d.id not in held_ids and d.is_free
+                                 and (d.has_room(need) or offloadable)]
+                        if idle_elsewhere and takes:
+                            await self._give_up(idle_elsewhere)
+                            continue
                         raise EngineBusy(f"the {self.max_gpus} GPU(s) this server may hold are "
                                          "held, and none of them can run this model")
                     raise DevicesInUse.held(held_ids)
@@ -319,6 +327,35 @@ class Placement:
         finally:
             for resident in draining:
                 resident.pool.undrain()
+
+    @staticmethod
+    async def _give_up(residents: Sequence[Resident]) -> None:
+        """Unload ``residents`` (one GPU's, all idle): every door closed before the first
+        unload, so none admits a request while another is going; a resident that became busy
+        meanwhile stays. The doors open again after, however this ends."""
+        for resident in residents:
+            resident.pool.drain()
+        try:
+            for resident in residents:
+                if resident.idle:
+                    await resident.worker.unload("making room for another model")
+        finally:
+            for resident in residents:
+                resident.pool.undrain()
+
+    @staticmethod
+    def _idle_gpu(running: Sequence[Resident], held_ids: Sequence[str]) -> list[Resident]:
+        """The residents of the held GPU idle the longest, every one of them idle; none when
+        each held GPU has a busy one."""
+        best: list[Resident] = []
+        best_idle = -1.0
+        for device_id in held_ids:
+            here = [r for r in running if r.worker.device.id == device_id]
+            if here and all(r.idle for r in here):
+                idle_for = min(r.worker.idle_seconds() for r in here)
+                if idle_for > best_idle:
+                    best, best_idle = here, idle_for
+        return best
 
     def _held_elsewhere(self, held_ids: Sequence[str]) -> bool:
         """Whether a held GPU is still one a new model may start on, only not this one's."""

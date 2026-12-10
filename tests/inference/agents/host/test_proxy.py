@@ -189,3 +189,49 @@ async def test_the_lifespan_is_answered():
     await proxy({"type": "lifespan"}, receive, send)
     await proxy.aclose()
     assert sent == ["lifespan.startup.complete", "lifespan.shutdown.complete"]
+
+
+async def test_a_caller_that_leaves_before_the_answer_begins_closes_the_engines_request():
+    """An engine still working on its answer (no headers yet): the caller leaves, and the
+    engine's connection is closed then, not when it would have answered."""
+    received, closed = asyncio.Event(), asyncio.Event()
+
+    async def engine(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        received.set()
+        await reader.read()  # until the proxy closes its side
+        closed.set()
+        writer.close()
+
+    server = await asyncio.start_server(engine, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    proxy = _proxy(port)
+    caller = Caller(json.dumps(CHAT).encode())
+    relay = asyncio.ensure_future(proxy(Caller.scope(_headers()), caller.receive, caller.send))
+    await asyncio.wait_for(received.wait(), 5)
+    caller.leave()
+    await asyncio.wait_for(relay, 2.0)
+    await asyncio.wait_for(closed.wait(), 2.0)
+    assert caller.sent == []
+    await proxy.aclose()
+    server.close()
+    await server.wait_closed()
+
+
+async def test_a_run_that_ends_while_its_body_comes_in_is_never_forwarded():
+    proxy = _proxy(free_port())
+    process = proxy._book.process("m#1")
+
+    async def receive():
+        process.running = False  # unloaded meanwhile: its port may be someone else's now
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    await proxy(Caller.scope(_headers()), receive, send)
+    await proxy.aclose()
+    assert sent[0]["status"] == 503
+    assert (UNSENT_HEADER.lower().encode(), b"1") in sent[0]["headers"]

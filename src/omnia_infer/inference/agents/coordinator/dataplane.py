@@ -63,11 +63,11 @@ class NodeRoutes:
     #: Failed connections in a row, with no answer between, after which a node is lost.
     unreachable_to_lose: ClassVar[int] = 3
 
-    def __init__(self, *, verify: Verify, on_unreachable: Callable[[str], None],
+    def __init__(self, *, verify: Verify, on_unreachable: Callable[[str, int], None],
                  timeout: httpx.Timeout = _TIMEOUT) -> None:
         """``verify``: the nodes' certificates are checked against it (an SSL context made from
-        ``[nodes] ca``, or True for the system's store); ``on_unreachable(node)``: once, when a
-        node's epoch reaches :attr:`unreachable_to_lose`."""
+        ``[nodes] ca``, or True for the system's store); ``on_unreachable(node, epoch)``: once,
+        when a node's epoch reaches :attr:`unreachable_to_lose`."""
         self._verify = verify
         self._on_unreachable = on_unreachable
         self._timeout = timeout
@@ -83,6 +83,11 @@ class NodeRoutes:
         return ssl.create_default_context(cafile=ca) if ca else True
 
     def target(self, session: "AgentSession", order: "LoadOrder") -> NodeTarget:
+        held = self._misses.get(session.node)
+        if held is None or session.epoch > held[0]:
+            # A newer epoch's first run: an older one's late failures count for nothing, and
+            # never close the client this one now shares.
+            self._misses[session.node] = (session.epoch, 0)
         client = self._clients.get(session.node)
         if client is None:
             client = httpx.AsyncClient(verify=self._verify, trust_env=False,
@@ -105,7 +110,7 @@ class NodeRoutes:
             _LOG.warning("node %s: its proxy could not be reached %d times in a row", node,
                          count)
             self._drop(node)
-            self._on_unreachable(node)
+            self._on_unreachable(node, epoch)
 
     def _drop(self, node: str) -> None:
         """Close ``node``'s client in the background; the next target makes a new one."""

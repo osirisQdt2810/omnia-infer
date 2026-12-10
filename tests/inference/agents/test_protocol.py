@@ -170,3 +170,12 @@ def test_the_guard_reports_a_live_object():
         "Leaky", [("worker", object), ("env", typing.Mapping[str, object], None)], frozen=True)
     leaky.__module__ = protocol.__name__
     assert len(_plain(leaky, set())) == 2
+
+
+@pytest.mark.parametrize("url, secure", [
+    ("https://gpu-b.example:8724", True), ("http://127.0.0.1:9", True),
+    ("http://localhost:9", True), ("http://[::1]:9", True),
+    ("http://gpu-b.example:8724", False), ("https://", False), ("ftp://h", False),
+    ("https://[", False), ("http://[::1", False), ("", False)])
+def test_a_secure_url_is_https_or_plain_to_loopback(url, secure):
+    assert AgentPaths.secure(url) is secure

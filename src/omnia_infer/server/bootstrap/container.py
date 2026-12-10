@@ -88,18 +88,19 @@ class Container:
         GPU indices this server may use (None: every one).
 
         Raises:
-            ConfigError: an unknown agent layout, a GPU index this machine does not have,
-                ``[nodes]`` with ``--agents local``, or ``--agents none`` without it.
+            ConfigError: an unknown agent layout, a GPU index this machine does not have, or
+                ``--agents none`` without ``[nodes]``. With ``local`` (every command but
+                ``serve``'s other layouts) ``[nodes]`` is not read; ``serve`` refuses that pair
+                itself.
         """
         if agents not in AGENT_LAYOUTS:
             raise ConfigError(f"--agents must be one of {', '.join(AGENT_LAYOUTS)}, "
                               f"not {agents!r}")
         self.home = HomeLayout(home_root, ModelsDirResolver(home_root).resolve(models_dir))
         self.home.ensure()
-        #: ``[nodes]``: other machines' agents join (None: they do not).
-        self.node_settings = NodesStore(self.home.config_file).settings()
-        if self.node_settings is not None and agents == "local":
-            raise ConfigError("remote nodes ([nodes] listen) need --agents per-gpu or none")
+        #: ``[nodes]``: other machines' agents join (None: they do not, or ``local``).
+        self.node_settings = (NodesStore(self.home.config_file).settings()
+                              if agents != "local" else None)
         if self.node_settings is None and agents == "none":
             raise ConfigError("--agents none serves only other machines' agents: set "
                               "[nodes] listen")
@@ -259,8 +260,10 @@ class Container:
         slices = tuple(dict.fromkeys((*(probes if plan else ()),
                                       *((nodes.slices or tuple(probes)) if nodes else ()))))
         local_only = self._local_only
+        held = ({"local_holds": self._held_here, "node_slices": nodes.slices or tuple(probes)}
+                if nodes else {})
         return lambda workers: RemoteAgent(directory, slices=slices, workers=workers,
-                                           local_only=local_only)
+                                           local_only=local_only, **held)
 
     def _node_listener(self, nodes: "NodeSettings", directory: "AgentDirectory"):
         """The listener other machines' agents dial, over TLS, each known by its node token."""
@@ -272,6 +275,19 @@ class Container:
         return SideListener(AgentApp(control).build(), host=nodes.host, port=nodes.port,
                             certfile=nodes.tls_cert, keyfile=nodes.tls_key)
 
+    def _held_here(self, engine: str, mode: str, model: str) -> bool:
+        """Whether this host itself can run ``model`` on ``engine`` in ``mode``: its engine
+        prepared (or an operator's binary) and its weights here. A hand ``[[models]]`` entry
+        (registered as one, even under a catalog id) is this host's own."""
+        from omnia_infer.inference.install.state import Holdings
+
+        if self.installed_models.is_hand(model) \
+                or model not in {spec.id for spec in self.catalog.models()}:
+            return True
+        held = Holdings(self.install_record, self.model_library, self.home.model_cache).read()
+        return ((engine in self.environment.operator_binaries or held.holds_engine(engine, mode))
+                and held.holds_model(model))
+
     def _local_only(self, engine: str) -> bool:
         """An engine this host runs from an operator's own binary: its path no node has."""
         return engine in self.environment.operator_binaries
@@ -282,11 +298,15 @@ class Container:
         from omnia_infer.inference.agents.coordinator import NodeRoutes, NodeTerms
         from omnia_infer.inference.engines import HostPaths
 
+        if self.home.root.resolve() == self.home.model_cache.resolve():
+            raise ConfigError("[nodes] needs a weights folder apart from the home itself: "
+                              "a launch sent to a node names each by its own token")
         store = TokenStore(self.home.node_tokens_file)
         self.node_tokens = store
         self.node_routes = NodeRoutes(
             verify=NodeRoutes.context(nodes.ca),
-            on_unreachable=lambda node: self.agent_directory.lose(node, "unreachable"))
+            on_unreachable=lambda node, epoch: self.agent_directory.lose(
+                node, "unreachable", epoch=epoch))
         terms = NodeTerms(NodeTerms.minor(self.version), self.environment.platform.family,
                           nodes.slices or tuple(probes))
         _LOG.info("remote nodes dial %s:%d (%s)", nodes.host, nodes.port,

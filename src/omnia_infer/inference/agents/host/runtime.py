@@ -130,15 +130,10 @@ class AgentRuntime:
         try:
             await self._refresh()
             while not self._stop.is_set() and not (self.orphaned and not self.remote):
-                try:
-                    lease = await self._register()
-                    if lease is None:
-                        break
-                    await self._serve(lease)
-                except LinkRefused as exc:
-                    if not self._token_changed():
-                        raise
-                    _LOG.info("refused (%s); registering with the token read again", exc)
+                lease = await self._register()
+                if lease is None:
+                    break
+                await self._serve(lease)
             return STOPPED
         except LinkRefused as exc:
             _LOG.error("the coordinator refused this agent: %s", exc)
@@ -146,6 +141,20 @@ class AgentRuntime:
         finally:
             await self._unload_all("the agent is stopping")
             await self._link.aclose()
+
+    async def _call(self, call, *args, **kwargs):
+        """``call`` on the link; refused, once more with the token read again if it changed
+        (a rotation whose grace ended), so the session goes on: registering again would
+        unload every replica. Changed since the call began counts too: the report and the
+        poll may both be refused, and the first one reads the new token."""
+        sent_with = self._secret
+        try:
+            return await call(*args, **kwargs)
+        except LinkRefused as exc:
+            if self._secret == sent_with and not self._token_changed():
+                raise
+            _LOG.info("refused (%s); calling again with the token read again", exc)
+            return await call(*args, **kwargs)
 
     def _token_changed(self) -> bool:
         """Read the token again; whether it changed (and is sent from now on)."""
@@ -189,7 +198,7 @@ class AgentRuntime:
                 pause = min(pause * 2, self.max_retry_seconds)
             self._token_changed()
             try:
-                lease = await self._link.register(Registration(
+                lease = await self._call(self._link.register, Registration(
                     self.agent_id, self._version, os.getpid(), self._snapshot(),
                     self._data_url, self._platform), timeout=self._lease.lease_seconds)
             except LinkDown as exc:
@@ -201,7 +210,9 @@ class AgentRuntime:
             self._lease, self._acked = lease, 0
             self._events.clear()
             # A new epoch: the stopped runs' generations are done with (a coordinator started
-            # again counts from 1); one still starting is left to its task.
+            # again counts from 1); one still starting is left to its task. A run still going
+            # is of the old epoch: a place of the new one replaces it, whatever its generation.
+            self._book.renew()
             for process in self._book.processes():
                 if not process.running and process.replica_id not in self._starting:
                     self._book.forget(process.replica_id)
@@ -250,7 +261,8 @@ class AgentRuntime:
             events, self._events = self._events, []
             report = Report(self.agent_id, lease.epoch, tuple(events), self._snapshot())
             try:
-                beat = await self._link.report(report, timeout=lease.lease_seconds)
+                beat = await self._call(self._link.report, report,
+                                        timeout=lease.lease_seconds)
             except LinkDown as exc:
                 self._events = events + self._events  # sent again first, in order
                 _LOG.info("reporting: %s", exc)
@@ -267,9 +279,9 @@ class AgentRuntime:
     async def _polling(self, lease: Lease) -> None:
         while True:
             try:
-                batch = await self._link.commands(
-                    CommandPoll(self.agent_id, lease.epoch, self._acked), lease.poll_seconds,
-                    timeout=lease.lease_seconds)
+                batch = await self._call(
+                    self._link.commands, CommandPoll(self.agent_id, lease.epoch, self._acked),
+                    lease.poll_seconds, timeout=lease.lease_seconds)
             except LinkDown as exc:
                 _LOG.info("polling: %s", exc)
                 if self._cut_off():
@@ -338,9 +350,17 @@ class AgentRuntime:
         previous = self._book.process(order.replica_id)
         if not self._book.adopt(order, launch):
             return  # this generation is already placed: place is idempotent
-        self._starting[order.replica_id] = self._run(self._place(order, launch, previous))
+        superseded = self._starting.get(order.replica_id)
+        if superseded is not None:
+            superseded.cancel()  # its order no longer stands: it must start nothing
+        process = self._book.process(order.replica_id)
+        self._starting[order.replica_id] = self._run(
+            self._place(order, launch, previous, process))
 
-    async def _place(self, order: LoadOrder, launch: "WorkerLaunch", previous) -> None:
+    async def _place(self, order: LoadOrder, launch: "WorkerLaunch", previous,
+                     process) -> None:
+        """Start ``process``, the one ``order`` made, unless another order has replaced it in
+        the book meanwhile (then this one starts nothing)."""
         try:
             if previous is not None and previous.running:
                 await previous.unload("replaced by a newer generation")
@@ -349,7 +369,8 @@ class AgentRuntime:
                 self._emit(EventKind.FAILED, order.replica_id, order.generation,
                            reason_code=refusal[0], detail=refusal[1])
                 return
-            process = self._book.process(order.replica_id)
+            if self._book.process(order.replica_id) is not process:
+                raise asyncio.CancelledError  # replaced while it looked
 
             def spawned() -> None:
                 if self._ledger is not None:

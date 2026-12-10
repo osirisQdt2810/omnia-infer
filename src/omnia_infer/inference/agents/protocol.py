@@ -58,15 +58,19 @@ class AgentPaths:
     def secure(url: str) -> bool:
         """Whether ``url`` may carry a node's calls or its data: ``https``, or plain ``http`` to
         a loopback host (one machine, as tests run it)."""
-        parts = urllib.parse.urlsplit(url)
+        try:
+            parts = urllib.parse.urlsplit(url)
+            host = parts.hostname
+        except ValueError:
+            return False  # not a URL at all (an unclosed "[", say)
         if parts.scheme == "https":
-            return bool(parts.hostname)
-        if parts.scheme != "http" or not parts.hostname:
+            return bool(host)
+        if parts.scheme != "http" or not host:
             return False
-        if parts.hostname == "localhost":
+        if host == "localhost":
             return True
         try:
-            return ipaddress.ip_address(parts.hostname).is_loopback
+            return ipaddress.ip_address(host).is_loopback
         except ValueError:
             return False
 

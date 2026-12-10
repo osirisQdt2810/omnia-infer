@@ -1,5 +1,6 @@
-"""``InstalledModels`` over a cluster: an engine prepared and weights present only on a live node
-make the model usable here; without a cluster nothing changes."""
+"""``InstalledModels`` over a cluster: the engine prepared and the weights present together on one
+live node make the model usable here; split over two nodes they do not; without a cluster
+nothing changes."""
 
 from __future__ import annotations
 
@@ -11,28 +12,27 @@ from tests.server.services.test_installed_models import QWEN, _installed
 
 
 class Cluster:
-    def __init__(self, engines=(), models=()):
-        self.engines, self.models = set(engines), set(models)
+    """Nodes, each ``(engines, models)``."""
 
-    def holds_engine(self, engine, mode):
-        return (engine, mode) in self.engines
+    def __init__(self, *nodes):
+        self.nodes = nodes
 
-    def holds_model(self, model):
-        return model in self.models
+    def holds(self, engine, mode, model):
+        return any((engine, mode) in engines and model in models for engines, models in self.nodes)
 
 
 def test_a_model_held_only_by_a_node_is_usable(tmp_path):
     installed, _manager, _factory = _installed(tmp_path, prepared=(), weights=())
-    installed.cluster = Cluster({("llamacpp", "gpu")}, {QWEN})
+    installed.cluster = Cluster(({("llamacpp", "gpu")}, {QWEN}))
     assert installed.resolve("text", QWEN, Mode.GPU) == ModelRef(QWEN, Mode.GPU)
-    with pytest.raises(ModelNotPrepared):
+    with pytest.raises((ModelNotInstalled, ModelNotPrepared)):
         installed.resolve("text", QWEN, Mode.CPU)
 
 
-def test_weights_on_no_node_are_not_installed(tmp_path):
+def test_the_engine_and_the_weights_on_two_nodes_are_not_usable(tmp_path):
     installed, _manager, _factory = _installed(tmp_path, prepared=(), weights=())
-    installed.cluster = Cluster({("llamacpp", "gpu")})
-    with pytest.raises(ModelNotInstalled):
+    installed.cluster = Cluster(({("llamacpp", "gpu")}, set()), (set(), {QWEN}))
+    with pytest.raises((ModelNotInstalled, ModelNotPrepared)):
         installed.resolve("text", QWEN, Mode.GPU)
 
 
