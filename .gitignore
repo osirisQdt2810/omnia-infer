@@ -39,3 +39,8 @@ archive/
 
 # Dev venv (host tooling for this worktree)
 /.venv/
+# Coverage runs: their database holds this machine's absolute paths.
+/.coverage
+/.coverage.*
+/htmlcov/
+/coverage.xml

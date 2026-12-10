@@ -1,8 +1,31 @@
 {
-  "agent_id": "nvidia-1",
-  "agent_version": "0.13.0",
+  "agent_id": "gpu-b",
+  "agent_version": "0.14.0",
+  "data_url": "https://gpu-b.example:8724",
   "pid": 48100,
+  "platform": "linux/cuda",
   "snapshot": {
+    "installed": {
+      "engines": [
+        {
+          "engine": "vllm",
+          "modes": [
+            "gpu"
+          ]
+        },
+        {
+          "engine": "llamacpp",
+          "modes": [
+            "cpu",
+            "gpu"
+          ]
+        }
+      ],
+      "models": [
+        "qwen3-4b",
+        "whisper-small"
+      ]
+    },
     "loads": [
       {
         "load": {

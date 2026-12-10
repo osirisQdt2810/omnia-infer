@@ -9,8 +9,9 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]" ruff
 ```
 
 The tests need no GPU and no model: engines run against fake probes and fake processes
-(`tests/fakes/` holds a fake engine server, run as a real process too, a fake node agent, and a
-fake cluster of real agent processes over fake GPUs), and the Windows-only tests run real
+(`tests/fakes/` holds a fake engine server, run as a real process too, a fake node agent, a
+fake cluster of real agent processes over fake GPUs, and a cluster of "machines": node agent
+processes over TLS from a throwaway CA, `trustme`, a dev dependency only), and the Windows-only tests run real
 processes on the Windows CI leg.
 
 ## Privacy
@@ -85,9 +86,12 @@ src/omnia_infer/
 │   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
 │   │                      (NodeAgent), supervisor (SupervisingAgent), local (LocalAgent: this
 │   │                      machine, in-process), protocol (the agent protocol v1), wire
-│   │                      (ProtoJson); coordinator/ (directory, session, run, remote, fleet)
-│   │                      and host/ (runtime, link, book): its two sides, apart
-│   ├── install/           L3 · engine, model, disk_space; state/, env/, fetch/
+│   │                      (ProtoJson); coordinator/ (directory, session, run, remote, fleet,
+│   │                      dataplane: the routes to other machines' proxies) and host/
+│   │                      (runtime, link, book, proxy: a node's data port, ledger: its
+│   │                      orphans): its two sides, apart
+│   ├── install/           L3 · engine, model, disk_space; state/ (+ holdings: what a node
+│   │                      reports installed), env/, fetch/
 │   ├── serving/           L3 · model_manager (the coordinator), metrics; replicas/ (worker,
 │   │                      pool, request_queue); scheduling/ (placement, agent_views,
 │   │                      idle_reaper); routing/ (base, request, affinity, saturation,
@@ -98,10 +102,11 @@ src/omnia_infer/
 │   ├── services/          L4 · failures, inference, installed_models, tokens, pool_factory,
 │   │                      metrics, agent_control; admin/; jobs/
 │   ├── api/               L5 · app, dependencies, telemetry (the outermost middleware: request
-│   │                      id, request metrics, access line), agent_app (the agents' loopback
+│   │                      id, request metrics, access line), agent_app (the agents' control
 │   │                      listener); policy/ (access, scopes, limits, errors); routes/openai/
 │   │                      and routes/admin/ (one router per resource)
-│   └── bootstrap/         L6 · container, runner; commands/ (base, serve, tokens, devices,
+│   └── bootstrap/         L6 · container, runner, listener (one more app on a socket of its
+│                          own, with TLS); commands/ (base, serve, tokens, devices,
 │                          openapi, bench; admin/: init, models, engines, home_write; node/:
 │                          agent, fake_engine)
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,

@@ -46,7 +46,7 @@ def test_register_gives_a_new_epoch_and_the_lease():
     directory, _clock, _lost = _directory()
     first = directory.register(_registration())
     second = directory.register(_registration("nvidia-1"))
-    assert (first.epoch, second.epoch) == (1, 2)
+    assert first.epoch >= 1 and second.epoch == first.epoch + 1
     assert (first.lease_seconds, first.heartbeat_seconds, first.poll_seconds) == (5.0, 1.0, 0.05)
     assert [s.agent_id for s in directory.sessions()] == ["nvidia-0", "nvidia-1"]
 

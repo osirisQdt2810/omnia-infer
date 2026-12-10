@@ -11,7 +11,7 @@ import uvicorn
 
 from omnia_infer.inference.agents.coordinator import AgentDirectory
 from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.services.agent_control import AgentControl
+from omnia_infer.server.services.agent_control import AgentControl, RunSecret
 from tests.helpers import free_port, until
 
 
@@ -32,7 +32,7 @@ class FakeCoordinator:
         self.directory = AgentDirectory(lease_seconds=lease, heartbeat_seconds=heartbeat,
                                         poll_seconds=poll)
         self.secret = secret
-        self.control = AgentControl(self.directory, secret)
+        self.control = AgentControl(self.directory, RunSecret(secret))
         self.port = free_port()
         self._app = AgentApp(self.control).build()
         if app_wrapper is not None:

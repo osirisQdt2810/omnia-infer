@@ -1,0 +1,58 @@
+{
+  "comment": "A 0.13 agent's registration: no data_url, no platform, no installed. It still reads, as a registration of this host's own agent holding nothing installed (a coordinator refuses its version, not its shape).",
+  "expected": {
+    "agent_id": "nvidia-1",
+    "agent_version": "0.13.0",
+    "pid": 48100,
+    "snapshot": {
+      "slices": [
+        {
+          "devices": [
+            {
+              "device": {
+                "backend": "nvidia",
+                "index": 1,
+                "memory_total_mib": 24564,
+                "name": "NVIDIA RTX A5000"
+              },
+              "eligibility": {
+                "code": "ELIGIBILITY_CODE_IDLE",
+                "detail": "no processes",
+                "eligible": true
+              }
+            }
+          ],
+          "name": "nvidia"
+        }
+      ]
+    }
+  },
+  "input": {
+    "agent_id": "nvidia-1",
+    "agent_version": "0.13.0",
+    "pid": 48100,
+    "snapshot": {
+      "slices": [
+        {
+          "devices": [
+            {
+              "device": {
+                "backend": "nvidia",
+                "index": 1,
+                "memory_total_mib": 24564,
+                "name": "NVIDIA RTX A5000"
+              },
+              "eligibility": {
+                "code": "ELIGIBILITY_CODE_IDLE",
+                "detail": "no processes",
+                "eligible": true
+              }
+            }
+          ],
+          "name": "nvidia"
+        }
+      ]
+    }
+  },
+  "message": "Registration"
+}

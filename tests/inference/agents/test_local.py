@@ -209,12 +209,14 @@ class TestUnpublishedGauges:
         assert len([r for r in caplog.records if "publishes no load" in r.getMessage()]) == 1
         replica.generation = 2  # a new run may publish: asked again
         await agent.engine_load()
+        await agent._client.aclose()
         assert asked == ["/slots", "/slots"]
 
     async def test_another_refusal_is_asked_again(self):
         agent, asked = self._agent([Replica()], 503)
         for _ in range(2):
             await agent.engine_load()
+        await agent._client.aclose()
         assert asked == ["/metrics", "/metrics"]
 
     async def test_one_client_serves_every_scrape(self):

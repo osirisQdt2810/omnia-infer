@@ -107,6 +107,10 @@
             {
               "name": "REASON_CODE_INVALID_LAUNCH",
               "number": 5
+            },
+            {
+              "name": "REASON_CODE_PORT_IN_USE",
+              "number": 6
             }
           ]
         },
@@ -215,6 +219,13 @@
               "name": "foreign_apps",
               "number": 12,
               "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "node",
+              "label": "LABEL_OPTIONAL",
+              "name": "node",
+              "number": 13,
+              "type": "TYPE_STRING"
             }
           ],
           "name": "Device",
@@ -454,6 +465,45 @@
         {
           "field": [
             {
+              "jsonName": "engine",
+              "label": "LABEL_OPTIONAL",
+              "name": "engine",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "modes",
+              "label": "LABEL_REPEATED",
+              "name": "modes",
+              "number": 2,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "InstalledEngine"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "engines",
+              "label": "LABEL_REPEATED",
+              "name": "engines",
+              "number": 1,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.InstalledEngine"
+            },
+            {
+              "jsonName": "models",
+              "label": "LABEL_REPEATED",
+              "name": "models",
+              "number": 2,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Installed"
+        },
+        {
+          "field": [
+            {
               "jsonName": "slices",
               "label": "LABEL_REPEATED",
               "name": "slices",
@@ -476,6 +526,14 @@
               "number": 3,
               "type": "TYPE_MESSAGE",
               "typeName": ".omnia.agent.v1.ReplicaLoad"
+            },
+            {
+              "jsonName": "installed",
+              "label": "LABEL_OPTIONAL",
+              "name": "installed",
+              "number": 4,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.Installed"
             }
           ],
           "name": "Snapshot"
@@ -510,6 +568,20 @@
               "number": 4,
               "type": "TYPE_MESSAGE",
               "typeName": ".omnia.agent.v1.Snapshot"
+            },
+            {
+              "jsonName": "dataUrl",
+              "label": "LABEL_OPTIONAL",
+              "name": "data_url",
+              "number": 5,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "platform",
+              "label": "LABEL_OPTIONAL",
+              "name": "platform",
+              "number": 6,
+              "type": "TYPE_STRING"
             }
           ],
           "name": "Registration"
@@ -543,6 +615,16 @@
               "name": "poll_seconds",
               "number": 4,
               "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "dataToken",
+              "label": "LABEL_OPTIONAL",
+              "name": "data_token",
+              "number": 5,
+              "options": {
+                "debugRedact": true
+              },
+              "type": "TYPE_STRING"
             }
           ],
           "name": "Lease"

@@ -5,7 +5,13 @@ heartbeat and at once when an event is queued, long-poll for commands and carry 
 coordinator has been out of reach for ``orphan_leases`` leases.
 
 No call waits longer than a lease beyond what it is asked to wait (a long-poll's own wait): an
-answer later than that is useless, and a cut-off link is noticed, and healed, within a lease."""
+answer later than that is useless, and a cut-off link is noticed, and healed, within a lease.
+
+A node agent (another machine's, ``remote``) never stops for a coordinator out of reach: nothing on
+its host would start it again. It unloads everything and keeps registering, with a backoff. Its
+registration says where its proxy is, what it runs on and what it holds installed; its lease
+carries the data token its proxy takes. Its token may be read again (``token``): at each
+registration and once after a refusal, so a rotated token needs no restart."""
 
 from __future__ import annotations
 
@@ -19,13 +25,14 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 from omnia_infer.devices.probe import DeviceError, DevicesInUse, EligibilityCode
 from omnia_infer.inference.agents.host.link import LinkDown, LinkRefused
 from omnia_infer.inference.agents.messages import LoadOrder, ReplicaLoad, SliceReport
-from omnia_infer.inference.agents.node import UnknownReplica
+from omnia_infer.inference.agents.node import PortTaken, UnknownReplica
 from omnia_infer.inference.agents.protocol import (
     AGENT_WIRE,
     AgentEvent,
     Command,
     CommandPoll,
     EventKind,
+    Installed,
     Lease,
     ReasonCode,
     Registration,
@@ -37,6 +44,7 @@ from omnia_infer.inference.engines.launch import InsufficientMemory
 
 if TYPE_CHECKING:
     from omnia_infer.inference.agents.host.book import ReplicaBook
+    from omnia_infer.inference.agents.host.ledger import OrphanLedger
     from omnia_infer.inference.agents.host.link import CoordinatorLink
     from omnia_infer.inference.agents.node import NodeAgent
     from omnia_infer.inference.engines.launch import WorkerLaunch
@@ -57,22 +65,39 @@ class AgentRuntime:
     first_lease_seconds: ClassVar[float] = 5.0
     #: The pause after a call that found the coordinator out of reach.
     retry_seconds: ClassVar[float] = 0.5
+    #: The longest pause between a cut-off node agent's registrations (it doubles up to this).
+    max_retry_seconds: ClassVar[float] = 10.0
     #: A failed start's exception -> its reason code (a table; anything else: START_FAILED).
     REASONS: ClassVar[tuple[tuple[type[BaseException], ReasonCode], ...]] = (
         (InsufficientMemory, ReasonCode.INSUFFICIENT_MEMORY),
         (DevicesInUse, ReasonCode.IN_USE_BY_ANOTHER_USER),
         (UnknownReplica, ReasonCode.UNKNOWN_REPLICA),
+        (PortTaken, ReasonCode.PORT_IN_USE),
     )
 
     def __init__(self, agent: "NodeAgent", book: "ReplicaBook", link: "CoordinatorLink", *,
-                 agent_id: str, version: str,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 agent_id: str, version: str, clock: Callable[[], float] = time.monotonic,
+                 remote: bool = False, data_url: str = "", platform: str = "",
+                 holdings: Optional[Callable[[], Installed]] = None,
+                 token: Optional[Callable[[], str]] = None,
+                 ledger: Optional["OrphanLedger"] = None) -> None:
+        """``remote``: a node agent (another machine's), which never stops when cut off;
+        ``data_url``, ``platform`` and ``holdings()`` (read off the loop) are what it registers
+        with; ``token()`` reads its token again; ``ledger`` records its engines' groups."""
         self._agent = agent
         self._book = book
         self._link = link
         self.agent_id = agent_id
         self._version = version
         self._clock = clock
+        self.remote = remote
+        self._data_url = data_url
+        self._platform = platform
+        self._holdings = holdings
+        self._installed = Installed()
+        self._token = token
+        self._secret = token() if token is not None else ""
+        self._ledger = ledger
         self._lease = Lease(0, self.first_lease_seconds, 1.0, 2.0)
         #: The highest command id carried out in this epoch.
         self._acked = 0
@@ -91,14 +116,20 @@ class AgentRuntime:
         self._handlers: dict[str, Callable[[Command], None]] = {
             "place": self._accept_place, "unload": self._accept_unload}
 
+    @property
+    def data_token(self) -> str:
+        """The bearer this epoch's lease gave its proxy; "" before the first registration."""
+        return self._lease.data_token
+
     # --- life ----------------------------------------------------------------------------------
     async def run(self) -> int:
-        """Until stopped, orphaned or refused; every replica is unloaded before it returns.
-        The exit code: 0 stopped or orphaned, 2 refused (a wrong secret, an unknown version)."""
+        """Until stopped, orphaned (this host's agent) or refused; every replica is unloaded
+        before it returns. The exit code: 0 stopped or orphaned, 2 refused (a wrong secret or
+        token, an unknown version, a node the coordinator does not take)."""
         self._last_contact = self._clock()
         try:
             await self._refresh()
-            while not self._stop.is_set() and not self.orphaned:
+            while not self._stop.is_set() and not (self.orphaned and not self.remote):
                 lease = await self._register()
                 if lease is None:
                     break
@@ -110,6 +141,31 @@ class AgentRuntime:
         finally:
             await self._unload_all("the agent is stopping")
             await self._link.aclose()
+
+    async def _call(self, call, *args, **kwargs):
+        """``call`` on the link; refused, once more with the token read again if it changed
+        (a rotation whose grace ended), so the session goes on: registering again would
+        unload every replica. Changed since the call began counts too: the report and the
+        poll may both be refused, and the first one reads the new token."""
+        sent_with = self._secret
+        try:
+            return await call(*args, **kwargs)
+        except LinkRefused as exc:
+            if self._secret == sent_with and not self._token_changed():
+                raise
+            _LOG.info("refused (%s); calling again with the token read again", exc)
+            return await call(*args, **kwargs)
+
+    def _token_changed(self) -> bool:
+        """Read the token again; whether it changed (and is sent from now on)."""
+        if self._token is None:
+            return False
+        fresh = self._token()
+        if not fresh or fresh == self._secret:
+            return False
+        self._secret = fresh
+        self._link.authorise(fresh)
+        return True
 
     def stop(self) -> None:
         """Unload everything and stop (SIGTERM, CTRL_BREAK)."""
@@ -131,21 +187,35 @@ class AgentRuntime:
 
     async def _register(self) -> Optional[Lease]:
         """Register with a fresh snapshot, retrying while the coordinator is out of reach; None
-        once stopped or orphaned."""
+        once stopped or orphaned (a node agent, cut off, unloads everything and keeps trying,
+        each pause twice the last, up to :attr:`max_retry_seconds`)."""
+        pause = self.retry_seconds
         while not self._stop.is_set():
             if self._cut_off():
-                return None
+                if not self.remote:
+                    return None
+                await self._unload_all("the coordinator is out of reach")
+                pause = min(pause * 2, self.max_retry_seconds)
+            self._token_changed()
             try:
-                lease = await self._link.register(Registration(
-                    self.agent_id, self._version, os.getpid(), self._snapshot()),
-                    timeout=self._lease.lease_seconds)
+                lease = await self._call(self._link.register, Registration(
+                    self.agent_id, self._version, os.getpid(), self._snapshot(),
+                    self._data_url, self._platform), timeout=self._lease.lease_seconds)
             except LinkDown as exc:
                 _LOG.info("registering: %s", exc)
-                await self._pause(self.retry_seconds)
+                await self._pause(pause)
                 continue
             self._contact()
+            self.orphaned = False
             self._lease, self._acked = lease, 0
             self._events.clear()
+            # A new epoch: the stopped runs' generations are done with (a coordinator started
+            # again counts from 1); one still starting is left to its task. A run still going
+            # is of the old epoch: a place of the new one replaces it, whatever its generation.
+            self._book.renew()
+            for process in self._book.processes():
+                if not process.running and process.replica_id not in self._starting:
+                    self._book.forget(process.replica_id)
             _LOG.info("registered as %s (epoch %d)", self.agent_id, lease.epoch)
             return lease
         return None
@@ -179,8 +249,9 @@ class AgentRuntime:
         self._send_now.set()
 
     def _snapshot(self) -> Snapshot:
-        """The agent's state now: its devices and engine loads as last read, its replicas live."""
-        return Snapshot(self._slices, self._agent.replicas(), self._loads)
+        """The agent's state now: its devices, engine loads and holdings as last read, its
+        replicas live."""
+        return Snapshot(self._slices, self._agent.replicas(), self._loads, self._installed)
 
     async def _sending(self, lease: Lease) -> None:
         while True:
@@ -190,7 +261,8 @@ class AgentRuntime:
             events, self._events = self._events, []
             report = Report(self.agent_id, lease.epoch, tuple(events), self._snapshot())
             try:
-                beat = await self._link.report(report, timeout=lease.lease_seconds)
+                beat = await self._call(self._link.report, report,
+                                        timeout=lease.lease_seconds)
             except LinkDown as exc:
                 self._events = events + self._events  # sent again first, in order
                 _LOG.info("reporting: %s", exc)
@@ -207,9 +279,9 @@ class AgentRuntime:
     async def _polling(self, lease: Lease) -> None:
         while True:
             try:
-                batch = await self._link.commands(
-                    CommandPoll(self.agent_id, lease.epoch, self._acked), lease.poll_seconds,
-                    timeout=lease.lease_seconds)
+                batch = await self._call(
+                    self._link.commands, CommandPoll(self.agent_id, lease.epoch, self._acked),
+                    lease.poll_seconds, timeout=lease.lease_seconds)
             except LinkDown as exc:
                 _LOG.info("polling: %s", exc)
                 if self._cut_off():
@@ -247,6 +319,11 @@ class AgentRuntime:
             self._loads = (await self._agent.engine_load()).replicas
         except Exception as exc:  # noqa: BLE001 - a load figure is never worth a report
             _LOG.info("the engines' load could not be read: %s", exc)
+        if self._holdings is not None:
+            try:
+                self._installed = await asyncio.to_thread(self._holdings)
+            except Exception as exc:  # noqa: BLE001 - kept as last read
+                _LOG.warning("what is installed could not be read: %s", exc)
 
     def _inventory(self) -> tuple[SliceReport, ...]:
         """Every slice of the agent, read now (blocking: a probe runs ``nvidia-smi``)."""
@@ -273,9 +350,17 @@ class AgentRuntime:
         previous = self._book.process(order.replica_id)
         if not self._book.adopt(order, launch):
             return  # this generation is already placed: place is idempotent
-        self._starting[order.replica_id] = self._run(self._place(order, launch, previous))
+        superseded = self._starting.get(order.replica_id)
+        if superseded is not None:
+            superseded.cancel()  # its order no longer stands: it must start nothing
+        process = self._book.process(order.replica_id)
+        self._starting[order.replica_id] = self._run(
+            self._place(order, launch, previous, process))
 
-    async def _place(self, order: LoadOrder, launch: "WorkerLaunch", previous) -> None:
+    async def _place(self, order: LoadOrder, launch: "WorkerLaunch", previous,
+                     process) -> None:
+        """Start ``process``, the one ``order`` made, unless another order has replaced it in
+        the book meanwhile (then this one starts nothing)."""
         try:
             if previous is not None and previous.running:
                 await previous.unload("replaced by a newer generation")
@@ -284,9 +369,16 @@ class AgentRuntime:
                 self._emit(EventKind.FAILED, order.replica_id, order.generation,
                            reason_code=refusal[0], detail=refusal[1])
                 return
-            process = self._book.process(order.replica_id)
-            await self._agent.load(order, launched=lambda: self._emit(
-                EventKind.SPAWNED, order.replica_id, order.generation, pid=process.pid))
+            if self._book.process(order.replica_id) is not process:
+                raise asyncio.CancelledError  # replaced while it looked
+
+            def spawned() -> None:
+                if self._ledger is not None:
+                    self._ledger.record(process.pid)
+                self._emit(EventKind.SPAWNED, order.replica_id, order.generation,
+                           pid=process.pid)
+
+            await self._agent.load(order, launched=spawned)
         except asyncio.CancelledError:
             self._emit(EventKind.FAILED, order.replica_id, order.generation,
                        reason_code=ReasonCode.START_FAILED,
@@ -342,12 +434,21 @@ class AgentRuntime:
             if starting is not None:
                 starting.cancel()
                 await asyncio.wait({starting})
-            await self._agent.unload(replica_id, reason or "unloaded by the coordinator")
+            await self._stop_process(replica_id, reason or "unloaded by the coordinator")
+            if self._book.generation(replica_id) == generation:
+                self._book.forget(replica_id)
         self._emit(EventKind.STOPPED, replica_id, generation)
+
+    async def _stop_process(self, replica_id: str, reason: str) -> None:
+        process = self._book.process(replica_id)
+        pid = process.pid if process is not None else 0
+        await self._agent.unload(replica_id, reason)
+        if self._ledger is not None and pid:
+            self._ledger.forget(pid)
 
     async def _unload_all(self, reason: str) -> None:
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
-        await asyncio.gather(*(self._agent.unload(p.replica_id, reason)
+        await asyncio.gather(*(self._stop_process(p.replica_id, reason)
                                for p in self._book.processes()), return_exceptions=True)

@@ -23,6 +23,9 @@ omnia-infer version.
 Always publish on your fixed domain, as the service does. Without one, ngrok makes up an address,
 and that address can contain your server's IP.
 
+To run models on another GPU machine of yours rather than reach this one from elsewhere, see
+[A second GPU machine](managed-server.md#a-second-gpu-machine).
+
 ## Who can use it
 
 Every request needs a token. Give each person or device a token of its own, so that you can cut

@@ -37,6 +37,9 @@ message Device {
   bool owners_known = 10;
   uint32 own_apps = 11;
   uint32 foreign_apps = 12;
+  // Set by the coordinator: the node the device is on. An agent leaves it empty, and a
+  // coordinator overwrites whatever it is sent.
+  string node = 13;
 }
 
 enum EligibilityCode {
@@ -99,11 +102,26 @@ message ReplicaLoad {
   EngineLoad load = 3;
 }
 
+// One engine prepared on a node, and the modes it is prepared for.
+message InstalledEngine {
+  string engine = 1;
+  repeated string modes = 2;
+}
+
+// What a node holds on its own disk: what a model may be placed there by.
+message Installed {
+  // Prepared engine envs, per mode.
+  repeated InstalledEngine engines = 1;
+  // The ids of the models whose weights are present on this node.
+  repeated string models = 2;
+}
+
 // The agent's whole state; it replaces what the coordinator held.
 message Snapshot {
   repeated SliceReport slices = 1;
   repeated ReplicaReport replicas = 2;
   repeated ReplicaLoad loads = 3;
+  Installed installed = 4;
 }
 
 // No protocol field: the path is the version.
@@ -112,6 +130,10 @@ message Registration {
   string agent_version = 2;
   uint32 pid = 3;
   Snapshot snapshot = 4;
+  // A node agent's proxy, https://host:port; empty for this host's own agents.
+  string data_url = 5;
+  // "<os>/<accelerator>", e.g. "linux/cuda".
+  string platform = 6;
 }
 
 // Set by the coordinator alone.
@@ -120,6 +142,9 @@ message Lease {
   double lease_seconds = 2;
   double heartbeat_seconds = 3;
   double poll_seconds = 4;
+  // A node agent's data token for this epoch: the bearer the gateway sends its proxy. Remote
+  // sessions only.
+  string data_token = 5 [debug_redact = true];
 }
 
 enum EventKind {
@@ -137,6 +162,8 @@ enum ReasonCode {
   REASON_CODE_START_FAILED = 3;
   REASON_CODE_UNKNOWN_REPLICA = 4;
   REASON_CODE_INVALID_LAUNCH = 5;
+  // The loopback port the order named is taken on the node: the coordinator tries another.
+  REASON_CODE_PORT_IN_USE = 6;
 }
 
 message AgentEvent {

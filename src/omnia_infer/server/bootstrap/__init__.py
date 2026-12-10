@@ -3,6 +3,8 @@
     container.py  Container: the one composition root — a home -> every service
     runner.py     ServerRunner, ServerAlreadyRunning, StdinWatch, PORT_IN_USE, HOME_IN_USE:
                   HomeLock, the port check, SIGHUP, uvicorn
+    listener.py   SideListener: one more app on a socket of its own, with TLS (the nodes'
+                  listener, a node agent's data port)
     commands/     one Command class per ``omnia-infer`` subcommand
 
 This file imports nothing, so ``omnia-infer --help`` stays cheap; import each module by its path.

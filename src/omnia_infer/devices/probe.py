@@ -108,10 +108,15 @@ class Device:
     own_apps: int = 0
     #: Compute processes here anyone else runs, or whose owner could not be read.
     foreign_apps: int = 0
+    #: The node the device is on, set by a coordinator of several machines only: a probe and
+    #: an agent leave it empty, and an id without it is this machine's own.
+    node: str = ""
 
     @property
     def id(self) -> str:
-        return f"{self.backend}:{self.index}"
+        """``nvidia:0``; ``gpu-b/nvidia:0`` on node ``gpu-b``."""
+        own = f"{self.backend}:{self.index}"
+        return f"{self.node}/{own}" if self.node else own
 
     @property
     def free_mib(self) -> int:

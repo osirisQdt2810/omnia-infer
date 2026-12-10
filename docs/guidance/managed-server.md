@@ -237,6 +237,90 @@ to omnia-infer's (`state/logs/agent-<gpu>.log` in the server's home).
 - Stopping omnia-infer stops every GPU's process and its models. On Windows a forced stop (from
   Task Manager) ends them at once as well.
 
+### A second GPU machine
+
+omnia-infer can run models on the GPUs of other machines too. The server you set up (the
+gateway) stays the one address Omnia and every client use; each other machine runs an
+omnia-infer agent that joins it, and the gateway places models on that machine's GPUs as on its
+own. The machines must reach each other on your network (a LAN or a VPN), run the same
+operating system, GPU family and omnia-infer version (the same minor version, `0.14.x`).
+
+1. **Make certificates.** The machines talk over TLS. Make a small certificate authority once,
+   and a certificate for each machine (the gateway and every other one), named by the address
+   the others reach it by:
+
+   ```
+   openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj "/CN=omnia-infer CA" \
+     -keyout cluster-ca.key -out cluster-ca.pem
+   openssl req -newkey rsa:3072 -nodes -subj "/CN=gpu-b.example" \
+     -keyout gpu-b.key -out gpu-b.csr
+   openssl x509 -req -in gpu-b.csr -CA cluster-ca.pem -CAkey cluster-ca.key -CAcreateserial \
+     -days 825 -out gpu-b.pem -extfile <(printf "subjectAltName=DNS:gpu-b.example")
+   ```
+
+   Do the same for the gateway (`gw.example`). Use `IP:192.0.2.10` in place of `DNS:...` for a
+   machine reached by its address. Keep `cluster-ca.key` off the machines; copy
+   `cluster-ca.pem` to every one.
+2. **Let machines join the gateway.** In the gateway's `config.toml`:
+
+   ```toml
+   [nodes]
+   listen = "0.0.0.0:8723"          # where the other machines join
+   tls_cert = "/path/to/gw.pem"
+   tls_key = "/path/to/gw.key"
+   ca = "/path/to/cluster-ca.pem"   # checks the other machines' certificates
+   ```
+
+   Then start the gateway with `--agents per-gpu` (its own GPUs and the other machines') or
+   `--agents none` (only the other machines'). Issue each machine a token of its own, named
+   after it: `.venv/bin/omnia-infer token issue gpu-b --node`. It is shown once.
+3. **Install models on the machine.** On the other machine, install omnia-infer the same way,
+   then prepare the engines and fetch the models it is to run there, as on the gateway
+   ([change or add models](models.md)): a model goes only to a machine that has its engine and
+   its weights.
+4. **Start its agent.** Put the token in a file only you can read (`chmod 600`), then:
+
+   ```
+   .venv/bin/omnia-infer agent --coordinator https://gw.example:8723 --agent-id gpu-b \
+     --slice nvidia --slice cpu --data-listen 0.0.0.0:8724 --data-url https://gpu-b.example:8724 \
+     --tls-cert gpu-b.pem --tls-key gpu-b.key --ca cluster-ca.pem --token-file gpu-b.token
+   ```
+
+   `--device 0 --device 1` keeps it to some GPUs. Run it as a service that starts it again and,
+   when it stops, stops every model it started: with systemd, `Restart=always` and
+   `KillMode=control-group` in its unit, the token in `--token-file` (or in
+   `OMNIA_INFER_AGENT_SECRET` from an `EnvironmentFile`).
+5. **Check it.** `GET /admin/nodes` with an admin token lists each machine: `live`, its GPUs,
+   the models it runs and the ones it holds. In `/admin/status` a model on that machine shows
+   its GPU as `gpu-b/nvidia:0`.
+6. **Change or cut off a token.** `.venv/bin/omnia-infer token rotate gpu-b --node` gives a new
+   one and keeps the old one working for 10 minutes (`--grace-minutes`): write the new one into
+   the machine's token file, and its agent picks it up by itself. `token revoke gpu-b --node`
+   cuts the machine off: its agent stops its models and ends.
+
+`[devices] max_gpus` counts the GPUs in use on every machine together: set it to how many the
+gateway may hold in all. When a machine stops answering for 5 seconds (`[nodes] lease_seconds`),
+or its address cannot be reached three times in a row, its models start again on another
+machine that holds them; requests not yet sent there are sent again, only the ones it was
+answering are lost. A machine that cannot reach its gateway stops its models after 15 seconds and
+keeps trying to join again.
+
+**When it looks wrong:**
+
+- **The machine never shows in `/admin/nodes`.** Look at its agent's output. `403` names the
+  reason: a token of another name than `--agent-id`, another omnia-infer version, or another
+  operating system or GPU family. `401` is a wrong or revoked token. A certificate error means
+  `--ca` is not the authority that signed the gateway's certificate, or the certificate does not
+  name the address in `--coordinator`.
+- **It shows, then `lost` as `unreachable`.** The gateway cannot open the machine's
+  `--data-url`: a firewall, a wrong address, or a certificate that does not name it, or that
+  `[nodes] ca` did not sign.
+- **A model never goes to that machine.** The machine does not hold it: prepare its engine and
+  fetch it there (`/admin/nodes` lists what it holds). Models of your own (`[[models]]`) and a
+  llama-server of your own run only on the gateway.
+- **`503 engine_busy` for a model only another machine holds.** `max_gpus` is reached by models
+  on other machines: raise it, or wait for one of them to go idle.
+
 ## When a mode is not supported
 
 `.venv/bin/omnia-infer models list` says, for each model and mode, whether this machine can run

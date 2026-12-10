@@ -13,8 +13,14 @@ a peer in any language can replay them.
 
 A scenario line is a call (`call`: the path; `body`, or `raw` text; `secret`: omitted for the
 right one, else the bearer to send), or `advance_leases`: let that many lease periods pass on
-the coordinator's clock (and let it notice expired leases). `reply` must be contained in the
-answer; `reply_keys`, when given, must be exactly its keys.
+the coordinator's clock (and let it notice expired leases). A scenario of the nodes' listener
+(other machines' agents) has a header line: `credentials` (`node:<name>`, one node token
+issued for each), `terms` (the coordinator's `version` (`major.minor`) and `platform`) and
+`node_lease_seconds`; its calls carry the first node's token, or the one `as` names, and its
+`advance_leases` counts node leases. `reply` must be contained in the
+answer; `reply_keys`, when given, must be exactly its keys. A replay starts the coordinator's
+epochs at 1 (a running coordinator starts them at a random base, so the epochs of a node that
+outlived a restart are never reused).
 
 The agent's own side (what it sends, in which order, when it exits) is the swap suite,
 `tests/contracts/test_agent_swap.py`, run against any agent executable through

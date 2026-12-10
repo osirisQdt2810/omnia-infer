@@ -9,7 +9,8 @@ process boundary (D10). Implementations: ``LocalAgent`` (in-process, phase 1) an
 (every agent process of this host, phase 2), both on ``SupervisingAgent``; tests have a
 ``FakeAgent``.
 
-Holds: ``UnknownReplica``, ``ReplicaStartFailed``, ``AgentLost``, ``NodeAgent``.
+Holds: ``UnknownReplica``, ``ReplicaStartFailed``, ``AgentLost``, ``PortTaken``,
+``NotForwarded``, ``NodeAgent``.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import abc
 from typing import TYPE_CHECKING, Callable, Optional
 
 if TYPE_CHECKING:
+    from omnia_infer.devices import Device
     from omnia_infer.inference.agents.messages import (
         LoadOrder,
         LoadSnapshot,
@@ -40,6 +42,17 @@ class AgentLost(ReplicaStartFailed):
     to try again elsewhere."""
 
 
+class PortTaken(ReplicaStartFailed):
+    """The loopback port a run was ordered on is taken where it was to start (on another
+    machine the coordinator cannot see which are free): nothing was started, and another port
+    may do."""
+
+
+class NotForwarded(ConnectionError):
+    """A request reached no engine: the node's proxy could not be reached, or said so
+    (``X-Omnia-Unsent``). Safe to send again, as a refused loopback connection is."""
+
+
 class NodeAgent(abc.ABC):
     """One node's devices and the replicas it runs on them, as the coordinator sees them."""
 
@@ -60,6 +73,21 @@ class NodeAgent(abc.ABC):
             KeyError: it has no such slice.
             DeviceError: the devices could not be read.
         """
+
+    def accepts(self, engine: str, model: str,
+                mode: str) -> Optional[Callable[["Device"], bool]]:
+        """Which of its devices may run ``model`` on ``engine`` in ``mode``: a filter for
+        placement, or None for every one (a machine that holds all it serves)."""
+        return None
+
+    def host_ram_free(self, device: "Device") -> Optional[int]:
+        """System RAM free now, in MiB, on ``device``'s machine, as its CPU slice reports it;
+        None when it cannot be read."""
+        if "cpu" not in self.slices():
+            return None
+        host = next((d.device for d in self.inventory("cpu").devices
+                     if d.device.node == device.node), None)
+        return host.free_mib if host is not None and host.memory_known else None
 
     @abc.abstractmethod
     def replicas(self) -> tuple[ReplicaReport, ...]:

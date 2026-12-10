@@ -6,7 +6,9 @@ class reaches into a registry or builds a concrete class by name (DIP, §3.1).
 With ``agents="per-gpu"`` (``serve --agents per-gpu``, §5.5 phase 2) it also builds the agent
 processes' side of the coordinator: the directory, the fleet, the control service and the
 ``RemoteAgent`` the model manager coordinates; an agent lost makes the model manager revive its
-replicas elsewhere. With ``local`` (the default) none of it exists.
+replicas elsewhere. With ``[nodes] listen`` (phase 3) other machines' agents join too: their
+token store, the TLS listener they dial, and the routes to their proxies; ``agents="none"``
+runs no agent of its own, only theirs. With ``local`` (the default) none of it exists.
 """
 
 from __future__ import annotations
@@ -19,7 +21,13 @@ from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 import omnia_infer
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.core.home import DevicesStore, HomeLayout, ModelsDirResolver, QueueStore
+from omnia_infer.core.home import (
+    DevicesStore,
+    HomeLayout,
+    ModelsDirResolver,
+    NodesStore,
+    QueueStore,
+)
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices import DEVICE_PROBES, MachineProbe
@@ -41,6 +49,7 @@ from omnia_infer.server.services.admin import (
     EngineService,
     MachineService,
     ModelLibraryService,
+    NodeService,
     SettingsService,
 )
 from omnia_infer.server.services.admin.library import CatalogLookup, EngineInstallation
@@ -52,12 +61,15 @@ from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 from omnia_infer.server.services.tokens import TokenStore
 
 if TYPE_CHECKING:
+    from omnia_infer.core.home import NodeSettings
     from omnia_infer.devices import DeviceProbe
     from omnia_infer.inference.agents import NodeAgent
+    from omnia_infer.inference.agents.coordinator import AgentDirectory
 
 _LOG = logging.getLogger(__name__)
-#: ``serve --agents``: one process (0.12's), or an agent process per GPU and one for the CPU.
-AGENT_LAYOUTS = ("local", "per-gpu")
+#: ``serve --agents``: one process (0.12's); an agent process per GPU and one for the CPU; or
+#: none of this host's own, only other machines' (``[nodes]``).
+AGENT_LAYOUTS = ("local", "per-gpu", "none")
 
 #: ``MachineReport``/``Platform``'s accelerator family -> the ``DeviceProbe`` that serves it.
 _ACCELERATOR_PROBES = {"cuda": "nvidia", "metal": "apple", "rocm": "rocm", "vulkan": "vulkan"}
@@ -76,13 +88,22 @@ class Container:
         GPU indices this server may use (None: every one).
 
         Raises:
-            ConfigError: an unknown agent layout, or a GPU index this machine does not have.
+            ConfigError: an unknown agent layout, a GPU index this machine does not have, or
+                ``--agents none`` without ``[nodes]``. With ``local`` (every command but
+                ``serve``'s other layouts) ``[nodes]`` is not read; ``serve`` refuses that pair
+                itself.
         """
         if agents not in AGENT_LAYOUTS:
             raise ConfigError(f"--agents must be one of {', '.join(AGENT_LAYOUTS)}, "
                               f"not {agents!r}")
         self.home = HomeLayout(home_root, ModelsDirResolver(home_root).resolve(models_dir))
         self.home.ensure()
+        #: ``[nodes]``: other machines' agents join (None: they do not, or ``local``).
+        self.node_settings = (NodesStore(self.home.config_file).settings()
+                              if agents != "local" else None)
+        if self.node_settings is None and agents == "none":
+            raise ConfigError("--agents none serves only other machines' agents: set "
+                              "[nodes] listen")
         self.version = omnia_infer.__version__
         self.public_docs = public_docs
         self.devices_store = DevicesStore(self.home.config_file)
@@ -130,13 +151,15 @@ class Container:
             probes[gpu_probe_name] = DEVICE_PROBES.get(gpu_probe_name)()
         self._pin_gpus(probes.get(gpu_probe_name or ""), gpus)
         user_exclusive = self.devices_store.exclusive()
-        #: ``serve --agents``; with ``per-gpu`` the agent processes' side below is built.
+        #: ``serve --agents``; with ``per-gpu`` or ``none`` the agents' side below is built.
         self.agents = agents
         #: Where the agents dial: the control listener's URL, set by ``ServerRunner``.
         self.agents_url = ""
-        self.agent_directory = self.agent_fleet = self.agent_control = None
-        agent_factory = (self._agent_processes(probes, gpu_probe_name)
-                         if agents == "per-gpu" else None)
+        self.agent_directory: Optional["AgentDirectory"] = None
+        self.agent_fleet = self.agent_control = self.node_listener = self.node_routes = None
+        self.node_tokens: Optional[TokenStore] = None
+        agent_factory = (self._agent_side(probes, gpu_probe_name)
+                         if agents != "local" else None)
         self.model_manager = ModelManager(
             probes, max_gpus=self.devices_store.max_gpus(),
             max_offload=self.devices_store.max_offload(),
@@ -150,11 +173,12 @@ class Container:
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
         self.worker_pool_factory = WorkerPoolFactory(
             self.home, self.install_record, self.environment, cpu_probe_name="cpu",
-            gpu_probe_name=gpu_probe_name or "nvidia", resend_unsent=agents == "per-gpu")
+            gpu_probe_name=gpu_probe_name or "nvidia", resend_unsent=agents != "local")
         self.installed_models = InstalledModels(
             self.catalog, self.model_offer, self.availability, self.model_library, self.home,
             self.engine_service, self.model_manager, self.worker_pool_factory,
-            self.environment, self.model_filter)
+            self.environment, self.model_filter,
+            cluster=self.model_manager.agent if self.node_settings is not None else None)
         catalog_lookup = CatalogLookup(self.catalog, self.model_offer, self.availability,
                                        self.model_filter)
         engine_installation = EngineInstallation(self.engine_installer, self.install_record,
@@ -166,6 +190,7 @@ class Container:
         self.control_service = ControlService(self.model_manager, self.installed_models,
                                               self.job_board, self.version,
                                               self.model_filter.raw)
+        self.node_service = NodeService(self.agent_directory)
 
         self.model_resolver = ModelResolver(self.installed_models)
         self.inference_service = InferenceService(self.model_manager, self.model_resolver,
@@ -193,11 +218,12 @@ class Container:
                               f"(this machine has {', '.join(map(str, present)) or 'none'})")
         probe.indices = frozenset(gpus)
 
-    def _agent_processes(self, probes: Mapping[str, "DeviceProbe"], gpu_probe_name: Optional[str]
-                         ) -> Callable[[Callable], "NodeAgent"]:
-        """``--agents per-gpu``: the directory (with its metrics), the fleet that runs an agent
-        per GPU and one for the CPU, the control service that hears them, all sharing this
-        run's secret; the factory of the ``RemoteAgent`` the model manager coordinates."""
+    def _agent_side(self, probes: Mapping[str, "DeviceProbe"], gpu_probe_name: Optional[str]
+                    ) -> Callable[[Callable], "NodeAgent"]:
+        """The agents' side of the coordinator: the directory (with its metrics); with
+        ``per-gpu`` the fleet that runs an agent per GPU and one for the CPU and the control
+        service that hears them, sharing this run's secret; with ``[nodes]`` the nodes' side
+        (:meth:`_nodes`). The factory of the ``RemoteAgent`` the model manager coordinates."""
         from omnia_infer.inference.agents.coordinator import (
             AgentDirectory,
             AgentFleet,
@@ -205,22 +231,85 @@ class Container:
             RemoteAgent,
         )
         from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
-        from omnia_infer.server.services.agent_control import AgentControl
+        from omnia_infer.server.services.agent_control import AgentControl, RunSecret
 
-        plan = AgentFleet.plan(probes, gpu_probe_name)
-        directory = AgentDirectory()
-        directory.metrics = AgentMetrics(self.metrics, directory.counts,
-                                         agents=[spec.agent_id for spec in plan])
-        secret = secrets.token_urlsafe(32)
-        home = self.home.root
+        nodes = self.node_settings
+        plan = AgentFleet.plan(probes, gpu_probe_name) if self.agents == "per-gpu" else ()
+        directory = AgentDirectory(**self._nodes(nodes, probes) if nodes else {})
         self.agent_directory = directory
-        self.agent_fleet = AgentFleet(
-            plan, lambda spec, url: AgentCommand.command_line(spec, url, home=home), directory,
-            secret=secret, logs_dir=self.home.logs_dir)
-        self.agent_control = AgentControl(directory, secret)
-        _LOG.info("agent processes: %s", ", ".join(spec.agent_id for spec in plan))
-        slices = tuple(probes)
-        return lambda workers: RemoteAgent(directory, slices=slices, workers=workers)
+        if nodes:
+            self.node_listener = self._node_listener(nodes, directory)
+        directory.metrics = AgentMetrics(
+            self.metrics, directory.counts, agents=[spec.agent_id for spec in plan],
+            nodes=directory.node_rows if nodes else None,
+            node_names=lambda: [row["name"] for row in self.node_tokens.names()]
+            if self.node_tokens is not None else [])
+        if plan:
+            secret = secrets.token_urlsafe(32)
+            home = self.home.root
+            self.agent_fleet = AgentFleet(
+                plan, lambda spec, url: AgentCommand.command_line(spec, url, home=home),
+                directory, secret=secret, logs_dir=self.home.logs_dir)
+            self.agent_control = AgentControl(directory, RunSecret(secret))
+            _LOG.info("agent processes: %s", ", ".join(spec.agent_id for spec in plan))
+        slices = tuple(dict.fromkeys((*(probes if plan else ()),
+                                      *((nodes.slices or tuple(probes)) if nodes else ()))))
+        local_only = self._local_only
+        held = ({"local_holds": self._held_here, "node_slices": nodes.slices or tuple(probes)}
+                if nodes else {})
+        return lambda workers: RemoteAgent(directory, slices=slices, workers=workers,
+                                           local_only=local_only, **held)
+
+    def _node_listener(self, nodes: "NodeSettings", directory: "AgentDirectory"):
+        """The listener other machines' agents dial, over TLS, each known by its node token."""
+        from omnia_infer.server.api.agent_app import AgentApp
+        from omnia_infer.server.bootstrap.listener import SideListener
+        from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
+
+        control = AgentControl(directory, NodeTokens(self.node_tokens))
+        return SideListener(AgentApp(control).build(), host=nodes.host, port=nodes.port,
+                            certfile=nodes.tls_cert, keyfile=nodes.tls_key)
+
+    def _held_here(self, engine: str, mode: str, model: str) -> bool:
+        """Whether this host itself can run ``model`` on ``engine`` in ``mode``: its engine
+        prepared (or an operator's binary) and its weights here. A hand ``[[models]]`` entry
+        (registered as one, even under a catalog id) is this host's own."""
+        from omnia_infer.inference.install.state import Holdings
+
+        if self.installed_models.is_hand(model) \
+                or model not in {spec.id for spec in self.catalog.models()}:
+            return True
+        held = Holdings(self.install_record, self.model_library, self.home.model_cache).read()
+        return ((engine in self.environment.operator_binaries or held.holds_engine(engine, mode))
+                and held.holds_model(model))
+
+    def _local_only(self, engine: str) -> bool:
+        """An engine this host runs from an operator's own binary: its path no node has."""
+        return engine in self.environment.operator_binaries
+
+    def _nodes(self, nodes: "NodeSettings", probes: Mapping[str, "DeviceProbe"]) -> dict:
+        """``[nodes]``: the nodes' token store and the routes to their proxies; the directory's
+        arguments for them."""
+        from omnia_infer.inference.agents.coordinator import NodeRoutes, NodeTerms
+        from omnia_infer.inference.engines import HostPaths
+
+        if self.home.root.resolve() == self.home.model_cache.resolve():
+            raise ConfigError("[nodes] needs a weights folder apart from the home itself: "
+                              "a launch sent to a node names each by its own token")
+        store = TokenStore(self.home.node_tokens_file)
+        self.node_tokens = store
+        self.node_routes = NodeRoutes(
+            verify=NodeRoutes.context(nodes.ca),
+            on_unreachable=lambda node, epoch: self.agent_directory.lose(
+                node, "unreachable", epoch=epoch))
+        terms = NodeTerms(NodeTerms.minor(self.version), self.environment.platform.family,
+                          nodes.slices or tuple(probes))
+        _LOG.info("remote nodes dial %s:%d (%s)", nodes.host, nodes.port,
+                  "TLS" if nodes.tls_cert else "plain, loopback only")
+        return {"node_lease_seconds": nodes.lease_seconds, "terms": terms,
+                "routes": self.node_routes,
+                "paths": HostPaths(str(self.home.root), str(self.home.model_cache)),
+                "issued": lambda node: any(r["name"] == node for r in store.names())}
 
     def _warn_if_filter_matches_nothing(self) -> None:
         """Every pattern of a multi-pattern filter is checked (never short-circuited the way
@@ -276,23 +365,33 @@ class Container:
         self.idle_reaper.start()
 
     async def start_agents(self) -> None:
-        """``--agents per-gpu``: watch the agents' leases and start their processes, pointed at
-        :attr:`agents_url`. It does not wait for them to register: the server listens only once
-        its startup is over. Nothing in one process."""
-        if self.agent_fleet is None:
+        """Watch the agents' leases; with ``--agents per-gpu`` start their processes, pointed
+        at :attr:`agents_url` (not waiting for them to register: the server listens only once
+        its startup is over); with ``[nodes]`` open the listener other machines' agents dial.
+        Nothing in one process."""
+        if self.agent_directory is None:
             return
         self.agent_directory.start()
-        await self.agent_fleet.start(self.agents_url)
+        if self.agent_fleet is not None:
+            await self.agent_fleet.start(self.agents_url)
+        if self.node_listener is not None:
+            await self.node_listener.start()
 
     async def model_manager_shutdown(self) -> None:
-        """Stop the idle reaper, then every model. With agent processes: no agent lost from
-        here on is revived, each agent stops its own models and exits, then the coordinator's
-        handles are let go and the lease watch stops."""
+        """Stop the idle reaper, then every model. With agents: no agent lost from here on is
+        revived, each of this host's agents stops its own models and exits, every run on a
+        node is unloaded over its still open listener, then that listener closes, the routes
+        to the nodes are let go, and the lease watch stops."""
         if hasattr(self, "idle_reaper"):
             await self.idle_reaper.stop()
-        if self.agent_fleet is not None:
+        if self.agent_directory is not None:
             self.agent_directory.close()
+        if self.agent_fleet is not None:
             await self.agent_fleet.stop()
         await self.model_manager.shutdown()
+        if self.node_listener is not None:
+            await self.node_listener.stop()
+        if self.node_routes is not None:
+            await self.node_routes.aclose()
         if self.agent_directory is not None:
             await self.agent_directory.stop()

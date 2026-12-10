@@ -1,4 +1,6 @@
-"""``omnia-infer token``: issue, list, revoke or adopt access tokens."""
+"""``omnia-infer token``: issue, list, rotate, revoke or adopt access tokens; with ``--node``,
+the tokens other machines' agents join with (``state/node_tokens.json``, a store of their own:
+a node's token is its node's name, and opens nothing else)."""
 
 from __future__ import annotations
 
@@ -16,11 +18,16 @@ class TokenCommand(Command):
     """The token store of one home, one action at a time."""
 
     name = "token"
-    help = "issue, list, revoke or adopt access tokens"
+    help = "issue, list, rotate, revoke or adopt access tokens (--node: nodes' tokens)"
 
     def configure(self, parser: argparse.ArgumentParser) -> None:
-        parser.add_argument("action", choices=("issue", "list", "revoke", "adopt"))
+        parser.add_argument("action", choices=("issue", "list", "rotate", "revoke", "adopt"))
         parser.add_argument("name", nargs="?")
+        parser.add_argument("--node", action="store_true",
+                            help="a token another machine's agent joins with, named after "
+                                 "its node ([nodes] in config.toml)")
+        parser.add_argument("--grace-minutes", type=float, default=10.0,
+                            help="rotate: how long the old token keeps working (default 10)")
         parser.add_argument("--stdin", action="store_true",
                             help="adopt: read the token from stdin (the only way it is taken)")
         parser.add_argument("--admin", action="store_true",
@@ -35,11 +42,15 @@ class TokenCommand(Command):
         # token issued here under a hand config's own [paths] override used to go somewhere
         # `serve` never looked).
         home = HomeLayout(resolve_home(args.home))
-        store = TokenStore(home.tokens_file)
+        store = TokenStore(home.node_tokens_file if args.node else home.tokens_file)
+        if args.node and args.admin:
+            return Failure.usage("token --node: a node's token takes no --admin").report()
         if args.action == "list":
             return self._list(store)
         if not args.name:
             return Failure.usage(f"token {args.action}: a name is required").report()
+        if args.action == "rotate":
+            return self._rotate(store, args)
         if args.action == "adopt":
             return self._adopt(store, args)
         if args.action == "revoke":
@@ -49,10 +60,28 @@ class TokenCommand(Command):
             return Failure(f"no token called {args.name!r}", code="token").report()
         token = store.issue(args.name, admin=args.admin)
         print(token)
+        if args.node:
+            print(f"\nIssued for node {args.name!r}. Shown this once only — give it to that "
+                  "node's agent (OMNIA_INFER_AGENT_SECRET, or --token-file).", file=sys.stderr)
+            return 0
         scope = "an admin token: it may also change the server's models and mode" if args.admin \
             else "it may use the server, not change it (--admin for that)"
         print(f"\nIssued for {args.name!r}, {scope}. Shown this once only — paste it into the "
               "client as the endpoint's API key.", file=sys.stderr)
+        return 0
+
+    @staticmethod
+    def _rotate(store, args: argparse.Namespace) -> int:
+        """A new token for ``args.name``; the old one works for ``--grace-minutes`` more."""
+        if args.grace_minutes < 0:
+            return Failure.usage("token rotate: --grace-minutes cannot be negative").report()
+        try:
+            token = store.rotate(args.name, grace_seconds=args.grace_minutes * 60)
+        except ValueError as exc:
+            return Failure(f"token rotate: {exc}", code="token").report()
+        print(token)
+        print(f"\nRotated {args.name!r}: the old token works for {args.grace_minutes:g} more "
+              "minute(s). Shown this once only.", file=sys.stderr)
         return 0
 
     @staticmethod

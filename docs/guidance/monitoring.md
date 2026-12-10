@@ -34,6 +34,12 @@ enough; it never needs an admin one). It counts:
   GPU's process and why (`omnia_infer_agent_losses_total`): `lease` (it stopped answering),
   `exited` (it ended), `replaced` (it came back and started over) or `fenced` (it stayed silent
   and was stopped). These two appear only in that mode;
+- with other machines joined (`[nodes]`, see [A second GPU machine](managed-server.md#a-second-gpu-machine)):
+  each machine, `1` live or `0` lost (`omnia_infer_node_up`), the seconds since it last reported
+  (`omnia_infer_node_report_age_seconds`) and the models it runs
+  (`omnia_infer_node_replicas`); `omnia_infer_agent_losses_total` also counts each machine lost,
+  by its name, with the reasons `unreachable` (its address could not be reached) and `revoked`
+  (its token was revoked). These appear only with `[nodes]`;
 - the server's version (`omnia_infer_build_info`).
 
 No metric carries a token's name, an address, a prompt or a request's text.

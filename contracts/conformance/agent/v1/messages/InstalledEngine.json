@@ -1,0 +1,6 @@
+{
+  "engine": "vllm",
+  "modes": [
+    "gpu"
+  ]
+}
