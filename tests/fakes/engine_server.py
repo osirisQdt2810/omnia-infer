@@ -1,9 +1,11 @@
 """``FakeEngineServer``: what a replica's engine looks like from outside, stdlib only.
 
 It answers ``/health`` (503 until its load time has passed, then 200), ``/metrics`` (vLLM's
-running/waiting/KV gauges, from the requests it holds), ``/v1/models`` and
+running/waiting/KV gauges, from the requests it holds), ``/echo`` (the request's path and
+headers, as JSON, for a test of what reaches an engine), ``/v1/models`` and
 ``/v1/chat/completions`` (deterministic tokens, streamed or not). Its ``gate`` holds every chat
-request while it is cleared, so a test can see one in flight. Usable in a thread (a context
+request while it is cleared, so a test can see one in flight; ``cancelled`` counts the streams
+whose client went away before their end. Usable in a thread (a context
 manager) or as a process: ``python -m tests.fakes.engine_server --port N --model ID``.
 """
 
@@ -31,6 +33,8 @@ class FakeEngineServer:
         self.gate = threading.Event()
         self.gate.set()
         self.running = 0
+        #: Streams whose client went away before their last chunk.
+        self.cancelled = 0
         self._lock = threading.Lock()
         self._began = time.monotonic()
         self._server = ThreadingHTTPServer(("127.0.0.1", port), self._handler())
@@ -92,6 +96,10 @@ class FakeEngineServer:
 
             def do_POST(self) -> None:  # noqa: N802 - the stdlib's name
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if self.path.startswith("/echo"):
+                    self._json(200, {"path": self.path, "headers": {
+                        k.lower(): v for k, v in self.headers.items()}})
+                    return
                 if self.path != "/v1/chat/completions":
                     self._json(404, {"error": {"message": "not found"}})
                     return
@@ -102,7 +110,11 @@ class FakeEngineServer:
                 try:
                     server.gate.wait()
                     if request.get("stream"):
-                        self._stream(count)
+                        try:
+                            self._stream(count)
+                        except (BrokenPipeError, ConnectionResetError):
+                            with server._lock:
+                                server.cancelled += 1
                     else:
                         time.sleep(server.delay * count)
                         self._json(200, server._completion(count))

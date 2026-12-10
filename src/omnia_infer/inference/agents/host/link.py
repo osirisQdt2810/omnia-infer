@@ -1,15 +1,18 @@
 """``CoordinatorLink``: an agent process's one connection to its coordinator: the three calls of
-the agent protocol, as proto3 JSON over HTTP/1.1 with the run's secret as a bearer token.
+the agent protocol, as proto3 JSON over HTTP/1.1 with the run's secret (or a node's token) as a
+bearer token.
 
 Holds: ``LinkDown``, ``LinkRefused``, ``CoordinatorLink``.
 
 It never uses a proxy (``trust_env`` off): the coordinator is on loopback in phase 2, and an
-``HTTP_PROXY`` meant for the internet must not capture it.
+``HTTP_PROXY`` meant for the internet must not capture it. A node agent reaches its coordinator
+over TLS, its certificate checked against the operator's CA (``verify``).
 """
 
 from __future__ import annotations
 
-from typing import ClassVar, Optional
+import ssl
+from typing import ClassVar, Optional, Union
 
 import httpx
 
@@ -42,11 +45,19 @@ class CoordinatorLink:
     REFUSED: ClassVar[frozenset[int]] = frozenset({401, 403, 404})
 
     def __init__(self, url: str, secret: str, *, timeout: float = 10.0,
-                 transport: Optional[httpx.AsyncBaseTransport] = None) -> None:
+                 transport: Optional[httpx.AsyncBaseTransport] = None,
+                 verify: Union[ssl.SSLContext, bool] = True) -> None:
+        """``verify``: what the coordinator's certificate is checked against (an ``https`` URL);
+        True for the system's store."""
         self._timeout = timeout
         self._client = httpx.AsyncClient(
-            base_url=url, trust_env=False, timeout=timeout, transport=transport,
-            headers={"Authorization": f"Bearer {secret}", "Content-Type": "application/json"})
+            base_url=url, trust_env=False, timeout=timeout, transport=transport, verify=verify,
+            headers={"Content-Type": "application/json"})
+        self.authorise(secret)
+
+    def authorise(self, secret: str) -> None:
+        """Send ``secret`` as the bearer from now on (a node's token, read again)."""
+        self._client.headers["Authorization"] = f"Bearer {secret}"
 
     async def register(self, registration: Registration, *,
                        timeout: Optional[float] = None) -> Lease:
@@ -87,3 +98,9 @@ class CoordinatorLink:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+    async def __aenter__(self) -> CoordinatorLink:
+        return self
+
+    async def __aexit__(self, *_exc) -> None:
+        await self.aclose()

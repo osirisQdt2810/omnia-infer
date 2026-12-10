@@ -1,7 +1,10 @@
 """``AgentRuntime`` over an in-memory link, its ``LocalAgent`` supervising ``Worker``s with no
 process behind them (``FakeWorkers``): one ordered stream (``SPAWNED`` before ``READY``), the
 agent's own look before a start, unloads (one during a start too), duplicate commands, a new
-registration when told, and the ways it stops: told to, cut off for three leases, refused."""
+registration when told, and the ways it stops: told to, cut off for three leases, refused. As a
+node agent: it never stops when cut off, registers with its proxy, platform and holdings, takes
+its data token from the lease, reads its token again after a refusal, says a taken port, and
+writes its engines down."""
 
 from __future__ import annotations
 
@@ -10,13 +13,15 @@ import dataclasses
 
 import pytest
 
-from omnia_infer.inference.agents import LoadOrder, LocalAgent, ReplicaState
+from omnia_infer.inference.agents import LoadOrder, LocalAgent, PortTaken, ReplicaState
 from omnia_infer.inference.agents.host import AgentRuntime, LinkDown, LinkRefused, ReplicaBook
 from omnia_infer.inference.agents.protocol import (
     Beat,
     Command,
     CommandBatch,
     EventKind,
+    Installed,
+    InstalledEngine,
     Lease,
     PlaceCommand,
     ReasonCode,
@@ -24,7 +29,7 @@ from omnia_infer.inference.agents.protocol import (
 )
 from omnia_infer.inference.engines import WorkerLaunch
 from omnia_infer.inference.serving.replicas.worker import Worker
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeGroup, FakeWorkers, fake_probe, gpu, until
 
 LEASE = Lease(0, 0.3, 0.05, 0.05)
 LAUNCH = WorkerLaunch(argv=("engine",), device_mib=1000)
@@ -42,9 +47,14 @@ class Link:
         self.down = False
         self.refuse = False
         self.closed = False
+        self.secret = ""
+        self.refused_secrets: set[str] = set()
+
+    def authorise(self, secret):
+        self.secret = secret
 
     def _check(self):
-        if self.refuse:
+        if self.refuse or self.secret in self.refused_secrets:
             raise LinkRefused("401")
         if self.down:
             raise LinkDown("no answer")
@@ -54,7 +64,7 @@ class Link:
         self.epoch += 1
         self.registrations.append(registration)
         self.reregister = False
-        return dataclasses.replace(LEASE, epoch=self.epoch)
+        return dataclasses.replace(LEASE, epoch=self.epoch, data_token=f"data-{self.epoch}")
 
     async def report(self, report, *, timeout=None):
         self._check()
@@ -89,15 +99,19 @@ def _make(tmp_path):
     return make
 
 
-@pytest.fixture
-def runtime(monkeypatch, tmp_path):
+def _runtime(monkeypatch, tmp_path, **node):
     fakes = FakeWorkers(monkeypatch)
     book = ReplicaBook(_make(tmp_path))
     agent = LocalAgent({"nvidia": fake_probe([gpu(0), FOREIGN])}, workers=book.processes,
                        agent_id="nvidia-0")
     link = Link()
-    runtime = AgentRuntime(agent, book, link, agent_id="nvidia-0", version="test")
+    runtime = AgentRuntime(agent, book, link, agent_id="nvidia-0", version="test", **node)
     return runtime, link, book, fakes
+
+
+@pytest.fixture
+def runtime(monkeypatch, tmp_path):
+    return _runtime(monkeypatch, tmp_path)
 
 
 def _place(command_id, replica_id="m#1", generation=1, device=None, launch=LAUNCH):
@@ -253,4 +267,105 @@ async def test_a_command_of_an_unknown_kind_is_skipped(runtime):
     task = await _running(runtime)
     link.queue += [Command(1), _place(2)]
     await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    await _stop(runtime, task)
+
+
+class Ledger:
+    def __init__(self):
+        self.recorded, self.forgotten = [], []
+
+    def record(self, pid):
+        self.recorded.append(pid)
+
+    def forget(self, pid):
+        self.forgotten.append(pid)
+
+
+HELD = Installed((InstalledEngine("vllm", ("gpu",)),), ("m",))
+
+
+async def test_a_node_agent_registers_with_its_proxy_platform_and_holdings(monkeypatch,
+                                                                           tmp_path):
+    runtime, link, _book, _fakes = _runtime(
+        monkeypatch, tmp_path, remote=True, data_url="https://gpu-b.example:8724",
+        platform="linux/cuda", holdings=lambda: HELD)
+    assert runtime.data_token == ""
+    task = await _running(runtime)
+    [registration] = link.registrations
+    assert (registration.data_url, registration.platform) == ("https://gpu-b.example:8724",
+                                                              "linux/cuda")
+    assert registration.snapshot.installed == HELD and link.reports[-1].snapshot.installed == HELD
+    assert runtime.data_token == "data-1"
+    link.reregister = True
+    await until(lambda: runtime.data_token == "data-2")
+    await _stop(runtime, task)
+
+
+async def test_a_node_agent_cut_off_unloads_everything_and_keeps_registering(monkeypatch,
+                                                                             tmp_path):
+    runtime, link, _book, fakes = _runtime(monkeypatch, tmp_path, remote=True)
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    link.queue.clear()
+    link.down = True
+    await until(lambda: runtime.orphaned and fakes.unloaded == ["m"])
+    await asyncio.sleep(0.3)
+    assert not task.done(), "a node agent never stops for a coordinator out of reach"
+    link.down = False
+    await until(lambda: len(link.registrations) == 2 and not runtime.orphaned)
+    assert not any(r.running for r in link.registrations[1].snapshot.replicas)
+    link.queue.append(_place(1, generation=1))
+    await until(lambda: link.events().count((EventKind.READY, "m#1", 1)) == 2)
+    assert await _stop(runtime, task) == 0
+
+
+async def test_the_token_is_read_again_after_a_refusal(monkeypatch, tmp_path):
+    tokens = iter(["old", "old", "new"])
+    last = ["old"]
+
+    def token():
+        last[0] = next(tokens, last[0])
+        return last[0]
+
+    runtime, link, _book, _fakes = _runtime(monkeypatch, tmp_path, remote=True, token=token)
+    link.secret = "old"
+    link.refused_secrets = {"old"}
+    task = await _running(runtime)
+    assert link.secret == "new" and len(link.registrations) == 1
+    await _stop(runtime, task)
+
+
+async def test_a_refused_token_that_did_not_change_stops_it(monkeypatch, tmp_path):
+    runtime, link, _book, _fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                            token=lambda: "revoked")
+    link.secret, link.refused_secrets = "revoked", {"revoked"}
+    assert await asyncio.wait_for(runtime.run(), 5.0) == 2
+
+
+async def test_a_taken_port_is_said_as_such(runtime, monkeypatch):
+    runtime, link, _book, _fakes = runtime
+
+    async def taken(order, *, launched=None):
+        raise PortTaken("port 4100 is in use")
+
+    monkeypatch.setattr(runtime._agent, "load", taken)
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: link.failures())
+    assert link.failures() == [(ReasonCode.PORT_IN_USE, "port 4100 is in use")]
+    await _stop(runtime, task)
+
+
+async def test_its_engines_are_written_down_while_they_run(monkeypatch, tmp_path):
+    ledger = Ledger()
+    monkeypatch.setattr(FakeGroup, "pid", 4242, raising=False)
+    runtime, link, book, _fakes = _runtime(monkeypatch, tmp_path, remote=True, ledger=ledger)
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    assert ledger.recorded == [4242]
+    link.queue.append(_unload(2))
+    await until(lambda: (EventKind.STOPPED, "m#1", 1) in link.events())
+    assert ledger.forgotten == [4242] and book.process("m#1") is None
     await _stop(runtime, task)

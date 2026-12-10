@@ -1,0 +1,165 @@
+"""``ReplicaProxy``: a node agent's data port (§5.3). The gateway never reaches an engine on another
+machine: it sends each request here, with the epoch's data token and ``X-Omnia-Replica: <replica
+id>/<generation>``, and the proxy passes it to that run's engine on loopback and streams the
+answer back, chunk by chunk.
+
+``503`` with ``X-Omnia-Unsent: 1`` says that nothing reached an engine: the run is not this
+agent's current one, or not running, or its engine refused the connection. The gateway may send
+such a request again, as it does after a refused loopback connection. Anything after the engine
+took the request is passed on as it is, never retried. When the gateway goes away mid-answer,
+the engine's response is closed at once, so the engine stops generating.
+
+A raw ASGI callable: no framework, one HTTP client to loopback (no proxy from the environment).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hmac
+import logging
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, ClassVar, Optional
+
+import httpx
+
+from omnia_infer.inference.agents.protocol import REPLICA_HEADER, UNSENT_HEADER
+
+if TYPE_CHECKING:
+    from omnia_infer.inference.agents.host.book import ReplicaBook
+    from omnia_infer.inference.agents.supervisor import ReplicaProcess
+
+_LOG = logging.getLogger(__name__)
+Receive = Callable[[], Awaitable[dict]]
+Send = Callable[[dict], Awaitable[None]]
+
+
+class ReplicaProxy:
+    """Serves the runs ``book`` holds, to a caller with the data token ``token()`` returns
+    (none before the agent's first registration: everything is refused)."""
+
+    #: Hop-by-hop headers (RFC 7230 §6.1), and the framing httpx and the server redo.
+    HOP: ClassVar[frozenset[str]] = frozenset({
+        "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
+        "trailer", "transfer-encoding", "upgrade", "host", "content-length"})
+    #: Not forwarded to an engine: the gateway's credential for this proxy, and the run's name.
+    OURS: ClassVar[frozenset[str]] = frozenset({"authorization", REPLICA_HEADER.lower()})
+
+    def __init__(self, book: "ReplicaBook", token: Callable[[], str], *,
+                 connect_timeout: float = 5.0) -> None:
+        self._book = book
+        self._token = token
+        self._client = httpx.AsyncClient(trust_env=False,
+                                         timeout=httpx.Timeout(None, connect=connect_timeout))
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def __call__(self, scope: dict, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._lifespan(receive, send)
+            return
+        if scope["type"] != "http":
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1")
+                   for k, v in scope.get("headers", [])}
+        if not self._authorised(headers.get("authorization", "")):
+            await self._answer(send, 401, "a valid data token is required")
+            return
+        process = self._run(headers.get(REPLICA_HEADER.lower(), ""))
+        if process is None:
+            await self._answer(send, 503, "no such run here", unsent=True)
+            return
+        body = await self._body(receive)
+        request = self._client.build_request(
+            scope["method"], self._url(process.port, scope), content=body,
+            headers=[(k, v) for k, v in headers.items()
+                     if k not in self.HOP and k not in self.OURS])
+        try:
+            upstream = await self._client.send(request, stream=True)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            await self._answer(send, 503, f"the engine is not answering: {exc}", unsent=True)
+            return
+        except httpx.HTTPError as exc:
+            await self._answer(send, 502, f"the engine failed: {type(exc).__name__}")
+            return
+        await self._relay(upstream, receive, send)
+
+    def _authorised(self, authorization: str) -> bool:
+        token = self._token()
+        scheme, _, presented = authorization.partition(" ")
+        return bool(token) and scheme.lower() == "bearer" and hmac.compare_digest(
+            presented.strip().encode(), token.encode())
+
+    def _run(self, named: str) -> Optional["ReplicaProcess"]:
+        """The process of run ``<replica id>/<generation>``, if it is the current one and runs."""
+        replica_id, _, generation = named.rpartition("/")
+        if not replica_id or not generation.isdigit() \
+                or self._book.generation(replica_id) != int(generation):
+            return None
+        process = self._book.process(replica_id)
+        return process if process is not None and process.running else None
+
+    @staticmethod
+    def _url(port: int, scope: dict) -> str:
+        query = scope.get("query_string", b"").decode("latin-1")
+        return f"http://127.0.0.1:{port}{scope['path']}" + (f"?{query}" if query else "")
+
+    @staticmethod
+    async def _body(receive: Receive) -> bytes:
+        chunks = []
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                break
+            chunks.append(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        return b"".join(chunks)
+
+    async def _relay(self, upstream: httpx.Response, receive: Receive, send: Send) -> None:
+        """Pass ``upstream`` on chunk by chunk; close it the moment the caller goes away."""
+        async def stream() -> None:
+            await send({"type": "http.response.start", "status": upstream.status_code,
+                        "headers": [(k.encode("latin-1"), v.encode("latin-1"))
+                                    for k, v in upstream.headers.multi_items()
+                                    if k.lower() not in self.HOP - {"content-length"}]})
+            async for chunk in upstream.aiter_raw():
+                await send({"type": "http.response.body", "body": chunk, "more_body": True})
+            await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+        async def gone() -> None:
+            while (await receive())["type"] != "http.disconnect":
+                pass
+
+        relaying, watching = asyncio.ensure_future(stream()), asyncio.ensure_future(gone())
+        try:
+            await asyncio.wait({relaying, watching}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in (relaying, watching):
+                task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await relaying
+            with contextlib.suppress(asyncio.CancelledError):
+                await watching
+            await upstream.aclose()
+        if relaying.cancelled() or relaying.exception() is not None:
+            _LOG.info("a caller left before its answer ended; the engine's response is closed")
+
+    @staticmethod
+    async def _answer(send: Send, status: int, message: str, *, unsent: bool = False) -> None:
+        body = ('{"error": {"message": "%s"}}' % message.replace('"', "'")).encode()
+        headers: list[tuple[bytes, bytes]] = [(b"content-type", b"application/json"),
+                                              (b"content-length", str(len(body)).encode())]
+        if unsent:
+            headers.append((UNSENT_HEADER.lower().encode(), b"1"))
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body, "more_body": False})
+
+    async def _lifespan(self, receive: Receive, send: Send) -> None:
+        while True:
+            message: Any = await receive()
+            if message["type"] == "lifespan.startup":
+                await send({"type": "lifespan.startup.complete"})
+            elif message["type"] == "lifespan.shutdown":
+                await send({"type": "lifespan.shutdown.complete"})
+                return
