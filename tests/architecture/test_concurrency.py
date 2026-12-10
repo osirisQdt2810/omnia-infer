@@ -1,6 +1,7 @@
 """Concurrency rule (C1, docs/architecture.md section 6.13): one asyncio loop per process on the
 hot path, and no threads there. The gateway's request path and its control loops (the API, the
-services, serving, the agents) never import a thread or process pool; a blocking native or OS
+services, serving, the agents, and the side listener the nodes and a node's proxy are served
+on) never import a thread or process pool; a blocking native or OS
 call leaves the loop through ``asyncio.to_thread`` alone, which this allows. What runs in a
 worker's own process (``workers/``) and the gateway's thread-safe metric lock are not the hot
 path.
@@ -17,7 +18,7 @@ from tests.architecture.source_tree import SourceTree, synthetic_tree
 TREE = SourceTree()
 #: The hot path and the control loops: one event loop each, no threads.
 ONE_LOOP = ("server/api/", "server/services/", "inference/serving/", "inference/agents/",
-            "inference/bench/")
+            "inference/bench/", "server/bootstrap/listener.py")
 #: Modules that start threads or pools of their own.
 THREADED = frozenset({"threading", "_thread", "concurrent", "multiprocessing"})
 
