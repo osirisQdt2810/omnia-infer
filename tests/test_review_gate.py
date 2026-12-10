@@ -1,9 +1,9 @@
 """``scripts/ci/review_gate.py``, the PR pipeline's review gate, fed recorded GitHub API shapes.
 
-The fixtures in ``tests/fixtures/review_gate/`` hold what the reviews, inline-comment and
-issue-comment endpoints return in each case: a full review with a Minor or a Major comment, a
-Major listed only in a review's body, a clean full review, only nitpicks, a rate-limit notice,
-nothing yet (a timeout), and a review of an older commit only."""
+The fixtures in ``tests/fixtures/review_gate/`` hold what the check-run, review, issue-comment
+and review-thread reads return in each case: a head skipped by config, an open Minor thread, an
+outdated open Major, every thread resolved, only nitpicks, a review in progress, no activity, a
+rate-limit notice, a review of an older head only, and a clean walkthrough without a check."""
 
 from __future__ import annotations
 
@@ -37,88 +37,85 @@ GATE = _load_review_gate()
 
 
 class Recorded:
-    """One fixture: the head and the lists the endpoints returned; what the gate posts shows up."""
+    """One fixture: the head and what each read returned."""
 
     def __init__(self, name: str) -> None:
         self.data = json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
         self.head = self.data["head"]
         self.calls = 0
-        self.posted: list[str] = []
+
+    def check_runs(self, sha):
+        self.calls += 1
+        return self.data["check_runs"]
 
     def reviews(self):
-        self.calls += 1
         return self.data["reviews"]
 
-    def review_comments(self):
-        return self.data["review_comments"]
-
     def issue_comments(self):
-        mine = [{"user": {"login": "github-actions[bot]"}, "body": b} for b in self.posted]
-        return self.data["issue_comments"] + mine
+        return self.data["issue_comments"]
 
-    def post_comment(self, body):
-        self.posted.append(body)
+    def review_threads(self):
+        return self.data["review_threads"]
+
+    def args(self):
+        return (self.head, self.check_runs(self.head), self.reviews(), self.issue_comments(),
+                self.review_threads())
 
 
 def reading(name: str, since=SINCE):
-    pr = Recorded(name)
-    return GATE.CodeRabbitReading(
-        pr.head, pr.reviews(), pr.review_comments(), pr.issue_comments(), since)
+    return GATE.CodeRabbitReading(*Recorded(name).args(), since)
 
 
 class TestCodeRabbitsVerdict:
-    def test_a_full_review_with_a_minor_blocks_and_lists_it(self):
-        outcome = reading("full_review_minor").judge()
+    def test_a_head_skipped_by_config_blocks(self):
+        outcome = reading("skipped_by_config").judge()
+        assert outcome.verdict == GATE.BLOCKING and outcome.reason.startswith("config:")
+
+    def test_an_open_minor_thread_blocks_and_is_listed(self):
+        outcome = reading("reviewed_unresolved_minor").judge()
         assert outcome.verdict == GATE.BLOCKING
         (finding,) = outcome.findings
         assert (finding.severity, finding.title) == ("Minor", "Typo in the docstring.")
-        assert finding.url.endswith("#discussion_r8105")
+        assert finding.url.endswith("#discussion_r101")
 
-    def test_a_major_comment_blocks(self):
-        assert reading("major_comment").judge().verdict == GATE.BLOCKING
+    def test_an_outdated_open_major_still_blocks(self):
+        outcome = reading("outdated_major").judge()
+        assert outcome.verdict == GATE.BLOCKING
+        assert outcome.findings[0].where.endswith("(outdated)")
 
-    def test_a_clean_full_review_approves(self):
-        assert reading("clean_full_review").judge().verdict == GATE.APPROVE
+    def test_all_threads_resolved_approves(self):
+        assert reading("all_resolved").judge().verdict == GATE.APPROVE
 
-    def test_nitpicks_only_approve(self):
-        outcome = reading("nitpick_only").judge()
-        assert outcome.verdict == GATE.APPROVE and outcome.findings == ()
+    def test_nitpicks_and_other_peoples_threads_approve(self):
+        assert reading("nitpick_only").judge().verdict == GATE.APPROVE
+
+    def test_a_clean_walkthrough_counts_where_there_is_no_check(self):
+        assert reading("no_check_clean_walkthrough").judge().verdict == GATE.APPROVE
 
     def test_a_rate_limit_notice_falls_through(self):
         outcome = reading("rate_limit").judge()
         assert outcome is not None and not outcome.decided
         assert "Rate limit exceeded" in outcome.reason
 
-    def test_nothing_yet_is_pending(self):
-        assert reading("timeout").judge() is None
-
-    def test_a_review_of_an_older_commit_is_ignored(self):
-        assert reading("older_commit").judge() is None
-        assert reading("older_commit").reviewed_before()
-
-    def test_a_critical_label_blocks(self):
-        pr = Recorded("major_comment")
-        comment = dict(pr.review_comments()[0])
-        comment["body"] = comment["body"].replace("🟠 Major", "🔴 Critical")
-        outcome = GATE.CodeRabbitReading(pr.head, pr.reviews(), [comment], []).judge()
-        assert [f.severity for f in outcome.findings] == ["Critical"]
+    def test_in_progress_no_activity_and_an_older_head_are_pending(self):
+        for name in ("in_progress", "no_activity", "older_head"):
+            assert reading(name).judge() is None, name
+        assert reading("in_progress").in_progress()
+        assert not reading("no_activity").in_progress()
 
     def test_an_old_limit_notice_not_naming_the_head_is_ignored(self):
         assert reading("rate_limit", since=None).judge() is None
 
-    def test_a_heading_about_an_upgrade_is_not_a_limit_notice(self):
-        walkthrough = {"user": {"login": "coderabbitai[bot]"}, "updated_at": "2026-12-10T15:20:00Z",
-                       "body": "## Upgrade dependency\n\nBumps the paused worker.\n"}
-        assert GATE.CodeRabbitReading(HEAD, [], [], [walkthrough], SINCE).judge() is None
-
-    def test_a_major_listed_only_in_the_review_body_blocks(self):
-        outcome = reading("outside_diff_major").judge()
-        assert outcome.verdict == GATE.BLOCKING
-        assert [(f.severity, f.title) for f in outcome.findings] == [
-            ("Major", "The retry loop never gives up.")]
-
-    def test_body_items_of_inline_comments_are_not_counted_twice(self):
-        assert len(reading("full_review_minor").judge().findings) == 1
+    @pytest.mark.parametrize("label, blocks", [
+        ('**<picture><img src="x/major-16.svg" alt=""></picture> Major** · **Q**', "Major"),
+        ('**<picture><img src="x/amber-16.svg" alt=""></picture> Minor** · **Q**', "Minor"),
+        ("_⚠️ Potential issue_ | _🔴 Critical_", "Critical"),
+        ('**<picture><img src="x/neutral-16.svg" alt=""></picture> Trivial** · **Q**', ""),
+        ("_🧹 Nitpick_ | _🔵 Trivial_", ""),
+        ("**Minor: a bold title, not a label.**", ""),
+    ])
+    def test_severity_labels(self, label, blocks):
+        assert GATE.SeverityLabel.blocking(f"<!-- generated -->\n\n{label}\n") == blocks
 
 
 class FakeTime:
@@ -139,54 +136,40 @@ def poll(api, time, sleep=None):
                                  now=lambda: SINCE)()
 
 
-def requests(api) -> int:
-    return sum("@coderabbitai full review" in body for body in api.posted)
-
-
 class TestThePoller:
-    def test_nothing_in_20_minutes_falls_through(self):
-        time, api = FakeTime(), Recorded("timeout")
+    def test_a_skipped_head_blocks_without_waiting(self):
+        time = FakeTime()
+        assert poll(Recorded("skipped_by_config"), time).verdict == GATE.BLOCKING
+        assert time.sleeps == []
+
+    def test_no_activity_falls_through_after_8_minutes(self):
+        time, api = FakeTime(), Recorded("no_activity")
         outcome = poll(api, time)
-        assert not outcome.decided and "within 20 min" in outcome.reason
-        assert set(time.sleeps) == {30} and api.calls == 41
+        assert not outcome.decided and "8 min" in outcome.reason
+        assert set(time.sleeps) == {20} and api.calls == 25
 
-    def test_a_first_head_is_asked_for_only_after_the_grace(self):
-        time, api = FakeTime(), Recorded("timeout")
-        asked_at = []
+    def test_a_review_in_progress_gets_12_minutes(self):
+        time = FakeTime()
+        outcome = poll(Recorded("in_progress"), time)
+        assert "still in progress" in outcome.reason and time.now == 12 * 60
 
-        def sleep(seconds):
-            if api.posted and not asked_at:
-                asked_at.append(time.now)
-            time.sleep(seconds)
-
-        poll(api, time, sleep)
-        assert asked_at == [GATE.FullReviewRequest.GRACE] and requests(api) == 1
-
-    def test_a_later_head_is_asked_for_once_and_its_review_decides(self):
-        time, api = FakeTime(), Recorded("older_commit")
-        arrived = Recorded("full_review_minor")
+    def test_a_review_arriving_later_decides(self):
+        time, api = FakeTime(), Recorded("in_progress")
+        done = Recorded("reviewed_unresolved_minor")
 
         def sleep(seconds):
-            assert requests(api) == 1
             time.sleep(seconds)
-            if time.now >= 180:
-                api.data = arrived.data
+            if time.now >= 200:
+                api.data = done.data
 
         assert poll(api, time, sleep).verdict == GATE.BLOCKING
-        assert requests(api) == 1
-
-    def test_a_second_run_on_the_same_head_does_not_ask_again(self):
-        api = Recorded("older_commit")
-        api.posted.append(GATE.FullReviewRequest(api.head).body())
-        poll(api, FakeTime())
-        assert requests(api) == 1
 
     def test_an_api_error_falls_through(self):
         class Broken(Recorded):
-            def reviews(self):
+            def review_threads(self):
                 raise GATE.ApiError("HTTP 502")
 
-        outcome = poll(Broken("timeout"), FakeTime())
+        outcome = poll(Broken("no_activity"), FakeTime())
         assert not outcome.decided and "HTTP 502" in outcome.reason
 
 
@@ -253,6 +236,16 @@ class TestTheApi:
     def test_garbage_is_an_api_error(self):
         with pytest.raises(GATE.ApiError):
             GATE.PullRequestApi.flatten("<html>502</html>")
+
+    def test_threads_pages_are_joined_and_errors_raise(self, monkeypatch):
+        page = ('{"data": {"repository": {"pullRequest": {"reviewThreads": '
+                '{"pageInfo": {"hasNextPage": false}, "nodes": [{"isResolved": true}]}}}}}')
+        monkeypatch.setattr(GATE.PullRequestApi, "_gh", staticmethod(lambda *a: page + page))
+        assert len(GATE.PullRequestApi("example/repo", 7).review_threads()) == 2
+        monkeypatch.setattr(GATE.PullRequestApi, "_gh",
+                            staticmethod(lambda *a: '{"errors": [{"message": "x"}]}'))
+        with pytest.raises(GATE.ApiError):
+            GATE.PullRequestApi("example/repo", 7).review_threads()
 
     def test_the_report_comment_is_edited_in_place(self, monkeypatch):
         calls = []

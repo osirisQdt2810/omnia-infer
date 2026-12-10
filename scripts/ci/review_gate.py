@@ -8,11 +8,12 @@ path in the tests). The chain is a comma list such as ``coderabbit,off`` (empty:
 
 - ``claude``: the Claude review jobs decide (DEFERRED), when ``CLAUDE_REVIEW`` is not ``off``;
   when it is, the entry is unavailable and falls through;
-- ``coderabbit``: CodeRabbit's FULL review of this head. The gate asks for it once per head
-  (:class:`FullReviewRequest`) and waits up to 20 minutes (:class:`CodeRabbitPoller`):
-  BLOCKING when the review has a Critical, Major or Minor finding, APPROVE when it has none
-  (:class:`CodeRabbitReading`). It falls through ONLY when CodeRabbit is unavailable: no review
-  of the head in 20 minutes, a rate/usage-limit notice, an API error;
+- ``coderabbit``: CodeRabbit's review of this head (:class:`CodeRabbitPoller`, never posting a
+  command): BLOCKING at once when CodeRabbit skipped the head (a config problem); once its check
+  is SUCCESS, BLOCKING while a thread it opened labelled Critical, Major or Minor is unresolved
+  (:class:`ReviewThread`), APPROVE once none is (:class:`CodeRabbitReading`). It falls through
+  ONLY when CodeRabbit is unavailable: a rate/usage-limit notice, an API error, no activity on
+  the head in 8 minutes, or no finished review 12 minutes after it started;
 - ``gemini``: not wired yet, always falls through;
 - ``off``: APPROVE, no review.
 
@@ -29,7 +30,6 @@ Stdlib only: CI runs it straight after checkout, before anything is installed.
 
 from __future__ import annotations
 
-import html
 import json
 import os
 import re
@@ -100,22 +100,61 @@ class PullRequestApi:
         self._repo = repo
         self._number = number
 
+    THREADS = """
+query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          isResolved isOutdated path line originalLine
+          comments(first: 1) { nodes { author { login } body url } }
+        }
+      }
+    }
+  }
+}
+"""
+
+    def check_runs(self, sha: str) -> list[Item]:
+        """Return the check runs on commit ``sha``."""
+        pages = self._list(f"commits/{sha}/check-runs")
+        return [run for page in pages for run in page.get("check_runs") or []]
+
     def reviews(self) -> list[Item]:
         """Return the PR's reviews."""
         return self._list(f"pulls/{self._number}/reviews")
-
-    def review_comments(self) -> list[Item]:
-        """Return the PR's inline review comments."""
-        return self._list(f"pulls/{self._number}/comments")
 
     def issue_comments(self) -> list[Item]:
         """Return the PR's conversation comments."""
         return self._list(f"issues/{self._number}/comments")
 
-    def post_comment(self, body: str) -> None:
-        """Post a conversation comment on the PR."""
-        path = f"repos/{self._repo}/issues/{self._number}/comments"
-        self._gh("-X", "POST", path, "-f", f"body={body}")
+    def review_threads(self) -> list[Item]:
+        """Return the PR's review threads (GraphQL nodes), every page."""
+        owner, _, name = self._repo.partition("/")
+        pages = self.flatten(
+            self._gh(
+                "graphql",
+                "--paginate",
+                "-f",
+                f"query={self.THREADS}",
+                "-f",
+                f"owner={owner}",
+                "-f",
+                f"name={name}",
+                "-F",
+                f"number={self._number}",
+            )
+        )
+        threads: list[Item] = []
+        for page in pages:
+            if page.get("errors"):
+                raise ApiError(f"GraphQL: {page['errors']}"[:300])
+            pull = ((page.get("data") or {}).get("repository") or {}).get("pullRequest")
+            if not pull:
+                raise ApiError("GraphQL: no pull request in the answer")
+            threads += pull["reviewThreads"]["nodes"]
+        return threads
 
     def upsert_report(self, body: str) -> None:
         """Post the gate's report, or edit the one an earlier run posted."""
@@ -130,14 +169,18 @@ class PullRequestApi:
             path = f"repos/{self._repo}/issues/comments/{existing[-1]['id']}"
             self._gh("-X", "PATCH", path, "-f", f"body={body}")
         else:
-            self.post_comment(body)
+            path = f"repos/{self._repo}/issues/{self._number}/comments"
+            self._gh("-X", "POST", path, "-f", f"body={body}")
 
     def _list(self, path: str) -> list[Item]:
         return self.flatten(self._gh("--paginate", f"repos/{self._repo}/{path}"))
 
     @staticmethod
     def flatten(text: str) -> list[Item]:
-        """Return the items of ``gh api --paginate`` output: one JSON array per page."""
+        """Return the items of ``gh api --paginate`` output: one JSON value per page.
+
+        A page that is an array contributes its items; one that is an object, itself.
+        """
         decoder = json.JSONDecoder()
         items: list[Item] = []
         index = 0
@@ -198,150 +241,33 @@ class SeverityLabel:
         return ""
 
 
-class ReviewBody:
-    """One review's body, read for the Critical, Major and Minor findings it alone carries."""
+class ReviewThread:
+    """One GraphQL review thread, judged as a blocking finding or not."""
 
-    BADGE = re.compile(
-        r'alt="(Critical|Major|Minor)"[^\n]*?</sub>\s*\d+\s*</summary>(.*?)</details>',
-        re.IGNORECASE | re.DOTALL,
-    )
-    ITEM = re.compile(r"<li>(.*?)</li>", re.DOTALL)
-    #: Items found elsewhere (inline comments) or not findings on a line (design notes).
-    SKIPPED = ("actionable-inline", "actionable-architecture-row")
-    LINK = re.compile(r'<a href="([^"]+)">(.*?)</a>', re.DOTALL)
-    TAG = re.compile(r"<[^>]+>")
-    OUTSIDE_DIFF = re.compile(
-        r"Outside diff range comments(.*?)(?=<summary>[^<]*(?:Nitpick|Review details)|\Z)",
-        re.DOTALL,
-    )
-    BOLD = re.compile(r"\*\*(.+?)\*\*")
-
-    def __init__(self, body: str, url: str) -> None:
-        self._body = body
-        self._url = url
-
-    def findings(self) -> list[Finding]:
-        """Return the blocking findings listed only in the body, in both layouts."""
-        return self._badge_items() + self._outside_diff()
-
-    def _badge_items(self) -> list[Finding]:
-        found = []
-        for severity, section in self.BADGE.findall(self._body):
-            for item in self.ITEM.findall(section):
-                if any(mark in item for mark in self.SKIPPED):
-                    continue
-                link = self.LINK.search(item)
-                title = self._text(link[2] if link else item)
-                url = html.unescape(link[1]) if link else self._url
-                found.append(Finding(severity.capitalize(), title[:120], url))
-        return found
-
-    def _outside_diff(self) -> list[Finding]:
-        section = self.OUTSIDE_DIFF.search(self._body)
-        if section is None:
-            return []
-        found = []
-        for line in section[1].splitlines():
-            severity = SeverityLabel.blocking(line)
-            if severity:
-                bold = self.BOLD.search(line)
-                title = bold[1] if bold else self._text(line)
-                found.append(Finding(severity, title.strip()[:120], self._url))
-        return found
-
-    @classmethod
-    def _text(cls, fragment: str) -> str:
-        return " ".join(html.unescape(cls.TAG.sub("", fragment)).split())
-
-
-class CodeRabbitReading:
-    """CodeRabbit's output for one head commit, judged as APPROVE, BLOCKING or fall-through."""
-
-    BOT = "coderabbitai[bot]"
-    NOTHING_ACTIONABLE = "No actionable comments were generated"
-    COVERED = re.compile(r'"coveredCommitId":"([0-9a-f]{40})"')
-    #: A notice that CodeRabbit will not review (now). Matched only on callout lines (``>``),
-    #: where CodeRabbit puts its notices (``> ## Rate limit exceeded``): a walkthrough's
-    #: summary or a heading about a rate limiter or an upgrade must not read as one.
-    LIMIT = re.compile(r"rate limit|review limit|usage limit|paused|upgrade", re.IGNORECASE)
+    #: CodeRabbit's login: ``coderabbitai`` in GraphQL, ``coderabbitai[bot]`` in REST.
+    BOTS = frozenset({"coderabbitai", "coderabbitai[bot]"})
     TITLE = re.compile(r"\*\*(.+?)\*\*")
 
-    def __init__(
-        self,
-        head: str,
-        reviews: list[Item],
-        review_comments: list[Item],
-        issue_comments: list[Item],
-        since: datetime | None = None,
-    ) -> None:
-        self._head = head
-        self._reviews = [r for r in reviews if self._by_bot(r)]
-        self._inline = [c for c in review_comments if self._by_bot(c)]
-        self._comments = [c for c in issue_comments if self._by_bot(c)]
-        #: A limit notice counts when it names the head or was written after this.
-        self._since = since
+    def __init__(self, node: Item) -> None:
+        self._node = node
+        comments = (node.get("comments") or {}).get("nodes") or []
+        self._first: Item = comments[0] if comments else {}
 
-    def judge(self) -> Outcome | None:
-        """Return the verdict for the head, a fall-through, or ``None`` while it is pending."""
-        # A reply in a review thread is filed as a review of the current head with an empty
-        # body: it reviews nothing, so only a review with a body counts.
-        head_reviews = [
-            r
-            for r in self._reviews
-            if r.get("commit_id") == self._head and (r.get("body") or "").strip()
-        ]
-        if head_reviews:
-            findings = self._findings(head_reviews)
-            if findings:
-                reason = (
-                    f"{len(findings)} Critical/Major/Minor finding(s) in the review of this head"
-                )
-                return Outcome(BLOCKING, reason, findings)
-            return Outcome(APPROVE, "reviewed this head: no Critical, Major or Minor finding")
-        if any(
-            self._head in self.covered(c) and self.NOTHING_ACTIONABLE in c.get("body", "")
-            for c in self._comments
-        ):
-            return Outcome(APPROVE, "no actionable comments were generated for this head")
-        notice = self._limit_notice()
-        if notice:
-            return Outcome.fall_through(f"CodeRabbit is not reviewing: {notice}")
-        return None
-
-    def reviewed_before(self) -> bool:
-        """Whether CodeRabbit reviewed an older commit of this PR (it will not auto-review)."""
-        if any(r.get("commit_id") not in (None, self._head) for r in self._reviews):
-            return True
-        return any(sha != self._head for c in self._comments for sha in self.covered(c))
-
-    @classmethod
-    def covered(cls, comment: Item) -> list[str]:
-        """Return the commits a walkthrough comment says its review covered."""
-        return cls.COVERED.findall(comment.get("body") or "")
-
-    def _findings(self, head_reviews: list[Item]) -> tuple[Finding, ...]:
-        """Return the head reviews' blocking findings: inline comments, then body-only ones."""
-        ids = {r.get("id") for r in head_reviews}
-        found = []
-        for comment in self._inline:
-            if comment.get("in_reply_to_id") or comment.get("pull_request_review_id") not in ids:
-                continue
-            body = comment.get("body") or ""
-            severity = SeverityLabel.blocking(body)
-            if severity:
-                line = comment.get("line") or comment.get("original_line") or ""
-                found.append(
-                    Finding(
-                        severity,
-                        self._title(body),
-                        comment.get("html_url", ""),
-                        f"{comment.get('path', '')}:{line}".rstrip(":"),
-                    )
-                )
-        for review in head_reviews:
-            body = ReviewBody(review.get("body") or "", review.get("html_url", ""))
-            found += body.findings()
-        return tuple(found)
+    def blocking(self) -> Finding | None:
+        """Return the thread as a finding when it is open, CodeRabbit's, and labelled to block."""
+        if self._node.get("isResolved"):
+            return None
+        if ((self._first.get("author") or {}).get("login") or "") not in self.BOTS:
+            return None
+        body = self._first.get("body") or ""
+        severity = SeverityLabel.blocking(body)
+        if not severity:
+            return None
+        line = self._node.get("line") or self._node.get("originalLine") or ""
+        where = f"{self._node.get('path') or ''}:{line}".rstrip(":")
+        if self._node.get("isOutdated"):
+            where += " (outdated)"
+        return Finding(severity, self._title(body), self._first.get("url") or "", where)
 
     @classmethod
     def _title(cls, body: str) -> str:
@@ -352,7 +278,89 @@ class CodeRabbitReading:
                 return found[1].strip()[:120]
         return "(untitled comment)"
 
-    def _limit_notice(self) -> str:
+
+class CodeRabbitReading:
+    """CodeRabbit's output for one head commit, judged as APPROVE, BLOCKING or fall-through."""
+
+    BOT = "coderabbitai[bot]"
+    CHECK = "CodeRabbit"
+    COVERED = re.compile(r'"coveredCommitId":"([0-9a-f]{40})"')
+    #: Notices are callouts (``> ## Rate limit exceeded``): only ``>`` lines are read, so a
+    #: walkthrough's summary or a heading about a rate limiter or an upgrade is not one.
+    LIMIT = re.compile(r"rate limit|review limit|usage limit|paused|upgrade", re.IGNORECASE)
+    SKIPPED = re.compile(r"^>\s*#+\s*Review skipped", re.IGNORECASE | re.MULTILINE)
+    PROCESSING = "Currently processing new changes"
+    CONFIG = (
+        "config: CodeRabbit skipped this commit; fix .coderabbit.yaml or comment"
+        " `@coderabbitai review`"
+    )
+
+    def __init__(
+        self,
+        head: str,
+        check_runs: list[Item],
+        reviews: list[Item],
+        issue_comments: list[Item],
+        threads: list[Item],
+        since: datetime | None = None,
+    ) -> None:
+        self._head = head
+        self._checks = [
+            run
+            for run in check_runs
+            if run.get("name") == self.CHECK and run.get("head_sha", head) == head
+        ]
+        self._reviews = [r for r in reviews if self._by_bot(r)]
+        self._comments = [c for c in issue_comments if self._by_bot(c)]
+        self._threads = [ReviewThread(node) for node in threads]
+        #: A limit notice counts when it names the head or was written after this.
+        self._since = since
+
+    def judge(self) -> Outcome | None:
+        """Return the verdict for the head, a fall-through, or ``None`` while it is pending."""
+        if self._skipped():
+            return Outcome(BLOCKING, self.CONFIG)
+        if self._reviewed():
+            findings = tuple(f for f in (t.blocking() for t in self._threads) if f)
+            if findings:
+                reason = f"{len(findings)} unresolved Critical/Major/Minor CodeRabbit thread(s)"
+                return Outcome(BLOCKING, reason, findings)
+            return Outcome(APPROVE, "reviewed this head; no unresolved Critical/Major/Minor thread")
+        outage = self._outage()
+        if outage:
+            return Outcome.fall_through(f"no review: {outage}")
+        return None
+
+    def in_progress(self) -> bool:
+        """Whether CodeRabbit is reviewing the head right now."""
+        if any(run.get("status") in ("queued", "in_progress") for run in self._checks):
+            return True
+        return any(self.PROCESSING in body and self._head in body for body in self._bodies())
+
+    def _skipped(self) -> bool:
+        if any(self._concluded(run, "skipped") for run in self._checks):
+            return True
+        return any(self.SKIPPED.search(body) and self._head in body for body in self._bodies())
+
+    def _reviewed(self) -> bool:
+        if self._checks:
+            return any(self._concluded(run, "success") for run in self._checks)
+        if any(
+            r.get("commit_id") == self._head and (r.get("body") or "").strip()
+            for r in self._reviews
+        ):
+            return True
+        return any(self._head in self.COVERED.findall(body) for body in self._bodies())
+
+    def _outage(self) -> str:
+        for run in self._checks:
+            if run.get("status") == "completed" and run.get("conclusion") in (
+                "failure",
+                "cancelled",
+                "timed_out",
+                "action_required",
+            ):
+                return f"the CodeRabbit check ended {run['conclusion']}"
         for comment in self._comments:
             body = comment.get("body") or ""
             if not (self._head in body or self._recent(comment)):
@@ -360,8 +368,15 @@ class CodeRabbitReading:
             for line in body.splitlines():
                 text = line.strip()
                 if text.startswith(">") and self.LIMIT.search(text):
-                    return text.lstrip("#> ").strip()[:200]
+                    return "CodeRabbit is not reviewing: " + text.lstrip("#> ").strip()[:200]
         return ""
+
+    def _bodies(self) -> list[str]:
+        return [c.get("body") or "" for c in self._comments]
+
+    @staticmethod
+    def _concluded(run: Item, conclusion: str) -> bool:
+        return run.get("status") == "completed" and run.get("conclusion") == conclusion
 
     def _recent(self, comment: Item) -> bool:
         stamp = comment.get("updated_at") or comment.get("created_at")
@@ -374,45 +389,16 @@ class CodeRabbitReading:
         return (item.get("user") or {}).get("login") == cls.BOT
 
 
-class FullReviewRequest:
-    """The gate's ``@coderabbitai full review`` comment for one head commit."""
-
-    AUTHOR = "github-actions[bot]"
-    COMMAND = "@coderabbitai full review"
-    #: Seconds to wait for CodeRabbit's own review of a PR's first head before asking.
-    GRACE = 5 * 60
-
-    def __init__(self, head: str) -> None:
-        self._head = head
-
-    @property
-    def marker(self) -> str:
-        """Return the hidden line naming the head this request is for."""
-        return f"<!-- omnia-review-gate full-review sha={self._head} -->"
-
-    def body(self) -> str:
-        """Return the comment that asks for the review."""
-        return f"{self.COMMAND}\n\n{self.marker}\n"
-
-    def posted(self, issue_comments: list[Item]) -> bool:
-        """Whether the gate already asked for a full review of this head."""
-        return any(
-            (c.get("user") or {}).get("login") == self.AUTHOR
-            and self.marker in (c.get("body") or "")
-            for c in issue_comments
-        )
-
-
 class PullRequestReader(Protocol):
-    """What the poller reads and posts on one PR; each call may raise :class:`ApiError`."""
+    """What the poller reads of one PR; each call may raise :class:`ApiError`."""
+
+    def check_runs(self, sha: str) -> list[Item]: ...
 
     def reviews(self) -> list[Item]: ...
 
-    def review_comments(self) -> list[Item]: ...
-
     def issue_comments(self) -> list[Item]: ...
 
-    def post_comment(self, body: str) -> None: ...
+    def review_threads(self) -> list[Item]: ...
 
 
 class CodeRabbitPoller:
@@ -422,16 +408,17 @@ class CodeRabbitPoller:
         self,
         api: PullRequestReader,
         head: str,
-        timeout: float = 20 * 60,
-        interval: float = 30,
+        idle: float = 8 * 60,
+        busy: float = 12 * 60,
+        interval: float = 20,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
         self._api = api
         self._head = head
-        self._request = FullReviewRequest(head)
-        self.timeout = timeout
+        self.idle = idle
+        self.busy = busy
         self.interval = interval
         self._clock = clock
         self._sleep = sleep
@@ -441,32 +428,29 @@ class CodeRabbitPoller:
         """Return CodeRabbit's verdict for the head, or a fall-through."""
         since = self._now()
         start = self._clock()
-        asked = False
+        seen_busy = False
         while True:
             try:
-                comments = self._api.issue_comments()
                 reading = CodeRabbitReading(
                     self._head,
+                    self._api.check_runs(self._head),
                     self._api.reviews(),
-                    self._api.review_comments(),
-                    comments,
+                    self._api.issue_comments(),
+                    self._api.review_threads(),
                     since,
                 )
-                outcome = reading.judge()
-                if outcome is not None:
-                    return outcome
-                waited = self._clock() - start
-                if not (asked or self._request.posted(comments)) and (
-                    reading.reviewed_before() or waited >= FullReviewRequest.GRACE
-                ):
-                    self._api.post_comment(self._request.body())
-                    asked = True
             except ApiError as error:
-                return Outcome.fall_through(f"GitHub API error: {error}")
-            if waited >= self.timeout:
-                minutes = round(self.timeout / 60)
+                return Outcome.fall_through(f"no review: GitHub API error: {error}")
+            outcome = reading.judge()
+            if outcome is not None:
+                return outcome
+            seen_busy = seen_busy or reading.in_progress()
+            limit = self.busy if seen_busy else self.idle
+            if self._clock() - start >= limit:
+                state = "still in progress" if seen_busy else "no CodeRabbit activity"
+                minutes = round(limit / 60)
                 return Outcome.fall_through(
-                    f"no CodeRabbit review of {self._head[:7]} within {minutes} min"
+                    f"no review: {state} on {self._head[:7]} after {minutes} min"
                 )
             self._sleep(self.interval)
 
