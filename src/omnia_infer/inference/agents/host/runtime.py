@@ -130,15 +130,10 @@ class AgentRuntime:
         try:
             await self._refresh()
             while not self._stop.is_set() and not (self.orphaned and not self.remote):
-                try:
-                    lease = await self._register()
-                    if lease is None:
-                        break
-                    await self._serve(lease)
-                except LinkRefused as exc:
-                    if not self._token_changed():
-                        raise
-                    _LOG.info("refused (%s); registering with the token read again", exc)
+                lease = await self._register()
+                if lease is None:
+                    break
+                await self._serve(lease)
             return STOPPED
         except LinkRefused as exc:
             _LOG.error("the coordinator refused this agent: %s", exc)
@@ -146,6 +141,18 @@ class AgentRuntime:
         finally:
             await self._unload_all("the agent is stopping")
             await self._link.aclose()
+
+    async def _call(self, call, *args, **kwargs):
+        """``call`` on the link; refused, once more with the token read again if it changed
+        (a rotation whose grace ended), so the session goes on: registering again would
+        unload every replica."""
+        try:
+            return await call(*args, **kwargs)
+        except LinkRefused as exc:
+            if not self._token_changed():
+                raise
+            _LOG.info("refused (%s); calling again with the token read again", exc)
+            return await call(*args, **kwargs)
 
     def _token_changed(self) -> bool:
         """Read the token again; whether it changed (and is sent from now on)."""
@@ -189,7 +196,7 @@ class AgentRuntime:
                 pause = min(pause * 2, self.max_retry_seconds)
             self._token_changed()
             try:
-                lease = await self._link.register(Registration(
+                lease = await self._call(self._link.register, Registration(
                     self.agent_id, self._version, os.getpid(), self._snapshot(),
                     self._data_url, self._platform), timeout=self._lease.lease_seconds)
             except LinkDown as exc:
@@ -250,7 +257,8 @@ class AgentRuntime:
             events, self._events = self._events, []
             report = Report(self.agent_id, lease.epoch, tuple(events), self._snapshot())
             try:
-                beat = await self._link.report(report, timeout=lease.lease_seconds)
+                beat = await self._call(self._link.report, report,
+                                        timeout=lease.lease_seconds)
             except LinkDown as exc:
                 self._events = events + self._events  # sent again first, in order
                 _LOG.info("reporting: %s", exc)
@@ -267,9 +275,9 @@ class AgentRuntime:
     async def _polling(self, lease: Lease) -> None:
         while True:
             try:
-                batch = await self._link.commands(
-                    CommandPoll(self.agent_id, lease.epoch, self._acked), lease.poll_seconds,
-                    timeout=lease.lease_seconds)
+                batch = await self._call(
+                    self._link.commands, CommandPoll(self.agent_id, lease.epoch, self._acked),
+                    lease.poll_seconds, timeout=lease.lease_seconds)
             except LinkDown as exc:
                 _LOG.info("polling: %s", exc)
                 if self._cut_off():
