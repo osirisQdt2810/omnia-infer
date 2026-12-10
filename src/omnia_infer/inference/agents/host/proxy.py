@@ -79,15 +79,41 @@ class ReplicaProxy:
             scope["method"], self._url(process.port, scope), content=body,
             headers=[(k, v) for k, v in headers.items()
                      if k not in self.HOP and k not in self.OURS])
+        # The caller may leave before the engine answers at all: watched from now on, so the
+        # engine's request is closed then too, not only once its answer has begun.
+        watching = asyncio.ensure_future(self._gone(receive))
+        sending = asyncio.ensure_future(self._client.send(request, stream=True))
         try:
-            upstream = await self._client.send(request, stream=True)
+            await asyncio.wait({sending, watching}, return_when=asyncio.FIRST_COMPLETED)
+            if not sending.done():
+                _LOG.info("a caller left before its answer began; the engine's request is "
+                          "closed")
+                return
+            upstream = sending.result()
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             await self._answer(send, 503, f"the engine is not answering: {exc}", unsent=True)
             return
         except httpx.HTTPError as exc:
             await self._answer(send, 502, f"the engine failed: {type(exc).__name__}")
             return
-        await self._relay(upstream, receive, send)
+        finally:
+            if not sending.done() or sending.cancelled() or sending.exception() is not None:
+                await self._stop(sending, watching)
+        await self._relay(upstream, watching, send)
+
+    @staticmethod
+    async def _gone(receive: Receive) -> None:
+        """Until the caller goes away."""
+        while (await receive())["type"] != "http.disconnect":
+            pass
+
+    @staticmethod
+    async def _stop(*tasks: asyncio.Future) -> None:
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
 
     def _authorised(self, authorization: str) -> bool:
         token = self._token()
@@ -121,8 +147,10 @@ class ReplicaProxy:
                 break
         return b"".join(chunks)
 
-    async def _relay(self, upstream: httpx.Response, receive: Receive, send: Send) -> None:
-        """Pass ``upstream`` on chunk by chunk; close it the moment the caller goes away."""
+    async def _relay(self, upstream: httpx.Response, watching: asyncio.Future,
+                     send: Send) -> None:
+        """Pass ``upstream`` on chunk by chunk; close it the moment ``watching`` sees the caller
+        go away."""
         async def stream() -> None:
             await send({"type": "http.response.start", "status": upstream.status_code,
                         "headers": [(k.encode("latin-1"), v.encode("latin-1"))
@@ -132,20 +160,11 @@ class ReplicaProxy:
                 await send({"type": "http.response.body", "body": chunk, "more_body": True})
             await send({"type": "http.response.body", "body": b"", "more_body": False})
 
-        async def gone() -> None:
-            while (await receive())["type"] != "http.disconnect":
-                pass
-
-        relaying, watching = asyncio.ensure_future(stream()), asyncio.ensure_future(gone())
+        relaying = asyncio.ensure_future(stream())
         try:
             await asyncio.wait({relaying, watching}, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            for task in (relaying, watching):
-                task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await relaying
-            with contextlib.suppress(asyncio.CancelledError):
-                await watching
+            await self._stop(relaying, watching)
             await upstream.aclose()
         if relaying.cancelled() or relaying.exception() is not None:
             _LOG.info("a caller left before its answer ended; the engine's response is closed")
