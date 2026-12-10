@@ -71,6 +71,12 @@ class TestCodeRabbitsVerdict:
         outcome = reading("skipped_by_config").judge()
         assert outcome.verdict == GATE.BLOCKING and outcome.reason.startswith("config:")
 
+    def test_paused_reviews_block_at_once(self):
+        notice = {"user": {"login": "coderabbitai[bot]"},
+                  "body": f"> [!NOTE]\n> ## Reviews paused\n> \n> commit {HEAD}\n"}
+        outcome = GATE.CodeRabbitReading(HEAD, [], [], [notice], []).judge()
+        assert outcome.verdict == GATE.BLOCKING and outcome.reason.startswith("config:")
+
     def test_an_open_minor_thread_blocks_and_is_listed(self):
         outcome = reading("reviewed_unresolved_minor").judge()
         assert outcome.verdict == GATE.BLOCKING
@@ -148,10 +154,24 @@ class TestThePoller:
         assert not outcome.decided and "8 min" in outcome.reason
         assert set(time.sleeps) == {20} and api.calls == 25
 
-    def test_a_review_in_progress_gets_12_minutes(self):
+    def test_a_review_still_running_after_12_minutes_blocks(self):
+        # Reviewing is not an outage: never fall through to an unreviewed merge.
         time = FakeTime()
         outcome = poll(Recorded("in_progress"), time)
-        assert "still in progress" in outcome.reason and time.now == 12 * 60
+        assert outcome.verdict == GATE.BLOCKING and "still reviewing" in outcome.reason
+        assert time.now == 12 * 60
+
+    def test_the_busy_budget_starts_with_the_activity_but_stops_at_the_cap(self):
+        time, api = FakeTime(), Recorded("no_activity")
+        busy = Recorded("in_progress")
+
+        def sleep(seconds):
+            time.sleep(seconds)
+            if time.now >= 7 * 60:
+                api.data = busy.data
+
+        assert poll(api, time, sleep).verdict == GATE.BLOCKING
+        assert time.now == 13 * 60
 
     def test_a_review_arriving_later_decides(self):
         time, api = FakeTime(), Recorded("in_progress")

@@ -12,8 +12,9 @@ path in the tests). The chain is a comma list such as ``coderabbit,off`` (empty:
   command): BLOCKING at once when CodeRabbit skipped the head (a config problem); once its check
   is SUCCESS, BLOCKING while a thread it opened labelled Critical, Major or Minor is unresolved
   (:class:`ReviewThread`), APPROVE once none is (:class:`CodeRabbitReading`). It falls through
-  ONLY when CodeRabbit is unavailable: a rate/usage-limit notice, an API error, no activity on
-  the head in 8 minutes, or no finished review 12 minutes after it started;
+  ONLY when CodeRabbit is unavailable: a rate/usage-limit notice, an API error, or no activity
+  on the head in 8 minutes. A review still running 12 minutes after it started (13 at most) is
+  BLOCKING, never a fall-through;
 - ``gemini``: not wired yet, always falls through;
 - ``off``: APPROVE, no review.
 
@@ -287,12 +288,15 @@ class CodeRabbitReading:
     COVERED = re.compile(r'"coveredCommitId":"([0-9a-f]{40})"')
     #: Notices are callouts (``> ## Rate limit exceeded``): only ``>`` lines are read, so a
     #: walkthrough's summary or a heading about a rate limiter or an upgrade is not one.
-    LIMIT = re.compile(r"rate limit|review limit|usage limit|paused|upgrade", re.IGNORECASE)
-    SKIPPED = re.compile(r"^>\s*#+\s*Review skipped", re.IGNORECASE | re.MULTILINE)
+    LIMIT = re.compile(r"rate limit|review limit|usage limit|upgrade", re.IGNORECASE)
+    #: Skipped or paused by configuration: CodeRabbit will not review the head until told.
+    SKIPPED = re.compile(
+        r"^>\s*#+\s*(?:Review skipped|Reviews? paused)", re.IGNORECASE | re.MULTILINE
+    )
     PROCESSING = "Currently processing new changes"
     CONFIG = (
-        "config: CodeRabbit skipped this commit; fix .coderabbit.yaml or comment"
-        " `@coderabbitai review`"
+        "config: CodeRabbit skipped this commit (or paused its reviews); fix"
+        " .coderabbit.yaml or comment `@coderabbitai review`"
     )
 
     def __init__(
@@ -410,6 +414,7 @@ class CodeRabbitPoller:
         head: str,
         idle: float = 8 * 60,
         busy: float = 12 * 60,
+        cap: float = 13 * 60,
         interval: float = 20,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
@@ -419,6 +424,8 @@ class CodeRabbitPoller:
         self._head = head
         self.idle = idle
         self.busy = busy
+        #: The whole wait never runs past this, so the job (20 minutes) can always report.
+        self.cap = cap
         self.interval = interval
         self._clock = clock
         self._sleep = sleep
@@ -428,7 +435,7 @@ class CodeRabbitPoller:
         """Return CodeRabbit's verdict for the head, or a fall-through."""
         since = self._now()
         start = self._clock()
-        seen_busy = False
+        active: float | None = None
         while True:
             try:
                 reading = CodeRabbitReading(
@@ -444,13 +451,20 @@ class CodeRabbitPoller:
             outcome = reading.judge()
             if outcome is not None:
                 return outcome
-            seen_busy = seen_busy or reading.in_progress()
-            limit = self.busy if seen_busy else self.idle
-            if self._clock() - start >= limit:
-                state = "still in progress" if seen_busy else "no CodeRabbit activity"
-                minutes = round(limit / 60)
+            waited = self._clock() - start
+            if active is None and reading.in_progress():
+                active = waited
+            if active is None and waited >= self.idle:
+                minutes = round(self.idle / 60)
                 return Outcome.fall_through(
-                    f"no review: {state} on {self._head[:7]} after {minutes} min"
+                    f"no review: no CodeRabbit activity on {self._head[:7]} in {minutes} min"
+                )
+            if active is not None and waited >= min(active + self.busy, self.cap):
+                # Reviewing is not an outage: never merge a head CodeRabbit is still reading.
+                return Outcome(
+                    BLOCKING,
+                    f"CodeRabbit is still reviewing {self._head[:7]}; re-run the gate once its"
+                    " check finishes (toggle the automerge label)",
                 )
             self._sleep(self.interval)
 
