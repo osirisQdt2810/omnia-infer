@@ -216,3 +216,22 @@ async def test_a_caller_that_leaves_before_the_answer_begins_closes_the_engines_
     await proxy.aclose()
     server.close()
     await server.wait_closed()
+
+
+async def test_a_run_that_ends_while_its_body_comes_in_is_never_forwarded():
+    proxy = _proxy(free_port())
+    process = proxy._book.process("m#1")
+
+    async def receive():
+        process.running = False  # unloaded meanwhile: its port may be someone else's now
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    sent = []
+
+    async def send(message):
+        sent.append(message)
+
+    await proxy(Caller.scope(_headers()), receive, send)
+    await proxy.aclose()
+    assert sent[0]["status"] == 503
+    assert (UNSENT_HEADER.lower().encode(), b"1") in sent[0]["headers"]

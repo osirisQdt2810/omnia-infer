@@ -75,6 +75,12 @@ class ReplicaProxy:
             await self._answer(send, 503, "no such run here", unsent=True)
             return
         body = await self._body(receive)
+        # The run may have ended while the body came in, and its port gone to another
+        # listener: it is looked up again, and must be the same process on the same port.
+        if self._run(headers.get(REPLICA_HEADER.lower(), "")) is not process \
+                or not process.running:
+            await self._answer(send, 503, "the run ended", unsent=True)
+            return
         request = self._client.build_request(
             scope["method"], self._url(process.port, scope), content=body,
             headers=[(k, v) for k, v in headers.items()
