@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.15.0 (2026-12-11)
+
+The route-table seam: the gateway now chooses a replica from a route table the coordinator
+publishes, the first step toward gateways in processes of their own. Nothing changes for a
+client or a desktop: every routing decision is the same, byte for byte.
+
+### Added
+
+- **`GET /admin/routes`** (admin tokens): the route table now, every model and mode with its
+  replicas in order (their state, machine, device and the engine's last load figures), its
+  routing profile and its admission limits.
+- **`bench --baseline-url URL`:** the same plan runs first against `URL` (the engine behind the
+  gateway, say), then against `--url`, and an `overhead` line says what the gateway adds to TTFT
+  (p50, p99) and to E2E (p99), and whether that is over 10 ms or 5 % of p99 TTFT.
+- **With `serve --agents per-gpu`:** `omnia_infer_route_table_watches_total{outcome}`,
+  `omnia_infer_route_table_watchers` and `omnia_infer_route_table_version`.
+
+### Unchanged
+
+- Which replica each request goes to, and why (`omnia_infer_router_picks_total`): the same
+  decisions as 0.14, proven by an oracle property test and by the routing decision vectors.
+- `serve` with no flags: the same processes, ports, requests and `/metrics`, byte for byte.
+- Every client route, error code and body; the client Omnia vendors. The OpenAPI document
+  gains `/admin/routes` and its version.
+
+### Not in this release
+
+- Everything planned for 0.14.1 (fetching and preparing models on a machine from the gateway, a
+  peer cache, locality, a flakiness score, the full engine suite), but the engine gauge vectors.
+- The coordinator's `Ensure` and `ReportLoad` calls, and gateway worker processes (0.18).
+
+### For contributors
+
+- `omnia.routing.v1` (`contracts/omnia/routing/v1/routing.proto` and its descriptor): the route
+  table's messages and its `Watch` long-poll, served on the run secret's control listener.
+- `contracts/conformance/routing/v1/`: golden, tolerant and invalid vectors; request vectors
+  (the canonical prompt text) and decision vectors (every reason, saturation, no profile, the
+  fallback, draining, a replaced table); the reader process contract, and its swap test with a
+  reader in its own process (`OMNIA_INFER_ROUTE_READER_COMMAND`, test only).
+- `contracts/conformance/engine/v1/gauges/`: the engine gauge vectors (from 0.14.1's list).
+- `ProtoJson` moves to `core/wire.py`; `routing/table/` (the messages, `RouteTableSource`),
+  `routing/chooser.py` (`RouteChooser`) and `serving/publisher.py` (`RoutePublisher`); a pool
+  takes its routing settings, not a router. Layer rule L15: the router, the `/v1` service and its
+  routes never import the coordinator, placement or the agents.
+- `tests/fakes/overhead.py`: the gateway's overhead rig over `fake-engine`.
+- 0.14's review notes: the cluster tests' own timeout, their macOS skip on CI only, two guide
+  fixes, and the privacy guard reads every file that is not UTF-8 text as a binary.
+- Architecture D20 (the route table) and D21 (routing decisions are a contract).
+
 ## 0.14.0 (2026-12-10)
 
 Remote agents (phase 3): a gateway can run models on other GPU machines. Each machine runs

@@ -33,7 +33,11 @@ enough; it never needs an admin one). It counts:
   those processes, `live` or `lost` (`omnia_infer_agents`), and each time one was lost, by the
   GPU's process and why (`omnia_infer_agent_losses_total`): `lease` (it stopped answering),
   `exited` (it ended), `replaced` (it came back and started over) or `fenced` (it stayed silent
-  and was stopped). These two appear only in that mode;
+  and was stopped); and the route table those processes may read: the times it was read
+  (`omnia_infer_route_table_watches_total`, `changed` when the reader got a newer table,
+  `unchanged` when it waited and nothing changed), the reads waiting now
+  (`omnia_infer_route_table_watchers`) and the table's version
+  (`omnia_infer_route_table_version`). These appear only in that mode;
 - with other machines joined (`[nodes]`, see [A second GPU machine](managed-server.md#a-second-gpu-machine)):
   each machine, `1` live or `0` lost (`omnia_infer_node_up`), the seconds since it last reported
   (`omnia_infer_node_report_age_seconds`) and the replicas it runs
@@ -99,6 +103,23 @@ the access line adds `method`, `route`, `status`, `model`, `mode`, `seconds`,
 `first_chunk_seconds`, `outcome` and `client`. Anything but `text` or `json` stops the server at
 start with a `config` error.
 
+## Where requests can go: `/admin/routes`
+
+With an admin token, `GET /admin/routes` shows the route table: for each model and mode, its
+copies in the order the server tries them (a tie goes to the first), each `READY` or
+`STARTING`, with its machine, its device and the load its engine last reported (`requests_running`,
+`requests_waiting`, `kv_usage_fraction`; a figure the engine does not give is left out, never
+shown as 0), then the model's routing settings (`profile`, absent for a model with one copy) and
+its limits (`sequence_limit`, `queue_depth` and the waits). `draining` is `true` while the model
+holds new requests at its door to give its GPU to another one. A copy that stops leaves the table
+at once; a copy on another machine leaves it when that machine is lost.
+
+```
+curl -s -H "Authorization: Bearer <admin token>" http://home-server:8721/admin/routes
+```
+
+`epoch` changes each time the server starts, and `version` grows each time the table changes.
+
 ## How fast a model answers: `bench`
 
 `omnia-infer bench` sends streamed chat requests to any OpenAI-compatible server, this one or
@@ -123,6 +144,10 @@ export OMNIA_INFER_API_KEY=<token>
 - `--shared-prefix CHARS` starts each request with a long system prompt of that many
   characters, and `--prefix-groups N` uses N different ones, in an order that is the same every
   run: how a model with several copies does when many requests start the same way.
+- `--baseline-url URL` runs the same requests first against `URL`, the engine itself (a copy's
+  own address, as `/admin/routes` shows it), then against `--url`. A last `overhead` line says
+  what the server adds to the time to the first token (p50, p99) and to the whole answer (p99),
+  and whether that is over 10 ms or 5 % of the p99 time to the first token.
 
 It prints a table on the terminal and JSON lines on its output (`bench_start`, `request`,
 `summary`), so a run can be kept and compared:
