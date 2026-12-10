@@ -4,8 +4,8 @@ the gateway.
 
     messages.py    DeviceReport, SliceReport, ReplicaState, ReplicaReport, LoadOrder, ReplicaLoad,
                    LoadSnapshot: what crosses the seam, plain values ``Codec`` carries (D10)
-    node.py        NodeAgent (the ABC), UnknownReplica, ReplicaStartFailed, AgentLost: the
-                   coordinator's one door to a node
+    node.py        NodeAgent (the ABC), UnknownReplica, ReplicaStartFailed, AgentLost,
+                   PortTaken, NotForwarded: the coordinator's one door to a node
     supervisor.py  ReplicaRun, ReplicaHost, ReplicaProcess, SupervisingAgent: what every agent
                    supervising replica processes shares
     local.py       LocalAgent: this machine as one in-process agent (phase 1)
@@ -31,6 +31,8 @@ from omnia_infer.inference.agents.messages import (
 from omnia_infer.inference.agents.node import (
     AgentLost,
     NodeAgent,
+    NotForwarded,
+    PortTaken,
     ReplicaStartFailed,
     UnknownReplica,
 )
@@ -42,6 +44,6 @@ from omnia_infer.inference.agents.supervisor import (
 )
 
 __all__ = ["AgentLost", "DeviceReport", "LoadOrder", "LoadSnapshot", "LocalAgent", "NodeAgent",
-           "ReplicaHost", "ReplicaLoad", "ReplicaProcess", "ReplicaReport", "ReplicaRun",
-           "ReplicaStartFailed", "ReplicaState", "SliceReport", "SupervisingAgent",
-           "UnknownReplica"]
+           "NotForwarded", "PortTaken", "ReplicaHost", "ReplicaLoad", "ReplicaProcess",
+           "ReplicaReport", "ReplicaRun", "ReplicaStartFailed", "ReplicaState", "SliceReport",
+           "SupervisingAgent", "UnknownReplica"]

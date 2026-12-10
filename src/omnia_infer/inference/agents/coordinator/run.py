@@ -8,7 +8,7 @@ import contextlib
 from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.devices.probe import DevicesInUse
-from omnia_infer.inference.agents.node import AgentLost, ReplicaStartFailed
+from omnia_infer.inference.agents.node import AgentLost, PortTaken, ReplicaStartFailed
 from omnia_infer.inference.agents.protocol import ReasonCode, UnloadCommand
 from omnia_infer.inference.engines.launch import InsufficientMemory
 
@@ -34,6 +34,7 @@ class RemoteRun:
         ReasonCode.START_FAILED: ReplicaStartFailed,
         ReasonCode.UNKNOWN_REPLICA: ReplicaStartFailed,
         ReasonCode.INVALID_LAUNCH: ReplicaStartFailed,
+        ReasonCode.PORT_IN_USE: PortTaken,
     }
 
     def __init__(self, session: "AgentSession", order: "LoadOrder") -> None:

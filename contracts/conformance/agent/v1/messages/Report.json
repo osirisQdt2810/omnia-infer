@@ -15,6 +15,27 @@
     }
   ],
   "snapshot": {
+    "installed": {
+      "engines": [
+        {
+          "engine": "vllm",
+          "modes": [
+            "gpu"
+          ]
+        },
+        {
+          "engine": "llamacpp",
+          "modes": [
+            "cpu",
+            "gpu"
+          ]
+        }
+      ],
+      "models": [
+        "qwen3-4b",
+        "whisper-small"
+      ]
+    },
     "loads": [
       {
         "load": {
