@@ -78,6 +78,7 @@ class Node:
         for model_id in models:
             folder = self.home.model_dir("text", model_id)
             folder.mkdir(parents=True, exist_ok=True)
+            (folder / "weights.bin").write_bytes(b"fake")
             library.mark_weights(model_id, present=True, weights_dir=folder)
 
     def list_devices(self, used: int = 0, total: int = 24000, count: int = 2) -> None:

@@ -33,8 +33,13 @@ class Holdings:
                         if entry.env == "default" and entry.modes)
         models = tuple(sorted(
             model_id for model_id, entry in self._library.read().items()
-            if entry.weights_present and entry.weights_dir and self._here(Path(entry.weights_dir))))
+            if entry.weights_present and entry.weights_dir
+            and self._here(model_id, Path(entry.weights_dir))))
         return Installed(engines, models)
 
-    def _here(self, folder: Path) -> bool:
-        return folder.is_dir() and folder.is_relative_to(self._models)
+    def _here(self, model_id: str, recorded: Path) -> bool:
+        """Whether the weights are in the folder a launch here reads them from,
+        ``<models>/<kind>/<id>`` (the recorded one's kind): fetched there, or moved there
+        intact since (``--models-dir`` changed); a folder elsewhere never counts."""
+        folder = self._models / recorded.parent.name / model_id
+        return folder.is_dir() and any(folder.iterdir())
