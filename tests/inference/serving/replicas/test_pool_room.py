@@ -1,0 +1,99 @@
+"""``WorkerPool`` with a router refuses a request (``queue_full``) only when the model's TOTAL
+room is full: a replica whose own waiting room is full is never chosen while another one still
+has room, however strongly affinity pulls toward it (0.13.1; before it, one shared prompt sent
+requests to the replica holding its prefix until that replica's room refused them, with the
+other replica's room half empty)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+
+from omnia_infer.core.home.tables import RoutingSettings
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.replicas.request_queue import QueueFull
+from omnia_infer.inference.serving.routing import Router
+from tests.helpers import FakeWorkers, until
+from tests.inference.serving.replicas.test_pool import CountingPlace
+
+#: One prompt every request shares: the prefix scorer pulls all of them to one replica.
+BODY = json.dumps({"model": "m", "messages": [{"role": "system", "content": "a" * 2400},
+                                              {"role": "user", "content": "hi"}]}).encode()
+
+
+def _pool(tmp_path, settings=None, max_concurrency=1) -> WorkerPool:
+    router = Router.from_settings(settings or RoutingSettings(), model="m")
+    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+                      max_concurrency=max_concurrency, max_replicas=2, router=router)
+
+
+async def _two_running(pool: WorkerPool) -> None:
+    for index in range(2):
+        worker, _queue = pool._new_replica()
+        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
+        await worker.started()
+
+
+def _capacity(pool: WorkerPool) -> int:
+    """What the pool holds at once: every replica's slots and its waiting room."""
+    return sum(q.max_concurrency + q.depth for q in pool._queues)
+
+
+@pytest.mark.parametrize("settings", [
+    RoutingSettings(),
+    RoutingSettings(filters=(), scorers=(("prefix", 1.0),)),
+    RoutingSettings(scorers=(), picker="round_robin"),
+], ids=["default", "prefix-only", "round-robin"])
+async def test_a_request_is_refused_only_when_every_replica_is_full(tmp_path, monkeypatch,
+                                                                    settings):
+    fakes = FakeWorkers(monkeypatch)
+    fakes.hold(fakes.reply, "m")
+    pool = _pool(tmp_path, settings)
+    await _two_running(pool)
+    capacity = _capacity(pool)
+    held = []
+    for _ in range(capacity):
+        held.append(asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", BODY, {})))
+        # Before 3.12, wait_for takes a slot in a task of its own: one turn of the loop lets a
+        # request with a free slot leave the room before the next one counts it.
+        await asyncio.sleep(0)
+    await until(lambda: pool.in_flight() + pool.waiting() == capacity or
+                any(task.done() for task in held))
+    assert not any(task.done() for task in held), [t.exception() for t in held if t.done()]
+    assert all(q.full for q in pool._queues)
+    with pytest.raises(QueueFull):
+        await pool.forward(CountingPlace(), "POST", "/x", BODY, {})
+    fakes.reply["m"].set()
+    assert len(await asyncio.gather(*held)) == capacity
+
+
+async def test_a_replica_with_a_full_room_is_passed_over_for_one_with_room(tmp_path,
+                                                                          monkeypatch):
+    fakes = FakeWorkers(monkeypatch)
+    fakes.hold(fakes.reply, "m")
+    pool = _pool(tmp_path, max_concurrency=4)
+    await _two_running(pool)
+    first, second = pool._queues
+    request = Router.read(BODY, {})
+    pool.router.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
+    first._waiting = first.depth  # its room is full; the other is busier, but has room
+    pool.workers[1].streams = 12
+    worker, queue = await pool.pick(CountingPlace(), None, request)
+    assert worker is pool.workers[1] and queue is second
+
+
+async def test_one_replica_is_unchanged_its_full_room_refuses(tmp_path, monkeypatch):
+    fakes = FakeWorkers(monkeypatch)
+    fakes.hold(fakes.reply, "m")
+    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None)
+    first = asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
+    await until(lambda: pool.in_flight() == 1)
+    held = [asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
+            for _ in range(pool._queues[0].depth)]
+    await until(lambda: pool.waiting() == pool._queues[0].depth)
+    with pytest.raises(QueueFull):
+        await pool.forward(CountingPlace(), "POST", "/x", b"", {})
+    fakes.reply["m"].set()
+    await asyncio.gather(first, *held)

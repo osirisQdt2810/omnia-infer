@@ -94,10 +94,11 @@ async def test_forward_hands_the_router_what_it_read(tmp_path, monkeypatch):
     spy = SpyRouter()
     pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, router=spy)
-    await pool.forward(CountingPlace(), "POST", "/x", b"cold", {})  # starts it: not routed
+    await pool.forward(CountingPlace(), "POST", "/x", b"cold", {})  # starts it: not read
+    assert spy.seen == []
     await pool.forward(CountingPlace(), "POST", "/x", b"body", {"h": "v"})
     key = pool._key(pool.workers[0])
-    assert spy.seen[-2:] == [("read", b"body", {"h": "v"}), ("route", read, [key])]
+    assert spy.seen == [("read", b"body", {"h": "v"}), ("route", read, [key])]
     assert key.endswith("/1")
 
 

@@ -371,6 +371,10 @@ waiting, KV usage, cached tokens), and publishes **only what changed**, plus a s
 that proves it is alive. The same holds for KV events (section 6.6): the agent relays them in
 one normalised shape. The coordinator and gateway never learn an engine's own formats, and never
 poll N engines themselves.
+*Since 0.13.1:* an agent scrapes through one HTTP client kept for its life, and an engine run
+that answers its gauges path is not there (`404`, or `501`: llama.cpp started with
+`--no-slots`) is logged once and not asked again for that run; its load stays unknown, never
+zero.
 
 **Resync by snapshot.** Whenever a subscriber (the coordinator, or a gateway's KV index)
 connects or reconnects, it asks the agent for a full snapshot of its state, delivered **inside**
@@ -664,7 +668,7 @@ profile and `[routing."<id>"]` overrides it key by key; the default is
 `picker = "max_score"`. The prefix scorer reads the router's own memory of what it sent where:
 chained hashes of the prompt's leading 512-character chunks per replica run (`<replica
 id>/<generation>`, so a restarted replica starts empty), with no tokenizer and no KV events
-(section 6.6). Each decision counts its reason (`only`, the narrowing filter, `tie`, the scorer
+(section 6.6). Each decision counts its reason (`only`, `room` (0.13.1), the narrowing filter, `tie`, the scorer
 with the largest weighted margin, or the picker) in `omnia_infer_router_picks_total`, and the
 predicted prefix hits in `omnia_infer_router_prefix_chunks_total` (section 6.9: a prediction,
 kept apart from the engine's own counters). The saturation detector counts what the gateway
@@ -676,6 +680,18 @@ heartbeats (0.13, D12). Two deviations from the design above: ties go to the fir
 not a random one (deterministic, and 0.11's own behaviour); and a profile that cannot be built
 (an unknown plugin or field) stops `serve` at start with a `config` error, like `[context]` and
 `[replicas]`, instead of falling back to a default profile.
+
+**Since 0.13.1.** Each replica keeps its own slots and its own 16-deep FIFO waiting room, and
+the router never chooses a replica whose room is full while another replica's room has space
+(D17): before any filter runs, the full ones are set aside (a decision that leaves one replica
+counts the reason `room`). So a model answers `503 queue_full` only when every replica's room
+is full, its total capacity. Before it, affinity could pick a full replica: with one shared
+prompt, the `prefix` scorer kept sending requests to the replica that first saw it, and
+`balanced` kept that replica within its slack (`max(4, ⌈0.25 × least⌉)` above the least loaded
+one, so 4 to 5 requests) even with its room full and the other's still open, and the request
+was refused (seen at 48 clients over 2 replicas). The saturation detector still judges every
+replica, full or not, so `shadow` and `enforce` mean what they meant; a pool of one replica has
+no router and is unchanged.
 
 ### 6.3 Coordinator: scheduling and placement across nodes
 
@@ -1656,6 +1672,19 @@ guards for its internal IPC; the same vectors serve as regression tests for the 
 *Against:* about 400 lines of schema and vectors and a CI job before the first agent runs out of
 process; each seam's vectors must be kept current with the code, which golden files regenerated
 on request (and reviewed in the diff) make cheap.
+
+**D17. Per-replica waiting rooms; the router passes over a full one (0.13.1).** A request is
+refused only when the model's total capacity is full. The route is synchronous and admission
+counts the request into the chosen room before the event loop runs anything else, so the room
+the router saw with space is the room the request enters: no re-pick loop is needed. *For:* one
+small rule in the router (`Candidate.queue_full`, applied before the configurable filters, so
+no profile can drop it), nothing new in front of the router, a single replica untouched, and
+the saturation detector's meaning kept. *Against:* the FIFO order is per replica, not per
+model: a request may wait on one replica behind more requests than one sent later to another.
+A shared per-model waiting room in front of the router (late binding: a request is routed only
+when a slot frees anywhere) would give one model-wide order and route on fresher state, and is
+the shape the fair, per-tenant flow control of section 6.2 needs; it moves admission ahead of
+routing and changes what the saturation detector counts, so it waits for that work.
 
 ---
 

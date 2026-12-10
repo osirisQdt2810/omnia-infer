@@ -13,7 +13,7 @@ model in one mode recording into them, injected into its pool and replicas).
     omnia_infer_requests_in_flight{model,mode}         read at each scrape
     omnia_infer_requests_waiting{model,mode}           queued, waiting for a start, or held
     omnia_infer_replicas{model,mode,state}             running | starting
-    omnia_infer_router_picks_total{model,mode,reason}  only | tie | <filter> | <scorer> |
+    omnia_infer_router_picks_total{model,mode,reason}  only | room | tie | <filter> | <scorer> |
                                                        <picker> (several replicas only)
     omnia_infer_router_prefix_chunks_total{model,mode,outcome}
                                                        matched | missed: the router's predicted

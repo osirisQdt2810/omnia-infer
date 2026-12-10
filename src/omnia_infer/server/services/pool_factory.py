@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from omnia_infer.devices import Device
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
+    from omnia_infer.inference.engines import Engine, WorkerLaunch
     from omnia_infer.inference.install.state import InstallRecord
 
 #: Offloads every layer to the GPU; llama.cpp clamps to what the model actually has.
@@ -90,8 +91,7 @@ class WorkerPoolFactory:
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
             env_obj = EngineEnv(env_root, self.home.model_cache, library_dirs, binary_path)
             model = engine.offloaded(served_model, offload) if offload else served_model
-            return dataclasses.replace(engine.launch(model, device, env_obj, port),
-                                       gauges=engine.gauges)
+            return self._gauged(engine.launch(model, device, env_obj, port), engine)
 
         max_replicas = self.replica_store.max_replicas(spec.id)
         pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
@@ -129,8 +129,7 @@ class WorkerPoolFactory:
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
             env_obj = EngineEnv(env_root, self.home.model_cache, binary_path=binary_path)
             model = engine.offloaded(served_model, offload) if offload else served_model
-            return dataclasses.replace(engine.launch(model, device, env_obj, port),
-                                       gauges=engine.gauges)
+            return self._gauged(engine.launch(model, device, env_obj, port), engine)
 
         max_replicas = self.replica_store.max_replicas(spec.id)
         pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
@@ -142,6 +141,14 @@ class WorkerPoolFactory:
                           resend_unsent=self.resend_unsent)
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
+
+    @staticmethod
+    def _gauged(launch: "WorkerLaunch", engine: "Engine") -> "WorkerLaunch":
+        """``launch`` with its engine's gauges, unless the launch names gauges of its own (a
+        launch knows its run best; it is never overwritten)."""
+        if launch.gauges.path:
+            return launch
+        return dataclasses.replace(launch, gauges=engine.gauges)
 
     def _router(self, model_id: str, max_replicas: int) -> Optional[Router]:
         """``model_id``'s router; None for a pool of one replica, which routes as before.

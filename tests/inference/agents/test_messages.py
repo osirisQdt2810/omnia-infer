@@ -91,10 +91,12 @@ def _plain(annotation, seen: set) -> list[str]:
 
 
 def test_no_message_holds_a_live_object():
-    for name in messages.__all__:
-        message = getattr(messages, name)
+    defined = [value for value in vars(messages).values()
+               if isinstance(value, type) and value.__module__ == messages.__name__]
+    assert defined
+    for message in defined:
         if dataclasses.is_dataclass(message):
-            assert _plain(message, set()) == [], name
+            assert _plain(message, set()) == [], message.__name__
 
 
 def test_the_guard_reports_a_live_object():

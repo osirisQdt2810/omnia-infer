@@ -1,6 +1,6 @@
-"""Size rules (S1-S3, S5-S7; S4, the line limit, is ``test_module_length.py``): small packages,
-a shallow tree, no lone module without a reason, and every ``__init__.py`` saying what its
-package holds.
+"""Size rules (S1-S3, S5-S8; S4, the line limit, is ``test_module_length.py``): small packages,
+a shallow tree, no lone module without a reason, every ``__init__.py`` saying what its package
+holds, and no other module declaring an ``__all__`` (its package's says what is public).
 
 Every check is a function over a :class:`~tests.architecture.source_tree.SourceTree`; each is run
 once on the real tree and once on a synthetic tree with a planted violation, which it must
@@ -101,9 +101,15 @@ def _declares_all(tree: ast.Module) -> bool:
                for node in tree.body)
 
 
+# --- S8 ----------------------------------------------------------------------------------------
+def module_all(tree: SourceTree) -> list[str]:
+    return [f"{m.rel.as_posix()}: declares __all__; its package's __init__.py says what is "
+            "public" for m in tree.modules if m.name != "__init__" and _declares_all(m.tree)]
+
+
 # --- the checks on the real tree ---------------------------------------------------------------
 CHECKS = {"S1/S2": crowded_packages, "S3": deep_packages, "S5": lone_modules,
-          "S6/S7": init_files}
+          "S6/S7": init_files, "S8": module_all}
 
 
 def test_the_tree_was_found():
@@ -132,8 +138,10 @@ _VIOLATIONS = {
               "x/__init__.py": '"""x: lists nothing"""\n', "x/a.py": "",
               "inference/__init__.py": '"""inference: m.py"""\n', "inference/m.py": "",
               "server/__init__.py": ""},
+    "S8": {"__init__.py": '"""root"""\n__all__ = []\n', "a.py": '__all__ = ["A"]\n',
+           "b.py": "A = 1\n"},
 }
-_EXPECTED_HITS = {"S1/S2": 2, "S3": 1, "S5": 1, "S6/S7": 5}
+_EXPECTED_HITS = {"S1/S2": 2, "S3": 1, "S5": 1, "S6/S7": 5, "S8": 1}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

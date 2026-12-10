@@ -1,8 +1,8 @@
 """``Router``: one pool's routing (§6.2, D6): filters, then weighted scorers, then a picker,
 over the pool's running replicas, with the pool's affinity memory and saturation detector.
 
-Every route counts the reason that decided it (``only``, a filter, ``tie``, a scorer, or the
-picker), the prefix chunks it predicts cached on the replica it chose, and a saturation; the
+Every route counts the reason that decided it (``only``, ``room``, a filter, ``tie``, a scorer,
+or the picker), the prefix chunks it predicts cached on the replica it chose, and a saturation; the
 totals are logged at DEBUG, never the prompt or the session.
 """
 
@@ -75,9 +75,10 @@ class Router:
     @staticmethod
     def _plugin(registry: Registry, name: str, model: str):
         try:
-            return registry.get(name)()
+            plugin = registry.get(name)
         except KeyError as exc:
             raise ConfigError(f"routing for {model!r}: {exc.args[0]}") from None
+        return plugin()
 
     @staticmethod
     def read(body: bytes, headers: Mapping[str, str]) -> RouteRequest:
@@ -116,9 +117,16 @@ class Router:
 
     def _choose(self, request: RouteRequest,
                 candidates: list[Candidate]) -> tuple[Candidate, str, list[float]]:
-        """The candidate, the reason that decided it, and the totals (none unless scored)."""
+        """The candidate, the reason that decided it, and the totals (none unless scored).
+
+        Only the candidates with room in their waiting room take part, while any has: a
+        request is refused (``queue_full``) only when every replica's room is full."""
         if len(candidates) == 1:
             return candidates[0], "only", []
+        with_room = [c for c in candidates if not c.queue_full]
+        if len(with_room) == 1:
+            return with_room[0], "room", []
+        candidates = with_room or candidates
         for stage in self._filters:
             kept = stage.keep(request, candidates, self.memory)
             if kept and len(kept) < len(candidates):  # one that keeps none is ignored
