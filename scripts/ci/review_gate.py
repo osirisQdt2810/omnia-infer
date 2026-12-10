@@ -10,7 +10,7 @@ path in the tests). The chain is a comma list such as ``coderabbit,off`` (empty:
   when it is, the entry is unavailable and falls through;
 - ``coderabbit``: CodeRabbit's FULL review of this head. The gate asks for it once per head
   (:class:`FullReviewRequest`) and waits up to 20 minutes (:class:`CodeRabbitPoller`):
-  BLOCKING when the review has a Critical, Major or Minor comment, APPROVE when it has none
+  BLOCKING when the review has a Critical, Major or Minor finding, APPROVE when it has none
   (:class:`CodeRabbitReading`). It falls through ONLY when CodeRabbit is unavailable: no review
   of the head in 20 minutes, a rate/usage-limit notice, an API error;
 - ``gemini``: not wired yet, always falls through;
@@ -29,6 +29,7 @@ Stdlib only: CI runs it straight after checkout, before anything is installed.
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -170,25 +171,98 @@ class PullRequestApi:
         return done.stdout
 
 
+class SeverityLabel:
+    """Finds a blocking severity label (Critical, Major, Minor) in a finding's opening lines."""
+
+    #: The severity right after its badge image (``</picture> Major**``), its emoji
+    #: (``_🟠 Major_``) or a ``|`` label separator, or alone in bold (``** Major**``); never a
+    #: bold title that merely starts with the word. Not ``\b`` after the word: ``_`` (italic)
+    #: is a word character.
+    PATTERN = re.compile(
+        r"(?:</picture>\s*(Critical|Major|Minor)\s*\*\*)"
+        r"|(?:(?:🔴|🟠|🟡|\|)\s*[_*]*\s*(Critical|Major|Minor)(?![a-z]))"
+        r"|(?:\*\*\s*(Critical|Major|Minor)\s*\*\*)",
+        re.IGNORECASE,
+    )
+    #: Only the opening lines carry the labels; the prose below may say "a major refactor".
+    OPENING_LINES = 3
+
+    @classmethod
+    def blocking(cls, text: str) -> str:
+        """Return ``Critical``, ``Major`` or ``Minor`` from ``text``'s opening lines; else empty."""
+        opening = [line for line in text.splitlines() if line.strip()]
+        for line in opening[: cls.OPENING_LINES]:
+            found = cls.PATTERN.search(line)
+            if found:
+                return next(group for group in found.groups() if group).capitalize()
+        return ""
+
+
+class ReviewBody:
+    """One review's body, read for the Critical, Major and Minor findings it alone carries."""
+
+    BADGE = re.compile(
+        r'alt="(Critical|Major|Minor)"[^\n]*?</sub>\s*\d+\s*</summary>(.*?)</details>',
+        re.IGNORECASE | re.DOTALL,
+    )
+    ITEM = re.compile(r"<li>(.*?)</li>", re.DOTALL)
+    #: Items found elsewhere (inline comments) or not findings on a line (design notes).
+    SKIPPED = ("actionable-inline", "actionable-architecture-row")
+    LINK = re.compile(r'<a href="([^"]+)">(.*?)</a>', re.DOTALL)
+    TAG = re.compile(r"<[^>]+>")
+    OUTSIDE_DIFF = re.compile(
+        r"Outside diff range comments(.*?)(?=<summary>[^<]*(?:Nitpick|Review details)|\Z)",
+        re.DOTALL,
+    )
+    BOLD = re.compile(r"\*\*(.+?)\*\*")
+
+    def __init__(self, body: str, url: str) -> None:
+        self._body = body
+        self._url = url
+
+    def findings(self) -> list[Finding]:
+        """Return the blocking findings listed only in the body, in both layouts."""
+        return self._badge_items() + self._outside_diff()
+
+    def _badge_items(self) -> list[Finding]:
+        found = []
+        for severity, section in self.BADGE.findall(self._body):
+            for item in self.ITEM.findall(section):
+                if any(mark in item for mark in self.SKIPPED):
+                    continue
+                link = self.LINK.search(item)
+                title = self._text(link[2] if link else item)
+                url = html.unescape(link[1]) if link else self._url
+                found.append(Finding(severity.capitalize(), title[:120], url))
+        return found
+
+    def _outside_diff(self) -> list[Finding]:
+        section = self.OUTSIDE_DIFF.search(self._body)
+        if section is None:
+            return []
+        found = []
+        for line in section[1].splitlines():
+            severity = SeverityLabel.blocking(line)
+            if severity:
+                bold = self.BOLD.search(line)
+                title = bold[1] if bold else self._text(line)
+                found.append(Finding(severity, title.strip()[:120], self._url))
+        return found
+
+    @classmethod
+    def _text(cls, fragment: str) -> str:
+        return " ".join(html.unescape(cls.TAG.sub("", fragment)).split())
+
+
 class CodeRabbitReading:
     """CodeRabbit's output for one head commit, judged as APPROVE, BLOCKING or fall-through."""
 
     BOT = "coderabbitai[bot]"
     NOTHING_ACTIONABLE = "No actionable comments were generated"
     COVERED = re.compile(r'"coveredCommitId":"([0-9a-f]{40})"')
-    #: A blocking label: the severity right after its emoji (``_🟠 Major_``) or a ``|`` label
-    #: separator, or alone in bold (``** Major**``), never a bold title that merely starts
-    #: with the word. Not ``\b`` after the word: ``_`` (italic) is a word character.
-    SEVERITY = re.compile(
-        r"(?:(?:🔴|🟠|🟡|\|)\s*[_*]*\s*(Critical|Major|Minor)(?![a-z]))"
-        r"|(?:\*\*\s*(Critical|Major|Minor)\s*\*\*)",
-        re.IGNORECASE,
-    )
-    #: Only a comment's opening lines carry its labels; its prose may say "a major refactor".
-    LABEL_LINES = 3
-    #: A notice that CodeRabbit will not review (now). Matched only on heading and callout
-    #: lines (``#``, ``>``): a walkthrough's summary of a PR about a rate limiter must not read
-    #: as CodeRabbit having hit one.
+    #: A notice that CodeRabbit will not review (now). Matched only on callout lines (``>``),
+    #: where CodeRabbit puts its notices (``> ## Rate limit exceeded``): a walkthrough's
+    #: summary or a heading about a rate limiter or an upgrade must not read as one.
     LIMIT = re.compile(r"rate limit|review limit|usage limit|paused|upgrade", re.IGNORECASE)
     TITLE = re.compile(r"\*\*(.+?)\*\*")
 
@@ -209,15 +283,15 @@ class CodeRabbitReading:
 
     def judge(self) -> Outcome | None:
         """Return the verdict for the head, a fall-through, or ``None`` while it is pending."""
-        head_reviews = {r.get("id") for r in self._reviews if r.get("commit_id") == self._head}
+        head_reviews = [r for r in self._reviews if r.get("commit_id") == self._head]
         if head_reviews:
             findings = self._findings(head_reviews)
             if findings:
                 reason = (
-                    f"{len(findings)} Critical/Major/Minor comment(s) in the review of this head"
+                    f"{len(findings)} Critical/Major/Minor finding(s) in the review of this head"
                 )
                 return Outcome(BLOCKING, reason, findings)
-            return Outcome(APPROVE, "reviewed this head: no Critical, Major or Minor comment")
+            return Outcome(APPROVE, "reviewed this head: no Critical, Major or Minor finding")
         if any(
             self._head in self.covered(c) and self.NOTHING_ACTIONABLE in c.get("body", "")
             for c in self._comments
@@ -239,37 +313,38 @@ class CodeRabbitReading:
         """Return the commits a walkthrough comment says its review covered."""
         return cls.COVERED.findall(comment.get("body") or "")
 
-    def _findings(self, review_ids: set[Any]) -> tuple[Finding, ...]:
+    def _findings(self, head_reviews: list[Item]) -> tuple[Finding, ...]:
+        """Return the head reviews' blocking findings: inline comments, then body-only ones."""
+        ids = {r.get("id") for r in head_reviews}
         found = []
         for comment in self._inline:
-            if (
-                comment.get("in_reply_to_id")
-                or comment.get("pull_request_review_id") not in review_ids
-            ):
+            if comment.get("in_reply_to_id") or comment.get("pull_request_review_id") not in ids:
                 continue
             body = comment.get("body") or ""
-            severity = self._severity(body)
+            severity = SeverityLabel.blocking(body)
             if severity:
-                title = self.TITLE.search(body)
                 line = comment.get("line") or comment.get("original_line") or ""
                 found.append(
                     Finding(
                         severity,
-                        title[1].strip()[:120] if title else "(untitled comment)",
+                        self._title(body),
                         comment.get("html_url", ""),
                         f"{comment.get('path', '')}:{line}".rstrip(":"),
                     )
                 )
+        for review in head_reviews:
+            body = ReviewBody(review.get("body") or "", review.get("html_url", ""))
+            found += body.findings()
         return tuple(found)
 
     @classmethod
-    def _severity(cls, body: str) -> str:
-        opening = [line for line in body.splitlines() if line.strip()]
-        for line in opening[: cls.LABEL_LINES]:
-            found = cls.SEVERITY.search(line)
-            if found:
-                return (found[1] or found[2]).capitalize()
-        return ""
+    def _title(cls, body: str) -> str:
+        """Return the comment's title: its first line that is all bold, past the label line."""
+        for line in body.splitlines():
+            found = cls.TITLE.fullmatch(line.strip())
+            if found and "<" not in found[1]:
+                return found[1].strip()[:120]
+        return "(untitled comment)"
 
     def _limit_notice(self) -> str:
         for comment in self._comments:
@@ -278,7 +353,7 @@ class CodeRabbitReading:
                 continue
             for line in body.splitlines():
                 text = line.strip()
-                if text.startswith(("#", ">")) and self.LIMIT.search(text):
+                if text.startswith(">") and self.LIMIT.search(text):
                     return text.lstrip("#> ").strip()[:200]
         return ""
 
@@ -490,7 +565,9 @@ def main() -> int:
     head = os.environ["HEAD_SHA"]
     api = PullRequestApi(os.environ["REPO"], int(os.environ["PR"]))
     chain = ReviewChain(os.environ.get("REVIEW_CHAIN", ""))
-    reviewers = ReviewChain.builtin(os.environ.get("CLAUDE_REVIEW", "") != "off")
+    # Case-insensitive, like the workflow's own `vars.CLAUDE_REVIEW != 'off'` job guards.
+    claude_review = os.environ.get("CLAUDE_REVIEW", "").strip().lower()
+    reviewers = ReviewChain.builtin(claude_review != "off")
     reviewers["coderabbit"] = CodeRabbitPoller(api, head)
     result = chain.run(reviewers)
     report = GateReport(result, head, chain.entries).markdown()

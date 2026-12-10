@@ -2,8 +2,8 @@
 
 The fixtures in ``tests/fixtures/review_gate/`` hold what the reviews, inline-comment and
 issue-comment endpoints return in each case: a full review with a Minor or a Major comment, a
-clean full review, only nitpicks, a rate-limit notice, nothing yet (a timeout), and a review of
-an older commit only."""
+Major listed only in a review's body, a clean full review, only nitpicks, a rate-limit notice,
+nothing yet (a timeout), and a review of an older commit only."""
 
 from __future__ import annotations
 
@@ -105,6 +105,20 @@ class TestCodeRabbitsVerdict:
 
     def test_an_old_limit_notice_not_naming_the_head_is_ignored(self):
         assert reading("rate_limit", since=None).judge() is None
+
+    def test_a_heading_about_an_upgrade_is_not_a_limit_notice(self):
+        walkthrough = {"user": {"login": "coderabbitai[bot]"}, "updated_at": "2026-12-10T15:20:00Z",
+                       "body": "## Upgrade dependency\n\nBumps the paused worker.\n"}
+        assert GATE.CodeRabbitReading(HEAD, [], [], [walkthrough], SINCE).judge() is None
+
+    def test_a_major_listed_only_in_the_review_body_blocks(self):
+        outcome = reading("outside_diff_major").judge()
+        assert outcome.verdict == GATE.BLOCKING
+        assert [(f.severity, f.title) for f in outcome.findings] == [
+            ("Major", "The retry loop never gives up.")]
+
+    def test_body_items_of_inline_comments_are_not_counted_twice(self):
+        assert len(reading("full_review_minor").judge().findings) == 1
 
 
 class FakeTime:
@@ -215,6 +229,20 @@ class TestTheChain:
         text = GATE.GateReport(result, HEAD, chain.entries).markdown()
         assert "**Verdict:** BLOCKING · **Source:** `coderabbit` · head `4f2c9a1`" in text
         assert "- **Minor** `a.py:3`: [Typo.](https://example.com/c/1)" in text
+
+
+class TestTheEntryPoint:
+    @pytest.mark.parametrize("value, deferred", [("off", False), ("OFF", False), (" Off ", False),
+                                                 ("", True), ("on", True)])
+    def test_claude_review_off_is_case_insensitive(self, monkeypatch, tmp_path, value, deferred):
+        output = tmp_path / "output"
+        for name, setting in {"HEAD_SHA": HEAD, "REPO": "example/repo", "PR": "7",
+                              "REVIEW_CHAIN": "claude,off", "CLAUDE_REVIEW": value,
+                              "GITHUB_OUTPUT": str(output)}.items():
+            monkeypatch.setenv(name, setting)
+        monkeypatch.setattr(GATE.PullRequestApi, "upsert_report", lambda self, body: None)
+        assert GATE.main() == 0
+        assert ("verdict=DEFERRED" in output.read_text()) is deferred
 
 
 class TestTheApi:
