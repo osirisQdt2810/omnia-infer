@@ -426,3 +426,21 @@ async def test_a_call_refused_after_another_one_read_the_new_token_is_made_again
 
     with pytest.raises(LinkRefused):
         await runtime._call(always_refused)
+
+
+async def test_a_start_replaced_by_a_new_epochs_place_starts_nothing(monkeypatch, tmp_path):
+    runtime, link, book, fakes = _runtime(monkeypatch, tmp_path, remote=True)
+    fakes.hold(fakes.ready, "m")
+    task = await _running(runtime)
+    link.queue.append(_place(1, generation=2))
+    await until(lambda: (EventKind.SPAWNED, "m#1", 2) in link.events())
+    link.queue.clear()
+    link.reregister = True  # another coordinator, while generation 2 is still starting
+    await until(lambda: len(link.registrations) == 2)
+    link.queue.append(_place(1, generation=1))
+    await until(lambda: (EventKind.FAILED, "m#1", 2) in link.events())
+    fakes.ready["m"].set()
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    assert (EventKind.READY, "m#1", 2) not in link.events()
+    assert book.generation("m#1") == 1 and book.process("m#1").running
+    await _stop(runtime, task)

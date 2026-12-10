@@ -350,9 +350,17 @@ class AgentRuntime:
         previous = self._book.process(order.replica_id)
         if not self._book.adopt(order, launch):
             return  # this generation is already placed: place is idempotent
-        self._starting[order.replica_id] = self._run(self._place(order, launch, previous))
+        superseded = self._starting.get(order.replica_id)
+        if superseded is not None:
+            superseded.cancel()  # its order no longer stands: it must start nothing
+        process = self._book.process(order.replica_id)
+        self._starting[order.replica_id] = self._run(
+            self._place(order, launch, previous, process))
 
-    async def _place(self, order: LoadOrder, launch: "WorkerLaunch", previous) -> None:
+    async def _place(self, order: LoadOrder, launch: "WorkerLaunch", previous,
+                     process) -> None:
+        """Start ``process``, the one ``order`` made, unless another order has replaced it in
+        the book meanwhile (then this one starts nothing)."""
         try:
             if previous is not None and previous.running:
                 await previous.unload("replaced by a newer generation")
@@ -361,7 +369,8 @@ class AgentRuntime:
                 self._emit(EventKind.FAILED, order.replica_id, order.generation,
                            reason_code=refusal[0], detail=refusal[1])
                 return
-            process = self._book.process(order.replica_id)
+            if self._book.process(order.replica_id) is not process:
+                raise asyncio.CancelledError  # replaced while it looked
 
             def spawned() -> None:
                 if self._ledger is not None:
