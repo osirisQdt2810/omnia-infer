@@ -85,3 +85,15 @@ async def test_a_new_epoch_counts_afresh_and_an_older_ones_failures_do_not_count
     assert lost == ["gpu-b"]
     await routes.aclose()
 
+
+
+async def test_an_older_epochs_late_failures_never_close_a_newer_epochs_client():
+    routes, lost = _routes()
+    old = routes.target(_session(epoch=5), LoadOrder("m#1", gpu(0)))
+    old.unreachable()
+    old.unreachable()
+    new = routes.target(_session(epoch=6), LoadOrder("m#2", gpu(0)))
+    old.unreachable()  # the third, but of an epoch now gone
+    assert lost == [] and not new.client.is_closed
+    assert routes.target(_session(epoch=6), LoadOrder("m#3", gpu(0))).client is new.client
+    await routes.aclose()

@@ -83,6 +83,11 @@ class NodeRoutes:
         return ssl.create_default_context(cafile=ca) if ca else True
 
     def target(self, session: "AgentSession", order: "LoadOrder") -> NodeTarget:
+        held = self._misses.get(session.node)
+        if held is None or session.epoch > held[0]:
+            # A newer epoch's first run: an older one's late failures count for nothing, and
+            # never close the client this one now shares.
+            self._misses[session.node] = (session.epoch, 0)
         client = self._clients.get(session.node)
         if client is None:
             client = httpx.AsyncClient(verify=self._verify, trust_env=False,
