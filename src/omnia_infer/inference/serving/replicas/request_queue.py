@@ -59,9 +59,15 @@ class RequestQueue:
         """Requests held at its pool's door while the pool drains."""
         return self._held
 
+    @property
+    def full(self) -> bool:
+        """Whether its waiting room is full: a request that must wait here now is refused
+        (``QueueFull``)."""
+        return self._waiting + self._awaiting_start + self._held >= self.depth
+
     async def _enter(self) -> None:
         async with self._count_lock:
-            if self._waiting + self._awaiting_start + self._held >= self.depth:
+            if self.full:
                 raise QueueFull("the queue is full; try again shortly")
 
     @contextlib.asynccontextmanager

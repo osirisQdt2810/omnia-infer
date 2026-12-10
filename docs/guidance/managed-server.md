@@ -175,6 +175,9 @@ scorers = { load = 1.0 }
   turn and ignores the scores.
 - The `[routing."qwen2.5-14b-instruct"]` table above goes back to the behaviour before 0.12:
   each request to the copy with the fewest requests under way.
+- Whatever the settings, a request never goes to a copy whose waiting line is full while
+  another copy's line has room: it is turned away (`503`, `queue_full`) only when every copy's
+  line is full.
 
 When **every** copy of a model has `saturation_waiting` requests (8 unless set) waiting for a
 free slot, the model is saturated. With `saturation = "shadow"` (the default), omnia-infer only

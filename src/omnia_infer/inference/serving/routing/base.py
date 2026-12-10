@@ -35,6 +35,9 @@ class Candidate:
     waiting: int
     #: The engine's sequence limit: requests it serves at once.
     limit: int
+    #: Its waiting room is full: a request sent there is refused (``queue_full``). The router
+    #: never chooses it while another candidate has room.
+    queue_full: bool = False
 
     @property
     def has_room(self) -> bool:

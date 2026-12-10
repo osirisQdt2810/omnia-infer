@@ -4,6 +4,7 @@ sessions without piling every request onto one replica; saturation shadowed or e
 
 from __future__ import annotations
 
+import dataclasses
 import random
 
 import pytest
@@ -58,6 +59,16 @@ class TestFromSettings:
     def test_what_cannot_be_built_is_a_config_error(self, settings, said):
         with pytest.raises(ConfigError, match=said):
             Router.from_settings(settings, model="m")
+
+    def test_a_key_error_inside_a_plugin_is_not_an_unknown_name(self, monkeypatch):
+        from omnia_infer.inference.serving.routing.pickers.max_score import MaxScorePicker
+
+        def broken(self):
+            raise KeyError("inside")
+
+        monkeypatch.setattr(MaxScorePicker, "__init__", broken)
+        with pytest.raises(KeyError, match="inside"):
+            Router.from_settings(DEFAULTS, model="m")
 
     def test_a_scorer_of_weight_zero_is_dropped(self):
         router = _router(RoutingSettings(scorers=(("prefix", 0.0), ("load", 1.0))))
@@ -196,3 +207,42 @@ def test_the_meter_hears_each_route_in_order():
 def test_no_candidate_is_an_error():
     with pytest.raises(ValueError):
         _router().route(RouteRequest(), [], SpyMeter())
+
+
+class TestAFullRoom:
+    """A candidate whose waiting room is full is never chosen while another has room
+    (0.13.1), whatever the profile; with every room full the pick is as before, and the
+    candidate it names refuses the request."""
+
+    @staticmethod
+    def _full_first(*loads):
+        first, *rest = _candidates(*loads)
+        return [dataclasses.replace(first, queue_full=True), *rest]
+
+    @pytest.mark.parametrize("settings", [
+        DEFAULTS, LOAD_ONLY, RoutingSettings(filters=(), scorers=(("prefix", 1.0),)),
+        RoutingSettings(scorers=(), picker="round_robin"),
+    ], ids=["default", "load-only", "prefix-only", "round-robin"])
+    def test_it_is_passed_over_even_when_affinity_points_to_it(self, settings):
+        router, meter = _router(settings), SpyMeter()
+        router.memory.prefixes.add("r0/1", [1, 2])
+        candidates = self._full_first(20, 24, 22)
+        for _ in range(3):
+            assert router.route(RouteRequest(chunks=(1, 2)), candidates, meter) != "r0/1"
+
+    def test_the_one_left_with_room_is_counted_as_room(self):
+        router, meter = _router(), SpyMeter()
+        router.memory.prefixes.add("r0/1", [1])
+        assert router.route(RouteRequest(chunks=(1,)), self._full_first(20, 23), meter) == "r1/1"
+        assert meter.reasons() == ["room"]
+
+    def test_with_every_room_full_it_routes_as_before(self):
+        router, meter = _router(), SpyMeter()
+        router.memory.prefixes.add("r1/1", [1])
+        candidates = [dataclasses.replace(c, queue_full=True) for c in _candidates(20, 22)]
+        assert router.route(RouteRequest(chunks=(1,)), candidates, meter) == "r1/1"
+
+    def test_saturation_still_judges_every_replica(self):
+        router = _router(RoutingSettings(saturation="enforce", saturation_waiting=2))
+        with pytest.raises(Saturated):
+            router.route(RouteRequest(), self._full_first(30, 15), SpyMeter())

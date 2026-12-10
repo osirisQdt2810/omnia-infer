@@ -46,11 +46,7 @@ import httpx
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.inference.agents import AgentLost
 from omnia_infer.inference.serving.metrics import RefMeter
-from omnia_infer.inference.serving.replicas.request_queue import (
-    LoadTimeout,
-    QueueFull,
-    RequestQueue,
-)
+from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing import Candidate, RouteRequest
 
@@ -220,7 +216,8 @@ class WorkerPool:
         stayed full (:meth:`_scale_out`).
 
         Raises:
-            QueueFull: the waiting room is full.
+            QueueFull: the room it would wait in (for a start, or at a draining pool's door)
+                is full.
             LoadTimeout: it did not start within :attr:`load_wait_seconds`.
             Saturated: its router refuses a saturated pool (``[routing] saturation =
                 "enforce"``).
@@ -244,7 +241,8 @@ class WorkerPool:
                 self._saturated_since = None
             if self.router is None:
                 return running[loads.index(min(loads))]
-            candidates = [Candidate(self._key(w), load, q.waiting, self.max_concurrency)
+            candidates = [Candidate(self._key(w), load, q.waiting, self.max_concurrency,
+                                    queue_full=q.full)
                           for (w, q), load in zip(running, loads, strict=True)]
             key = self.router.route(request or RouteRequest(), candidates, self.meter)
             return next(pair for pair in running if self._key(pair[0]) == key)
@@ -304,16 +302,25 @@ class WorkerPool:
 
     async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
                       *, spare: Optional[Place] = None) -> tuple:
-        """One request: admitted through the replica's queue, forwarded, or ``QueueFull``.
+        """One request: admitted through the replica's queue and forwarded. Its router (if
+        any) reads it only when a replica runs: a cold start is never routed.
 
         Returns ``(response, worker)`` — the caller tells ``worker`` once a streamed reply
         ends (:class:`~omnia_infer.server.api.routes.openai.stream_relay.StreamRelay`), so it
         counts in flight, and the idle clock restarts, only when the stream really finished.
         With :attr:`resend_unsent`, a request that never reached an engine is sent again until
         :attr:`load_wait_seconds` (then ``LoadTimeout``).
+
+        Raises:
+            QueueFull: every running replica's waiting room is full, or its wait for a slot
+                timed out.
+            LoadTimeout: it did not start, or could not take the request, in time.
+            Saturated: its router refuses a saturated pool (``[routing] saturation =
+                "enforce"``).
         """
         try:
-            request = self.router.read(body, headers) if self.router is not None else None
+            request = (self.router.read(body, headers)
+                       if self.router is not None and self.running() else None)
             if not self.resend_unsent:
                 return await self._attempt(place, spare, request, method, path, body, headers)
             return await self._resending(place, spare, request, method, path, body, headers)
@@ -416,5 +423,3 @@ class WorkerPool:
             self._changed()
         return stopped
 
-
-__all__ = ["PendingRegistration", "QueueFull", "WorkerPool"]
