@@ -111,7 +111,9 @@ The gateway never reaches a node's engines: every request goes to its proxy.
 
 - **Headers in:** `Authorization: Bearer <data_token>`, the token of the agent's current lease
   (`Lease.data_token`, new at each registration, compared in constant time; none before the
-  first, when everything is `401`), and `X-Omnia-Replica: <replica_id>/<generation>`.
+  first, when everything is `401`; a request with two `Authorization` headers is `401` too),
+  and `X-Omnia-Replica: <replica_id>/<generation>`. The gateway never forwards its caller's
+  credentials (`Authorization`, `Cookie`, `X-Api-Key`).
 - **Unsent:** `503` with `X-Omnia-Unsent: 1` when that run is not the agent's current one, is
   not running, or its engine refused the connection. Nothing reached an engine: the gateway
   may send the request again. Any other answer is the engine's, passed on as it is.

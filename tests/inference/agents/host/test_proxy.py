@@ -54,6 +54,20 @@ async def test_a_bad_or_missing_token_is_401(token):
     assert response.status_code == 401 and UNSENT_HEADER not in response.headers
 
 
+async def test_a_second_authorization_is_refused_whichever_comes_first():
+    proxy = _proxy(free_port())
+    caller = Caller(b"{}")
+    for headers in ([("authorization", f"Bearer {TOKEN}"), ("authorization", "Bearer other")],
+                    [("authorization", "Bearer other"), ("authorization", f"Bearer {TOKEN}")]):
+        scope = {"type": "http", "method": "POST", "path": "/v1/chat/completions",
+                 "query_string": b"", "headers": [(k.encode(), v.encode()) for k, v in
+                                                  [*headers, (REPLICA_HEADER.lower(), "m#1/2")]]}
+        caller.sent.clear()
+        await proxy(scope, caller.receive, caller.send)
+        assert caller.sent[0]["status"] == 401
+    await proxy.aclose()
+
+
 async def test_before_its_first_lease_everything_is_refused():
     proxy = _proxy(free_port(), token="")
     response = await _post(proxy, _headers(token="anything"))

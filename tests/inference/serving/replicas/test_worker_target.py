@@ -70,6 +70,27 @@ async def test_a_request_goes_to_the_proxy_with_the_runs_headers(tmp_path):
     await target.client.aclose()
 
 
+@pytest.mark.parametrize("name", ["authorization", "Authorization", "AUTHORIZATION"])
+async def test_the_callers_credentials_never_reach_the_node(tmp_path, name):
+    """The gateway lowercases header names: the caller's token, whatever its case, is dropped,
+    and exactly one Authorization goes out, the node's data token."""
+    seen = []
+
+    def answer(request):
+        seen.append(request.headers)
+        return httpx.Response(200, json={})
+
+    target = Target(answer)
+    await _worker(tmp_path, target).send("POST", "/x", b"", {
+        name: "Bearer the-callers-gateway-token", "cookie": "session=1",
+        "x-api-key": "k", "x-request-id": "r-1"})
+    [headers] = seen
+    assert headers.get_list("authorization") == ["Bearer d4ta"]
+    assert "cookie" not in headers and "x-api-key" not in headers
+    assert headers["x-request-id"] == "r-1"
+    await target.client.aclose()
+
+
 async def test_the_unsent_marker_is_not_forwarded(tmp_path):
     target = Target(lambda request: httpx.Response(503, headers={UNSENT_HEADER: "1"}))
     with pytest.raises(NotForwarded, match="503"):
@@ -106,6 +127,20 @@ async def test_without_a_target_it_is_the_loopback_port(tmp_path):
     await worker.send("POST", "/v1/x", b"", {})
     await worker._client.aclose()
     assert seen == ["http://127.0.0.1:4100/v1/x"]
+
+
+async def test_on_loopback_the_callers_credentials_stay_behind_too(tmp_path):
+    seen = []
+    worker = _worker(tmp_path)
+    await worker._client.aclose()
+    worker._client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: seen.append(request.headers) or httpx.Response(200, json={})))
+    await worker.send("POST", "/v1/x", b"", {"authorization": "Bearer t", "cookie": "c=1",
+                                             "x-request-id": "r-1"})
+    await worker._client.aclose()
+    [headers] = seen
+    assert "authorization" not in headers and "cookie" not in headers
+    assert headers["x-request-id"] == "r-1"
 
 
 class Host:

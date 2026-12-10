@@ -43,6 +43,10 @@ them on its own. `serve` without `[nodes]` is exactly 0.13.
   under its own name and nothing else: never `/v1` or `/admin`. A client's token never joins.
 - The gateway reaches a machine's proxy with a token new at every registration; model processes
   still listen only on 127.0.0.1 of their own machine.
+- A caller's credentials (`Authorization`, `Cookie`, `X-Api-Key`, in any letter case) never
+  leave the gateway: not to another machine, and no longer to a model on this one either (it
+  never used them). A request to a machine's proxy carries exactly one `Authorization`, the
+  machine's data token, and the proxy refuses one that carries two.
 
 ### Unchanged
 

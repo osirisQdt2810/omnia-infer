@@ -377,11 +377,14 @@ class Worker:
     #: INBOUND request, never to be replayed onto the outbound one. httpx computes its own
     #: Content-Length from the (possibly rewritten, so differently sized) body; Host/Connection
     #: belong to the client's own connection, not this loopback one to the worker. The mode
-    #: header is the gateway's own: it chose this worker, and an engine never sees it.
+    #: header is the gateway's own: it chose this worker, and an engine never sees it. Nor does
+    #: an engine, or a node, ever see the caller's credentials: its gateway token was checked
+    #: here, and is no one else's to read (0.14; before, it reached a loopback engine, which
+    #: never used it). Names are compared lowercased.
     _DROP_HEADERS: ClassVar[frozenset] = frozenset({
         "content-length", "host", "connection", "keep-alive", "proxy-authenticate",
         "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade",
-        MODE_HEADER.lower()})
+        "authorization", "cookie", "x-api-key", MODE_HEADER.lower()})
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
         """Forward one request; the idle clock resets on the way in AND out.
@@ -392,7 +395,8 @@ class Worker:
         """
         self._last_used = time.monotonic()
         try:
-            forwarded = {k: v for k, v in headers.items() if k.lower() not in self._DROP_HEADERS}
+            forwarded = httpx.Headers([(k, v) for k, v in headers.items()
+                                       if k.lower() not in self._DROP_HEADERS])
             target: Optional["ReplicaTarget"] = getattr(self._group, "target", None)
             if target is None:
                 request = self._client.build_request(
@@ -413,12 +417,15 @@ class Worker:
             self._last_used = time.monotonic()
 
     async def _send_to(self, target: "ReplicaTarget", method: str, path: str, body: bytes,
-                       forwarded: dict) -> httpx.Response:
+                       forwarded: httpx.Headers) -> httpx.Response:
         """One request through its node's proxy; :class:`NotForwarded` when nothing reached the
-        engine."""
+        engine. The run's own headers replace any of the same name, whatever its case: one
+        ``Authorization``, the node's data token."""
+        headers = httpx.Headers(forwarded)
+        for name, value in target.headers().items():
+            headers[name] = value
         request = target.client.build_request(method, target.url(path),
-                                              content=self._rewritten(body),
-                                              headers={**forwarded, **target.headers()})
+                                              content=self._rewritten(body), headers=headers)
         try:
             response = await target.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:

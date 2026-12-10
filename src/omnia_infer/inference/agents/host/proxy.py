@@ -9,7 +9,9 @@ such a request again, as it does after a refused loopback connection. Anything a
 took the request is passed on as it is, never retried. When the gateway goes away mid-answer,
 the engine's response is closed at once, so the engine stops generating.
 
-A raw ASGI callable: no framework, one HTTP client to loopback (no proxy from the environment).
+A request must carry exactly one ``Authorization``; two are refused (``401``), whichever is the
+token. A raw ASGI callable: no framework, one HTTP client to loopback (no proxy from the
+environment).
 """
 
 from __future__ import annotations
@@ -60,9 +62,12 @@ class ReplicaProxy:
             return
         if scope["type"] != "http":
             return
-        headers = {k.decode("latin-1").lower(): v.decode("latin-1")
-                   for k, v in scope.get("headers", [])}
-        if not self._authorised(headers.get("authorization", "")):
+        pairs = [(k.decode("latin-1").lower(), v.decode("latin-1"))
+                 for k, v in scope.get("headers", [])]
+        headers = dict(pairs)
+        credentials = [v for k, v in pairs if k == "authorization"]
+        # One Authorization, the data token: a second one is a request no gateway sends.
+        if len(credentials) != 1 or not self._authorised(credentials[0]):
             await self._answer(send, 401, "a valid data token is required")
             return
         process = self._run(headers.get(REPLICA_HEADER.lower(), ""))
