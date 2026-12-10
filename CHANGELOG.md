@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.13.1 (2026-12-10)
+
+A fix release: a model with several replicas refuses a request only when all of them are full.
+
+### Fixed
+
+- **`503 queue_full` while a replica still had room.** Each replica keeps its own waiting room
+  (16 deep), and the router could choose a replica whose room was full: with one prompt shared
+  by every request, the `prefix` scorer kept sending requests to the replica that first saw it,
+  and `balanced` allowed that while its load stayed within a few requests of the other's. Under
+  heavy load (about 48 clients over 2 replicas) a few requests were refused while the other
+  replica's room had space. Now the router never chooses a replica whose waiting room is full
+  while another has room, whatever the `[routing]` profile, so `queue_full` means the model's
+  whole capacity is in use. Such a decision counts the reason `room` in
+  `omnia_infer_router_picks_total`. The saturation detector still judges every replica.
+- **Engine gauges:** an agent reads its engines' load through one HTTP client, not a new one per
+  heartbeat; an engine run that says its gauges path is not there (`404`, or `501` from a
+  llama.cpp started with `--no-slots`) is logged once and not asked again, and its load stays
+  unknown. A launch that names gauges of its own keeps them.
+- A model's router no longer reads the request at a cold start, where it is not routed.
+- A `KeyError` raised inside a router plugin is no longer reported as an unknown plugin name.
+
+### Unchanged
+
+- A model with one replica (`[replicas."<id>"] max = 1`, the default): no router, the same
+  behaviour.
+- Every route, error code and body; the OpenAPI document changes only in its version. The
+  config keys, the client Omnia vendors and the agent protocol.
+
+### For contributors
+
+- `Candidate.queue_full` and `RequestQueue.full`; architecture D17 records why the rooms stay
+  per replica (a shared per-model room waits for the flow-control work).
+- A module declares no `__all__` of its own (its package's says what is public); the layer check
+  L13 names a relative import as one; CONTRIBUTING's merging exemptions name the router plugins.
+
 ## 0.13.0 (2026-12-09)
 
 Agents on localhost (phase 2): with `serve --agents per-gpu`, each GPU, and the CPU, gets a
