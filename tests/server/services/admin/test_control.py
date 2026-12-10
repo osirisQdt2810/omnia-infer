@@ -80,3 +80,16 @@ def test_each_replica_decodes_and_keys_beyond_the_contract_are_dropped():
     [as_use] = control.status().workers
     assert as_use.replicas == (ReplicaStatus(device="nvidia:0", port=41000, running=True,
                                              in_flight=1),)
+
+
+def test_routes_is_the_table_as_proto3_json():
+    from omnia_infer.inference.serving.routing.table import (
+        ModelRoutes,
+        RecordedRouteTableSource,
+        RouteTableSnapshot,
+    )
+
+    source = RecordedRouteTableSource([RouteTableSnapshot(3, 4, (ModelRoutes("m", "cpu"),))])
+    control = ControlService(_PoisonModelManager(), None, JobBoard(), "0.8.0", routes=source)
+    assert control.routes() == {"epoch": 3, "version": 4,
+                                "models": [{"model": "m", "mode": "MODE_CPU"}]}

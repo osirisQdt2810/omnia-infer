@@ -18,6 +18,7 @@ _TABLE: tuple[tuple[str, str, Scope], ...] = (
     ("POST", "/v1/*", Scope.USE),
     ("GET", "/admin/*", Scope.USE),
     ("GET", "/admin/nodes", Scope.ADMIN),        # a cluster's machines: the operator's view
+    ("GET", "/admin/routes", Scope.ADMIN),       # the route table: the operator's view
     ("GET", "/metrics", Scope.USE),              # what /admin/status already shows, as counts
     ("PUT", "/admin/settings", Scope.USE),       # idle/queue settings stay any token
     ("POST", "/admin/warm", Scope.USE),

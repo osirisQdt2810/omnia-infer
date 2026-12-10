@@ -14,6 +14,7 @@ from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.serving import EngineBusy, LoadTimeout, ModelManager, QueueFull
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.routing.table import EnsureRefused
 from omnia_infer.server.services.failures import (
     EngineBusyFailure,
     GpuUnavailable,
@@ -290,6 +291,7 @@ class TestTheRequestId:
     (LoadTimeout("slow"), "model_not_ready"),
     (QueueFull("full"), "queue_full"),
     (EngineBusy("taken"), "engine_busy"),
+    (EnsureRefused("no seat"), "engine_busy"),
     (DevicesInUse.everywhere(), "gpu_unavailable"),
 ])
 async def test_each_refusal_is_counted_with_its_code(error, code):

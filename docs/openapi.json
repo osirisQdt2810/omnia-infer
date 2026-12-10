@@ -1999,6 +1999,27 @@
         "summary": "The cluster's other machines (admin)"
       }
     },
+    "/admin/routes": {
+      "get": {
+        "description": "The route table now: every model and mode, its replicas in order (their state, node,\ndevice and engine gauges), its routing profile and admission limits.",
+        "operationId": "routes_admin_routes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Routes Admin Routes Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The route table (admin)"
+      }
+    },
     "/admin/settings": {
       "get": {
         "operationId": "get_settings_admin_settings_get",

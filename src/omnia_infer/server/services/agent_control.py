@@ -5,7 +5,9 @@ listener only carries bytes in and a body out.
 
 Two listeners, two kinds of credential: this host's agents (``serve --agents per-gpu``) present
 the run's secret (:class:`RunSecret`), compared in constant time; other machines' agents present
-a node token (:class:`NodeTokens`), whose name is the node.
+a node token (:class:`NodeTokens`), whose name is the node. The run-secret listener also serves
+the route table's ``Watch`` (``omnia.routing.v1``, D20) once given its source
+(:meth:`AgentControl.serve_routes`); a node's credential is never let read it.
 
 Holds: ``AgentDenied`` (a refusal, in the Connect error shape), ``AgentCredentials``,
 ``RunSecret``, ``NodeTokens``, ``AgentControl``.
@@ -25,9 +27,15 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
+from omnia_infer.inference.serving.routing.table.routes import (
+    ROUTING_WIRE,
+    RoutePaths,
+    WatchRequest,
+)
 
 if TYPE_CHECKING:
     from omnia_infer.inference.agents.coordinator import AgentDirectory
+    from omnia_infer.inference.serving.routing.table.source import RouteTableSource
     from omnia_infer.server.services.tokens import TokenStore
 
 
@@ -102,6 +110,13 @@ class AgentControl:
         self._calls: dict[str, Callable[[bytes, str], Awaitable[dict]]] = {
             AgentPaths.REGISTER: self.register, AgentPaths.REPORT: self.report,
             AgentPaths.POLL_COMMANDS: self.commands}
+        self._routes: Optional["RouteTableSource"] = None
+
+    def serve_routes(self, source: "RouteTableSource") -> None:
+        """Serve the route table's ``Watch`` from ``source`` too (the run secret's listener
+        only)."""
+        self._routes = source
+        self._calls[RoutePaths.WATCH] = self.watch
 
     def knows(self, path: str) -> bool:
         return path in self._calls
@@ -136,6 +151,23 @@ class AgentControl:
     async def commands(self, body: bytes, node: str = "") -> dict:
         return AGENT_WIRE.encode(await self._directory.commands(self._read(CommandPoll, body),
                                                                 node=node))
+
+    async def watch(self, body: bytes, node: str = "") -> dict:
+        """The route table once it is newer than the reader's, or after its wait.
+
+        Raises:
+            AgentDenied: a node's credential (403), or a body that is not a ``WatchRequest``
+                (400).
+        """
+        if node or self._routes is None:
+            raise AgentDenied(403, "permission_denied", "only this host may read the route table")
+        try:
+            request = ROUTING_WIRE.loads(WatchRequest, body)
+        except WireError as exc:
+            raise AgentDenied(400, "invalid_argument", str(exc)) from None
+        snapshot = await self._routes.watch(request.known_epoch, request.known_version,
+                                            request.wait_seconds)
+        return ROUTING_WIRE.encode(snapshot)
 
     @staticmethod
     def _read(message: type, body: bytes) -> Any:
