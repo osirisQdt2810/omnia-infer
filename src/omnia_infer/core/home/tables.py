@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import dataclasses
 import ipaddress
+import math
 import os
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
@@ -505,7 +506,8 @@ class NodesStore:
         if not isinstance(slices, list) or not all(isinstance(s, str) and s for s in slices):
             raise ConfigError(f"[nodes] slices must be a list of slice names, not {slices!r}")
         lease = raw.get("lease_seconds", 5.0)
-        if isinstance(lease, bool) or not isinstance(lease, (int, float)) or lease <= 1.0:
+        if isinstance(lease, bool) or not isinstance(lease, (int, float)) \
+                or not math.isfinite(lease) or lease <= 1.0:
             raise ConfigError(f"[nodes] lease_seconds must be a number above 1, not {lease!r}")
         settings = NodeSettings(host, port, cert, key, ca, tuple(slices), float(lease))
         if not settings.loopback and not (cert and key):

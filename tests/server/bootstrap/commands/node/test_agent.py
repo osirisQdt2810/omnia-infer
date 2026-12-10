@@ -179,6 +179,8 @@ def test_on_loopback_the_bound_address_is_advertised(tmp_path):
     assert NodeRole("::1", 0, tls_cert="c").advertised(5) == "https://[::1]:5"
     assert NodeRole("0.0.0.0", 1, "https://n.example:1").advertised(1) == "https://n.example:1"
     assert NodeRole("127.0.0.1", 0, token_file=tmp_path / "missing").token() == ""
+    (tmp_path / "garbled").write_bytes(b"\xff\xfe\xfa")
+    assert NodeRole("127.0.0.1", 0, token_file=tmp_path / "garbled").token() == ""
 
 
 def test_a_node_agents_place_runs_with_its_own_folders_and_the_mark(tmp_path):

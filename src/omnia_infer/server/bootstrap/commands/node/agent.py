@@ -73,11 +73,12 @@ class NodeRole:
         return ssl.create_default_context(cafile=self.ca) if self.ca else True
 
     def token(self) -> str:
-        """The token file's token (read again each time); "" when it cannot be read."""
+        """The token file's token (read again each time); "" when it cannot be read (missing,
+        or not text): the token in use is then kept."""
         try:
             return self.token_file.read_text(encoding="utf-8").strip() if self.token_file \
                 else ""
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             return ""
 
 

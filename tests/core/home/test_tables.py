@@ -298,6 +298,8 @@ class TestNodesStore:
         ('[nodes]\nlisten = "0.0.0.0:8723"\ntls_cert = "c.pem"\n', "tls_key are required"),
         ('[nodes]\nlisten = "127.0.0.1:8723"\nlease_seconds = 1\n', "lease_seconds"),
         ('[nodes]\nlisten = "127.0.0.1:8723"\nlease_seconds = true\n', "lease_seconds"),
+        ('[nodes]\nlisten = "127.0.0.1:8723"\nlease_seconds = inf\n', "lease_seconds"),
+        ('[nodes]\nlisten = "127.0.0.1:8723"\nlease_seconds = nan\n', "lease_seconds"),
         ('[nodes]\nlisten = "8723"\n', "host:port"),
         ('[nodes]\nlisten = "h:99999"\n', "host:port"),
         ('[nodes]\nlisten = 8723\n', "a string"),

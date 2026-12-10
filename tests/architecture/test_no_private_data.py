@@ -246,9 +246,11 @@ class TestTheRepoHoldsNoPrivateData:
 
         assert found == [], "untrack these files (an artifact, not a source):\n  " + _at(found)
 
-    def test_a_binary_is_read_for_home_folders(self, tmp_path):
+    def test_a_binary_is_read_for_home_folders(self, tmp_path, monkeypatch):
         if shutil.which("git") is None:
             pytest.skip("git is not installed")
+        for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):  # never the outer repo's
+            monkeypatch.delenv(name, raising=False)
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
         home = _join("/Users/", "alice", "/x").encode()
         (tmp_path / "x.db").write_bytes(b"SQLite format 3\0" + home)

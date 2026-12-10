@@ -22,8 +22,9 @@ them on its own. `serve` without `[nodes]` is exactly 0.13.
   with `--node`); `token rotate <name> [--grace-minutes 10]` for any token: the old one keeps
   working for the grace period. A node agent reads its token from `OMNIA_INFER_AGENT_SECRET` or
   `--token-file`, read again after a refusal, so a rotation needs no restart.
-- **Losing a machine:** killed, cut off, or with its proxy out of reach three times in a row, a
-  machine is lost within a lease (5 seconds, `[nodes] lease_seconds`) and its models start
+- **Losing a machine:** a machine whose reports stop (killed, or cut off) is lost after one
+  lease (5 seconds, `[nodes] lease_seconds`); one whose proxy cannot be connected to three
+  times in a row (each try bounded by a 5-second connect timeout) is lost then. Its models start
   again on another machine that holds them; requests not yet sent are sent again, only those
   already being answered are lost. A machine cut off from its gateway stops its models after
   three leases and keeps trying to join (it never exits); on Linux it ends at its next start
