@@ -53,8 +53,12 @@ async def test_a_request_is_refused_only_when_every_replica_is_full(tmp_path, mo
     pool = _pool(tmp_path, settings)
     await _two_running(pool)
     capacity = _capacity(pool)
-    held = [asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", BODY, {}))
-            for _ in range(capacity)]
+    held = []
+    for _ in range(capacity):
+        held.append(asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", BODY, {})))
+        # Before 3.12, wait_for takes a slot in a task of its own: one turn of the loop lets a
+        # request with a free slot leave the room before the next one counts it.
+        await asyncio.sleep(0)
     await until(lambda: pool.in_flight() + pool.waiting() == capacity or
                 any(task.done() for task in held))
     assert not any(task.done() for task in held), [t.exception() for t in held if t.done()]

@@ -328,6 +328,6 @@ def test_a_relative_import_in_routing_is_named_as_one(tmp_path):
         "inference/serving/routing/__init__.py": "",
         "inference/serving/routing/x.py": "from . import y\n",
         "inference/serving/routing/y.py": ""})
-    assert routing_purity(tree) == [
+    assert [line.replace("\\", "/") for line in routing_purity(tree)] == [
         "inference/serving/routing/x.py:1: routing uses a relative import; write it absolute, "
         "so its reach can be checked"]
