@@ -1,7 +1,7 @@
-"""``WorkerPool`` with a router refuses a request (``queue_full``) only when the model's TOTAL
-room is full: a replica whose own waiting room is full is never chosen while another one still
-has room, however strongly affinity pulls toward it (0.13.1; before it, one shared prompt sent
-requests to the replica holding its prefix until that replica's room refused them, with the
+"""``WorkerPool`` with a routing profile refuses a request (``queue_full``) only when the model's
+TOTAL room is full: a replica whose own waiting room is full is never chosen while another one
+still has room, however strongly affinity pulls toward it (0.13.1; before it, one shared prompt
+sent requests to the replica holding its prefix until that replica's room refused them, with the
 other replica's room half empty)."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pytest
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.replicas.request_queue import QueueFull
-from omnia_infer.inference.serving.routing import Router
+from omnia_infer.inference.serving.routing import RouteChooser
 from tests.helpers import FakeWorkers, until
 from tests.inference.serving.replicas.test_pool import CountingPlace
 
@@ -24,9 +24,9 @@ BODY = json.dumps({"model": "m", "messages": [{"role": "system", "content": "a" 
 
 
 def _pool(tmp_path, settings=None, max_concurrency=1) -> WorkerPool:
-    router = Router.from_settings(settings or RoutingSettings(), model="m")
     return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
-                      max_concurrency=max_concurrency, max_replicas=2, router=router)
+                      max_concurrency=max_concurrency, max_replicas=2,
+                      routing=settings or RoutingSettings())
 
 
 async def _two_running(pool: WorkerPool) -> None:
@@ -76,8 +76,8 @@ async def test_a_replica_with_a_full_room_is_passed_over_for_one_with_room(tmp_p
     pool = _pool(tmp_path, max_concurrency=4)
     await _two_running(pool)
     first, second = pool._queues
-    request = Router.read(BODY, {})
-    pool.router.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
+    request = RouteChooser.read(BODY, {})
+    pool.chooser.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
     first._waiting = first.depth  # its room is full; the other is busier, but has room
     pool.workers[1].streams = 12
     worker, queue = await pool.pick(CountingPlace(), None, request)

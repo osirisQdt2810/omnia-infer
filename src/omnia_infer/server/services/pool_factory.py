@@ -38,7 +38,13 @@ from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.core.home.tables import ContextStore, ReplicaStore, RoutingStore, TomlTable
+from omnia_infer.core.home.tables import (
+    ContextStore,
+    ReplicaStore,
+    RoutingSettings,
+    RoutingStore,
+    TomlTable,
+)
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
@@ -98,7 +104,7 @@ class WorkerPoolFactory:
                           max_concurrency=engine.sequence_limit(served_model),
                           max_replicas=max_replicas,
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model),
-                          router=self._router(spec.id, max_replicas),
+                          routing=self._routing(spec.id, max_replicas),
                           resend_unsent=self.resend_unsent)
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
@@ -137,7 +143,7 @@ class WorkerPoolFactory:
                           max_concurrency=engine.sequence_limit(served_model),
                           max_replicas=max_replicas,
                           offloadable=mode == "gpu" and engine.can_offload(served_model),
-                          router=self._router(spec.id, max_replicas),
+                          routing=self._routing(spec.id, max_replicas),
                           resend_unsent=self.resend_unsent)
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
@@ -150,15 +156,19 @@ class WorkerPoolFactory:
             return launch
         return dataclasses.replace(launch, gauges=engine.gauges)
 
-    def _router(self, model_id: str, max_replicas: int) -> Optional[Router]:
-        """``model_id``'s router; None for a pool of one replica, which routes as before.
+    def _routing(self, model_id: str, max_replicas: int) -> Optional[RoutingSettings]:
+        """``model_id``'s routing profile; None for a pool of one replica, which routes as
+        before. A router is built from it once and dropped, so a profile that cannot build
+        stops the pool's build here, as before.
 
         Raises:
             ConfigError: its ``[routing]`` settings cannot be read or built.
         """
         if max_replicas <= 1:
             return None
-        return Router.from_settings(self.routing_store.settings(model_id), model=model_id)
+        settings = self.routing_store.settings(model_id)
+        Router.from_settings(settings, model=model_id)
+        return settings
 
     def check_routing(self) -> None:
         """``[routing]`` and every ``[routing."<id>"]`` read, and a router built from each

@@ -103,6 +103,7 @@ async def test_engine_load_merges_the_agents_last_reported_loads():
     assert snapshot.agent_id == "remote"
     assert [(r.replica_id, r.load) for r in snapshot.replicas] == [
         ("a#1", EngineLoad()), ("b#2", EngineLoad(3, 1, 0.5))]
+    assert agent.last_loads() == {"b#2": EngineLoad(3, 1, 0.5)}
 
 
 def test_its_replicas_are_the_coordinators_handles():

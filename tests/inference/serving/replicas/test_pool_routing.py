@@ -1,6 +1,6 @@
-"""``WorkerPool`` with a router: the router chooses among the running replicas (by prefix,
+"""``WorkerPool`` with a routing profile: its chooser chooses among the running replicas (by prefix,
 here), scale-out is still counted before it routes, a refusal of a saturated pool reaches the
-caller, and ``forward`` hands the router what it read of the request. Without one, the request
+caller, and ``forward`` hands the chooser what it read of the request. Without one, the request
 is never parsed."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import pytest
 
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.inference.serving.routing import Router, RouteRequest, Saturated
+from omnia_infer.inference.serving.routing import RouteChooser, RouteRequest, Saturated
 from tests.helpers import FakeWorkers, until
 from tests.inference.serving.replicas.test_pool import CountingPlace
 
@@ -22,9 +22,8 @@ def _body(prefix: str) -> bytes:
 
 
 def _pool(tmp_path, settings=None, **kwargs) -> WorkerPool:
-    router = Router.from_settings(settings or RoutingSettings(), model="m")
     return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
-                      max_replicas=3, router=router, **kwargs)
+                      max_replicas=3, routing=settings or RoutingSettings(), **kwargs)
 
 
 async def _two_running(pool: WorkerPool) -> None:
@@ -52,8 +51,8 @@ async def test_scale_out_still_starts_a_spare_when_the_router_picks_a_busier_rep
     pool = _pool(tmp_path, max_concurrency=1)
     pool.scale_out_after_seconds = 0.0
     await _two_running(pool)
-    request = Router.read(_body("a"), {})
-    pool.router.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
+    request = RouteChooser.read(_body("a"), {})
+    pool.chooser.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
     pool.workers[0].streams, pool.workers[1].streams = 2, 1
     spare = CountingPlace(index=2)
     for _ in range(2):
@@ -75,25 +74,27 @@ async def test_a_saturated_pool_is_refused_after_the_scale_out_window_opened(tmp
     assert pool._saturated_since is not None
 
 
-async def test_forward_hands_the_router_what_it_read(tmp_path, monkeypatch):
+async def test_forward_hands_the_chooser_what_it_read(tmp_path, monkeypatch):
     FakeWorkers(monkeypatch)
     read = RouteRequest(chunks=(1, 2), session="s")
 
-    class SpyRouter:
+    class SpyChooser(RouteChooser):
         def __init__(self):
+            super().__init__(model="m")
             self.seen = []
 
         def read(self, body, headers):
             self.seen.append(("read", body, headers))
             return read
 
-        def route(self, request, candidates, meter):
-            self.seen.append(("route", request, [c.key for c in candidates]))
-            return candidates[0].key
+        def choose(self, routes, counts, request, meter):
+            self.seen.append(("route", request, list(counts)))
+            return super().choose(routes, counts, request, meter)
 
-    spy = SpyRouter()
+    spy = SpyChooser()
     pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
-                      max_replicas=2, router=spy)
+                      max_replicas=2, routing=RoutingSettings())
+    pool.chooser = spy
     await pool.forward(CountingPlace(), "POST", "/x", b"cold", {})  # starts it: not read
     assert spy.seen == []
     await pool.forward(CountingPlace(), "POST", "/x", b"body", {"h": "v"})

@@ -16,7 +16,7 @@ Holds: ``UnknownReplica``, ``ReplicaStartFailed``, ``AgentLost``, ``PortTaken``,
 from __future__ import annotations
 
 import abc
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
         ReplicaReport,
         SliceReport,
     )
+    from omnia_infer.inference.engines.gauges import EngineLoad
 
 
 class UnknownReplica(LookupError):
@@ -87,6 +88,11 @@ class NodeAgent(abc.ABC):
     @abc.abstractmethod
     async def engine_load(self) -> LoadSnapshot:
         """Each running replica's load as its engine reports it; unknown where it does not."""
+
+    def last_loads(self) -> Mapping[str, "EngineLoad"]:
+        """Each replica's engine load as last reported, by replica id, without asking the
+        engines (the route table's gauges); none for an agent that keeps none."""
+        return {}
 
     @abc.abstractmethod
     async def load(self, order: LoadOrder, *,

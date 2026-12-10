@@ -4,11 +4,15 @@ A replica starts when a request needs it, on the seat :class:`~omnia_infer.infer
 scheduling.placement.Placement` finds; every request arriving while it starts waits for that
 one start, never placing it again.
 
-A request goes to the running replica with the least load, as the gateway counts it (D11):
-requests in flight, waiting for a slot, and streams still being relayed. A pool that may run
-more than one replica is given a :class:`~omnia_infer.inference.serving.routing.Router`
-instead, which chooses among them by its filters, scorers and picker (§6.2) and may refuse a
-saturated pool (``Saturated``); the scale-out below is counted before it routes. Scale-out (off by
+A request goes to the replica its :class:`~omnia_infer.inference.serving.routing.RouteChooser`
+chooses over the pool's route-table row (D20), read through :attr:`WorkerPool.route_source`
+(the coordinator's own table, built live from this pool; its own row while unregistered), with
+the gateway's own counts (D11): requests in flight, waiting for a slot, and streams still being
+relayed. With no routing profile (a pool of one replica) that is the least loaded, ties to the
+first; a pool that may run more than one replica has ``routing`` settings, and its profile's
+filters, scorers and picker choose (§6.2) and may refuse a saturated pool (``Saturated``); the
+scale-out below is counted before it chooses. The pool is the one module on both sides of the
+table until 0.18: it builds its row and chooses over it. Scale-out (off by
 default: ``max_replicas = 1``): once even the least-loaded replica has stayed full (its load at
 the engine's sequence limit) for :attr:`WorkerPool.scale_out_after_seconds`, another replica
 starts in the BACKGROUND on the seat ``spare()`` finds (a free GPU, never by unloading
@@ -39,24 +43,35 @@ import dataclasses
 import logging
 import math
 import time
-from typing import TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional
+from typing import TYPE_CHECKING, Awaitable, Callable, ClassVar, Mapping, Optional
 
 import httpx
 
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue
 from omnia_infer.inference.serving.replicas.worker import Worker
-from omnia_infer.inference.serving.routing import Candidate, RouteRequest
+from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
+from omnia_infer.inference.serving.routing.request import RouteRequest
+from omnia_infer.inference.serving.routing.table.routes import (
+    AdmissionLimits,
+    ModelRoutes,
+    ReplicaGauges,
+    RouteProfile,
+    RouteReplica,
+    RouteState,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.client.schemas.values import ModelRef
+    from omnia_infer.core.home.tables import RoutingSettings
     from omnia_infer.devices import Device
+    from omnia_infer.inference.engines.gauges import EngineLoad
     from omnia_infer.inference.engines.launch import WorkerLaunch
-    from omnia_infer.inference.serving.routing import Router
+    from omnia_infer.inference.serving.routing.table.source import RouteTableSource
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
 _LOG = logging.getLogger(__name__)
@@ -99,11 +114,12 @@ class WorkerPool:
     def __init__(self, model_id: str, required_mib: int, logs_dir: "Path", *,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
                 max_concurrency: int = 1, max_replicas: int = 1,
-                offloadable: bool = False, router: Optional["Router"] = None,
+                offloadable: bool = False, routing: Optional["RoutingSettings"] = None,
                 resend_unsent: bool = False) -> None:
         """``offloadable``: its engine can keep part of the weights in system RAM, so placement
-        may seat it on a GPU a little too small for all of them. ``router``: how a request
-        chooses among its running replicas (None: the least loaded, ties to the first).
+        may seat it on a GPU a little too small for all of them. ``routing``: its routing
+        profile, how a request chooses among its running replicas (None: the least loaded,
+        ties to the first, and the body is never read).
         ``resend_unsent``: send a request again when it never reached an engine (agent
         processes only; see the module's docstring)."""
         self.model_id = model_id
@@ -113,7 +129,13 @@ class WorkerPool:
         self.max_concurrency = max_concurrency
         self.max_replicas = max_replicas
         self.offloadable = offloadable
-        self.router = router
+        self.routing = routing
+        self._profile = RouteProfile.of(routing) if routing is not None else None
+        #: Its model and mode, and where it reads its row (``ModelManager.register`` sets
+        #: both; while None it reads its own row).
+        self.ref: Optional[ModelRef] = None
+        self.route_source: Optional["RouteTableSource"] = None
+        self.chooser = RouteChooser(model=model_id)
         self.resend_unsent = resend_unsent
         self._workers: list[Worker] = []
         self._queues: list[RequestQueue] = []
@@ -204,10 +226,48 @@ class WorkerPool:
         and streams still being relayed."""
         return queue.in_flight + queue.waiting + worker.streams
 
+    # --- the route table -------------------------------------------------------------------------
+    def model_routes(self, ref: ModelRef, kind: str = "", engine: str = "", *,
+                     loads: Optional[Mapping[str, "EngineLoad"]] = None) -> ModelRoutes:
+        """Its row of the route table, built now: its replicas running or starting, in its own
+        order (READY once started, STARTING while starting), each with its engine's last
+        gauges from ``loads`` (by replica id), its profile and admission limits."""
+        loads = loads or {}
+        replicas = []
+        for worker in self._workers:
+            if not (worker.running or worker.starting):
+                continue
+            device = worker.device
+            base_url, proxied = worker.address()
+            load = loads.get(worker.replica_id)
+            replicas.append(RouteReplica(
+                self._key(worker),
+                RouteState.STARTING if worker.starting else RouteState.READY,
+                device.node if device is not None else "",
+                device.id if device is not None else "",
+                device.backend if device is not None else "", base_url, proxied,
+                ReplicaGauges(load.requests_running, load.requests_waiting, load.kv_usage)
+                if load is not None else None))
+        queue = self._queues[0] if self._queues else RequestQueue(self.max_concurrency)
+        return ModelRoutes(ref.id, ref.mode.value, kind, engine, self.max_replicas,
+                           self._profile,
+                           AdmissionLimits(self.max_concurrency, queue.depth,
+                                           queue.timeout_seconds, self.load_wait_seconds),
+                           self.draining, tuple(replicas))
+
+    def _routes(self) -> ModelRoutes:
+        """Its row: the table's while registered; its own while not (or once the table has
+        none: unregistered while requests wait at its door, which it still serves)."""
+        routes = (self.route_source.routes(self.ref)
+                  if self.route_source is not None and self.ref is not None else None)
+        return routes if routes is not None else self.model_routes(
+            self.ref or ModelRef(self.model_id, Mode.GPU))
+
     async def pick(self, place: Place, spare: Optional[Place] = None,
                    request: Optional[RouteRequest] = None) -> tuple[Worker, RequestQueue]:
-        """The replica a request should use: a running one (the least loaded, ties to the
-        first; or the one its :attr:`router` chooses for ``request``), else the one starting,
+        """The replica a request should use: a running one (the one its :attr:`chooser`
+        chooses for ``request`` over its row; with no profile the least loaded, ties to the
+        first), else the one starting,
         waiting (within :attr:`load_wait_seconds`) for it: the first request to find the pool
         stopped begins the start, every later one waits for that same start.
 
@@ -220,7 +280,7 @@ class WorkerPool:
             QueueFull: the room it would wait in (for a start, or at a draining pool's door)
                 is full.
             LoadTimeout: it did not start within :attr:`load_wait_seconds`.
-            Saturated: its router refuses a saturated pool (``[routing] saturation =
+            Saturated: its profile refuses a saturated pool (``[routing] saturation =
                 "enforce"``).
         """
         loop = asyncio.get_running_loop()
@@ -240,13 +300,14 @@ class WorkerPool:
                 self._scale_out(spare)
             else:
                 self._saturated_since = None
-            if self.router is None:
-                return running[loads.index(min(loads))]
-            candidates = [Candidate(self._key(w), load, q.waiting, self.max_concurrency,
-                                    queue_full=q.full)
-                          for (w, q), load in zip(running, loads, strict=True)]
-            key = self.router.route(request or RouteRequest(), candidates, self.meter)
-            return next(pair for pair in running if self._key(pair[0]) == key)
+            routes = self._routes()
+            counts = {self._key(w): ReplicaCount(load, q.waiting, q.full)
+                      for (w, q), load in zip(running, loads, strict=True)}
+            # It has waited at its door already: a drain begun since holds the next request.
+            key = self.chooser.choose(dataclasses.replace(routes, draining=False), counts,
+                                      request or RouteRequest(), self.meter)
+            if key is not None:
+                return next(pair for pair in running if self._key(pair[0]) == key)
         worker, queue = (next((p for p in pairs if p[0].starting), None)
                          or next((p for p in pairs if not p[0].running), None)
                          or self._new_replica())
@@ -303,8 +364,9 @@ class WorkerPool:
 
     async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
                       *, spare: Optional[Place] = None) -> tuple:
-        """One request: admitted through the replica's queue and forwarded. Its router (if
-        any) reads it only when a replica runs: a cold start is never routed.
+        """One request: admitted through the replica's queue and forwarded. Its body is read
+        only when its row has a routing profile and a replica runs: a cold start is never
+        routed.
 
         Returns ``(response, worker)`` — the caller tells ``worker`` once a streamed reply
         ends (:class:`~omnia_infer.server.api.routes.openai.stream_relay.StreamRelay`), so it
@@ -316,12 +378,13 @@ class WorkerPool:
             QueueFull: every running replica's waiting room is full, or its wait for a slot
                 timed out.
             LoadTimeout: it did not start, or could not take the request, in time.
-            Saturated: its router refuses a saturated pool (``[routing] saturation =
+            Saturated: its profile refuses a saturated pool (``[routing] saturation =
                 "enforce"``).
         """
         try:
-            request = (self.router.read(body, headers)
-                       if self.router is not None and self.running() else None)
+            routes = self._routes()
+            request = (self.chooser.read(body, headers)
+                       if RouteChooser.reads_body(routes) and self.running() else None)
             if not self.resend_unsent:
                 return await self._attempt(place, spare, request, method, path, body, headers)
             return await self._resending(place, spare, request, method, path, body, headers)

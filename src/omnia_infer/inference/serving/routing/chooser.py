@@ -66,6 +66,11 @@ class RouteChooser:
         return RouteRequest.of(body, headers)
 
     @property
+    def memory(self) -> AffinityMemory:
+        """What was sent where: kept across every router it builds."""
+        return self._memory
+
+    @property
     def router(self) -> Optional[Router]:
         """The router of the last profile chosen with; None before one."""
         return self._router

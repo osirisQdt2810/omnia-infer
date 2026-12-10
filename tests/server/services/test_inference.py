@@ -226,6 +226,12 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
         running = True
         starting = False
         streams = 0
+        replica_id = "qwen#1"
+        generation = 1
+        device = None
+
+        def address(self):
+            return "http://127.0.0.1:1", False
 
         async def send(self, method, path, body, headers):
             return "answered"

@@ -29,6 +29,11 @@ def test_the_contract_is_exactly_its_reads_and_commands():
         "drain", "undrain"}
 
 
+def test_an_agent_that_keeps_no_loads_has_none_to_give(agent):
+    agent, _replica_id = agent
+    assert agent.last_loads() == {}
+
+
 def _local(monkeypatch, tmp_path):
     FakeWorkers(monkeypatch)
     worker = Worker("m", lambda port, device, offload: None, 0, tmp_path)

@@ -1,8 +1,9 @@
 """What serving records: the waits a request goes through, model loads, and placements; and,
 read at each scrape, the load the gateway counts itself (D11).
 
-Holds: ``ServingMetrics`` (the serving layer's instruments on one registry) and ``RefMeter`` (one
-model in one mode recording into them, injected into its pool and replicas).
+Holds: ``ServingMetrics`` (the serving layer's instruments on one registry), ``RefMeter`` (one
+model in one mode recording into them, injected into its pool and replicas) and
+``RouteTableMetrics`` (the route table's watches).
 
     omnia_infer_queue_wait_seconds{model,mode,stage}   door | load | slot
     omnia_infer_loads_total{model,mode,outcome}        ok | out_of_memory | failed | cancelled
@@ -21,6 +22,12 @@ model in one mode recording into them, injected into its pool and replicas).
                                                        + missed)
     omnia_infer_router_saturated_total{model,mode,action}
                                                        shadow | refused
+
+``RouteTableMetrics``, only where the route table is served (``serve --agents per-gpu``):
+
+    omnia_infer_route_table_watches_total{outcome}     changed | unchanged: watches answered
+    omnia_infer_route_table_watchers                   watches waiting now
+    omnia_infer_route_table_version                    the last version published
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ from omnia_infer.core.telemetry import Histogram, MetricRegistry
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
     from omnia_infer.inference.serving.model_manager import Occupancy
+    from omnia_infer.inference.serving.publisher import RoutePublisher
 
 
 class ServingMetrics:
@@ -147,3 +155,22 @@ class RefMeter:
     def saturated(self, action: str) -> None:
         """Every replica was saturated: ``shadow`` (counted only) or ``refused``."""
         self._metrics.router_saturated.inc(model=self.model, mode=self.mode, action=action)
+
+
+class RouteTableMetrics:
+    """The route table's watches, on ``registry``: made only where ``Watch`` is served, so a
+    desktop's ``/metrics`` never changes."""
+
+    def __init__(self, registry: MetricRegistry, publisher: "RoutePublisher") -> None:
+        self._watches = registry.counter(
+            "omnia_infer_route_table_watches_total", "Route table watches answered: with a "
+            "newer table (changed), or the same one after the wait (unchanged).", ("outcome",))
+        registry.gauge("omnia_infer_route_table_watchers", "Route table watches waiting now.",
+                       (), lambda: [({}, publisher.watchers)])
+        registry.gauge("omnia_infer_route_table_version", "The route table's last version "
+                       "published.", (), lambda: [({}, publisher.version)])
+        publisher.on_answer = self.answered
+
+    def answered(self, changed: bool) -> None:
+        """A watch was answered: ``changed``, with a newer table than the reader's."""
+        self._watches.inc(outcome="changed" if changed else "unchanged")
