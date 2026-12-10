@@ -34,5 +34,23 @@ profile's order; ties go to the first replica in table order; a reason's margin 
 scorer written first. A profile naming a plugin the reader does not know (or one it cannot build)
 is replaced by the default profile.
 
+**A reader in another process** (the swap test, `tests/contracts/test_routing_swap.py`) is
+started as `<prefix> --url U`: the prefix is `OMNIA_INFER_ROUTE_READER_COMMAND` (a JSON argv list;
+hidden, test only), `python -m tests.fakes.route_reader` by default, and the run's secret is in
+`OMNIA_INFER_ROUTE_SECRET`. It long-polls `POST U/omnia.routing.v1.RouteTable/Watch` with the
+secret as a bearer token, keeps the last table it holds and replaces it on a new epoch or a higher
+version of the same epoch. Its stdin and stdout carry JSON lines:
+
+- `{"op": "await", "epoch", "version"}`: answer `{"epoch", "version"}` of the table held, once it
+  is of that epoch at that version or newer;
+- `{"op": "route", "model", "mode", "body", "headers", "counts"}` (`counts` as in `decisions/`):
+  answer `{"key", "reason", "epoch", "version"}`, `key` null for none, `reason` `saturated` for
+  a refusal;
+- `{"op": "stop"}`: exit 0.
+
+It exits 2 on a 401 or a 404; when it cannot connect it tries again with a backoff and keeps
+routing on its last table. It must ignore fields it does not know: the swap test's coordinator
+adds some to every reply.
+
 Python's runs: `tests/contracts/test_routing_*.py`. The golden files are regenerated with
 `OMNIA_INFER_UPDATE_GOLDEN=1`; their diff is a change of the wire.
