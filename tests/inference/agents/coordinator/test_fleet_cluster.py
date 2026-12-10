@@ -20,6 +20,9 @@ from tests.helpers import posix_only, until
 LEASE = 1.0
 #: Long enough to finish whatever a scenario starts on a slow runner, short enough to fail.
 WAIT = 120.0
+#: A test may wait out WAIT up to three times: its own ceiling is above that, so a failed wait
+#: reports its own assertion, not the session's 180 s timeout.
+pytestmark = pytest.mark.timeout(int(3 * WAIT + 60))
 
 
 @pytest.fixture

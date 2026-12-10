@@ -36,7 +36,7 @@ enough; it never needs an admin one). It counts:
   and was stopped). These two appear only in that mode;
 - with other machines joined (`[nodes]`, see [A second GPU machine](managed-server.md#a-second-gpu-machine)):
   each machine, `1` live or `0` lost (`omnia_infer_node_up`), the seconds since it last reported
-  (`omnia_infer_node_report_age_seconds`) and the models it runs
+  (`omnia_infer_node_report_age_seconds`) and the replicas it runs
   (`omnia_infer_node_replicas`); `omnia_infer_agent_losses_total` also counts each machine lost,
   by its name, with the reasons `unreachable` (its address could not be reached) and `revoked`
   (its token was revoked). These appear only with `[nodes]`;
