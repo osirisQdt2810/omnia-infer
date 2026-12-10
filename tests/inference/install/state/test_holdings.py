@@ -51,6 +51,8 @@ def test_weights_moved_intact_into_this_folder_count_and_elsewhere_do_not(tmp_pa
         library.mark_weights(model_id, present=True, weights_dir=old / "text" / model_id)
     (models / "text" / "moved").mkdir(parents=True)
     (models / "text" / "moved" / "w.gguf").write_bytes(b"x")
+    (models / "text" / "left").mkdir(parents=True)
+    (models / "text" / "left" / "w.gguf.part").write_bytes(b"x")  # a fetch cancelled there
     assert holdings.read().models == ("moved",)
 
 
