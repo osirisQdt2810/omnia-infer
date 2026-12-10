@@ -110,7 +110,9 @@ class HostPaths:
         if not folders:
             return text
         heads = "|".join(re.escape(f) for f in sorted(folders, key=len, reverse=True))
-        pattern = rf"(?<![\w.\-/\\])(?:{heads})(?![\w.\-])"
+        # Ends where a path does: a separator, the end, or what lists or quotes paths (":",
+        # ";", ",", a quote); never mid-name, nor before a space ("/srv/omnia old" is not ours).
+        pattern = rf"(?<![\w.\-/\\])(?:{heads})(?=$|[/\\:;,'\"])"
         return re.sub(pattern, lambda match: folders[match.group(0)], text)
 
     def resolved(self, text: str) -> str:

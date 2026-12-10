@@ -291,6 +291,9 @@ class Container:
         from omnia_infer.inference.agents.coordinator import NodeRoutes, NodeTerms
         from omnia_infer.inference.engines import HostPaths
 
+        if self.home.root.resolve() == self.home.model_cache.resolve():
+            raise ConfigError("[nodes] needs a weights folder apart from the home itself: "
+                              "a launch sent to a node names each by its own token")
         store = TokenStore(self.home.node_tokens_file)
         self.node_tokens = store
         self.node_routes = NodeRoutes(

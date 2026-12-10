@@ -97,3 +97,9 @@ async def test_a_node_joins_over_its_listener_and_the_shutdown_closes_it(tmp_pat
     async with httpx.AsyncClient() as client:
         with pytest.raises(httpx.ConnectError):
             await client.get(f"http://127.0.0.1:{port}/")
+
+
+def test_nodes_need_a_weights_folder_apart_from_the_home(tmp_path):
+    _nodes(tmp_path)
+    with pytest.raises(ConfigError, match="weights folder apart from the home"):
+        Container(tmp_path, agents="none", models_dir=tmp_path)
