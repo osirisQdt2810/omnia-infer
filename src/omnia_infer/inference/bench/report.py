@@ -3,6 +3,7 @@
     {"event": "bench_start", ...the plan, "version"}
     {"event": "request", ...one timing}        with --per-request, as each one ends
     {"event": "summary", ...the summary}
+    {"event": "overhead", ...}                 with --baseline-url: what the gateway adds
 
 Keys are sorted, so a run under a fixed clock prints the same bytes every time. Every client
 runs on the one event loop, so each line is written whole.
@@ -18,7 +19,7 @@ import omnia_infer
 
 if TYPE_CHECKING:
     from omnia_infer.inference.bench.plan import BenchPlan
-    from omnia_infer.inference.bench.summary import BenchSummary
+    from omnia_infer.inference.bench.summary import BenchSummary, Overhead
     from omnia_infer.inference.bench.timing import RequestTiming
 
 
@@ -49,6 +50,11 @@ class BenchReport:
         self._line({"event": "summary", **summary.to_json()})
         if not self._quiet:
             self._say(summary.text())
+
+    def overhead(self, overhead: "Overhead") -> None:
+        self._line({"event": "overhead", **overhead.to_json()})
+        if not self._quiet:
+            self._say(overhead.text())
 
     def _line(self, line: dict) -> None:
         self._out.write(json.dumps(line, sort_keys=True) + "\n")

@@ -3,9 +3,11 @@ with an SLO; nothing measured; the error tally."""
 
 from __future__ import annotations
 
+import pytest
+
 from omnia_infer.inference.bench.plan import Slo
 from omnia_infer.inference.bench.runner import BenchResult
-from omnia_infer.inference.bench.summary import BenchSummary, Percentiles
+from omnia_infer.inference.bench.summary import BenchSummary, Overhead, Percentiles
 from omnia_infer.inference.bench.timing import RequestTiming
 
 
@@ -64,3 +66,24 @@ def test_the_text_table_names_each_number():
     assert "2 completed, 3 failed" in text and "TTFT ms" in text and "tok/s" in text
     assert "goodput" in text and "1/2 met TTFT <= 200 ms" in text
     assert "queue_full 2" in text
+
+
+class TestOverhead:
+    @staticmethod
+    def _summary(ttft, e2e):
+        return BenchSummary(completed=len(ttft), failed=0, errors={}, duration_s=1.0,
+                            ttft=list(ttft), tpot=[], itl=[], e2e=list(e2e), output_tokens=0,
+                            slo=Slo(), slo_met=0, interrupted=False)
+
+    def test_what_the_gateway_adds_and_the_trigger(self):
+        base = self._summary([10.0] * 99 + [20.0], [100.0] * 100)
+        small = Overhead.of(base, self._summary([10.5] * 99 + [21.0], [101.0] * 100))
+        assert (small.ttft_p50_ms, small.ttft_p99_ms, small.e2e_p99_ms) == (0.5, 0.505, 1.0)
+        assert not small.trigger_met and 0 < small.share_of_p99_ttft < 0.1
+        large = Overhead.of(base, self._summary([30.0] * 100, [130.0] * 100))
+        assert large.trigger_met and large.to_json()["trigger_met"] is True
+        assert "trigger met" in large.text()
+
+    def test_a_run_with_nothing_measured_cannot_be_compared(self):
+        with pytest.raises(ValueError):
+            Overhead.of(self._summary([], []), self._summary([1.0], [2.0]))
