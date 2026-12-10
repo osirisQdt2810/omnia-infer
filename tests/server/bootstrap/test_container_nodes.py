@@ -30,10 +30,19 @@ def _nodes(tmp_path, port=None, extra=""):
     return port
 
 
-def test_nodes_with_local_agents_is_a_config_error(tmp_path):
+def test_a_home_with_nodes_still_serves_every_local_command(tmp_path):
     _nodes(tmp_path)
-    with pytest.raises(ConfigError, match="need --agents per-gpu or none"):
-        Container(tmp_path)
+    container = Container(tmp_path)
+    assert container.node_settings is None and container.node_listener is None
+
+
+def test_serve_refuses_nodes_with_local_agents(tmp_path, capsys):
+    from omnia_infer.cli import CommandLine
+
+    _nodes(tmp_path)
+    assert CommandLine().run(["serve", "--home", str(tmp_path)]) == 1
+    assert "need --agents per-gpu or none" in capsys.readouterr().err
+    assert CommandLine().run(["models", "list", "--home", str(tmp_path)]) == 0
 
 
 def test_none_without_nodes_is_a_config_error(tmp_path):

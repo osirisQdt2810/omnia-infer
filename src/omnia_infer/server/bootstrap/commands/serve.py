@@ -47,11 +47,15 @@ class ServeCommand(Command):
         return indices
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.core.home import resolve_home
+        from omnia_infer.core.errors import ConfigError
+        from omnia_infer.core.home import HomeLayout, NodesStore, resolve_home
         from omnia_infer.server.bootstrap.container import Container
         from omnia_infer.server.bootstrap.runner import HOME_IN_USE, PORT_IN_USE, ServerRunner
 
-        container = Container(resolve_home(args.home), public_docs=not args.no_docs,
+        home = resolve_home(args.home)
+        if args.agents == "local" and NodesStore(HomeLayout(home).config_file).settings():
+            raise ConfigError("remote nodes ([nodes] listen) need --agents per-gpu or none")
+        container = Container(home, public_docs=not args.no_docs,
                               models_dir=args.models_dir, agents=args.agents, gpus=args.gpus)
         runner = ServerRunner(container, host=args.host, port=args.port,
                               exit_with_stdin=args.exit_with_stdin)

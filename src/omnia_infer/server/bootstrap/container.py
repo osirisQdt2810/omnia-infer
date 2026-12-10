@@ -88,18 +88,19 @@ class Container:
         GPU indices this server may use (None: every one).
 
         Raises:
-            ConfigError: an unknown agent layout, a GPU index this machine does not have,
-                ``[nodes]`` with ``--agents local``, or ``--agents none`` without it.
+            ConfigError: an unknown agent layout, a GPU index this machine does not have, or
+                ``--agents none`` without ``[nodes]``. With ``local`` (every command but
+                ``serve``'s other layouts) ``[nodes]`` is not read; ``serve`` refuses that pair
+                itself.
         """
         if agents not in AGENT_LAYOUTS:
             raise ConfigError(f"--agents must be one of {', '.join(AGENT_LAYOUTS)}, "
                               f"not {agents!r}")
         self.home = HomeLayout(home_root, ModelsDirResolver(home_root).resolve(models_dir))
         self.home.ensure()
-        #: ``[nodes]``: other machines' agents join (None: they do not).
-        self.node_settings = NodesStore(self.home.config_file).settings()
-        if self.node_settings is not None and agents == "local":
-            raise ConfigError("remote nodes ([nodes] listen) need --agents per-gpu or none")
+        #: ``[nodes]``: other machines' agents join (None: they do not, or ``local``).
+        self.node_settings = (NodesStore(self.home.config_file).settings()
+                              if agents != "local" else None)
         if self.node_settings is None and agents == "none":
             raise ConfigError("--agents none serves only other machines' agents: set "
                               "[nodes] listen")
