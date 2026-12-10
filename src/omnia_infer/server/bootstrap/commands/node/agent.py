@@ -277,8 +277,25 @@ class AgentProcess:
         return await self._run_node(book)
 
     async def _run_node(self, book: "ReplicaBook") -> int:
-        """Another machine's agent: end what its last run left, open its proxy, then run the
-        protocol; the proxy closes once every replica is unloaded."""
+        """Another machine's agent: own its id on this home, end what its last run left, open
+        its proxy, then run the protocol; the proxy closes once every replica is unloaded."""
+        from omnia_infer.core.home import HomeInUse, HomeLock
+
+        role, home = self.role, self.home
+        # One agent per id and home: a second must never sweep the first one's live engines.
+        owned = HomeLock(home.agent_lock_file(self.agent_id))
+        try:
+            owned.acquire(role.port)
+        except HomeInUse as exc:
+            return Failure(f"agent {self.agent_id} already runs on this home: {exc}",
+                           code="agent_in_use").report()
+        try:
+            return await self._own_node(book, home, role)
+        finally:
+            owned.release()
+
+    async def _own_node(self, book: "ReplicaBook", home: "HomeLayout", role: NodeRole) -> int:
+        """The node's life, its id owned."""
         import omnia_infer
         from omnia_infer.core.process.tree import ProcessTree
         from omnia_infer.devices import MachineProbe
@@ -292,7 +309,6 @@ class AgentProcess:
         from omnia_infer.inference.install.state import Holdings, InstallRecord, ModelLibrary
         from omnia_infer.server.bootstrap.listener import SideListener
 
-        role, home = self.role, self.home
         ledger = OrphanLedger(home.agent_ledger_file(self.agent_id), self.agent_id,
                               ProcessTree.for_platform())
         ledger.sweep()

@@ -62,6 +62,10 @@ class HomeLayout:
         """Where node agent ``agent_id`` writes down the engines it runs (``OrphanLedger``)."""
         return self.runtime_dir / f"agent-{agent_id}.pids"
 
+    def agent_lock_file(self, agent_id: str) -> Path:
+        """Held by node agent ``agent_id`` for its life: one at a time per home and id."""
+        return self.runtime_dir / f"agent-{agent_id}.lock"
+
     @property
     def settings_file(self) -> Path:
         return self.state_dir / "settings.json"
