@@ -18,6 +18,10 @@ from tests.helpers import group_alive, until
 LEASE = 1.0
 WAIT = 120.0
 
+# Linux and Windows only: CI's macOS runner, about four times slower with processes, has no room
+# for these nine clusters in its 15 minutes; the swap test's node leg runs a node agent there.
+pytestmark = pytest.mark.skipif(sys.platform == "darwin", reason="CI's macOS time budget")
+
 
 @pytest.fixture
 async def cluster(tmp_path):
