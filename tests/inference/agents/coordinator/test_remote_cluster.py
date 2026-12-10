@@ -196,8 +196,11 @@ async def test_a_coordinator_started_again_sees_the_nodes_again_and_unloads_thei
 
 
 async def test_a_slow_control_channel_is_no_loss(cluster):
+    """Half a lease more for every call: no loss. Its connections are opened first: a new TLS
+    connection costs one more round trip, which at this latency would be a lease on its own."""
     cluster = await cluster({"node-b": ()})
     session = cluster.directory.session("node-b")
+    await asyncio.sleep(LEASE)
     cluster.nodes["node-b"].control.slow(LEASE / 4)  # each way: half a lease a call
     await asyncio.sleep(4 * LEASE)
     assert not session.lost and cluster.directory.session("node-b") is session
