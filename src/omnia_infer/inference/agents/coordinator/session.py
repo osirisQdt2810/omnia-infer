@@ -53,10 +53,11 @@ class AgentSession:
     def __init__(self, agent_id: str, epoch: int, registration: "Registration", *,
                  expires_at: float, node: str = "", lease_seconds: float = 5.0,
                  data_token: str = "", routes: Optional["NodeRoutes"] = None,
-                 paths: Optional["HostPaths"] = None) -> None:
+                 paths: Optional["HostPaths"] = None, slices: tuple[str, ...] = ()) -> None:
         """``node``: the machine it is, for another machine's agent ("" for this host's own);
         ``routes`` reach its proxy and ``paths`` are this host's folders, which a launch sent
-        to it names by token."""
+        to it names by token; ``slices``: the only slices a node may offer (none named: any),
+        the others it reports dropped."""
         self.agent_id = agent_id
         self.epoch = epoch
         self.registration = registration
@@ -69,6 +70,7 @@ class AgentSession:
         self.lease_seconds = lease_seconds
         self._routes = routes
         self._paths = paths
+        self._slices = slices
         #: What the agent last reported: replaced whole by each snapshot.
         self.snapshot: "Snapshot" = self._stamped(registration.snapshot)
         #: When its lease runs out, on the directory's clock.
@@ -173,7 +175,8 @@ class AgentSession:
 
         slices = tuple(dataclasses.replace(s, devices=tuple(
             dataclasses.replace(d, device=on_node(d.device)) for d in s.devices))
-            for s in snapshot.slices)
+            for s in snapshot.slices
+            if not (self.node and self._slices) or s.name in self._slices)
         replicas = tuple(r if r.device is None else dataclasses.replace(r, device=on_node(r.device))
                          for r in snapshot.replicas)
         return dataclasses.replace(snapshot, slices=slices, replicas=replicas)
