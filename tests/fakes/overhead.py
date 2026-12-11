@@ -117,7 +117,7 @@ async def run(args: argparse.Namespace) -> dict:
     engines = [await asyncio.create_subprocess_exec(
         sys.executable, "-m", "omnia_infer", "fake-engine", "--port", str(port), "--model",
         model, "--tokens", str(args.max_tokens), *flags, stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL) for port, flags in zip(ports, kv_flags)]
+        stderr=asyncio.subprocess.DEVNULL) for port, flags in zip(ports, kv_flags, strict=True)]
     tokenize: list[float] = []
     listener = None
     try:
