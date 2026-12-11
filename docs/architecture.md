@@ -209,7 +209,9 @@ timeout (30 minutes by default).
 | Engine envs (one venv per engine and platform build, from lock files) | `<home>/engines/` | `inference/install/env` |
 | Weights | `<home>/models/` or `--models-dir` | `inference/install/fetch` |
 | Install record, model library | `<home>/state/*.json` | `inference/install/state` |
-| Tokens (sha256 only) | `<home>/state/tokens.json` | `server/services/tokens.py` |
+| Tokens (sha256 only; scopes and tenant, 0.16) | `<home>/state/tokens.json` | `server/services/tenancy/tokens.py` |
+| Tenants' terms (`[tenants]`, `[tenants."<name>"]`; 0.16) | `<home>/config.toml` | `core/home/tenants.py` |
+| Tenants' usage per UTC day (only with `[tenants]`; 0.16) | `<home>/state/usage.json` | `server/services/tenancy/books.py` |
 | Settings (`[devices]`, `[queue]`, `[logging]`, `[engines.*]`, `[context."<id>"]`, `[replicas."<id>"]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
 | Running replicas, placement, queues | gateway memory | `inference/serving` |
 | Metrics (rendered at `/metrics`) | gateway memory | `core/telemetry`, `inference/serving/metrics.py`, `server/services/metrics.py` |
@@ -766,6 +768,34 @@ design, for readers in other processes; the coordinator itself still refuses suc
 `[routing]` at start. An oracle property test proves the choice is 0.14's over the same
 candidates, and the decision vectors pin it for any reader (D21).
 
+**Since 0.16 (D23).** With a `[tenants]` table every replica's waiting room is fair across
+tenants (a tenant is a token's group, D22); without it the room is exactly the FIFO above, its
+code untouched. A request enters its pool with a `Flow`: its tenant, its weight and its
+priority class (`high`, `normal`, `low`), read from the tenant's terms at admission. Slots go
+out by start-time fair queuing over tenants with one unit of cost per request (a request's start
+tag is `max(V, its tenant's last finish tag)`, its finish tag `start + 1 / weight`, `V` the
+start tag last served), and by strict priority across classes; a single tenant is served first
+in, first out, exactly as before (an oracle property test). A free slot with nobody waiting is
+taken at once, its tag still charged. A streamed reply keeps its slot until its last chunk,
+not only until its headers (without tenancy a slot is freed at the headers, as before): an
+engine such as vLLM answers a stream's headers at once and queues it inside, out of the
+gateway's sight, so a slot freed there would let a noisy tenant fill the engine's own FIFO.
+Held to the stream's end, a pool's slots match the engine's sequence limit and the room's
+order decides when each stream starts (a relay its client left before the first chunk still
+frees its slot, when it is collected). When a room is full, a newcomer of a higher class
+displaces the youngest place of the lowest class (of the tenant holding most places there);
+within its class it may displace only while it holds less than its weighted share of the room
+(`depth · w / Σw` over the tenants there and itself) and another tenant holds more than its
+own, whose youngest place it takes. The displaced request is answered `429 queue_full`,
+`reason: "fair_share"`, `Retry-After: 5`. D17 holds per request: a room is "full for this
+request" (`RequestQueue.full_for(flow)`) only when it is full and the newcomer may take no
+place in it, and the router sets aside exactly those rooms, so the decision vectors stay valid
+(`queue_full` is their input). A start waiter or a request held at a draining door takes a fair
+place too; displacing it never cancels the start. The saturation detector stays tenant-blind: it
+counts every waiting request, whatever its tenant (`serve` warns once when `enforce` meets
+`[tenants]`). Fairness is per room, so a noisy tenant can still fill the rooms of other
+replicas: 0.18's shared per-model room (late binding) is the real fix.
+
 ### 6.3 Coordinator: scheduling and placement across nodes
 
 **Responsibilities**
@@ -1169,6 +1199,21 @@ as `omnia.routing.v1` writes it. With `--agents per-gpu`, `/metrics` gains
 `omnia_infer_route_table_watchers` and `omnia_infer_route_table_version`; a desktop's `/metrics`
 is byte-equal to 0.14's.
 
+*As built in 0.16:* with `[tenants]`, `/metrics` gains the tenant families
+(`omnia_infer_tenant_requests_total{tenant,decision}` with `admitted`, `rate_limited`, `model`
+and `displaced`; `omnia_infer_tenant_tokens_total{tenant,kind,source}`, prompt or completion,
+`reported` by the engine or `estimated`; `omnia_infer_tenant_request_seconds{tenant}`,
+`omnia_infer_tenant_first_chunk_seconds{tenant}` and
+`omnia_infer_tenant_requests_in_flight{tenant}`), and with `--agents per-gpu` the ledger's
+`omnia_infer_quota_leases_total{outcome}` (`granted`, `partial`, `refused`) and
+`omnia_infer_quota_slots_held{tenant}` (`QuotaLeaseMetrics`). `tenant` is a label bounded by
+what the operator made (the token store and `[tenants]`), never a client's word; tenant names
+are visible to any token with `models.read`, as all of `/metrics` is. The access line gains a
+`tenant` field (and `for <tenant>`) only when the request has one. `GET /admin/tenants[/{name}]`
+(`cluster.admin`, not in the client) shows each tenant's terms, tokens, what it has left now and
+its usage per UTC day; `PUT` and `DELETE` change a tenant's own terms live. Without `[tenants]`
+`/metrics` and the access line are byte-equal to 0.15's.
+
 **Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
 crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans
 (admission, routing decision with its scores, queue wait, load wait, upstream time to first
@@ -1223,6 +1268,55 @@ Target, in order of need:
 - **Data handling**: prompts and audio are never logged by default; request logging is opt-in
   per tenant. KV tiers on disk or remote hold derived prompt data and are scoped per tenant when
   shared (a prefix from one tenant is never served to another unless the operator allows it).
+
+*As built in 0.16 (D22-D24):*
+
+- **Scopes.** One table maps every route to one permission:
+
+  | Route | Permission |
+  |---|---|
+  | `POST /v1/chat/completions`, `/v1/completions`, any other `POST /v1/*` | `infer.text` |
+  | `POST /v1/embeddings` | `infer.embeddings` |
+  | `POST /v1/audio/*` | `infer.audio` |
+  | `POST /v1/images/*` | `infer.image` |
+  | `GET /v1/*`, `GET /admin/*`, `GET /metrics` | `models.read` |
+  | `PUT /admin/settings`, `POST /admin/warm`, `POST /admin/stop` | `models.operate` |
+  | prepare, fetch, `DELETE` a model, `DELETE` a job | `models.manage` |
+  | `/admin/nodes`, `/admin/routes`, `/admin/tenants*`, anything the table does not name | `cluster.admin` |
+
+  A token's scopes are names: `use` grants exactly what it granted in 0.15 (`infer.*`,
+  `models.read`, `models.operate`), `admin` everything, a permission's own name itself, and an
+  unknown name nothing (`token issue|adopt|set --scope P`). A `use` or `admin` token is refused
+  with 0.15's words; a narrower one is told which scope it lacks. A model allow-list is a
+  tenant's, not a token's (`models`, below).
+- **Tenants.** A tenant is a group of tokens: a token's `tenant` field (`--tenant T`), else its
+  own name, so every token is its own tenant by default. `[tenants]` holds every tenant's
+  defaults and `[tenants."<name>"]` one tenant's own keys, laid over them key by key: `weight`
+  (its share of a full room), `priority` (`high`, `normal`, `low`), `requests_per_minute`,
+  `tokens_per_minute`, `tokens_per_day` (a UTC day), `concurrent` (requests in flight) and
+  `models` (globs over model ids; a model outside them is `403 forbidden`). The table being there
+  at `serve`'s start turns tenancy on; hand edits are read at start only, while `PUT` and
+  `DELETE /admin/tenants/{name}` rewrite the `[tenants]` tables (comments in them are not kept)
+  and apply at once.
+- **Quotas are leases (D24).** The coordinator's `QuotaLedger` holds, per tenant, a token bucket
+  for requests a minute and one for tokens a minute, an allowance a UTC day and the concurrency
+  slots each gateway holds. A gateway's `QuotaGate` admits a request only against allowances it
+  holds, leased from the ledger (`omnia.quota.v1` `Lease`): in process every lease is exact and
+  immediate; a gateway elsewhere leases in chunks (a twentieth of a minute's allowance), reports
+  what it spent and gives back what it holds idle every second, and what it holds lapses after
+  the lease's ttl (10 s). So N gateways never admit more than the limits allow; an allowance not
+  used only under-admits. Over a limit is `429 rate_limited` with the `limit` that bound and
+  `Retry-After`.
+- **Tokens are charged after the reply** (a debt model): a request is admitted while its tenant
+  holds at least one token of allowance, and what it used beyond that is charged as debt, so a
+  tenant can overshoot by at most what its requests in flight use, and is refused until its
+  bucket refills. Usage is the engine's own (`usage` in a JSON reply, in a stream's last events)
+  or, when it reports none, estimated (a quarter of the request's bytes as prompt tokens, a
+  stream's events as completion tokens) and counted apart. Audio and image requests count as
+  requests only.
+- **Usage books.** `state/usage.json` holds each tenant's requests, refunds, tokens (reported
+  and estimated) and refusals per UTC day, the last 31 days, written every minute and at
+  shutdown, read back at start (today's daily allowance survives a restart).
 
 ### 6.11 Deployment shapes
 
@@ -1373,6 +1467,23 @@ shared Linux server under a load average above 70 on 48 cores, the same rig meas
 130 ms added at p50 for both versions alike: what a busy host's scheduler adds, not the
 gateway; the numbers that count are taken on a quiet host.
 
+**0.16 (tenancy).** The same rig with `--tenants 2` spreads the requests over two tenants,
+through the in-process quota gate and fair waiting rooms; the median of three interleaved runs
+per row, in one session on the same laptop:
+
+| Version | TTFT added, p50 | TTFT added, p99 | Gateway CPU per 1000 requests |
+|---|---|---|---|
+| 0.15.0 (the same session) | 5.31 ms | 11.21 ms | 0.933 s |
+| 0.16.0, no `[tenants]` | 5.32 ms | 6.30 ms | 0.906 s |
+| 0.16.0, `[tenants]`, 2 tenants | 5.71 ms | 8.74 ms | 0.967 s |
+
+Without `[tenants]` 0.16 adds 0.01 ms at p50 over 0.15 (the bound was 0.2 ms). With it, 0.39 ms
+at p50 over the same build without (0.33 ms, the median of a second set of five interleaved
+pairs): over the 0.3 ms bound set for it by less than the runs' own spread (±0.3 ms), and about
+50 µs of gateway CPU a request (the gate's in-process ledger calls, the fair room, the usage tap
+on every chunk, the tenant metrics). Far from the trigger. On the shared server, under a load
+average of 24 on 48 cores, every row measured 46 to 48 ms at p50: the host again.
+
 **What stays Python.** The **coordinator** (registry, placement, idle and scale policy, tokens
 and quotas) works at a seconds scale, like the control loops of Ray Serve, Dynamo and LMCache,
 none of which was rewritten for speed: it stays Python for good. The **node agent** is process
@@ -1398,7 +1509,7 @@ contract. Version numbers are indicative.
 | **0.14 Remote agents (phase 3)** (shipped in 0.14.0; the agent keeps `--coordinator` rather than `--join`; installs stay the operator's on each node, reported in snapshots; the cluster is homogeneous (one OS and accelerator family, one minor version); `max_gpus` is a cluster-wide cap (D19); no adoption, no mTLS; the fetch, locality, flakiness and engine-suite items move to 0.14.1) | node tokens with rotation; TLS both ways; `[nodes]` and `serve --agents none`; the agent proxy data path with its unsent marker; per-node install state (`installed`) and placement by holdings; host-neutral launch specs (`${OMNIA_HOME}`, `${OMNIA_MODELS}` resolved by the agent); node-qualified device ids; `/admin/nodes` and node metrics; a node agent that never exits when cut off, and sweeps its orphans (Linux) | a two-host cluster serves the catalog; a killed or partitioned node's models move to another node within a lease, with no unstarted request lost; `buf breaking` shows no break from 0.13; the swap suite's node leg passes on Linux, macOS and Windows CI |
 | **0.14.1 Node installs** | `fetch`/`prepare` and their job events as additive v1 fields; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement (a node that already has the weights); flakiness score; the engine conformance suite and gauge vectors | weights are fetched from the origin once per cluster; every shipped engine and stdlib worker passes the engine suite |
 | **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `WorkerPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
-| **0.16 Tenancy** | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
+| **0.16 Tenancy** (shipped in 0.16.0; the production quota path is in process and exact, the HTTP lease client a test fake until 0.18; fairness is applied inside each replica's room (D17 kept), not in a shared per-model room; fair share counts requests, not tokens or slot-seconds; `/admin/tenants` adds admin paths to the OpenAPI document; one scope beyond the list, `models.operate`, so `use` keeps exactly its 0.15 meaning; under tenancy a stream holds its slot to its last chunk. Exit criteria: on fake engines (100 ms requests) a quiet tenant's p99 TTFT stays within 3 service times and it is never refused (without tenancy it is refused or waits over 5); on a real engine (one vLLM replica of 4 slots, 1 to 2 s streams) fair rooms cut a quiet tenant's p99 TTFT from 15.5 s to 1.7 s against a noisy one at 64 clients, and from 5.0 s to 0.94 s at 20, never refusing it, but not to twice its solo p99 (142 ms): with no preemption a newcomer waits for a running stream to end; two gateway processes share one quota in the swap test) | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
 | **0.17 Cache-aware** | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
 | **0.18 Gateway workers** (gated) | `serve --gateways N`: a coordinator process and N gateway processes on one shared socket, the route table by long-poll, load counts merged by the coordinator (section 6.13) | **built only when** `bench --overhead` on a real server shows the gateway adding more than 10 ms or 5% of p99 TTFT, or the target load is not met with ≤ 4 workers; then near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **1.0 Cluster** | stable agent protocol and route table: `agent.v1`, `routing.v1` and `kv.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
@@ -1826,6 +1937,10 @@ when a slot frees anywhere) would give one model-wide order and route on fresher
 the shape the fair, per-tenant flow control of section 6.2 needs; it moves admission ahead of
 routing and changes what the saturation detector counts, so it waits for that work.
 
+*0.16:* fairness is applied inside each replica's room (D23) and a room is full for a request
+only when the request may take no place in it (`full_for`), so this decision keeps its form;
+late binding is still 0.18's.
+
 **D18. Node identity and transport (0.14).** A node is known by a node token whose name is the
 node, from a store apart from the clients' (`token issue --node`; rotation keeps the old token
 for a grace period, revocation ends it at the next call), and both channels run over TLS checked
@@ -1860,7 +1975,9 @@ process (0.18) and be written in another language without parsing `config.toml`;
 snapshot needs no ordering or resync logic; the rows carry only what a choice reads.
 *Against:* the table is rebuilt per request in process (one small allocation per replica,
 measured in section 6.13) and, while gauges move, its version grows about once per heartbeat;
-`WorkerPool` stays on both sides until admission moves (0.18).
+`WorkerPool` stays on both sides until admission moves (0.18). *0.16:* `AdmissionLimits` gains
+`fair_queuing` (additive), so a gateway in another process learns whether a pool's rooms are
+fair without reading `config.toml`.
 
 **D21. Routing decisions are a contract (0.15).** A request reads as the canonical prompt text
 (Python's `json.dumps(sort_keys=True)` for tools and non-text parts: ASCII only, `", "` and
@@ -1871,7 +1988,52 @@ the scorer written first. `contracts/conformance/routing/v1/` pins each rule wit
 decision vectors, replayed bit for bit. *For:* any reader, in any process or language, chooses
 exactly as the gateway does, and a change of behaviour shows in a vector's diff. *Against:* the
 canonical text is Python-shaped, a known tax on a native router (it must reproduce `json.dumps`
-and Python's float repr).
+and Python's float repr). *0.16:* the routing decisions are unchanged byte for byte; the
+oracle test passes with no flow, and a fair room's answer reaches the router only as
+`queue_full`, an input the vectors already carry.
+
+**D22. Tenants are token groups (0.16).** A tenant is a token's `tenant` field, else its name:
+every token is its own tenant unless the operator groups some. Terms live in `[tenants]` (every
+tenant's defaults) and `[tenants."<name>"]` (one tenant's own keys, laid over them key by key,
+like `[routing]`); the table being there at `serve`'s start turns tenancy on, and without it
+every request takes 0.15's path (the FIFO rooms, no gate, no new metric, the same access line
+and error bodies). Scopes are permissions named by one table (section 6.10); `use` and `admin`
+expand to exactly their 0.15 rights. *For:* §7's per-token quotas and §6.10's tenants in one
+model, with no migration of `tokens.json` (an entry without `tenant` is its own tenant) and no
+change for a server that does not opt in. *Against:* a tenant's name is a metric label and is
+visible to any token with `models.read`; `PUT` rewrites the `[tenants]` tables without their
+comments; hand edits need a restart.
+
+**D23. Fair admission per room (0.16).** Each replica's waiting room orders requests by
+start-time fair queuing over tenants, one unit of cost per request, with strict priority across
+`high`, `normal` and `low`; a newcomer to a full room displaces a lower class's youngest place,
+or, under its weighted share of the room, the youngest place of the tenant most over its own,
+which is answered `429 queue_full`, `reason: "fair_share"`; under tenancy a stream holds its
+slot to its last chunk, so the engine never queues streams the room did not admit. *For:* the
+noisy-neighbour bound
+§7 asks for (one noisy token cannot push another's p99 TTFT past its SLO, proven on fake
+engines and measured live), D17 and the router untouched, and a single tenant served exactly as
+before. *Against:* fairness is per room, not per model, so a noisy tenant can still fill other
+replicas' rooms; the saturation detector is tenant-blind (`serve` warns when it enforces);
+`low` can wait as long as `high` stays backlogged (quotas on `high` bound it); a request is one
+unit whatever its length (cost-weighted shares are an open question, section 10); and with no
+preemption a newcomer still waits for a running request to end, so on an engine whose streams
+last seconds a quiet tenant's TTFT is bounded by one stream's length, not by its solo TTFT
+(measured: 0.94 s p99 against 5.0 s without fairness; an engine-level priority or preemption
+would be the next step).
+
+**D24. Quotas are leases from the coordinator (0.16).** A `QuotaLedger` holds each tenant's
+buckets (requests and tokens a minute), its daily allowance (tokens a UTC day) and the
+concurrency slots each gateway holds; gateways lease allowances (`omnia.quota.v1` `Lease`) and
+never admit beyond what they hold, so N gateways never over-admit (an unused lease only
+under-admits). Tokens are charged after the reply, so the overshoot is bounded by a tenant's
+requests in flight. In process the lease is exact and synchronous; a remote gateway leases in
+chunks, flushes every second and loses what it holds after a ttl. Usage is booked per tenant
+per UTC day in `state/usage.json`. *For:* one quota whatever the number of gateways, built
+before 0.18 needs it, with a swap test of two gateway processes; a ledger restart only
+under-admits. *Against:* until 0.18 the HTTP lease client is a test fake; a remote gateway's
+chunks make the bound per minute, not per instant; estimated usage (engines that report none in
+streams) makes token quotas approximate there.
 
 ---
 
@@ -1905,6 +2067,9 @@ and Python's float repr).
     templates per model in the gateway?
 12. **Capacity measurements.** Who produces the per-device `bench` tables a planner needs on a
     cluster with mixed hardware, and how stale may they be before they mislead?
+13. **Cost-weighted fair share.** 0.16 counts a request as one unit of a tenant's share. Should
+    a share be counted in tokens or in slot-seconds, so a tenant of long generations cannot take
+    more of a replica than one of short ones, and how is the cost known before the reply?
 
 ---
 

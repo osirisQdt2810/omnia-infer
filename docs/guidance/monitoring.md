@@ -44,9 +44,19 @@ enough; it never needs an admin one). It counts:
   (`omnia_infer_node_replicas`); `omnia_infer_agent_losses_total` also counts each machine lost,
   by its name, with the reasons `unreachable` (its address could not be reached) and `revoked`
   (its token was revoked). These appear only with `[nodes]`;
+- with tenants (`[tenants]`, see [sharing one server fairly](sharing.md)): each tenant's
+  requests by what happened to them (`omnia_infer_tenant_requests_total`: `admitted`,
+  `rate_limited`, `model` for a model it may not use, `displaced` when its place went to another
+  tenant), its tokens, prompt or answer, as the model reported them or `estimated`
+  (`omnia_infer_tenant_tokens_total`), how long its requests took and their first chunk
+  (`omnia_infer_tenant_request_seconds`, `omnia_infer_tenant_first_chunk_seconds`) and its
+  requests running now (`omnia_infer_tenant_requests_in_flight`); with one process per GPU,
+  also the allowances handed out (`omnia_infer_quota_leases_total`) and the requests at once
+  they hold (`omnia_infer_quota_slots_held`). These appear only with `[tenants]`;
 - the server's version (`omnia_infer_build_info`).
 
-No metric carries a token's name, an address, a prompt or a request's text.
+No metric carries an address, a prompt or a request's text, nor a token's name, except with
+`[tenants]`, where each tenant is named, and a tenant is by default named after its token.
 
 To have Prometheus read it, issue it a token of its own (`.venv/bin/omnia-infer token issue
 prometheus`) and add a job like this one to its configuration:
@@ -74,7 +84,8 @@ INFO     POST /v1/chat/completions 200 0.043s qwen2.5-14b-instruct/gpu first chu
 ```
 
 That access line says the route, the status, the model and mode, the time to answer, for a
-streamed answer the time to its first chunk and to its end, and where the request came from. With
+streamed answer the time to its first chunk and to its end, with tenants (`[tenants]`) the
+tenant it was for (`for <tenant>`), and where the request came from. With
 the service from the NVIDIA guide, the lines are in its journal:
 `journalctl --user -u omnia-infer | grep <request id>`. An answered request to `/health` or
 `/metrics` gets no access line, nor one whose caller left before it was answered: Omnia asks for

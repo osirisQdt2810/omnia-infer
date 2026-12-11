@@ -42,7 +42,8 @@ Omnia can also install omnia-infer on the computer that runs Anki and run it for
 models from Omnia: [a server you set up from Omnia](docs/guidance/managed-server.md).
 
 Each guide ends with the values to enter in Omnia. After that, you can
-[use it from other computers](docs/guidance/remote-access.md) or
+[use it from other computers](docs/guidance/remote-access.md),
+[share it fairly between several clients](docs/guidance/sharing.md) or
 [change or add models](docs/guidance/models.md). Programs that set a server up on someone's behalf
 use the admin API (`/admin/*`, its contract in [docs/openapi.json](docs/openapi.json)). To build a server of your own instead, see
 [what Omnia expects from a server](https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/server-contract.md).
