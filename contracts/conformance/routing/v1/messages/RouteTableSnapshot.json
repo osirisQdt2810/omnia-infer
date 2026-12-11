@@ -47,10 +47,6 @@
           {
             "name": "load",
             "weight": 1.0
-          },
-          {
-            "name": "kv_room",
-            "weight": 0.5
           }
         ]
       },

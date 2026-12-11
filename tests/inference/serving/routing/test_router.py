@@ -254,6 +254,8 @@ class TestAFullRoom:
 # --- 0.17: the engines' own index (D25) ----------------------------------------------------------
 BLOCKS = (11, 12, 13, 14)
 PRE_KV = RoutingSettings(scorers=(("prefix", 2.0), ("session", 1.0), ("load", 1.0)))
+WITH_KV_ROOM = RoutingSettings(scorers=(("prefix", 2.0), ("session", 1.0), ("load", 1.0),
+                                        ("kv_room", 0.5)))
 
 
 def _live(router, *keys, held=None):
@@ -290,13 +292,13 @@ class TestPrecise:
         assert router.memory.kv.any_live() is False
 
 
-def test_oracle_with_no_engine_gauges_or_events_the_default_chooses_as_0_16():
-    """kv_room abstains and nothing is live: the 0.17 default profile chooses exactly as 0.16's
-    (prefix 2, session 1, load 1), reason and all, over 500 seeded workloads."""
+def test_oracle_with_no_engine_gauges_or_events_kv_room_changes_nothing():
+    """kv_room abstains and nothing is live: a profile with it chooses exactly as 0.16's
+    default (prefix 2, session 1, load 1), reason and all, over 500 seeded workloads."""
     rng = random.Random(17)
     prompts = ["", "a" * 1100, "a" * 600 + "b" * 600, "c" * 2100]
     for _case in range(500):
-        new, old = Router.from_settings(DEFAULTS), Router.from_settings(PRE_KV)
+        new, old = Router.from_settings(WITH_KV_ROOM), Router.from_settings(PRE_KV)
         n = rng.randint(2, 4)
         for _step in range(rng.randint(1, 10)):
             loads = [rng.randint(0, 16) for _ in range(n)]

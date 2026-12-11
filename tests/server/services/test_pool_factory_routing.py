@@ -39,8 +39,7 @@ def test_a_pool_of_one_replica_has_no_routing_profile(tmp_path):
 def test_a_pool_of_two_gets_the_defaults(tmp_path):
     pool = _pool(tmp_path, f'[replicas."{QWEN}"]\nmax = 2\n')
     assert _profile(pool.routing) == (["free_slot", "balanced"],
-                                      [("prefix", 2.0), ("session", 1.0), ("load", 1.0),
-                                       ("kv_room", 0.5)],
+                                      [("prefix", 2.0), ("session", 1.0), ("load", 1.0)],
                                       "max_score", "shadow", 8)
     assert pool.chooser.model == QWEN
 

@@ -22,7 +22,7 @@ def test_with_no_table_every_model_gets_the_defaults(tmp_path):
     assert store.model_ids() == []
     assert RoutingSettings() == RoutingSettings(
         filters=("free_slot", "balanced"),
-        scorers=(("prefix", 2.0), ("session", 1.0), ("load", 1.0), ("kv_room", 0.5)),
+        scorers=(("prefix", 2.0), ("session", 1.0), ("load", 1.0)),
         picker="max_score", saturation="shadow", saturation_waiting=8)
 
 
