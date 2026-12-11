@@ -3,7 +3,7 @@
 It serves one model, ``fake``, whose replicas are ``omnia-infer fake-engine`` processes (no
 model: only what the gateway adds is measured), through the real ``ServerRunner``: one process
 (``--workers 1``), or a supervisor and N gateway workers. It prints one JSON line once it serves
-(``{"event": "serving", "url", "token", "pid", "engines"}``, the engine pids among them) and
+(``{"event": "serving", "url", "token", "pid", "engines", "engine_ports"}``) and
 then serves until it is stopped; ``bench`` processes, started apart, give it the load.
 
 With ``--engine-cpus`` (Linux) the engines are pinned there with ``taskset``, apart from the
@@ -114,8 +114,8 @@ def run(args: argparse.Namespace) -> int:
         _seed(container, ports, args.sequence_limit, args.depth)
         port = args.port or _free_port()
         print(json.dumps({"event": "serving", "url": f"http://127.0.0.1:{port}", "token": token,
-                          "pid": os.getpid(), "engines": [e.pid for e in engines]}),
-              flush=True)
+                          "pid": os.getpid(), "engines": [e.pid for e in engines],
+                          "engine_ports": ports}), flush=True)
         return ServerRunner(container, port=port).run()
     finally:
         for engine in engines:

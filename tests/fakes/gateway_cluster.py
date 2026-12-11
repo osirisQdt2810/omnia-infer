@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -179,6 +180,7 @@ class FakeGatewayCluster:
     @staticmethod
     async def until(done, timeout: float = 60.0) -> None:
         """Wait for ``done()`` (state, never time), failing after ``timeout`` seconds."""
-        async with asyncio.timeout(timeout):
-            while not done():
-                await asyncio.sleep(0.02)
+        deadline = time.monotonic() + timeout
+        while not done():
+            assert time.monotonic() < deadline, "timed out waiting"
+            await asyncio.sleep(0.02)

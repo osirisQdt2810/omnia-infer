@@ -5,6 +5,7 @@ worker is gone."""
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Optional
 
 import pytest
@@ -131,9 +132,10 @@ async def channel():
 
 
 async def _until(done) -> None:
-    async with asyncio.timeout(10):
-        while not done():
-            await asyncio.sleep(0.01)
+    deadline = time.monotonic() + 10
+    while not done():
+        assert time.monotonic() < deadline, "timed out waiting"
+        await asyncio.sleep(0.01)
 
 
 async def test_a_worker_with_the_secret_is_welcomed(channel):

@@ -5,6 +5,7 @@ the stream, pings, metrics pulls, drain, and every refusal raised in the supervi
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any, Callable, Optional
 
 import pytest
@@ -97,9 +98,10 @@ class FakeSupervisor:
 
 
 async def _until(done) -> None:
-    async with asyncio.timeout(10):
-        while not done():
-            await asyncio.sleep(0.01)
+    deadline = time.monotonic() + 10
+    while not done():
+        assert time.monotonic() < deadline, "timed out waiting"
+        await asyncio.sleep(0.01)
 
 
 async def _connected(supervisor: FakeSupervisor) -> AdmissionChannel:

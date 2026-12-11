@@ -64,6 +64,7 @@ class Oracle:
         self.sends: dict[tuple[str, int], asyncio.Future] = {}
         self.holds: dict[tuple[str, int], asyncio.Task] = {}
         self.streams: dict[tuple[str, int], object] = {}
+        self.withdrawn: set[tuple[str, int]] = set()
 
     def admit(self, worker: str, call: int, flow) -> None:
         key = (worker, call)
@@ -72,6 +73,8 @@ class Oracle:
     async def _hold(self, key, flow) -> None:
         try:
             async with self.manager.admitted(REF, None, flow) as admission:
+                if key in self.withdrawn:  # cancelled as its slot came (3.10 may not say so)
+                    raise asyncio.CancelledError
                 self.decisions[key] = self.pool.workers.index(admission.worker)
                 send = self.sends[key] = asyncio.get_running_loop().create_future()
                 outcome = await send
@@ -92,12 +95,14 @@ class Oracle:
         self.streams.pop(key).finish_stream()
 
     def cancel(self, key) -> None:
+        self.withdrawn.add(key)
         self.holds[key].cancel()
 
     def lose(self, worker: str) -> None:
         """Its clients gone: a waiting request leaves, a send fails, a stream ends."""
         for key, hold in list(self.holds.items()):
             if key[0] == worker and key not in self.sends and not hold.done():
+                self.withdrawn.add(key)
                 hold.cancel()
         for key in [k for k in self.sends if k[0] == worker]:
             self.release(key, Outcome.FAILED)

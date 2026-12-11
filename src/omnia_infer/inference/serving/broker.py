@@ -135,7 +135,14 @@ class AdmissionBroker:
 
     async def _granted(self, worker_id: str, admit: Admit, admission: "Admission",
                        granted: asyncio.Future, waited: float) -> tuple[int, Outcome]:
-        """Answer ``Admitted`` and wait for the ticket's release; the ticket, and its outcome."""
+        """Answer ``Admitted`` and wait for the ticket's release; the ticket, and its outcome.
+
+        Raises:
+            CancelledError: the call was withdrawn (cancelled, or its worker forgotten) while
+                its slot was handed to it: a cancel Python 3.10's ``wait_for`` may swallow.
+        """
+        if self._calls.get((worker_id, admit.call)) is not asyncio.current_task():
+            raise asyncio.CancelledError
         number = self._next_number()
         release: asyncio.Future = asyncio.get_running_loop().create_future()
         task = asyncio.current_task()

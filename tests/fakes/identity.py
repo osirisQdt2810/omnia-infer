@@ -22,6 +22,7 @@ import asyncio
 import json
 import re
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
@@ -273,9 +274,10 @@ class IdentitySession:
                 await self.container.render_metrics()))
             return sum(v for k, v in samples.items() if k.startswith("omnia_infer_requests_total"))
 
-        async with asyncio.timeout(self.wait_seconds):
-            while await counted() < sent:
-                await asyncio.sleep(0.01)
+        deadline = time.monotonic() + self.wait_seconds
+        while await counted() < sent:
+            assert time.monotonic() < deadline, "timed out waiting for the counts"
+            await asyncio.sleep(0.01)
 
     def _headers(self, token: Optional[str]) -> dict[str, str]:
         self._requests += 1
@@ -298,9 +300,10 @@ class IdentitySession:
         return asyncio.ensure_future(step)
 
     async def _until(self, done: Callable[[], bool]) -> None:
-        async with asyncio.timeout(self.wait_seconds):
-            while not done():
-                await asyncio.sleep(0.01)
+        deadline = time.monotonic() + self.wait_seconds
+        while not done():
+            assert time.monotonic() < deadline, "timed out waiting"
+            await asyncio.sleep(0.01)
 
 
 class Transcript:
