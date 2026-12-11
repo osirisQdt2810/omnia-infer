@@ -142,6 +142,8 @@ jobs:
         ## Context
         ## Content / Changes
         ## Test Plan
+        ### Test Details
+        ### Test Output / Feature Demonstration
         ## omnia-infer checklist
       tools-ref: 67729d3c0ccf9a4039f3868c8df85ef92ea9b437
       shards: '{"inference-engines":["src/omnia_infer/inference/engines/","tests/inference/engines/"],"inference":["src/omnia_infer/inference/","tests/inference/"],"server-api":["src/omnia_infer/server/api/","tests/server/api/"],"server":["src/omnia_infer/server/","tests/server/"],"workers-client":["src/omnia_infer/workers/","src/omnia_infer/client/","tests/workers/","tests/client/"],"core-devices":["src/omnia_infer/core/","src/omnia_infer/devices/","src/omnia_infer/","tests/core/","tests/devices/"]}'
