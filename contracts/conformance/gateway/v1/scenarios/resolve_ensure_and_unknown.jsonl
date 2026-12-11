@@ -1,0 +1,6 @@
+{"comment": "Resolve and Ensure answered by the supervisor's resolver, its refusal carried whole; a model with no pool is refused not_registered.", "pools": [{"depth": 1, "fair": false, "mode": "gpu", "model": "m", "replicas": 1, "sequence_limit": 1}]}
+{"expect": {"gw-0": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-0"}
+{"expect": {"gw-0": [{"resolved": {"call": 1, "mode": "gpu", "model": "m"}}]}, "send": {"resolve": {"call": 1, "kind": "text", "model": "m"}}, "worker": "gw-0"}
+{"expect": {"gw-0": [{"resolved": {"call": 2, "error": {"code": "unknown_model", "extra": [{"name": "model", "value": "nope"}], "message": "'nope' is not a model this server has ever heard of", "status": 400}}}]}, "send": {"resolve": {"call": 2, "kind": "text", "mode": "gpu", "model": "nope"}}, "worker": "gw-0"}
+{"expect": {"gw-0": [{"ensured": {"call": 3}}]}, "send": {"ensure": {"call": 3, "mode": "gpu", "model": "m"}}, "worker": "gw-0"}
+{"expect": {"gw-0": [{"refused": {"call": 4, "message": "other (gpu)", "reason": "REFUSAL_REASON_NOT_REGISTERED"}}]}, "send": {"admit": {"call": 4, "mode": "gpu", "model": "other", "request_id": "r4"}}, "worker": "gw-0"}

@@ -1,0 +1,9 @@
+{"comment": "A worker whose stream ends is forgotten at once: its ticket released, its stream ended, the waiting request admitted.", "pools": [{"depth": 2, "fair": true, "mode": "gpu", "model": "m", "replicas": 1, "sequence_limit": 2}]}
+{"expect": {"gw-0": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-0"}
+{"expect": {"gw-1": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-1"}
+{"expect": {"gw-0": [{"admitted": {"base_url": "replica:0", "call": 1, "key": "replica:0", "ticket": 1}}]}, "send": {"admit": {"call": 1, "flow": {"rank": 1, "tenant": "a", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r1"}}, "worker": "gw-0"}
+{"expect": {}, "send": {"release": {"outcome": "OUTCOME_STREAMING", "ticket": 1}}, "worker": "gw-0"}
+{"expect": {"gw-0": [{"admitted": {"base_url": "replica:0", "call": 2, "key": "replica:0", "ticket": 2}}]}, "send": {"admit": {"call": 2, "flow": {"rank": 1, "tenant": "a", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r2"}}, "worker": "gw-0"}
+{"expect": {}, "send": {"admit": {"call": 1, "flow": {"rank": 1, "tenant": "b", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r1"}}, "worker": "gw-1"}
+{"expect": {"gw-1": [{"admitted": {"base_url": "replica:0", "call": 1, "key": "replica:0", "ticket": 3}}]}, "expect_counts": {"m (gpu)": [[1, 0, 0]]}, "lose": "gw-0"}
+{"expect": {}, "expect_counts": {"m (gpu)": [[0, 0, 0]]}, "send": {"release": {"outcome": "OUTCOME_DONE", "ticket": 3}}, "worker": "gw-1"}

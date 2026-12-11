@@ -1,0 +1,8 @@
+{"comment": "A fair room: a stream released as streaming keeps its slot until its end is told; then the waiting request takes it.", "pools": [{"depth": 2, "fair": true, "mode": "gpu", "model": "m", "replicas": 1, "sequence_limit": 1}]}
+{"expect": {"gw-0": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-0"}
+{"expect": {"gw-1": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-1"}
+{"expect": {"gw-0": [{"admitted": {"base_url": "replica:0", "call": 1, "key": "replica:0", "ticket": 1}}]}, "send": {"admit": {"call": 1, "flow": {"rank": 1, "tenant": "a", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r1"}}, "worker": "gw-0"}
+{"expect": {}, "expect_counts": {"m (gpu)": [[0, 0, 1]]}, "send": {"release": {"outcome": "OUTCOME_STREAMING", "ticket": 1}}, "worker": "gw-0"}
+{"expect": {}, "send": {"admit": {"call": 1, "flow": {"rank": 1, "tenant": "b", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r1"}}, "worker": "gw-1"}
+{"expect": {"gw-1": [{"admitted": {"base_url": "replica:0", "call": 1, "key": "replica:0", "ticket": 2}}]}, "expect_counts": {"m (gpu)": [[1, 0, 0]]}, "send": {"stream_ended": {"ticket": 1}}, "worker": "gw-0"}
+{"expect": {}, "expect_counts": {"m (gpu)": [[0, 0, 0]]}, "send": {"release": {"outcome": "OUTCOME_DONE", "ticket": 2}}, "worker": "gw-1"}

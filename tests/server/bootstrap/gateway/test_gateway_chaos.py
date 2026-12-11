@@ -1,0 +1,271 @@
+"""A multi-process gateway when its processes die (0.18): a worker killed mid-load loses only the
+connections it had accepted, a stopped one is fenced and replaced, a stream it relayed ends and
+frees its slot; the supervisor stopped with streams in flight lets them finish first, and killed
+outright takes its workers with it. Real worker processes; the waits are on state, never on
+time, with generous bounds for a slow runner. POSIX signals are skipped on Windows; the kill
+and drain paths run everywhere.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+
+import httpx
+import pytest
+
+from omnia_infer.server.bootstrap.gateway.fleet import GatewayWorkers
+from tests.fakes.gateway_cluster import ClusterEngine, FakeGatewayCluster, seed_pool
+
+pytestmark = pytest.mark.timeout(300)
+POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="a POSIX signal")
+TENANTS = "[tenants]\n"
+
+
+async def _until(done, timeout: float = 60.0) -> None:
+    await FakeGatewayCluster.until(done, timeout)
+
+
+async def _chat(url: str, token: str, *, stream: bool = False, tokens: int = 1) -> object:
+    """One request on a connection of its own: its answer, or the transport error it met."""
+    body = {"model": "fake", "max_tokens": tokens, "user": "t",
+            "messages": [{"role": "user", "content": "hi"}]}
+    if stream:
+        body["stream"] = True
+    try:
+        async with httpx.AsyncClient(base_url=url, timeout=120.0, headers={
+                "Authorization": f"Bearer {token}"}) as client:
+            response = await client.post("/v1/chat/completions", json=body)
+            return response
+    except httpx.TransportError as exc:
+        return exc
+
+
+def _member(cluster: FakeGatewayCluster, worker_id: str):
+    return next(m for m in cluster.fleet._members if m.spec.worker_id == worker_id)
+
+
+def _holding(cluster: FakeGatewayCluster) -> str:
+    """A worker holding at least one admitted request."""
+    broker = cluster.channel._broker
+    return next(worker for worker, _number in broker._tickets)
+
+
+@contextlib.asynccontextmanager
+async def _running(cluster: FakeGatewayCluster, engines: list[ClusterEngine]):
+    try:
+        async with cluster:
+            try:
+                yield
+            finally:
+                for engine in engines:
+                    if engine.step is not None:
+                        for _ in range(1000):
+                            engine.step.release()
+    finally:
+        for engine in engines:
+            engine.task.cancel()
+        await asyncio.gather(*(e.task for e in engines), return_exceptions=True)
+
+
+@pytest.fixture
+def quick_fleet(monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "restart_seconds", 0.2)
+    monkeypatch.setattr(GatewayWorkers, "fence_seconds", 1.5)
+
+
+async def test_a_worker_killed_mid_load_loses_only_its_own_connections(tmp_path, quick_fleet):
+    cluster = FakeGatewayCluster(tmp_path / "home", workers=3, config=TENANTS)
+    engines = [ClusterEngine(tokens=1, stepped=True), ClusterEngine(tokens=1, stepped=True)]
+    pool = await seed_pool(cluster.container, "fake", engines)
+    token = cluster.container.tokens.issue("t")
+    async with _running(cluster, engines):
+        sent = [asyncio.ensure_future(_chat(cluster.url, token)) for _ in range(6)]
+        await _until(lambda: sum(e.running for e in engines) == 4 and pool.waiting() == 2)
+        victim = _holding(cluster)
+        member = _member(cluster, victim)
+        old_pid = member.tree.pid
+        member.tree.kill()
+        await _until(lambda: victim not in cluster.channel.connected()
+                     or cluster.fleet.pid_of(victim) != old_pid)
+        for engine in engines:
+            for _ in range(10):
+                engine.step.release()
+        answers = await asyncio.gather(*sent)
+        failed = [a for a in answers if isinstance(a, httpx.TransportError)]
+        assert 1 <= len(failed) < 6
+        assert all(a.status_code == 200 for a in answers if not isinstance(a, Exception))
+        await _until(lambda: pool.in_flight() == 0 and pool.waiting() == 0)
+        await _until(lambda: victim in cluster.channel.ready()
+                     and cluster.fleet.pid_of(victim) not in (0, old_pid))
+        ledger = cluster.container.quota_ledger
+        assert all(victim not in account.holdings for account in ledger._accounts.values())
+        later = await asyncio.gather(*(_chat(cluster.url, token) for _ in range(6)))
+        assert [a.status_code for a in later] == [200] * 6
+
+
+@POSIX_ONLY
+async def test_a_stopped_worker_is_fenced_replaced_and_its_slots_freed(tmp_path, quick_fleet):
+    cluster = FakeGatewayCluster(tmp_path / "home", workers=2)
+    engine = ClusterEngine(tokens=1, stepped=True)
+    pool = await seed_pool(cluster.container, "fake", [engine], sequence_limit=4)
+    token = cluster.container.tokens.issue("t")
+    async with _running(cluster, [engine]):
+        sent = [asyncio.ensure_future(_chat(cluster.url, token)) for _ in range(4)]
+        await _until(lambda: engine.running == 4)
+        victim = _holding(cluster)
+        old_pid = cluster.fleet.pid_of(victim)
+        held = sum(1 for worker, _n in cluster.channel._broker._tickets if worker == victim)
+        os.kill(old_pid, signal.SIGSTOP)
+        await _until(lambda: cluster.fleet.pid_of(victim) not in (0, old_pid)
+                     and victim in cluster.channel.ready())
+        assert pool.in_flight() == 4 - held
+        for _ in range(10):
+            engine.step.release()
+        answers = await asyncio.gather(*sent)
+        assert sum(isinstance(a, httpx.Response) and a.status_code == 200
+                   for a in answers) == 4 - held
+        await _until(lambda: pool.in_flight() == 0)
+
+
+async def test_a_stream_whose_worker_dies_ends_and_frees_its_slot(tmp_path, quick_fleet):
+    cluster = FakeGatewayCluster(tmp_path / "home", workers=2, config=TENANTS)
+    engine = ClusterEngine(tokens=200, tokens_per_s=20.0)
+    pool = await seed_pool(cluster.container, "fake", [engine], sequence_limit=1)
+    token = cluster.container.tokens.issue("t")
+    async with _running(cluster, [engine]):
+        streaming = asyncio.ensure_future(_chat(cluster.url, token, stream=True, tokens=200))
+        broker = cluster.channel._broker
+        await _until(lambda: len(broker._streams) == 1)
+        [(victim, _ticket)] = list(broker._streams)
+        room = pool._queues[0]
+        assert room._streams == 1 and pool.workers[0].streams == 1
+        _member(cluster, victim).tree.kill()
+        answer = await streaming
+        assert isinstance(answer, httpx.TransportError) or "[DONE]" not in answer.text
+        await _until(lambda: room._streams == 0 and pool.workers[0].streams == 0)
+        later = await _chat(cluster.url, token)
+        assert later.status_code == 200  # the one slot is free again
+
+
+class Rig:
+    """The ceiling rig as a real supervisor process: ``serve --workers N`` over fake engines."""
+
+    def __init__(self, tmp_path, workers: int = 2) -> None:
+        self.argv = [sys.executable, "-m", "tests.fakes.ceiling", "--workers", str(workers),
+                     "--engines", "1", "--sequence-limit", "8", "--tokens", "20",
+                     "--tokens-per-s", "20", "--home", str(tmp_path / "rig-home")]
+        self.process: asyncio.subprocess.Process | None = None
+        self.serving: dict = {}
+        self.worker_pids: list[int] = []
+        self._lines: list[str] = []
+        self._reading: asyncio.Task | None = None
+
+    async def start(self) -> None:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))))
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(
+            [os.path.join(root, "src"), root, os.environ.get("PYTHONPATH", "")])}
+        self.process = await asyncio.create_subprocess_exec(
+            *self.argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env=env, start_new_session=os.name != "nt")
+        self.serving = json.loads(await asyncio.wait_for(self.process.stdout.readline(), 120))
+        self._reading = asyncio.ensure_future(self._read())
+        await _until(lambda: len(self.worker_pids) == 2
+                     and sum("ready" in line for line in self._lines) >= 2, 120)
+
+    async def _read(self) -> None:
+        while line := (await self.process.stderr.readline()).decode(errors="replace"):
+            self._lines.append(line)
+            found = re.search(r"gateway worker gw-\d+ started \(pid (\d+)\)", line)
+            if found:
+                self.worker_pids.append(int(found.group(1)))
+
+    async def stop(self) -> None:
+        if self.process is not None and self.process.returncode is None:
+            self.process.kill()
+            await self.process.wait()
+        for pid in [*self.worker_pids, *self.serving.get("engines", [])]:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL if os.name != "nt" else signal.SIGTERM)
+        if self._reading is not None:
+            self._reading.cancel()
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError, OSError):
+        return False
+    try:  # a zombie is not alive
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True,
+                               text=True, check=False).stdout.strip()
+    except OSError:
+        return True
+    return bool(state) and not state.startswith("Z")
+
+
+async def _stream(url: str, token: str, began: asyncio.Event) -> str:
+    """A streamed chat: ``began`` set at its first chunk; its whole text."""
+    body = {"model": "fake", "max_tokens": 20, "stream": True,
+            "messages": [{"role": "user", "content": "hi"}]}
+    async with httpx.AsyncClient(base_url=url, timeout=120.0, headers={
+            "Authorization": f"Bearer {token}"}) as client:
+        async with client.stream("POST", "/v1/chat/completions", json=body) as response:
+            assert response.status_code == 200
+            text = ""
+            async for chunk in response.aiter_text():
+                text += chunk
+                began.set()
+            return text
+
+
+@POSIX_ONLY
+async def test_a_stopped_supervisor_lets_its_streams_finish(tmp_path):
+    rig = Rig(tmp_path)
+    try:
+        await rig.start()
+        url, token = rig.serving["url"], rig.serving["token"]
+        began = [asyncio.Event() for _ in range(4)]
+        streams = [asyncio.ensure_future(_stream(url, token, b)) for b in began]
+        await asyncio.wait_for(asyncio.gather(*(b.wait() for b in began)), 120)
+        rig.process.send_signal(signal.SIGTERM)
+        texts = await asyncio.wait_for(asyncio.gather(*streams), 120)
+        assert all(t.count("tok") == 20 and "[DONE]" in t for t in texts)
+        await asyncio.wait_for(rig.process.wait(), 120)
+        await _until(lambda: not any(_alive(pid) for pid in rig.worker_pids), 60)
+    finally:
+        await rig.stop()
+
+
+async def test_a_killed_supervisor_takes_its_workers_with_it(tmp_path):
+    rig = Rig(tmp_path)
+    try:
+        await rig.start()
+        rig.process.kill()
+        await rig.process.wait()
+        if os.name != "nt":
+            await _until(lambda: not any(_alive(pid) for pid in rig.worker_pids), 60)
+        port = int(rig.serving["url"].rsplit(":", 1)[1])
+
+        async def closed() -> bool:
+            try:
+                _reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            except OSError:
+                return True
+            writer.close()
+            return False
+
+        for _ in range(600):
+            if await closed():
+                break
+            await asyncio.sleep(0.1)
+        assert await closed()
+    finally:
+        await rig.stop()

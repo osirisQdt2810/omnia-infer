@@ -1,0 +1,6 @@
+{"comment": "One slot and no room: a second request is refused queue_full in the serving layer's words, on whichever worker it arrives.", "pools": [{"depth": 0, "fair": false, "mode": "gpu", "model": "m", "replicas": 1, "sequence_limit": 1}]}
+{"expect": {"gw-0": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-0"}
+{"expect": {"gw-1": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-1"}
+{"expect": {"gw-0": [{"refused": {"call": 1, "message": "the queue is full; try again shortly", "reason": "REFUSAL_REASON_QUEUE_FULL"}}]}, "send": {"admit": {"call": 1, "mode": "gpu", "model": "m", "request_id": "r1"}}, "worker": "gw-0"}
+{"expect": {"gw-1": [{"refused": {"call": 7, "message": "the queue is full; try again shortly", "reason": "REFUSAL_REASON_QUEUE_FULL"}}]}, "send": {"admit": {"call": 7, "mode": "gpu", "model": "m", "request_id": "r7"}}, "worker": "gw-1"}
+{"expect": {}, "send": {"release": {"outcome": "OUTCOME_DONE", "ticket": 1}}, "worker": "gw-0"}

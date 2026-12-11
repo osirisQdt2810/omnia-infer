@@ -1,0 +1,8 @@
+{"comment": "A fair room of one slot and two places: a quiet tenant's request takes the place of the noisy tenant's youngest, which is refused displaced.", "pools": [{"depth": 2, "fair": true, "mode": "gpu", "model": "m", "replicas": 1, "sequence_limit": 1}]}
+{"expect": {"gw-0": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-0"}
+{"expect": {"gw-1": [{"welcome": {"admin_url": "http://admin.example", "control_url": "http://control.example", "epoch": 7}}]}, "hello": "gw-1"}
+{"expect": {"gw-0": [{"admitted": {"base_url": "replica:0", "call": 1, "key": "replica:0", "ticket": 1}}]}, "send": {"admit": {"call": 1, "flow": {"rank": 1, "tenant": "noisy", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r1"}}, "worker": "gw-0"}
+{"expect": {}, "send": {"admit": {"call": 2, "flow": {"rank": 1, "tenant": "noisy", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r2"}}, "worker": "gw-0"}
+{"expect": {}, "send": {"admit": {"call": 1, "flow": {"rank": 1, "tenant": "noisy", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r1"}}, "worker": "gw-1"}
+{"expect": {"gw-1": [{"refused": {"call": 1, "message": "its place in the queue went to another tenant's request; try again shortly", "reason": "REFUSAL_REASON_DISPLACED"}}]}, "send": {"admit": {"call": 2, "flow": {"rank": 1, "tenant": "quiet", "weight": 1.0}, "mode": "gpu", "model": "m", "request_id": "r2"}}, "worker": "gw-1"}
+{"expect": {"gw-1": [{"admitted": {"base_url": "replica:0", "call": 2, "key": "replica:0", "ticket": 2}}]}, "send": {"release": {"outcome": "OUTCOME_DONE", "ticket": 1}}, "worker": "gw-0"}
