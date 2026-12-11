@@ -1,8 +1,8 @@
 """``MultiProcessGateway``: the supervisor's order of things. Startup: the container's own steps,
 then the channel opened, then the workers started. Shutdown: every worker told to drain the
-moment it begins (the public socket and the route table's watches let go), every worker waited
-for, the channel closed, and only then the agents and models; a second signal kills the
-workers."""
+moment it begins (the public socket and the route table's watches let go) and waited for while
+the supervisor's own listeners still serve, then the channel closed, and only then the agents
+and models; a second signal kills the workers."""
 
 from __future__ import annotations
 

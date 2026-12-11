@@ -8,8 +8,9 @@ loopback port, and the control app (the route table's ``Watch``, the quota ``Lea
 agents' calls) on another, split by port (``ListenerSplit``). Its startup, after the
 container's, opens the channel and starts the workers. Shutting down (SIGTERM, SIGHUP,
 ``--exit-with-stdin``) first tells every worker to drain and closes its own copy of the public
-socket, then waits with no bound for every worker to finish and exit, and only then stops the
-agents and models (the container's shutdown); a second signal kills the workers.
+socket, then waits with no bound for every worker to finish and exit (its own listeners still
+serving them), and only then closes the channel and stops the agents and models (the container's
+shutdown); a second signal kills the workers.
 
 Holds: ``MultiProcessGateway``.
 """
@@ -33,8 +34,9 @@ _LOG = logging.getLogger(__name__)
 
 
 class _SupervisorServer(uvicorn.Server):
-    """uvicorn, with the workers drained as soon as the shutdown begins (not after its own
-    connections are done), and a second signal killing them."""
+    """uvicorn, with the workers drained first when the shutdown begins, while its own admin
+    and control listeners still serve them (a relayed request, a quota report), and a second
+    signal killing them."""
 
     def __init__(self, config: uvicorn.Config, gateway: "MultiProcessGateway") -> None:
         super().__init__(config)
@@ -47,7 +49,7 @@ class _SupervisorServer(uvicorn.Server):
         super().handle_exit(sig, frame)
 
     async def shutdown(self, sockets: Optional[list[socket.socket]] = None) -> None:
-        self._gateway.begin_drain()
+        await self._gateway.drain()
         await super().shutdown(sockets=sockets)
 
 
@@ -115,7 +117,7 @@ class MultiProcessGateway(Gateway):
             container.process_metrics.states = self._fleet.counts
         app = ApiApp(container).build()
         app.router.on_startup.append(self._start)
-        app.router.on_shutdown.insert(0, self._drain)
+        app.router.on_shutdown.insert(0, container.gateway_channel.stop)
         split = ListenerSplit(app, AgentApp(container.agent_control).build(),
                               control.getsockname()[1])
         config = uvicorn.Config(split, log_level="info", log_config=None, access_log=False)
@@ -145,8 +147,9 @@ class MultiProcessGateway(Gateway):
         if self._listener is not None:
             self._listener.close()
 
-    async def _drain(self) -> None:
-        """Shutdown's first step: every worker drained and gone, then the channel closed."""
+    async def drain(self) -> None:
+        """Shutdown's first step: every worker told to drain, then waited for until it is gone
+        (:meth:`GatewayWorkers.kill` ends the wait)."""
+        self.begin_drain()
         if self._fleet is not None:
             await self._fleet.drain()
-        await self.container.gateway_channel.stop()

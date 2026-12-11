@@ -75,13 +75,14 @@ class _Held:
         return Spent(self.requests_spent, self.refunded, self.prompt_tokens,
                      self.completion_tokens, self.estimated_tokens)
 
-    def heard(self, spent: Spent) -> None:
-        """The ledger has taken in ``spent``: it is no longer pending."""
-        self.requests_spent -= spent.requests
-        self.refunded -= spent.refunded
-        self.prompt_tokens -= spent.prompt_tokens
-        self.completion_tokens -= spent.completion_tokens
-        self.estimated_tokens -= spent.estimated_tokens
+    def heard(self, spent: Spent, *, sign: int = 1) -> None:
+        """``spent`` is on its way to the ledger: it is no longer pending (``sign`` -1: the
+        call failed, it is pending again)."""
+        self.requests_spent -= sign * spent.requests
+        self.refunded -= sign * spent.refunded
+        self.prompt_tokens -= sign * spent.prompt_tokens
+        self.completion_tokens -= sign * spent.completion_tokens
+        self.estimated_tokens -= sign * spent.estimated_tokens
 
 
 class Admission:
@@ -129,6 +130,11 @@ class QuotaGate:
         self._ledger_epoch = 0
         #: Told every reply's usage (``TenantMetrics``).
         self.on_usage: Optional[Callable[[str, Usage], None]] = None
+        #: A remote ledger is called once at a time: each lease is built from the counts as
+        #: they are when it goes out, and the request it leased for is charged before the
+        #: next one goes, so no lease carries counts another has changed (0.18: a gateway
+        #: worker leases for many requests at once).
+        self._calls = asyncio.Lock()
 
     def in_flight(self) -> Mapping[str, int]:
         """Each tenant it has seen: its requests admitted and not yet ended."""
@@ -144,39 +150,78 @@ class QuotaGate:
         held = self._held.get(tenant)
         if held is None:
             held = self._held[tenant] = _Held()
-        if self.exact:
-            assert isinstance(self.source, ImmediateQuotaSource)
-            held.terms = self.source.terms_now(tenant)
-        else:
+        if not self.exact:
+            return await self._admit_remote(tenant, model, held)
+        assert isinstance(self.source, ImmediateQuotaSource)
+        held.terms = self.source.terms_now(tenant)
+        terms = self._allowed(tenant, model, held)
+        wanted = self._wanted(held, terms, prepay=True)
+        prepaid = 0
+        if wanted:
+            grant = await self._lease(self._asking(tenant, held, wanted))
+            # Exactly what was asked, or short: nothing carried over.
+            short = [limit for limit, want in wanted.items()
+                     if self._granted(grant, limit) < want]
+            prepaid = grant.tokens if grant is not None else 0
+            if short:
+                if grant is not None:
+                    self._give_back_grant(tenant, held, grant)
+                self._refuse(tenant, grant, short)
+        return self._charged(tenant, held, terms, prepaid)
+
+    async def _admit_remote(self, tenant: str, model: str, held: _Held) -> Admission:
+        """:meth:`admit` against a ledger elsewhere: what it holds admits at once; a lease, when
+        one is wanted, is made once the ledger's last call is over, and the request charged
+        before its next one."""
+        self._lapse(held)
+        if held.terms is not None and not self._wanted(held, held.terms):
+            return self._charged(tenant, held, self._allowed(tenant, model, held), 0)
+        async with self._calls:
             self._lapse(held)
             if held.terms is None:
                 await self._lease(TenantLease(tenant, slots_held=held.slots, spent=held.spent))
+            terms = self._allowed(tenant, model, held)
+            wanted = self._wanted(held, terms)
+            if wanted:
+                grant = await self._lease(self._asking(tenant, held, wanted))
+                short = list(self._wanted(held, terms))
+                if short:
+                    self._refuse(tenant, grant, short)
+            return self._charged(tenant, held, terms, 0)
+
+    @staticmethod
+    def _allowed(tenant: str, model: str, held: _Held) -> TenantTerms:
+        """``tenant``'s terms, which must let it use ``model``.
+
+        Raises:
+            OverQuota: there are none (the ledger could not be reached).
+            ModelNotAllowed: they do not list ``model``.
+        """
         terms = held.terms
         if terms is None:
             raise OverQuota(tenant, Limit.UNSPECIFIED, 1)
         if not terms.allows(model):
             raise ModelNotAllowed(tenant, model)
-        wanted = self._wanted(held, terms, prepay=self.exact)
-        prepaid = 0
-        if wanted:
-            grant = await self._lease(TenantLease(
-                tenant, want_requests=wanted.get(Limit.REQUESTS_PER_MINUTE, 0),
-                want_tokens=wanted.get(Limit.TOKENS_PER_MINUTE, 0),
-                want_slots=wanted.get(Limit.CONCURRENT, 0), slots_held=held.slots,
-                spent=held.spent))
-            if self.exact:  # exactly what was asked, or short: nothing carried over
-                short = [limit for limit, want in wanted.items()
-                         if self._granted(grant, limit) < want]
-                prepaid = grant.tokens if grant is not None else 0
-            else:
-                short = list(self._wanted(held, terms))
-            if short:
-                if self.exact and grant is not None:
-                    self._give_back_grant(tenant, held, grant)
-                limit = grant.short_of if grant is not None and grant.short_of else next(
-                    iter(short))
-                retry = grant.retry_after_seconds if grant is not None else 0
-                raise OverQuota(tenant, limit, max(1, retry))
+        return terms
+
+    @staticmethod
+    def _asking(tenant: str, held: _Held, wanted: Mapping[Limit, int]) -> TenantLease:
+        """A lease of what ``wanted`` names, with the counts as they are now."""
+        return TenantLease(tenant, want_requests=wanted.get(Limit.REQUESTS_PER_MINUTE, 0),
+                           want_tokens=wanted.get(Limit.TOKENS_PER_MINUTE, 0),
+                           want_slots=wanted.get(Limit.CONCURRENT, 0), slots_held=held.slots,
+                           spent=held.spent)
+
+    @staticmethod
+    def _refuse(tenant: str, grant: Optional[Grant], short: list[Limit]) -> None:
+        """Raises OverQuota: the limit ``grant`` fell short of, else the first ``short``."""
+        limit = grant.short_of if grant is not None and grant.short_of else next(iter(short))
+        retry = grant.retry_after_seconds if grant is not None else 0
+        raise OverQuota(tenant, limit, max(1, retry))
+
+    def _charged(self, tenant: str, held: _Held, terms: TenantTerms,
+                 prepaid: int) -> Admission:
+        """One request of ``tenant`` let in: charged to what it holds."""
         if Limit.REQUESTS_PER_MINUTE in terms.limited:
             held.requests -= 1
         held.requests_spent += 1
@@ -244,12 +289,15 @@ class QuotaGate:
         if self.exact:
             return self._report_now(lease)
         sent_at = self._clock()
+        # What it reports spent leaves the pending counts before the call is awaited, so a
+        # lease made meanwhile (another request of the tenant) never reports it a second time.
+        self._sent(lease)
         try:
             reply = await self.source.lease(self._request((lease,)))
         except Exception as exc:  # a ledger out of reach: keep what is held
+            self._unsent(lease)
             _LOG.warning("quota ledger unreachable: %s", exc)
             return None
-        self._sent(lease)
         return self._apply(reply, sent_at).get(lease.tenant)
 
     def _report_now(self, lease: TenantLease) -> Optional[Grant]:
@@ -262,8 +310,12 @@ class QuotaGate:
         return LeaseRequest(self.gateway_id, self.gateway_epoch, leases)
 
     def _sent(self, lease: TenantLease) -> None:
-        """The ledger has heard ``lease``: what it reported spent is no longer pending."""
+        """``lease`` is on its way: what it reports spent is no longer pending."""
         self._held[lease.tenant].heard(lease.spent)
+
+    def _unsent(self, lease: TenantLease) -> None:
+        """``lease`` never reached the ledger: what it reported spent is pending again."""
+        self._held[lease.tenant].heard(lease.spent, sign=-1)
 
     def _apply(self, reply: LeaseReply, sent_at: float) -> dict[str, Grant]:
         """Take in a reply: another ledger epoch drops everything held first."""
@@ -292,7 +344,12 @@ class QuotaGate:
 
     async def flush(self) -> None:
         """Remote only: report what was spent, give back slots not in use, and give back the
-        allowances of a tenant idle since the last flush; renews every lease it lists."""
+        allowances of a tenant idle since the last flush; renews every lease it lists. Once
+        the ledger's last call is over (as a lease waits)."""
+        async with self._calls:
+            await self._flush()
+
+    async def _flush(self) -> None:
         leases = []
         for tenant, held in list(self._held.items()):
             self._lapse(held)
@@ -311,9 +368,14 @@ class QuotaGate:
         if not leases:
             return
         sent_at = self._clock()
-        reply = await self.source.lease(self._request(tuple(leases)))
         for lease in leases:
             self._sent(lease)
+        try:
+            reply = await self.source.lease(self._request(tuple(leases)))
+        except BaseException:
+            for lease in leases:
+                self._unsent(lease)
+            raise
         self._apply(reply, sent_at)
 
     async def run(self) -> None:
