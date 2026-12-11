@@ -148,14 +148,21 @@ class RequestQueue:
                 yield slot
             return
         await self._enter()
-        self._waiting += 1
-        try:
+        if not self._semaphore.locked():
+            # A free slot is taken at once, never counted as waiting: before 3.12 ``wait_for``
+            # runs the acquire as a task of its own, so a burst counted as waiting meanwhile
+            # filled the room and was refused with every slot free.
+            await self._semaphore.acquire()
+        else:
+            self._waiting += 1
             try:
-                await asyncio.wait_for(self._semaphore.acquire(), timeout=self.timeout_seconds)
-            except asyncio.TimeoutError:
-                raise QueueFull("timed out waiting for a free slot") from None
-        finally:
-            self._waiting -= 1
+                try:
+                    await asyncio.wait_for(self._semaphore.acquire(),
+                                           timeout=self.timeout_seconds)
+                except asyncio.TimeoutError:
+                    raise QueueFull("timed out waiting for a free slot") from None
+            finally:
+                self._waiting -= 1
         self._in_flight += 1
         try:
             yield

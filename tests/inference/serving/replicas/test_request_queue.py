@@ -81,6 +81,26 @@ async def test_request_past_depth_plus_concurrency_gets_queue_full():
     await asyncio.gather(*waiters)
 
 
+async def test_a_burst_on_free_slots_takes_them_and_never_waits():
+    """Found live (0.18): before Python 3.12 ``wait_for`` ran the acquire as a task, so a
+    burst counted itself as waiting and filled the room with every slot free: 40 at once on
+    256 free slots refused 24."""
+    queue = RequestQueue(max_concurrency=256, depth=16)
+    release = asyncio.Event()
+    waited = []
+
+    async def one():
+        async with queue.admit():
+            waited.append(queue.waiting)
+            await release.wait()
+
+    burst = [asyncio.create_task(one()) for _ in range(40)]
+    await asyncio.sleep(0.01)
+    assert queue.in_flight == 40 and queue.waiting == 0 and set(waited) == {0}
+    release.set()
+    await asyncio.gather(*burst)  # none refused
+
+
 async def test_a_timed_out_wait_raises_queue_full():
     queue = RequestQueue(max_concurrency=1, depth=4, timeout_seconds=0.02)
     release = asyncio.Event()
