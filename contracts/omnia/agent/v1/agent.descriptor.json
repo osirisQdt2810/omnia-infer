@@ -879,6 +879,13 @@
               "number": 8,
               "type": "TYPE_MESSAGE",
               "typeName": ".omnia.agent.v1.EngineKvEvents"
+            },
+            {
+              "jsonName": "hostMib",
+              "label": "LABEL_OPTIONAL",
+              "name": "host_mib",
+              "number": 9,
+              "type": "TYPE_UINT32"
             }
           ],
           "name": "WorkerLaunch",

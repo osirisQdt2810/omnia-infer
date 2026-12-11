@@ -234,6 +234,9 @@ message WorkerLaunch {
   EngineGauges gauges = 7;
   // Where the engine publishes its KV events (0.17); absent: it publishes none.
   EngineKvEvents kv_events = 8;
+  // System RAM its engine takes for a CPU tier of its KV cache (0.17): the agent refuses the
+  // launch (REASON_CODE_INSUFFICIENT_MEMORY) when its host has less free.
+  uint32 host_mib = 9;
 }
 
 message LoadOrder {

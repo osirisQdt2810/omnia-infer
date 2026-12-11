@@ -96,8 +96,13 @@ class VllmOptions:
     #: routing (D25): on by default for a model that may run more than one replica
     #: (``WorkerPoolFactory``), ``[engines.vllm] kv_events = false`` turns it off.
     kv_events: bool = False
+    #: GiB of system RAM for a CPU tier of its KV cache (vLLM's native offloading,
+    #: ``--kv-offloading-size``); 0: none. The launch says it as ``host_mib``.
+    kv_cpu_gib: float = 0.0
 
     def __post_init__(self) -> None:
+        if self.kv_cpu_gib < 0:
+            raise ValueError(f"kv_cpu_gib must be 0 or more, not {self.kv_cpu_gib}")
         if self.memory_margin_gib < 0:
             raise ValueError(f"memory_margin_gib must be 0 or more, not {self.memory_margin_gib}")
 
@@ -140,6 +145,8 @@ class VllmEngine(TextEngine):
                *(("--cpu-offload-gb", str(options.cpu_offload_gb))
                  if options.cpu_offload_gb > 0 else ()),
                *(self._kv_flags(kv_events) if kv_events is not None else ()),
+               *(("--kv-offloading-size", f"{options.kv_cpu_gib:g}", "--kv-offloading-backend",
+                  "native") if options.kv_cpu_gib > 0 else ()),
                *model.server_args, *options.extra_args)
         # Only a catalog pick (``offline``) gets an HF_HUB_CACHE of ours: a hand config's own
         # HF repo id self-fetches exactly as before, into whatever cache (or none) the
@@ -150,7 +157,8 @@ class VllmEngine(TextEngine):
             launch_env["HF_HUB_OFFLINE"] = "1"
             launch_env["TRANSFORMERS_OFFLINE"] = "1"
         held = math.ceil(utilization * device.memory_total_mib) if device.memory_known else 0
-        return WorkerLaunch(argv=argv, env=launch_env, device_mib=held, kv_events=kv_events)
+        return WorkerLaunch(argv=argv, env=launch_env, device_mib=held, kv_events=kv_events,
+                            host_mib=math.ceil(options.kv_cpu_gib * 1024))
 
     @staticmethod
     def _kv_flags(source: EngineKvEvents) -> tuple[str, ...]:

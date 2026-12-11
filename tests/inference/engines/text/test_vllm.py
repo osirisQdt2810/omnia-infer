@@ -245,3 +245,23 @@ class TestKvEvents:
 
     def test_it_says_it_can(self):
         assert VllmEngine.publishes_kv_events
+
+
+class TestCpuTier:
+    """0.17: ``kv_cpu_gib`` gives its KV cache a CPU tier (vLLM's native offloading), and the
+    launch says the host RAM it takes."""
+
+    def test_off_by_default(self, tmp_path):
+        launch = _launch(tmp_path, _model(), _picked(1000))
+        assert launch.host_mib == 0 and "--kv-offloading-size" not in launch.argv
+
+    def test_on_it_offloads_and_says_its_ram(self, tmp_path):
+        launch = _launch(tmp_path, _model(kv_cpu_gib=4.5), _picked(1000))
+        argv = list(launch.argv)
+        assert argv[argv.index("--kv-offloading-size") + 1] == "4.5"
+        assert argv[argv.index("--kv-offloading-backend") + 1] == "native"
+        assert launch.host_mib == 4608
+
+    def test_a_negative_size_is_a_config_error(self):
+        with pytest.raises(ConfigError):
+            VllmEngine().check_options(_model(kv_cpu_gib=-1))

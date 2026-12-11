@@ -475,3 +475,14 @@ async def test_a_ready_runs_kv_events_are_relayed_under_its_epoch(runtime):
     finally:
         await publisher.aclose()
         await _stop(runtime, task)
+
+
+async def test_a_launch_needing_more_host_ram_than_is_free_is_refused(runtime, monkeypatch):
+    runtime, link, _book, _fakes = runtime
+    monkeypatch.setattr(AgentRuntime, "_host_ram_free", lambda self, device: 1000)
+    link.queue.append(_place(1, launch=dataclasses.replace(LAUNCH, host_mib=4096)))
+    task = await _running(runtime)
+    await until(lambda: link.failures())
+    await _stop(runtime, task)
+    [(code, detail)] = link.failures()
+    assert code is ReasonCode.INSUFFICIENT_MEMORY and "4096 MiB" in detail

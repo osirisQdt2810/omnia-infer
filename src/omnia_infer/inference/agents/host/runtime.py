@@ -23,7 +23,12 @@ import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.core.wire import WireError
-from omnia_infer.devices.probe import DeviceError, DevicesInUse, EligibilityCode
+from omnia_infer.devices.probe import (
+    DEVICE_PROBES,
+    DeviceError,
+    DevicesInUse,
+    EligibilityCode,
+)
 from omnia_infer.inference.agents.host.link import LinkDown, LinkRefused
 from omnia_infer.inference.agents.kv_relay import KvRelay
 from omnia_infer.inference.agents.messages import LoadOrder, ReplicaLoad, SliceReport
@@ -433,7 +438,25 @@ class AgentRuntime:
             return (ReasonCode.INSUFFICIENT_MEMORY,
                     f"{wanted} has {report.device.free_mib} MiB free; {model} holds "
                     f"{launch.device_mib} MiB")
+        if launch.host_mib:
+            free = await asyncio.to_thread(self._host_ram_free, order.device)
+            if free is not None and free < launch.host_mib:
+                return (ReasonCode.INSUFFICIENT_MEMORY,
+                        f"this host has {free} MiB of RAM free; {order.model or 'the model'}'s "
+                        f"KV cache tier holds {launch.host_mib} MiB")
         return None
+
+    def _host_ram_free(self, device) -> Optional[int]:
+        """System RAM free now, in MiB: as its agent's CPU slice says, else as this machine's
+        CPU probe reads it (blocking: run off the loop); None when it cannot be read."""
+        free = self._agent.host_ram_free(device)
+        if free is not None:
+            return free
+        try:
+            host = DEVICE_PROBES.get("cpu")().effective_devices()[0]
+        except (DeviceError, IndexError, KeyError):
+            return None
+        return host.free_mib if host.memory_known else None
 
     def _accept_unload(self, command: Command) -> None:
         self._run(self._unload(command.unload.replica_id, command.unload.generation,

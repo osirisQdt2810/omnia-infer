@@ -26,6 +26,7 @@
     ]
   },
   "health_path": "/health",
+  "host_mib": 4096,
   "kv_events": {
     "endpoint": "tcp://127.0.0.1:41874",
     "format": "KV_EVENT_FORMAT_VLLM",

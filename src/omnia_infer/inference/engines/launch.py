@@ -147,6 +147,9 @@ class WorkerLaunch:
     #: Where this replica publishes its KV events and tokenises a prompt (vLLM with several
     #: replicas, D25); None: it publishes none, and the router stays approximate for it.
     kv_events: Optional[EngineKvEvents] = None
+    #: System RAM this replica's engine takes beyond its process's own (a CPU tier of its KV
+    #: cache); an agent refuses the launch when its host has less free. 0: none.
+    host_mib: int = 0
 
     #: Flags whose value is a secret: never shown (``/admin/status``).
     SECRET_FLAGS: ClassVar[frozenset[str]] = frozenset({"--api-key", "--hf-token", "-hft",

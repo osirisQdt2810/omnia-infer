@@ -155,9 +155,9 @@ def test_each_invalid_input_is_refused(path):
 
 
 def test_kv_events_have_their_own_golden_and_leave_the_others_unchanged():
-    """0.17 (D25): ``WorkerLaunch.kv_events`` travels in a place command; absent (every golden
-    above) it is not written, so every older golden still reads the same."""
-    launch = dataclasses.replace(LAUNCH, kv_events=KV_EVENTS)
+    """0.17 (D25): ``WorkerLaunch.kv_events`` and ``host_mib`` travel in a place command;
+    absent (every golden above) they are not written, so every older golden reads the same."""
+    launch = dataclasses.replace(LAUNCH, kv_events=KV_EVENTS, host_mib=4096)
     path = VECTORS / "messages" / "WorkerLaunch.kv_events.json"
     encoded = _text(AGENT_WIRE.encode(launch))
     if UPDATE:
