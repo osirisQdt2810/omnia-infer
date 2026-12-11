@@ -1,9 +1,11 @@
-"""``CoordinatorLink``: the bearer on every call, proto3 JSON both ways, 401/404 refused for
-good, anything else (or no answer) down for now, and no proxy from the environment."""
+"""``CoordinatorLink``: the bearer on every call (a new one once authorised again), proto3 JSON
+both ways, 401/404 refused for good, anything else (or no answer) down for now, no proxy from the
+environment, the coordinator's certificate checked as told, and closed as a context manager."""
 
 from __future__ import annotations
 
 import json
+import ssl
 
 import httpx
 import pytest
@@ -50,9 +52,10 @@ async def test_each_call_carries_the_bearer_and_proto3_json():
 
 @pytest.mark.parametrize("status", [401, 403, 404])
 async def test_a_refusal_is_for_good(status):
-    link = _link(lambda request: httpx.Response(status, json={"code": "unauthenticated"}))
-    with pytest.raises(LinkRefused, match=str(status)):
-        await link.register(Registration("x"))
+    async with _link(lambda request: httpx.Response(status, json={"code": "unauthenticated"})) \
+            as link:
+        with pytest.raises(LinkRefused, match=str(status)):
+            await link.register(Registration("x"))
 
 
 @pytest.mark.parametrize("reply", [httpx.Response(500, text="boom"),
@@ -60,20 +63,43 @@ async def test_a_refusal_is_for_good(status):
                                    httpx.Response(200, text="not json"),
                                    httpx.Response(200, json=[1, 2])])
 async def test_anything_else_is_down_for_now(reply):
-    link = _link(lambda request: reply)
-    with pytest.raises(LinkDown):
-        await link.report(Report("x", 1))
+    async with _link(lambda request: reply) as link:
+        with pytest.raises(LinkDown):
+            await link.report(Report("x", 1))
 
 
 async def test_no_answer_is_down():
     def handler(request):
         raise httpx.ConnectError("refused", request=request)
 
-    with pytest.raises(LinkDown, match="ConnectError"):
-        await _link(handler).register(Registration("x"))
+    async with _link(handler) as link:
+        with pytest.raises(LinkDown, match="ConnectError"):
+            await link.register(Registration("x"))
 
 
-def test_no_proxy_is_taken_from_the_environment(monkeypatch):
+async def test_no_proxy_is_taken_from_the_environment(monkeypatch):
     monkeypatch.setenv("HTTP_PROXY", "http://proxy.example.com:3128")
-    link = CoordinatorLink("http://127.0.0.1:9", "s")
-    assert link._client._trust_env is False
+    async with CoordinatorLink("http://127.0.0.1:9", "s") as link:
+        assert link._client._trust_env is False
+
+
+async def test_authorise_changes_the_bearer():
+    seen = []
+
+    def handler(request: httpx.Request):
+        seen.append(request.headers["authorization"])
+        return httpx.Response(200, json={})
+
+    async with _link(handler) as link:
+        await link.report(Report("x", 1))
+        link.authorise("n3w")
+        await link.report(Report("x", 1))
+    assert seen == ["Bearer s3cret", "Bearer n3w"]
+
+
+async def test_the_coordinators_certificate_is_checked_as_told():
+    context = ssl.create_default_context()
+    async with CoordinatorLink("https://gw.example:8723", "s", verify=context) as link:
+        pool = link._client._transport._pool
+        assert pool._ssl_context is context
+    assert link._client.is_closed

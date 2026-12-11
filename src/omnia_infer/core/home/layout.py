@@ -53,6 +53,20 @@ class HomeLayout:
         return self.state_dir / "tokens.json"
 
     @property
+    def node_tokens_file(self) -> Path:
+        """The nodes' tokens (``token issue --node``): a store of their own, so a node's token
+        never reaches ``/v1`` or ``/admin``, nor a client's the nodes' listener."""
+        return self.state_dir / "node_tokens.json"
+
+    def agent_ledger_file(self, agent_id: str) -> Path:
+        """Where node agent ``agent_id`` writes down the engines it runs (``OrphanLedger``)."""
+        return self.runtime_dir / f"agent-{agent_id}.pids"
+
+    def agent_lock_file(self, agent_id: str) -> Path:
+        """Held by node agent ``agent_id`` for its life: one at a time per home and id."""
+        return self.runtime_dir / f"agent-{agent_id}.lock"
+
+    @property
     def settings_file(self) -> Path:
         return self.state_dir / "settings.json"
 

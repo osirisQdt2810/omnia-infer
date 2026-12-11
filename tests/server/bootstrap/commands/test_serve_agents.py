@@ -85,3 +85,36 @@ def test_serve_starts_its_agents_and_leaves_none_behind(tmp_path):
         if serve.poll() is None:
             serve.kill()
             serve.wait()
+
+
+def test_none_is_a_layout_and_needs_nodes(tmp_path, capsys):
+    assert CommandLine().parser().parse_args(["serve", "--agents", "none"]).agents == "none"
+    assert CommandLine().run(["serve", "--agents", "none", "--home", str(tmp_path)]) == 1
+    assert "[nodes] listen" in capsys.readouterr().err
+
+
+def test_a_taken_nodes_port_stops_serve_with_code_3(tmp_path, capsys):
+    import socket
+
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen()
+    port = taken.getsockname()[1]
+    (tmp_path / "config.toml").write_text(f'[nodes]\nlisten = "127.0.0.1:{port}"\n')
+    try:
+        code = CommandLine().run(["serve", "--agents", "none", "--home", str(tmp_path),
+                                  "--port", str(free_port())])
+    finally:
+        taken.close()
+    assert code == 3 and f"127.0.0.1:{port} is in use" in capsys.readouterr().err
+
+
+def test_a_nodes_certificate_that_cannot_be_read_stops_serve_with_a_config_error(tmp_path,
+                                                                                capsys):
+    cert, key = (tmp_path / "missing.pem").as_posix(), (tmp_path / "missing.key").as_posix()
+    (tmp_path / "config.toml").write_text(
+        f'[nodes]\nlisten = "0.0.0.0:{free_port()}"\ntls_cert = "{cert}"\ntls_key = "{key}"\n')
+    code = CommandLine().run(["serve", "--agents", "none", "--home", str(tmp_path),
+                              "--port", str(free_port())])
+    out = capsys.readouterr()
+    assert code == 1 and "tls_cert/tls_key cannot be used" in out.err

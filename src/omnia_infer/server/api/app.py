@@ -19,6 +19,7 @@ from omnia_infer.server.api.routes.admin import (
     JobsRouter,
     MachineRouter,
     ModelLibraryRouter,
+    NodesRouter,
     SettingsRouter,
 )
 from omnia_infer.server.api.routes.openai import (
@@ -65,6 +66,7 @@ class ApiApp:
             JobsRouter(c.job_board),
             SettingsRouter(c.settings_service),
             ControlRouter(c.control_service),
+            NodesRouter(c.node_service),
             ModelsRouter(c.installed_models),
         ):
             app.include_router(routes.router())

@@ -15,7 +15,9 @@ ends the gateway: its end of the pipe closes with it, whatever killed it.
 
 With ``--agents per-gpu`` the same server also listens on a second socket, a loopback port of
 its own that only the agent processes dial (``ListenerSplit`` sends each connection to its app
-by the port it came in on); without it, uvicorn runs exactly as before.
+by the port it came in on); without it, uvicorn runs exactly as before. With ``[nodes] listen``
+other machines' agents dial a listener of their own (the container's ``SideListener``), whose
+port is checked here with the public one.
 """
 
 from __future__ import annotations
@@ -70,6 +72,8 @@ class ServerRunner:
         self.host = host
         self.port = port
         self.exit_with_stdin = exit_with_stdin
+        #: The address found in use, when :meth:`run` returns ``PORT_IN_USE``.
+        self.busy = f"{host}:{port}"
         self._lock = HomeLock(container.home.gateway_lock_file)
 
     def run(self) -> int:
@@ -80,6 +84,12 @@ class ServerRunner:
 
         if not LoopbackPort(self.port, self.host).is_free():
             return PORT_IN_USE
+        nodes = self.container.node_settings
+        if nodes is not None and not LoopbackPort(nodes.port, nodes.host).is_free():
+            self.busy = f"{nodes.host}:{nodes.port}"
+            return PORT_IN_USE
+        if nodes is not None and nodes.tls_cert:
+            self._check_tls(nodes.tls_cert, nodes.tls_key)
         try:
             self._lock.acquire(self.port)
         except HomeInUse:
@@ -115,6 +125,23 @@ class ServerRunner:
         finally:
             self._lock.release()
         return 0
+
+    @staticmethod
+    def _check_tls(cert: str, key: str) -> None:
+        """Load ``[nodes]``' certificate and key now: a failure at the listener's start, inside
+        the server's startup, would end ``serve`` with code 0 having served nothing.
+
+        Raises:
+            ConfigError: they cannot be read, or do not go together.
+        """
+        import ssl
+
+        from omnia_infer.core.errors import ConfigError
+
+        try:
+            ssl.create_default_context(ssl.Purpose.CLIENT_AUTH).load_cert_chain(cert, key)
+        except (OSError, ssl.SSLError) as exc:
+            raise ConfigError(f"[nodes] tls_cert/tls_key cannot be used: {exc}") from None
 
     @staticmethod
     def _control_socket() -> socket.socket:

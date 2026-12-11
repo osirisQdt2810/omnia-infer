@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.14.0 (2026-12-10)
+
+Remote agents (phase 3): a gateway can run models on other GPU machines. Each machine runs
+`omnia-infer agent`, which joins the gateway over TLS with a token of its own and serves its
+models through a small proxy; the gateway places models on every machine's GPUs as it places
+them on its own. `serve` without `[nodes]` is exactly 0.13.
+
+### Added
+
+- **Other machines' agents.** `[nodes] listen` in `config.toml` opens a second listener, with
+  TLS, where other machines' agents join. On each such machine: `omnia-infer agent --coordinator
+  https://<gateway>:<port> --agent-id <name> --slice nvidia --data-listen 0.0.0.0:<port>
+  --data-url https://<machine>:<port> --tls-cert ... --tls-key ... --ca ...`. Its GPUs show up on
+  the gateway as `<name>/nvidia:0`, and a model is placed on them only if that machine has its
+  engine prepared and its weights fetched (`omnia-infer models prepare|fetch` there). A model
+  counts as installed when the gateway or any joined machine holds it.
+- **`serve --agents none`:** a gateway with no agents of its own, only other machines'.
+  `--agents per-gpu` with `[nodes]` serves both.
+- **Node tokens:** `omnia-infer token issue <name> --node` (also `list`, `revoke`, `rotate`
+  with `--node`); `token rotate <name> [--grace-minutes 10]` for any token: the old one keeps
+  working for the grace period. A node agent reads its token from `OMNIA_INFER_AGENT_SECRET` or
+  `--token-file`, read again after a refusal, so a rotation needs no restart.
+- **Losing a machine:** a machine whose reports stop (killed, or cut off) is lost after one
+  lease (5 seconds, `[nodes] lease_seconds`); one whose proxy cannot be connected to three
+  times in a row (each try bounded by a 5-second connect timeout) is lost then. Its models start
+  again on another machine that holds them; requests not yet sent are sent again, only those
+  already being answered are lost. A machine cut off from its gateway stops its models after
+  three leases and keeps trying to join (it never exits); on Linux it ends at its next start
+  any model process its last run left behind.
+- **`GET /admin/nodes`** (admin tokens): each machine's state, version, platform, devices,
+  models running and what it holds installed.
+- **Metrics, with `[nodes]` only:** `omnia_infer_node_up{node}`,
+  `omnia_infer_node_report_age_seconds{node}`, `omnia_infer_node_replicas{node}`;
+  `omnia_infer_agent_losses_total` counts machines too, with the reasons `unreachable` and
+  `revoked`.
+
+### Security
+
+- TLS both ways: the agent checks the gateway's certificate (`--ca`), the gateway checks each
+  machine's (`[nodes] ca`). Plain HTTP only between loopback addresses.
+- A node token, stored as a hash in its own file (`state/node_tokens.json`), lets a machine join
+  under its own name and nothing else: never `/v1` or `/admin`. A client's token never joins.
+- The gateway reaches a machine's proxy with a token new at every registration; model processes
+  still listen only on 127.0.0.1 of their own machine.
+- A caller's credentials (`Authorization`, `Cookie`, `X-Api-Key`, in any letter case) never
+  leave the gateway: not to another machine, and no longer to a model on this one either (it
+  never used them). A request to a machine's proxy carries exactly one `Authorization`, the
+  machine's data token, and the proxy refuses one that carries two.
+
+### Unchanged
+
+- `serve` without `[nodes]` (with or without `--agents per-gpu`): the same processes, ports,
+  requests and `/metrics`, byte for byte.
+- Every client route, error code and body; the client Omnia vendors. `/admin/status` keeps its
+  shape (a replica's `device` reads `<name>/nvidia:0` on another machine). The OpenAPI document
+  gains `/admin/nodes` and its version.
+
+### Not in this release
+
+- Fetching and preparing models on a machine from the gateway (each machine is installed by
+  hand); fetching from a peer; preferring a machine that already has the weights; a flakiness
+  score (all planned for 0.14.1).
+- Adopting a machine's running models after a reconnect; machines of another OS, GPU family or
+  minor version; mutual TLS; a data path through NAT.
+
+### For contributors
+
+- Agent protocol v1, additively: `Device.node`, `Snapshot.installed` (`Installed`,
+  `InstalledEngine`), `Registration.data_url`/`platform`, `Lease.data_token`,
+  `REASON_CODE_PORT_IN_USE`; regenerated goldens, a tolerant 0.13 registration, five node
+  scenarios (a header line names their credentials and terms). `PROCESS.md` adds the node agent's
+  flags, its data port, host-neutral launches and its orphan sweep.
+- `tests/fakes/nodes.py`: a cluster of "machines" on one box over TLS (`trustme`, a dev
+  dependency), with nine failure scenarios; the swap test gains a node leg.
+- Architecture D18 (node identity and transport) and D19 (`max_gpus` is a cluster-wide cap).
+
 ## 0.13.1 (2026-12-10)
 
 A fix release: a model with several replicas refuses a request only when all of them are full.

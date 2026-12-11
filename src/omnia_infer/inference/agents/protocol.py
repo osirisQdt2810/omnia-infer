@@ -6,16 +6,19 @@ hand and a stdlib test checks them against its descriptor (D10, D16); :data:`AGE
 them as proto3 JSON. The transport is HTTP/1.1 on Connect-style unary paths (:class:`AgentPaths`):
 the agent dials, the coordinator answers, and the version is in the path.
 
-Holds: ``AgentPaths``, ``EventKind``, ``ReasonCode``, ``GaugeFormat``, ``Snapshot``,
-``Registration``, ``Lease``, ``AgentEvent``, ``Report``, ``Beat``, ``PlaceCommand``,
-``UnloadCommand``, ``Command``, ``CommandPoll``, ``CommandBatch``; ``SECRET_ENV``,
-``AGENT_COMMAND_ENV`` and :data:`AGENT_WIRE`.
+Holds: ``AgentPaths``, ``EventKind``, ``ReasonCode``, ``GaugeFormat``, ``InstalledEngine``,
+``Installed``, ``Snapshot``, ``Registration``, ``Lease``, ``AgentEvent``, ``Report``, ``Beat``,
+``PlaceCommand``, ``UnloadCommand``, ``Command``, ``CommandPoll``, ``CommandBatch``;
+``SECRET_ENV``, ``AGENT_COMMAND_ENV``, ``REPLICA_HEADER``, ``UNSENT_HEADER`` and
+:data:`AGENT_WIRE`.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import enum
+import ipaddress
+import urllib.parse
 from typing import ClassVar, Optional
 
 from omnia_infer.devices.probe import Device, Eligibility, EligibilityCode
@@ -37,6 +40,10 @@ SECRET_ENV = "OMNIA_INFER_AGENT_SECRET"
 #: Test only: the argv prefix (a JSON list) ``serve`` starts an agent with, in place of this
 #: Python's ``-m omnia_infer``, so another implementation can be swapped in (D16).
 AGENT_COMMAND_ENV = "OMNIA_INFER_AGENT_COMMAND"
+#: On a request to a node agent's data port: which run it is for, ``<replica id>/<generation>``.
+REPLICA_HEADER = "X-Omnia-Replica"
+#: On a node agent's ``503``: nothing of the request reached an engine, so it may be sent again.
+UNSENT_HEADER = "X-Omnia-Unsent"
 
 
 class AgentPaths:
@@ -46,6 +53,26 @@ class AgentPaths:
     REGISTER: ClassVar[str] = f"/{SERVICE}/Register"
     REPORT: ClassVar[str] = f"/{SERVICE}/Report"
     POLL_COMMANDS: ClassVar[str] = f"/{SERVICE}/PollCommands"
+
+    @staticmethod
+    def secure(url: str) -> bool:
+        """Whether ``url`` may carry a node's calls or its data: ``https``, or plain ``http`` to
+        a loopback host (one machine, as tests run it)."""
+        try:
+            parts = urllib.parse.urlsplit(url)
+            host = parts.hostname
+        except ValueError:
+            return False  # not a URL at all (an unclosed "[", say)
+        if parts.scheme == "https":
+            return bool(host)
+        if parts.scheme != "http" or not host:
+            return False
+        if host == "localhost":
+            return True
+        try:
+            return ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            return False
 
 
 class EventKind(str, enum.Enum):
@@ -67,6 +94,7 @@ class ReasonCode(str, enum.Enum):
     START_FAILED = "start_failed"
     UNKNOWN_REPLICA = "unknown_replica"
     INVALID_LAUNCH = "invalid_launch"
+    PORT_IN_USE = "port_in_use"
 
 
 class GaugeFormat(str, enum.Enum):
@@ -78,23 +106,53 @@ class GaugeFormat(str, enum.Enum):
 
 
 @dataclasses.dataclass(frozen=True)
+class InstalledEngine:
+    """One engine prepared on a node, and the modes (``cpu``, ``gpu``) it is prepared for."""
+
+    engine: str = ""
+    modes: tuple[str, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class Installed:
+    """What a node holds on its own disk: its prepared engines, and the models whose weights are
+    there. A model is placed on a node only if the node holds both."""
+
+    engines: tuple[InstalledEngine, ...] = ()
+    models: tuple[str, ...] = ()
+
+    def holds_engine(self, engine: str, mode: str) -> bool:
+        return any(e.engine == engine and mode in e.modes for e in self.engines)
+
+    def holds_model(self, model: str) -> bool:
+        return model in self.models
+
+
+@dataclasses.dataclass(frozen=True)
 class Snapshot:
     """An agent's whole state: its slices (with eligibility), every replica it runs (with its
-    generation and pid) and their engines' last loads. It replaces what the coordinator held."""
+    generation and pid), their engines' last loads, and what it holds installed. It replaces
+    what the coordinator held."""
 
     slices: tuple[SliceReport, ...] = ()
     replicas: tuple[ReplicaReport, ...] = ()
     loads: tuple[ReplicaLoad, ...] = ()
+    installed: Installed = Installed()
 
 
 @dataclasses.dataclass(frozen=True)
 class Registration:
-    """An agent says who it is and what it has: at start, and whenever told to again."""
+    """An agent says who it is and what it has: at start, and whenever told to again. A node
+    agent (another machine's) also says where its proxy is and what it runs on."""
 
     agent_id: str = ""
     agent_version: str = ""
     pid: int = 0
     snapshot: Snapshot = Snapshot()
+    #: A node agent's proxy, ``https://host:port``; "" for this host's own agents.
+    data_url: str = ""
+    #: ``<os>/<accelerator>``, e.g. ``linux/cuda``.
+    platform: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -105,6 +163,8 @@ class Lease:
     lease_seconds: float = 0.0
     heartbeat_seconds: float = 0.0
     poll_seconds: float = 0.0
+    #: A node agent's bearer for its data port, this epoch only. Never shown (``repr``).
+    data_token: str = dataclasses.field(default="", repr=False)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -194,7 +254,8 @@ AGENT_WIRE = ProtoJson(WireSchema(
     messages={
         "Device": Device, "Eligibility": Eligibility, "DeviceReport": DeviceReport,
         "SliceReport": SliceReport, "ReplicaReport": ReplicaReport, "EngineLoad": EngineLoad,
-        "ReplicaLoad": ReplicaLoad, "Snapshot": Snapshot, "Registration": Registration,
+        "ReplicaLoad": ReplicaLoad, "InstalledEngine": InstalledEngine,
+        "Installed": Installed, "Snapshot": Snapshot, "Registration": Registration,
         "Lease": Lease, "AgentEvent": AgentEvent, "Report": Report, "Beat": Beat,
         "EngineGauges": EngineGauges, "WorkerLaunch": WorkerLaunch, "LoadOrder": LoadOrder,
         "PlaceCommand": PlaceCommand, "UnloadCommand": UnloadCommand, "Command": Command,

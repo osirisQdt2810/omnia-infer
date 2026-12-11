@@ -31,6 +31,8 @@ from omnia_infer.inference.agents.protocol import (
     CommandBatch,
     CommandPoll,
     EventKind,
+    Installed,
+    InstalledEngine,
     Lease,
     PlaceCommand,
     ReasonCode,
@@ -53,7 +55,10 @@ SLICE = SliceReport("nvidia", (DeviceReport(CARD, ELIGIBLE),))
 REPLICA = ReplicaReport("qwen3-4b#2", "qwen3-4b", ReplicaState.READY, CARD, 0.25, 41873, 12.5,
                         generation=3, pid=48211)
 LOAD = ReplicaLoad("qwen3-4b#2", "qwen3-4b", EngineLoad(2, 0, 0.125))
-SNAPSHOT = Snapshot((SLICE,), (REPLICA,), (LOAD,))
+VLLM = InstalledEngine("vllm", ("gpu",))
+INSTALLED = Installed((VLLM, InstalledEngine("llamacpp", ("cpu", "gpu"))),
+                      ("qwen3-4b", "whisper-small"))
+SNAPSHOT = Snapshot((SLICE,), (REPLICA,), (LOAD,), INSTALLED)
 GAUGES = EngineGauges.prometheus(running=("vllm:num_requests_running",),
                                  waiting=("vllm:num_requests_waiting",),
                                  kv_usage=("vllm:kv_cache_usage_perc",))
@@ -72,8 +77,11 @@ CANONICAL = {
     "EngineLoad": EngineLoad(2, 0, 0.125),
     "ReplicaLoad": LOAD,
     "Snapshot": SNAPSHOT,
-    "Registration": Registration("nvidia-1", "0.13.0", 48100, SNAPSHOT),
-    "Lease": Lease(4, 5.0, 1.0, 2.0),
+    "InstalledEngine": VLLM,
+    "Installed": INSTALLED,
+    "Registration": Registration("gpu-b", "0.14.0", 48100, SNAPSHOT,
+                                 "https://gpu-b.example:8724", "linux/cuda"),
+    "Lease": Lease(1073741829, 5.0, 1.0, 2.0, "a-data-token-for-this-epoch"),
     "AgentEvent": AgentEvent(EventKind.FAILED, "qwen3-4b#2", 3,
                              reason_code=ReasonCode.INSUFFICIENT_MEMORY,
                              detail="nvidia:1 has 18000 MiB free; qwen3-4b holds 20480 MiB"),

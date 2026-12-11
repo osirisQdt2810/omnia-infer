@@ -6,6 +6,7 @@
     library.py             ModelLibraryService, CatalogLookup, EngineInstallation: catalog x mode
                            -> support/env/weights/disk/loaded; prepare/fetch/remove -> Job
     machine.py             MachineService: MachineReport, cached for 30 s, off the loop
+    nodes.py               NodeService: a cluster's other machines (GET /admin/nodes)
     settings.py            SettingsService: idle timeouts, queue policy
 """
 
@@ -17,7 +18,8 @@ from omnia_infer.server.services.admin.library import (
     ModelLibraryService,
 )
 from omnia_infer.server.services.admin.machine import MachineService
+from omnia_infer.server.services.admin.nodes import NodeService
 from omnia_infer.server.services.admin.settings import SettingsService
 
 __all__ = ["CatalogLookup", "ControlService", "EngineInstallation", "EngineService",
-           "MachineService", "ModelLibraryService", "SettingsService"]
+           "MachineService", "ModelLibraryService", "NodeService", "SettingsService"]

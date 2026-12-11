@@ -1,5 +1,6 @@
 {
-  "epoch": 4,
+  "data_token": "a-data-token-for-this-epoch",
+  "epoch": 1073741829,
   "heartbeat_seconds": 1.0,
   "lease_seconds": 5.0,
   "poll_seconds": 2.0

@@ -1,10 +1,17 @@
 """``AgentSession``: one registration (one epoch) of one agent process, as the coordinator holds it:
-its lease, its last snapshot, the commands queued for it, and the runs it was ordered."""
+its lease, its last snapshot, the commands queued for it, and the runs it was ordered.
+
+A session of another machine's agent (a node, 0.14) also holds where its proxy is and its data
+token for this epoch; every device it reports is stamped with its node (``gpu-b/nvidia:0``), and
+what it is sent is made that machine's: the order's device without the node, the launch
+host-neutral (``WorkerLaunch.portable``). A session of this host's own agent is sent exactly what
+0.13 sent."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.inference.agents.coordinator.run import RemoteRun
@@ -17,14 +24,17 @@ from omnia_infer.inference.agents.protocol import (
 )
 
 if TYPE_CHECKING:
+    from omnia_infer.devices import Device
+    from omnia_infer.inference.agents.coordinator.dataplane import NodeRoutes
     from omnia_infer.inference.agents.messages import (
         DeviceReport,
         LoadOrder,
         ReplicaLoad,
         ReplicaReport,
     )
-    from omnia_infer.inference.agents.protocol import Registration, Report, Snapshot
-    from omnia_infer.inference.engines.launch import WorkerLaunch
+    from omnia_infer.inference.agents.protocol import Installed, Registration, Report, Snapshot
+    from omnia_infer.inference.agents.supervisor import ReplicaTarget
+    from omnia_infer.inference.engines.launch import HostPaths, WorkerLaunch
 
 
 class AgentSession:
@@ -41,14 +51,30 @@ class AgentSession:
     }
 
     def __init__(self, agent_id: str, epoch: int, registration: "Registration", *,
-                 expires_at: float) -> None:
+                 expires_at: float, node: str = "", lease_seconds: float = 5.0,
+                 data_token: str = "", routes: Optional["NodeRoutes"] = None,
+                 paths: Optional["HostPaths"] = None) -> None:
+        """``node``: the machine it is, for another machine's agent ("" for this host's own);
+        ``routes`` reach its proxy and ``paths`` are this host's folders, which a launch sent
+        to it names by token."""
         self.agent_id = agent_id
         self.epoch = epoch
         self.registration = registration
+        self.node = node
+        #: Its proxy, ``https://host:port`` ("" for this host's own agent).
+        self.data_url = registration.data_url
+        #: The bearer its proxy takes, this epoch only.
+        self.data_token = data_token
+        #: Its lease: without a report for this long, it is lost.
+        self.lease_seconds = lease_seconds
+        self._routes = routes
+        self._paths = paths
         #: What the agent last reported: replaced whole by each snapshot.
-        self.snapshot: "Snapshot" = registration.snapshot
+        self.snapshot: "Snapshot" = self._stamped(registration.snapshot)
         #: When its lease runs out, on the directory's clock.
         self.expires_at = expires_at
+        #: When it last reported (or registered), on the directory's clock.
+        self.reported_at = expires_at - lease_seconds
         self.lost = False
         self.lost_reason = ""
         #: When it was lost, on the directory's clock.
@@ -69,10 +95,21 @@ class AgentSession:
         """
         if self.lost:
             raise AgentLost(f"agent {self.agent_id} is gone ({self.lost_reason})")
-        run = RemoteRun(self, order)
+        run = RemoteRun(self, order, self.target_for(order))
         self._runs[(order.replica_id, order.generation)] = run
+        if self.node:
+            order = dataclasses.replace(order, device=dataclasses.replace(order.device, node=""))
+            if launch is not None and self._paths is not None:
+                launch = launch.portable(self._paths)
         self.send(place=PlaceCommand(order, launch))
         return run
+
+    def target_for(self, order: "LoadOrder") -> Optional["ReplicaTarget"]:
+        """Where ``order``'s requests go: its node's proxy; None for this host's own agent (its
+        engine's loopback port)."""
+        if not self.node or self._routes is None:
+            return None
+        return self._routes.target(self, order)
 
     def send(self, **body) -> int:
         """Queue one command (``place=`` or ``unload=``) and wake the agent's poll; its id, 0
@@ -101,13 +138,14 @@ class AgentSession:
         once a snapshot after it spawned no longer shows it running; an event for a run this
         session does not hold (a stale generation) is ignored."""
         self.expires_at = expires_at
+        self.reported_at = expires_at - self.lease_seconds
         for event in report.events:
             run = self._runs.get((event.replica_id, event.generation))
             handler = self._EVENTS.get(event.kind)
             if run is not None and handler is not None:
                 handler(run, event)
         if report.snapshot is not None:
-            self.snapshot = report.snapshot
+            self.snapshot = self._stamped(report.snapshot)
             shown = {(r.replica_id, r.generation) for r in report.snapshot.replicas if r.running}
             for key, run in self._runs.items():
                 if run.has_spawned and key not in shown:
@@ -126,7 +164,25 @@ class AgentSession:
         for run in runs:
             run.on_lost(reason)
 
+    def _stamped(self, snapshot: "Snapshot") -> "Snapshot":
+        """``snapshot`` with every device it names on this session's node (whatever the agent
+        said: a node is the coordinator's to set)."""
+        def on_node(device: "Device") -> "Device":
+            return device if device.node == self.node else dataclasses.replace(device,
+                                                                               node=self.node)
+
+        slices = tuple(dataclasses.replace(s, devices=tuple(
+            dataclasses.replace(d, device=on_node(d.device)) for d in s.devices))
+            for s in snapshot.slices)
+        replicas = tuple(r if r.device is None else dataclasses.replace(r, device=on_node(r.device))
+                         for r in snapshot.replicas)
+        return dataclasses.replace(snapshot, slices=slices, replicas=replicas)
+
     # --- reads ---------------------------------------------------------------------------------
+    def installed(self) -> "Installed":
+        """What it holds installed, as last reported."""
+        return self.snapshot.installed
+
     def devices(self, slice_name: str) -> tuple["DeviceReport", ...]:
         """Its devices of ``slice_name``, as last reported."""
         return next((s.devices for s in self.snapshot.slices if s.name == slice_name), ())

@@ -1,16 +1,22 @@
-"""``AgentControl``: the agent protocol's calls as the coordinator's control listener serves them
-(``serve --agents per-gpu``): the run's secret checked in constant time, each body read as its
-v1 message, the directory asked, and the reply written as proto3 JSON. No FastAPI here: the
+"""``AgentControl``: the agent protocol's calls as a coordinator's control listener serves them:
+the caller identified by its credential, each body read as its v1 message, the directory asked
+(with the node the credential names), and the reply written as proto3 JSON. No FastAPI here: the
 listener only carries bytes in and a body out.
 
-Holds: ``AgentDenied`` (a refusal, in the Connect error shape), ``AgentControl``.
+Two listeners, two kinds of credential: this host's agents (``serve --agents per-gpu``) present
+the run's secret (:class:`RunSecret`), compared in constant time; other machines' agents present
+a node token (:class:`NodeTokens`), whose name is the node.
+
+Holds: ``AgentDenied`` (a refusal, in the Connect error shape), ``AgentCredentials``,
+``RunSecret``, ``NodeTokens``, ``AgentControl``.
 """
 
 from __future__ import annotations
 
 import hmac
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional, Protocol
 
+from omnia_infer.inference.agents.coordinator import AgentRefused
 from omnia_infer.inference.agents.protocol import (
     AGENT_WIRE,
     AgentPaths,
@@ -22,6 +28,7 @@ from omnia_infer.inference.agents.wire import WireError
 
 if TYPE_CHECKING:
     from omnia_infer.inference.agents.coordinator import AgentDirectory
+    from omnia_infer.server.services.tokens import TokenStore
 
 
 class AgentDenied(Exception):
@@ -45,52 +52,90 @@ class AgentDenied(Exception):
     def unauthenticated(cls) -> AgentDenied:
         return cls(401, "unauthenticated", "a valid agent secret is required")
 
+    @classmethod
+    def refused(cls, exc: AgentRefused) -> AgentDenied:
+        return cls(403, "permission_denied", str(exc))
+
+
+def _bearer(authorization: str) -> str:
+    scheme, _, token = authorization.partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else ""
+
+
+class AgentCredentials(Protocol):
+    """Who an ``Authorization`` header names."""
+
+    def identify(self, authorization: str) -> Optional[str]:
+        """The node it names; "" for this host's own agent; None when refused."""
+        ...
+
+
+class RunSecret:
+    """This host's agents: the run's secret, compared in constant time."""
+
+    def __init__(self, secret: str) -> None:
+        self._secret = secret.encode()
+
+    def identify(self, authorization: str) -> Optional[str]:
+        token = _bearer(authorization)
+        return "" if token and hmac.compare_digest(token.encode(), self._secret) else None
+
+
+class NodeTokens:
+    """Other machines' agents: a node token (``token issue --node``), whose name is the node."""
+
+    def __init__(self, store: "TokenStore") -> None:
+        self._store = store
+
+    def identify(self, authorization: str) -> Optional[str]:
+        holder = self._store.verify(_bearer(authorization))
+        return holder.name if holder is not None else None
+
 
 class AgentControl:
     """The three calls of ``omnia.agent.v1.AgentControl`` over one ``AgentDirectory``."""
 
-    def __init__(self, directory: "AgentDirectory", secret: str) -> None:
+    def __init__(self, directory: "AgentDirectory", credentials: AgentCredentials) -> None:
         self._directory = directory
-        self._secret = secret.encode()
+        self._credentials = credentials
         #: Each path -> what answers it (a table: a new version is new paths).
-        self._calls: dict[str, Callable[[bytes], Awaitable[dict]]] = {
+        self._calls: dict[str, Callable[[bytes, str], Awaitable[dict]]] = {
             AgentPaths.REGISTER: self.register, AgentPaths.REPORT: self.report,
             AgentPaths.POLL_COMMANDS: self.commands}
 
     def knows(self, path: str) -> bool:
         return path in self._calls
 
-    def authorised(self, authorization: str) -> bool:
-        """Whether ``authorization`` is ``Bearer <the run's secret>``, compared in constant time."""
-        scheme, _, token = authorization.partition(" ")
-        return scheme.lower() == "bearer" and hmac.compare_digest(token.strip().encode(),
-                                                                  self._secret)
-
     async def call(self, path: str, authorization: str, body: bytes) -> dict:
         """Answer one call.
 
         Raises:
-            AgentDenied: an unknown path (404), a wrong secret (401) or a body that is not the
-                call's message (400).
+            AgentDenied: an unknown path (404), a wrong credential (401), a body that is not the
+                call's message (400), or a node the directory refuses (403).
         """
         answer = self._calls.get(path)
         if answer is None:
             raise AgentDenied.not_found(path)
-        if not self.authorised(authorization):
+        node = self._credentials.identify(authorization)
+        if node is None:
             raise AgentDenied.unauthenticated()
-        return await answer(body)
+        return await answer(body, node)
 
-    async def register(self, body: bytes) -> dict:
+    async def register(self, body: bytes, node: str = "") -> dict:
         registration = self._read(Registration, body)
         if not registration.agent_id:
             raise AgentDenied(400, "invalid_argument", "agent_id is required")
-        return AGENT_WIRE.encode(self._directory.register(registration))
+        try:
+            return AGENT_WIRE.encode(self._directory.register(registration, node=node))
+        except AgentRefused as exc:
+            raise AgentDenied.refused(exc) from None
 
-    async def report(self, body: bytes) -> dict:
-        return AGENT_WIRE.encode(self._directory.report(self._read(Report, body)))
+    async def report(self, body: bytes, node: str = "") -> dict:
+        return AGENT_WIRE.encode(self._directory.report(self._read(Report, body), node=node))
 
-    async def commands(self, body: bytes) -> dict:
-        return AGENT_WIRE.encode(await self._directory.commands(self._read(CommandPoll, body)))
+    async def commands(self, body: bytes, node: str = "") -> dict:
+        return AGENT_WIRE.encode(await self._directory.commands(self._read(CommandPoll, body),
+                                                                node=node))
 
     @staticmethod
     def _read(message: type, body: bytes) -> Any:

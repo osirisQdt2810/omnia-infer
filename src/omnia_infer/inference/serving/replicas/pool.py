@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional
 import httpx
 
 from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.inference.agents import AgentLost
+from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue
 from omnia_infer.inference.serving.replicas.worker import Worker
@@ -62,8 +62,9 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 #: What finds a replica a seat: placement's own ``place()``, or ``place_spare()``.
 Place = Callable[[], Awaitable["Seat"]]
-#: A request's connection to its engine failed before a byte reached it: safe to send again.
-_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout)
+#: A request's connection to its engine failed before a byte reached it, or its node's proxy
+#: says nothing reached the engine: safe to send again.
+_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, NotForwarded)
 
 
 class _Unsent(Exception):

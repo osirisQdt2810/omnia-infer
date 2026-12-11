@@ -1,71 +1,183 @@
-"""``omnia-infer agent``: one node agent process (§5.5, phase 2), as ``serve --agents per-gpu``
-starts it, one per GPU and one for the CPU; its contract is
-``contracts/omnia/agent/v1/PROCESS.md``.
+"""``omnia-infer agent``: one node agent process: as ``serve --agents per-gpu`` starts it, one per
+GPU and one for the CPU (§5.5, phase 2), or on another machine, joining a gateway's ``[nodes]``
+listener (phase 3); its contract is ``contracts/omnia/agent/v1/PROCESS.md``.
 
-Holds: ``AgentCommand`` (the command, and the argv ``serve`` starts it with) and ``AgentProcess``
+Holds: ``AgentCommand`` (the command, and the argv ``serve`` starts it with), ``NodeRole`` (what
+makes an agent another machine's: its data port, its TLS, its token file) and ``AgentProcess``
 (the agent process's composition root: its probes, its ``LocalAgent`` over a ``ReplicaBook`` of
-``Worker``s, and the ``AgentRuntime`` that speaks the protocol).
+``Worker``s, and the ``AgentRuntime`` that speaks the protocol; a node agent's proxy, ledger and
+holdings too).
 
-The run's secret comes in ``OMNIA_INFER_AGENT_SECRET``, never in argv, and is removed from the
-environment once read, so no engine inherits it. It takes no home lock: the gateway holds it.
-Exit codes: 0 stopped (told to, or its coordinator gone for three leases), 2 refused (no
-secret, a wrong one, or a protocol version the coordinator does not serve), 1 failed.
+The run's secret (or a node's token) comes in ``OMNIA_INFER_AGENT_SECRET``, never in argv, and is
+removed from the environment once read, so no engine inherits it; a node agent may read its
+token from ``--token-file`` instead, again at each registration. It takes no home lock: on the
+gateway's host the gateway holds it. Exit codes: 0 stopped (told to, or, this host's agent, its
+coordinator gone for three leases), 2 refused (no secret, a wrong one, a protocol version the
+coordinator does not serve, a node it does not take, or plain HTTP off loopback), 1 failed.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import os
 import signal
+import ssl
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Mapping, Optional
+from typing import TYPE_CHECKING, Callable, Mapping, Optional, Sequence, Union
 
 from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
 
 if TYPE_CHECKING:
+    from omnia_infer.core.home import HomeLayout
     from omnia_infer.devices import DeviceProbe
     from omnia_infer.inference.agents import LoadOrder, LocalAgent
     from omnia_infer.inference.agents.coordinator import AgentSpec
-    from omnia_infer.inference.agents.host import ReplicaBook
+    from omnia_infer.inference.agents.host import AgentRuntime, ReplicaBook
     from omnia_infer.inference.engines.launch import WorkerLaunch
     from omnia_infer.inference.serving import Worker
 
 
+@dataclasses.dataclass(frozen=True)
+class NodeRole:
+    """What makes an agent another machine's: the address its proxy listens on, the URL the
+    gateway reaches it by ("" on loopback: the address bound), its certificate and key, the
+    CA the gateway's certificate is checked against ("": the system's), and its token file."""
+
+    host: str
+    port: int
+    data_url: str = ""
+    tls_cert: str = ""
+    tls_key: str = ""
+    ca: str = ""
+    token_file: Optional[Path] = None
+
+    @property
+    def loopback(self) -> bool:
+        from omnia_infer.core.home import NodeSettings
+
+        return NodeSettings(self.host, self.port).loopback
+
+    def advertised(self, port: int) -> str:
+        """The URL the gateway reaches the proxy by, once bound to ``port``."""
+        if self.data_url:
+            return self.data_url
+        scheme = "https" if self.tls_cert else "http"
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{scheme}://{host}:{port}"
+
+    def verify(self) -> Union[ssl.SSLContext, bool]:
+        return ssl.create_default_context(cafile=self.ca) if self.ca else True
+
+    def token(self) -> str:
+        """The token file's token (read again each time); "" when it cannot be read (missing,
+        or not text): the token in use is then kept."""
+        try:
+            return self.token_file.read_text(encoding="utf-8").strip() if self.token_file \
+                else ""
+        except (OSError, UnicodeDecodeError):
+            return ""
+
+
 class AgentCommand(Command):
-    """Runs one node agent over one slice of this machine until it is stopped."""
+    """Runs one node agent over its slices of this machine until it is stopped."""
 
     name = "agent"
-    help = "run one node agent (serve --agents per-gpu starts these)"
+    help = "run one node agent (serve --agents per-gpu starts these; another machine joins)"
 
     def configure(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--coordinator", required=True,
                             help="the coordinator's control URL")
-        parser.add_argument("--agent-id", required=True)
-        parser.add_argument("--slice", required=True, help="cpu, nvidia, ...")
+        parser.add_argument("--agent-id", required=True,
+                            help="its id; on another machine, its node token's name")
+        parser.add_argument("--slice", required=True, action="append",
+                            help="cpu, nvidia, ... (repeat for several)")
         parser.add_argument("--device", type=int, action="append", default=[],
-                            help="a device index this agent owns (repeat; none: all)")
+                            help="a GPU index this agent owns (repeat; none: all)")
         parser.add_argument("--fake-devices", type=Path,
                             help="test mode: a JSON list of Device (proto3 JSON) to report "
                                  "instead of probing")
+        parser.add_argument("--data-listen", metavar="HOST:PORT",
+                            help="another machine's agent: where its proxy listens")
+        parser.add_argument("--data-url",
+                            help="the URL the gateway reaches the proxy by (https://host:port)")
+        parser.add_argument("--tls-cert", default="", help="the proxy's certificate (PEM)")
+        parser.add_argument("--tls-key", default="", help="the proxy's private key (PEM)")
+        parser.add_argument("--ca", default="",
+                            help="the CA the gateway's certificate is checked against")
+        parser.add_argument("--token-file", type=Path,
+                            help="read the node token from this file (again after a refusal)")
+        self.add_models_dir(parser)
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.core.home import DevicesStore, HomeLayout, LoggingStore, resolve_home
+        from omnia_infer.core.home import (
+            DevicesStore,
+            HomeLayout,
+            LoggingStore,
+            ModelsDirResolver,
+            resolve_home,
+        )
         from omnia_infer.core.telemetry import LogSetup
-        from omnia_infer.inference.agents.protocol import SECRET_ENV
+        from omnia_infer.inference.agents.protocol import SECRET_ENV, AgentPaths
 
         secret = os.environ.pop(SECRET_ENV, "")
+        try:
+            role = self._role(args)
+        except ValueError as exc:
+            return Failure.usage(f"agent: {exc}").report()
+        if role is not None and role.token_file is not None:
+            secret = role.token() or secret
         if not secret:
-            return Failure(f"{SECRET_ENV} is not set: an agent is started by serve "
-                           "--agents per-gpu", code="agent_secret", exit_code=USAGE).report()
-        home = HomeLayout(resolve_home(args.home))
+            return Failure(f"{SECRET_ENV} is not set (nor --token-file): an agent is started "
+                           "by serve --agents per-gpu, or with a node token",
+                           code="agent_secret", exit_code=USAGE).report()
+        if not AgentPaths.secure(args.coordinator):
+            return Failure.usage(f"agent: --coordinator {args.coordinator} must be https "
+                                 "(plain http only to a loopback address)").report()
+        root = resolve_home(args.home)
+        home = HomeLayout(root, ModelsDirResolver(root).resolve(args.models_dir))
         LogSetup.configure(LoggingStore(home.config_file).format())
         probes = AgentProcess.probes(args.slice, args.device, args.fake_devices)
         return AgentProcess(probes, coordinator=args.coordinator, agent_id=args.agent_id,
                             secret=secret, logs_dir=home.logs_dir,
-                            user_exclusive=DevicesStore(home.config_file).exclusive()).run()
+                            user_exclusive=DevicesStore(home.config_file).exclusive(),
+                            role=role, home=home).run()
+
+    @staticmethod
+    def _role(args: argparse.Namespace) -> Optional[NodeRole]:
+        """``--data-listen`` and its company, checked; None for this host's own agent.
+
+        Raises:
+            ValueError: an address that is not ``host:port``, TLS half given, plain HTTP off
+                loopback, or no ``--data-url`` off loopback.
+        """
+        from omnia_infer.inference.agents.protocol import AgentPaths
+
+        if not args.data_listen:
+            if args.data_url or args.tls_cert or args.tls_key:
+                raise ValueError("--data-url, --tls-cert and --tls-key need --data-listen")
+            return None
+        host, _, port = args.data_listen.rpartition(":")
+        host = host[1:-1] if host.startswith("[") and host.endswith("]") else host
+        if not host or not port.isdigit():
+            raise ValueError(f"--data-listen must be host:port, not {args.data_listen!r}")
+        if bool(args.tls_cert) != bool(args.tls_key):
+            raise ValueError("--tls-cert and --tls-key go together")
+        role = NodeRole(host, int(port), args.data_url or "", args.tls_cert, args.tls_key,
+                        args.ca, args.token_file)
+        if not role.loopback and not role.tls_cert:
+            raise ValueError(f"--data-listen {args.data_listen} is off loopback: --tls-cert "
+                             "and --tls-key are required")
+        if not role.loopback and not role.data_url:
+            raise ValueError("--data-url is required off loopback (the address the gateway "
+                             "reaches this machine by)")
+        if role.data_url and not AgentPaths.secure(role.data_url):
+            raise ValueError(f"--data-url {role.data_url} must be https (plain http only to a "
+                             "loopback address)")
+        return role
 
     @staticmethod
     def command_line(spec: "AgentSpec", url: str, *, home: Path) -> list[str]:
@@ -88,9 +200,11 @@ class AgentProcess:
 
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, coordinator: str, agent_id: str,
                  secret: str, logs_dir: Path, user_exclusive: bool,
-                 exclusive: bool = True) -> None:
+                 exclusive: bool = True, role: Optional[NodeRole] = None,
+                 home: Optional["HomeLayout"] = None) -> None:
         """``probes``: the agent's slices; ``exclusive`` and ``user_exclusive`` set their flags
-        as ``Container`` sets the gateway's (``serve``'s defaults, ``[devices] exclusive``)."""
+        as ``Container`` sets the gateway's (``serve``'s defaults, ``[devices] exclusive``).
+        ``role`` (with ``home``, whose folders a launch's tokens name): another machine's."""
         self.probes = dict(probes)
         self.coordinator = coordinator
         self.agent_id = agent_id
@@ -98,26 +212,40 @@ class AgentProcess:
         self.logs_dir = logs_dir
         self.user_exclusive = user_exclusive
         self.exclusive = exclusive
+        self.role = role
+        self.home = home
 
     @staticmethod
-    def probes(slice_name: str, devices: list[int],
+    def probes(slices: Sequence[str], devices: list[int],
                fake_devices: Optional[Path] = None) -> dict[str, "DeviceProbe"]:
-        """The one slice an agent owns: its probe (or, in test mode, the devices a file
-        lists), limited to ``devices`` when given."""
+        """The slices an agent owns: a probe each (or, in test mode, the devices a file lists,
+        of that slice's backend when there are several), a GPU's limited to ``devices`` when
+        given."""
         from omnia_infer.devices import DEVICE_PROBES
         from omnia_infer.devices import probes as _probes  # noqa: F401 - registers the probes
 
-        probe = (_listed_devices(fake_devices) if fake_devices is not None
-                 else DEVICE_PROBES.get(slice_name)())
-        if devices:
-            probe.indices = frozenset(devices)
-        return {slice_name: probe}
+        probes = {}
+        for name in slices:
+            backend = name if len(slices) > 1 else None
+            probe = (_listed_devices(fake_devices, backend) if fake_devices is not None
+                     else DEVICE_PROBES.get(name)())
+            if devices and name != "cpu":
+                probe.indices = frozenset(devices)
+            probes[name] = probe
+        return probes
 
     def replica(self, order: "LoadOrder", launch: "WorkerLaunch") -> "Worker":
         """The process a ``place`` becomes: a ``Worker`` on the order's port, with the order's
-        replica id, counting the order's generation once it is launched."""
+        replica id, counting the order's generation once it is launched. On another machine
+        its launch names this machine's folders, and carries the ledger's mark."""
+        from omnia_infer.inference.agents.host import OrphanLedger
+        from omnia_infer.inference.engines.launch import HostPaths
         from omnia_infer.inference.serving import Worker
 
+        if self.role is not None and self.home is not None:
+            placed = launch.placed(HostPaths(str(self.home.root), str(self.home.model_cache)))
+            launch = dataclasses.replace(placed, env={**placed.env,
+                                                      OrphanLedger.MARK_ENV: self.agent_id})
         worker = Worker(order.model, lambda port, device, offload: launch, order.port,
                         self.logs_dir)
         worker.replica_id, worker.generation = order.replica_id, max(0, order.generation - 1)
@@ -141,11 +269,77 @@ class AgentProcess:
         from omnia_infer.inference.agents.host import AgentRuntime, CoordinatorLink, ReplicaBook
 
         book = ReplicaBook(self.replica)
-        runtime = AgentRuntime(self.agent(book), book,
-                               CoordinatorLink(self.coordinator, self._secret),
-                               agent_id=self.agent_id, version=omnia_infer.__version__)
-        self._on_stop_signals(runtime.stop)
-        return await runtime.run()
+        if self.role is None:
+            runtime = AgentRuntime(self.agent(book), book,
+                                   CoordinatorLink(self.coordinator, self._secret),
+                                   agent_id=self.agent_id, version=omnia_infer.__version__)
+            self._on_stop_signals(runtime.stop)
+            return await runtime.run()
+        return await self._run_node(book)
+
+    async def _run_node(self, book: "ReplicaBook") -> int:
+        """Another machine's agent: own its id on this home, end what its last run left, open
+        its proxy, then run the protocol; the proxy closes once every replica is unloaded."""
+        from omnia_infer.core.home import HomeInUse, HomeLock
+
+        role, home = self.role, self.home
+        # One agent per id and home: a second must never sweep the first one's live engines.
+        owned = HomeLock(home.agent_lock_file(self.agent_id))
+        try:
+            owned.acquire(role.port)
+        except HomeInUse as exc:
+            return Failure(f"agent {self.agent_id} already runs on this home: {exc}",
+                           code="agent_in_use").report()
+        try:
+            return await self._own_node(book, home, role)
+        finally:
+            owned.release()
+
+    async def _own_node(self, book: "ReplicaBook", home: "HomeLayout", role: NodeRole) -> int:
+        """The node's life, its id owned."""
+        import omnia_infer
+        from omnia_infer.core.process.tree import ProcessTree
+        from omnia_infer.devices import MachineProbe
+        from omnia_infer.devices.machine import Environment
+        from omnia_infer.inference.agents.host import (
+            AgentRuntime,
+            CoordinatorLink,
+            OrphanLedger,
+            ReplicaProxy,
+        )
+        from omnia_infer.inference.install.state import Holdings, InstallRecord, ModelLibrary
+        from omnia_infer.server.bootstrap.listener import SideListener
+
+        ledger = OrphanLedger(home.agent_ledger_file(self.agent_id), self.agent_id,
+                              ProcessTree.for_platform())
+        ledger.sweep()
+        holdings = Holdings(InstallRecord(home.install_record_file),
+                            ModelLibrary(home.library_file), home.model_cache)
+        report = await asyncio.to_thread(MachineProbe().report)
+        runtime: Optional["AgentRuntime"] = None
+        proxy = ReplicaProxy(book, lambda: runtime.data_token if runtime is not None else "")
+        listener = SideListener(proxy, host=role.host, port=role.port, certfile=role.tls_cert,
+                                keyfile=role.tls_key)
+        try:
+            port = await listener.start()
+        except OSError as exc:
+            await proxy.aclose()
+            return Failure(f"agent: {role.host}:{role.port} cannot be listened on: {exc}",
+                           code="port_in_use").report()
+        try:
+            runtime = AgentRuntime(
+                self.agent(book), book,
+                CoordinatorLink(self.coordinator, self._secret, verify=role.verify()),
+                agent_id=self.agent_id, version=omnia_infer.__version__, remote=True,
+                data_url=role.advertised(port),
+                platform=Environment.from_report(report).platform.family,
+                holdings=holdings.read, token=role.token if role.token_file else None,
+                ledger=ledger)
+            self._on_stop_signals(runtime.stop)
+            return await runtime.run()
+        finally:
+            await listener.stop()
+            await proxy.aclose()
 
     @staticmethod
     def _on_stop_signals(stop: Callable[[], None]) -> None:
@@ -159,9 +353,10 @@ class AgentProcess:
             loop.add_signal_handler(sig, stop)
 
 
-def _listed_devices(path: Path) -> "DeviceProbe":
-    """Test mode's probe: the devices a JSON file lists (``--fake-devices``), read again at each
-    look, so a test may change them under a running agent."""
+def _listed_devices(path: Path, backend: Optional[str] = None) -> "DeviceProbe":
+    """Test mode's probe: the devices a JSON file lists (``--fake-devices``), those of
+    ``backend`` only when given, read again at each look, so a test may change them under a
+    running agent."""
     from omnia_infer.devices import Device, DeviceProbe
     from omnia_infer.inference.agents.protocol import AGENT_WIRE
 
@@ -174,6 +369,7 @@ def _listed_devices(path: Path) -> "DeviceProbe":
 
         def list_devices(self) -> list[Device]:
             listed = json.loads(path.read_text(encoding="utf-8"))
-            return [AGENT_WIRE.decode(Device, item) for item in listed]
+            devices = [AGENT_WIRE.decode(Device, item) for item in listed]
+            return [d for d in devices if backend is None or d.backend == backend]
 
     return ListedDevices()

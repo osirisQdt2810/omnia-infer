@@ -54,3 +54,14 @@ def test_forget_and_an_unknown_id():
     book.forget("nobody")
     assert [p.replica_id for p in book.processes()] == ["b#2"]
     assert book.generation("a#1") == 0 and book.process("a#1") is None
+
+
+
+def test_a_new_epoch_never_makes_an_order_a_duplicate():
+    book, made = _book()
+    assert book.adopt(_order(generation=2), "launch")
+    assert not book.adopt(_order(generation=1), "launch"), "an older generation of this epoch"
+    book.renew()
+    assert book.adopt(_order(generation=1), "launch"), "another coordinator counts from 1"
+    assert not book.adopt(_order(generation=1), "launch")
+    assert made == [("m#1", 2), ("m#1", 1)] and book.generation("m#1") == 1
