@@ -17,6 +17,7 @@ import argparse
 import contextlib
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -105,6 +106,8 @@ def run(args: argparse.Namespace) -> int:
     if args.config:
         (home / "config.toml").write_text(args.config, encoding="utf-8")
     ports, engines = _engines(args)
+    # uvicorn stops gracefully on SIGTERM, then raises it again: end here, engines last.
+    signal.signal(signal.SIGTERM, lambda *_args: sys.exit(0))
     try:
         container = Container(home, workers=args.workers)
         token = container.tokens.issue(f"ceiling-{os.getpid()}")

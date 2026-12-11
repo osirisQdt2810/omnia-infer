@@ -238,7 +238,7 @@ async def test_a_stopped_supervisor_lets_its_streams_finish(tmp_path):
         rig.process.send_signal(signal.SIGTERM)
         texts = await asyncio.wait_for(asyncio.gather(*streams), 120)
         assert all(t.count("tok") == 20 and "[DONE]" in t for t in texts)
-        await asyncio.wait_for(rig.process.wait(), 120)
+        assert await asyncio.wait_for(rig.process.wait(), 120) == 0
         await _until(lambda: not any(_alive(pid) for pid in rig.worker_pids), 60)
     finally:
         await rig.stop()

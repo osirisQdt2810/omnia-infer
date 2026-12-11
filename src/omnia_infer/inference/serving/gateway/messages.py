@@ -22,10 +22,11 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import json
 from typing import Any, ClassVar, Mapping, Optional
 
 from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
-from omnia_infer.core.wire import ProtoJson, WireSchema
+from omnia_infer.core.wire import ProtoJson, WireError, WireSchema
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.routing.request import RouteRequest
 
@@ -341,17 +342,39 @@ class Frame:
                      if getattr(self, name) is not None), None)
 
     def dumps(self) -> bytes:
-        """This frame as proto3 JSON (an envelope's payload)."""
-        return GATEWAY_WIRE.dumps(self)
+        """This frame as proto3 JSON (an envelope's payload): ``GATEWAY_WIRE``'s encoding,
+        written straight from its one member (a frame is one message, every time)."""
+        name = self.MEMBERS.get(type(self.body))
+        if name is None:
+            return GATEWAY_WIRE.dumps(self)
+        return json.dumps({name: GATEWAY_WIRE.encode(getattr(self, name))}, sort_keys=True,
+                          allow_nan=False, separators=(",", ":")).encode()
 
     @classmethod
     def loads(cls, payload: bytes) -> Frame:
-        """An envelope's payload as a frame.
+        """An envelope's payload as a frame: ``GATEWAY_WIRE``'s reading, of its members alone
+        (a member null, or of a kind this reader does not know, is no member).
 
         Raises:
-            ~omnia_infer.core.wire.WireError: it is not one.
+            ~omnia_infer.core.wire.WireError: it is not one (not JSON, not an object, two
+                members set, a member that is not its message).
         """
-        return GATEWAY_WIRE.loads(cls, payload)
+        try:
+            data = json.loads(payload)
+        except ValueError as exc:
+            raise WireError(f"not JSON: {exc}") from None
+        if not isinstance(data, dict):
+            raise WireError(f"Frame expects an object, got {type(data).__name__}")
+        members = {}
+        for kind, name in cls.MEMBERS.items():
+            raw = data.get(name)
+            if raw is None:
+                raw = data.get(_CAMEL[name])
+            if raw is not None:
+                members[name] = GATEWAY_WIRE.decode(kind, raw)
+        if len(members) > 1:
+            raise WireError("Frame: more than one member of body is set")
+        return cls(**members)
 
 
 Frame.MEMBERS = {Hello: "hello", Welcome: "welcome", Ready: "ready", Admit: "admit",
@@ -360,6 +383,10 @@ Frame.MEMBERS = {Hello: "hello", Welcome: "welcome", Ready: "ready", Admit: "adm
                  Resolved: "resolved", Ensure: "ensure", Ensured: "ensured",
                  MetricsPull: "metrics_pull", MetricsSnapshot: "metrics", Drain: "drain",
                  Bye: "bye", Ping: "ping", Pong: "pong"}
+
+#: Each member's lowerCamelCase name, which a reader takes too.
+_CAMEL = {name: name.split("_")[0] + "".join(w.title() for w in name.split("_")[1:])
+          for name in Frame.MEMBERS.values()}
 
 #: How ``gateway.v1``'s values are written.
 GATEWAY_WIRE = ProtoJson(WireSchema(

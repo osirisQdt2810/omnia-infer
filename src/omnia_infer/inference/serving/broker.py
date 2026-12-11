@@ -98,16 +98,13 @@ class AdmissionBroker:
         hold.add_done_callback(lambda done: self._ended(admit, done, granted))
         self._calls[key] = hold
         try:
-            await asyncio.wait({granted, hold}, return_when=asyncio.FIRST_COMPLETED)
+            return await granted
         except asyncio.CancelledError:
             hold.cancel()
             raise
         finally:
             if self._calls.get(key) is hold:
                 del self._calls[key]
-        if granted.done():
-            return granted.result()
-        return self._refused(admit, hold)
 
     async def _hold(self, worker_id: str, admit: Admit, granted: asyncio.Future) -> None:
         """Admit, answer, then hold the slot until the ticket is released (or the worker is
@@ -224,13 +221,16 @@ class AdmissionBroker:
                 self._numbers.add(self._number)
                 return self._number
 
-    @staticmethod
-    def _ended(admit: Admit, hold: asyncio.Task, granted: asyncio.Future) -> None:
-        """A hold that ended after its grant with an error is logged (never left unread)."""
+    def _ended(self, admit: Admit, hold: asyncio.Task, granted: asyncio.Future) -> None:
+        """A hold that ended before its grant answers why (a refusal); one that ended after it
+        with an error is logged (never left unread)."""
+        if not granted.done():
+            granted.set_result(self._refused(admit, hold))
+            return
         if hold.cancelled():
             return
         exc = hold.exception()
-        if exc is not None and granted.done():
+        if exc is not None:
             _LOG.error("settling request %s for %s failed", admit.request_id or "?",
                        admit.model, exc_info=exc)
 

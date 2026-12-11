@@ -78,7 +78,7 @@ class _Field:
     #: An enum field held as its members' values (a ``str``), not as members.
     strings: bool = False
 
-    @property
+    @functools.cached_property
     def camel(self) -> str:
         head, *rest = self.wire.split("_")
         return head + "".join(word.title() for word in rest)
@@ -334,12 +334,14 @@ class ProtoJson:
             return self._unspecified(typ, strings)
         return member.value if strings else member
 
+    @functools.lru_cache(maxsize=None)  # noqa: B019 - one list per enum, for the codec's life
     def _members_in_wire_order(self, typ: type) -> list[Optional[enum.Enum]]:
         """The members by proto number: 0 is the unspecified value (None when it has none)."""
         members = [m for m in typ if m.name != "UNSPECIFIED"]
         unspecified = next((m for m in typ if m.name == "UNSPECIFIED"), None)
         return [unspecified, *members]
 
+    @functools.lru_cache(maxsize=None)  # noqa: B019 - one list per enum, for the codec's life
     def enum_names(self, typ: type) -> list[str]:
         """Every proto value name of ``typ``, by number: ``<PREFIX>UNSPECIFIED`` first."""
         prefix = self.schema.enums[typ]

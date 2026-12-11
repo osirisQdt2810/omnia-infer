@@ -11,7 +11,8 @@ one. A watcher waits on the change signal the pools give (:meth:`RoutePublisher.
 looks again every :attr:`RoutePublisher.tick_seconds`, which catches what no signal reports (a
 process death, an agent's gauges): an external reader is at most a tick, one agent heartbeat
 and its round trip behind. Nothing is built while nobody watches, and the watchers share one
-build per change signal or tick (a supervisor's gateway workers each hold a watch, 0.18).
+build per change signal or tick, the signals of a burst taken together (a supervisor's gateway
+workers each hold a watch, 0.18).
 
 Holds: ``RouteEntry`` (a registered pool, as the publisher reads it) and ``RoutePublisher``.
 """
@@ -51,6 +52,9 @@ class RoutePublisher(RouteTableSource):
     tick_seconds: ClassVar[float] = 0.5
     #: The longest a watch waits for a change.
     max_wait_seconds: ClassVar[float] = 30.0
+    #: How long a watcher woken by a change signal waits for the ones that follow before it
+    #: looks: a burst of requests ending is one look, not one each.
+    coalesce_seconds: ClassVar[float] = 0.05
 
     def __init__(self, entries: Mapping["ModelRef", RouteEntry], *,
                  loads: Callable[[], Mapping[str, "EngineLoad"]] = dict,
@@ -156,6 +160,8 @@ class RoutePublisher(RouteTableSource):
                 with contextlib.suppress(asyncio.TimeoutError):
                     await asyncio.wait_for(self._changed.wait(),
                                            min(self.tick_seconds, remaining))
+                    if not self._closed:
+                        await asyncio.sleep(self.coalesce_seconds)
                 snapshot = self._for_watchers()
                 if snapshot is not known:
                     return snapshot
