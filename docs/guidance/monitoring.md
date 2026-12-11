@@ -29,6 +29,16 @@ enough; it never needs an admin one). It counts:
   `missed`: the share expected is matched / (matched + missed); the engine's own counters say
   what really was), and the times every copy was saturated (`omnia_infer_router_saturated_total`,
   `shadow` or `refused`);
+- for a vLLM model with more than one copy, what the copies say their caches hold: the changes
+  they reported (`omnia_infer_kv_events_total`) and how much omnia-infer knows of now
+  (`omnia_infer_kv_index_blocks`); the prompt blocks the chosen copy held, or not
+  (`omnia_infer_router_prefix_blocks_total`); the times a prompt was measured by a copy before
+  choosing, and how long that took (`omnia_infer_router_tokenize_total`, `ok` or why not, and
+  `omnia_infer_router_tokenize_seconds`); and, for each answer that says it, the prompt tokens
+  omnia-infer expected cached beside those the copy really had cached
+  (`omnia_infer_router_cached_tokens_total`, `predicted` and `reported`, with
+  `omnia_infer_router_prompt_tokens_total`: the cache hit rate is reported / prompt). These
+  appear only once such a copy runs;
 - with one process per GPU (`serve --agents per-gpu`, see [One process per GPU](managed-server.md#one-process-per-gpu)):
   those processes, `live` or `lost` (`omnia_infer_agents`), and each time one was lost, by the
   GPU's process and why (`omnia_infer_agent_losses_total`): `lease` (it stopped answering),
@@ -155,6 +165,12 @@ export OMNIA_INFER_API_KEY=<token>
 - `--shared-prefix CHARS` starts each request with a long system prompt of that many
   characters, and `--prefix-groups N` uses N different ones, in an order that is the same every
   run: how a model with several copies does when many requests start the same way.
+- `--conversations N` sends chats of several turns instead: each request is the next turn of
+  one of N conversations, with its earlier turns and answers, growing for `--turns` turns (8)
+  of `--turn-chars` characters (600) each, then starting again. With `--shared-prefix` each
+  conversation starts with its group's system prompt. When the model's answers say how much of
+  each prompt was cached (vLLM with more than one copy), the table adds a `cache hit` line and
+  the summary a `cache_hit_rate`.
 - `--baseline-url URL` runs the same requests first against `URL`, the engine itself (a copy's
   own address, as `/admin/routes` shows it), then against `--url`. A last `overhead` line says
   what the server adds to the time to the first token (p50, p99) and to the whole answer (p99),

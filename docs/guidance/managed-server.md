@@ -138,10 +138,12 @@ says. Each copy takes a whole GPU's worth of memory for a vLLM model.
 
 With more than one copy allowed, omnia-infer chooses a copy for each request:
 
-- **The start of the prompt.** A copy that was recently sent a prompt beginning the same way
-  (the same long system prompt, the same earlier turns) probably still holds that start in its
-  cache, and answers sooner. omnia-infer remembers which start it sent where; it never keeps the
-  text itself.
+- **The start of the prompt.** A copy that holds a prompt's start in its cache (the same long
+  system prompt, the same earlier turns) answers sooner. For vLLM models omnia-infer asks the
+  copies themselves what their caches hold, so it also knows what they have dropped; for other
+  models it remembers which start it sent where. It never keeps the text itself.
+- **How full each copy's cache is** (vLLM models): a copy with more of its cache free is
+  slightly preferred.
 - **The conversation.** A request that names its conversation, with an `X-Session-Id` header or
   the OpenAI `user` field, goes back to the copy that answered its last turn, for 10 minutes.
 - **How busy each copy is.** Both are weighed against the requests each copy has under way. A
@@ -157,7 +159,7 @@ changes them for one model, setting by setting:
 ```toml
 [routing]
 filters = ["free_slot", "balanced"]          # the default
-scorers = { prefix = 2.0, session = 1.0, load = 1.0 }
+scorers = { prefix = 2.0, session = 1.0, load = 1.0, kv_room = 0.5 }
 picker = "max_score"                         # or "round_robin"
 saturation = "shadow"                        # "off", "shadow" or "enforce"
 saturation_waiting = 8
@@ -170,7 +172,8 @@ scorers = { load = 1.0 }
 - `filters` drop the copies a request should not go to: `free_slot` (not a full copy while
   another has room) and `balanced` (not a copy too far ahead of the least busy one).
 - `scorers` say what counts, and how much: `prefix` (the start of the prompt), `session` (the
-  conversation) and `load` (the requests under way). A weight of 0 turns one off.
+  conversation), `load` (the requests under way) and `kv_room` (how much of a copy's cache is
+  free; vLLM models only). A weight of 0 turns one off.
 - `picker` chooses: `max_score` takes the best-scored copy; `round_robin` takes each copy in
   turn and ignores the scores.
 - The `[routing."qwen2.5-14b-instruct"]` table above goes back to the behaviour before 0.12:
@@ -187,6 +190,22 @@ requests at once with `429` and the code `queue_full`, instead of letting them w
 
 A setting omnia-infer cannot run (an unknown name, a negative weight, a misspelt setting) stops
 it at start with a message that names it.
+
+For a vLLM model with more than one copy, asking the copies what they hold is on by default. To
+turn it off for every vLLM model, and go back to remembering where each start was sent:
+
+```toml
+[engines.vllm]
+kv_events = false
+```
+
+A vLLM model can also keep part of its cache in the server's memory instead of dropping it,
+which helps when many long prompts share their starts: set `kv_cpu_gib` (GiB of memory for each
+copy) in the same table. A copy does not start when the server has less memory free than that.
+
+**Watch out:** the cache is shared by everyone who uses the server: one client's long prompt
+can make another client's identical start answer faster. Nothing of the text is shown to
+anyone, but the speed-up itself can be noticed.
 
 **Watch out:** turn `enforce` on only after watching the `shadow` counts on real traffic. With
 it on, a client gets `429` (try again after the `Retry-After` seconds) while every copy is busy;

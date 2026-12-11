@@ -796,6 +796,28 @@ counts every waiting request, whatever its tenant (`serve` warns once when `enfo
 `[tenants]`). Fairness is per room, so a noisy tenant can still fill the rooms of other
 replicas: 0.18's shared per-model room (late binding) is the real fix.
 
+**Since 0.17 (D25, D26).** For a pool whose engines publish KV events (vLLM with `max` above 1,
+`[engines.vllm] kv_events`), the `prefix` scorer is **precise**: it reads the engines' own
+index (`routing/kv_index.py`, section 6.6) instead of the router's memory of where it sent a
+prompt. A request reads as before; then, in `WorkerPool.forward` (an await, never inside
+`route()`), a prompt with at least one full 512-character chunk is tokenised by the
+least-loaded running replica's own `/tokenize` (the engine renders the chat template exactly as
+the request will be; 100 ms bound, else approximate) and keyed into 16-token blocks. When every
+candidate (after the full rooms and the filters) streams live events at the request's block
+size, `prefix` is the tier-weighted share of the prompt's blocks a replica holds as a leading
+run; otherwise, or for llama.cpp, MLX, a tokenize call that failed or a prompt with non-text
+parts, it is 0.12's approximate scorer, unchanged. A precise pick counts the blocks it predicts
+held (`omnia_infer_router_prefix_blocks_total`), notes the predicted cached tokens on the
+request for the reply's reported ones, and adds the prompt's blocks to the chosen replica as
+**speculative** entries for 10 s, so a burst sharing a new prefix follows the first pick before
+any event arrives. A new scorer, `kv_room` (`1 - kv_usage`, the engine's own gauge from the
+route table, 0.5 for a replica that has not said), weighs the engines' KV pressure; when no
+candidate has a gauge it is left out of the totals altogether, so a pool on llama.cpp, a fake
+engine or a desktop chooses exactly as 0.16 did (an oracle test). The default profile is
+`scorers = { prefix = 2.0, session = 1.0, load = 1.0, kv_room = 0.5 }`; a replica must hold
+about half the prompt to beat an idle peer, and a full hit loses to an idle peer once
+`balanced` drops it (more than `max(4, 25%)` above the least loaded). {{KVROOM_NOTE}}
+
 ### 6.3 Coordinator: scheduling and placement across nodes
 
 **Responsibilities**
@@ -1040,6 +1062,15 @@ agent; a replica spanning agents (multi-node tensor/pipeline parallel) is an ope
 registered engine. The worker front (`workers/server.py`) gains `/metrics` so non-LLM engines
 report load the same way.
 
+*As built in 0.17:* two capabilities are real. `kv_events`: `TextEngine.publishes_kv_events`
+(vLLM only); with its `kv_events` option on, a vLLM launch passes `--enable-prefix-caching`,
+`--enable-prompt-tokens-details` and `--kv-events-config` (ZeroMQ, a loopback endpoint of its
+own), and carries `WorkerLaunch.kv_events` (`EngineKvEvents`: the endpoint, the format `vllm`,
+the topic, and `/tokenize`) across the agent protocol (`agent.v1` field 8). `prefix_cache`: the
+engine's automatic prefix caching, reported per request as `usage.prompt_tokens_details.
+cached_tokens` and in aggregate as `vllm:prefix_cache_{queries,hits}_total`. A port the KV
+endpoint needs is checked like the engine's own (`PORT_IN_USE`).
+
 ### 6.6 KV cache management
 
 **Responsibilities.** Make a prompt's already-computed KV reusable: within a replica, across
@@ -1100,6 +1131,39 @@ KV floor) and is worth an experiment on the desktop, where many small models sha
 
 **Evolution.** New: the KV block index and prefix scorers in the router; KV tier options in the
 engine options for vLLM; placement counting host RAM and disk used by KV tiers.
+
+*As built in 0.17 (D25, D26):*
+
+- **Keys.** Omnia keys a block itself, from its token ids (`engines/kv/keys.py`,
+  `contracts/omnia/kv/v1/kv.proto`): `seed = blake2b-64("omnia.kv.v1" 0x1f model 0x1f
+  block_tokens)`, then each full block's key is `blake2b-64(parent ++ its ids as uint32 LE)`.
+  The gateway never reproduces an engine's own hashes, which change with its version and seed.
+- **The relay.** The engine (vLLM 0.16) publishes `BlockStored`, `BlockRemoved` and
+  `AllBlocksCleared` as MessagePack batches on a ZeroMQ PUB socket; on a plain loopback address
+  vLLM's publisher *connects*, so the agent listens there (ZMTP 3.0 and MessagePack on the
+  standard library, no thread, `engines/kv/`). Once a run is READY, its agent (`KvRelay`, in
+  every agent process, and in process for the desktop's `LocalAgent`) reads each message, maps
+  each engine hash to omnia's key (`KvKeyer`: a FIFO map of 131,072 entries per run, never pruned
+  on removal so a later chain finds its parent; a block with an unknown parent, a LoRA adapter
+  or a partial block is dropped and counted), and posts `omnia.kv.v1` batches to
+  `/omnia.kv.v1.KvEvents/Publish` every 100 ms or at 4,096 events (1 MiB). The first message,
+  a reconnect, a sequence gap or a payload that cannot be read makes the next batch carry
+  `reset`; a stale epoch answers `reregister`, which resets every stream.
+- **The index.** `KvFeed` applies each run's events to its pool's `KvBlockIndex` (held in the
+  router's `AffinityMemory`): per run, the keys held and the media each is held in (131,072,
+  FIFO beyond), speculative keys (16,384, 10 s each) and whether its stream is live; a node's
+  credential reaches only its own node's replicas. The pool keeps it to its running or starting
+  runs; a restart is a new generation, a new key and a new reset. Bound: `max_replicas ×
+  147,456` entries a pool.
+- **Speculation, tiers.** A precise pick adds the request's blocks to the chosen run for 10 s,
+  confirmed by its store. A block held on the CPU counts 0.5, on disk 0.25. The CPU tier is
+  vLLM's own native offloading (`[engines.vllm] kv_cpu_gib`, `--kv-offloading-size`): the launch
+  says its host RAM (`WorkerLaunch.host_mib`, `agent.v1` field 9) and an agent refuses a start
+  when its host has less free (`INSUFFICIENT_MEMORY`); placement does not plan for it yet. The
+  disk tier needs LMCache (compiled, not in the engine lock) and is not built.
+- **Tenants.** The index is tenant-blind, as the engine's cache is (section 10, question 8).
+- **llama.cpp and MLX** publish no events; their pools keep the approximate scorer and session
+  affinity.
 
 ### 6.7 Model registry and artifact store
 
@@ -1213,6 +1277,18 @@ are visible to any token with `models.read`, as all of `/metrics` is. The access
 (`cluster.admin`, not in the client) shows each tenant's terms, tokens, what it has left now and
 its usage per UTC day; `PUT` and `DELETE` change a tenant's own terms live. Without `[tenants]`
 `/metrics` and the access line are byte-equal to 0.15's.
+
+*As built in 0.17:* where engines publish KV events, `/metrics` gains, each at its first use:
+`omnia_infer_kv_events_total{model,kind}` (`stored`, `removed`, `cleared`, `reset`, `dropped`,
+`unknown`) and `omnia_infer_kv_index_blocks{model}`; `omnia_infer_router_prefix_blocks_total
+{model,mode,outcome}` (the blocks a precise pick predicts held); `omnia_infer_router_tokenize_total
+{model,outcome}` (`ok`, `timeout`, `error`, `unread`) with `omnia_infer_router_tokenize_seconds
+{model}`; and the cache-hit pair this section asks for, counted together for each request whose
+engine reports its cached tokens: `omnia_infer_router_cached_tokens_total{model,source}`
+(`predicted`, `reported`) and `omnia_infer_router_prompt_tokens_total{model}`. A desktop's
+`/metrics` is byte-equal to 0.16's. `bench --conversations N --turns T --turn-chars C` sends
+multi-turn chats that grow turn by turn, and its summary carries `cache_hit_rate` (the engine's
+cached over prompt tokens) when the engine reports them.
 
 **Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
 crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans
@@ -1858,6 +1934,9 @@ by `bench` and by logging each decision's scores.
 tokenizer or event stream, and is enough with few replicas. *Against:* misses evictions and
 cross-replica sharing; the precise index comes when vLLM/SGLang replicas exist in numbers.
 
+*0.17:* the precise variant is built (D25) for vLLM pools; the approximate memory stays the
+fallback whenever precise evidence is missing, and for llama.cpp and MLX.
+
 **D8. Installs stay explicit.** *For:* no surprise multi-gigabyte downloads, predictable disk
 use, matches 0.8's model. *Against:* a new node cannot serve a model until someone fetches it;
 `auto_fetch` is an opt-in.
@@ -1912,6 +1991,9 @@ table; mitigated by keeping the base layer in code (today's `Engine` classes).
 light, and every engine already serves the OpenAI API. *Against:* precise prefix routing needs
 the prompt's tokens; until it does, the router hashes text blocks (approximate) or uses KV events
 (precise, from the engine's own tokens). See open question 11.
+
+*0.17:* still in the engines (D26): the router asks the engine's own `/tokenize`, which also
+renders the chat template; the gateway carries no tokenizer.
 
 **D16. Every seam is a schema plus conformance vectors.** A seam between components is the data
 that crosses a process boundary, described by a schema in `contracts/` (D10) and proven by
@@ -1995,6 +2077,10 @@ and Python's float repr). *0.16:* the routing decisions are unchanged byte for b
 oracle test passes with no flow, and a fair room's answer reaches the router only as
 `queue_full`, an input the vectors already carry.
 
+*0.17:* with no live KV stream and no engine KV gauge every decision is 0.16's (the oracle
+test, every earlier vector); `kv_room.jsonl` and `kv_prefix.jsonl` pin the precise mode, a
+request's `blocks` and a step's engine state (`kv`).
+
 **D22. Tenants are token groups (0.16).** A tenant is a token's `tenant` field, else its name:
 every token is its own tenant unless the operator groups some. Terms live in `[tenants]` (every
 tenant's defaults) and `[tenants."<name>"]` (one tenant's own keys, laid over them key by key,
@@ -2025,6 +2111,9 @@ last seconds a quiet tenant's TTFT is bounded by one stream's length, not by its
 (measured: 0.94 s p99 against 5.0 s without fairness; an engine-level priority or preemption
 would be the next step).
 
+*0.17:* a request is tokenised after the quota gate admits it and before it takes a place in
+a room; the KV index is tenant-blind.
+
 **D24. Quotas are leases from the coordinator (0.16).** A `QuotaLedger` holds each tenant's
 buckets (requests and tokens a minute), its daily allowance (tokens a UTC day) and the
 concurrency slots each gateway holds; gateways lease allowances (`omnia.quota.v1` `Lease`) and
@@ -2037,6 +2126,29 @@ before 0.18 needs it, with a swap test of two gateway processes; a ledger restar
 under-admits. *Against:* until 0.18 the HTTP lease client is a test fake; a remote gateway's
 chunks make the bound per minute, not per instant; estimated usage (engines that report none in
 streams) makes token quotas approximate there.
+
+**D25. Precise prefix from engine events, keyed by the agent (0.17).** Each agent subscribes to
+its replicas' KV events (ZMTP on the standard library), keys every stored block with omnia's own
+chained hash over its token ids, and relays only the keys (`omnia.kv.v1`); the coordinator
+applies them to each pool's index. A pool routes precisely only when every candidate's stream
+is live at the request's block size; otherwise exactly as 0.12 did. *For:* the gateway learns
+what the engine evicted (D7's "against"), never reproduces an engine's hashes (they change with
+its version and its seed), and any engine whose events carry token ids fits behind one more
+batch reader; speculative entries keep a burst on one replica before its events arrive.
+*Against:* a stream per replica and an index per pool to keep bounded (FIFO caps, section
+6.13's trigger); events lag by up to a flush (100 ms); blocks whose content is not their token
+ids alone (multimodal, cache salts, LoRA) are keyed apart or dropped; a shadow radix tree alone
+was rejected (it cannot see evictions other traffic causes), so was a pyzmq relay process per
+replica (one more supervised process, for about 250 lines of ZMTP).
+
+**D26. The engine tokenises for the router (0.17).** Before routing, the pool asks one
+replica's `/tokenize` for the prompt's tokens, rendered by the engine's own template, only for
+a prompt with a full 512-character chunk and within 100 ms; anything else stays approximate.
+*For:* no tokenizer, template or compiled wheel in the gateway (D15, the desktop rule), and the
+tokens are exactly the engine's (the live check found every predicted key stored, and the
+predicted cached tokens equal to the reported ones). *Against:* one more request to an engine
+per routed request, measured against section 6.13's trigger; the next step if it is met is HF
+`tokenizers` in a process pool.
 
 ---
 
@@ -2059,7 +2171,9 @@ streams) makes token quotas approximate there.
 7. **Windows as an agent.** Engines differ (no vLLM on Windows); is a Windows agent a CPU and
    llama.cpp node only?
 8. **Tenant isolation of shared prefixes.** When is serving one tenant's cached prefix to
-   another acceptable, if ever?
+   another acceptable, if ever? *0.17:* deferred again: the cache stays shared across tenants,
+   as it is inside the engine, because vLLM's events cannot be told apart by salt and the
+   policy is still open.
 9. **Kubernetes depth.** Is the agent DaemonSet worth keeping on Kubernetes, or should engine
    pods be managed by Kubernetes directly with omnia-infer as gateway and endpoint picker only?
 10. **Pipelines in the gateway.** Do multi-model pipelines (voice turn, picture card) belong in
@@ -2067,7 +2181,8 @@ streams) makes token quotas approximate there.
 11. **Token-in, token-out.** Should the gateway render chat templates and tokenise (sending
     token ids to engines that accept them, as SGLang's gateway does), which makes precise prefix
     routing and tool-call parsing engine-independent, at the cost of carrying tokenizers and
-    templates per model in the gateway?
+    templates per model in the gateway? *0.17:* the interim answer is the engine's own
+    `/tokenize` (D26).
 12. **Capacity measurements.** Who produces the per-device `bench` tables a planner needs on a
     cluster with mixed hardware, and how stale may they be before they mislead?
 13. **Cost-weighted fair share.** 0.16 counts a request as one unit of a tenant's share. Should

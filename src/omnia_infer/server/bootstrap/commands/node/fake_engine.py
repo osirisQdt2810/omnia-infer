@@ -167,9 +167,9 @@ class FakeEngineServer:
     async def _prefill(self, request: dict) -> dict:
         """The prompt through the prefix cache, its uncached part's cost waited out; its
         usage's prompt figures."""
+        if self.cache is None:  # no prefix cache: no tokenizer either, as before 0.17
+            return {"prompt_tokens": 1}
         tokens = self.tokens_of(request)
-        if self.cache is None:
-            return {"prompt_tokens": len(tokens)}
         cached = self.cache.serve(tokens)
         self.queries += len(tokens)
         self.hits += cached
