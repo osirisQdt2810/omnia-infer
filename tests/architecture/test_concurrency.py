@@ -18,7 +18,8 @@ from tests.architecture.source_tree import SourceTree, synthetic_tree
 TREE = SourceTree()
 #: The hot path and the control loops: one event loop each, no threads.
 ONE_LOOP = ("server/api/", "server/services/", "inference/serving/", "inference/agents/",
-            "inference/bench/", "server/bootstrap/listener.py")
+            "inference/bench/", "server/bootstrap/listener.py", "server/bootstrap/gateway/",
+            "server/bootstrap/commands/node/gateway.py")
 #: Modules that start threads or pools of their own.
 THREADED = frozenset({"threading", "_thread", "concurrent", "multiprocessing"})
 

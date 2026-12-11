@@ -4,6 +4,7 @@ check, the ``[context]`` check, the log format, then the gateway's shape (§2.9,
 
     ServerRunner          serves until told to stop; returns the exit code
     ServerAlreadyRunning  another gateway holds this home, or its port is taken
+    StdinWatch            stops the server gracefully, models first, once stdin reaches its end
     PORT_IN_USE, HOME_IN_USE  ``serve``'s exit codes for those two refusals
 
 Every log line, uvicorn's own included, goes to stderr through the one handler
@@ -15,6 +16,9 @@ With ``[nodes] listen`` other machines' agents dial a listener of their own (the
 
 from __future__ import annotations
 
+import os
+import sys
+import threading
 from typing import TYPE_CHECKING
 
 from omnia_infer.core.home import HomeInUse, HomeLock, LoggingStore
@@ -22,8 +26,27 @@ from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.telemetry import LogSetup
 
 if TYPE_CHECKING:
+    import uvicorn
+
     from omnia_infer.server.bootstrap.container import Container
     from omnia_infer.server.bootstrap.gateway import Gateway
+
+
+class StdinWatch:
+    def __init__(self, server: "uvicorn.Server") -> None:
+        self._server = server
+
+    def start(self) -> None:
+        threading.Thread(target=self._watch, name="exit-with-stdin", daemon=True).start()
+
+    def _watch(self) -> None:
+        try:
+            fd = sys.stdin.fileno() if sys.stdin is not None else -1
+            while fd >= 0 and os.read(fd, 4096):
+                pass
+        except (OSError, ValueError):
+            pass
+        self._server.should_exit = True
 
 
 #: ``serve``'s exit code when something already listens on its port, or the home is in use.
