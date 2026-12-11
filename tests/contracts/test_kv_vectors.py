@@ -44,3 +44,52 @@ def test_the_render_vectors_cover_the_rules():
     assert {p.stem for p in RENDER} >= {"chat_defaults", "chat_template_fields",
                                         "chat_image_part", "completion_prompt",
                                         "completion_prompt_list", "embeddings"}
+
+
+@pytest.mark.parametrize("path", TOKENIZER, ids=lambda p: p.stem)
+def test_each_recorded_tokenize_answer_keys_as_its_vector(path):
+    """Recorded live (vLLM 0.16): the tokens its ``/tokenize`` answered, read as the router reads
+    them, key as the engine's stored blocks did."""
+    vector = json.loads(path.read_text(encoding="utf-8"))
+    tokens = TokenizeCall.tokens(json.dumps({"tokens": vector["tokens"]}).encode())
+    keys = BlockKeys.of(vector["model"], vector["block_tokens"], tokens)
+    assert [BlockKeys.hex(k) for k in keys] == vector["keys"]
+    assert vector["tokenize"]["add_generation_prompt"] is True
+
+
+def test_there_are_six_recorded_tokenizer_vectors():
+    assert len(TOKENIZER) == 6
+
+
+STREAMS = sorted((VECTORS / "streams").glob("*.jsonl"))
+
+
+class _Clock:
+    now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.mark.parametrize("path", STREAMS, ids=lambda p: p.stem)
+def test_each_stream_reads_in_the_index_as_its_vector(path):
+    """Batches applied as the coordinator applies them (``KvFeed.apply``), then what one run
+    holds of a request's blocks: ``[leading blocks, tier-weighted value]``."""
+    from omnia_infer.inference.engines.kv import KV_WIRE, ReplicaKvEvents
+    from omnia_infer.inference.serving.kv_feed import KvFeed
+    from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
+
+    clock = _Clock()
+    index, feed = KvBlockIndex(clock), KvFeed(lambda: ())
+    for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+        step = json.loads(line)
+        if "apply" in step:
+            run = KV_WIRE.decode(ReplicaKvEvents, step["apply"])
+            feed.apply(index, run, run.model)
+        elif "speculate" in step:
+            index.speculate("r#1/1", [BlockKeys.parse(k) for k in step["speculate"]])
+        elif "advance" in step:
+            clock.now += step["advance"]
+        else:
+            got = index.run("r#1/1", [BlockKeys.parse(k) for k in step["run"]])
+            assert list(got) == step["expect"], line

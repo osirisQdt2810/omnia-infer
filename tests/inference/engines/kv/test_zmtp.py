@@ -201,10 +201,11 @@ async def test_our_pub_dials_a_libzmq_sub():
     sub.setsockopt(zmq.SUBSCRIBE, b"")
     publisher = ZmtpPublisher("127.0.0.1", port)
     publisher.start()
+    receiving = asyncio.ensure_future(sub.recv_multipart())  # libzmq acts only when used
     try:
         await asyncio.wait_for(publisher.subscribed(), 5)
         await publisher.publish([b"", b"x" * 300, b"end"])
-        assert await asyncio.wait_for(sub.recv_multipart(), 5) == [b"", b"x" * 300, b"end"]
+        assert await asyncio.wait_for(receiving, 5) == [b"", b"x" * 300, b"end"]
     finally:
         await publisher.aclose()
         sub.close(linger=0)

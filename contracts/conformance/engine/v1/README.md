@@ -35,5 +35,7 @@ ZeroMQ message as the engine sent it (`seq`, its 8-byte big-endian sequence numb
   ignored.
 - The stream's first message carries `reset`, and so does the first after a sequence gap or
   after a payload that could not be read (which relays nothing).
+- `vllm-0.16.0/live_capture.jsonl` was recorded from a real vLLM 0.16.0; the others are
+  synthetic, one rule each.
 
 Python's runs: `tests/contracts/test_engine_gauges.py`, `tests/contracts/test_engine_kv_events.py`.

@@ -34,4 +34,4 @@ def test_each_stream_relays_as_expected(path):
 def test_the_vectors_cover_the_stream_rules():
     names = {p.stem for p in STREAMS}
     assert {"store_then_extend", "unknown_parent_dropped", "gap_resets", "malformed_resets",
-            "int_hashes"} <= names
+            "int_hashes", "live_capture"} <= names
