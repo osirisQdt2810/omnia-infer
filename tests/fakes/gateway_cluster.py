@@ -120,6 +120,8 @@ class FakeGatewayCluster:
 
     #: How long the workers may take to be ready (a slow runner starts Python slowly).
     ready_seconds = 120.0
+    #: How long stopping may take before it fails (a drain that never ends).
+    stop_seconds = 90.0
 
     def __init__(self, root: Path, *, workers: int = 3, config: str = "") -> None:
         """``config``: the scratch home's ``config.toml`` (``[tenants]``, ``[queue]`` ...)."""
@@ -158,7 +160,14 @@ class FakeGatewayCluster:
         """Drain every worker, then stop the supervisor (its agents and models)."""
         if self._server is not None:
             server, self._server = self._server, None
-            await server.shutdown(sockets=self._sockets)
+            try:  # bounded: a hang fails here, naming who did not exit, not the whole run
+                await asyncio.wait_for(server.shutdown(sockets=self._sockets),
+                                       self.stop_seconds)
+            except asyncio.TimeoutError:
+                left = [m.spec.worker_id for m in self.fleet._members if m.tree is not None]
+                self.fleet.kill()
+                raise AssertionError(f"the supervisor did not stop within "
+                                     f"{self.stop_seconds:.0f}s; workers left: {left}") from None
         for sock in self._sockets:
             with contextlib.suppress(Exception):
                 sock.close()

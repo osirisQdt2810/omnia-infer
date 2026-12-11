@@ -21,6 +21,7 @@ from omnia_infer.server.bootstrap.commands.node.gateway import (
     COMMAND_ENV,
     SECRET_ENV,
     GatewayCommand,
+    GatewayWorkerProcess,
 )
 from omnia_infer.server.bootstrap.gateway import GatewayWorkerSpec, SharedListener
 from omnia_infer.server.bootstrap.listener import SideListener
@@ -189,3 +190,22 @@ async def test_a_worker_run_in_process_serves_health_relays_the_rest_and_drains(
         running.cancel()
         await admin.stop()
         await supervisor.stop()
+
+
+def test_on_windows_a_worker_runs_a_selector_loop_never_the_proactor(tmp_path, monkeypatch):
+    """Found on CI's Windows leg: the proactor closed the shared socket for good on a queued
+    connection reset (``WinError 64``) when a sibling was killed, and its worker accepted
+    nothing more. A selector loop logs it and accepts on."""
+    assert GatewayWorkerProcess.loop_factory("nt") is asyncio.SelectorEventLoop
+    assert GatewayWorkerProcess.loop_factory("posix") is None
+    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+    seen = []
+
+    async def run():
+        seen.append(type(asyncio.get_running_loop()))
+        return 7
+
+    monkeypatch.setattr(worker, "_run", run)
+    monkeypatch.setattr(GatewayWorkerProcess, "loop_factory",
+                        staticmethod(lambda os_name=os.name: asyncio.SelectorEventLoop))
+    assert worker.run() == 7 and issubclass(seen[0], asyncio.SelectorEventLoop)

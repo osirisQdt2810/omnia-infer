@@ -202,9 +202,10 @@ async def _hit_rate(url_or_app, token: str, engines: list[ClusterEngine]) -> flo
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=url_or_app),
                                          base_url="http://gw", headers={
                                              "Authorization": f"Bearer {token}"}) as client:
-                response = await client.post("/v1/chat/completions", json={
+                # in process (ASGI) httpx has no timeout of its own: bounded here
+                response = await asyncio.wait_for(client.post("/v1/chat/completions", json={
                     "model": "fake", "max_tokens": 1,
-                    "messages": [{"role": "user", "content": prompt}]})
+                    "messages": [{"role": "user", "content": prompt}]}), 60)
         assert response.status_code == 200
     return sum(e.hits for e in engines) / sum(e.queries for e in engines)
 

@@ -23,7 +23,7 @@ import os
 import ssl
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Callable, Optional, Union
 
 from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
 
@@ -106,7 +106,26 @@ class GatewayWorkerProcess:
 
     def run(self) -> int:
         """Until drained, or its supervisor is gone; the exit code."""
-        return asyncio.run(self._run())
+        factory = self.loop_factory()
+        if factory is None:
+            return asyncio.run(self._run())
+        loop = factory()
+        try:
+            asyncio.set_event_loop(loop)
+            return loop.run_until_complete(self._run())
+        finally:
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            asyncio.set_event_loop(None)
+            loop.close()
+
+    @staticmethod
+    def loop_factory(os_name: str = os.name) -> Optional[Callable[[], asyncio.AbstractEventLoop]]:
+        """Its event loop's class: on Windows a selector loop, never the proactor (None: the
+        default). The proactor closes a listening socket for good on any accept error, and on
+        the shared socket a connection reset while queued (a sibling killed with it half
+        accepted: ``WinError 64``) is one, so the worker would live on accepting nothing. A
+        selector loop logs it and accepts on."""
+        return asyncio.SelectorEventLoop if os_name == "nt" else None
 
     async def _run(self) -> int:
         import omnia_infer

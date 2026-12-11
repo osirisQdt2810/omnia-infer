@@ -89,6 +89,11 @@ async def test_a_worker_killed_mid_load_loses_only_its_own_connections(tmp_path,
         sent = [asyncio.ensure_future(_chat(cluster.url, token)) for _ in range(6)]
         await _until(lambda: sum(e.running for e in engines) == 4 and pool.waiting() == 2)
         victim = _holding(cluster)
+        broker = cluster.channel._broker
+        # Its own: what it holds and what it waits for (how the kernel spread the six
+        # connections is its own business: on Windows one worker may take them all).
+        own = (sum(1 for worker, _n in broker._tickets if worker == victim)
+               + sum(1 for worker, _c in broker._calls if worker == victim))
         member = _member(cluster, victim)
         old_pid = member.tree.pid
         member.tree.kill()
@@ -99,7 +104,7 @@ async def test_a_worker_killed_mid_load_loses_only_its_own_connections(tmp_path,
                 engine.step.release()
         answers = await asyncio.gather(*sent)
         failed = [a for a in answers if isinstance(a, httpx.TransportError)]
-        assert 1 <= len(failed) < 6
+        assert 1 <= len(failed) == own
         assert all(a.status_code == 200 for a in answers if not isinstance(a, Exception))
         await _until(lambda: pool.in_flight() == 0 and pool.waiting() == 0)
         await _until(lambda: victim in cluster.channel.ready()
