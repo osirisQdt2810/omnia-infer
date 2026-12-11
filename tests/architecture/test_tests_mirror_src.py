@@ -18,8 +18,7 @@ from tests.architecture.source_tree import SOURCE
 TESTS = Path(__file__).resolve().parents[1]
 #: ``tests/`` files about the repository itself, not one module.
 REPOSITORY_TESTS = frozenset({"test_repository.py", "test_version_lockstep.py",
-                              "test_lock_engines.py", "test_review_shards.py",
-                              "test_review_gate.py", "test_private_denylist.py"})
+                              "test_lock_engines.py", "test_private_denylist.py"})
 #: ``tests/`` folders about the repository, not a module: its architecture, its contracts.
 NOT_MIRRORED = frozenset({"architecture", "contracts"})
 
