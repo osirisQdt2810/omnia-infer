@@ -283,11 +283,12 @@ class WorkerPoolFactory:
         return options
 
     def _kv_events(self, engine, model_id: str, options: dict) -> None:
-        """An engine that publishes KV events does so for a model that may run more than one
-        replica (D25: what precise routing reads), unless ``[engines.<engine>] kv_events`` or
-        the model's own options say otherwise."""
-        if getattr(engine, "publishes_kv_events", False):
-            options.setdefault("kv_events", self.replica_store.max_replicas(model_id) > 1)
+        """KV events are asked for (``[engines.vllm] kv_events = true``, D25) only where precise
+        routing can read them: an engine that publishes them, for a model that may run more
+        than one replica; a model of one replica runs as before, whatever is set."""
+        if getattr(engine, "publishes_kv_events", False) and options.get("kv_events") \
+                and self.replica_store.max_replicas(model_id) <= 1:
+            options["kv_events"] = False
 
     def _engine_defaults(self, engine_name: str) -> dict:
         """``[engines.<engine_name>]`` in ``config.toml``: defaults for that engine's options."""

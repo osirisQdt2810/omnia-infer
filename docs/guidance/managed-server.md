@@ -142,8 +142,6 @@ With more than one copy allowed, omnia-infer chooses a copy for each request:
   system prompt, the same earlier turns) answers sooner. For vLLM models omnia-infer asks the
   copies themselves what their caches hold, so it also knows what they have dropped; for other
   models it remembers which start it sent where. It never keeps the text itself.
-- **How full each copy's cache is** (vLLM models): a copy with more of its cache free is
-  slightly preferred.
 - **The conversation.** A request that names its conversation, with an `X-Session-Id` header or
   the OpenAI `user` field, goes back to the copy that answered its last turn, for 10 minutes.
 - **How busy each copy is.** Both are weighed against the requests each copy has under way. A
@@ -159,7 +157,7 @@ changes them for one model, setting by setting:
 ```toml
 [routing]
 filters = ["free_slot", "balanced"]          # the default
-scorers = { prefix = 2.0, session = 1.0, load = 1.0, kv_room = 0.5 }
+scorers = { prefix = 2.0, session = 1.0, load = 1.0 }
 picker = "max_score"                         # or "round_robin"
 saturation = "shadow"                        # "off", "shadow" or "enforce"
 saturation_waiting = 8
@@ -173,7 +171,8 @@ scorers = { load = 1.0 }
   another has room) and `balanced` (not a copy too far ahead of the least busy one).
 - `scorers` say what counts, and how much: `prefix` (the start of the prompt), `session` (the
   conversation), `load` (the requests under way) and `kv_room` (how much of a copy's cache is
-  free; vLLM models only). A weight of 0 turns one off.
+  free; vLLM models only, off unless you give it a weight, such as `kv_room = 0.5`). A weight
+  of 0 turns one off.
 - `picker` chooses: `max_score` takes the best-scored copy; `round_robin` takes each copy in
   turn and ignores the scores.
 - The `[routing."qwen2.5-14b-instruct"]` table above goes back to the behaviour before 0.12:

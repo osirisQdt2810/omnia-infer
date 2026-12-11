@@ -813,10 +813,12 @@ request for the reply's reported ones, and adds the prompt's blocks to the chose
 any event arrives. A new scorer, `kv_room` (`1 - kv_usage`, the engine's own gauge from the
 route table, 0.5 for a replica that has not said), weighs the engines' KV pressure; when no
 candidate has a gauge it is left out of the totals altogether, so a pool on llama.cpp, a fake
-engine or a desktop chooses exactly as 0.16 did (an oracle test). The default profile is
-`scorers = { prefix = 2.0, session = 1.0, load = 1.0, kv_room = 0.5 }`; a replica must hold
-about half the prompt to beat an idle peer, and a full hit loses to an idle peer once
-`balanced` drops it (more than `max(4, 25%)` above the least loaded). {{KVROOM_NOTE}}
+engine or a desktop chooses exactly as 0.16 did (an oracle test). The default profile stays
+0.16's, `scorers = { prefix = 2.0, session = 1.0, load = 1.0 }`: a replica must hold about half
+the prompt to beat an idle peer, and a full hit loses to an idle peer once `balanced` drops it
+(more than `max(4, 25%)` above the least loaded). `kv_room` is registered but weighs 0 unless a
+profile names it: the live ablation (W1b, section 6.13) found 0.5 no better than 0 (hit rate
+0.80 against 0.81, TTFT p50 1.58 s against 1.58 s), so it is not turned on by default.
 
 ### 6.3 Coordinator: scheduling and placement across nodes
 

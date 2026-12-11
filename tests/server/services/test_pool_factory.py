@@ -256,24 +256,26 @@ class TestVllm:
 
 
 class TestKvEvents:
-    """0.17 (D25): a vLLM model that may run more than one replica publishes its KV events; one
-    replica, or ``[engines.vllm] kv_events = false``, does not; llama.cpp never does."""
+    """0.17 (D25): KV events are opt-in (``[engines.vllm] kv_events = true``), and then only
+    for a vLLM model that may run more than one replica; llama.cpp never publishes them."""
 
     @staticmethod
     def _launch(tmp_path, config=""):
         _home(tmp_path).config_file.write_text(config, encoding="utf-8")
         return _launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU, env=_env("cuda"))[2]
 
-    def test_a_pool_of_several_publishes(self, tmp_path):
+    def test_off_by_default_even_for_several_replicas(self, tmp_path):
         launch = self._launch(tmp_path, '[replicas."qwen2.5-14b-instruct"]\nmax = 2\n')
+        assert launch.kv_events is None and "--kv-events-config" not in launch.argv
+
+    def test_turned_on_a_pool_of_several_publishes(self, tmp_path):
+        on = '[engines.vllm]\nkv_events = true\n[replicas."qwen2.5-14b-instruct"]\nmax = 2\n'
+        launch = self._launch(tmp_path, on)
         assert launch.kv_events is not None and launch.kv_events.tokenize_path == "/tokenize"
         assert "--kv-events-config" in launch.argv
 
-    def test_one_replica_or_turned_off_publishes_nothing(self, tmp_path):
-        assert self._launch(tmp_path).kv_events is None
-        off = ('[engines.vllm]\nkv_events = false\n'
-               '[replicas."qwen2.5-14b-instruct"]\nmax = 2\n')
-        assert self._launch(tmp_path, off).kv_events is None
+    def test_turned_on_one_replica_publishes_nothing(self, tmp_path):
+        assert self._launch(tmp_path, "[engines.vllm]\nkv_events = true\n").kv_events is None
 
     def test_llama_cpp_publishes_nothing(self, tmp_path):
         _home(tmp_path).config_file.write_text(

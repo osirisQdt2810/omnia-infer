@@ -93,8 +93,8 @@ class VllmOptions:
     #: offload, 0 otherwise.
     cpu_offload_gb: float = 0.0
     #: Publish its prefix cache's KV events and report cached prompt tokens, for precise
-    #: routing (D25): on by default for a model that may run more than one replica
-    #: (``WorkerPoolFactory``), ``[engines.vllm] kv_events = false`` turns it off.
+    #: routing (D25): off unless ``[engines.vllm] kv_events = true`` (or the model's own
+    #: options), and then only for a model that may run more than one replica.
     kv_events: bool = False
     #: GiB of system RAM for a CPU tier of its KV cache (vLLM's native offloading,
     #: ``--kv-offloading-size``); 0: none. The launch says it as ``host_mib``.
