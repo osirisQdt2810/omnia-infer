@@ -232,3 +232,21 @@ async def test_a_prepaid_token_a_request_did_not_use_is_given_back():
     assert ledger.view("a")["tokens_left"] == 60
     (await gate.admit("a", "m")).end(Usage(10, 0))
     assert ledger.view("a")["tokens_left"] == 50
+
+
+async def test_an_attempt_another_limit_refuses_gives_its_grant_back():
+    """In process, a token (or a request) granted to an attempt the slot check then refuses
+    goes back at once: a refused attempt costs nothing (CodeRabbit, #58)."""
+    clock = Clock()
+    ledger = _ledger(clock, tokens_per_day=3, concurrent=1, requests_per_minute=10)
+    gate = QuotaGate(ledger, clock=clock)
+    running = await gate.admit("a", "m")
+    for _ in range(2):
+        with pytest.raises(OverQuota) as refused:
+            await gate.admit("a", "m")
+        assert refused.value.limit is Limit.CONCURRENT
+    assert ledger.view("a")["requests_left"] == 9
+    running.end(Usage(1, 0))
+    assert ledger.view("a")["tokens_left_today"] == 2
+    (await gate.admit("a", "m")).end(Usage(1, 0))
+    assert ledger.view("a")["tokens_left_today"] == 1

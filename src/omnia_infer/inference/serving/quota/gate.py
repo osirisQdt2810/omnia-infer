@@ -171,6 +171,8 @@ class QuotaGate:
             else:
                 short = list(self._wanted(held, terms))
             if short:
+                if self.exact and grant is not None:
+                    self._give_back_grant(tenant, held, grant)
                 limit = grant.short_of if grant is not None and grant.short_of else next(
                     iter(short))
                 retry = grant.retry_after_seconds if grant is not None else 0
@@ -195,6 +197,16 @@ class QuotaGate:
         if Limit.CONCURRENT in terms.limited and held.slots <= held.in_flight:
             wanted[Limit.CONCURRENT] = 1
         return wanted
+
+    def _give_back_grant(self, tenant: str, held: _Held, grant: Grant) -> None:
+        """In process, an attempt another limit refused: what this lease granted it goes back
+        at once, so a refused attempt costs no allowance."""
+        held.requests -= grant.requests
+        held.tokens -= grant.tokens
+        held.slots -= grant.slots
+        self._report_now(TenantLease(tenant, slots_held=held.slots, spent=held.spent,
+                                     return_requests=grant.requests,
+                                     return_tokens=grant.tokens))
 
     @staticmethod
     def _granted(grant: Optional[Grant], limit: Limit) -> int:
