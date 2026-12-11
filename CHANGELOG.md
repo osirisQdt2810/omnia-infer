@@ -33,6 +33,12 @@ hold across all workers exactly as in one process. It is off until `[gateway] wo
 
 ### Fixed
 
+- **A burst of requests on free slots was refused** (`queue_full`) on Python 3.10 and 3.11
+  (the deployment's): every request of the burst counted itself as waiting until the event
+  loop ran it, so 17 requests arriving together filled a 16-deep room with every slot free
+  (40 at once on 256 free slots refused 24; found by the live check, where 64 clients starting
+  together met 7 or 8 refusals on 0.17.0 too). A free slot is now taken at once; on Python
+  3.12 and later nothing changes.
 - **A quota gate leasing from a ledger in another process** (the remote mode of D24, first used
   in production by gateway workers) sends one ledger call at a time and takes what it reports
   as spent before the call goes: two concurrent calls could report the same spending twice, or
