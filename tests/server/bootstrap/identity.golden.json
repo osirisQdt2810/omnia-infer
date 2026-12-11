@@ -1,0 +1,1001 @@
+{
+ "plain": [
+  {
+   "body": "{\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion\", \"model\": \"chat-model\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"tok0 tok1 tok2 tok3 \"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 4, \"total_tokens\": 5}}",
+   "headers": [
+    [
+     "content-length",
+     "272"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-01"
+    ]
+   ],
+   "name": "chat non-stream",
+   "status": 200
+  },
+  {
+   "body": "data: {\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion.chunk\", \"model\": \"chat-model\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"tok0 \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion.chunk\", \"model\": \"chat-model\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"tok1 \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion.chunk\", \"model\": \"chat-model\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"tok2 \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion.chunk\", \"model\": \"chat-model\", \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"tok3 \"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion.chunk\", \"model\": \"chat-model\", \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"length\"}]}\n\ndata: [DONE]\n\n",
+   "headers": [
+    [
+     "content-type",
+     "text/event-stream; charset=utf-8"
+    ],
+    [
+     "x-request-id",
+     "identity-02"
+    ]
+   ],
+   "name": "chat stream",
+   "status": 200
+  },
+  {
+   "body": "{\"data\":[{\"index\":0,\"embedding\":[0.0,0.5],\"object\":\"embedding\"}],\"model\":\"embed-model\",\"object\":\"list\"}",
+   "headers": [
+    [
+     "content-length",
+     "103"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-03"
+    ]
+   ],
+   "name": "embeddings",
+   "status": 200
+  },
+  {
+   "body": "{\"error\":{\"message\":\"the queue is full; try again shortly\",\"type\":\"queue_full\",\"code\":\"queue_full\",\"param\":null}}",
+   "headers": [
+    [
+     "retry-after",
+     "5"
+    ],
+    [
+     "content-length",
+     "113"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-04"
+    ]
+   ],
+   "name": "queue_full",
+   "status": 503
+  },
+  {
+   "body": "{\"error\":{\"message\":\"every replica of 'busy-model' has 1 or more requests waiting; try again shortly\",\"type\":\"queue_full\",\"code\":\"queue_full\",\"param\":null,\"reason\":\"saturated\"}}",
+   "headers": [
+    [
+     "retry-after",
+     "5"
+    ],
+    [
+     "content-length",
+     "177"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-07"
+    ]
+   ],
+   "name": "saturated",
+   "status": 429
+  },
+  {
+   "body": "{\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion\", \"model\": \"busy-model\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"tok0 tok1 tok2 tok3 \"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 4, \"total_tokens\": 5}}",
+   "headers": [
+    [
+     "content-length",
+     "272"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-05"
+    ]
+   ],
+   "name": "saturated held",
+   "status": 200
+  },
+  {
+   "body": "{\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion\", \"model\": \"busy-model\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"tok0 tok1 tok2 tok3 \"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 4, \"total_tokens\": 5}}",
+   "headers": [
+    [
+     "content-length",
+     "272"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-06"
+    ]
+   ],
+   "name": "saturated waiting",
+   "status": 200
+  },
+  {
+   "body": "{\"error\":{\"message\":\"'cold-model' is still loading: not loaded within 0s; it may still be loading, try again shortly\",\"type\":\"model_not_ready\",\"code\":\"model_not_ready\",\"param\":null,\"model\":\"cold-model\",\"mode\":\"cpu\",\"missing\":\"load\"}}",
+   "headers": [
+    [
+     "retry-after",
+     "15"
+    ],
+    [
+     "content-length",
+     "233"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-08"
+    ]
+   ],
+   "name": "model_not_ready",
+   "status": 503
+  },
+  {
+   "body": "{\"error\":{\"message\":\"'no-such-model' is not a model this server has ever heard of\",\"type\":\"unknown_model\",\"code\":\"unknown_model\",\"param\":null,\"model\":\"no-such-model\"}}",
+   "headers": [
+    [
+     "content-length",
+     "167"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-09"
+    ]
+   ],
+   "name": "unknown_model",
+   "status": 400
+  },
+  {
+   "body": [
+    "# HELP omnia_infer_queue_wait_seconds Seconds a request waited before it was sent: at a draining pool's door, for its replica to load, or for a free slot.",
+    "# TYPE omnia_infer_queue_wait_seconds histogram",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"0.005\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"0.01\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"0.025\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"0.05\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"0.1\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"0.25\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"0.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"1.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"2.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"5.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"10.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"30.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"60.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"120.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"300.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"600.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"busy-model\",mode=\"cpu\",stage=\"slot\",le=\"+Inf\"} <timing>",
+    "omnia_infer_queue_wait_seconds_sum{model=\"busy-model\",mode=\"cpu\",stage=\"slot\"} <timing>",
+    "omnia_infer_queue_wait_seconds_count{model=\"busy-model\",mode=\"cpu\",stage=\"slot\"} 2.0",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.005\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.01\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.025\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.05\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.1\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.25\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"1.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"2.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"5.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"10.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"30.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"60.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"120.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"300.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"600.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"+Inf\"} <timing>",
+    "omnia_infer_queue_wait_seconds_sum{model=\"chat-model\",mode=\"cpu\",stage=\"slot\"} <timing>",
+    "omnia_infer_queue_wait_seconds_count{model=\"chat-model\",mode=\"cpu\",stage=\"slot\"} 2.0",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"0.005\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"0.01\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"0.025\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"0.05\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"0.1\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"0.25\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"0.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"1.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"2.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"5.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"10.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"30.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"60.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"120.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"300.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"600.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"embed-model\",mode=\"cpu\",stage=\"slot\",le=\"+Inf\"} <timing>",
+    "omnia_infer_queue_wait_seconds_sum{model=\"embed-model\",mode=\"cpu\",stage=\"slot\"} <timing>",
+    "omnia_infer_queue_wait_seconds_count{model=\"embed-model\",mode=\"cpu\",stage=\"slot\"} 1.0",
+    "# HELP omnia_infer_loads_total Replica starts, by how they ended.",
+    "# TYPE omnia_infer_loads_total counter",
+    "# HELP omnia_infer_load_seconds Seconds a successful start took, launch to healthy.",
+    "# TYPE omnia_infer_load_seconds histogram",
+    "# HELP omnia_infer_placements_total Seats found for a starting replica, by the step that found it.",
+    "# TYPE omnia_infer_placements_total counter",
+    "# HELP omnia_infer_placement_wait_seconds Seconds from asking for a seat to getting one.",
+    "# TYPE omnia_infer_placement_wait_seconds histogram",
+    "# HELP omnia_infer_router_picks_total Replicas the router chose, by the reason that decided.",
+    "# TYPE omnia_infer_router_picks_total counter",
+    "omnia_infer_router_picks_total{model=\"busy-model\",mode=\"cpu\",reason=\"only\"} 2.0",
+    "# HELP omnia_infer_router_prefix_chunks_total Prompt chunks the router predicted cached (matched) or not (missed) on the replica it chose.",
+    "# TYPE omnia_infer_router_prefix_chunks_total counter",
+    "# HELP omnia_infer_router_saturated_total Routes that found every replica saturated: counted only (shadow), or refused with 429.",
+    "# TYPE omnia_infer_router_saturated_total counter",
+    "omnia_infer_router_saturated_total{model=\"busy-model\",mode=\"cpu\",action=\"refused\"} 1.0",
+    "# HELP omnia_infer_build_info The gateway's version.",
+    "# TYPE omnia_infer_build_info gauge",
+    "omnia_infer_build_info{version=\"<version>\"} 1.0",
+    "# HELP omnia_infer_requests_total Requests answered.",
+    "# TYPE omnia_infer_requests_total counter",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"200\",model=\"busy-model\",mode=\"cpu\"} 2.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"200\",model=\"chat-model\",mode=\"cpu\"} 2.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"400\",model=\"\",mode=\"\"} 1.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"429\",model=\"busy-model\",mode=\"cpu\"} 1.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"503\",model=\"cold-model\",mode=\"cpu\"} 1.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"503\",model=\"full-model\",mode=\"cpu\"} 1.0",
+    "omnia_infer_requests_total{route=\"/v1/embeddings\",method=\"POST\",status=\"200\",model=\"embed-model\",mode=\"cpu\"} 1.0",
+    "# HELP omnia_infer_request_seconds Seconds from a request's arrival to its response's headers.",
+    "# TYPE omnia_infer_request_seconds histogram",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"\",mode=\"\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/chat/completions\",model=\"\",mode=\"\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/chat/completions\",model=\"\",mode=\"\"} 1.0",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/chat/completions\",model=\"busy-model\",mode=\"cpu\"} 3.0",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\"} 2.0",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/chat/completions\",model=\"cold-model\",mode=\"cpu\"} 1.0",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/chat/completions\",model=\"full-model\",mode=\"cpu\"} 1.0",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/embeddings\",model=\"embed-model\",mode=\"cpu\"} 1.0",
+    "# HELP omnia_infer_first_chunk_seconds Seconds from a streamed request's arrival to the first byte of its reply.",
+    "# TYPE omnia_infer_first_chunk_seconds histogram",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_first_chunk_seconds_bucket{model=\"chat-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_first_chunk_seconds_sum{model=\"chat-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_first_chunk_seconds_count{model=\"chat-model\",mode=\"cpu\"} 1.0",
+    "# HELP omnia_infer_stream_seconds Seconds from a streamed request's arrival to the end of its reply, or to the client going away.",
+    "# TYPE omnia_infer_stream_seconds histogram",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"0.005\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"0.01\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"0.025\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"0.05\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"0.1\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"0.25\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"0.5\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"1.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"2.5\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"5.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"10.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"30.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"60.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"120.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"300.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"600.0\"} <timing>",
+    "omnia_infer_stream_seconds_bucket{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\",le=\"+Inf\"} <timing>",
+    "omnia_infer_stream_seconds_sum{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\"} <timing>",
+    "omnia_infer_stream_seconds_count{model=\"chat-model\",mode=\"cpu\",outcome=\"completed\"} 1.0",
+    "# HELP omnia_infer_refusals_total Requests answered 'not now', by code.",
+    "# TYPE omnia_infer_refusals_total counter",
+    "omnia_infer_refusals_total{model=\"busy-model\",mode=\"cpu\",code=\"queue_full\"} 1.0",
+    "omnia_infer_refusals_total{model=\"cold-model\",mode=\"cpu\",code=\"model_not_ready\"} 1.0",
+    "omnia_infer_refusals_total{model=\"full-model\",mode=\"cpu\",code=\"queue_full\"} 1.0",
+    "# HELP omnia_infer_requests_in_flight Requests being served now.",
+    "# TYPE omnia_infer_requests_in_flight gauge",
+    "omnia_infer_requests_in_flight{model=\"busy-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_in_flight{model=\"chat-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_in_flight{model=\"cold-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_in_flight{model=\"embed-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_in_flight{model=\"full-model\",mode=\"cpu\"} 0.0",
+    "# HELP omnia_infer_requests_waiting Requests waiting now: for a slot, for their replica to start, or at a draining pool's door.",
+    "# TYPE omnia_infer_requests_waiting gauge",
+    "omnia_infer_requests_waiting{model=\"busy-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_waiting{model=\"chat-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_waiting{model=\"cold-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_waiting{model=\"embed-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_waiting{model=\"full-model\",mode=\"cpu\"} 0.0",
+    "# HELP omnia_infer_replicas Replicas, by state.",
+    "# TYPE omnia_infer_replicas gauge",
+    "omnia_infer_replicas{model=\"busy-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"busy-model\",mode=\"cpu\",state=\"starting\"} 0.0",
+    "omnia_infer_replicas{model=\"chat-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"chat-model\",mode=\"cpu\",state=\"starting\"} 0.0",
+    "omnia_infer_replicas{model=\"cold-model\",mode=\"cpu\",state=\"running\"} 0.0",
+    "omnia_infer_replicas{model=\"cold-model\",mode=\"cpu\",state=\"starting\"} 1.0",
+    "omnia_infer_replicas{model=\"embed-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"embed-model\",mode=\"cpu\",state=\"starting\"} 0.0",
+    "omnia_infer_replicas{model=\"full-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"full-model\",mode=\"cpu\",state=\"starting\"} 0.0"
+   ],
+   "headers": [
+    [
+     "content-length",
+     "<masked>"
+    ],
+    [
+     "content-type",
+     "text/plain; version=0.0.4; charset=utf-8"
+    ],
+    [
+     "x-request-id",
+     "identity-10"
+    ]
+   ],
+   "name": "metrics",
+   "status": 200
+  },
+  {
+   "body": {
+    "epoch": "<epoch>",
+    "models": [
+     {
+      "engine": "fake",
+      "kind": "text",
+      "limits": {
+       "load_wait_seconds": 300.0,
+       "queue_depth": 16,
+       "queue_timeout_seconds": 120.0,
+       "sequence_limit": 1
+      },
+      "max_replicas": 1,
+      "mode": "MODE_CPU",
+      "model": "busy-model",
+      "profile": {
+       "filters": [
+        "free_slot",
+        "balanced"
+       ],
+       "picker": "max_score",
+       "saturation": "SATURATION_MODE_ENFORCE",
+       "saturation_waiting": 1,
+       "scorers": [
+        {
+         "name": "prefix",
+         "weight": 2.0
+        },
+        {
+         "name": "session",
+         "weight": 1.0
+        },
+        {
+         "name": "load",
+         "weight": 1.0
+        }
+       ]
+      },
+      "replicas": [
+       {
+        "base_url": "<base_url>",
+        "key": "<key>",
+        "state": "ROUTE_STATE_READY"
+       }
+      ]
+     },
+     {
+      "engine": "fake",
+      "kind": "text",
+      "limits": {
+       "load_wait_seconds": 300.0,
+       "queue_depth": 16,
+       "queue_timeout_seconds": 120.0,
+       "sequence_limit": 4
+      },
+      "max_replicas": 1,
+      "mode": "MODE_CPU",
+      "model": "chat-model",
+      "replicas": [
+       {
+        "base_url": "<base_url>",
+        "key": "<key>",
+        "state": "ROUTE_STATE_READY"
+       }
+      ]
+     },
+     {
+      "engine": "fake",
+      "kind": "text",
+      "limits": {
+       "load_wait_seconds": 0.2,
+       "queue_depth": 16,
+       "queue_timeout_seconds": 120.0,
+       "sequence_limit": 1
+      },
+      "max_replicas": 1,
+      "mode": "MODE_CPU",
+      "model": "cold-model",
+      "replicas": [
+       {
+        "base_url": "<base_url>",
+        "key": "<key>",
+        "state": "ROUTE_STATE_STARTING"
+       }
+      ]
+     },
+     {
+      "engine": "fake",
+      "kind": "embeddings",
+      "limits": {
+       "load_wait_seconds": 300.0,
+       "queue_depth": 16,
+       "queue_timeout_seconds": 120.0,
+       "sequence_limit": 4
+      },
+      "max_replicas": 1,
+      "mode": "MODE_CPU",
+      "model": "embed-model",
+      "replicas": [
+       {
+        "base_url": "<base_url>",
+        "key": "<key>",
+        "state": "ROUTE_STATE_READY"
+       }
+      ]
+     },
+     {
+      "engine": "fake",
+      "kind": "text",
+      "limits": {
+       "load_wait_seconds": 300.0,
+       "queue_timeout_seconds": 120.0,
+       "sequence_limit": 1
+      },
+      "max_replicas": 1,
+      "mode": "MODE_CPU",
+      "model": "full-model",
+      "replicas": [
+       {
+        "base_url": "<base_url>",
+        "key": "<key>",
+        "state": "ROUTE_STATE_READY"
+       }
+      ]
+     }
+    ],
+    "version": "<version>"
+   },
+   "headers": [
+    [
+     "content-length",
+     "<masked>"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-11"
+    ]
+   ],
+   "name": "routes",
+   "status": 200
+  },
+  {
+   "body": "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"omnia-infer\",\"version\":\"<version>\"},\"paths\":{\"/admin/machine\":{\"get\":{\"summary\":\"Report\",\"description\":\"Probing runs real tools (nvidia-smi and the like), so it is done off the loop.\",\"operationId\":\"report_admin_machine_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/MachineReport\"}}}}}}},\"/admin/models\":{\"get\":{\"summary\":\"List Models\",\"description\":\"Every model this server may offer here, per mode: support, env, weights, what runs\\nand where. A token without the ``admin`` scope sees only each model's installed and\\nsupported modes (``can_manage`` false).\",\"operationId\":\"list_models_admin_models_get\",\"parameters\":[{\"name\":\"kind\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"string\",\"default\":\"\",\"title\":\"Kind\"}},{\"name\":\"mode\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"string\",\"default\":\"\",\"title\":\"Mode\"}},{\"name\":\"prepared\",\"in\":\"query\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"boolean\"},{\"type\":\"null\"}],\"title\":\"Prepared\"}},{\"name\":\"all\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"boolean\",\"default\":false,\"title\":\"All\"}},{\"name\":\"diagnostics\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"boolean\",\"default\":false,\"title\":\"Diagnostics\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/LibraryListing\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/models/{model_id}\":{\"get\":{\"summary\":\"One Model\",\"operationId\":\"one_model_admin_models__model_id__get\",\"parameters\":[{\"name\":\"model_id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Model Id\"}},{\"name\":\"diagnostics\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"boolean\",\"default\":false,\"title\":\"Diagnostics\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/LibraryModel\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}},\"delete\":{\"summary\":\"Remove\",\"description\":\"Remove a model's ``weights``, its ``env`` or ``all`` (both), in ``mode`` or every\\nmode. Weights serve every mode: removing them stops the model in each mode it runs in\\nfirst, and the job reports what was freed (``freed_mib``). The env is its ENGINE's for\\nthat mode, shared by every model that resolves to the same engine there (every Whisper\\nsize, say): removing it stops each of them in that mode and leaves all of them not\\nprepared.\",\"operationId\":\"remove_admin_models__model_id__delete\",\"parameters\":[{\"name\":\"model_id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Model Id\"}},{\"name\":\"mode\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"string\",\"default\":\"\",\"title\":\"Mode\"}},{\"name\":\"part\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"string\",\"default\":\"all\",\"title\":\"Part\"}}],\"responses\":{\"202\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Job\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/models/{model_id}/prepare\":{\"post\":{\"summary\":\"Prepare\",\"operationId\":\"prepare_admin_models__model_id__prepare_post\",\"parameters\":[{\"name\":\"model_id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Model Id\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/PrepareRequest\"}}}},\"responses\":{\"202\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Job\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/models/{model_id}/fetch\":{\"post\":{\"summary\":\"Fetch\",\"description\":\"Download a model's weights for ``mode``; once done, a request naming it in that mode\\nloads it. Its engine's env must be prepared for the mode first (``409\\nmodel_not_prepared``).\",\"operationId\":\"fetch_admin_models__model_id__fetch_post\",\"parameters\":[{\"name\":\"model_id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Model Id\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/FetchRequest\"}}}},\"responses\":{\"202\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Job\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/engines\":{\"get\":{\"summary\":\"List Engines\",\"operationId\":\"list_engines_admin_engines_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"$ref\":\"#/components/schemas/EngineInfo\"},\"type\":\"array\",\"title\":\"Response List Engines Admin Engines Get\"}}}}}}},\"/admin/jobs\":{\"get\":{\"summary\":\"List Jobs\",\"operationId\":\"list_jobs_admin_jobs_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"$ref\":\"#/components/schemas/Job\"},\"type\":\"array\",\"title\":\"Response List Jobs Admin Jobs Get\"}}}}}}},\"/admin/jobs/{job_id}\":{\"get\":{\"summary\":\"One Job\",\"operationId\":\"one_job_admin_jobs__job_id__get\",\"parameters\":[{\"name\":\"job_id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Job Id\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Job\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}},\"delete\":{\"summary\":\"Cancel\",\"operationId\":\"cancel_admin_jobs__job_id__delete\",\"parameters\":[{\"name\":\"job_id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Job Id\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Job\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/settings\":{\"get\":{\"summary\":\"Get Settings\",\"operationId\":\"get_settings_admin_settings_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ServerSettings\"}}}}}},\"put\":{\"summary\":\"Put Settings\",\"operationId\":\"put_settings_admin_settings_put\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ServerSettings\"}}},\"required\":true},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ServerSettings\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/status\":{\"get\":{\"summary\":\"Status\",\"description\":\"Every model and mode: where each replica runs, its load and its offload. A replica's\\n``argv`` (what it was started with, secrets masked) is shown to an admin token only;\\nany other token gets it empty.\",\"operationId\":\"status_admin_status_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ServerStatus\"}}}}}}},\"/admin/warm\":{\"post\":{\"summary\":\"Warm\",\"operationId\":\"warm_admin_warm_post\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"anyOf\":[{\"$ref\":\"#/components/schemas/WarmRequest\"},{\"type\":\"null\"}],\"title\":\"Body\"}}}},\"responses\":{\"202\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Response Warm Admin Warm Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/stop\":{\"post\":{\"summary\":\"Stop\",\"operationId\":\"stop_admin_stop_post\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"anyOf\":[{\"$ref\":\"#/components/schemas/StopRequest\"},{\"type\":\"null\"}],\"title\":\"Body\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Response Stop Admin Stop Post\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/admin/routes\":{\"get\":{\"summary\":\"The route table (admin)\",\"description\":\"The route table now: every model and mode, its replicas in order (their state, node,\\ndevice and engine gauges), its routing profile and admission limits.\",\"operationId\":\"routes_admin_routes_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Response Routes Admin Routes Get\"}}}}}}},\"/admin/nodes\":{\"get\":{\"summary\":\"The cluster's other machines (admin)\",\"description\":\"Each node: its state, why it was lost, its epoch, version, platform and proxy, how\\nlong since it reported, its devices and replicas, and what it holds installed.\",\"operationId\":\"list_nodes_admin_nodes_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"title\":\"Response List Nodes Admin Nodes Get\"}}}}}}},\"/admin/tenants\":{\"get\":{\"summary\":\"Every tenant (admin)\",\"description\":\"Each tenant: its terms, its tokens, what it has left now, its usage per UTC day.\",\"operationId\":\"list_tenants_admin_tenants_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"items\":{\"additionalProperties\":true,\"type\":\"object\"},\"type\":\"array\",\"title\":\"Response List Tenants Admin Tenants Get\"}}}}}}},\"/admin/tenants/{name}\":{\"get\":{\"summary\":\"One tenant (admin)\",\"operationId\":\"one_tenant_admin_tenants__name__get\",\"parameters\":[{\"name\":\"name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Name\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response One Tenant Admin Tenants  Name  Get\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}},\"put\":{\"summary\":\"Set a tenant's own terms (admin)\",\"description\":\"Its own ``[tenants.\\\"<name>\\\"]`` table, replaced by ``fields`` (weight, priority,\\nrequests_per_minute, tokens_per_minute, tokens_per_day, concurrent, models): written\\nto config.toml (the ``[tenants]`` tables are rewritten, comments in them dropped) and\\nin force at once.\",\"operationId\":\"put_tenant_admin_tenants__name__put\",\"parameters\":[{\"name\":\"name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Name\"}}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Fields\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Put Tenant Admin Tenants  Name  Put\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}},\"delete\":{\"summary\":\"Drop a tenant's own terms (admin)\",\"description\":\"Its own table dropped: it has the defaults again, at once.\",\"operationId\":\"delete_tenant_admin_tenants__name__delete\",\"parameters\":[{\"name\":\"name\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Name\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"additionalProperties\":true,\"title\":\"Response Delete Tenant Admin Tenants  Name  Delete\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/models\":{\"get\":{\"summary\":\"List Models\",\"operationId\":\"list_models_v1_models_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ModelList\"}}}}}}},\"/v1/models/{model_id}\":{\"get\":{\"summary\":\"One Model\",\"operationId\":\"one_model_v1_models__model_id__get\",\"parameters\":[{\"name\":\"model_id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\",\"title\":\"Model Id\"}}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ModelObject\"}}}},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/chat/completions\":{\"post\":{\"summary\":\"Chat\",\"operationId\":\"chat_v1_chat_completions_post\",\"parameters\":[{\"name\":\"X-Omnia-Mode\",\"in\":\"header\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\",\"title\":\"X-Omnia-Mode\"},\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\"}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ChatCompletionRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ChatCompletion\"}}}},\"503\":{\"description\":\"Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait.\"},\"404\":{\"description\":\"model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here.\"},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/completions\":{\"post\":{\"summary\":\"Complete\",\"operationId\":\"complete_v1_completions_post\",\"parameters\":[{\"name\":\"X-Omnia-Mode\",\"in\":\"header\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\",\"title\":\"X-Omnia-Mode\"},\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\"}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/CompletionRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Completion\"}}}},\"503\":{\"description\":\"Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait.\"},\"404\":{\"description\":\"model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here.\"},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/embeddings\":{\"post\":{\"summary\":\"Embed\",\"operationId\":\"embed_v1_embeddings_post\",\"parameters\":[{\"name\":\"X-Omnia-Mode\",\"in\":\"header\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\",\"title\":\"X-Omnia-Mode\"},\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\"}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/EmbeddingRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/EmbeddingList\"}}}},\"503\":{\"description\":\"Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait.\"},\"404\":{\"description\":\"model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here.\"},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/audio/transcriptions\":{\"post\":{\"summary\":\"Transcribe\",\"operationId\":\"transcribe_v1_audio_transcriptions_post\",\"parameters\":[{\"name\":\"X-Omnia-Mode\",\"in\":\"header\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\",\"title\":\"X-Omnia-Mode\"},\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\"}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{}}}},\"503\":{\"description\":\"Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait.\"},\"404\":{\"description\":\"model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here.\"},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/audio/speech\":{\"post\":{\"summary\":\"Speak\",\"operationId\":\"speak_v1_audio_speech_post\",\"parameters\":[{\"name\":\"X-Omnia-Mode\",\"in\":\"header\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\",\"title\":\"X-Omnia-Mode\"},\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\"}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/SpeechRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{}}}},\"503\":{\"description\":\"Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait.\"},\"404\":{\"description\":\"model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here.\"},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/audio/voices\":{\"get\":{\"summary\":\"Voices\",\"operationId\":\"voices_v1_audio_voices_get\",\"parameters\":[{\"name\":\"model\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"string\",\"default\":\"\",\"title\":\"Model\"}},{\"name\":\"X-Omnia-Mode\",\"in\":\"header\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\",\"title\":\"X-Omnia-Mode\"},\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\"}],\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/VoiceList\"}}}},\"503\":{\"description\":\"Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait.\"},\"404\":{\"description\":\"model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here.\"},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/v1/images/generations\":{\"post\":{\"summary\":\"Generate\",\"operationId\":\"generate_v1_images_generations_post\",\"parameters\":[{\"name\":\"X-Omnia-Mode\",\"in\":\"header\",\"required\":false,\"schema\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\",\"title\":\"X-Omnia-Mode\"},\"description\":\"cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.\"}],\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ImageRequest\"}}}},\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ImageList\"}}}},\"503\":{\"description\":\"Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait.\"},\"404\":{\"description\":\"model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here.\"},\"422\":{\"description\":\"Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/HTTPValidationError\"}}}}}}},\"/health\":{\"get\":{\"summary\":\"Health\",\"description\":\"No token needed: the server answers, and which version it is.\",\"operationId\":\"health_health_get\",\"responses\":{\"200\":{\"description\":\"Successful Response\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Health\"}}}}}}},\"/metrics\":{\"get\":{\"summary\":\"Metrics\",\"description\":\"Any valid token: the gateway's metrics, as Prometheus text. Requests, their waits\\nand durations, loads, placements and refusals, by route, model and mode; and the load\\nthe gateway counts right now.\",\"operationId\":\"metrics_metrics_get\",\"responses\":{\"200\":{\"description\":\"Prometheus text, format 0.0.4.\",\"content\":{\"text/plain\":{\"schema\":{\"type\":\"string\"}}}}}}}},\"components\":{\"schemas\":{\"Accelerators\":{\"properties\":{\"cuda_driver\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Cuda Driver\"},\"cuda_max\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Cuda Max\"},\"metal\":{\"type\":\"boolean\",\"title\":\"Metal\",\"default\":false},\"rocm\":{\"type\":\"boolean\",\"title\":\"Rocm\",\"default\":false},\"vulkan\":{\"type\":\"boolean\",\"title\":\"Vulkan\",\"default\":false}},\"type\":\"object\",\"title\":\"Accelerators\"},\"BackendInfo\":{\"properties\":{\"engine\":{\"type\":\"string\",\"title\":\"Engine\"},\"variant\":{\"type\":\"string\",\"title\":\"Variant\",\"default\":\"\"}},\"type\":\"object\",\"required\":[\"engine\"],\"title\":\"BackendInfo\",\"description\":\"Diagnostics only (``?diagnostics=true``, admin): which engine resolved, and its variant.\"},\"ChatChoice\":{\"properties\":{\"index\":{\"type\":\"integer\",\"title\":\"Index\"},\"message\":{\"$ref\":\"#/components/schemas/ChatMessage\"},\"finish_reason\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Finish Reason\"}},\"type\":\"object\",\"required\":[\"index\",\"message\"],\"title\":\"ChatChoice\"},\"ChatCompletion\":{\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"Id\"},\"model\":{\"type\":\"string\",\"title\":\"Model\",\"default\":\"\"},\"choices\":{\"items\":{\"$ref\":\"#/components/schemas/ChatChoice\"},\"type\":\"array\",\"title\":\"Choices\",\"default\":[]},\"created\":{\"type\":\"integer\",\"title\":\"Created\",\"default\":0},\"object\":{\"type\":\"string\",\"title\":\"Object\",\"default\":\"chat.completion\"}},\"type\":\"object\",\"required\":[\"id\"],\"title\":\"ChatCompletion\"},\"ChatCompletionRequest\":{\"properties\":{\"model\":{\"type\":\"string\",\"title\":\"Model\"},\"messages\":{\"items\":{\"$ref\":\"#/components/schemas/ChatMessage\"},\"type\":\"array\",\"title\":\"Messages\",\"default\":[]},\"stream\":{\"type\":\"boolean\",\"title\":\"Stream\",\"default\":false},\"temperature\":{\"anyOf\":[{\"type\":\"number\"},{\"type\":\"null\"}],\"title\":\"Temperature\"},\"max_tokens\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Max Tokens\"}},\"type\":\"object\",\"required\":[\"model\"],\"title\":\"ChatCompletionRequest\"},\"ChatMessage\":{\"properties\":{\"role\":{\"type\":\"string\",\"title\":\"Role\"},\"content\":{\"title\":\"Content\",\"default\":\"\"}},\"type\":\"object\",\"required\":[\"role\"],\"title\":\"ChatMessage\"},\"Completion\":{\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"Id\"},\"model\":{\"type\":\"string\",\"title\":\"Model\",\"default\":\"\"},\"choices\":{\"items\":{\"$ref\":\"#/components/schemas/CompletionChoice\"},\"type\":\"array\",\"title\":\"Choices\",\"default\":[]},\"created\":{\"type\":\"integer\",\"title\":\"Created\",\"default\":0},\"object\":{\"type\":\"string\",\"title\":\"Object\",\"default\":\"text_completion\"}},\"type\":\"object\",\"required\":[\"id\"],\"title\":\"Completion\"},\"CompletionChoice\":{\"properties\":{\"index\":{\"type\":\"integer\",\"title\":\"Index\"},\"text\":{\"type\":\"string\",\"title\":\"Text\"},\"finish_reason\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Finish Reason\"}},\"type\":\"object\",\"required\":[\"index\",\"text\"],\"title\":\"CompletionChoice\"},\"CompletionRequest\":{\"properties\":{\"model\":{\"type\":\"string\",\"title\":\"Model\"},\"prompt\":{\"title\":\"Prompt\",\"default\":\"\"},\"stream\":{\"type\":\"boolean\",\"title\":\"Stream\",\"default\":false},\"temperature\":{\"anyOf\":[{\"type\":\"number\"},{\"type\":\"null\"}],\"title\":\"Temperature\"},\"max_tokens\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}],\"title\":\"Max Tokens\"}},\"type\":\"object\",\"required\":[\"model\"],\"title\":\"CompletionRequest\"},\"CpuInfo\":{\"properties\":{\"cores\":{\"type\":\"integer\",\"title\":\"Cores\"},\"model\":{\"type\":\"string\",\"title\":\"Model\",\"default\":\"\"},\"load_1m\":{\"anyOf\":[{\"type\":\"number\"},{\"type\":\"null\"}],\"title\":\"Load 1M\"}},\"type\":\"object\",\"required\":[\"cores\"],\"title\":\"CpuInfo\"},\"DeviceStatus\":{\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"Id\"},\"backend\":{\"type\":\"string\",\"title\":\"Backend\"},\"busy\":{\"type\":\"boolean\",\"title\":\"Busy\",\"default\":false},\"memory_total_mib\":{\"type\":\"integer\",\"title\":\"Memory Total Mib\",\"default\":0},\"memory_used_mib\":{\"type\":\"integer\",\"title\":\"Memory Used Mib\",\"default\":0}},\"type\":\"object\",\"required\":[\"id\",\"backend\"],\"title\":\"DeviceStatus\"},\"DiskUsage\":{\"properties\":{\"weights_mib\":{\"type\":\"integer\",\"title\":\"Weights Mib\"},\"envs_mib\":{\"type\":\"integer\",\"title\":\"Envs Mib\"},\"free_mib\":{\"type\":\"integer\",\"title\":\"Free Mib\"}},\"type\":\"object\",\"required\":[\"weights_mib\",\"envs_mib\",\"free_mib\"],\"title\":\"DiskUsage\"},\"EmbeddingItem\":{\"properties\":{\"index\":{\"type\":\"integer\",\"title\":\"Index\"},\"embedding\":{\"items\":{\"type\":\"number\"},\"type\":\"array\",\"title\":\"Embedding\"},\"object\":{\"type\":\"string\",\"title\":\"Object\",\"default\":\"embedding\"}},\"type\":\"object\",\"required\":[\"index\",\"embedding\"],\"title\":\"EmbeddingItem\"},\"EmbeddingList\":{\"properties\":{\"data\":{\"items\":{\"$ref\":\"#/components/schemas/EmbeddingItem\"},\"type\":\"array\",\"title\":\"Data\",\"default\":[]},\"model\":{\"type\":\"string\",\"title\":\"Model\",\"default\":\"\"},\"object\":{\"type\":\"string\",\"title\":\"Object\",\"default\":\"list\"}},\"type\":\"object\",\"title\":\"EmbeddingList\"},\"EmbeddingRequest\":{\"properties\":{\"model\":{\"type\":\"string\",\"title\":\"Model\"},\"input\":{\"title\":\"Input\",\"default\":[]}},\"type\":\"object\",\"required\":[\"model\"],\"title\":\"EmbeddingRequest\"},\"EngineInfo\":{\"properties\":{\"name\":{\"type\":\"string\",\"title\":\"Name\"},\"kind\":{\"type\":\"string\",\"title\":\"Kind\"},\"label\":{\"type\":\"string\",\"title\":\"Label\"},\"modes\":{\"additionalProperties\":{\"$ref\":\"#/components/schemas/EngineModeSupport\"},\"type\":\"object\",\"title\":\"Modes\"}},\"type\":\"object\",\"required\":[\"name\",\"kind\",\"label\",\"modes\"],\"title\":\"EngineInfo\"},\"EngineModeSupport\":{\"properties\":{\"supported\":{\"type\":\"boolean\",\"title\":\"Supported\"},\"reason_code\":{\"type\":\"string\",\"title\":\"Reason Code\",\"default\":\"\"},\"reason\":{\"type\":\"string\",\"title\":\"Reason\",\"default\":\"\"},\"backend\":{\"type\":\"string\",\"title\":\"Backend\",\"default\":\"\"},\"installed\":{\"type\":\"boolean\",\"title\":\"Installed\",\"default\":false},\"disk_mib\":{\"type\":\"integer\",\"title\":\"Disk Mib\",\"default\":0},\"used_by\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Used By\",\"default\":[]}},\"type\":\"object\",\"required\":[\"supported\"],\"title\":\"EngineModeSupport\"},\"FetchRequest\":{\"properties\":{\"mode\":{\"type\":\"string\",\"title\":\"Mode\"}},\"type\":\"object\",\"required\":[\"mode\"],\"title\":\"FetchRequest\",\"description\":\"``POST /admin/models/{id}/fetch``: download its weights for ``mode`` (``cpu``/``gpu``).\\nIts engine's env must be prepared for that mode first (``409 model_not_prepared``).\"},\"GpuInfo\":{\"properties\":{\"backend\":{\"type\":\"string\",\"title\":\"Backend\"},\"index\":{\"type\":\"integer\",\"title\":\"Index\"},\"name\":{\"type\":\"string\",\"title\":\"Name\"},\"memory_total_mib\":{\"type\":\"integer\",\"title\":\"Memory Total Mib\"},\"memory_used_mib\":{\"type\":\"integer\",\"title\":\"Memory Used Mib\",\"default\":0},\"eligible\":{\"type\":\"boolean\",\"title\":\"Eligible\",\"default\":true},\"eligibility\":{\"type\":\"string\",\"title\":\"Eligibility\",\"default\":\"\"}},\"type\":\"object\",\"required\":[\"backend\",\"index\",\"name\",\"memory_total_mib\"],\"title\":\"GpuInfo\"},\"HTTPValidationError\":{\"properties\":{\"detail\":{\"items\":{\"$ref\":\"#/components/schemas/ValidationError\"},\"type\":\"array\",\"title\":\"Detail\"}},\"type\":\"object\",\"title\":\"HTTPValidationError\"},\"Health\":{\"properties\":{\"status\":{\"type\":\"string\",\"title\":\"Status\"},\"version\":{\"type\":\"string\",\"title\":\"Version\"}},\"type\":\"object\",\"required\":[\"status\",\"version\"],\"title\":\"Health\",\"description\":\"``GET /health`` (no token needed): the server answers, and which version it is \u2014 what a\\nclient reads to say plainly that a server is too old for it.\"},\"IdlePolicy\":{\"properties\":{\"minutes\":{\"type\":\"number\",\"title\":\"Minutes\",\"default\":30.0},\"by_device\":{\"additionalProperties\":{\"type\":\"number\"},\"type\":\"object\",\"title\":\"By Device\"}},\"type\":\"object\",\"title\":\"IdlePolicy\"},\"ImageData\":{\"properties\":{\"b64_json\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"B64 Json\"},\"url\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Url\"}},\"type\":\"object\",\"title\":\"ImageData\"},\"ImageList\":{\"properties\":{\"data\":{\"items\":{\"$ref\":\"#/components/schemas/ImageData\"},\"type\":\"array\",\"title\":\"Data\",\"default\":[]},\"created\":{\"type\":\"integer\",\"title\":\"Created\",\"default\":0}},\"type\":\"object\",\"title\":\"ImageList\"},\"ImageRequest\":{\"properties\":{\"model\":{\"type\":\"string\",\"title\":\"Model\"},\"prompt\":{\"type\":\"string\",\"title\":\"Prompt\"},\"n\":{\"type\":\"integer\",\"title\":\"N\",\"default\":1},\"size\":{\"type\":\"string\",\"title\":\"Size\",\"default\":\"1024x1024\"},\"response_format\":{\"type\":\"string\",\"title\":\"Response Format\",\"default\":\"b64_json\"}},\"type\":\"object\",\"required\":[\"model\",\"prompt\"],\"title\":\"ImageRequest\"},\"Job\":{\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"Id\"},\"kind\":{\"type\":\"string\",\"title\":\"Kind\"},\"target\":{\"type\":\"string\",\"title\":\"Target\"},\"state\":{\"type\":\"string\",\"title\":\"State\"},\"percent\":{\"type\":\"number\",\"title\":\"Percent\",\"default\":0.0},\"message\":{\"type\":\"string\",\"title\":\"Message\",\"default\":\"\"},\"error_code\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Error Code\"},\"freed_mib\":{\"type\":\"integer\",\"title\":\"Freed Mib\",\"default\":0}},\"type\":\"object\",\"required\":[\"id\",\"kind\",\"target\",\"state\"],\"title\":\"Job\"},\"LibraryListing\":{\"properties\":{\"models\":{\"items\":{\"$ref\":\"#/components/schemas/LibraryModel\"},\"type\":\"array\",\"title\":\"Models\"},\"disk\":{\"$ref\":\"#/components/schemas/DiskUsage\"},\"model_filter\":{\"type\":\"string\",\"title\":\"Model Filter\",\"default\":\"\"},\"can_manage\":{\"type\":\"boolean\",\"title\":\"Can Manage\",\"default\":false}},\"type\":\"object\",\"required\":[\"models\",\"disk\"],\"title\":\"LibraryListing\"},\"LibraryModel\":{\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"Id\"},\"kind\":{\"type\":\"string\",\"title\":\"Kind\"},\"name\":{\"type\":\"string\",\"title\":\"Name\"},\"licence\":{\"type\":\"string\",\"title\":\"Licence\"},\"size_mib\":{\"type\":\"integer\",\"title\":\"Size Mib\"},\"modes\":{\"additionalProperties\":{\"$ref\":\"#/components/schemas/ModelModeState\"},\"type\":\"object\",\"title\":\"Modes\"},\"language\":{\"type\":\"string\",\"title\":\"Language\",\"default\":\"\"},\"voices\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Voices\",\"default\":[]},\"family\":{\"type\":\"string\",\"title\":\"Family\",\"default\":\"\"},\"size_label\":{\"type\":\"string\",\"title\":\"Size Label\",\"default\":\"\"},\"installed_mib\":{\"type\":\"integer\",\"title\":\"Installed Mib\",\"default\":0}},\"type\":\"object\",\"required\":[\"id\",\"kind\",\"name\",\"licence\",\"size_mib\",\"modes\"],\"title\":\"LibraryModel\"},\"MachineReport\":{\"properties\":{\"os\":{\"type\":\"string\",\"title\":\"Os\"},\"arch\":{\"type\":\"string\",\"title\":\"Arch\"},\"python\":{\"type\":\"string\",\"title\":\"Python\"},\"cpu\":{\"$ref\":\"#/components/schemas/CpuInfo\"},\"ram_mib\":{\"type\":\"integer\",\"title\":\"Ram Mib\"},\"glibc\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Glibc\"},\"gpus\":{\"items\":{\"$ref\":\"#/components/schemas/GpuInfo\"},\"type\":\"array\",\"title\":\"Gpus\",\"default\":[]},\"accelerators\":{\"$ref\":\"#/components/schemas/Accelerators\"},\"mode_support\":{\"additionalProperties\":{\"$ref\":\"#/components/schemas/ModeSupportInfo\"},\"type\":\"object\",\"title\":\"Mode Support\"}},\"type\":\"object\",\"required\":[\"os\",\"arch\",\"python\",\"cpu\",\"ram_mib\"],\"title\":\"MachineReport\"},\"ModeSupportInfo\":{\"properties\":{\"supported\":{\"type\":\"boolean\",\"title\":\"Supported\"},\"reason_code\":{\"type\":\"string\",\"title\":\"Reason Code\",\"default\":\"\"},\"reason\":{\"type\":\"string\",\"title\":\"Reason\",\"default\":\"\"}},\"type\":\"object\",\"required\":[\"supported\"],\"title\":\"ModeSupportInfo\"},\"ModelList\":{\"properties\":{\"data\":{\"items\":{\"$ref\":\"#/components/schemas/ModelObject\"},\"type\":\"array\",\"title\":\"Data\",\"default\":[]},\"object\":{\"type\":\"string\",\"title\":\"Object\",\"default\":\"list\"}},\"type\":\"object\",\"title\":\"ModelList\"},\"ModelModeState\":{\"properties\":{\"availability\":{\"type\":\"string\",\"title\":\"Availability\"},\"reason_code\":{\"type\":\"string\",\"title\":\"Reason Code\",\"default\":\"\"},\"reason\":{\"type\":\"string\",\"title\":\"Reason\",\"default\":\"\"},\"viable\":{\"type\":\"boolean\",\"title\":\"Viable\",\"default\":true},\"needs_mib\":{\"type\":\"integer\",\"title\":\"Needs Mib\",\"default\":0},\"recommended\":{\"type\":\"boolean\",\"title\":\"Recommended\",\"default\":false},\"default\":{\"type\":\"boolean\",\"title\":\"Default\",\"default\":false},\"env\":{\"type\":\"string\",\"title\":\"Env\",\"default\":\"not_prepared\"},\"env_mib\":{\"type\":\"integer\",\"title\":\"Env Mib\",\"default\":0},\"supported\":{\"type\":\"boolean\",\"title\":\"Supported\",\"default\":false},\"installed\":{\"type\":\"boolean\",\"title\":\"Installed\",\"default\":false},\"weights\":{\"type\":\"string\",\"title\":\"Weights\",\"default\":\"absent\"},\"weights_mib\":{\"type\":\"integer\",\"title\":\"Weights Mib\",\"default\":0},\"job_id\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Job Id\"},\"loaded\":{\"type\":\"boolean\",\"title\":\"Loaded\",\"default\":false},\"device\":{\"type\":\"string\",\"title\":\"Device\",\"default\":\"\"},\"offload\":{\"type\":\"number\",\"title\":\"Offload\",\"default\":0.0},\"context_tokens\":{\"type\":\"integer\",\"title\":\"Context Tokens\",\"default\":0},\"ctx_size\":{\"type\":\"integer\",\"title\":\"Ctx Size\",\"default\":0},\"parallel\":{\"type\":\"integer\",\"title\":\"Parallel\",\"default\":0},\"kv_cache_type\":{\"type\":\"string\",\"title\":\"Kv Cache Type\",\"default\":\"\"},\"filtered\":{\"type\":\"boolean\",\"title\":\"Filtered\",\"default\":false},\"backend\":{\"anyOf\":[{\"$ref\":\"#/components/schemas/BackendInfo\"},{\"type\":\"null\"}]}},\"type\":\"object\",\"required\":[\"availability\"],\"title\":\"ModelModeState\"},\"ModelObject\":{\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"Id\"},\"kind\":{\"type\":\"string\",\"title\":\"Kind\",\"default\":\"\"},\"modes\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Modes\",\"default\":[]},\"loaded_modes\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Loaded Modes\",\"default\":[]},\"context_tokens\":{\"type\":\"integer\",\"title\":\"Context Tokens\",\"default\":0},\"max_output_tokens\":{\"type\":\"integer\",\"title\":\"Max Output Tokens\",\"default\":0},\"object\":{\"type\":\"string\",\"title\":\"Object\",\"default\":\"model\"},\"owned_by\":{\"type\":\"string\",\"title\":\"Owned By\",\"default\":\"omnia-infer\"}},\"type\":\"object\",\"required\":[\"id\"],\"title\":\"ModelObject\"},\"PrepareRequest\":{\"properties\":{\"modes\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Modes\"}},\"type\":\"object\",\"required\":[\"modes\"],\"title\":\"PrepareRequest\"},\"QueuePolicy\":{\"properties\":{\"depth\":{\"type\":\"integer\",\"title\":\"Depth\",\"default\":16},\"timeout_seconds\":{\"type\":\"number\",\"title\":\"Timeout Seconds\",\"default\":120.0}},\"type\":\"object\",\"title\":\"QueuePolicy\"},\"ReplicaStatus\":{\"properties\":{\"device\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Device\"},\"port\":{\"type\":\"integer\",\"title\":\"Port\",\"default\":0},\"running\":{\"type\":\"boolean\",\"title\":\"Running\",\"default\":false},\"starting\":{\"type\":\"boolean\",\"title\":\"Starting\",\"default\":false},\"in_flight\":{\"type\":\"integer\",\"title\":\"In Flight\",\"default\":0},\"argv\":{\"items\":{\"type\":\"string\"},\"type\":\"array\",\"title\":\"Argv\",\"default\":[]}},\"type\":\"object\",\"title\":\"ReplicaStatus\",\"description\":\"One replica of a model in one mode.\"},\"ServerSettings\":{\"properties\":{\"idle\":{\"$ref\":\"#/components/schemas/IdlePolicy\"},\"queue\":{\"$ref\":\"#/components/schemas/QueuePolicy\"}},\"type\":\"object\",\"title\":\"ServerSettings\"},\"ServerStatus\":{\"properties\":{\"version\":{\"type\":\"string\",\"title\":\"Version\"},\"api\":{\"type\":\"string\",\"title\":\"Api\",\"default\":\"0.8\"},\"workers\":{\"items\":{\"$ref\":\"#/components/schemas/WorkerStatus\"},\"type\":\"array\",\"title\":\"Workers\",\"default\":[]},\"devices\":{\"items\":{\"$ref\":\"#/components/schemas/DeviceStatus\"},\"type\":\"array\",\"title\":\"Devices\",\"default\":[]},\"gpu\":{\"additionalProperties\":true,\"type\":\"object\",\"title\":\"Gpu\"},\"jobs_running\":{\"type\":\"integer\",\"title\":\"Jobs Running\",\"default\":0},\"model_filter\":{\"type\":\"string\",\"title\":\"Model Filter\",\"default\":\"\"}},\"type\":\"object\",\"required\":[\"version\"],\"title\":\"ServerStatus\"},\"SpeechRequest\":{\"properties\":{\"model\":{\"type\":\"string\",\"title\":\"Model\"},\"input\":{\"type\":\"string\",\"title\":\"Input\"},\"voice\":{\"type\":\"string\",\"title\":\"Voice\",\"default\":\"\"},\"response_format\":{\"type\":\"string\",\"title\":\"Response Format\",\"default\":\"mp3\"},\"speed\":{\"type\":\"number\",\"title\":\"Speed\",\"default\":1.0}},\"type\":\"object\",\"required\":[\"model\",\"input\"],\"title\":\"SpeechRequest\"},\"StopRequest\":{\"properties\":{\"device\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Device\"}},\"type\":\"object\",\"title\":\"StopRequest\"},\"ValidationError\":{\"properties\":{\"loc\":{\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"integer\"}]},\"type\":\"array\",\"title\":\"Location\"},\"msg\":{\"type\":\"string\",\"title\":\"Message\"},\"type\":{\"type\":\"string\",\"title\":\"Error Type\"},\"input\":{\"title\":\"Input\"},\"ctx\":{\"type\":\"object\",\"title\":\"Context\"}},\"type\":\"object\",\"required\":[\"loc\",\"msg\",\"type\"],\"title\":\"ValidationError\"},\"VoiceInfo\":{\"properties\":{\"id\":{\"type\":\"string\",\"title\":\"Id\"},\"language\":{\"type\":\"string\",\"title\":\"Language\",\"default\":\"\"},\"gender\":{\"type\":\"string\",\"title\":\"Gender\",\"default\":\"\"},\"name\":{\"type\":\"string\",\"title\":\"Name\",\"default\":\"\"}},\"type\":\"object\",\"required\":[\"id\"],\"title\":\"VoiceInfo\"},\"VoiceList\":{\"properties\":{\"model\":{\"type\":\"string\",\"title\":\"Model\"},\"voices\":{\"items\":{\"$ref\":\"#/components/schemas/VoiceInfo\"},\"type\":\"array\",\"title\":\"Voices\",\"default\":[]}},\"type\":\"object\",\"required\":[\"model\"],\"title\":\"VoiceList\"},\"WarmRequest\":{\"properties\":{\"kinds\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"title\":\"Kinds\"},\"models\":{\"anyOf\":[{\"items\":{\"type\":\"string\"},\"type\":\"array\"},{\"type\":\"null\"}],\"title\":\"Models\"}},\"type\":\"object\",\"title\":\"WarmRequest\"},\"WorkerStatus\":{\"properties\":{\"model\":{\"type\":\"string\",\"title\":\"Model\"},\"kind\":{\"type\":\"string\",\"title\":\"Kind\"},\"running\":{\"type\":\"boolean\",\"title\":\"Running\"},\"mode\":{\"type\":\"string\",\"title\":\"Mode\",\"default\":\"\"},\"device\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}],\"title\":\"Device\"},\"offload\":{\"type\":\"number\",\"title\":\"Offload\",\"default\":0.0},\"idle_seconds\":{\"type\":\"number\",\"title\":\"Idle Seconds\",\"default\":0.0},\"in_flight\":{\"type\":\"integer\",\"title\":\"In Flight\",\"default\":0},\"replicas\":{\"items\":{\"$ref\":\"#/components/schemas/ReplicaStatus\"},\"type\":\"array\",\"title\":\"Replicas\",\"default\":[]}},\"type\":\"object\",\"required\":[\"model\",\"kind\",\"running\"],\"title\":\"WorkerStatus\"}}}}",
+   "headers": [
+    [
+     "content-length",
+     "40586"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-12"
+    ]
+   ],
+   "name": "openapi",
+   "status": 200
+  }
+ ],
+ "tenancy": [
+  {
+   "body": "{\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion\", \"model\": \"chat-model\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"tok0 tok1 tok2 tok3 \"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 4, \"total_tokens\": 5}}",
+   "headers": [
+    [
+     "content-length",
+     "272"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-01"
+    ]
+   ],
+   "name": "rate_limited first",
+   "status": 200
+  },
+  {
+   "body": "{\"error\":{\"message\":\"tenant 'limited' is over its requests per minute; try again in 60s\",\"type\":\"rate_limited\",\"code\":\"rate_limited\",\"param\":null,\"tenant\":\"limited\",\"limit\":\"requests_per_minute\"}}",
+   "headers": [
+    [
+     "retry-after",
+     "60"
+    ],
+    [
+     "content-length",
+     "196"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-02"
+    ]
+   ],
+   "name": "rate_limited",
+   "status": 429
+  },
+  {
+   "body": "{\"error\":{\"message\":\"its place in the queue went to another tenant's request; try again shortly\",\"type\":\"queue_full\",\"code\":\"queue_full\",\"param\":null,\"reason\":\"fair_share\"}}",
+   "headers": [
+    [
+     "retry-after",
+     "5"
+    ],
+    [
+     "content-length",
+     "173"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-05"
+    ]
+   ],
+   "name": "displaced",
+   "status": 429
+  },
+  {
+   "body": "{\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion\", \"model\": \"fair-model\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"tok0 tok1 tok2 tok3 \"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 4, \"total_tokens\": 5}}",
+   "headers": [
+    [
+     "content-length",
+     "272"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-04"
+    ]
+   ],
+   "name": "fair older",
+   "status": 200
+  },
+  {
+   "body": "{\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion\", \"model\": \"fair-model\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"tok0 tok1 tok2 tok3 \"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 4, \"total_tokens\": 5}}",
+   "headers": [
+    [
+     "content-length",
+     "272"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-06"
+    ]
+   ],
+   "name": "fair quiet",
+   "status": 200
+  },
+  {
+   "body": "{\"id\": \"chatcmpl-fake\", \"object\": \"chat.completion\", \"model\": \"fair-model\", \"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"tok0 tok1 tok2 tok3 \"}, \"finish_reason\": \"length\"}], \"usage\": {\"prompt_tokens\": 1, \"completion_tokens\": 4, \"total_tokens\": 5}}",
+   "headers": [
+    [
+     "content-length",
+     "272"
+    ],
+    [
+     "content-type",
+     "application/json"
+    ],
+    [
+     "x-request-id",
+     "identity-03"
+    ]
+   ],
+   "name": "fair held",
+   "status": 200
+  },
+  {
+   "body": [
+    "# HELP omnia_infer_queue_wait_seconds Seconds a request waited before it was sent: at a draining pool's door, for its replica to load, or for a free slot.",
+    "# TYPE omnia_infer_queue_wait_seconds histogram",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.005\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.01\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.025\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.05\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.1\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.25\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"0.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"1.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"2.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"5.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"10.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"30.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"60.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"120.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"300.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"600.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"chat-model\",mode=\"cpu\",stage=\"slot\",le=\"+Inf\"} <timing>",
+    "omnia_infer_queue_wait_seconds_sum{model=\"chat-model\",mode=\"cpu\",stage=\"slot\"} <timing>",
+    "omnia_infer_queue_wait_seconds_count{model=\"chat-model\",mode=\"cpu\",stage=\"slot\"} 1.0",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"0.005\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"0.01\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"0.025\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"0.05\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"0.1\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"0.25\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"0.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"1.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"2.5\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"5.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"10.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"30.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"60.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"120.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"300.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"600.0\"} <timing>",
+    "omnia_infer_queue_wait_seconds_bucket{model=\"fair-model\",mode=\"cpu\",stage=\"slot\",le=\"+Inf\"} <timing>",
+    "omnia_infer_queue_wait_seconds_sum{model=\"fair-model\",mode=\"cpu\",stage=\"slot\"} <timing>",
+    "omnia_infer_queue_wait_seconds_count{model=\"fair-model\",mode=\"cpu\",stage=\"slot\"} 3.0",
+    "# HELP omnia_infer_loads_total Replica starts, by how they ended.",
+    "# TYPE omnia_infer_loads_total counter",
+    "# HELP omnia_infer_load_seconds Seconds a successful start took, launch to healthy.",
+    "# TYPE omnia_infer_load_seconds histogram",
+    "# HELP omnia_infer_placements_total Seats found for a starting replica, by the step that found it.",
+    "# TYPE omnia_infer_placements_total counter",
+    "# HELP omnia_infer_placement_wait_seconds Seconds from asking for a seat to getting one.",
+    "# TYPE omnia_infer_placement_wait_seconds histogram",
+    "# HELP omnia_infer_router_picks_total Replicas the router chose, by the reason that decided.",
+    "# TYPE omnia_infer_router_picks_total counter",
+    "# HELP omnia_infer_router_prefix_chunks_total Prompt chunks the router predicted cached (matched) or not (missed) on the replica it chose.",
+    "# TYPE omnia_infer_router_prefix_chunks_total counter",
+    "# HELP omnia_infer_router_saturated_total Routes that found every replica saturated: counted only (shadow), or refused with 429.",
+    "# TYPE omnia_infer_router_saturated_total counter",
+    "# HELP omnia_infer_build_info The gateway's version.",
+    "# TYPE omnia_infer_build_info gauge",
+    "omnia_infer_build_info{version=\"<version>\"} 1.0",
+    "# HELP omnia_infer_requests_total Requests answered.",
+    "# TYPE omnia_infer_requests_total counter",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"200\",model=\"chat-model\",mode=\"cpu\"} 1.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"200\",model=\"fair-model\",mode=\"cpu\"} 3.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"429\",model=\"chat-model\",mode=\"cpu\"} 1.0",
+    "omnia_infer_requests_total{route=\"/v1/chat/completions\",method=\"POST\",status=\"429\",model=\"fair-model\",mode=\"cpu\"} 1.0",
+    "# HELP omnia_infer_request_seconds Seconds from a request's arrival to its response's headers.",
+    "# TYPE omnia_infer_request_seconds histogram",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/chat/completions\",model=\"chat-model\",mode=\"cpu\"} 2.0",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"0.005\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"0.01\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"0.025\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"0.05\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"0.1\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"0.25\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"0.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"1.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"2.5\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"5.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"10.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"30.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"60.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"120.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"300.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"600.0\"} <timing>",
+    "omnia_infer_request_seconds_bucket{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\",le=\"+Inf\"} <timing>",
+    "omnia_infer_request_seconds_sum{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\"} <timing>",
+    "omnia_infer_request_seconds_count{route=\"/v1/chat/completions\",model=\"fair-model\",mode=\"cpu\"} 4.0",
+    "# HELP omnia_infer_first_chunk_seconds Seconds from a streamed request's arrival to the first byte of its reply.",
+    "# TYPE omnia_infer_first_chunk_seconds histogram",
+    "# HELP omnia_infer_stream_seconds Seconds from a streamed request's arrival to the end of its reply, or to the client going away.",
+    "# TYPE omnia_infer_stream_seconds histogram",
+    "# HELP omnia_infer_refusals_total Requests answered 'not now', by code.",
+    "# TYPE omnia_infer_refusals_total counter",
+    "omnia_infer_refusals_total{model=\"fair-model\",mode=\"cpu\",code=\"queue_full\"} 1.0",
+    "# HELP omnia_infer_tenant_requests_total Requests by tenant, by what the gateway decided: admitted, rate_limited (over a limit), model (a model it may not use) or displaced (its place went to a tenant under its share).",
+    "# TYPE omnia_infer_tenant_requests_total counter",
+    "omnia_infer_tenant_requests_total{tenant=\"limited\",decision=\"admitted\"} 1.0",
+    "omnia_infer_tenant_requests_total{tenant=\"limited\",decision=\"rate_limited\"} 1.0",
+    "omnia_infer_tenant_requests_total{tenant=\"noisy\",decision=\"admitted\"} 3.0",
+    "omnia_infer_tenant_requests_total{tenant=\"noisy\",decision=\"displaced\"} 1.0",
+    "omnia_infer_tenant_requests_total{tenant=\"quiet\",decision=\"admitted\"} 1.0",
+    "# HELP omnia_infer_tenant_tokens_total Tokens by tenant: prompt or completion, as the engine reported them or as estimated from the reply's size.",
+    "# TYPE omnia_infer_tenant_tokens_total counter",
+    "omnia_infer_tenant_tokens_total{tenant=\"limited\",kind=\"completion\",source=\"reported\"} 4.0",
+    "omnia_infer_tenant_tokens_total{tenant=\"limited\",kind=\"prompt\",source=\"reported\"} 1.0",
+    "omnia_infer_tenant_tokens_total{tenant=\"noisy\",kind=\"completion\",source=\"reported\"} 8.0",
+    "omnia_infer_tenant_tokens_total{tenant=\"noisy\",kind=\"prompt\",source=\"reported\"} 2.0",
+    "omnia_infer_tenant_tokens_total{tenant=\"quiet\",kind=\"completion\",source=\"reported\"} 4.0",
+    "omnia_infer_tenant_tokens_total{tenant=\"quiet\",kind=\"prompt\",source=\"reported\"} 1.0",
+    "# HELP omnia_infer_tenant_request_seconds Seconds from a tenant's request's arrival to its response's headers.",
+    "# TYPE omnia_infer_tenant_request_seconds histogram",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"0.005\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"0.01\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"0.025\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"0.05\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"0.1\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"0.25\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"0.5\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"1.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"2.5\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"5.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"10.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"30.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"60.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"120.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"300.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"600.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"limited\",le=\"+Inf\"} <timing>",
+    "omnia_infer_tenant_request_seconds_sum{tenant=\"limited\"} <timing>",
+    "omnia_infer_tenant_request_seconds_count{tenant=\"limited\"} 2.0",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"0.005\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"0.01\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"0.025\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"0.05\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"0.1\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"0.25\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"0.5\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"1.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"2.5\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"5.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"10.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"30.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"60.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"120.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"300.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"600.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"noisy\",le=\"+Inf\"} <timing>",
+    "omnia_infer_tenant_request_seconds_sum{tenant=\"noisy\"} <timing>",
+    "omnia_infer_tenant_request_seconds_count{tenant=\"noisy\"} 3.0",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"0.005\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"0.01\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"0.025\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"0.05\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"0.1\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"0.25\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"0.5\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"1.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"2.5\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"5.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"10.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"30.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"60.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"120.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"300.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"600.0\"} <timing>",
+    "omnia_infer_tenant_request_seconds_bucket{tenant=\"quiet\",le=\"+Inf\"} <timing>",
+    "omnia_infer_tenant_request_seconds_sum{tenant=\"quiet\"} <timing>",
+    "omnia_infer_tenant_request_seconds_count{tenant=\"quiet\"} 1.0",
+    "# HELP omnia_infer_tenant_first_chunk_seconds Seconds from a tenant's streamed request's arrival to the first byte of its reply.",
+    "# TYPE omnia_infer_tenant_first_chunk_seconds histogram",
+    "# HELP omnia_infer_tenant_requests_in_flight A tenant's requests admitted and not yet ended.",
+    "# TYPE omnia_infer_tenant_requests_in_flight gauge",
+    "omnia_infer_tenant_requests_in_flight{tenant=\"limited\"} 0.0",
+    "omnia_infer_tenant_requests_in_flight{tenant=\"noisy\"} 0.0",
+    "omnia_infer_tenant_requests_in_flight{tenant=\"quiet\"} 0.0",
+    "# HELP omnia_infer_requests_in_flight Requests being served now.",
+    "# TYPE omnia_infer_requests_in_flight gauge",
+    "omnia_infer_requests_in_flight{model=\"chat-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_in_flight{model=\"embed-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_in_flight{model=\"fair-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_in_flight{model=\"full-model\",mode=\"cpu\"} 0.0",
+    "# HELP omnia_infer_requests_waiting Requests waiting now: for a slot, for their replica to start, or at a draining pool's door.",
+    "# TYPE omnia_infer_requests_waiting gauge",
+    "omnia_infer_requests_waiting{model=\"chat-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_waiting{model=\"embed-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_waiting{model=\"fair-model\",mode=\"cpu\"} 0.0",
+    "omnia_infer_requests_waiting{model=\"full-model\",mode=\"cpu\"} 0.0",
+    "# HELP omnia_infer_replicas Replicas, by state.",
+    "# TYPE omnia_infer_replicas gauge",
+    "omnia_infer_replicas{model=\"chat-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"chat-model\",mode=\"cpu\",state=\"starting\"} 0.0",
+    "omnia_infer_replicas{model=\"embed-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"embed-model\",mode=\"cpu\",state=\"starting\"} 0.0",
+    "omnia_infer_replicas{model=\"fair-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"fair-model\",mode=\"cpu\",state=\"starting\"} 0.0",
+    "omnia_infer_replicas{model=\"full-model\",mode=\"cpu\",state=\"running\"} 1.0",
+    "omnia_infer_replicas{model=\"full-model\",mode=\"cpu\",state=\"starting\"} 0.0"
+   ],
+   "headers": [
+    [
+     "content-length",
+     "<masked>"
+    ],
+    [
+     "content-type",
+     "text/plain; version=0.0.4; charset=utf-8"
+    ],
+    [
+     "x-request-id",
+     "identity-07"
+    ]
+   ],
+   "name": "metrics",
+   "status": 200
+  }
+ ]
+}
