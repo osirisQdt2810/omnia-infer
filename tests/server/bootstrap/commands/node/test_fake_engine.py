@@ -87,3 +87,28 @@ def test_the_command_runs_a_real_engine_process():
     finally:
         process.terminate()
         process.wait(timeout=30)
+
+
+async def test_a_prefix_cache_reports_cached_tokens_counts_and_tokenises():
+    server = FakeEngineServer(model="m", kv_blocks=64, block_tokens=4)
+    started = asyncio.Event()
+    task = asyncio.ensure_future(server.serve(started))
+    await started.wait()
+    chat = {"messages": [{"role": "user", "content": "a" * 200}], "max_tokens": 1}
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{server.port}") as client:
+            first = (await client.post("/v1/chat/completions", json=chat)).json()["usage"]
+            again = (await client.post("/v1/chat/completions", json=chat)).json()["usage"]
+            tokens = (await client.post("/tokenize", json={
+                **chat, "add_generation_prompt": True})).json()["tokens"]
+            async with client.stream("POST", "/v1/chat/completions", json={
+                    **chat, "stream": True, "stream_options": {"include_usage": True}}) as r:
+                lines = [line async for line in r.aiter_lines() if line]
+            metrics = (await client.get("/metrics")).text
+    finally:
+        task.cancel()
+    assert first["prompt_tokens_details"]["cached_tokens"] == 0
+    assert again["prompt_tokens"] == len(tokens) == len(FakeEngineServer.tokens_of(chat))
+    assert again["prompt_tokens_details"]["cached_tokens"] == len(tokens) // 4 * 4
+    assert json.loads(lines[-2][6:])["usage"]["prompt_tokens"] == len(tokens)
+    assert f"vllm:prefix_cache_queries_total{{model_name=\"m\"}} {3.0 * len(tokens)}" in metrics

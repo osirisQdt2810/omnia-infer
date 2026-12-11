@@ -67,6 +67,12 @@ class BenchPlan:
     shared_prefix: int = 0
     #: How many different shared prompts the requests are spread over.
     prefix_groups: int = 1
+    #: Multi-turn chats: request ``n`` is a turn of conversation ``n % conversations``, which
+    #: grows by one turn (``turn_chars`` of user text and a reply) each time it comes round,
+    #: over ``turns`` turns, then starts again; 0: single requests.
+    conversations: int = 0
+    turns: int = 8
+    turn_chars: int = 600
 
     def __post_init__(self) -> None:
         """Raises ValueError naming the first thing that cannot be run."""
@@ -90,6 +96,9 @@ class BenchPlan:
             (self.prefix_groups < 1, "the prefix groups are 1 or more"),
             (self.prefix_groups > 1 and self.shared_prefix == 0,
              "prefix groups need a shared prefix"),
+            (self.conversations < 0, "the conversations are 0 or more"),
+            (self.turns < 1, "the turns are 1 or more"),
+            (self.turn_chars < 1, "the turn characters are 1 or more"),
         ]
         for wrong, said in problems:
             if wrong:
@@ -112,4 +121,6 @@ class BenchPlan:
                 "max_tokens": self.max_tokens, "ignore_eos": self.ignore_eos,
                 "timeout_s": self.timeout_s, "prompt_chars": len(self.prompt),
                 "shared_prefix": self.shared_prefix, "prefix_groups": self.prefix_groups,
-                "slo": self.slo.to_json()}
+                "slo": self.slo.to_json(),
+                **({"conversations": self.conversations, "turns": self.turns,
+                    "turn_chars": self.turn_chars} if self.conversations else {})}

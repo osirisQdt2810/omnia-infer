@@ -57,3 +57,21 @@ def test_each_request_has_a_user_message_of_its_own():
     workload = Workload(_plan(shared_prefix=600, prefix_groups=1, prompt="Tell me"))
     assert _messages(workload, 7)[1] == {"role": "user", "content": "Tell me [7]"}
     assert len({workload.body(n) for n in range(-3, 20)}) == 23
+
+
+def test_conversations_are_deterministic_and_grow_turn_by_turn():
+    import json as _json
+
+    from omnia_infer.inference.bench.plan import BenchPlan
+    from omnia_infer.inference.bench.workload import Workload
+
+    plan = BenchPlan(url="http://x", model="m", conversations=3, turns=4, turn_chars=50,
+                     shared_prefix=300, prefix_groups=2)
+    one, two = Workload(plan), Workload(plan)
+    assert [one.body(n) for n in range(12)] == [two.body(n) for n in range(12)]
+    turns = [_json.loads(one.body(n))["messages"] for n in (1, 4, 7, 10, 13)]
+    assert [len(m) for m in turns] == [2, 4, 6, 8, 2]  # conversation 1, turns 0..3, then again
+    for shorter, longer in zip(turns[:3], turns[1:4], strict=True):
+        assert longer[:len(shorter)] == shorter  # each turn's history is the last turn's prompt
+    assert len(turns[0][1]["content"]) >= 50 and turns[0][0]["content"].startswith("Group ")
+    assert _json.loads(one.body(0))["messages"][1] != turns[0][1]

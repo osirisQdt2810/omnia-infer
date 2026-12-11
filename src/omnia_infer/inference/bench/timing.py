@@ -7,7 +7,8 @@ and reads its server-sent events as they arrive).
 The first token is the first event whose delta carries text (``content``, or a reasoning
 model's ``reasoning_content``/``reasoning``); a role-only first event is not one. The engine's
 ``usage.completion_tokens`` is the token count when it reports one; otherwise the events with
-text are counted.
+text are counted. Its ``prompt_tokens`` and cached ones (``prompt_tokens_details``) are kept
+when it says them, for the run's cache hit rate.
 """
 
 from __future__ import annotations
@@ -47,6 +48,10 @@ class RequestTiming:
     output_tokens: int
     #: Seconds between consecutive events with text: the inter-token latencies.
     gaps: tuple[float, ...]
+    #: The prompt's tokens, and of those the ones the engine found cached
+    #: (``usage.prompt_tokens_details.cached_tokens``); None when its usage does not say.
+    prompt_tokens: Optional[int] = None
+    cached_tokens: Optional[int] = None
 
     @property
     def ttft(self) -> Optional[float]:
@@ -110,6 +115,7 @@ class TimedRequest:
         first = last = None
         gaps: list[float] = []
         events, usage, error, done = 0, None, "", False
+        prompt = cached = None
         try:
             async for raw in reply.lines:
                 line = raw.strip()
@@ -131,6 +137,7 @@ class TimedRequest:
                 if isinstance(event.get("usage"), dict) \
                         and event["usage"].get("completion_tokens") is not None:
                     usage = int(event["usage"]["completion_tokens"])
+                    prompt, cached = self._prompt_figures(event["usage"])
                 if self._has_text(event):
                     now = self._clock()
                     if first is None:
@@ -148,7 +155,20 @@ class TimedRequest:
             error = "incomplete_stream"
         tokens = usage if usage is not None else events
         return RequestTiming(request_id, reply.headers.get(_ECHOED, ""), not error,
-                             reply.status, error, started, first, ended, tokens, tuple(gaps))
+                             reply.status, error, started, first, ended, tokens, tuple(gaps),
+                             prompt, cached)
+
+    @staticmethod
+    def _prompt_figures(usage: dict) -> tuple[Optional[int], Optional[int]]:
+        """A usage's prompt tokens and cached ones, each None when it does not say."""
+
+        def count(value) -> Optional[int]:
+            return value if isinstance(value, int) and not isinstance(value, bool) \
+                and value >= 0 else None
+
+        details = usage.get("prompt_tokens_details")
+        cached = count(details.get("cached_tokens")) if isinstance(details, dict) else None
+        return count(usage.get("prompt_tokens")), cached
 
     @staticmethod
     async def _drain(reply) -> None:
