@@ -350,3 +350,26 @@ def test_a_header_with_a_trailing_comment_is_a_section_of_its_own(tmp_path):
     assert "[devices] # hardware" in text and "max_gpus = 2" in text
     assert "[[models]] # one" in text and '[x."old"]' not in text
     assert TomlTable(config, "devices").read() == {"max_gpus": 2}
+
+
+class TestGatewayStore:
+    """``[gateway] workers``: 1 unless set, a whole number from 1 to 32."""
+
+    def _settings(self, tmp_path, text: str):
+        from omnia_infer.core.home import GatewayStore
+
+        (tmp_path / "config.toml").write_text(text, encoding="utf-8")
+        return GatewayStore(tmp_path / "config.toml").settings()
+
+    def test_absent_is_one_worker(self, tmp_path):
+        assert self._settings(tmp_path, "").workers == 1
+
+    def test_a_whole_number_up_to_32_is_taken(self, tmp_path):
+        assert self._settings(tmp_path, "[gateway]\nworkers = 32\n").workers == 32
+
+    @pytest.mark.parametrize("raw", ["0", "33", "1.5", "true", '"4"'])
+    def test_anything_else_is_refused(self, tmp_path, raw):
+        from omnia_infer.core.errors import ConfigError
+
+        with pytest.raises(ConfigError, match=r"\[gateway\] workers must be a whole number"):
+            self._settings(tmp_path, f"[gateway]\nworkers = {raw}\n")

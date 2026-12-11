@@ -10,8 +10,8 @@ with that mode, the CPU's first). The row's kind must be the request's. Anything
 named, a model the table does not list, a row whose kind differs) is asked. A pool the table
 lists needs no ensuring; any other is ensured by the supervisor (``Ensure``).
 
-Holds: ``RemoteFailure`` (a refusal the supervisor raised, answered as it raised it),
-``SupervisorFailure`` (a call it failed on) and ``TableResolver``.
+A refusal the supervisor raised is raised here as it was (``RemoteFailure``), so the worker
+answers it byte for byte as one process would.
 """
 
 from __future__ import annotations
@@ -19,37 +19,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.errors import InferFailure
+from omnia_infer.inference.serving.gateway.channel import RemoteFailure
 from omnia_infer.inference.serving.routing.table.routes import RouteState
 from omnia_infer.server.services.inference import ModelResolver, UpstreamCall
 
 if TYPE_CHECKING:
     from omnia_infer.inference.serving.gateway.channel import AdmissionChannel
-    from omnia_infer.inference.serving.gateway.messages import Failure
     from omnia_infer.inference.serving.routing.table.routes import ModelRoutes
     from omnia_infer.inference.serving.routing.table.source import RouteTableSource
-
-
-class RemoteFailure(InferFailure):
-    """A refusal the supervisor raised for a worker's request: its code, status, extra fields
-    and ``Retry-After`` as raised, so the worker's answer is byte for byte the one-process
-    one."""
-
-    def __init__(self, failure: "Failure") -> None:
-        super().__init__(failure.message, **{label.name: label.value
-                                             for label in failure.extra})
-        self.code = failure.code
-        self._status = failure.status
-        if failure.retry_after is not None:
-            self.retry_after = failure.retry_after
-
-    @property
-    def status(self) -> int:
-        return self._status
-
-
-class SupervisorFailure(RuntimeError):
-    """The supervisor failed on a worker's call with no error code (the worker answers 500)."""
 
 
 class TableResolver:
@@ -74,7 +51,7 @@ class TableResolver:
         if ref is not None:
             return ref
         resolved = await self._channel.resolve(kind, model_id, mode.value if mode else "")
-        self._raise(resolved.error)
+        RemoteFailure.check(resolved.error)
         return ModelRef(resolved.model, Mode(resolved.mode))
 
     async def ensure(self, ref: ModelRef) -> None:
@@ -87,7 +64,7 @@ class TableResolver:
         if self._routes.routes(ref) is not None:
             return
         ensured = await self._channel.ensure(ref.id, ref.mode.value)
-        self._raise(ensured.error)
+        RemoteFailure.check(ensured.error)
 
     def from_table(self, kind: str, model_id: str, mode: Optional[Mode]) -> Optional[ModelRef]:
         """The answer the table proves; None when it proves none."""
@@ -110,11 +87,3 @@ class TableResolver:
     @staticmethod
     def _fits(row: Optional["ModelRoutes"], kind: str) -> bool:
         return row is not None and (not kind or row.kind == kind)
-
-    @staticmethod
-    def _raise(failure: Optional["Failure"]) -> None:
-        if failure is None:
-            return
-        if not failure.code:
-            raise SupervisorFailure(failure.message)
-        raise RemoteFailure(failure)

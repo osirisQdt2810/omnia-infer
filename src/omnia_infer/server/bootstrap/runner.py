@@ -1,6 +1,6 @@
 """``ServerRunner``: one home's ``Container`` -> a running gateway — the home lock, the port
 check, the ``[context]`` check, the log format, then the gateway's shape (§2.9, D27):
-``SingleProcessGateway`` for ``[gateway] workers = 1``.
+``SingleProcessGateway`` for ``[gateway] workers = 1``, ``MultiProcessGateway`` for more.
 
     ServerRunner          serves until told to stop; returns the exit code
     ServerAlreadyRunning  another gateway holds this home, or its port is taken
@@ -70,11 +70,18 @@ class ServerRunner:
             self._lock.release()
 
     def _gateway(self) -> "Gateway":
-        """The data plane's shape: the one place it is chosen (D27)."""
-        from omnia_infer.server.bootstrap.gateway import SingleProcessGateway
+        """The data plane's shape: the one place it is chosen (D27). One process for
+        ``[gateway] workers = 1``; else a supervisor and its workers."""
+        if self.container.gateway_workers <= 1:
+            from omnia_infer.server.bootstrap.gateway.single import SingleProcessGateway
 
-        return SingleProcessGateway(self.container, host=self.host, port=self.port,
-                                    exit_with_stdin=self.exit_with_stdin)
+            return SingleProcessGateway(self.container, host=self.host, port=self.port,
+                                        exit_with_stdin=self.exit_with_stdin)
+        from omnia_infer.server.bootstrap.gateway.multi import MultiProcessGateway
+
+        return MultiProcessGateway(self.container, host=self.host, port=self.port,
+                                   workers=self.container.gateway_workers,
+                                   exit_with_stdin=self.exit_with_stdin)
 
     @staticmethod
     def _check_tls(cert: str, key: str) -> None:

@@ -3,6 +3,9 @@
 Holds: ``RequestIdFilter`` (stamps the current request's id on a record), ``JsonLineFormatter``
 (one ASCII JSON object per line), ``TextFormatter`` (``INFO     message [id <request id>]``)
 and ``LogSetup`` (one stderr handler on the root logger, in one of :data:`FORMATS`).
+
+A gateway worker process (0.18) tags each of its lines with its id: ``INFO     [gw-1] message``
+in text, a ``process`` field in JSON lines. Every other process's lines are as before.
 """
 
 from __future__ import annotations
@@ -33,10 +36,15 @@ class RequestIdFilter(logging.Filter):
 class JsonLineFormatter(logging.Formatter):
     """One JSON object per line, keys sorted, ASCII only (a log viewer on any platform reads
     it): ``ts``, ``level``, ``logger``, ``message``, the ``request_id`` when there is one, each
-    of :attr:`FIELDS` a record carries (the access line's), and ``exc`` for an exception."""
+    of :attr:`FIELDS` a record carries (the access line's), ``exc`` for an exception, and the
+    ``process`` it was made with (a gateway worker's id)."""
 
     FIELDS: ClassVar[tuple[str, ...]] = ("method", "route", "status", "model", "mode", "seconds",
                                          "first_chunk_seconds", "outcome", "client")
+
+    def __init__(self, process: str = "") -> None:
+        super().__init__()
+        self.process = process
 
     def format(self, record: logging.LogRecord) -> str:
         line = {
@@ -53,17 +61,24 @@ class JsonLineFormatter(logging.Formatter):
                      if hasattr(record, field)})
         if record.exc_info:
             line["exc"] = self.formatException(record.exc_info)
+        if self.process:
+            line["process"] = self.process
         return json.dumps(line, ensure_ascii=True, sort_keys=True, default=str)
 
 
 class TextFormatter(logging.Formatter):
     """``INFO     <message>``, with `` [id <request id>]`` only for a line logged inside a
-    request; an exception's traceback follows on the next lines."""
+    request, and ``[<process>] `` before the message for a gateway worker's; an exception's
+    traceback follows on the next lines."""
+
+    def __init__(self, process: str = "") -> None:
+        super().__init__()
+        self.tag = f"[{process}] " if process else ""
 
     def format(self, record: logging.LogRecord) -> str:
         request_id = getattr(record, "request_id", "")
         suffix = f" [id {request_id}]" if request_id else ""
-        text = f"{record.levelname:<8} {record.getMessage()}{suffix}"
+        text = f"{record.levelname:<8} {self.tag}{record.getMessage()}{suffix}"
         if record.exc_info:
             text += "\n" + self.formatException(record.exc_info)
         return text
@@ -79,9 +94,10 @@ class LogSetup:
 
     @classmethod
     def configure(cls, fmt: str, stream: Optional[TextIO] = None,
-                  level: int = logging.INFO) -> logging.Handler:
+                  level: int = logging.INFO, *, process: str = "") -> logging.Handler:
         """Install the handler in format ``fmt`` (on ``stream``, stderr by default), replacing
-        the one an earlier call installed: calling it twice leaves one handler.
+        the one an earlier call installed: calling it twice leaves one handler. ``process``:
+        the tag of a gateway worker's lines ("": none).
 
         Raises:
             ValueError: ``fmt`` is not one of :data:`FORMATS`.
@@ -90,7 +106,8 @@ class LogSetup:
             raise ValueError(f"the log format is one of {', '.join(FORMATS)}, not {fmt!r}")
         cls.reset()
         handler = logging.StreamHandler(stream if stream is not None else sys.stderr)
-        handler.setFormatter(JsonLineFormatter() if fmt == "json" else TextFormatter())
+        handler.setFormatter(JsonLineFormatter(process) if fmt == "json"
+                             else TextFormatter(process))
         handler.addFilter(RequestIdFilter())
         root = logging.getLogger()
         root.addHandler(handler)

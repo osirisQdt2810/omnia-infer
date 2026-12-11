@@ -24,7 +24,10 @@ import asyncio
 import os
 import subprocess
 import time
-from typing import IO, Iterable, Optional, Sequence
+from typing import IO, Iterable, Optional, Sequence, Union
+
+#: Where a launched leader's output goes: a file, a ``subprocess`` constant, or the caller's.
+Output = Union[IO[bytes], int, None]
 
 
 class ProcessTree(abc.ABC):
@@ -59,9 +62,11 @@ class ProcessTree(abc.ABC):
 
     @classmethod
     @abc.abstractmethod
-    def launch(cls, argv: Sequence[str], *, env: dict[str, str], stdout: IO[bytes],
-               stderr: IO[bytes]) -> ProcessTree:
-        """Start ``argv`` as the leader of a new tree."""
+    def launch(cls, argv: Sequence[str], *, env: dict[str, str], stdout: Output,
+               stderr: Output, pass_fds: Sequence[int] = ()) -> ProcessTree:
+        """Start ``argv`` as the leader of a new tree. ``stdout``/``stderr``: a file, or a
+        ``subprocess`` constant, or None to share the caller's; ``pass_fds``: POSIX, the
+        descriptors it inherits (none else: PEP 446); ignored on Windows."""
 
     @abc.abstractmethod
     def poll(self) -> Optional[int]:

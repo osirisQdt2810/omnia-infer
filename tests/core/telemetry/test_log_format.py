@@ -122,3 +122,24 @@ class TestLogSetup:
     def test_an_unknown_format_is_a_value_error(self):
         with pytest.raises(ValueError, match="text, json"):
             LogSetup.configure("yaml")
+
+
+def test_a_gateway_workers_lines_carry_its_id():
+    import io
+    import json
+    import logging
+
+    from omnia_infer.core.telemetry import LogSetup
+
+    for fmt in ("text", "json"):
+        stream = io.StringIO()
+        LogSetup.configure(fmt, stream, process="gw-1")
+        try:
+            logging.getLogger("omnia_infer.test").info("hello")
+        finally:
+            LogSetup.reset()
+        line = stream.getvalue().strip()
+        if fmt == "text":
+            assert line == "INFO     [gw-1] hello"
+        else:
+            assert json.loads(line)["process"] == "gw-1"

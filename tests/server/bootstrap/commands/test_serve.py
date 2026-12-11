@@ -42,3 +42,36 @@ def test_models_dir_moves_the_weights_and_nothing_else(tmp_path):
     home = seen["home"]
     assert home.model_cache == (tmp_path / "weights").resolve()
     assert home.engines_dir == (tmp_path / "home").resolve() / "engines"
+
+
+def test_workers_come_from_the_flag_else_the_config_else_one(tmp_path, caplog):
+    import os
+
+    from omnia_infer.core.errors import ConfigError
+    from omnia_infer.server.bootstrap.commands.serve import ServeCommand
+
+    seen = []
+
+    def run(runner):
+        seen.append(runner.container.gateway_workers)
+        return 0
+
+    home = tmp_path / "home"
+    with patch("omnia_infer.server.bootstrap.runner.ServerRunner.run", run):
+        assert cli.main(["serve", "--home", str(home)]) == 0
+        (home / "config.toml").write_text("[gateway]\nworkers = 2\n", encoding="utf-8")
+        assert cli.main(["serve", "--home", str(home)]) == 0
+        assert cli.main(["serve", "--home", str(home), "--workers", "3"]) == 0
+    assert seen == [1, 2, 3]
+    for bad in (0, 33):
+        try:
+            ServeCommand.workers(bad, home / "config.toml")
+        except ConfigError as exc:
+            assert "--workers must be a whole number from 1 to 32" in str(exc)
+        else:
+            raise AssertionError(f"{bad} was taken")
+    cpus = os.cpu_count() or 1
+    caplog.clear()
+    assert ServeCommand.workers(min(32, cpus + 1), home / "config.toml") == min(32, cpus + 1)
+    assert any("leave one for the supervisor" in r.getMessage() for r in caplog.records) \
+        or cpus + 1 > 32

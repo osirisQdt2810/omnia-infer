@@ -18,6 +18,8 @@
                     ``saturation``, ``saturation_waiting``); read only where ``max`` is above 1
     NodesStore      ``[nodes]``: where other machines' agents dial, its TLS, and their lease
                     (``NodeSettings``); absent, the gateway has no remote nodes
+    GatewayStore    ``[gateway]``: ``workers``, the gateway worker processes (``GatewaySettings``;
+                    1, this one process, unless set; ``serve --workers`` wins)
 
 A ``[selection]`` table a 0.7 home still has is never read (0.8 serves every installed model).
 """
@@ -547,6 +549,41 @@ class NodesStore:
         value = raw.get(name, "")
         if not isinstance(value, str):
             raise ConfigError(f"[nodes] {name} must be a path, not {value!r}")
+        return value
+
+
+@dataclasses.dataclass(frozen=True)
+class GatewaySettings:
+    """``[gateway]``: how many gateway worker processes serve the public socket (1: this one
+    process, as on a desktop)."""
+
+    workers: int = 1
+
+
+class GatewayStore:
+    """``[gateway]`` in ``config.toml``, read at ``serve``'s start (``serve --workers`` wins)."""
+
+    MAX_WORKERS: ClassVar[int] = 32
+
+    def __init__(self, config_file: Path) -> None:
+        self._table = TomlTable(config_file, "gateway")
+
+    def settings(self) -> GatewaySettings:
+        """Raises ConfigError: ``workers`` is not a whole number from 1 to 32."""
+        workers = self._table.read().get("workers", 1)
+        return GatewaySettings(self.workers(workers, "[gateway] workers"))
+
+    @classmethod
+    def workers(cls, value: Any, where: str) -> int:
+        """``value`` as a worker count.
+
+        Raises:
+            ConfigError: it is not a whole number from 1 to :attr:`MAX_WORKERS`.
+        """
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not 1 <= value <= cls.MAX_WORKERS:
+            raise ConfigError(f"{where} must be a whole number from 1 to {cls.MAX_WORKERS}, "
+                              f"not {value!r}")
         return value
 
 

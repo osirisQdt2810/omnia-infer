@@ -8,9 +8,9 @@ import os
 import signal
 import subprocess
 import time
-from typing import IO, Iterable, Optional, Sequence
+from typing import Iterable, Optional, Sequence
 
-from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.core.process.tree import Output, ProcessTree
 
 
 class PosixProcessGroup(ProcessTree):
@@ -26,12 +26,13 @@ class PosixProcessGroup(ProcessTree):
     """
 
     @classmethod
-    def launch(cls, argv: Sequence[str], *, env: dict[str, str], stdout: IO[bytes],
-               stderr: IO[bytes]) -> PosixProcessGroup:
+    def launch(cls, argv: Sequence[str], *, env: dict[str, str], stdout: Output,
+               stderr: Output, pass_fds: Sequence[int] = ()) -> PosixProcessGroup:
         # Its own process group, so stopping it takes the worker children too. No stdin: the
         # gateway's may be the pipe its parent ends it with (serve --exit-with-stdin).
         return cls(subprocess.Popen(list(argv), env=env, stdin=subprocess.DEVNULL, stdout=stdout,
-                                    stderr=stderr, start_new_session=True))
+                                    stderr=stderr, start_new_session=True,
+                                    pass_fds=tuple(pass_fds)))
 
     @classmethod
     def end_orphans(cls, pids: Iterable[int]) -> None:

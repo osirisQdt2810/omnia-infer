@@ -72,12 +72,27 @@ class GatedEngine(FakeEngineServer):
 
 
 class _Running:
-    """A replica's run that never ends: the engine is served in this process."""
+    """A replica's run that ends only when it is stopped: the engine is served in this
+    process."""
 
     pid = 0
 
+    def __init__(self) -> None:
+        self.code: Optional[int] = None
+
     def poll(self) -> Optional[int]:
-        return None
+        return self.code
+
+    def terminate(self) -> None:
+        self.code = 0
+
+    kill = terminate
+
+    async def exited(self, within: float) -> bool:
+        return True
+
+    async def gone(self, within: float) -> bool:
+        return True
 
 
 class IdentitySession:
@@ -243,8 +258,24 @@ class IdentitySession:
 
     async def _get(self, client: httpx.AsyncClient, name: str, path: str, *,
                    token: Optional[str] = None) -> dict:
+        if name == "metrics":
+            await self._counted()
         response = await client.get(path, headers=self._headers(token))
         return self._entry(name, response)
+
+    async def _counted(self) -> None:
+        """Until every answer so far is counted: a gateway worker counts its own once its
+        answer is out, a moment after the client has it (one process: at once)."""
+        sent = self._requests
+
+        async def counted() -> float:
+            samples = Transcript.samples(Transcript.metrics(
+                await self.container.render_metrics()))
+            return sum(v for k, v in samples.items() if k.startswith("omnia_infer_requests_total"))
+
+        async with asyncio.timeout(self.wait_seconds):
+            while await counted() < sent:
+                await asyncio.sleep(0.01)
 
     def _headers(self, token: Optional[str]) -> dict[str, str]:
         self._requests += 1

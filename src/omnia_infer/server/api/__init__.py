@@ -8,6 +8,8 @@ aside).
                      the access line, outermost
     agent_app.py     AgentApp, ListenerSplit: the agents' own loopback listener
                      (``--agents per-gpu``), and which app a connection reaches by its port
+    gateway_worker.py  GatewayWorkerApp, PathSplit: a gateway worker process's own app (the
+                     ``/v1`` routes that reach a model, ``/health``) and what it relays (0.18)
     policy/          who may call what, and how a refusal looks
     routes/          the routers: openai/ (``/v1``) and admin/ (``/admin``)
 """
