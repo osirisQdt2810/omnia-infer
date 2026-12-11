@@ -10,6 +10,8 @@
     platform_build.py  PlatformBuild: mode × PlatformPattern -> InstallPlan, checks
     requirements.py    Requirement and its kinds, InstallPlan: what an engine needs installed
     text/, stt/, tts/, embeddings/, image/   the concrete engines, by kind
+    kv/                an engine's KV events, from its own wire to ``omnia.kv.v1`` (D25):
+                       EngineKvEvents, BlockKeys, the ZMTP and MessagePack readers
     locks/             package data: ``<engine>/<os>-<arch>-<accel>.txt``
 """
 # Importing every kind package runs its engines' @register_engine decorators.
@@ -27,6 +29,7 @@ from omnia_infer.inference.engines.base import (
     register_engine,
 )
 from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
+from omnia_infer.inference.engines.kv import EngineKvEvents
 from omnia_infer.inference.engines.launch import (
     EngineEnv,
     HostPaths,
@@ -46,8 +49,8 @@ from omnia_infer.inference.engines.requirements import (
 )
 
 __all__ = ["ENGINES", "Batching", "BinaryRequirement", "EmbeddingEngine", "Engine", "EngineEnv",
-           "EngineGauges", "EngineLoad", "EngineOptions", "EngineSupport", "GpuLibsRequirement",
-           "HostPaths", "ImageEngine", "InstallPlan", "InsufficientMemory",
+           "EngineGauges", "EngineKvEvents", "EngineLoad", "EngineOptions", "EngineSupport",
+           "GpuLibsRequirement", "HostPaths", "ImageEngine", "InstallPlan", "InsufficientMemory",
            "NoOptions", "PipLockRequirement", "PlatformBuild", "PythonRequirement", "Requirement",
            "ServedModel", "SpeechToTextEngine", "TextEngine", "TextToSpeechEngine",
            "WorkerLaunch", "register_engine"]

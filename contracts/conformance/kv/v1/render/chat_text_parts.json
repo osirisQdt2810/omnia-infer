@@ -1,0 +1,50 @@
+{
+  "body": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "a",
+            "type": "text"
+          },
+          {
+            "text": "b",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": null,
+        "role": "assistant"
+      }
+    ]
+  },
+  "comment": "Text parts only are rendered.",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/chat/completions",
+  "tokenize": {
+    "add_generation_prompt": true,
+    "add_special_tokens": false,
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "a",
+            "type": "text"
+          },
+          {
+            "text": "b",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": null,
+        "role": "assistant"
+      }
+    ],
+    "model": "Qwen/Qwen2.5-0.5B-Instruct"
+  }
+}

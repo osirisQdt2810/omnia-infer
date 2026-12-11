@@ -8,11 +8,12 @@ own counts, and imports only the stdlib, ``core``, ``client`` and itself (L13).
     request.py     RouteRequest, SESSION_HEADER: the prompt's chained chunk hashes, the
                    session's digest
     affinity.py    PrefixIndex, SessionTable, AffinityMemory: what was sent where
+    kv_index.py    ReplicaBlocks, KvBlockIndex: what each run's engine says it holds (D25)
     saturation.py  Saturated, SaturationDetector: every replica with too many waiting
     router.py      Router: one pool's pipeline, its memory and its detector
     chooser.py     ReplicaCount, RouteChooser: one model's choice over its route-table row
     filters/       free_slot, balanced
-    scorers/       load, prefix, session
+    scorers/       load, prefix, session, kv_room
     pickers/       max_score, round_robin
     table/         the route table (``omnia.routing.v1``): its messages, ROUTING_WIRE, and
                    RouteTableSource, where a gateway reads it from
@@ -38,6 +39,7 @@ from omnia_infer.inference.serving.routing.base import (
     register_scorer,
 )
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
+from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex, ReplicaBlocks
 from omnia_infer.inference.serving.routing.request import SESSION_HEADER, RouteRequest
 from omnia_infer.inference.serving.routing.router import Router
 from omnia_infer.inference.serving.routing.saturation import Saturated, SaturationDetector
@@ -51,8 +53,8 @@ from omnia_infer.inference.serving.routing.table import (
 )
 
 __all__ = ["FILTERS", "NEUTRAL", "PICKERS", "ROUTING_WIRE", "SCORERS", "SESSION_HEADER",
-           "AffinityMemory", "Candidate", "EnsureRefused", "Filter", "ModelRoutes", "Picker",
-           "PrefixIndex", "RecordedRouteTableSource", "ReplicaCount", "RouteChooser",
-           "RouteMeter", "RouteRequest", "RouteTableSnapshot", "RouteTableSource", "Router",
-           "Saturated", "SaturationDetector", "Scorer", "SessionTable", "register_filter",
-           "register_picker", "register_scorer"]
+           "AffinityMemory", "Candidate", "EnsureRefused", "Filter", "KvBlockIndex", "ModelRoutes",
+           "Picker", "PrefixIndex", "RecordedRouteTableSource", "ReplicaBlocks", "ReplicaCount",
+           "RouteChooser", "RouteMeter", "RouteRequest", "RouteTableSnapshot", "RouteTableSource",
+           "Router", "Saturated", "SaturationDetector", "Scorer", "SessionTable",
+           "register_filter", "register_picker", "register_scorer"]

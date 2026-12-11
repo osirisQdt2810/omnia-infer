@@ -1,0 +1,15 @@
+{
+  "block_tokens": 1,
+  "comment": "A block of one token; the largest uint32 is an id.",
+  "keys": [
+    "ffc68b84a811bdad",
+    "a6de8a876968928c",
+    "e98195b8af7355b2"
+  ],
+  "model": "m",
+  "tokens": [
+    0,
+    1,
+    4294967295
+  ]
+}

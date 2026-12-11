@@ -32,6 +32,9 @@ class RequestContext:
         self.mode = ""
         #: The tenant its token belongs to; "" without tenancy (``[tenants]``).
         self.tenant = ""
+        #: ``(predicted cached tokens, prompt tokens)`` when a precise route predicted them
+        #: (D25); None otherwise.
+        self.prefix: Optional[tuple[int, int]] = None
 
     @classmethod
     def begin(cls, incoming: Optional[str]) -> tuple[RequestContext, contextvars.Token]:
@@ -63,3 +66,8 @@ class RequestContext:
     def assign(self, tenant: str) -> None:
         """The tenant the request is for (tenancy only)."""
         self.tenant = tenant
+
+    def note_prefix(self, predicted: int, prompt: int) -> None:
+        """The router predicted ``predicted`` of the prompt's ``prompt`` tokens cached on the
+        replica it chose."""
+        self.prefix = (predicted, prompt)

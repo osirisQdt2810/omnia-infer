@@ -307,6 +307,11 @@ class Worker:
             raise PortInUse(f"port {self.port} is in use (a leftover worker?); "
                             f"nothing was started for {self.model_id!r}")
         self.launch_spec = self._launch_factory(self.port, device, self.offload)
+        kv_port = (self.launch_spec.kv_events.port
+                   if self.launch_spec.kv_events is not None else None)
+        if kv_port and not LoopbackPort(kv_port).is_free():
+            raise PortInUse(f"port {kv_port} (its KV events) is in use; nothing was started "
+                            f"for {self.model_id!r}")
         env = dict(os.environ)
         env.update(self.launch_spec.env)
         env.update(dict(device.env))

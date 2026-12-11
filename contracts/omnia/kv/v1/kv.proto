@@ -1,0 +1,80 @@
+// KV events, version 1: what an agent relays of its replicas' prefix caches to the coordinator,
+// keyed by omnia's own block keys rather than by any engine's hashes (docs/architecture.md D25).
+//
+// The wire is proto3 JSON over HTTP/1.1 on a Connect-style unary path
+// (POST /omnia.kv.v1.KvEvents/Publish), with the run's secret (this host's agents) or a node
+// token (another machine's) as a bearer token. Writers emit proto field names and leave zero
+// values out; readers accept lowerCamelCase, read null as absent, and ignore unknown fields and
+// enum names. Every integer is 32-bit, every float finite. The conformance vectors beside this
+// file pin these rules, the keys and the stream semantics (contracts/conformance/kv/v1/).
+//
+// A block key is 16 lowercase hex digits (64 bits; proto3 JSON has no portable 64-bit integer):
+//   seed = blake2b-64("omnia.kv.v1" 0x1f model 0x1f str(block_tokens))
+//   key_i = blake2b-64(key_(i-1) as 8 big-endian bytes ++ block i's token ids as uint32 LE)
+// with key_0's parent the seed, over full blocks only.
+syntax = "proto3";
+
+package omnia.kv.v1;
+
+service KvEvents {
+  // An agent's runs' events since its last call, in order; every 100 ms while there are any.
+  rpc Publish(KvEventBatch) returns (KvAck);
+}
+
+// Where a block is held.
+enum Medium {
+  MEDIUM_UNSPECIFIED = 0;
+  MEDIUM_GPU = 1;
+  MEDIUM_CPU = 2;
+  MEDIUM_DISK = 3;
+}
+
+// Blocks now held in a medium.
+message BlocksStored {
+  repeated string keys = 1;
+  Medium medium = 2;
+}
+
+// Blocks no longer held in a medium.
+message BlocksRemoved {
+  repeated string keys = 1;
+  Medium medium = 2;
+}
+
+// The run holds no block any more.
+message AllCleared {}
+
+// One event; none set is a kind this reader does not know, which it skips.
+message KvEvent {
+  oneof body {
+    BlocksStored stored = 1;
+    BlocksRemoved removed = 2;
+    AllCleared cleared = 3;
+  }
+}
+
+// One run of one replica's events, in order.
+message ReplicaKvEvents {
+  string replica_id = 1;
+  uint32 generation = 2;
+  string model = 3;
+  // Tokens a block holds: a reader is precise only where it matches the request's.
+  uint32 block_tokens = 4;
+  // Drop what is held of this run first: the stream began, reconnected or lost a message.
+  bool reset = 5;
+  // Blocks the agent could not key (an unknown parent, a LoRA block, a partial block).
+  uint32 dropped = 6;
+  repeated KvEvent events = 7;
+}
+
+message KvEventBatch {
+  string agent_id = 1;
+  // The agent's registration epoch.
+  uint32 epoch = 2;
+  repeated ReplicaKvEvents replicas = 3;
+}
+
+message KvAck {
+  // The epoch is not known: register again, and reset every stream.
+  bool reregister = 1;
+}

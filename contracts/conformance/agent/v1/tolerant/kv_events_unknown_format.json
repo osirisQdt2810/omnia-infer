@@ -1,0 +1,13 @@
+{
+  "comment": "0.17: a KV event format a reader does not know reads as unspecified (it relays nothing for that run); lowerCamelCase is read too.",
+  "expected": {
+    "endpoint": "tcp://127.0.0.1:41874",
+    "tokenize_path": "/tokenize"
+  },
+  "input": {
+    "endpoint": "tcp://127.0.0.1:41874",
+    "format": "KV_EVENT_FORMAT_SGLANG",
+    "tokenizePath": "/tokenize"
+  },
+  "message": "EngineKvEvents"
+}

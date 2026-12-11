@@ -1,6 +1,7 @@
 """``RouteChooser``'s properties over seeded random rows and requests (500 cases each): it is
 deterministic; a row read back from the wire (unknown fields added) chooses the same; fields
-that are not part of a decision never change one; it never chooses a replica that is not READY,
+that are not part of a decision never change one (an engine's KV usage only through
+``kv_room``); it never chooses a replica that is not READY,
 not in the row, or a full room while another has room; and over the same candidates it
 chooses exactly as 0.14's ``Router`` (or, with no profile, its least-loaded pick) did."""
 
@@ -127,9 +128,23 @@ def test_irrelevant_fields_never_change_a_choice(cases):
             dataclasses.replace(r, node=f"n{rng.randrange(9)}", device="nvidia:3",
                                 device_kind="nvidia", base_url="http://127.0.0.1:1",
                                 proxied=rng.random() < 0.5,
-                                gauges=ReplicaGauges(rng.randrange(9), None, rng.random()))
+                                gauges=ReplicaGauges(rng.randrange(9), None, None))
             for r in row.replicas))
         assert _replay(RouteChooser(model="m"), noisy, steps) \
+            == _replay(RouteChooser(model="m"), row, steps)
+
+
+def test_kv_usage_counts_only_through_kv_room(cases):
+    """0.17: an engine's KV usage is read only by the ``kv_room`` scorer: a profile without
+    it chooses the same whatever the gauges say."""
+    rng = random.Random(11)
+    for row, steps in cases:
+        if row.profile is None or any(s.name == "kv_room" for s in row.profile.scorers):
+            continue
+        gauged = dataclasses.replace(row, replicas=tuple(
+            dataclasses.replace(r, gauges=ReplicaGauges(None, None, rng.random()))
+            for r in row.replicas))
+        assert _replay(RouteChooser(model="m"), gauged, steps) \
             == _replay(RouteChooser(model="m"), row, steps)
 
 

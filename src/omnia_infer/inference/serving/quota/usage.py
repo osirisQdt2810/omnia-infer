@@ -1,8 +1,9 @@
 """What a reply used, read from the reply itself: its ``usage`` when the engine reports one,
 else an estimate (counted apart, ``estimated``).
 
-Holds: ``Usage`` (one reply's tokens) and ``UsageTap`` (a streamed reply watched chunk by chunk;
-its admission ended with what it used once the stream is over, however it ended).
+Holds: ``Usage`` (one reply's tokens, and the cached ones when the engine says) and ``UsageTap``
+(a streamed reply watched chunk by chunk; each of its ends told what it used once the stream is
+over, however it ended).
 """
 
 from __future__ import annotations
@@ -10,10 +11,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
-from typing import TYPE_CHECKING, ClassVar, Optional
-
-if TYPE_CHECKING:
-    from omnia_infer.inference.serving.quota.gate import Admission
+from typing import Callable, ClassVar, Optional, Sequence
 
 _EVENT = b"data:"
 _USAGE = re.compile(rb'"usage"\s*:\s*(?!null)')
@@ -25,6 +23,9 @@ class Usage:
     completion_tokens: int = 0
     #: Not reported by the engine: prompt from the request's size, completion from the events.
     estimated: bool = False
+    #: Of the prompt tokens, those the engine found in its prefix cache
+    #: (``prompt_tokens_details.cached_tokens``); None when it does not say.
+    cached_tokens: Optional[int] = None
 
     @property
     def total(self) -> int:
@@ -39,19 +40,25 @@ class Usage:
         if not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0
                    for n in (prompt, completion)):
             return None
-        return Usage(prompt, completion)
+        details = data.get("prompt_tokens_details")
+        cached = details.get("cached_tokens") if isinstance(details, dict) else None
+        if not isinstance(cached, int) or isinstance(cached, bool) or cached < 0:
+            cached = None
+        return Usage(prompt, completion, cached_tokens=cached)
 
 
 class UsageTap:
     """A streamed reply's usage: :meth:`feed` sees every chunk (counting its SSE events and
-    keeping the last :attr:`TAIL_BYTES`), :meth:`close` ends the admission with the last
+    keeping the last :attr:`TAIL_BYTES`), :meth:`close` hands each of its ``ends`` the last
     event's ``usage``, else an estimate: the events as completion tokens, a quarter of the
-    request's bytes as prompt tokens."""
+    request's bytes as prompt tokens. Its ends: an admission's ``end`` (tenancy), the pairing
+    of a precise route's predicted cached tokens with the reported ones (D25), or both."""
 
     TAIL_BYTES: ClassVar[int] = 8192
 
-    def __init__(self, admission: "Admission", request_bytes: int) -> None:
-        self.admission = admission
+    def __init__(self, request_bytes: int, *,
+                 ends: Sequence[Callable[[Usage], None]] = ()) -> None:
+        self.ends = tuple(ends)
         self.request_bytes = request_bytes
         self.events = 0
         self._chunks: list[bytes] = []
@@ -106,9 +113,11 @@ class UsageTap:
         return Usage(self.request_bytes // 4, max(0, self.events - done), estimated=True)
 
     def close(self) -> None:
-        """The stream is over (completed, its client gone, or its engine gone): the admission
-        ends with what it used. Once only."""
+        """The stream is over (completed, its client gone, or its engine gone): each end is
+        told what it used. Once only."""
         if self._closed:
             return
         self._closed = True
-        self.admission.end(self.usage())
+        usage = self.usage()
+        for end in self.ends:
+            end(usage)

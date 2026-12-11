@@ -1,0 +1,14 @@
+{
+  "comment": "null reads as absent, and a zero value need not be written.",
+  "expected": {
+    "replica_id": "m#1"
+  },
+  "input": {
+    "dropped": 0,
+    "events": null,
+    "generation": null,
+    "replica_id": "m#1",
+    "reset": false
+  },
+  "message": "ReplicaKvEvents"
+}

@@ -240,3 +240,27 @@ async def test_status_shows_its_port_and_its_masked_argv_while_running(tmp_path,
     assert worker.status()["argv"] == ("fake", "--port", str(worker.port), "--api-key", "***")
     await worker.unload("test")
     assert worker.status()["argv"] == ()
+
+
+async def test_a_taken_kv_events_port_starts_nothing(tmp_path):
+    """0.17: the engine's KV events endpoint is checked like its own port (an agent then says
+    ``PORT_IN_USE``, and the coordinator tries other ports)."""
+    import socket
+
+    from omnia_infer.inference.engines import EngineKvEvents
+    from omnia_infer.inference.serving.replicas.worker import PortInUse
+
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        kv_port = taken.getsockname()[1]
+        launcher = FakeLauncher()
+
+        def launch_factory(port, device, offload):
+            return WorkerLaunch(argv=("fake",), kv_events=EngineKvEvents(
+                f"tcp://127.0.0.1:{kv_port}", "vllm"))
+
+        worker = Worker("m", launch_factory, free_port(), tmp_path, launcher=launcher)
+        with pytest.raises(PortInUse, match="KV events"):
+            await worker.load(gpu(0))
+        assert launcher.started == []

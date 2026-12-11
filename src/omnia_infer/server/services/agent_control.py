@@ -9,7 +9,8 @@ a node token (:class:`NodeTokens`), whose name is the node. The run-secret liste
 the route table's ``Watch`` (``omnia.routing.v1``, D20) once given its source
 (:meth:`AgentControl.serve_routes`), and under tenancy the quota ledger's ``Lease``
 (``omnia.quota.v1``, D24; :meth:`AgentControl.serve_quota`); a node's credential is never let
-call either.
+call either. Both listeners take the agents' KV events (``omnia.kv.v1``, D25;
+:meth:`AgentControl.serve_kv`), each agent's only for the replicas on its own node.
 
 Holds: ``AgentDenied`` (a refusal, in the Connect error shape), ``AgentCredentials``,
 ``RunSecret``, ``NodeTokens``, ``AgentControl``.
@@ -18,7 +19,7 @@ Holds: ``AgentDenied`` (a refusal, in the Connect error shape), ``AgentCredentia
 from __future__ import annotations
 
 import hmac
-from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, ClassVar, Optional, Protocol
 
 from omnia_infer.core.wire import WireError
 from omnia_infer.inference.agents.coordinator import AgentRefused
@@ -29,6 +30,7 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
+from omnia_infer.inference.engines.kv import KV_WIRE, KvAck, KvEventBatch, KvPaths
 from omnia_infer.inference.serving.quota import QUOTA_WIRE, LeaseRequest, QuotaPaths
 from omnia_infer.inference.serving.routing.table.routes import (
     ROUTING_WIRE,
@@ -38,6 +40,7 @@ from omnia_infer.inference.serving.routing.table.routes import (
 
 if TYPE_CHECKING:
     from omnia_infer.inference.agents.coordinator import AgentDirectory
+    from omnia_infer.inference.serving.kv_feed import KvFeed
     from omnia_infer.inference.serving.ledger import QuotaLedger
     from omnia_infer.inference.serving.routing.table.source import RouteTableSource
     from omnia_infer.server.services.tenancy.tokens import TokenStore
@@ -107,6 +110,9 @@ class NodeTokens:
 class AgentControl:
     """The three calls of ``omnia.agent.v1.AgentControl`` over one ``AgentDirectory``."""
 
+    #: The largest KV event batch taken (an agent splits its own below it).
+    MAX_KV_BODY: ClassVar[int] = (1 << 20) + 65536
+
     def __init__(self, directory: "AgentDirectory", credentials: AgentCredentials) -> None:
         self._directory = directory
         self._credentials = credentials
@@ -116,6 +122,7 @@ class AgentControl:
             AgentPaths.POLL_COMMANDS: self.commands}
         self._routes: Optional["RouteTableSource"] = None
         self._ledger: Optional["QuotaLedger"] = None
+        self._kv: Optional["KvFeed"] = None
 
     def serve_routes(self, source: "RouteTableSource") -> None:
         """Serve the route table's ``Watch`` from ``source`` too (the run secret's listener
@@ -127,6 +134,12 @@ class AgentControl:
         """Serve the quota ledger's ``Lease`` too (tenancy; the run secret's listener only)."""
         self._ledger = ledger
         self._calls[QuotaPaths.LEASE] = self.lease
+
+    def serve_kv(self, feed: "KvFeed") -> None:
+        """Take the agents' KV events (``omnia.kv.v1``, D25) into ``feed`` too: on both
+        listeners, each run scoped to the caller's node."""
+        self._kv = feed
+        self._calls[KvPaths.PUBLISH] = self.publish_kv
 
     def knows(self, path: str) -> bool:
         return path in self._calls
@@ -193,6 +206,24 @@ class AgentControl:
         except WireError as exc:
             raise AgentDenied(400, "invalid_argument", str(exc)) from None
         return QUOTA_WIRE.encode(self._ledger.lease_now(request, exact=False))
+
+    async def publish_kv(self, body: bytes, node: str = "") -> dict:
+        """One agent's batch of KV events, applied for the replicas on its own node; a stale
+        epoch answers ``reregister`` and applies nothing.
+
+        Raises:
+            AgentDenied: a body over :attr:`MAX_KV_BODY` or not a ``KvEventBatch`` (400).
+        """
+        if len(body) > self.MAX_KV_BODY:
+            raise AgentDenied(400, "invalid_argument",
+                              f"a KV event batch is at most {self.MAX_KV_BODY} bytes")
+        try:
+            batch = KV_WIRE.loads(KvEventBatch, body)
+        except WireError as exc:
+            raise AgentDenied(400, "invalid_argument", str(exc)) from None
+        if self._kv is None or not self._directory.holds(batch.agent_id, batch.epoch, node):
+            return KV_WIRE.encode(KvAck(reregister=True))
+        return KV_WIRE.encode(await self._kv.publish(batch, node=node))
 
     @staticmethod
     def _read(message: type, body: bytes) -> Any:

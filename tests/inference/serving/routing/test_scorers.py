@@ -1,12 +1,17 @@
-"""``load``, ``prefix`` and ``session``: each scorer's rule, and its neutral answer with no
-evidence."""
+"""``load``, ``prefix`` (approximate and, 0.17, precise), ``session`` and ``kv_room``: each
+scorer's rule, and its neutral answer with no evidence."""
 
 from __future__ import annotations
 
 from omnia_infer.inference.serving.routing.affinity import AffinityMemory
 from omnia_infer.inference.serving.routing.base import NEUTRAL, Candidate
 from omnia_infer.inference.serving.routing.request import RouteRequest
-from omnia_infer.inference.serving.routing.scorers import LoadScorer, PrefixScorer, SessionScorer
+from omnia_infer.inference.serving.routing.scorers import (
+    KvRoomScorer,
+    LoadScorer,
+    PrefixScorer,
+    SessionScorer,
+)
 
 
 def _candidates(*loads):
@@ -53,3 +58,46 @@ class TestSession:
                                      memory) == neutral
         assert SessionScorer().score(RouteRequest(session="s"), _candidates(0, 0),
                                      memory) == neutral
+
+
+class TestPrefixPrecise:
+    BLOCKS = (1, 2, 3, 4)
+
+    def _memory(self, size=16):
+        memory = AffinityMemory()
+        memory.prefixes.add("r0/1", [9])  # what approximate mode would read
+        for key in ("r0/1", "r1/1"):
+            memory.kv.reset(key, size)
+        return memory
+
+    def test_the_tier_weighted_share_of_the_leading_run_held(self):
+        memory = self._memory()
+        memory.kv.stored("r0/1", self.BLOCKS[:2], 1)
+        memory.kv.stored("r1/1", self.BLOCKS, 2)  # on the CPU: half as good
+        request = RouteRequest((9,), blocks=self.BLOCKS, block_tokens=16)
+        assert PrefixScorer().score(request, _candidates(0, 0), memory) == [0.5, 0.5]
+        memory.kv.stored("r1/1", self.BLOCKS[:1], 1)  # and on the GPU too: the fastest counts
+        assert PrefixScorer().score(request, _candidates(0, 0), memory) == [0.5, 0.625]
+
+    def test_approximate_when_one_candidate_is_not_live_or_a_size_differs(self):
+        request = RouteRequest((9,), blocks=self.BLOCKS, block_tokens=16)
+        memory = self._memory()
+        memory.kv.retain({"r0/1"})
+        assert PrefixScorer().score(request, _candidates(0, 0), memory) == [1.0, 0.0]
+        memory = self._memory(size=32)
+        assert PrefixScorer().score(request, _candidates(0, 0), memory) == [1.0, 0.0]
+        no_blocks = RouteRequest((9,))
+        assert PrefixScorer().score(no_blocks, _candidates(0, 0), self._memory()) == [1.0, 0.0]
+
+
+class TestKvRoom:
+    def test_the_free_share_clamped_and_neutral_when_unknown(self):
+        candidates = [Candidate(f"r{i}/1", 0, 0, 8, kv_usage=u)
+                      for i, u in enumerate((0.25, 1.5, -0.5, None))]
+        assert KvRoomScorer().score(RouteRequest(), candidates, AffinityMemory()) == [
+            0.75, 0.0, 1.0, NEUTRAL]
+        assert not KvRoomScorer().abstains(candidates)
+
+    def test_it_abstains_when_no_engine_says(self):
+        assert KvRoomScorer().abstains(_candidates(1, 2))
+        assert not LoadScorer().abstains(_candidates(1, 2))

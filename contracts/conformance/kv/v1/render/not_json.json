@@ -1,0 +1,7 @@
+{
+  "body_text": "[1, 2]",
+  "comment": "A body that is not a JSON object: nothing is asked.",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/chat/completions",
+  "tokenize": null
+}

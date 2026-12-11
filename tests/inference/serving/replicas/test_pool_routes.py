@@ -128,3 +128,82 @@ async def test_a_fair_pool_writes_fair_queuing_and_hands_the_flow_to_its_rooms(t
     queue.admit = lambda f=None: (seen.append(f), original(f))[1]
     await pool.forward(CountingPlace(), "POST", "/x", b"", {}, flow=flow)
     assert seen == [flow] and fakes is not None
+
+
+# --- 0.17: the engine tokenises for the router (D26) --------------------------------------------
+class FakeTokenizer:
+    """Answers with fixed block keys (or None), recording each call."""
+
+    def __init__(self, found=((1, 2, 3), 48)) -> None:
+        self.found = found
+        self.calls = []
+
+    async def blocks(self, worker, source, path, body, model, block_tokens, meter):
+        self.calls.append((worker.replica_id, path, model, block_tokens))
+        return self.found
+
+
+def _kv_pool(tmp_path):
+    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+
+    source = EngineKvEvents("tcp://127.0.0.1:9", "vllm", "", "/tokenize")
+    return WorkerPool("m", 1000, tmp_path, max_replicas=2, max_concurrency=4,
+                      routing=RoutingSettings(),
+                      launch_factory=lambda port, device, offload: WorkerLaunch(
+                          ("engine",), kv_events=source))
+
+
+LONG = b'{"prompt": "' + b"a" * 1100 + b'"}'
+
+
+async def test_a_long_prompt_is_tokenised_once_the_engines_stream(tmp_path, monkeypatch):
+    from omnia_infer.core.telemetry import RequestContext
+
+    FakeWorkers(monkeypatch)
+    pool = _kv_pool(tmp_path)
+    await _running(pool)
+    pool._tokenizer = tokenizer = FakeTokenizer()
+    await pool.forward(CountingPlace(), "POST", "/v1/completions", LONG, {})
+    assert tokenizer.calls == []  # nothing live yet: approximate, no call
+    kv = pool.chooser.memory.kv
+    for worker in pool.workers:
+        kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    kv.stored(f"{pool.workers[1].replica_id}/{pool.workers[1].generation}", [1, 2], 1)
+    context, token = RequestContext.begin(None)
+    try:
+        _response, worker = await pool.forward(CountingPlace(), "POST", "/v1/completions",
+                                               LONG, {})
+    finally:
+        RequestContext.end(token)
+    assert worker is pool.workers[1]  # it holds the prompt's first two blocks
+    assert tokenizer.calls == [(pool.workers[0].replica_id, "/v1/completions", "m", 16)]
+    assert context.prefix == (32, 48)
+
+
+async def test_a_short_prompt_or_no_answer_routes_as_before(tmp_path, monkeypatch):
+    from omnia_infer.core.telemetry import RequestContext
+
+    FakeWorkers(monkeypatch)
+    pool = _kv_pool(tmp_path)
+    await _running(pool)
+    for worker in pool.workers:
+        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    pool._tokenizer = tokenizer = FakeTokenizer(found=None)
+    await pool.forward(CountingPlace(), "POST", "/v1/completions", b'{"prompt": "hi"}', {})
+    assert tokenizer.calls == []
+    context, token = RequestContext.begin(None)
+    try:
+        await pool.forward(CountingPlace(), "POST", "/v1/completions", LONG, {})
+    finally:
+        RequestContext.end(token)
+    assert len(tokenizer.calls) == 1 and context.prefix is None
+
+
+async def test_the_index_keeps_only_the_pools_runs(tmp_path, monkeypatch):
+    FakeWorkers(monkeypatch)
+    pool = _kv_pool(tmp_path)
+    await _running(pool)
+    kv = pool.chooser.memory.kv
+    kv.reset("gone#9/1", 16)
+    await pool.pick(CountingPlace(), None, RouteRequest())
+    assert kv.blocks("gone#9/1") is None

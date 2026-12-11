@@ -86,9 +86,11 @@ AGENT_SIDES = {"inference/agents/coordinator/": "inference.agents.host",
 #: coordinator (D20, D24).
 GATEWAY = ("inference/serving/routing/", "inference/serving/quota/",
            "server/services/inference.py", "server/api/routes/openai/")
-#: ... below these (the coordinator, its quota ledger, placement, the agents) ...
+#: ... below these (the coordinator, its quota ledger, its KV event feed, placement, the
+#: agents) ...
 COORDINATOR = ("inference.serving.model_manager", "inference.serving.publisher",
-               "inference.serving.scheduling", "inference.serving.ledger", "inference.agents")
+               "inference.serving.scheduling", "inference.serving.ledger",
+               "inference.serving.kv_feed", "inference.agents")
 #: L16: the gateway's quota side and fair admission are pure too: what each may reach besides
 #: the stdlib (wherever the import sits).
 PURE = {"inference/serving/quota/": ("core", "client", "inference.serving.quota"),

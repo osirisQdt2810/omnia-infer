@@ -3,7 +3,11 @@ over the pool's running replicas, with the pool's affinity memory and saturation
 
 Every route counts the reason that decided it (``only``, ``room``, a filter, ``tie``, a scorer,
 or the picker), the prefix chunks it predicts cached on the replica it chose, and a saturation; the
-totals are logged at DEBUG, never the prompt or the session.
+totals are logged at DEBUG, never the prompt or the session. Where the chosen replica's engine
+streams its KV events (D25), it also counts the prompt's blocks that replica holds, predicts the
+cached tokens (:attr:`Router.last_predicted_tokens`) and adds the prompt's blocks to that
+replica as speculative entries, so a burst sharing a new prefix follows it before its engine
+says it stored them.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from omnia_infer.inference.serving.routing.base import (
 )
 from omnia_infer.inference.serving.routing.request import RouteRequest
 from omnia_infer.inference.serving.routing.saturation import Saturated, SaturationDetector
+from omnia_infer.inference.serving.routing.scorers.prefix import PrefixScorer
 
 if TYPE_CHECKING:
     from omnia_infer.core.home.tables import RoutingSettings
@@ -55,6 +60,9 @@ class Router:
         self.detector = detector
         self.memory = memory or AffinityMemory()
         self.model = model
+        #: The prompt tokens the last route predicted cached on the replica it chose, from its
+        #: engine's own index (D25); None when that route was not precise.
+        self.last_predicted_tokens: Optional[int] = None
 
     @classmethod
     def from_settings(cls, settings: "RoutingSettings", *, model: str = "") -> Router:
@@ -104,10 +112,16 @@ class Router:
                 raise Saturated(f"every replica of {self.model!r} has "
                                 f"{self.detector.waiting} or more requests waiting; try again "
                                 "shortly")
+        self.last_predicted_tokens = None
         chosen, reason, totals = self._choose(request, list(candidates))
         if request.chunks:
             matched = self.memory.prefixes.run(chosen.key, request.chunks)
             meter.prefix_chunks(matched, len(request.chunks) - matched)
+        if PrefixScorer.precise(request, [chosen], self.memory):
+            held, _value = self.memory.kv.run(chosen.key, request.blocks)
+            meter.prefix_blocks(held, len(request.blocks) - held)
+            self.last_predicted_tokens = held * request.block_tokens
+            self.memory.kv.speculate(chosen.key, request.blocks)
         meter.routed(reason)
         self.memory.remember(request, chosen.key)
         if _LOG.isEnabledFor(logging.DEBUG):
@@ -137,10 +151,11 @@ class Router:
             index = self._picker.pick([0.0] * len(candidates))
             return candidates[index], self._picker.registry_name, []
         columns: list[_Column] = [(scorer, weight, scorer.score(request, candidates, self.memory))
-                                  for scorer, weight in self._scorers]
+                                  for scorer, weight in self._scorers
+                                  if not scorer.abstains(candidates)]
         weights = sum(weight for _scorer, weight, _scores in columns)
         totals = [sum(weight * scores[i] for _scorer, weight, scores in columns) / weights
-                  for i in range(len(candidates))]
+                  if columns else 0.0 for i in range(len(candidates))]
         index = self._picker.pick(totals)
         return candidates[index], self._reason(index, totals, columns), totals
 

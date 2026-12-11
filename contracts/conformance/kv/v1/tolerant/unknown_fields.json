@@ -1,0 +1,14 @@
+{
+  "comment": "Fields a reader does not know are ignored.",
+  "expected": {
+    "agent_id": "nvidia-1",
+    "epoch": 4
+  },
+  "input": {
+    "agent_id": "nvidia-1",
+    "epoch": 4,
+    "region": "west",
+    "replicas": []
+  },
+  "message": "KvEventBatch"
+}

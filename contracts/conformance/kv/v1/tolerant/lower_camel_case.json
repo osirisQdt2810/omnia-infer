@@ -1,0 +1,14 @@
+{
+  "comment": "lowerCamelCase field names are read too.",
+  "expected": {
+    "block_tokens": 16,
+    "replica_id": "m#1",
+    "reset": true
+  },
+  "input": {
+    "blockTokens": 16,
+    "replicaId": "m#1",
+    "reset": true
+  },
+  "message": "ReplicaKvEvents"
+}

@@ -1,0 +1,171 @@
+"""What each replica run's engine holds in its prefix cache, read from its own KV events (§6.6,
+D25): the precise index the ``prefix`` scorer reads when every candidate's stream is live,
+with speculative entries for what a route has just sent and its engine has not yet said it
+stored. Pure: keys arrive as plain ints (omnia's block keys), media as ``kv.v1`` numbers.
+
+Holds: ``ReplicaBlocks`` (one run's blocks, its speculative ones, and whether its stream is
+live) and ``KvBlockIndex`` (every run of one pool).
+
+Bounded: a run holds at most :attr:`KvBlockIndex.capacity` confirmed keys (oldest stored
+first out, though an engine's removals normally keep it far smaller) and
+:attr:`KvBlockIndex.speculative_capacity` speculative ones, each for
+:attr:`KvBlockIndex.speculative_seconds`.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import logging
+import time
+from typing import Callable, ClassVar, Collection, Mapping, Optional, Sequence
+
+_LOG = logging.getLogger(__name__)
+#: ``kv.v1``'s media, by number: unspecified reads as the GPU.
+UNSPECIFIED, GPU, CPU, DISK = 0, 1, 2, 3
+
+
+@dataclasses.dataclass
+class ReplicaBlocks:
+    """One run: each key it holds -> the media it holds it in (a bitmask, ``1 << medium``),
+    oldest stored first; each speculative key -> when it expires; whether its stream is live
+    (a reset has been read); the tokens a block holds."""
+
+    held: dict[int, int] = dataclasses.field(default_factory=dict)
+    speculative: dict[int, float] = dataclasses.field(default_factory=dict)
+    live: bool = False
+    block_tokens: int = 0
+
+
+class KvBlockIndex:
+    """One pool's runs (``<replica id>/<generation>``). Synchronous and lock-free: it changes
+    only on the event loop, between a route's reads."""
+
+    capacity: ClassVar[int] = 131_072
+    speculative_capacity: ClassVar[int] = 16_384
+    speculative_seconds: ClassVar[float] = 10.0
+    #: What a block held in each medium saves, against one held on the GPU.
+    TIER_WEIGHTS: ClassVar[Mapping[int, float]] = {GPU: 1.0, CPU: 0.5, DISK: 0.25}
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._runs: dict[str, ReplicaBlocks] = {}
+        self._warned_sizes = False
+
+    def __len__(self) -> int:
+        """Confirmed entries over every run."""
+        return sum(len(run.held) for run in self._runs.values())
+
+    def blocks(self, key: str) -> Optional[ReplicaBlocks]:
+        """``key``'s run as held now (read only); None when unknown."""
+        return self._runs.get(key)
+
+    # --- what the engines say ------------------------------------------------------------------
+    def reset(self, key: str, block_tokens: int) -> None:
+        """``key``'s stream (re)starts: whatever was held of it is dropped, and it is live."""
+        self._runs[key] = ReplicaBlocks(live=True, block_tokens=block_tokens)
+
+    def stored(self, key: str, blocks: Sequence[int], medium: int,
+               block_tokens: int = 0) -> None:
+        """``key`` now holds ``blocks`` in ``medium`` (``block_tokens`` tokens each, when
+        said); speculation on them is confirmed. Nothing for a run not live."""
+        run = self._live_run(key)
+        if run is None:
+            return
+        if block_tokens and block_tokens != run.block_tokens:
+            if run.block_tokens:  # a run never changes its size: start it again
+                run = self._runs[key] = ReplicaBlocks(live=True)
+            run.block_tokens = block_tokens
+        bit = 1 << (medium or GPU)
+        for block in blocks:
+            media = run.held.pop(block, 0)
+            run.held[block] = media | bit
+            run.speculative.pop(block, None)
+        while len(run.held) > self.capacity:
+            del run.held[next(iter(run.held))]
+
+    def removed(self, key: str, blocks: Sequence[int], medium: int) -> None:
+        """``key`` no longer holds ``blocks`` in ``medium``; an unknown block is ignored."""
+        run = self._live_run(key)
+        if run is None:
+            return
+        bit = 1 << (medium or GPU)
+        for block in blocks:
+            media = run.held.get(block)
+            if media is None:
+                continue
+            if media & ~bit:
+                run.held[block] = media & ~bit
+            else:
+                del run.held[block]
+
+    def cleared(self, key: str) -> None:
+        """``key`` holds nothing now (its cache was reset, or it slept)."""
+        run = self._live_run(key)
+        if run is not None:
+            run.held.clear()
+            run.speculative.clear()
+
+    # --- what the router predicts --------------------------------------------------------------
+    def speculate(self, key: str, blocks: Sequence[int]) -> None:
+        """A route sent ``blocks`` to ``key``: counted as held for
+        :attr:`speculative_seconds`, until its engine says it stored them."""
+        run = self._live_run(key)
+        if run is None:
+            return
+        expiry = self._clock() + self.speculative_seconds
+        for block in blocks:
+            if block in run.held:
+                continue
+            run.speculative.pop(block, None)
+            run.speculative[block] = expiry
+        while len(run.speculative) > self.speculative_capacity:
+            del run.speculative[next(iter(run.speculative))]
+
+    def live(self, keys: Collection[str]) -> bool:
+        """Whether every run of ``keys`` streams (and there is one)."""
+        return bool(keys) and all(self._live_run(key) is not None for key in keys)
+
+    def any_live(self) -> bool:
+        return any(run.live for run in self._runs.values())
+
+    def block_tokens(self, keys: Collection[str]) -> Optional[int]:
+        """The tokens a block holds on every run of ``keys``; None when one is unknown or two
+        differ (said once in the log: the index is then not read)."""
+        sizes = {self._runs[key].block_tokens if key in self._runs else 0 for key in keys}
+        if len(sizes) == 1 and 0 not in sizes:
+            return sizes.pop()
+        if len(sizes - {0}) > 1 and not self._warned_sizes:
+            self._warned_sizes = True
+            _LOG.warning("replicas of one model report different KV block sizes %s; routing "
+                         "stays approximate for them", sorted(sizes - {0}))
+        return None
+
+    def run(self, key: str, blocks: Sequence[int]) -> tuple[int, float]:
+        """``(leading blocks, their value)``: how many of ``blocks``, from the first on and
+        without a gap, ``key`` holds (confirmed, or speculative and unexpired), and what they
+        save, each weighed by its fastest medium (1.0 on the GPU or speculative)."""
+        run = self._runs.get(key)
+        if run is None or not run.live:
+            return 0, 0.0
+        now = self._clock()
+        count, value = 0, 0.0
+        for block in blocks:
+            media = run.held.get(block)
+            if media:
+                value += max((self.TIER_WEIGHTS[m] for m in (GPU, CPU, DISK)
+                              if media & (1 << m)), default=0.0)
+            elif run.speculative.get(block, 0.0) > now:
+                value += 1.0
+            else:
+                break
+            count += 1
+        return count, value
+
+    def retain(self, keys: Collection[str]) -> None:
+        """Forget every run but ``keys`` (the pool's, running or starting)."""
+        for key in [k for k in self._runs if k not in keys]:
+            del self._runs[key]
+
+    def _live_run(self, key: str) -> Optional[ReplicaBlocks]:
+        run = self._runs.get(key)
+        return run if run is not None and run.live else None

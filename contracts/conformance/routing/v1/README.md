@@ -34,6 +34,20 @@ profile's order; ties go to the first replica in table order; a reason's margin 
 scorer written first. A profile naming a plugin the reader does not know (or one it cannot build)
 is replaced by the default profile.
 
+**0.17 (D25).** `kv_room` scores `1 - kv_usage_fraction` (a replica's gauges in the row),
+clamped to 0..1, and 0.5 for a replica with none; when no candidate has one it is left out of
+the totals, its weight too (`kv_room.jsonl`). A request may carry `blocks` (its block keys, 16
+hex digits each, from the engine's own tokens) and `block_tokens`, and a step may carry `kv`:
+`{run key: {"live", "block_tokens", "held": [[key, "gpu" | "cpu" | "disk"]], "speculative":
+[key]}}`, which replaces what the reader holds of that run as its engine's events would (`live`
+false: nothing is held of it). `prefix` is then precise when every candidate (after the full
+rooms and the filters) is live at the request's block size: each one's value is its leading run
+of blocks held, each weighed by its fastest medium (GPU or speculative 1, CPU 0.5, disk 0.25),
+over the request's blocks; otherwise it reads `chunks` as before. Whenever the chosen replica is
+live at that size, the step's `expect` carries `predicted_blocks` (its leading run of the
+request's blocks) and the request's blocks are added to it as speculative entries, for 10 s
+(`kv_prefix.jsonl`).
+
 **A reader in another process** (the swap test, `tests/contracts/test_routing_swap.py`) is
 started as `<prefix> --url U`: the prefix is `OMNIA_INFER_ROUTE_READER_COMMAND` (a JSON argv list;
 hidden, test only), `python -m tests.fakes.route_reader` by default, and the run's secret is in

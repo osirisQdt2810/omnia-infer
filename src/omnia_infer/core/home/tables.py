@@ -375,7 +375,8 @@ class RoutingSettings:
     #: Filters, run in order; each drops candidates the request should not go to.
     filters: tuple[str, ...] = ("free_slot", "balanced")
     #: (scorer name, weight >= 0), in the order written; unnamed or weight 0 = not run.
-    scorers: tuple[tuple[str, float], ...] = (("prefix", 2.0), ("session", 1.0), ("load", 1.0))
+    scorers: tuple[tuple[str, float], ...] = (("prefix", 2.0), ("session", 1.0), ("load", 1.0),
+                                              ("kv_room", 0.5))
     #: What chooses among the scored candidates.
     picker: str = "max_score"
     #: One of :data:`SATURATION_MODES`.

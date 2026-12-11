@@ -1,0 +1,35 @@
+{
+  "body": {
+    "max_tokens": 64,
+    "messages": [
+      {
+        "content": "You are a helpful assistant for a flash-card app.",
+        "role": "system"
+      },
+      {
+        "content": "Explain the word 'ephemeral'.",
+        "role": "user"
+      }
+    ],
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "stream": true
+  },
+  "comment": "A chat: its messages, the generation prompt added and no special tokens, as a chat request is rendered.",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/chat/completions",
+  "tokenize": {
+    "add_generation_prompt": true,
+    "add_special_tokens": false,
+    "messages": [
+      {
+        "content": "You are a helpful assistant for a flash-card app.",
+        "role": "system"
+      },
+      {
+        "content": "Explain the word 'ephemeral'.",
+        "role": "user"
+      }
+    ],
+    "model": "Qwen/Qwen2.5-0.5B-Instruct"
+  }
+}

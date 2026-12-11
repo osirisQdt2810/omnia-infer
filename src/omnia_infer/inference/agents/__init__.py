@@ -11,6 +11,8 @@ the gateway.
     local.py       LocalAgent: this machine as one in-process agent (phase 1)
     protocol.py    the agent protocol v1 (``omnia.agent.v1``): its messages, paths and wire
                    (written by ``core.wire.ProtoJson``)
+    kv_relay.py    KvRun, KvKeyer, KvStream, KvRelay: an engine's KV events, keyed and relayed
+                   as ``omnia.kv.v1`` (D25)
     coordinator/   the coordinator's side (phase 2): AgentDirectory, AgentSession, RemoteRun,
                    RemoteAgent, AgentFleet, AgentMetrics
     host/          an agent process's side: AgentRuntime, CoordinatorLink, ReplicaBook
@@ -18,6 +20,7 @@ the gateway.
 The two sides never import each other (L14): they meet only on the wire.
 """
 
+from omnia_infer.inference.agents.kv_relay import KvKeyer, KvRelay, KvRun, KvStream
 from omnia_infer.inference.agents.local import LocalAgent
 from omnia_infer.inference.agents.messages import (
     DeviceReport,
@@ -44,7 +47,7 @@ from omnia_infer.inference.agents.supervisor import (
     SupervisingAgent,
 )
 
-__all__ = ["AgentLost", "DeviceReport", "LoadOrder", "LoadSnapshot", "LocalAgent", "NodeAgent",
-           "NotForwarded", "PortTaken", "ReplicaHost", "ReplicaLoad", "ReplicaProcess",
-           "ReplicaReport", "ReplicaRun", "ReplicaStartFailed", "ReplicaState", "ReplicaTarget",
-           "SliceReport", "SupervisingAgent", "UnknownReplica"]
+__all__ = ["AgentLost", "DeviceReport", "KvKeyer", "KvRelay", "KvRun", "KvStream", "LoadOrder",
+           "LoadSnapshot", "LocalAgent", "NodeAgent", "NotForwarded", "PortTaken", "ReplicaHost",
+           "ReplicaLoad", "ReplicaProcess", "ReplicaReport", "ReplicaRun", "ReplicaStartFailed",
+           "ReplicaState", "ReplicaTarget", "SliceReport", "SupervisingAgent", "UnknownReplica"]

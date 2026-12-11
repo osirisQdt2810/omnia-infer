@@ -94,3 +94,22 @@ async def test_unload_clears_the_drain_mark_and_ignores_an_unknown_id():
     await agent.unload("nobody#9", "asked")
     replica.running = True
     assert agent.replicas()[0].state is ReplicaState.READY
+
+
+def test_kv_runs_are_the_ready_replicas_whose_engine_publishes_kv_events():
+    import dataclasses
+
+    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+
+    source = EngineKvEvents("tcp://127.0.0.1:41874", "vllm", "", "/tokenize")
+    ready, starting, plain, stopped = Replica("a#1"), Replica("b#1"), Replica("c#1"), \
+        Replica("d#1")
+    for replica in (ready, starting, plain, stopped):
+        replica.running, replica.generation = True, 3
+        replica.launch_spec = WorkerLaunch(("x",), kv_events=source)
+    starting.loading = True
+    plain.launch_spec = dataclasses.replace(plain.launch_spec, kv_events=None)
+    stopped.running = False
+    [run] = Agent(lambda: [ready, starting, plain, stopped], None).kv_runs()
+    assert (run.replica_id, run.generation, run.model, run.source) == ("a#1", 3, "m", source)
+    assert run.key == "a#1/3"

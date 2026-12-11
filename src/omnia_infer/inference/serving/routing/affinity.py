@@ -1,11 +1,13 @@
 """What the router remembers of where it sent requests (§6.6, approximate prefix affinity; §6.2,
 session affinity): a prediction of what each replica holds in its cache, never read from the
 engine (D7). Keyed by one run of one replica (``<replica id>/<generation>``), so a replica that
-restarts starts with nothing.
+restarts starts with nothing. Beside it, since 0.17, the precise index its engines' KV events
+fill (:class:`~omnia_infer.inference.serving.routing.kv_index.KvBlockIndex`, D25).
 
 Holds: ``PrefixIndex`` (the prompt chunk hashes sent to each replica run, LRU),
 ``SessionTable`` (the replica run each session went to last, for a while) and
-``AffinityMemory`` (both, updated after every route; scorers only read it).
+``AffinityMemory`` (both, updated after every route, and the KV block index; scorers only read
+it).
 """
 
 from __future__ import annotations
@@ -13,6 +15,8 @@ from __future__ import annotations
 import collections
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Collection, Optional, Sequence
+
+from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
 
 if TYPE_CHECKING:
     from omnia_infer.inference.serving.routing.request import RouteRequest
@@ -110,12 +114,16 @@ class SessionTable:
 
 class AffinityMemory:
     """The router's memory of one pool: what it sent where. Updated after every route, whatever
-    the profile, so the predicted prefix hits are counted under any picker."""
+    the profile, so the predicted prefix hits are counted under any picker. Its :attr:`kv` is
+    filled by the engines' events (``KvFeed``) and kept to the pool's runs by the pool itself:
+    a route's :meth:`retain` leaves it alone."""
 
     def __init__(self, prefixes: Optional[PrefixIndex] = None,
-                 sessions: Optional[SessionTable] = None) -> None:
+                 sessions: Optional[SessionTable] = None,
+                 kv: Optional[KvBlockIndex] = None) -> None:
         self.prefixes = prefixes or PrefixIndex()
         self.sessions = sessions or SessionTable()
+        self.kv = kv if kv is not None else KvBlockIndex()
 
     def remember(self, request: "RouteRequest", key: str) -> None:
         """``request`` went to ``key``."""

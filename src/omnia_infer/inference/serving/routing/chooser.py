@@ -94,8 +94,11 @@ class RouteChooser:
             loads = [counts[key].load for key in keys]
             return keys[loads.index(min(loads))]
         limit = routes.limits.sequence_limit or 1
+        gauges = {r.key: r.gauges for r in routes.replicas if r.gauges is not None}
         candidates = [Candidate(key, counts[key].load, counts[key].waiting, limit,
-                                queue_full=counts[key].queue_full) for key in keys]
+                                queue_full=counts[key].queue_full,
+                                kv_usage=gauges[key].kv_usage if key in gauges else None)
+                      for key in keys]
         return self._router_for(routes.profile).route(request, candidates, meter)
 
     def _router_for(self, profile: RouteProfile) -> Router:

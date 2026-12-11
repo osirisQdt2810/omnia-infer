@@ -8,6 +8,7 @@ the diff (a change there is a change of the wire)."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,7 @@ from omnia_infer.inference.agents.protocol import (
     UnloadCommand,
 )
 from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
+from omnia_infer.inference.engines.kv import EngineKvEvents
 from omnia_infer.inference.engines.launch import WorkerLaunch
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "agent" / "v1"
@@ -65,6 +67,7 @@ GAUGES = EngineGauges.prometheus(running=("vllm:num_requests_running",),
 LAUNCH = WorkerLaunch(("vllm", "serve", "/models/qwen3-4b", "--port", "41873", "--api-key",
                        "s3cret"), {"HF_HUB_OFFLINE": "1"}, "/health", 900.0, ("/opt/cuda/lib",),
                       20480, GAUGES)
+KV_EVENTS = EngineKvEvents("tcp://127.0.0.1:41874", "vllm", "", "/tokenize")
 ORDER = LoadOrder("qwen3-4b#2", CARD, 0.25, model="qwen3-4b", generation=3, port=41873)
 
 #: One canonical instance of each message: what ``messages/<Message>.json`` encodes.
@@ -89,6 +92,7 @@ CANONICAL = {
                                      AgentEvent(EventKind.READY, "qwen3-4b#2", 3)), SNAPSHOT),
     "Beat": Beat(reregister=True),
     "EngineGauges": GAUGES,
+    "EngineKvEvents": KV_EVENTS,
     "WorkerLaunch": LAUNCH,
     "LoadOrder": ORDER,
     "PlaceCommand": PlaceCommand(ORDER, LAUNCH),
@@ -148,3 +152,16 @@ def test_each_invalid_input_is_refused(path):
     message = AGENT_WIRE.schema.messages[vector["message"]]
     with pytest.raises(WireError):
         AGENT_WIRE.validate(AGENT_WIRE.decode(message, vector["input"]))
+
+
+def test_kv_events_have_their_own_golden_and_leave_the_others_unchanged():
+    """0.17 (D25): ``WorkerLaunch.kv_events`` travels in a place command; absent (every golden
+    above) it is not written, so every older golden still reads the same."""
+    launch = dataclasses.replace(LAUNCH, kv_events=KV_EVENTS)
+    path = VECTORS / "messages" / "WorkerLaunch.kv_events.json"
+    encoded = _text(AGENT_WIRE.encode(launch))
+    if UPDATE:
+        path.write_text(encoded, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == encoded
+    assert AGENT_WIRE.decode(WorkerLaunch, json.loads(encoded)) == launch
+    assert "kv_events" not in AGENT_WIRE.encode(LAUNCH)

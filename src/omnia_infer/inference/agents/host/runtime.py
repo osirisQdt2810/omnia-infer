@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 from omnia_infer.core.wire import WireError
 from omnia_infer.devices.probe import DeviceError, DevicesInUse, EligibilityCode
 from omnia_infer.inference.agents.host.link import LinkDown, LinkRefused
+from omnia_infer.inference.agents.kv_relay import KvRelay
 from omnia_infer.inference.agents.messages import LoadOrder, ReplicaLoad, SliceReport
 from omnia_infer.inference.agents.node import PortTaken, UnknownReplica
 from omnia_infer.inference.agents.protocol import (
@@ -225,7 +226,8 @@ class AgentRuntime:
         self._reregister.clear()
         workers = [asyncio.ensure_future(self._sending(lease)),
                    asyncio.ensure_future(self._polling(lease)),
-                   asyncio.ensure_future(self._refreshing(lease))]
+                   asyncio.ensure_future(self._refreshing(lease)),
+                   asyncio.ensure_future(self._relaying(lease))]
         signals = [asyncio.ensure_future(self._stop.wait()),
                    asyncio.ensure_future(self._reregister.wait())]
         try:
@@ -238,6 +240,17 @@ class AgentRuntime:
             for task in workers + signals:
                 task.cancel()
             await asyncio.gather(*workers, *signals, return_exceptions=True)
+
+    async def _relaying(self, lease: Lease) -> None:
+        """Relay its engines' KV events (``omnia.kv.v1``, D25) for this epoch: every stream
+        starts with a reset, so a new registration rebuilds the coordinator's index."""
+        runs = getattr(self._agent, "kv_runs", None)
+        if runs is None:  # an agent with no engines of its own: nothing to relay, ever
+            await asyncio.get_running_loop().create_future()
+        relay = KvRelay(runs, lambda batch: self._call(self._link.publish_kv, batch,
+                                                       timeout=lease.lease_seconds),
+                        agent_id=self.agent_id, epoch=lambda: lease.epoch)
+        await relay.run()
 
     async def _pause(self, seconds: float) -> None:
         with contextlib.suppress(asyncio.TimeoutError):

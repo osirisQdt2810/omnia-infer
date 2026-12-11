@@ -1,0 +1,12 @@
+{
+  "body": {
+    "prompt": [
+      "a",
+      "b"
+    ]
+  },
+  "comment": "A list of prompts: nothing is asked.",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/completions",
+  "tokenize": null
+}

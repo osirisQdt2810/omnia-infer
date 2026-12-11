@@ -1,0 +1,15 @@
+{
+  "body": {
+    "max_tokens": 8,
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "prompt": "Once upon a time"
+  },
+  "comment": "A completion's prompt string, special tokens added as a completion is.",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/completions",
+  "tokenize": {
+    "add_special_tokens": true,
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "prompt": "Once upon a time"
+  }
+}

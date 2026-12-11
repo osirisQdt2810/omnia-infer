@@ -1,0 +1,25 @@
+{
+  "body": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "what is this?",
+            "type": "text"
+          },
+          {
+            "image_url": {
+              "url": "data:image/png;base64,AAAA"
+            },
+            "type": "image_url"
+          }
+        ],
+        "role": "user"
+      }
+    ]
+  },
+  "comment": "A non-text part: nothing is asked (the route stays approximate).",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/chat/completions",
+  "tokenize": null
+}

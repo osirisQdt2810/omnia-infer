@@ -237,8 +237,10 @@ class WorkerPoolFactory:
         # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
         # [devices] probe = "cpu" rule), "gpu" otherwise — every hand config on record is GPU.
         mode = "cpu" if spec.probe == "cpu" else "gpu"
+        options = {**self._engine_defaults(spec.engine), **spec.options}
+        self._kv_events(ENGINES.get(spec.engine)(), spec.id, options)
         return ServedModel(id=spec.id, kind=spec.kind, mode=mode, required_mib=spec.required_mib,
-                           options={**self._engine_defaults(spec.engine), **spec.options})
+                           options=options)
 
     def _env_root(self, engine_name: str, *, fallback_if_uninstalled: bool = False) -> Path:
         """An install record entry always means the dedicated env."""
@@ -277,7 +279,15 @@ class WorkerPoolFactory:
             self._llamacpp_extras(mode, options)
         for key, value in self._engine_defaults(variant.engine).items():
             options.setdefault(key, value)
+        self._kv_events(engine, spec.id, options)
         return options
+
+    def _kv_events(self, engine, model_id: str, options: dict) -> None:
+        """An engine that publishes KV events does so for a model that may run more than one
+        replica (D25: what precise routing reads), unless ``[engines.<engine>] kv_events`` or
+        the model's own options say otherwise."""
+        if getattr(engine, "publishes_kv_events", False):
+            options.setdefault("kv_events", self.replica_store.max_replicas(model_id) > 1)
 
     def _engine_defaults(self, engine_name: str) -> dict:
         """``[engines.<engine_name>]`` in ``config.toml``: defaults for that engine's options."""

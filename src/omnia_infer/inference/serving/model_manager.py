@@ -12,7 +12,8 @@ says which devices may take each model (``NodeAgent.accepts``: another machine's
 holds the model's engine and weights), and an offload is bounded by its own machine's RAM.
 
 Registered is not running: a pool starts its replica when a request needs it, and the idle
-reaper (or placement, making room) unloads it again.
+reaper (or placement, making room) unloads it again. Its pools' engines' KV events reach their
+routers through its :class:`~omnia_infer.inference.serving.kv_feed.KvFeed` (D25).
 
 Holds: ``Occupancy`` (one pool's load, as the gateway counts it), ``ModelManager``.
 """
@@ -26,8 +27,9 @@ from typing import TYPE_CHECKING, Callable, Iterator, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.inference.agents import LocalAgent, NodeAgent
-from omnia_infer.inference.serving.metrics import ServingMetrics
+from omnia_infer.inference.agents import KvRelay, LocalAgent, NodeAgent
+from omnia_infer.inference.serving.kv_feed import KvFeed
+from omnia_infer.inference.serving.metrics import KvMetrics, ServingMetrics
 from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.scheduling.agent_views import (
     PoolDrain,
@@ -111,11 +113,35 @@ class ModelManager:
                                             agent=self.agent)
                            for name in self.agent.slices()}
         self._metrics.track(self.occupancy)
+        #: Its engines' KV events, applied to its pools' routers (D25): fed in process by
+        #: :meth:`start_kv` (this machine's agent), or by the agents' control listeners.
+        self.kv_feed = KvFeed(self._pools, KvMetrics(self._metrics.registry, self._kv_sizes))
+        self._kv_relay: Optional[asyncio.Task] = None
 
     def _host_ram_free(self, device: "Device") -> Optional[int]:
         """System RAM free right now on ``device``'s machine, as its agent reports it; None
         when there is none."""
         return self.agent.host_ram_free(device)
+
+    def _pools(self) -> list["WorkerPool"]:
+        return [entry.pool for entry in self._entries.values()]
+
+    def _kv_sizes(self) -> list[tuple[str, int]]:
+        return self.kv_feed.sizes()
+
+    def start_kv(self) -> None:
+        """Relay this machine's engines' KV events into the routers, in process: only for this
+        machine's own agent (agent processes relay their own, over the control listener)."""
+        if self._kv_relay is None and isinstance(self.agent, LocalAgent):
+            relay = KvRelay(self.agent.kv_runs, self.kv_feed.publish,
+                            agent_id=self.agent.agent_id)
+            self._kv_relay = asyncio.ensure_future(relay.run())
+
+    async def stop_kv(self) -> None:
+        if self._kv_relay is not None:
+            self._kv_relay.cancel()
+            await asyncio.gather(self._kv_relay, return_exceptions=True)
+            self._kv_relay = None
 
     def _workers(self) -> Iterator["Worker"]:
         """Every worker of every registered pool: the replica processes the agent supervises."""
@@ -282,5 +308,6 @@ class ModelManager:
         return stopped
 
     async def shutdown(self, reason: str = "gateway shutting down") -> None:
+        await self.stop_kv()
         await self.stop_all(reason)
 

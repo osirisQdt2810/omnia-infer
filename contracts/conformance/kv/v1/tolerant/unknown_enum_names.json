@@ -1,0 +1,15 @@
+{
+  "comment": "A medium a reader does not know reads as unspecified (and is weighed as the GPU).",
+  "expected": {
+    "keys": [
+      "0123456789abcdef"
+    ]
+  },
+  "input": {
+    "keys": [
+      "0123456789abcdef"
+    ],
+    "medium": "MEDIUM_REMOTE"
+  },
+  "message": "BlocksStored"
+}
