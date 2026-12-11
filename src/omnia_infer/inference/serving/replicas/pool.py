@@ -33,6 +33,12 @@ than failed, until ``load_wait_seconds``: one whose replica was lost while it wa
 or for its start, or whose connection to the engine was refused. Never one whose request had
 begun to be sent. A desktop's pools never resend.
 
+With ``fair_queues`` (tenancy, ``[tenants]``: D23) every replica's waiting room orders requests
+across tenants, each request's :class:`~omnia_infer.inference.serving.replicas.fairness.Flow`
+passed down from :meth:`WorkerPool.forward`; the router sets aside a room that is full for that
+request (``RequestQueue.full_for``), so D17 holds per request; and a streamed reply keeps its
+slot until the stream ends, so the engine never holds more streams than the pool admits.
+
 Holds: ``PendingRegistration``, ``WorkerPool``.
 """
 
@@ -51,6 +57,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
+from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
@@ -115,13 +122,14 @@ class WorkerPool:
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
                 max_concurrency: int = 1, max_replicas: int = 1,
                 offloadable: bool = False, routing: Optional["RoutingSettings"] = None,
-                resend_unsent: bool = False) -> None:
+                resend_unsent: bool = False, fair_queues: bool = False) -> None:
         """``offloadable``: its engine can keep part of the weights in system RAM, so placement
         may seat it on a GPU a little too small for all of them. ``routing``: its routing
         profile, how a request chooses among its running replicas (None: the least loaded,
         ties to the first, and the body is never read).
         ``resend_unsent``: send a request again when it never reached an engine (agent
-        processes only; see the module's docstring)."""
+        processes only; see the module's docstring). ``fair_queues``: its replicas' waiting
+        rooms order requests across tenants (tenancy only)."""
         self.model_id = model_id
         self.required_mib = required_mib
         self._logs_dir = logs_dir
@@ -137,6 +145,7 @@ class WorkerPool:
         self.route_source: Optional["RouteTableSource"] = None
         self.chooser = RouteChooser(model=model_id)
         self.resend_unsent = resend_unsent
+        self.fair_queues = fair_queues
         self._workers: list[Worker] = []
         self._queues: list[RequestQueue] = []
         self._listeners: list[Callable[[], None]] = []
@@ -215,11 +224,21 @@ class WorkerPool:
         port = LoopbackPort.any_free()
         worker = Worker(self.model_id, self._launch_factory, port, self._logs_dir,
                         meter=self.meter)
-        worker.on_release = self._changed
-        queue = RequestQueue(max_concurrency=self.max_concurrency)
+        queue = RequestQueue(max_concurrency=self.max_concurrency, fair=self.fair_queues)
+        worker.on_release = self._stream_ended(queue)
         self._workers.append(worker)
         self._queues.append(queue)
         return worker, queue
+
+    def _stream_ended(self, queue: RequestQueue) -> Callable[[], None]:
+        """What a replica's stream ending does: frees the slot it kept in a fair room (nothing
+        in a FIFO one), then tells the pool it may be idle."""
+
+        def ended() -> None:
+            queue.end_stream()
+            self._changed()
+
+        return ended
 
     def _load(self, worker: Worker, queue: RequestQueue) -> int:
         """One replica's load as the gateway counts it: requests in flight, waiting for a slot,
@@ -252,7 +271,8 @@ class WorkerPool:
         return ModelRoutes(ref.id, ref.mode.value, kind, engine, self.max_replicas,
                            self._profile,
                            AdmissionLimits(self.max_concurrency, queue.depth,
-                                           queue.timeout_seconds, self.load_wait_seconds),
+                                           queue.timeout_seconds, self.load_wait_seconds,
+                                           self.fair_queues),
                            self.draining, tuple(replicas))
 
     def _routes(self) -> ModelRoutes:
@@ -264,7 +284,8 @@ class WorkerPool:
             self.ref or ModelRef(self.model_id, Mode.GPU))
 
     async def pick(self, place: Place, spare: Optional[Place] = None,
-                   request: Optional[RouteRequest] = None) -> tuple[Worker, RequestQueue]:
+                   request: Optional[RouteRequest] = None,
+                   flow: Optional[Flow] = None) -> tuple[Worker, RequestQueue]:
         """The replica a request should use: a running one (the one its :attr:`chooser`
         chooses for ``request`` over its row; with no profile the least loaded, ties to the
         first), else the one starting,
@@ -274,7 +295,8 @@ class WorkerPool:
         ``place`` is asked only when a replica is to START: a running one keeps its device
         whatever has happened on it since (another user starting there included). ``spare``
         (None: no scale-out) seats another replica in the background, once the replicas have
-        stayed full (:meth:`_scale_out`).
+        stayed full (:meth:`_scale_out`). ``flow``: who it is for (tenancy), so a room full
+        for it is set aside, and its waits take their fair place.
 
         Raises:
             QueueFull: the room it would wait in (for a start, or at a draining pool's door)
@@ -288,7 +310,7 @@ class WorkerPool:
         if self.draining and self._queues:
             began = time.perf_counter()
             await self._queues[0].wait_for_start(self._door.wait(), self.load_wait_seconds,
-                                                 held=True)
+                                                 held=True, flow=flow)
             self.meter.waited("door", time.perf_counter() - began)
         pairs = list(zip(self._workers, self._queues, strict=True))
         running = [(w, q) for w, q in pairs if w.running and not w.starting]
@@ -301,7 +323,7 @@ class WorkerPool:
             else:
                 self._saturated_since = None
             routes = self._routes()
-            counts = {self._key(w): ReplicaCount(load, q.waiting, q.full)
+            counts = {self._key(w): ReplicaCount(load, q.waiting, q.full_for(flow))
                       for (w, q), load in zip(running, loads, strict=True)}
             # It has waited at its door already: a drain begun since holds the next request.
             key = self.chooser.choose(dataclasses.replace(routes, draining=False), counts,
@@ -314,7 +336,7 @@ class WorkerPool:
         if not worker.starting:
             worker.begin(place, self.load_wait_seconds)
         began = time.perf_counter()
-        await queue.wait_for_start(worker.started(), deadline - loop.time())
+        await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue
 
@@ -363,7 +385,7 @@ class WorkerPool:
         self._changed()
 
     async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
-                      *, spare: Optional[Place] = None) -> tuple:
+                      *, spare: Optional[Place] = None, flow: Optional[Flow] = None) -> tuple:
         """One request: admitted through the replica's queue and forwarded. Its body is read
         only when its row has a routing profile and a replica runs: a cold start is never
         routed.
@@ -372,11 +394,11 @@ class WorkerPool:
         ends (:class:`~omnia_infer.server.api.routes.openai.stream_relay.StreamRelay`), so it
         counts in flight, and the idle clock restarts, only when the stream really finished.
         With :attr:`resend_unsent`, a request that never reached an engine is sent again until
-        :attr:`load_wait_seconds` (then ``LoadTimeout``).
+        :attr:`load_wait_seconds` (then ``LoadTimeout``). ``flow``: who it is for (tenancy).
 
         Raises:
             QueueFull: every running replica's waiting room is full, or its wait for a slot
-                timed out.
+                timed out (``Displaced``: its place went to another tenant's request).
             LoadTimeout: it did not start, or could not take the request, in time.
             Saturated: its profile refuses a saturated pool (``[routing] saturation =
                 "enforce"``).
@@ -386,24 +408,26 @@ class WorkerPool:
             request = (self.chooser.read(body, headers)
                        if RouteChooser.reads_body(routes) and self.running() else None)
             if not self.resend_unsent:
-                return await self._attempt(place, spare, request, method, path, body, headers)
-            return await self._resending(place, spare, request, method, path, body, headers)
+                return await self._attempt(place, spare, request, method, path, body, headers,
+                                           flow)
+            return await self._resending(place, spare, request, method, path, body, headers,
+                                         flow)
         finally:
             self._changed()
 
     async def _attempt(self, place: Place, spare: Optional[Place],
                        request: Optional[RouteRequest], method: str, path: str, body: bytes,
-                       headers: dict) -> tuple:
+                       headers: dict, flow: Optional[Flow] = None) -> tuple:
         """One try: pick a replica, take a slot, send. With :attr:`resend_unsent`, a try that
         never reached an engine raises ``_Unsent``."""
         try:
-            worker, queue = await self.pick(place, spare, request)
+            worker, queue = await self.pick(place, spare, request, flow)
         except AgentLost as exc:
             if self.resend_unsent:
                 raise _Unsent(str(exc)) from exc
             raise
         began = time.perf_counter()
-        async with queue.admit():
+        async with queue.admit(flow) as slot:
             self.meter.waited("slot", time.perf_counter() - began)
             if self.resend_unsent and not worker.running:
                 raise _Unsent(f"{worker.replica_id} ended while the request waited")
@@ -413,16 +437,20 @@ class WorkerPool:
                 if self.resend_unsent:
                     raise _Unsent(f"{worker.replica_id} refused it: {exc!r}") from exc
                 raise
+            if slot is not None and "text/event-stream" in getattr(
+                    response, "headers", {}).get("content-type", ""):
+                slot.keep()  # a fair room: the stream holds the slot until it ends
         return response, worker
 
     async def _resending(self, place: Place, spare: Optional[Place],
                          request: Optional[RouteRequest], method: str, path: str, body: bytes,
-                         headers: dict) -> tuple:
+                         headers: dict, flow: Optional[Flow] = None) -> tuple:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.load_wait_seconds
         while True:
             try:
-                return await self._attempt(place, spare, request, method, path, body, headers)
+                return await self._attempt(place, spare, request, method, path, body, headers,
+                                           flow)
             except _Unsent as exc:
                 if loop.time() + self.resend_pause_seconds >= deadline:
                     raise LoadTimeout(f"{self.model_id!r} could not take the request within "

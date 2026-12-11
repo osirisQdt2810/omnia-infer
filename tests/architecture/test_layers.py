@@ -1,4 +1,4 @@
-"""Layer rules (L1-L15): a higher layer may import a lower one, never the other way. A cycle, or
+"""Layer rules (L1-L16): a higher layer may import a lower one, never the other way. A cycle, or
 a low-level package reaching up, is how "the engine knows about the API" slips in a line at a
 time; these checks fail the build the day it does.
 
@@ -82,12 +82,17 @@ ROUTING_REACH = ("core", "client", "inference.serving.routing")
 AGENT_SIDES = {"inference/agents/coordinator/": "inference.agents.host",
                "inference/agents/host/": "inference.agents.coordinator"}
 #: L10: packages that only group units.
-#: L15: the gateway's side of the route table: what never names the coordinator (D20).
-GATEWAY = ("inference/serving/routing/", "server/services/inference.py",
-           "server/api/routes/openai/")
-#: ... below these (the coordinator, placement, the agents) ...
+#: L15: the gateway's side of the route table and of the quotas: what never names the
+#: coordinator (D20, D24).
+GATEWAY = ("inference/serving/routing/", "inference/serving/quota/",
+           "server/services/inference.py", "server/api/routes/openai/")
+#: ... below these (the coordinator, its quota ledger, placement, the agents) ...
 COORDINATOR = ("inference.serving.model_manager", "inference.serving.publisher",
-               "inference.serving.scheduling", "inference.agents")
+               "inference.serving.scheduling", "inference.serving.ledger", "inference.agents")
+#: L16: the gateway's quota side and fair admission are pure too: what each may reach besides
+#: the stdlib (wherever the import sits).
+PURE = {"inference/serving/quota/": ("core", "client", "inference.serving.quota"),
+        "inference/serving/replicas/fairness.py": ()}
 #: ... nor this package's root, which re-exports the coordinator.
 SERVING_ROOT = "inference.serving"
 GROUPING_INITS = ("inference/__init__.py", "server/__init__.py",
@@ -254,10 +259,38 @@ def gateway_apart_from_the_coordinator(tree: SourceTree) -> list[str]:
     return bad
 
 
+# --- L16 ---------------------------------------------------------------------------------------
+def quota_and_fairness_purity(tree: SourceTree) -> list[str]:
+    """The gateway's quota side (``inference/serving/quota/``) reaches only the stdlib,
+    ``core``, ``client`` and itself, and fair admission (``replicas/fairness.py``) only the
+    stdlib, wherever an import sits: each tests on its own, and the quota side can move to a
+    gateway process of its own (0.18)."""
+    root = root_name()
+    bad = []
+    for module in tree.modules:
+        rel = module.rel.as_posix()
+        prefix = next((p for p in PURE if rel.startswith(p)), None)
+        if prefix is None:
+            continue
+        allowed = tuple(f"{root}.{unit}" for unit in PURE[prefix])
+        for imp in module.imports:
+            target = imp.targets[0]
+            if target.startswith("<relative>"):
+                bad.append(f"{rel}:{imp.line}: a relative import; write it absolute")
+            elif imp.top == root:
+                if not any(target == a or target.startswith(a + ".") for a in allowed):
+                    bad.append(f"{rel}: imports {target}; it reaches only "
+                               f"{', '.join(PURE[prefix]) or 'the stdlib'}")
+            elif not stdlib(imp.top):
+                bad.append(f"{rel}: imports {imp.top}; it is stdlib only")
+    return bad
+
+
 CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
           "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing,
           "L12": local_agent_outside_the_coordinator, "L13": routing_purity,
-          "L14": agent_sides_apart, "L15": gateway_apart_from_the_coordinator}
+          "L14": agent_sides_apart, "L15": gateway_apart_from_the_coordinator,
+          "L16": quota_and_fairness_purity}
 
 
 def test_every_unit_has_a_layer():
@@ -338,10 +371,24 @@ _VIOLATIONS = {
             "server/api/routes/openai/__init__.py": "",
             "server/api/routes/openai/chat.py":
                 "def f():\n    import omnia_infer.inference.agents.node\n",
-            "server/services/other.py": "from omnia_infer.inference.serving import X\n"},
+            "server/services/other.py": "from omnia_infer.inference.serving import X\n",
+            "inference/serving/quota/__init__.py": "",
+            "inference/serving/quota/gate.py":
+                "def f():\n    from omnia_infer.inference.serving.ledger import QuotaLedger\n"},
+    "L16": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
+            "inference/serving/quota/__init__.py": "",
+            "inference/serving/quota/gate.py":
+                "import httpx\nfrom omnia_infer.core.wire import ProtoJson\n"
+                "from omnia_infer.inference.serving.quota import terms\n"
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
+                "    from omnia_infer.inference.serving.replicas.pool import WorkerPool\n",
+            "inference/serving/replicas/__init__.py": "",
+            "inference/serving/replicas/fairness.py":
+                "import heapq\nfrom omnia_infer.core.errors import ConfigError\n",
+            "inference/serving/replicas/pool.py": "import httpx\n"},
 }
 _EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2,
-                  "L13": 2, "L14": 2, "L15": 3}
+                  "L13": 2, "L14": 2, "L15": 4, "L16": 3}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

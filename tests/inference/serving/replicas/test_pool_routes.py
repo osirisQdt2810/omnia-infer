@@ -107,3 +107,24 @@ async def test_a_starting_replica_is_listed_as_starting(tmp_path, monkeypatch):
     assert [r.state for r in pool.model_routes(REF).replicas] == [RouteState.STARTING]
     fakes.ready["m"].set()
     await start
+
+
+async def test_a_fair_pool_writes_fair_queuing_and_hands_the_flow_to_its_rooms(tmp_path,
+                                                                                monkeypatch):
+    from omnia_infer.inference.serving.replicas.fairness import Flow
+
+    fakes = FakeWorkers(monkeypatch)
+    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+                      fair_queues=True)
+    assert pool.model_routes(ModelRef("m", Mode.GPU)).limits.fair_queuing is True
+    plain = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None)
+    assert plain.model_routes(ModelRef("m", Mode.GPU)).limits.fair_queuing is False
+    seen = []
+    flow = Flow("team-a", 2.0, 0)
+    await pool.forward(CountingPlace(), "POST", "/x", b"", {}, flow=flow)
+    queue = pool._queues[0]
+    assert queue.fair
+    original = queue.admit
+    queue.admit = lambda f=None: (seen.append(f), original(f))[1]
+    await pool.forward(CountingPlace(), "POST", "/x", b"", {}, flow=flow)
+    assert seen == [flow] and fakes is not None

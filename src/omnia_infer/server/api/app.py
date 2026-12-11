@@ -21,6 +21,7 @@ from omnia_infer.server.api.routes.admin import (
     ModelLibraryRouter,
     NodesRouter,
     SettingsRouter,
+    TenantsRouter,
 )
 from omnia_infer.server.api.routes.openai import (
     AudioRouter,
@@ -58,7 +59,7 @@ class ApiApp:
                      redoc_url=None,
                      openapi_url="/openapi.json" if c.public_docs else None)
         ErrorHandlers.register(app)
-        app.middleware("http")(AccessGuard(c.tokens, c.lockout))
+        app.middleware("http")(AccessGuard(c.tokens, c.lockout, tenancy=c.tenancy))
         for routes in (
             MachineRouter(c.machine_service),
             ModelLibraryRouter(c.library_service, c.environment),
@@ -67,6 +68,7 @@ class ApiApp:
             SettingsRouter(c.settings_service),
             ControlRouter(c.control_service),
             NodesRouter(c.node_service),
+            TenantsRouter(c.tenant_service),
             ModelsRouter(c.installed_models),
         ):
             app.include_router(routes.router())
@@ -86,13 +88,15 @@ class ApiApp:
                                            "content": {"text/plain": {}}}})
         # Added last, so outermost: a request the guard refuses is counted and carries its id.
         app.add_middleware(TelemetryMiddleware, metrics=c.gateway_metrics,
-                           routes=RouteLabel(app))
+                           routes=RouteLabel(app), tenants=c.tenant_metrics)
         # Every installed catalog model is registered when a request first names it; a hand
         # config's own [[models]] register here, at start.
         app.router.on_startup.append(self._register_hand_models)
         app.router.on_startup.append(c.model_manager_start_reaper)
         # --agents per-gpu: the agent processes (nothing in one process).
         app.router.on_startup.append(c.start_agents)
+        # Tenancy: the usage books written every minute (nothing without [tenants]).
+        app.router.on_startup.append(c.start_books)
         app.router.on_shutdown.append(c.model_manager_shutdown)
         return app
 

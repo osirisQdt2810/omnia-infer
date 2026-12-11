@@ -11,6 +11,8 @@
                     of config.toml each; MAX_GPUS_ENV, MAX_OFFLOAD_ENV, CTX_SIZE_ENV,
                     LOG_FORMAT_ENV, KV_CACHE_TYPES, SATURATION_MODES
     hand_models.py  ModelSpec, CpuBusyOverride, KINDS, SectionReader: the hand [[models]] table
+    tenants.py      TenantStore, TenancySettings, TenantPolicy, PRIORITIES: [tenants] and
+                    [tenants."<name>"], who shares the server and on what terms
 """
 
 from omnia_infer.core.home.hand_models import KINDS, CpuBusyOverride, ModelSpec, SectionReader
@@ -43,11 +45,12 @@ from omnia_infer.core.home.tables import (
     RoutingStore,
     TomlTable,
 )
+from omnia_infer.core.home.tenants import PRIORITIES, TenancySettings, TenantPolicy, TenantStore
 
 __all__ = ["CTX_SIZE_ENV", "HOME_ENV", "INSTALLED_HOME", "KINDS", "KV_CACHE_TYPES",
-           "LOG_FORMAT_ENV", "MAX_GPUS_ENV", "MAX_OFFLOAD_ENV", "MODELS_DIR_ENV", "ROOT",
-           "SATURATION_MODES", "ContextSettings", "ContextStore", "CpuBusyOverride",
+           "LOG_FORMAT_ENV", "MAX_GPUS_ENV", "MAX_OFFLOAD_ENV", "MODELS_DIR_ENV", "PRIORITIES",
+           "ROOT", "SATURATION_MODES", "ContextSettings", "ContextStore", "CpuBusyOverride",
            "DevicesStore", "HomeInUse", "HomeLayout", "HomeLock", "HomeResolver", "LoggingStore",
            "ModelSpec", "ModelsDirResolver", "NodeSettings", "NodesStore", "QueueStore",
-           "ReplicaStore", "RoutingSettings", "RoutingStore", "SectionReader", "TomlTable",
-           "resolve_home"]
+           "ReplicaStore", "RoutingSettings", "RoutingStore", "SectionReader", "TenancySettings",
+           "TenantPolicy", "TenantStore", "TomlTable", "resolve_home"]

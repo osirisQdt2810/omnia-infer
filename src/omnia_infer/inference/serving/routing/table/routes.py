@@ -89,12 +89,14 @@ class RouteProfile:
 
 @dataclasses.dataclass(frozen=True)
 class AdmissionLimits:
-    """How a pool admits requests: the engine's sequence limit, the waiting room, the waits."""
+    """How a pool admits requests: the engine's sequence limit, the waiting room, the waits,
+    and whether the rooms order requests fairly across tenants (D23)."""
 
     sequence_limit: int = 0
     queue_depth: int = 0
     queue_timeout_seconds: float = 0.0
     load_wait_seconds: float = 0.0
+    fair_queuing: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

@@ -1,0 +1,9 @@
+{
+  "input": {
+    "tenants": {
+      "tenant": "a"
+    }
+  },
+  "message": "LeaseRequest",
+  "reason": "a repeated field is a list"
+}

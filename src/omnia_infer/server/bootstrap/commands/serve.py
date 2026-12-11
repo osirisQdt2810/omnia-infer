@@ -2,13 +2,17 @@
 served, loaded when a request first names it. ``--agents per-gpu`` runs the models through an
 agent process per GPU and one for the CPU (§5.5 phase 2); ``--gpus`` names the GPUs it uses.
 ``--agents none`` runs no agent of this machine's own: only other machines' agents, which join
-through ``[nodes]`` (phase 3)."""
+through ``[nodes]`` (phase 3). With ``[tenants]`` it warns once when a model's saturation
+detector is set to ``enforce``: the detector sheds load whatever the tenant (D23)."""
 
 from __future__ import annotations
 
 import argparse
+import logging
 
 from omnia_infer.server.bootstrap.commands.base import Command, Failure
+
+_LOG = logging.getLogger(__name__)
 
 #: The gateway's default port, unchanged since 0.3.
 DEFAULT_PORT = 8721
@@ -46,6 +50,25 @@ class ServeCommand(Command):
             raise argparse.ArgumentTypeError(f"{raw!r} is not a list of GPU indices")
         return indices
 
+    @staticmethod
+    def warn_if_enforced(config_file) -> bool:
+        """Warn (once) when tenancy meets a ``saturation = "enforce"`` anywhere in
+        ``[routing]``: the detector refuses requests whatever their tenant. Whether it warned."""
+        from omnia_infer.core.errors import ConfigError
+        from omnia_infer.core.home import RoutingStore
+
+        store = RoutingStore(config_file)
+        try:
+            enforced = any(store.settings(model_id).saturation == "enforce"
+                           for model_id in ("", *store.model_ids()))
+        except ConfigError:
+            return False  # serve's own check refuses it, with its own message
+        if enforced:
+            _LOG.warning("[tenants] is on and [routing] saturation = \"enforce\": the "
+                         "saturation detector refuses requests whatever their tenant (it is "
+                         "tenant-blind); \"shadow\" keeps fair admission in charge")
+        return enforced
+
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.errors import ConfigError
         from omnia_infer.core.home import HomeLayout, NodesStore, resolve_home
@@ -57,6 +80,8 @@ class ServeCommand(Command):
             raise ConfigError("remote nodes ([nodes] listen) need --agents per-gpu or none")
         container = Container(home, public_docs=not args.no_docs,
                               models_dir=args.models_dir, agents=args.agents, gpus=args.gpus)
+        if container.tenancy:
+            self.warn_if_enforced(container.home.config_file)
         runner = ServerRunner(container, host=args.host, port=args.port,
                               exit_with_stdin=args.exit_with_stdin)
         code = runner.run()

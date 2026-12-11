@@ -1,0 +1,8 @@
+{
+  "input": {
+    "tenant": "a",
+    "want_requests": -1
+  },
+  "message": "TenantLease",
+  "reason": "integers are uint32"
+}

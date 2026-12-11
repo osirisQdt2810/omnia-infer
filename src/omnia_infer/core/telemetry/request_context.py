@@ -1,5 +1,6 @@
-"""``RequestContext``: one request's id, and the model and mode it turned out to name, for every
-line logged and every metric recorded while it is served.
+"""``RequestContext``: one request's id, the model and mode it turned out to name, and (under
+tenancy) the tenant it is for, for every line logged and every metric recorded while it is
+served.
 
 The id is the one join key across the gateway and its engines: a client's own ``X-Request-Id``
 is kept when it is safe to log (``[A-Za-z0-9._:-]``, 1 to 128 characters), otherwise a new one
@@ -29,6 +30,8 @@ class RequestContext:
         self.request_id = request_id
         self.model = ""
         self.mode = ""
+        #: The tenant its token belongs to; "" without tenancy (``[tenants]``).
+        self.tenant = ""
 
     @classmethod
     def begin(cls, incoming: Optional[str]) -> tuple[RequestContext, contextvars.Token]:
@@ -56,3 +59,7 @@ class RequestContext:
         """The model and mode the request resolved to."""
         self.model = model
         self.mode = mode
+
+    def assign(self, tenant: str) -> None:
+        """The tenant the request is for (tenancy only)."""
+        self.tenant = tenant

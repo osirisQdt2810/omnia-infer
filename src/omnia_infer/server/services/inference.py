@@ -5,42 +5,61 @@
     VoiceDirectory    voices of a TTS model, from the catalog
     Forwarder         what a request is forwarded through (the coordinator's ModelManager in
                       process): the gateway never names the coordinator (L15)
+    Forwarded         what a forwarded request came back with: the reply, its worker, and
+                      (under tenancy, for a stream) the tap that charges what it used
     InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a worker, with
-                      the request's id (``X-Request-Id``) for the engine to adopt
+                      the request's id (``X-Request-Id``) for the engine to adopt; under
+                      tenancy admitted through the quota gate first, in its tenant's fair turn
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
-from typing import TYPE_CHECKING, Mapping, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Mapping, Optional, Protocol
 
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
-from omnia_infer.core.errors import BadRequest, NotConfigured
+from omnia_infer.core.errors import BadRequest, Forbidden, NotConfigured
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, QueueFull
+from omnia_infer.inference.serving.quota import ModelNotAllowed, OverQuota, UsageTap
+from omnia_infer.inference.serving.replicas.fairness import Flow
+from omnia_infer.inference.serving.replicas.request_queue import (
+    Displaced,
+    LoadTimeout,
+    QueueFull,
+)
 from omnia_infer.inference.serving.routing.saturation import Saturated
 from omnia_infer.inference.serving.routing.table.source import EnsureRefused
 from omnia_infer.server.services.failures import (
+    DisplacedFailure,
     EngineBusyFailure,
     GpuUnavailable,
     ModelNotReady,
     QueueFullFailure,
+    RateLimited,
     SaturatedFailure,
 )
 
 if TYPE_CHECKING:
     from omnia_infer.core.errors import InferFailure
     from omnia_infer.inference.catalog import ModelCatalog
+    from omnia_infer.inference.serving.quota import QuotaGate
+    from omnia_infer.inference.serving.replicas.worker import Worker
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.metrics import GatewayMetrics
+    from omnia_infer.server.services.tenancy.metrics import TenantMetrics
 
 #: Seconds a client is told to wait before asking again for a model still loading.
 _LOADING_RETRY_AFTER = 15
+#: The kinds whose replies say (or let the gate estimate) what they used; any other kind is
+#: counted as requests only.
+_TOKEN_KINDS = frozenset({"text", "embeddings"})
+#: What serving answers when it cannot take a request now.
+_NOT_NOW = (Saturated, LoadTimeout, QueueFull, InsufficientMemory, DevicesInUse, EnsureRefused)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -129,20 +148,36 @@ class Forwarder(Protocol):
     """Forwards one request to a replica of ``ref``, starting one first if none runs."""
 
     async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
-                      headers: dict) -> tuple:
-        """``(response, worker)``."""
+                      headers: dict, *, flow: Optional[Flow] = None) -> tuple:
+        """``(response, worker)``; ``flow``: who it is for (tenancy only)."""
         ...
+
+
+@dataclasses.dataclass(frozen=True)
+class Forwarded:
+    """A forwarded request's reply and the worker it ran on (told once a streamed reply ends);
+    under tenancy, a streamed reply's :class:`UsageTap`, fed and closed by the relay."""
+
+    response: Any
+    worker: "Worker"
+    usage: Optional[UsageTap] = None
 
 
 class InferenceService:
     def __init__(self, model_manager: Forwarder, resolver: ModelResolver,
-                installed_models: "InstalledModels", metrics: "GatewayMetrics") -> None:
+                installed_models: "InstalledModels", metrics: "GatewayMetrics", *,
+                quota: Optional["QuotaGate"] = None,
+                tenant_metrics: Optional["TenantMetrics"] = None) -> None:
+        """``quota``: tenancy's gate (``[tenants]``); None, every request goes straight on,
+        as before tenancy."""
         self.model_manager = model_manager
         self.resolver = resolver
         self.installed_models = installed_models
         self.metrics = metrics
+        self.quota = quota
+        self.tenant_metrics = tenant_metrics
 
-    async def call(self, kind: str, call: UpstreamCall) -> tuple:
+    async def call(self, kind: str, call: UpstreamCall) -> Forwarded:
         """Forward ``call`` to the model it names (or the kind's first installed), in the mode
         it asks for (or the mode policy's), loading it first if it is not running.
 
@@ -150,8 +185,14 @@ class InferenceService:
         mode, and its id reaches the engine in ``X-Request-Id``, in place of any the client
         sent: vLLM adopts it as its own request id.
 
+        Under tenancy (:attr:`quota`) the request is admitted through the gate for the
+        request's tenant first, then waits in its tenant's fair turn; a refusal from serving
+        gives the request back, and what a reply used is charged once it is over (a stream's
+        by its tap, when the relay ends).
+
         Returns:
-            ``(response, worker)`` — the worker is told once a streamed reply ends.
+            The reply and its worker (told once a streamed reply ends), with a streamed reply's
+            usage tap under tenancy.
 
         Raises:
             ~omnia_infer.core.errors.InferFailure: the resolver's refusals
@@ -167,20 +208,73 @@ class InferenceService:
                 another user (``in_use_by_another_user``, ``[devices] exclusive``).
             EngineBusyFailure: no GPU it may use can take it, and nothing of this server's own
                 could make room (``engine_busy``, Retry-After).
+            RateLimited: (tenancy) its tenant is over a limit (429 ``rate_limited``,
+                Retry-After).
+            Forbidden: (tenancy) its tenant may not use the model.
+            DisplacedFailure: (tenancy) its place in a full waiting room went to a tenant
+                under its share (429 ``queue_full``, ``reason`` ``fair_share``).
         """
         ref = self.resolver.resolve(kind, call)
         context = RequestContext.current()
         if context is not None:
             context.label(ref.id, ref.mode.value)
         self.installed_models.ensure(ref)
+        if self.quota is not None:
+            return await self._admitted(kind, ref, call, context)
         try:
-            return await self.model_manager.forward(ref, call.method, call.path, call.body,
-                                                    self._forwarded(call.headers, context))
-        except (Saturated, LoadTimeout, QueueFull, InsufficientMemory, DevicesInUse,
-                EnsureRefused) as exc:
+            response, worker = await self.model_manager.forward(
+                ref, call.method, call.path, call.body, self._forwarded(call.headers, context))
+        except _NOT_NOW as exc:
             failure = self._refusal(ref, exc)
             self.metrics.refused(ref, failure.code)
             raise failure from exc
+        return Forwarded(response, worker)
+
+    async def _admitted(self, kind: str, ref: ModelRef, call: UpstreamCall,
+                        context: Optional[RequestContext]) -> Forwarded:
+        """:meth:`call` under tenancy: through the gate, in the tenant's fair turn."""
+        assert self.quota is not None
+        tenant = context.tenant if context is not None else ""
+        try:
+            admission = await self.quota.admit(tenant, ref.id)
+        except ModelNotAllowed as exc:
+            self._decided(tenant, "model")
+            raise Forbidden(f"this token's tenant may not use {ref.id!r}",
+                            model=ref.id) from exc
+        except OverQuota as exc:
+            self._decided(tenant, "rate_limited")
+            raise RateLimited(str(exc), tenant=tenant, limit=exc.limit.value,
+                              retry_after=exc.retry_after) from exc
+        self._decided(tenant, "admitted")
+        flow = Flow(tenant, admission.terms.weight or 1.0, admission.terms.priority.rank)
+        handed_over = False
+        try:
+            try:
+                response, worker = await self.model_manager.forward(
+                    ref, call.method, call.path, call.body,
+                    self._forwarded(call.headers, context), flow=flow)
+            except _NOT_NOW as exc:
+                admission.refund()
+                failure = self._refusal(ref, exc)
+                if isinstance(exc, Displaced):
+                    self._decided(tenant, "displaced")
+                self.metrics.refused(ref, failure.code)
+                raise failure from exc
+            streamed = "text/event-stream" in response.headers.get("content-type", "")
+            if streamed and kind in _TOKEN_KINDS:
+                handed_over = True
+                return Forwarded(response, worker, UsageTap(admission, len(call.body)))
+            handed_over = True
+            admission.end(UsageTap.of_body(response.content, len(call.body))
+                          if kind in _TOKEN_KINDS and not streamed else None)
+            return Forwarded(response, worker)
+        finally:
+            if not handed_over:
+                admission.end(None)
+
+    def _decided(self, tenant: str, decision: str) -> None:
+        if self.tenant_metrics is not None:
+            self.tenant_metrics.decided(tenant, decision)
 
     @staticmethod
     def _forwarded(headers: Mapping[str, str],
@@ -198,6 +292,8 @@ class InferenceService:
         """The serving layer's "not now", as the failure the client is answered with."""
         if isinstance(exc, Saturated):
             return SaturatedFailure(str(exc), retry_after=exc.retry_after)
+        if isinstance(exc, Displaced):
+            return DisplacedFailure(str(exc))
         if isinstance(exc, LoadTimeout):
             return ModelNotReady(f"{ref.id!r} is still loading: {exc}", model=ref.id,
                                  mode=ref.mode.value, missing="load",

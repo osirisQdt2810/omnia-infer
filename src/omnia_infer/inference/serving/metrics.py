@@ -2,8 +2,9 @@
 read at each scrape, the load the gateway counts itself (D11).
 
 Holds: ``ServingMetrics`` (the serving layer's instruments on one registry), ``RefMeter`` (one
-model in one mode recording into them, injected into its pool and replicas) and
-``RouteTableMetrics`` (the route table's watches).
+model in one mode recording into them, injected into its pool and replicas),
+``RouteTableMetrics`` (the route table's watches) and ``QuotaLeaseMetrics`` (the quota ledger's
+leases to remote gateways).
 
     omnia_infer_queue_wait_seconds{model,mode,stage}   door | load | slot
     omnia_infer_loads_total{model,mode,outcome}        ok | out_of_memory | failed | cancelled
@@ -28,6 +29,12 @@ model in one mode recording into them, injected into its pool and replicas) and
     omnia_infer_route_table_watches_total{outcome}     changed | unchanged: watches answered
     omnia_infer_route_table_watchers                   watches waiting now
     omnia_infer_route_table_version                    the last version published
+
+``QuotaLeaseMetrics``, only where the quota ledger is served (``[tenants]`` with ``serve --agents
+per-gpu``):
+
+    omnia_infer_quota_leases_total{outcome}            granted | partial | refused
+    omnia_infer_quota_slots_held{tenant}               concurrency slots gateways hold now
 """
 
 from __future__ import annotations
@@ -38,6 +45,7 @@ from omnia_infer.core.telemetry import Histogram, MetricRegistry
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
+    from omnia_infer.inference.serving.ledger import QuotaLedger
     from omnia_infer.inference.serving.model_manager import Occupancy
     from omnia_infer.inference.serving.publisher import RoutePublisher
 
@@ -174,3 +182,20 @@ class RouteTableMetrics:
     def answered(self, changed: bool) -> None:
         """A watch was answered: ``changed``, with a newer table than the reader's."""
         self._watches.inc(outcome="changed" if changed else "unchanged")
+
+
+class QuotaLeaseMetrics:
+    """The quota ledger's leases, on ``registry``: made only where ``Lease`` is served."""
+
+    def __init__(self, registry: MetricRegistry, ledger: "QuotaLedger") -> None:
+        self._leases = registry.counter(
+            "omnia_infer_quota_leases_total", "Quota leases that wanted an allowance, by "
+            "outcome: granted in full, in part, or refused.", ("outcome",))
+        registry.gauge("omnia_infer_quota_slots_held", "Concurrency slots gateways hold now, "
+                       "by tenant.", ("tenant",),
+                       lambda: [({"tenant": t}, float(ledger.view(t)["slots_held"]))
+                                for t in ledger.tenants()])
+        ledger.on_lease = self.leased
+
+    def leased(self, outcome: str) -> None:
+        self._leases.inc(outcome=outcome)

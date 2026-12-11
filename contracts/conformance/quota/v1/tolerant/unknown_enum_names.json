@@ -1,0 +1,24 @@
+{
+  "comment": "An enum name a reader does not know reads as unspecified (a limit from a newer ledger).",
+  "expected": {
+    "tenant": "a",
+    "terms": {
+      "limited": [
+        "LIMIT_CONCURRENT",
+        "LIMIT_UNSPECIFIED"
+      ]
+    }
+  },
+  "input": {
+    "short_of": "LIMIT_AUDIO_SECONDS",
+    "tenant": "a",
+    "terms": {
+      "limited": [
+        "LIMIT_CONCURRENT",
+        "LIMIT_AUDIO_SECONDS"
+      ],
+      "priority": "PRIORITY_URGENT"
+    }
+  },
+  "message": "Grant"
+}

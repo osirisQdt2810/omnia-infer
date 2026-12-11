@@ -1,0 +1,21 @@
+{
+  "requests": 6,
+  "retry_after_seconds": 1,
+  "short_of": "LIMIT_CONCURRENT",
+  "slots": 1,
+  "tenant": "team-a",
+  "terms": {
+    "limited": [
+      "LIMIT_REQUESTS_PER_MINUTE",
+      "LIMIT_CONCURRENT"
+    ],
+    "models": [
+      "qwen*",
+      "whisper-small"
+    ],
+    "priority": "PRIORITY_HIGH",
+    "tenant": "team-a",
+    "weight": 2.0
+  },
+  "tokens": 50
+}

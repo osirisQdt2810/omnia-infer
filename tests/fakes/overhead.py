@@ -8,7 +8,9 @@ gateway adds (bench's ``overhead`` line, both summaries) and the gateway's CPU s
 1000 requests (this process's ``time.process_time()`` over the gateway's run alone; bench is
 another process). With ``--replicas`` above 1 the pool has a routing profile, so every request
 is routed. The same file runs on 0.14 (its pools take a router) and on 0.15 (a profile), so
-the two can be compared on one machine.
+the two can be compared on one machine. With ``--tenants N`` (0.16) tenancy is on: requests are
+spread over N tenants, round robin, each admitted through the in-process quota gate into fair
+waiting rooms.
 """
 
 from __future__ import annotations
@@ -28,6 +30,24 @@ class _RunningGroup:
         return None
 
 
+class _Tenants:
+    """Each request for the next of ``count`` tenants, as ``AccessGuard`` would label it."""
+
+    def __init__(self, app, count: int) -> None:
+        self.app = app
+        self.count = count
+        self.next = 0
+
+    async def __call__(self, scope, receive, send):
+        from omnia_infer.core.telemetry import RequestContext
+
+        context = RequestContext.current()
+        if scope["type"] == "http" and context is not None:
+            context.assign(f"tenant-{self.next % self.count}")
+            self.next += 1
+        await self.app(scope, receive, send)
+
+
 class _OneModel:
     def __init__(self, ref) -> None:
         self.ref = ref
@@ -45,11 +65,11 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _pool(model: str, replicas: int, concurrency: int, logs: Path):
+def _pool(model: str, replicas: int, concurrency: int, logs: Path, tenants: int = 0):
     from omnia_infer.core.home.tables import RoutingSettings
     from omnia_infer.inference.serving import WorkerPool
 
-    kwargs = {}
+    kwargs = {"fair_queues": True} if tenants else {}
     if replicas > 1:
         try:  # 0.15: a profile
             WorkerPool(model, 0, logs, launch_factory=None, routing=RoutingSettings())
@@ -99,19 +119,36 @@ async def run(args: argparse.Namespace) -> dict:
         logs = Path(tempfile.mkdtemp(prefix="overhead-"))
         registry = MetricRegistry()
         manager = ModelManager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
-        pool = _pool(model, args.replicas, args.concurrency, logs)
+        pool = _pool(model, args.replicas, args.concurrency, logs, args.tenants)
         for port in ports:
-            worker = Worker(model, lambda port, device, offload: None, port, logs)
+            if args.tenants:  # 0.16: the pool wires its own replica (a stream frees its slot)
+                worker, _queue = pool._new_replica()
+                worker.port = port
+            else:
+                worker = Worker(model, lambda port, device, offload: None, port, logs)
+                pool._workers.append(worker)
+                pool._queues.append(RequestQueue(max_concurrency=args.concurrency))
             worker._group = _RunningGroup()
-            pool._workers.append(worker)
-            pool._queues.append(RequestQueue(max_concurrency=args.concurrency))
         ref = ModelRef(model, Mode.CPU)
         manager.register(ref, "text", pool, "cpu", "fake-engine")
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "overhead")
+        tenancy, telemetry = {}, {}
+        if args.tenants:
+            from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+            from omnia_infer.inference.serving.ledger import QuotaLedger
+            from omnia_infer.inference.serving.quota import QuotaGate
+            from omnia_infer.server.services.tenancy import TenantMetrics
+
+            gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy())))
+            tenancy = {"quota": gate, "tenant_metrics": TenantMetrics(registry, gate)}
+            telemetry = {"tenants": tenancy["tenant_metrics"]}
         app = FastAPI()
         app.include_router(ChatRouter(InferenceService(
-            manager, ModelResolver(installed), installed, gateway)).router())
-        app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app))
+            manager, ModelResolver(installed), installed, gateway, **tenancy)).router())
+        if args.tenants:
+            app.add_middleware(_Tenants, count=args.tenants)
+        app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app),
+                           **telemetry)
         listener = SideListener(app, host="127.0.0.1", port=0)
         url = f"http://127.0.0.1:{await listener.start()}"
         bench = [args.bench_python, "-m", "omnia_infer", "bench", "--model", model, "--quiet",
@@ -138,6 +175,7 @@ async def run(args: argparse.Namespace) -> dict:
         import omnia_infer
 
         return {"version": omnia_infer.__version__, "replicas": args.replicas,
+                "tenants": args.tenants,
                 "requests": args.requests, "concurrency": args.concurrency,
                 "overhead": overhead, "baseline_ttft_ms": summaries[0]["ttft_ms"],
                 "gateway_ttft_ms": summaries[1]["ttft_ms"],
@@ -157,6 +195,8 @@ def main(argv=None) -> int:
     parser.add_argument("--requests", type=int, default=2000)
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--max-tokens", type=int, default=16)
+    parser.add_argument("--tenants", type=int, default=0,
+                        help="0.16: tenancy on, requests spread over this many tenants")
     parser.add_argument("--bench-python", default=sys.executable,
                         help="the interpreter whose omnia-infer runs bench (one with "
                              "--baseline-url, so 0.14's gateway is measured by the same bench)")

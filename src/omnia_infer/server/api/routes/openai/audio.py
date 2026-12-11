@@ -31,9 +31,9 @@ class AudioRouter:
         body = await CappedBody().read(request)
         if body is None:
             raise TooLarge(f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB")
-        response, _worker = await self.inference.call(
+        response = (await self.inference.call(
             "stt", UpstreamCall("POST", "/v1/audio/transcriptions", body,
-                                dict(request.headers)))
+                                dict(request.headers)))).response
         content_type = response.headers.get("content-type", "") or "application/json"
         return Response(content=response.content, status_code=response.status_code,
                         media_type=content_type)
@@ -41,8 +41,8 @@ class AudioRouter:
     async def speak(self, request: Request, body: SpeechRequest) -> Response:
         raw = json.dumps(Codec.encode(body)).encode("utf-8")
         headers = {**dict(request.headers), "content-type": "application/json"}
-        response, _worker = await self.inference.call(
-            "tts", UpstreamCall("POST", "/v1/audio/speech", raw, headers))
+        response = (await self.inference.call(
+            "tts", UpstreamCall("POST", "/v1/audio/speech", raw, headers))).response
         content_type = response.headers.get("content-type", "") or "audio/mpeg"
         return Response(content=response.content, status_code=response.status_code,
                         media_type=content_type)

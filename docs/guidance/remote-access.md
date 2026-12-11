@@ -35,8 +35,13 @@ one off without affecting the others:
 |---|---|
 | Issue a token (it is shown once) | `.venv/bin/omnia-infer token issue <name>` |
 | Issue one that may also download and remove models | `.venv/bin/omnia-infer token issue <name> --admin` |
+| Issue one that may do only some things (chat only, say) | `.venv/bin/omnia-infer token issue <name> --scope infer.text` |
+| Issue one that shares a tenant's turn and limits | `.venv/bin/omnia-infer token issue <name> --tenant <tenant>` |
 | See who has one | `.venv/bin/omnia-infer token list` |
 | Cut one off | `.venv/bin/omnia-infer token revoke <name>` |
+
+To give each client a fair turn, limits and a list of models: [sharing one server
+fairly](sharing.md).
 
 `scripts/generate_auth_token.py` does the same, as `<name>`, `--list` and `--revoke <name>`.
 

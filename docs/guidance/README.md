@@ -9,7 +9,8 @@ Set omnia-infer up on your machine, run it, and use it from Omnia.
 2. **Connect Omnia.** Each guide ends with the values to enter; where to enter them is in
    [Omnia's guide](https://github.com/osirisQdt2810/omnia/blob/main/docs/guidance/local-server/README.md).
 3. **If you need to:** [use it from other computers](remote-access.md) ·
-   [change or add models](models.md) · [watch and measure it](monitoring.md).
+   [change or add models](models.md) · [watch and measure it](monitoring.md) ·
+   [share it fairly](sharing.md).
 
 Every guide works in a terminal opened in this repository's folder. To get it:
 `git clone https://github.com/osirisQdt2810/omnia-infer`, then `cd omnia-infer`.

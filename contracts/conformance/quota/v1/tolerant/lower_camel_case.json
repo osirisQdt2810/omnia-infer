@@ -1,0 +1,24 @@
+{
+  "comment": "lowerCamelCase names are read too.",
+  "expected": {
+    "return_tokens": 4,
+    "slots_held": 2,
+    "spent": {
+      "estimated_tokens": 1,
+      "prompt_tokens": 5
+    },
+    "tenant": "a",
+    "want_requests": 1
+  },
+  "input": {
+    "returnTokens": 4,
+    "slotsHeld": 2,
+    "spent": {
+      "estimatedTokens": 1,
+      "promptTokens": 5
+    },
+    "tenant": "a",
+    "wantRequests": 1
+  },
+  "message": "TenantLease"
+}

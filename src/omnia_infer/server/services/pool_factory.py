@@ -27,6 +27,7 @@ replicas at once as ``[replicas."<id>"] max`` allows (``ReplicaStore``; 1 unless
 catalog model and a hand ``[[models]]`` one alike. A pool that may run more than one is given a
 :class:`~omnia_infer.inference.serving.routing.Router` built from ``[routing]`` and its
 ``[routing."<id>"]`` (``RoutingStore``); a pool of one replica has none, and routes as before.
+Under tenancy (``[tenants]``, ``fair_queues``) every pool's waiting rooms are fair across tenants.
 """
 
 from __future__ import annotations
@@ -71,9 +72,10 @@ class WorkerPoolFactory:
                 context_store: Optional[ContextStore] = None,
                 replica_store: Optional[ReplicaStore] = None,
                 routing_store: Optional[RoutingStore] = None,
-                resend_unsent: bool = False) -> None:
+                resend_unsent: bool = False, fair_queues: bool = False) -> None:
         """``resend_unsent``: every pool sends again a request that never reached an engine
-        (agent processes only, ``WorkerPool``)."""
+        (agent processes only, ``WorkerPool``). ``fair_queues``: every pool's waiting rooms
+        order requests across tenants (tenancy only)."""
         self.home = home
         self.install_record = install_record
         self.environment = environment
@@ -83,6 +85,7 @@ class WorkerPoolFactory:
         self.replica_store = replica_store or ReplicaStore(home.config_file)
         self.routing_store = routing_store or RoutingStore(home.config_file)
         self.resend_unsent = resend_unsent
+        self.fair_queues = fair_queues
 
     def build(self, spec: "ModelSpec", mode: Mode,
              variant: "ModelVariant") -> PendingRegistration:
@@ -105,7 +108,7 @@ class WorkerPoolFactory:
                           max_replicas=max_replicas,
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model),
                           routing=self._routing(spec.id, max_replicas),
-                          resend_unsent=self.resend_unsent)
+                          resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
                                    variant.engine)
@@ -144,7 +147,7 @@ class WorkerPoolFactory:
                           max_replicas=max_replicas,
                           offloadable=mode == "gpu" and engine.can_offload(served_model),
                           routing=self._routing(spec.id, max_replicas),
-                          resend_unsent=self.resend_unsent)
+                          resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
 

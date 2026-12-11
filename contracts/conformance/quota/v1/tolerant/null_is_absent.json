@@ -1,0 +1,13 @@
+{
+  "comment": "null reads as the field's zero value; a null terms is no terms.",
+  "expected": {
+    "tenant": "a"
+  },
+  "input": {
+    "requests": null,
+    "short_of": null,
+    "tenant": "a",
+    "terms": null
+  },
+  "message": "Grant"
+}

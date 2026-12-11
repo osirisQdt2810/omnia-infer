@@ -1,0 +1,103 @@
+// Quotas, version 1: how a gateway leases each tenant's allowances from the coordinator's
+// ledger, reports what it spent and gives back what it did not use (docs/architecture.md D24).
+//
+// The wire is proto3 JSON over HTTP/1.1 on a Connect-style unary path
+// (POST /omnia.quota.v1.Quota/Lease), with the run's secret as a bearer token, on the
+// coordinator's control listener. Writers emit proto field names and leave zero values out;
+// readers accept lowerCamelCase, read null as absent, and ignore unknown fields and enum names.
+// Every integer is 32-bit, every float finite. The conformance vectors beside this file pin
+// these rules and the ledger's answers (contracts/conformance/quota/v1/).
+//
+// A gateway never admits beyond the allowances it holds, so N gateways never over-admit;
+// allowances it does not use only under-admit. The limits themselves never travel.
+syntax = "proto3";
+
+package omnia.quota.v1;
+
+service Quota {
+  // A gateway's allowances for each tenant it serves; also how it reports what it spent and
+  // gives back what it did not use. Unary; a gateway calls it when out of allowance and every
+  // second while it holds anything, always within ttl_seconds.
+  rpc Lease(LeaseRequest) returns (LeaseReply);
+}
+
+// A tenant's priority class: a class is served only while no higher one waits.
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_HIGH = 1;
+  PRIORITY_NORMAL = 2;
+  PRIORITY_LOW = 3;
+}
+
+// One dimension a tenant may be limited in.
+enum Limit {
+  LIMIT_UNSPECIFIED = 0;
+  LIMIT_REQUESTS_PER_MINUTE = 1;
+  LIMIT_TOKENS_PER_MINUTE = 2;
+  LIMIT_TOKENS_PER_DAY = 3;
+  LIMIT_CONCURRENT = 4;
+}
+
+// What a gateway needs to know of a tenant: never the numbers.
+message TenantTerms {
+  string tenant = 1;
+  // Its share of a full waiting room; 0 reads as 1.
+  double weight = 2;
+  Priority priority = 3;
+  // fnmatch globs over model ids; empty: every model.
+  repeated string models = 4;
+  // The dimensions a gateway must lease before it admits a request.
+  repeated Limit limited = 5;
+}
+
+// What a gateway spent of a tenant's allowances since its last call.
+message Spent {
+  // Requests admitted.
+  uint32 requests = 1;
+  // Of those, requests serving refused (given back).
+  uint32 refunded = 2;
+  uint32 prompt_tokens = 3;
+  uint32 completion_tokens = 4;
+  // Tokens a reply did not report, estimated from its size.
+  uint32 estimated_tokens = 5;
+}
+
+message TenantLease {
+  string tenant = 1;
+  uint32 want_requests = 2;
+  uint32 want_tokens = 3;
+  uint32 want_slots = 4;
+  // The concurrency slots it holds after this call (those it no longer needs given back).
+  uint32 slots_held = 5;
+  Spent spent = 6;
+  // Allowances it gives back unused.
+  uint32 return_requests = 7;
+  uint32 return_tokens = 8;
+}
+
+message LeaseRequest {
+  string gateway_id = 1;
+  // A gateway's run: a new one drops what its last run held.
+  uint32 gateway_epoch = 2;
+  repeated TenantLease tenants = 3;
+}
+
+// What the ledger grants for one tenant: allowances beyond what the gateway held.
+message Grant {
+  string tenant = 1;
+  TenantTerms terms = 2;
+  uint32 requests = 3;
+  uint32 tokens = 4;
+  uint32 slots = 5;
+  // Set when it granted less than was wanted: the limit that bound.
+  Limit short_of = 6;
+  uint32 retry_after_seconds = 7;
+}
+
+message LeaseReply {
+  // The ledger's run: a gateway that sees another one drops everything it holds.
+  uint32 ledger_epoch = 1;
+  // How long what is held stays valid without another call.
+  double ttl_seconds = 2;
+  repeated Grant grants = 3;
+}

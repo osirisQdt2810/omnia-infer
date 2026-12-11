@@ -1,43 +1,51 @@
-"""``ScopePolicy``: ``(method, route) -> Scope.USE | Scope.ADMIN`` — one table (§2.8).
+"""``ScopePolicy``: ``(method, route) -> Permission`` — one table (§2.8, D22).
 
 Checked in order; a later, more specific row overrides an earlier, more general one for the
-same request. An unmatched route needs ``admin`` (fails closed): a new route added here without
-an entry would otherwise be reachable by any token.
+same request. An unmatched route needs ``cluster.admin`` (fails closed): a new route added here
+without an entry would otherwise be reachable by any token. ``use`` grants every permission
+its 0.15 rows named ``use``, and ``admin`` all of them, so an old token can do exactly what it
+could.
 """
 
 from __future__ import annotations
 
 from typing import Optional
 
-from omnia_infer.client.schemas.values import Scope
+from omnia_infer.server.services.tenancy.tokens import Permission
 
-#: ``(method, pattern, scope)``. ``*`` matches exactly one path segment; a pattern ending in
-#: ``/*`` matches that segment and everything after it.
-_TABLE: tuple[tuple[str, str, Scope], ...] = (
-    ("GET", "/v1/*", Scope.USE),
-    ("POST", "/v1/*", Scope.USE),
-    ("GET", "/admin/*", Scope.USE),
-    ("GET", "/admin/nodes", Scope.ADMIN),        # a cluster's machines: the operator's view
-    ("GET", "/admin/routes", Scope.ADMIN),       # the route table: the operator's view
-    ("GET", "/metrics", Scope.USE),              # what /admin/status already shows, as counts
-    ("PUT", "/admin/settings", Scope.USE),       # idle/queue settings stay any token
-    ("POST", "/admin/warm", Scope.USE),
-    ("POST", "/admin/stop", Scope.USE),
-    ("POST", "/admin/models/*/prepare", Scope.ADMIN),
-    ("POST", "/admin/models/*/fetch", Scope.ADMIN),
-    ("DELETE", "/admin/models/*", Scope.ADMIN),
-    ("DELETE", "/admin/jobs/*", Scope.ADMIN),
+#: ``(method, pattern, permission)``. ``*`` matches exactly one path segment; a pattern ending
+#: in ``/*`` matches that segment and everything after it.
+_TABLE: tuple[tuple[str, str, Permission], ...] = (
+    ("GET", "/v1/*", Permission.MODELS_READ),
+    ("POST", "/v1/*", Permission.INFER_TEXT),
+    ("POST", "/v1/embeddings", Permission.INFER_EMBEDDINGS),
+    ("POST", "/v1/audio/*", Permission.INFER_AUDIO),
+    ("POST", "/v1/images/*", Permission.INFER_IMAGE),
+    ("GET", "/admin/*", Permission.MODELS_READ),
+    ("GET", "/admin/nodes", Permission.CLUSTER_ADMIN),    # a cluster's machines
+    ("GET", "/admin/routes", Permission.CLUSTER_ADMIN),   # the route table
+    ("GET", "/admin/tenants/*", Permission.CLUSTER_ADMIN),  # who shares the server, and usage
+    ("PUT", "/admin/tenants/*", Permission.CLUSTER_ADMIN),
+    ("DELETE", "/admin/tenants/*", Permission.CLUSTER_ADMIN),
+    ("GET", "/metrics", Permission.MODELS_READ),          # what /admin/status shows, as counts
+    ("PUT", "/admin/settings", Permission.MODELS_OPERATE),  # idle/queue settings
+    ("POST", "/admin/warm", Permission.MODELS_OPERATE),
+    ("POST", "/admin/stop", Permission.MODELS_OPERATE),
+    ("POST", "/admin/models/*/prepare", Permission.MODELS_MANAGE),
+    ("POST", "/admin/models/*/fetch", Permission.MODELS_MANAGE),
+    ("DELETE", "/admin/models/*", Permission.MODELS_MANAGE),
+    ("DELETE", "/admin/jobs/*", Permission.MODELS_MANAGE),
 )
 
 
 class ScopePolicy:
     @classmethod
-    def scope_for(cls, method: str, path: str) -> Scope:
-        matched: Optional[Scope] = None
-        for row_method, pattern, scope in _TABLE:
+    def scope_for(cls, method: str, path: str) -> Permission:
+        matched: Optional[Permission] = None
+        for row_method, pattern, permission in _TABLE:
             if row_method == method.upper() and cls._matches(pattern, path):
-                matched = scope
-        return matched if matched is not None else Scope.ADMIN
+                matched = permission
+        return matched if matched is not None else Permission.CLUSTER_ADMIN
 
     @staticmethod
     def _matches(pattern: str, path: str) -> bool:

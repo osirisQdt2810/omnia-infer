@@ -1,0 +1,7 @@
+{
+  "input": {
+    "gateway_epoch": 4294967296
+  },
+  "message": "LeaseRequest",
+  "reason": "integers are uint32"
+}

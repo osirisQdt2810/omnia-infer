@@ -14,9 +14,9 @@ from omnia_infer.client.schemas.admin.library import (
     LibraryModel,
     PrepareRequest,
 )
-from omnia_infer.client.schemas.values import Scope
 from omnia_infer.core.errors import Forbidden, NotFound
 from omnia_infer.server.api.dependencies import ApiDependencies
+from omnia_infer.server.services.tenancy.tokens import Permission
 
 if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
@@ -36,13 +36,13 @@ class ModelLibraryRouter:
                              response_model=LibraryModel)
         router.add_api_route("/admin/models/{model_id}/prepare", self.prepare, methods=["POST"],
                              response_model=Job, status_code=202,
-                             dependencies=[ApiDependencies.require(Scope.ADMIN)])
+                             dependencies=[ApiDependencies.require(Permission.MODELS_MANAGE)])
         router.add_api_route("/admin/models/{model_id}/fetch", self.fetch, methods=["POST"],
                              response_model=Job, status_code=202,
-                             dependencies=[ApiDependencies.require(Scope.ADMIN)])
+                             dependencies=[ApiDependencies.require(Permission.MODELS_MANAGE)])
         router.add_api_route("/admin/models/{model_id}", self.remove, methods=["DELETE"],
                              response_model=Job, status_code=202,
-                             dependencies=[ApiDependencies.require(Scope.ADMIN)])
+                             dependencies=[ApiDependencies.require(Permission.MODELS_MANAGE)])
         return router
 
     async def list_models(self, request: Request, kind: str = "", mode: str = "",

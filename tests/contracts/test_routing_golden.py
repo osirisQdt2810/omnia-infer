@@ -102,3 +102,16 @@ def test_each_invalid_input_is_refused(path):
     vector = json.loads(path.read_text(encoding="utf-8"))
     with pytest.raises(WireError):
         ROUTING_WIRE.decode(ROUTING_WIRE.schema.messages[vector["message"]], vector["input"])
+
+
+def test_fair_queuing_has_its_own_golden_and_leaves_the_others_unchanged():
+    """0.16 (D20, D23): ``AdmissionLimits.fair_queuing`` travels in the table; false (every
+    golden above) is not written, so every older golden still reads the same."""
+    fair = AdmissionLimits(4, 16, 30.0, 300.0, True)
+    path = VECTORS / "messages" / "AdmissionLimits.fair_queuing.json"
+    encoded = _text(ROUTING_WIRE.encode(fair))
+    if UPDATE:
+        path.write_text(encoded, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == encoded
+    assert ROUTING_WIRE.decode(AdmissionLimits, json.loads(encoded)) == fair
+    assert "fair_queuing" not in ROUTING_WIRE.encode(LIMITS)

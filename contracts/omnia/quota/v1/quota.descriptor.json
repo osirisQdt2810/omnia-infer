@@ -1,0 +1,325 @@
+{
+  "file": [
+    {
+      "enumType": [
+        {
+          "name": "Priority",
+          "value": [
+            {
+              "name": "PRIORITY_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "PRIORITY_HIGH",
+              "number": 1
+            },
+            {
+              "name": "PRIORITY_NORMAL",
+              "number": 2
+            },
+            {
+              "name": "PRIORITY_LOW",
+              "number": 3
+            }
+          ]
+        },
+        {
+          "name": "Limit",
+          "value": [
+            {
+              "name": "LIMIT_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "LIMIT_REQUESTS_PER_MINUTE",
+              "number": 1
+            },
+            {
+              "name": "LIMIT_TOKENS_PER_MINUTE",
+              "number": 2
+            },
+            {
+              "name": "LIMIT_TOKENS_PER_DAY",
+              "number": 3
+            },
+            {
+              "name": "LIMIT_CONCURRENT",
+              "number": 4
+            }
+          ]
+        }
+      ],
+      "messageType": [
+        {
+          "field": [
+            {
+              "jsonName": "tenant",
+              "label": "LABEL_OPTIONAL",
+              "name": "tenant",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "weight",
+              "label": "LABEL_OPTIONAL",
+              "name": "weight",
+              "number": 2,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "priority",
+              "label": "LABEL_OPTIONAL",
+              "name": "priority",
+              "number": 3,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.quota.v1.Priority"
+            },
+            {
+              "jsonName": "models",
+              "label": "LABEL_REPEATED",
+              "name": "models",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "limited",
+              "label": "LABEL_REPEATED",
+              "name": "limited",
+              "number": 5,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.quota.v1.Limit"
+            }
+          ],
+          "name": "TenantTerms"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "requests",
+              "label": "LABEL_OPTIONAL",
+              "name": "requests",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "refunded",
+              "label": "LABEL_OPTIONAL",
+              "name": "refunded",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "promptTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "prompt_tokens",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "completionTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "completion_tokens",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "estimatedTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "estimated_tokens",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Spent"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "tenant",
+              "label": "LABEL_OPTIONAL",
+              "name": "tenant",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "wantRequests",
+              "label": "LABEL_OPTIONAL",
+              "name": "want_requests",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "wantTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "want_tokens",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "wantSlots",
+              "label": "LABEL_OPTIONAL",
+              "name": "want_slots",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "slotsHeld",
+              "label": "LABEL_OPTIONAL",
+              "name": "slots_held",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "spent",
+              "label": "LABEL_OPTIONAL",
+              "name": "spent",
+              "number": 6,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.quota.v1.Spent"
+            },
+            {
+              "jsonName": "returnRequests",
+              "label": "LABEL_OPTIONAL",
+              "name": "return_requests",
+              "number": 7,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "returnTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "return_tokens",
+              "number": 8,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "TenantLease"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "gatewayId",
+              "label": "LABEL_OPTIONAL",
+              "name": "gateway_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "gatewayEpoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "gateway_epoch",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "tenants",
+              "label": "LABEL_REPEATED",
+              "name": "tenants",
+              "number": 3,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.quota.v1.TenantLease"
+            }
+          ],
+          "name": "LeaseRequest"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "tenant",
+              "label": "LABEL_OPTIONAL",
+              "name": "tenant",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "terms",
+              "label": "LABEL_OPTIONAL",
+              "name": "terms",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.quota.v1.TenantTerms"
+            },
+            {
+              "jsonName": "requests",
+              "label": "LABEL_OPTIONAL",
+              "name": "requests",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "tokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "tokens",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "slots",
+              "label": "LABEL_OPTIONAL",
+              "name": "slots",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "shortOf",
+              "label": "LABEL_OPTIONAL",
+              "name": "short_of",
+              "number": 6,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.quota.v1.Limit"
+            },
+            {
+              "jsonName": "retryAfterSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "retry_after_seconds",
+              "number": 7,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Grant"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "ledgerEpoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "ledger_epoch",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "ttlSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "ttl_seconds",
+              "number": 2,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "grants",
+              "label": "LABEL_REPEATED",
+              "name": "grants",
+              "number": 3,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.quota.v1.Grant"
+            }
+          ],
+          "name": "LeaseReply"
+        }
+      ],
+      "name": "omnia/quota/v1/quota.proto",
+      "package": "omnia.quota.v1",
+      "service": [
+        {
+          "method": [
+            {
+              "inputType": ".omnia.quota.v1.LeaseRequest",
+              "name": "Lease",
+              "outputType": ".omnia.quota.v1.LeaseReply"
+            }
+          ],
+          "name": "Quota"
+        }
+      ],
+      "syntax": "proto3"
+    }
+  ]
+}

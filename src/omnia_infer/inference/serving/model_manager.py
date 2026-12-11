@@ -38,6 +38,7 @@ from omnia_infer.inference.serving.scheduling.placement import Placement, Reside
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device, DeviceProbe
+    from omnia_infer.inference.serving.replicas.fairness import Flow
     from omnia_infer.inference.serving.replicas.pool import Place, WorkerPool
     from omnia_infer.inference.serving.replicas.worker import Worker
     from omnia_infer.inference.serving.scheduling.placement import Seat
@@ -174,15 +175,16 @@ class ModelManager:
 
     # --- traffic -----------------------------------------------------------------------------
     async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
-                      headers: dict):
+                      headers: dict, *, flow: Optional["Flow"] = None):
         """``(response, worker)``; the replica is started first if it is not running.
+        ``flow``: who it is for (tenancy: its pool's rooms are fair).
 
         Raises:
             KeyError: ``ref`` is not registered.
         """
         entry = self._entries[ref]
         return await entry.pool.forward(self._place_for(entry), method, path, body, headers,
-                                        spare=self._spare_for(entry))
+                                        spare=self._spare_for(entry), flow=flow)
 
     def _place_for(self, entry: _Entry) -> "Place":
         placement = self._placements[entry.probe_name]

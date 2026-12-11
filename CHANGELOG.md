@@ -1,5 +1,87 @@
 # Changelog
 
+## 0.16.0 (2026-12-11)
+
+Tenancy: several clients can share one server fairly. With a `[tenants]` table each client
+(a tenant: a token, or a group of tokens) gets its fair turn on a busy model, optional limits
+(requests and tokens a minute, tokens a day, requests at once, the models it may use) and a
+priority class, and narrower tokens can be issued. Without the table nothing changes.
+
+### Added
+
+- **`[tenants]` in `config.toml`:** every tenant's defaults, and `[tenants."<name>"]` one
+  tenant's own keys laid over them: `weight`, `priority` (`high`, `normal`, `low`),
+  `requests_per_minute`, `tokens_per_minute`, `tokens_per_day` (a UTC day), `concurrent` and
+  `models` (globs). The table being there at `serve`'s start turns tenancy on; an empty one gives
+  fair turns and per-tenant metrics with no limits.
+- **Fair waiting rooms:** a busy model serves tenants in proportion to their weights, higher
+  priority classes first; when its waiting places are full, a tenant under its share (or of a
+  higher class) takes the youngest place of the tenant most over its own, answered `429
+  queue_full` with `reason: "fair_share"` and `Retry-After: 5`. A streamed reply keeps its
+  place among the model's running requests until its last chunk, so a busy tenant's streams
+  cannot queue up inside the engine ahead of everyone else.
+- **`omnia-infer token issue|adopt --scope P --tenant T`** and **`token set <name> [--scope
+  P]... [--tenant T]`**: a token's scopes (`use`, `admin`, or the permissions `infer.text`,
+  `infer.audio`, `infer.image`, `infer.embeddings`, `models.read`, `models.operate`,
+  `models.manage`, `cluster.admin`) and the tenant it belongs to (by default its own name);
+  `token list` shows a token's tenant when it has one.
+- **The error code `rate_limited`** (429, with `tenant`, `limit` and `Retry-After`): a tenant
+  over one of its limits. The client knows it (`ErrorCode.RATE_LIMITED`, one of the codes that
+  carry `Retry-After`).
+- **`/admin/tenants`** (`cluster.admin`): `GET /admin/tenants[/{name}]` shows each tenant's
+  terms, tokens, what it has left now and its usage per UTC day; `PUT` and `DELETE
+  /admin/tenants/{name}` change or drop a tenant's own terms, live (written to `config.toml`).
+- **With `[tenants]`:** `omnia_infer_tenant_requests_total{tenant,decision}`,
+  `omnia_infer_tenant_tokens_total{tenant,kind,source}`,
+  `omnia_infer_tenant_request_seconds{tenant}`, `omnia_infer_tenant_first_chunk_seconds{tenant}`
+  and `omnia_infer_tenant_requests_in_flight{tenant}`; with `--agents per-gpu` too,
+  `omnia_infer_quota_leases_total{outcome}` and `omnia_infer_quota_slots_held{tenant}`. The
+  access line names the tenant (`for <tenant>`, a `tenant` field).
+- **`state/usage.json`:** each tenant's usage per UTC day, the last 31 days, kept across
+  restarts (only with `[tenants]`).
+- A guide: [sharing one server fairly](docs/guidance/sharing.md).
+
+### Unchanged without `[tenants]`
+
+- Every request's path, byte for byte: the same first-come waiting rooms, no quota check, the
+  same answers and error bodies, the same access line.
+- `/metrics`: the same families and values as 0.15 (a test pins it).
+- `tokens.json`: a token issued with no new flag is written exactly as before; every existing
+  token keeps exactly its rights (`use` and `admin` grant what they granted).
+- Every routing decision (the 0.15 decision vectors and oracle test pass unchanged), the route
+  table's goldens, and the client Omnia vendors (one new error code constant). The OpenAPI
+  document gains the four `/admin/tenants` operations and its version.
+
+### Not in this release
+
+- A shared per-model waiting room (late binding), a tenant-aware saturation detector, moving
+  admission out of `WorkerPool`, and gateway worker processes with a production lease client
+  (0.18).
+- Fair shares weighted by tokens or slot-seconds; preempting a running request; passing a
+  priority to the engine.
+- Filtering `/v1/models` per tenant; a tenant's own usage endpoint; `x-ratelimit-*` headers.
+- Tenant salts for the prefix memory and the KV index (0.17).
+
+### For contributors
+
+- `omnia.quota.v1` (`contracts/omnia/quota/v1/quota.proto` and its descriptor): a gateway's
+  `Lease` of its tenants' allowances, served on the run secret's control listener with
+  `[tenants]`. `omnia.routing.v1` gains `AdmissionLimits.fair_queuing` (additive).
+- `contracts/conformance/quota/v1/`: golden, tolerant and invalid vectors, the ledger's
+  scenarios on a fake clock, and the gateway process contract with its swap test: two gateway
+  processes on one ledger (`OMNIA_INFER_QUOTA_GATEWAY_COMMAND`, test only).
+- `inference/serving/quota/` (the gateway's side: `QuotaGate`, the messages, buckets, usage),
+  `inference/serving/ledger.py` (`QuotaLedger`), `replicas/fairness.py` (SFQ, displacement),
+  `server/services/tenancy/` (tokens moved here; `TenantService`, `UsageBooks`,
+  `TenantMetrics`), `core/home/tenants.py`; `NodesRouter` moves into `routes/admin/control.py`.
+  `InferenceService.call` returns a `Forwarded` (the reply, its worker and a stream's usage tap).
+- Layer rule L16 (the quota side and fair admission are pure) and L15 extended (the gateway
+  never imports the ledger); property tests of SFQ's bound, starvation, a FIFO oracle,
+  displacement and work conservation, and of the ledger with one exact and several remote
+  gates; a noisy-neighbour load test on `fake-engine`; `tests/fakes/overhead.py --tenants N`.
+- Architecture D22 (tenants are token groups), D23 (fair admission per room) and D24 (quotas
+  are leases from the coordinator).
+
 ## 0.15.0 (2026-12-11)
 
 The route-table seam: the gateway now chooses a replica from a route table the coordinator

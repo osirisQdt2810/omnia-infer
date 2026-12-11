@@ -43,7 +43,7 @@ from omnia_infer.server.api.agent_app import AgentApp
 from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
 from omnia_infer.server.bootstrap.listener import SideListener
 from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
-from omnia_infer.server.services.tokens import TokenStore
+from omnia_infer.server.services.tenancy.tokens import TokenStore
 from tests.fakes.nodes import Certificates
 from tests.helpers import free_port, gpu, until
 

@@ -67,6 +67,11 @@ class HomeLayout:
         return self.runtime_dir / f"agent-{agent_id}.lock"
 
     @property
+    def usage_file(self) -> Path:
+        """What each tenant used, per UTC day (``UsageBooks``; only with ``[tenants]``)."""
+        return self.state_dir / "usage.json"
+
+    @property
     def settings_file(self) -> Path:
         return self.state_dir / "settings.json"
 

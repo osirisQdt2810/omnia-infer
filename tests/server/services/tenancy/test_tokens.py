@@ -8,7 +8,7 @@ import stat
 
 import pytest
 
-from omnia_infer.server.services.tokens import TokenStore
+from omnia_infer.server.services.tenancy.tokens import GRANTS, Permission, TokenStore
 from tests.helpers import posix_only
 
 
@@ -191,3 +191,95 @@ def test_a_rotation_inside_the_last_ones_grace_is_refused_unless_it_has_none(tmp
     assert store.verify(second) is None
     clock.now += 600
     assert store.rotate("gpu-b", grace_seconds=600)
+
+
+class TestFinerScopes:
+    """D22: ``use`` and ``admin`` grant exactly their 0.15 rights; a permission's own name
+    grants itself; a token's tenant is its ``tenant`` field, else its name."""
+
+    def test_use_and_admin_keep_their_rights(self):
+        assert GRANTS["use"] == {Permission.INFER_TEXT, Permission.INFER_AUDIO,
+                                 Permission.INFER_IMAGE, Permission.INFER_EMBEDDINGS,
+                                 Permission.MODELS_READ, Permission.MODELS_OPERATE}
+        assert GRANTS["admin"] == set(Permission)
+        assert all(GRANTS[p.value] == {p} for p in Permission)
+
+    def test_an_old_file_gives_the_same_permissions(self, tmp_path):
+        path = tmp_path / "tokens.json"
+        store = TokenStore(path)
+        use, admin = store.issue("u"), store.issue("a", admin=True)
+        assert json.loads(path.read_text())["tokens"][1]["scopes"] == ["admin"]
+        assert {p for p in Permission if store.verify(use).permits(p)} == GRANTS["use"]
+        assert {p for p in Permission if store.verify(admin).permits(p)} == set(Permission)
+
+    def test_issue_without_the_new_flags_writes_the_same_keys(self, tmp_path):
+        path = tmp_path / "tokens.json"
+        TokenStore(path).issue("u")
+        TokenStore(path).issue("a", admin=True)
+        entries = json.loads(path.read_text())["tokens"]
+        assert [sorted(e) for e in entries] == [["created", "name", "sha256"],
+                                                ["created", "name", "scopes", "sha256"]]
+
+    def test_a_fine_scoped_token_has_only_its_permissions(self, tmp_path):
+        store = TokenStore(tmp_path / "tokens.json")
+        token = store.issue("tts", scopes=["infer.audio", "models.read"], tenant="team-a")
+        holder = store.verify(token)
+        assert holder.permits(Permission.INFER_AUDIO) and holder.permits(Permission.MODELS_READ)
+        assert not holder.permits(Permission.INFER_TEXT) and not holder.admin
+        assert holder.tenant == "team-a"
+        assert store.names()[0]["tenant"] == "team-a"
+        assert store.verify(store.issue("solo")).tenant == "solo"
+        assert "tenant" not in store.names()[1]
+
+    def test_an_unknown_scope_or_a_bad_tenant_is_refused(self, tmp_path):
+        store = TokenStore(tmp_path / "tokens.json")
+        with pytest.raises(ValueError, match="unknown scope"):
+            store.issue("x", scopes=["infer.everything"])
+        with pytest.raises(ValueError, match="a tenant is"):
+            store.issue("x", tenant="a b")
+        assert store.names() == []
+
+    def test_an_unknown_scope_in_the_file_grants_nothing(self, tmp_path):
+        path = tmp_path / "tokens.json"
+        store = TokenStore(path)
+        token = store.issue("x")
+        data = json.loads(path.read_text())
+        data["tokens"][0]["scopes"] = ["from.the.future"]
+        path.write_text(json.dumps(data))
+        holder = TokenStore(path).verify(token)
+        assert not any(holder.permits(p) for p in Permission)
+
+    def test_set_changes_scopes_and_tenant_and_can_put_them_back(self, tmp_path):
+        path = tmp_path / "tokens.json"
+        store = TokenStore(path)
+        token = store.issue("app")
+        gateway = TokenStore(path)
+        store.set("app", scopes=["infer.text"], tenant="team-b")
+        holder = gateway.verify(token)
+        assert holder.scopes == {"infer.text"} and holder.tenant == "team-b"
+        store.set("app", tenant="")
+        assert gateway.verify(token).tenant == "app"
+        store.set("app", scopes=[])
+        assert sorted(json.loads(path.read_text())["tokens"][0]) == ["created", "name",
+                                                                       "sha256"]
+        with pytest.raises(ValueError, match="no token called"):
+            store.set("nobody", tenant="x")
+
+    def test_adopting_again_adds_scopes_and_sets_the_tenant(self, tmp_path):
+        store = TokenStore(tmp_path / "tokens.json")
+        token = "omnia-" + "k" * 40
+        store.adopt("omnia", token)
+        store.adopt("omnia", token, scopes=["models.manage"], tenant="desk")
+        holder = store.verify(token)
+        assert holder.permits(Permission.MODELS_MANAGE) and holder.tenant == "desk"
+
+
+def test_adopting_with_a_permission_keeps_the_implicit_use(tmp_path):
+    """An entry with no scopes is ``use``; adding a permission keeps it (CodeRabbit, #58)."""
+    store = TokenStore(tmp_path / "tokens.json")
+    token = "omnia-" + "k" * 40
+    store.adopt("omnia", token)
+    store.adopt("omnia", token, scopes=["models.manage"])
+    holder = store.verify(token)
+    assert holder.permits(Permission.INFER_TEXT) and holder.permits(Permission.MODELS_MANAGE)
+    assert holder.scopes == {"models.manage", "use"}

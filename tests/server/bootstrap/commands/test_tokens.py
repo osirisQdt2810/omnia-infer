@@ -8,7 +8,7 @@ import json
 
 from omnia_infer.cli import CommandLine
 from omnia_infer.core.home import HomeLayout
-from omnia_infer.server.services.tokens import TokenStore
+from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 
 def _run(tmp_path, capsys, *argv):
@@ -48,3 +48,31 @@ def test_what_rotate_and_node_refuse(tmp_path, capsys):
     assert code == 2
     code, out = _run(tmp_path, capsys, "issue", "gpu-b", "--node", "--admin")
     assert code == 2 and "no --admin" in json.loads(out.out)["message"]
+
+
+def test_scope_and_tenant_on_issue_set_and_list(tmp_path, capsys):
+    code, out = _run(tmp_path, capsys, "issue", "app", "--scope", "infer.text", "--scope",
+                     "models.read", "--tenant", "team-a")
+    token = out.out.strip()
+    store = TokenStore(HomeLayout(tmp_path).tokens_file)
+    assert code == 0 and store.verify(token).tenant == "team-a"
+    assert store.verify(token).scopes == {"infer.text", "models.read"}
+    listed = _run(tmp_path, capsys, "list")[1].out
+    assert "infer.text, models.read" in listed and "tenant team-a" in listed
+    code, out = _run(tmp_path, capsys, "set", "app", "--tenant", "team-b")
+    assert code == 0 and store.verify(token).tenant == "team-b"
+    code, out = _run(tmp_path, capsys, "set", "app", "--scope", "use")
+    assert code == 0 and store.verify(token).scopes == {"use"}
+
+
+def test_what_set_scope_and_tenant_refuse(tmp_path, capsys):
+    code, out = _run(tmp_path, capsys, "issue", "gpu-b", "--node", "--tenant", "t")
+    assert code == 2 and "no --scope or --tenant" in json.loads(out.out)["message"]
+    code, out = _run(tmp_path, capsys, "issue", "gpu-b", "--node", "--scope", "use")
+    assert code == 2
+    code, out = _run(tmp_path, capsys, "set", "app")
+    assert code == 2 and "--scope and/or --tenant" in json.loads(out.out)["message"]
+    code, out = _run(tmp_path, capsys, "set", "nobody", "--tenant", "t")
+    assert code == 1 and json.loads(out.out)["code"] == "token"
+    code, out = _run(tmp_path, capsys, "issue", "x", "--scope", "everything")
+    assert code == 1 and "unknown scope" in json.loads(out.out)["message"]

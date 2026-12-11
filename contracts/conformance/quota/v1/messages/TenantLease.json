@@ -1,0 +1,16 @@
+{
+  "return_requests": 3,
+  "return_tokens": 40,
+  "slots_held": 2,
+  "spent": {
+    "completion_tokens": 300,
+    "estimated_tokens": 25,
+    "prompt_tokens": 1200,
+    "refunded": 1,
+    "requests": 4
+  },
+  "tenant": "team-a",
+  "want_requests": 1,
+  "want_slots": 1,
+  "want_tokens": 1
+}

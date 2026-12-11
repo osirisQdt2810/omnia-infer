@@ -69,7 +69,8 @@ src/omnia_infer/
 │   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
 │   ├── wire.py            ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON (D10)
-│   ├── home/              resolver, layout, lock, tables ([devices]/[queue]/[logging]), hand_models
+│   ├── home/              resolver, layout, lock, tables ([devices]/[queue]/[logging]), hand_models,
+│   │                      tenants ([tenants]: who shares the server, on what terms)
 │   ├── process/           tree, posix_group, windows_job, loopback_port, library_path, output
 │   └── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
 │                          request_context (X-Request-Id), log_format (text / JSON lines)
@@ -94,20 +95,24 @@ src/omnia_infer/
 │   ├── install/           L3 · engine, model, disk_space; state/ (+ holdings: what a node
 │   │                      reports installed), env/, fetch/
 │   ├── serving/           L3 · model_manager (the coordinator), publisher (its route table),
-│   │                      metrics; replicas/ (worker, pool, request_queue); scheduling/
+│   │                      ledger (its quota ledger), metrics; replicas/ (worker, pool,
+│   │                      request_queue, fairness: fair admission across tenants); scheduling/
 │   │                      (placement, agent_views, idle_reaper); routing/ (base, request,
 │   │                      affinity, saturation, router, chooser; filters/ scorers/ pickers/,
 │   │                      one plugin per module; table/: the route table's messages and
-│   │                      RouteTableSource)
+│   │                      RouteTableSource); quota/ (terms, bucket, source, gate, usage: the
+│   │                      gateway's side of tenants' quotas, the quota.v1 messages)
 │   └── bench/             L1 · measuring any OpenAI-compatible endpoint from outside: plan,
 │                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
-│   ├── services/          L4 · failures, inference, installed_models, tokens, pool_factory,
-│   │                      metrics, agent_control; admin/; jobs/
+│   ├── services/          L4 · failures, inference, installed_models, pool_factory, metrics,
+│   │                      agent_control; admin/; jobs/; tenancy/ (tokens, tenants, books,
+│   │                      metrics: who a request is for, and what each may use)
 │   ├── api/               L5 · app, dependencies, telemetry (the outermost middleware: request
 │   │                      id, request metrics, access line), agent_app (the agents' control
 │   │                      listener); policy/ (access, scopes, limits, errors); routes/openai/
-│   │                      and routes/admin/ (one router per resource)
+│   │                      and routes/admin/ (one router per resource; control.py holds the
+│   │                      operator's views: status, routes, nodes)
 │   └── bootstrap/         L6 · container, runner, listener (one more app on a socket of its
 │                          own, with TLS); commands/ (base, serve, tokens, devices,
 │                          openapi, bench; admin/: init, models, engines, home_write; node/:
@@ -166,12 +171,16 @@ tree, that it reports a planted violation):
   `LocalAgent`: which agent the coordinator talks to is decided in one place, any other given to
   it as a factory (L12). The agent protocol's two sides, `inference/agents/coordinator/` and
   `inference/agents/host/`, never import each other, wherever the statement sits: they meet only
-  on the wire (L14). The gateway's side of the route table (`inference/serving/routing/`,
-  `server/services/inference.py`, `server/api/routes/openai/`) never imports the coordinator
-  (`inference.serving.model_manager`, `.publisher`, `.scheduling`), the agents, nor the
-  `inference.serving` package root that re-exports them, wherever the statement sits: it reads
-  routes only through a `RouteTableSource` (L15). `inference/serving/replicas/pool.py` is the
-  one module on both sides until 0.18.
+  on the wire (L14). The gateway's side of the route table and of the quotas
+  (`inference/serving/routing/`, `inference/serving/quota/`, `server/services/inference.py`,
+  `server/api/routes/openai/`) never imports the coordinator
+  (`inference.serving.model_manager`, `.publisher`, `.scheduling`, `.ledger`), the agents, nor
+  the `inference.serving` package root that re-exports them, wherever the statement sits: it
+  reads routes only through a `RouteTableSource` and leases quotas only through a `QuotaSource`
+  (L15). `inference/serving/replicas/pool.py` is the one module on both sides until 0.18. The
+  gateway's quota side (`inference/serving/quota/`) is pure like the router: wherever the
+  statement sits, it imports only the stdlib, `core`, `client` and itself; and fair admission
+  (`inference/serving/replicas/fairness.py`) only the stdlib (L16).
 - **Concurrency** (`test_concurrency.py`, C1). The API, the services, serving and the agents
   import no thread or process pool (`threading`, `concurrent`, `multiprocessing`): see
   [Concurrency](#concurrency).
@@ -197,7 +206,8 @@ router filter, scorer or picker (`@register_filter`, `@register_scorer`, `@regis
 subcommand (`server/bootstrap/commands/COMMANDS`).
 
 What never moves without a release note: the commands and their flags, JSON lines and exit
-codes; the HTTP routes, scopes, bodies and error codes; config keys; environment variables; the
+codes; the HTTP routes, scopes, bodies and error codes; config keys (`[tenants]` and its
+`[tenants."<name>"]` keys among them); environment variables; the
 `omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the agent protocol and the
 agent process contract (`contracts/`, below); the client's module paths
 (`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
@@ -258,6 +268,16 @@ repository root:
   (D21), replayed bit for bit. Its swap test (`tests/contracts/test_routing_swap.py`) runs a
   reader in its own process: `OMNIA_INFER_ROUTE_READER_COMMAND` (a JSON argv prefix; hidden,
   test only) replaces `python -m tests.fakes.route_reader`.
+- `contracts/omnia/quota/v1/quota.proto` is the quota leases (D24): a gateway's `Lease` of its
+  tenants' allowances from the coordinator's ledger, mirrored by `inference/serving/quota/terms.py`
+  and written by the same `ProtoJson`, with its own descriptor set, built the same way: `buf
+  build contracts --path contracts/omnia/quota/v1/quota.proto --exclude-source-info
+  --as-file-descriptor-set -o contracts/omnia/quota/v1/quota.descriptor.json`.
+  `contracts/conformance/quota/v1/` adds `scenarios/`: a ledger's settings, then lease calls and
+  the exact replies, replayed on a fake clock. Its swap test (`tests/contracts/test_quota_swap.py`)
+  runs two gateways in processes of their own on one ledger:
+  `OMNIA_INFER_QUOTA_GATEWAY_COMMAND` (a JSON argv prefix; hidden, test only) replaces
+  `python -m tests.fakes.quota_gateway`, the secret in `OMNIA_INFER_QUOTA_SECRET`.
 - `contracts/conformance/engine/v1/gauges/` pins what an agent reads from an engine's own load
   figures.
 

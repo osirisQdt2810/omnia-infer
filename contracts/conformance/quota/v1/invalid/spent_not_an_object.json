@@ -1,0 +1,8 @@
+{
+  "input": {
+    "spent": 3,
+    "tenant": "a"
+  },
+  "message": "TenantLease",
+  "reason": "a message is an object"
+}

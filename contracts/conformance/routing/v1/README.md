@@ -6,7 +6,7 @@ plain JSON (or JSON lines), so a reader in any language can replay them.
 
 | Folder | Holds | A reader must |
 |---|---|---|
-| `messages/` | one canonical encoding per message (golden files) | decode it to the same values, and write those values back byte-equal after sorting keys |
+| `messages/` | one canonical encoding per message (golden files; `AdmissionLimits.fair_queuing.json`, 0.16, the same message with fair queuing on) | decode it to the same values, and write those values back byte-equal after sorting keys |
 | `tolerant/` | `input` a reader must accept, and the canonical form it reads as (`expected`) | read `input` and write `expected` |
 | `invalid/` | `input` a reader must refuse, and why (`reason`) | refuse it |
 | `requests/` | a request (`body_text`, or `body_base64`; `headers`) and what it reads as (`chunks`, `session`) | reproduce `chunks` and `session` exactly |

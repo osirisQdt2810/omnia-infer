@@ -22,12 +22,13 @@ class CompletionsRouter:
 
     async def complete(self, request: Request, body: CompletionRequest) -> Response:
         raw = await request.body()
-        response, worker = await self.inference.call(
+        forwarded = await self.inference.call(
             "text", UpstreamCall("POST", "/v1/completions", raw, dict(request.headers),
                                  streaming=body.stream))
+        response = forwarded.response
         content_type = response.headers.get("content-type", "")
         if "text/event-stream" in content_type:
-            return StreamingResponse(StreamRelay.chunks(response, worker),
+            return StreamingResponse(StreamRelay.chunks(forwarded),
                                      status_code=response.status_code, media_type=content_type)
         return Response(content=response.content, status_code=response.status_code,
                         media_type=content_type or "application/json")

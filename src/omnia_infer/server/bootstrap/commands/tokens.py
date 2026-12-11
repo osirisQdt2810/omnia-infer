@@ -1,6 +1,7 @@
-"""``omnia-infer token``: issue, list, rotate, revoke or adopt access tokens; with ``--node``,
-the tokens other machines' agents join with (``state/node_tokens.json``, a store of their own:
-a node's token is its node's name, and opens nothing else)."""
+"""``omnia-infer token``: issue, list, rotate, revoke, adopt or set access tokens; with
+``--node``, the tokens other machines' agents join with (``state/node_tokens.json``, a store of
+their own: a node's token is its node's name, and opens nothing else). ``--scope`` narrows (or
+widens) what a token may do, ``--tenant`` puts it in a tenant's group (``[tenants]``)."""
 
 from __future__ import annotations
 
@@ -18,10 +19,11 @@ class TokenCommand(Command):
     """The token store of one home, one action at a time."""
 
     name = "token"
-    help = "issue, list, rotate, revoke or adopt access tokens (--node: nodes' tokens)"
+    help = "issue, list, rotate, revoke, adopt or set access tokens (--node: nodes' tokens)"
 
     def configure(self, parser: argparse.ArgumentParser) -> None:
-        parser.add_argument("action", choices=("issue", "list", "rotate", "revoke", "adopt"))
+        parser.add_argument("action",
+                            choices=("issue", "list", "rotate", "revoke", "adopt", "set"))
         parser.add_argument("name", nargs="?")
         parser.add_argument("--node", action="store_true",
                             help="a token another machine's agent joins with, named after "
@@ -33,10 +35,19 @@ class TokenCommand(Command):
         parser.add_argument("--admin", action="store_true",
                             help="issue/adopt: the token may also change the server "
                                  "(download, prepare and remove models)")
+        parser.add_argument("--scope", action="append", metavar="P",
+                            help="issue/adopt/set: a scope the token has (use, admin, or one "
+                                 "permission: infer.text, infer.audio, infer.image, "
+                                 "infer.embeddings, models.read, models.operate, "
+                                 "models.manage, cluster.admin); repeat for more. set: the "
+                                 "token's scopes become exactly these")
+        parser.add_argument("--tenant", metavar="T",
+                            help="issue/adopt/set: the tenant the token belongs to (default: "
+                                 "its own name); set --tenant \"\" puts it back")
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import HomeLayout
-        from omnia_infer.server.services.tokens import TokenStore
+        from omnia_infer.server.services.tenancy.tokens import TokenStore
 
         # The ONE place tokens.json lives: HomeLayout, the same `serve` reads (a
         # token issued here under a hand config's own [paths] override used to go somewhere
@@ -45,6 +56,11 @@ class TokenCommand(Command):
         store = TokenStore(home.node_tokens_file if args.node else home.tokens_file)
         if args.node and args.admin:
             return Failure.usage("token --node: a node's token takes no --admin").report()
+        if args.node and (args.scope or args.tenant is not None):
+            return Failure.usage("token --node: a node's token takes no --scope or "
+                                 "--tenant").report()
+        if args.node and args.action == "set":
+            return Failure.usage("token set: a node's token has nothing to set").report()
         if args.action == "list":
             return self._list(store)
         if not args.name:
@@ -53,12 +69,15 @@ class TokenCommand(Command):
             return self._rotate(store, args)
         if args.action == "adopt":
             return self._adopt(store, args)
+        if args.action == "set":
+            return self._set(store, args)
         if args.action == "revoke":
             if store.revoke(args.name):
                 print(f"revoked {args.name!r} — effective on the next request")
                 return 0
             return Failure(f"no token called {args.name!r}", code="token").report()
-        token = store.issue(args.name, admin=args.admin)
+        token = store.issue(args.name, admin=args.admin, scopes=args.scope or (),
+                            tenant=args.tenant or "")
         print(token)
         if args.node:
             print(f"\nIssued for node {args.name!r}. Shown this once only — give it to that "
@@ -85,11 +104,24 @@ class TokenCommand(Command):
         return 0
 
     @staticmethod
+    def _set(store, args: argparse.Namespace) -> int:
+        """Change a token's scopes and/or tenant; the token itself is unchanged."""
+        if args.scope is None and args.tenant is None:
+            return Failure.usage("token set: name --scope and/or --tenant").report()
+        try:
+            store.set(args.name, scopes=args.scope, tenant=args.tenant)
+        except ValueError as exc:
+            return Failure(f"token set: {exc}", code="token").report()
+        print(f"set {args.name!r} — effective on the next request")
+        return 0
+
+    @staticmethod
     def _list(store) -> int:
         rows = store.names()
         for row in rows:
             scopes = ", ".join(row["scopes"]) or "use only"
-            print(f"{row['name']:24} issued {row['created']}  [{scopes}]")
+            tenant = f"  tenant {row['tenant']}" if row.get("tenant") else ""
+            print(f"{row['name']:24} issued {row['created']}  [{scopes}]{tenant}")
         if not rows:
             print("(no tokens)")
         return 0
@@ -109,7 +141,8 @@ class TokenCommand(Command):
                            code="token").report()
         try:
             # Safe to run twice; the same token under the same name gains --admin's scope.
-            store.adopt(args.name, token, admin=args.admin)
+            store.adopt(args.name, token, admin=args.admin, scopes=args.scope or (),
+                        tenant=args.tenant or "")
         except ValueError as exc:
             return Failure(f"token adopt: {exc}", code="token").report()
         return 0

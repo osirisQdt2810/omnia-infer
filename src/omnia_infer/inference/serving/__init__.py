@@ -5,8 +5,12 @@
                       and the coordinator over the node agent; Occupancy: a pool's load, as the
                       gateway counts it
     metrics.py        ServingMetrics, RefMeter: the waits, loads and placements it records;
-                      RouteTableMetrics: the route table's watches
+                      RouteTableMetrics: the route table's watches; QuotaLeaseMetrics: the
+                      quota ledger's leases
+    ledger.py         QuotaLedger, TenantUsage: every tenant's allowances, leased to the
+                      gateways (D24), and their usage per UTC day
     publisher.py      RoutePublisher: the route table (D20), built live from the pools
+    quota/            tenants' quotas on the gateway's side: QuotaGate, the quota.v1 messages
     replicas/         one model's running copies: Worker, WorkerPool, RequestQueue
     routing/          choosing a replica per request: Router (filters, scorers, a picker),
                       its affinity memory, Saturated; RouteChooser over the route table's row
@@ -14,7 +18,12 @@
                       ReplicaView, PoolDrain (placement over a NodeAgent)
 """
 
-from omnia_infer.inference.serving.metrics import RouteTableMetrics, ServingMetrics
+from omnia_infer.inference.serving.ledger import QuotaLedger, TenantUsage
+from omnia_infer.inference.serving.metrics import (
+    QuotaLeaseMetrics,
+    RouteTableMetrics,
+    ServingMetrics,
+)
 from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.replicas import (
@@ -39,6 +48,7 @@ from omnia_infer.inference.serving.scheduling import (
 )
 
 __all__ = ["Drainable", "EngineBusy", "IdleReaper", "LoadTimeout", "LocalProcessLauncher",
-           "ModelManager", "PendingRegistration", "Placement", "QueueFull", "RequestQueue",
-           "Resident", "RoutePublisher", "RouteTableMetrics", "Router", "Saturated", "Seat",
-           "ServingMetrics", "Worker", "WorkerLauncher", "WorkerPool", "WorkerStartFailed"]
+           "ModelManager", "PendingRegistration", "Placement", "QueueFull", "QuotaLeaseMetrics",
+           "QuotaLedger", "RequestQueue", "Resident", "RoutePublisher", "RouteTableMetrics",
+           "Router", "Saturated", "Seat", "ServingMetrics", "TenantUsage", "Worker",
+           "WorkerLauncher", "WorkerPool", "WorkerStartFailed"]
