@@ -60,7 +60,7 @@ per-gpu``):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping, Optional
 
 from omnia_infer.core.telemetry import Histogram, MetricRegistry
 
@@ -128,6 +128,24 @@ class ServingMetrics:
         self._occupancies: list[Callable[[], Iterable["Occupancy"]]] = []
         #: The families made on first use, by name.
         self._lazy: dict[str, Any] = {}
+        #: Every source of KV index sizes (:meth:`kv`), summed into one family.
+        self._kv_sizes: list[Callable[[], Iterable[tuple[str, int]]]] = []
+        self._kv: Optional[KvMetrics] = None
+
+    def kv(self, sizes: Callable[[], Iterable[tuple[str, int]]]) -> KvMetrics:
+        """The one :class:`KvMetrics` of this registry, ``sizes()`` added to what its gauge
+        reads: two managers on one registry share it, never a duplicate metric."""
+        self._kv_sizes.append(sizes)
+        if self._kv is None:
+            self._kv = KvMetrics(self.registry, self._all_kv_sizes)
+        return self._kv
+
+    def _all_kv_sizes(self) -> list[tuple[str, int]]:
+        totals: dict[str, int] = {}
+        for sizes in self._kv_sizes:
+            for model, count in sizes():
+                totals[model] = totals.get(model, 0) + count
+        return sorted(totals.items())
 
     def lazy(self, name: str) -> Any:
         """The family ``name`` (one of :data:`_LAZY`), made at its first use."""

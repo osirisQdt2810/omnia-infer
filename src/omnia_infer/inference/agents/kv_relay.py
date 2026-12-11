@@ -301,9 +301,7 @@ class KvRelay:
         count = size = 0
         for run in pending:
             first = True
-            parts = [run.events[i:i + self.max_events]
-                     for i in range(0, len(run.events), self.max_events)] or [()]
-            for part in parts:
+            for part in self._parts(run.events):
                 piece = dataclasses.replace(run, events=part, reset=run.reset and first,
                                             dropped=run.dropped if first else 0)
                 first = False
@@ -319,9 +317,27 @@ class KvRelay:
             out.append(KvEventBatch(self.agent_id, epoch, tuple(current)))
         return out
 
+    def _parts(self, events: Sequence[KvEvent]) -> list[tuple[KvEvent, ...]]:
+        """``events`` in order, cut so no part holds over :attr:`max_events` events or about
+        :attr:`max_body_bytes` (one event never exceeds it: ``KvKeyer`` bounds its keys)."""
+        parts: list[tuple[KvEvent, ...]] = []
+        current: list[KvEvent] = []
+        size = 0
+        for event in events:
+            weight = len(KV_WIRE.dumps(event)) + 1
+            if current and (len(current) >= self.max_events
+                            or size + weight > self.max_body_bytes - 512):
+                parts.append(tuple(current))
+                current, size = [], 0
+            current.append(event)
+            size += weight
+        parts.append(tuple(current))
+        return parts
+
     async def flush(self) -> None:
-        """Send what is pending. A batch the sink did not take loses its runs' events, so
-        each of them starts again with a reset; ``reregister`` resets every stream."""
+        """Send what is pending. A batch the sink did not take loses its runs' events, so a
+        reset of each is queued at once (sent with the next flush, whatever the engine says
+        meanwhile); ``reregister`` resets every stream."""
         self._full.clear()
         if not self._pending:
             return
@@ -331,10 +347,11 @@ class KvRelay:
                 ack = await self._sink(batch)
             except (ConnectionError, OSError, WireError) as exc:
                 _LOG.info("KV events not relayed: %s", exc)
-                for run in batch.replicas:
+                for run in batch.replicas:  # what it held of them is wrong now: reset at once
                     held = self._streams.get(run.key)
                     if held is not None:
                         held[0].restart()
+                        self._take(dataclasses.replace(run, reset=True, dropped=0, events=()))
                 continue
             if ack.reregister:
                 self._restart_all()

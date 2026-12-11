@@ -93,3 +93,24 @@ async def test_a_bad_key_starts_the_runs_index_again():
 def test_with_no_event_no_family_is_made():
     feed, registry = _feed(_pool("a"))
     assert feed.sizes() == [("a", 0)] and registry.render() == ""
+
+
+async def test_unknown_runs_are_bounded_and_counted_under_a_known_model(monkeypatch):
+    monkeypatch.setattr(KvFeed, "MAX_UNKNOWN", 4)
+    feed, registry = _feed(_pool("a"))
+    for n in range(10):
+        await feed.publish(KvEventBatch("x", 1, (ReplicaKvEvents(f"z#{n}", 1, f"made-up-{n}"),)))
+    assert len(feed._unknown) <= 4
+    text = registry.render()
+    assert "made-up" not in text
+    assert 'omnia_infer_kv_events_total{model="",kind="unknown"} 10.0' in text
+
+
+def test_two_managers_on_one_registry_share_the_kv_metrics():
+    from omnia_infer.inference.serving.metrics import ServingMetrics
+
+    metrics = ServingMetrics(MetricRegistry())
+    one, two = metrics.kv(lambda: [("a", 2)]), metrics.kv(lambda: [("a", 3), ("b", 1)])
+    assert one is two
+    one.record("a", "stored", 1)
+    assert 'omnia_infer_kv_index_blocks{model="a"} 5.0' in metrics.registry.render()

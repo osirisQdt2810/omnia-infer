@@ -29,7 +29,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.inference.agents import KvRelay, LocalAgent, NodeAgent
 from omnia_infer.inference.serving.kv_feed import KvFeed
-from omnia_infer.inference.serving.metrics import KvMetrics, ServingMetrics
+from omnia_infer.inference.serving.metrics import ServingMetrics
 from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.scheduling.agent_views import (
     PoolDrain,
@@ -115,7 +115,7 @@ class ModelManager:
         self._metrics.track(self.occupancy)
         #: Its engines' KV events, applied to its pools' routers (D25): fed in process by
         #: :meth:`start_kv` (this machine's agent), or by the agents' control listeners.
-        self.kv_feed = KvFeed(self._pools, KvMetrics(self._metrics.registry, self._kv_sizes))
+        self.kv_feed = KvFeed(self._pools, self._metrics.kv(self._kv_sizes))
         self._kv_relay: Optional[asyncio.Task] = None
 
     def _host_ram_free(self, device: "Device") -> Optional[int]:

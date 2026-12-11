@@ -61,6 +61,7 @@ class Workload:
         its own), every earlier turn's user text and reply, then this turn's user text. The
         same ``(c, t)`` is the same body in every run; its earlier turns are a prefix of it."""
         plan = self._plan
+        n -= 1  # the runner numbers its measured requests from 1: conversation 0 starts there
         conversation = n % plan.conversations
         turn = (n // plan.conversations) % plan.turns
         system = (self._prefixes[random.Random(f"conversation-{conversation}").randrange(

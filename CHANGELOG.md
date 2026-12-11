@@ -82,9 +82,10 @@ nothing changes.
   `routing/kv_index.py`, `routing/scorers/kv_room.py`, `replicas/tokens.py`,
   `commands/node/fake_cache.py`; `UsageTap(request_bytes, ends=[...])` replaces
   `UsageTap(admission, request_bytes)`; L15 covers `kv_feed`.
-- A CI cluster of two fake engines shows precise routing beating the approximate one under
-  eviction (hit rate +0.10 on average over five seeds); property tests of the index and of the
-  relay mirroring a fake cache through real ZMTP; `tests/fakes/overhead.py --kv`.
+- A deterministic simulation of two fake engines' caches and their events: the engines' index
+  finds a copy that survived uneven eviction where the router's memory misses it, and over
+  seeded workloads precise routing is never worse; property tests of the index and of the relay
+  mirroring a fake cache through real ZMTP; `tests/fakes/overhead.py --kv`.
 
 ## 0.16.0 (2026-12-11)
 

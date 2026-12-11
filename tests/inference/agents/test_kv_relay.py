@@ -10,7 +10,9 @@ import pytest
 
 from omnia_infer.inference.agents.kv_relay import KvKeyer, KvRelay, KvRun, KvStream
 from omnia_infer.inference.engines.kv import (
+    KV_WIRE,
     BlockKeys,
+    BlocksStored,
     ClearedBlocks,
     EngineKvEvents,
     KvAck,
@@ -155,6 +157,11 @@ async def test_batches_split_at_the_event_and_the_byte_bound(monkeypatch):
     monkeypatch.setattr(KvRelay, "max_body_bytes", 120)
     assert len(relay.batches([_events("r#1/1", 1), _events("r#2/1", 1),
                               _events("r#3/1", 1)])) == 3
+    monkeypatch.setattr(KvRelay, "max_body_bytes", 1 << 20)
+    stored = KvEvent(stored=BlocksStored(tuple(f"{i:016x}" for i in range(16_384)), Medium.GPU))
+    big = ReplicaKvEvents("r#1", 1, MODEL, 16, False, 0, (stored,) * 4)
+    sizes = [len(KV_WIRE.dumps(b)) for b in relay.batches([big])]
+    assert len(sizes) >= 2 and max(sizes) <= 1 << 20  # each under the coordinator's cap
 
 
 async def test_a_failed_or_reregistered_flush_resets_the_streams():
@@ -167,6 +174,11 @@ async def test_a_failed_or_reregistered_flush_resets_the_streams():
     relay._take(_events(RUN.key, 1))
     sink.fail = True
     await relay.flush()
+    assert [(p.key, p.reset, p.events) for p in relay._pending] == [(RUN.key, True, ())]
+    sink.fail = False
+    await relay.flush()
+    assert sink.batches[-1].replicas[0].reset  # the reset went out before the engine spoke
+    sink.batches.clear()
     assert stream.read(_message(1, ["AllBlocksCleared"])).reset
     sink.fail, sink.ack = False, KvAck(reregister=True)
     relay._take(_events(RUN.key, 1))

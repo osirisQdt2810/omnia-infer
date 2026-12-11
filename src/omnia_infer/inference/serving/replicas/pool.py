@@ -65,7 +65,7 @@ from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue
-from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer
+from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
 from omnia_infer.inference.serving.routing.request import RouteRequest
@@ -427,7 +427,8 @@ class WorkerPool:
             routes = self._routes()
             request = (self.chooser.read(body, headers)
                        if RouteChooser.reads_body(routes) and self.running() else None)
-            if request is not None and request.chunks and self.chooser.memory.kv.any_live():
+            if request is not None and self.chooser.memory.kv.any_live() and (
+                    request.chunks or TokenizeCall.given_tokens(path, body) is not None):
                 request = await self._tokenised(request, path, body)
             if not self.resend_unsent:
                 return await self._attempt(place, spare, request, method, path, body, headers,

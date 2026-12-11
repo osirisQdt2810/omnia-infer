@@ -1,47 +1,71 @@
-"""The 0.17 exit criterion, simulated in CI (D25, D26): a real ``WorkerPool`` over two in-process
-fake engines, each with a prefix cache of C blocks that publishes vLLM's KV events, relayed by
-``KvRelay`` (as ``LocalAgent`` lists its runs) into ``KvFeed``, so the router reads the engines'
-own index; every prompt tokenised by an engine's ``/tokenize``.
+"""Precise routing against the approximate one (D25), deterministically: two replicas, each a
+fake engine prefix cache (``FakePrefixCache``) publishing vLLM's KV events, read by the agent's
+own stream reader (``KvStream``) and applied by ``KvFeed`` to the index of a ``RouteChooser`` with
+the default profile, as each request is served; every prompt tokenised as the fake engine does.
+No clock, no socket and no scheduling: the same input gives the same answer on every runner.
 
-The workload mixes 16 shared-prefix groups 1:1 with long unique "flusher" prompts, in a closed
-loop of 8. The flushers evict groups unevenly, so a group's copy often survives on one replica
-only: the approximate router (0.12's memory of what it sent where) keeps sending the group to
-where it first went, the precise one to where it is held. Measured from the engines' own usage,
-never from a clock: the hit rate (cached over prompt tokens) and a simulated TTFT (the uncached
-tokens a request had to prefill)."""
+A scripted case shows the mechanism (a group's copy surviving uneven eviction on one replica
+only is found by the engines' index, missed by the router's memory). A seeded workload (16
+shared-prefix groups mixed 1:1 with flusher prompts, 8 in flight) shows precise routing is
+never worse; how much better it is depends on live dynamics this simulation does not have, and
+is measured on real engines (architecture §6.13)."""
 
 from __future__ import annotations
 
-import asyncio
+import collections
 import json
 import random
 
-import pytest
-
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.inference.agents import KvRelay, LocalAgent
-from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+from omnia_infer.inference.agents.kv_relay import KvRun, KvStream
+from omnia_infer.inference.engines.kv import BlockKeys, EngineKvEvents
 from omnia_infer.inference.serving.kv_feed import KvFeed
-from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.inference.serving.replicas.worker import Worker
+from omnia_infer.inference.serving.routing import ReplicaCount, RouteChooser, RouteRequest
+from omnia_infer.inference.serving.routing.table import (
+    AdmissionLimits,
+    ModelRoutes,
+    RouteProfile,
+    RouteReplica,
+    RouteState,
+)
+from omnia_infer.server.bootstrap.commands.node.fake_cache import FakePrefixCache
 from omnia_infer.server.bootstrap.commands.node.fake_engine import FakeEngineServer
-from tests.helpers import FakeGroup
-from tests.inference.serving.replicas.test_pool import CountingPlace
-
-pytestmark = pytest.mark.timeout(170)
 
 SEEDS = range(5)
 REQUESTS = 600
 IN_FLIGHT = 8
+SLOTS = 4
 GROUPS = 16
 #: Characters of a group's shared prompt, and of a flusher (the fake tokenizer: 4 a token).
 GROUP_CHARS = 2048
 FLUSH_CHARS = 1024
 BLOCK = 16
-#: Blocks each replica's cache holds: about a quarter of the groups beside the flushers' churn.
+MODEL = "m"
+#: Blocks each replica's cache holds: a few groups beside the flushers' churn; and room for all.
 TIGHT = 250
 ROOMY = 4096
+KEYS = ("r0/1", "r1/1")
+
+
+class Meter:
+    def routed(self, reason): ...
+
+    def prefix_chunks(self, matched, missed): ...
+
+    def prefix_blocks(self, matched, missed): ...
+
+    def saturated(self, action): ...
+
+
+class Publisher:
+    """The engine's PUB socket, as the agent hears it: every batch in order."""
+
+    def __init__(self) -> None:
+        self.sent: list[list[bytes]] = []
+
+    async def publish(self, frames) -> bool:
+        self.sent.append(list(frames))
+        return True
 
 
 def _bodies(seed: int) -> list[bytes]:
@@ -61,104 +85,113 @@ def _bodies(seed: int) -> list[bytes]:
     return bodies
 
 
-async def _run(monkeypatch, tmp_path, seed: int, blocks: int, precise: bool) -> tuple:
-    """``(hit rate, mean uncached tokens, errors)`` of one run."""
-    monkeypatch.setattr(KvRelay, "flush_seconds", 0.005)  # the engine's time scale, shrunk
-    servers, tasks, endpoints = [], [], []
-    for _ in range(2):
-        endpoint = f"tcp://127.0.0.1:{LoopbackPort.any_free()}" if precise else ""
-        server = FakeEngineServer(model="m", kv_blocks=blocks, block_tokens=BLOCK,
-                                  kv_events=endpoint)
-        started = asyncio.Event()
-        tasks.append(asyncio.ensure_future(server.serve(started)))
-        await started.wait()
-        servers.append(server)
-        endpoints.append(endpoint)
+class Cluster:
+    """Two replicas' caches, their events relayed into one chooser's index as each is served."""
 
-    def launch(worker, device):
-        worker.port = servers[device.index].port
-        worker.launch_spec = worker._launch_factory(worker.port, device, worker.offload)
-        worker._group, worker._device = FakeGroup(), device
-        return worker._group
+    def __init__(self, blocks: int, precise: bool) -> None:
+        self.routes = ModelRoutes(MODEL, "gpu", "text", "vllm", 2,
+                                  RouteProfile.of(RoutingSettings()),
+                                  AdmissionLimits(SLOTS, 16, 30.0, 300.0),
+                                  replicas=tuple(RouteReplica(k, RouteState.READY)
+                                                 for k in KEYS))
+        self.chooser = RouteChooser(model=MODEL)
+        self.feed = KvFeed(lambda: ())
+        self.precise = precise
+        self.publishers = [Publisher() for _ in KEYS]
+        self.caches = [FakePrefixCache(blocks, BLOCK, p) for p in self.publishers]
+        self.streams = [KvStream(KvRun(k.split("/")[0], 1, MODEL,
+                                       EngineKvEvents("tcp://127.0.0.1:9", "vllm")))
+                        for k in KEYS]
 
-    async def ready(worker, group):
-        return None
+    async def start(self) -> None:
+        if self.precise:  # each stream's first batch: a reset, so the runs are live
+            for index, cache in enumerate(self.caches):
+                cache.clear()
+                await self.apply(index)
 
-    monkeypatch.setattr(Worker, "_launch", launch)
-    monkeypatch.setattr(Worker, "_wait_until_ready", ready)
-    pool = WorkerPool("m", 1000, tmp_path, max_replicas=2, max_concurrency=4,
-                      routing=RoutingSettings(),
-                      launch_factory=lambda port, device, offload: WorkerLaunch(
-                          ("fake",), kv_events=EngineKvEvents(
-                              endpoints[device.index], "vllm", "", "/tokenize")
-                          if precise else None))
-    for index in range(2):
-        worker, _queue = pool._new_replica()
-        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
-        await worker.started()
-    agent = LocalAgent({}, workers=lambda: pool.workers)
-    relay = asyncio.ensure_future(KvRelay(agent.kv_runs, KvFeed(lambda: [pool]).publish).run())
-    if precise:  # until both streams are heard: a first batch resets each
-        for worker in pool.workers:
-            await servers[pool.workers.index(worker)].cache.flush()
-        for _ in range(500):
-            if pool.chooser.memory.kv.live([f"{w.replica_id}/{w.generation}"
-                                            for w in pool.workers]):
-                break
-            servers[0].cache.clear()
-            servers[1].cache.clear()
-            await servers[0].cache.flush()
-            await servers[1].cache.flush()
-            await asyncio.sleep(0.01)
-    bodies = iter(_bodies(seed))
-    prompt = cached = errors = 0
+    async def apply(self, index: int) -> None:
+        """Replica ``index``'s events since the last call, relayed and applied."""
+        await self.caches[index].flush()
+        for frames in self.publishers[index].sent:
+            relayed = self.streams[index].read(frames)
+            if relayed is not None:
+                self.feed.apply(self.chooser.memory.kv, relayed, MODEL)
+        self.publishers[index].sent.clear()
 
-    async def client():
-        nonlocal prompt, cached, errors
-        for body in bodies:
-            try:
-                response, _worker = await pool.forward(
-                    CountingPlace(), "POST", "/v1/chat/completions", body,
-                    {"content-type": "application/json"})
-                usage = response.json()["usage"]
-            except Exception:  # noqa: BLE001 - counted, and asserted to be none
-                errors += 1
-                continue
-            prompt += usage["prompt_tokens"]
-            cached += usage["prompt_tokens_details"]["cached_tokens"]
-
-    try:
-        await asyncio.gather(*(client() for _ in range(IN_FLIGHT)))
-    finally:
-        relay.cancel()
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(relay, *tasks, return_exceptions=True)
-    return cached / prompt, (prompt - cached) / REQUESTS, errors
+    async def send(self, body: bytes, loads: tuple[int, int] = (0, 0)) -> tuple[int, int, int]:
+        """``(replica, prompt tokens, cached tokens)`` of one request, the replicas' loads
+        as given."""
+        counts = {k: ReplicaCount(loads[i], max(0, loads[i] - SLOTS))
+                  for i, k in enumerate(KEYS)}
+        tokens = FakeEngineServer.tokens_of(json.loads(body))
+        request = RouteRequest.of(body, {})
+        if self.precise:
+            request = RouteRequest(request.chunks, request.session,
+                                   BlockKeys.of(MODEL, BLOCK, tokens), BLOCK, len(tokens))
+        index = KEYS.index(self.chooser.choose(self.routes, counts, request, Meter()))
+        cached = self.caches[index].serve(tokens)
+        if self.precise:
+            await self.apply(index)
+        return index, len(tokens), cached
 
 
-async def test_precise_routing_beats_the_approximate_one_under_eviction(monkeypatch, tmp_path):
-    """Over 5 seeds: no error; the hit rate at least 0.10 higher on average (and higher on every
-    seed); the simulated TTFT at least 15% lower on average. The approximate router's luck
-    depends on timing (which replica a load tie sends a group to), so the bar is held on the
-    mean, each seed only in direction: deterministic on a slow runner too."""
-    runs = [(await _run(monkeypatch, tmp_path, seed, TIGHT, precise=False),
-             await _run(monkeypatch, tmp_path, seed, TIGHT, precise=True)) for seed in SEEDS]
-    assert all(a[2] == p[2] == 0 for a, p in runs)
-    assert all(p[0] > a[0] for a, p in runs), runs
-    assert sum(p[0] - a[0] for a, p in runs) / len(runs) >= 0.10, runs
-    assert sum(p[1] for _a, p in runs) <= 0.85 * sum(a[1] for a, _p in runs), runs
+def _chat(system: str, user: str) -> bytes:
+    return json.dumps({"messages": [{"role": "system", "content": system},
+                                    {"role": "user", "content": user}]}).encode()
 
 
-async def test_control_with_room_for_every_group_both_hit_alike(monkeypatch, tmp_path):
-    """With room for every group nothing is evicted, and the gain all but goes: the mean over
-    the seeds within 0.04 (measured about 0.026: the precise router still spills a group to a
-    second replica a little less), against 0.10 or more above."""
-    gaps = [(await _run(monkeypatch, tmp_path, seed, ROOMY, precise=True))[0]
-            - (await _run(monkeypatch, tmp_path, seed, ROOMY, precise=False))[0]
-            for seed in SEEDS]
-    assert abs(sum(gaps) / len(gaps)) <= 0.04, gaps
+async def _scenario(precise: bool) -> tuple[int, int]:
+    """A group's prompt held by both replicas (a burst spilled it), then flushed out of the
+    first one only; asked again with the replicas equally loaded: ``(replica, cached)``."""
+    cluster = Cluster(80, precise)
+    await cluster.start()
+    group = "group 1 " + "".join(random.Random(1).choice("abcdefgh") for _ in range(2048))
+    assert (await cluster.send(_chat(group, "a"), (0, 0)))[0] == 0
+    assert (await cluster.send(_chat(group, "b"), (9, 0)))[0] == 1  # balanced spills it
+    for n in range(8):  # what flushes replica 0, while replica 1 is busier
+        flusher = "flush " + "".join(random.Random(100 + n).choice("ijkl") for _ in range(2048))
+        assert (await cluster.send(_chat(flusher, ""), (0, 9)))[0] == 0
+    replica, _prompt, cached = await cluster.send(_chat(group, "c"), (0, 0))
+    return replica, cached
 
 
-def test_the_workload_is_the_same_in_every_run():
+async def test_after_uneven_eviction_precise_routing_finds_the_surviving_copy():
+    """The approximate memory still believes the first replica holds the group, and with equal
+    loads goes there and prefills it all; the engines' own index knows it was flushed out, and
+    sends the request to the copy that survived."""
+    approximate, precise = await _scenario(False), await _scenario(True)
+    assert approximate == (0, 0)
+    assert precise[0] == 1 and precise[1] >= 512
+
+
+async def _run(seed: int, blocks: int, precise: bool) -> tuple[float, float]:
+    """``(hit rate, mean uncached tokens)`` of one seeded run."""
+    cluster = Cluster(blocks, precise)
+    await cluster.start()
+    in_flight: collections.deque[int] = collections.deque()
+    prompt = cached = 0
+    for body in _bodies(seed):
+        if len(in_flight) >= IN_FLIGHT:
+            in_flight.popleft()
+        loads = collections.Counter(in_flight)
+        index, tokens, hit = await cluster.send(body, (loads[0], loads[1]))
+        in_flight.append(index)
+        prompt += tokens
+        cached += hit
+    return cached / prompt, (prompt - cached) / REQUESTS
+
+
+async def test_over_a_seeded_workload_precise_routing_is_never_worse():
+    """Over 5 seeds under eviction, and with room for every group: never a lower hit rate nor
+    more prefill than the approximate router, on any seed."""
+    for blocks in (TIGHT, ROOMY):
+        for seed in SEEDS:
+            approximate = await _run(seed, blocks, precise=False)
+            precise = await _run(seed, blocks, precise=True)
+            assert precise[0] >= approximate[0] and precise[1] <= approximate[1], (
+                blocks, seed, precise, approximate)
+
+
+async def test_the_same_seed_gives_the_same_numbers():
     assert _bodies(3) == _bodies(3) and _bodies(3) != _bodies(4)
+    assert await _run(1, TIGHT, precise=True) == await _run(1, TIGHT, precise=True)

@@ -36,6 +36,10 @@ class _Peer:
     #: The largest frame read, and the largest message (its frames together).
     MAX_FRAME: ClassVar[int] = 16 << 20
     MAX_MESSAGE: ClassVar[int] = 64 << 20
+    #: The most frames in one message (an engine sends three: topic, sequence, payload).
+    MAX_FRAMES: ClassVar[int] = 16
+    #: Bytes of replies (PONGs) the peer may leave unread before it is dropped.
+    MAX_UNREAD: ClassVar[int] = 64 << 10
 
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self.reader = reader
@@ -91,18 +95,18 @@ class _Peer:
         """
         if not body or len(body) < 1 + body[0]:
             raise ZmtpError("a malformed ZMTP command")
-        name, rest = body[1:1 + body[0]], body[1 + body[0]:]
+        name, at = body[1:1 + body[0]], 1 + body[0]
         properties: dict[bytes, bytes] = {}
-        while name == b"READY" and rest:
-            size = rest[0]
-            if len(rest) < 1 + size + 4:
+        while name == b"READY" and at < len(body):  # an offset: linear in the frame
+            size = body[at]
+            if len(body) < at + 1 + size + 4:
                 raise ZmtpError("a malformed READY property")
-            key = rest[1:1 + size]
-            length = int.from_bytes(rest[1 + size:5 + size], "big")
-            if len(rest) < 5 + size + length:
+            key = body[at + 1:at + 1 + size]
+            length = int.from_bytes(body[at + 1 + size:at + 5 + size], "big")
+            if len(body) < at + 5 + size + length:
                 raise ZmtpError("a malformed READY property")
-            properties[key] = rest[5 + size:5 + size + length]
-            rest = rest[5 + size + length:]
+            properties[key] = body[at + 5 + size:at + 5 + size + length]
+            at += 5 + size + length
         return name, properties
 
     async def read_frame(self) -> tuple[int, bytes]:
@@ -148,12 +152,16 @@ class _Peer:
                 name, _properties = self.parse_command(body)
                 if name == b"PING":  # its 2-byte TTL, then a context echoed in the PONG
                     self.write_frame(_COMMAND, self.command(b"PONG") + body[3 + body[0]:][:16])
+                    if self.writer.transport.get_write_buffer_size() > self.MAX_UNREAD:
+                        raise ZmtpError("the peer reads none of its PONGs")
                 else:
                     self.on_command(name, body[1 + body[0]:])
                 continue
             held += len(body)
             if held > self.MAX_MESSAGE:
                 raise ZmtpError(f"a ZMTP message over {self.MAX_MESSAGE} bytes")
+            if len(frames) >= self.MAX_FRAMES:
+                raise ZmtpError(f"a ZMTP message of more than {self.MAX_FRAMES} frames")
             frames.append(body)
             if not flags & _MORE:
                 return frames
@@ -164,9 +172,10 @@ class _Peer:
 
 
 class ZmtpSubscriber:
-    """A SUB socket listening on one address; one publisher at a time (a new one replaces the
-    last). :meth:`receive` raises once when its publisher goes away, then waits for the
-    next."""
+    """A SUB socket listening on one loopback address; one publisher at a time: while one is
+    connected another is turned away, so a local process cannot take an engine's place once it
+    has dialled (the engine dials as soon as it starts, before it is ready). :meth:`receive`
+    raises once when its publisher goes away, then waits for the next."""
 
     #: How long a peer may take to greet and say READY.
     handshake_seconds: ClassVar[float] = 5.0
@@ -176,6 +185,9 @@ class ZmtpSubscriber:
         self._server: Optional[asyncio.AbstractServer] = None
         self._peer: Optional[_Peer] = None
         self._arrived = asyncio.Event()
+        self._closed = False
+        #: Connections still in their handshake: closed with the subscriber.
+        self._pending: set[asyncio.StreamWriter] = set()
         #: Publishers that connected and greeted, since it began listening.
         self.connections = 0
 
@@ -197,6 +209,10 @@ class ZmtpSubscriber:
 
     async def _accept(self, reader: asyncio.StreamReader,
                       writer: asyncio.StreamWriter) -> None:
+        if self._closed or self._peer is not None:
+            writer.close()
+            return
+        self._pending.add(writer)
         try:
             peer = await asyncio.wait_for(
                 _Peer.handshake(reader, writer, b"SUB", frozenset({b"PUB", b"XPUB"})),
@@ -207,8 +223,11 @@ class ZmtpSubscriber:
             _LOG.info("a KV event publisher was turned away: %s", exc)
             writer.close()
             return
-        if self._peer is not None:
-            self._peer.close()
+        finally:
+            self._pending.discard(writer)
+        if self._closed or self._peer is not None:
+            peer.close()
+            return
         self._peer = peer
         self.connections += 1
         self._arrived.set()
@@ -238,6 +257,9 @@ class ZmtpSubscriber:
                 raise ZmtpError(f"the KV event publisher went away: {exc!r}") from exc
 
     async def aclose(self) -> None:
+        self._closed = True
+        for writer in list(self._pending):
+            writer.close()
         if self._peer is not None:
             self._peer.close()
             self._peer = None

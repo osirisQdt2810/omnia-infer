@@ -11,7 +11,7 @@ is counted in ``omnia_infer_kv_events_total`` (``KvMetrics``, made at the first 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Callable, Iterable, Optional
+from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Optional
 
 from omnia_infer.inference.engines.kv import (
     BlockKeys,
@@ -32,6 +32,9 @@ class KvFeed:
     """Applies batches of KV events to the pools' indexes. Synchronous inside: a batch is
     applied whole between two routes."""
 
+    #: Unknown runs remembered (so each is logged once), at most.
+    MAX_UNKNOWN: ClassVar[int] = 1024
+
     def __init__(self, pools: Callable[[], Iterable["WorkerPool"]],
                  metrics: Optional["KvMetrics"] = None) -> None:
         self._pools = pools
@@ -51,8 +54,12 @@ class KvFeed:
         for run in batch.replicas:
             found = self._find(run, node)
             if found is None:
-                self._record(run.model, "unknown", 1)
+                # Counted under a model a pool here serves, never a name the caller made up.
+                known = {pool.model_id for pool in self._pools()}
+                self._record(run.model if run.model in known else "", "unknown", 1)
                 if run.key not in self._unknown:
+                    if len(self._unknown) >= self.MAX_UNKNOWN:
+                        self._unknown.clear()
                     self._unknown.add(run.key)
                     _LOG.info("KV events for %s, which no pool here runs; ignored", run.key)
                 continue

@@ -210,3 +210,53 @@ async def test_our_pub_dials_a_libzmq_sub():
         await publisher.aclose()
         sub.close(linger=0)
         context.term()
+
+
+async def test_while_a_publisher_is_connected_another_is_turned_away():
+    subscriber, publisher = await _pair()
+    try:
+        reader, writer = await asyncio.open_connection("127.0.0.1", subscriber.port)
+        assert await asyncio.wait_for(reader.read(), 5) == b""  # closed at once
+        writer.close()
+        await publisher.publish([b"", b"still the first"])
+        assert await asyncio.wait_for(subscriber.receive(), 5) == [b"", b"still the first"]
+        assert subscriber.connections == 1
+    finally:
+        await publisher.aclose()
+        await subscriber.aclose()
+
+
+async def test_a_message_of_too_many_frames_or_unread_pongs_breaks_the_connection(monkeypatch):
+    monkeypatch.setattr(_Peer, "MAX_FRAMES", 3)
+    subscriber, publisher = await _pair()
+    try:
+        await publisher.publish([b""] * 5)
+        with pytest.raises(ZmtpError):
+            await asyncio.wait_for(subscriber.receive(), 5)
+    finally:
+        await publisher.aclose()
+        await subscriber.aclose()
+    monkeypatch.setattr(_Peer, "MAX_UNREAD", 0)
+    subscriber = await ZmtpSubscriber.listen("127.0.0.1", 0)
+    try:
+        reader, writer = await _raw_peer(subscriber.port)
+        writer.transport.pause_reading()
+        receiving = asyncio.ensure_future(subscriber.receive())
+        ping = b"\x04PING" + b"\x00\x0a" + b"c" * 16
+        frame = bytes([0x04, len(ping)]) + ping
+        for _ in range(400):  # until its own buffers are full and the PONGs pile up
+            if receiving.done():
+                break
+            writer.write(frame * 1000)
+            await asyncio.sleep(0)
+        with pytest.raises(ZmtpError):
+            await asyncio.wait_for(receiving, 10)
+        writer.close()
+    finally:
+        await subscriber.aclose()
+
+
+def test_a_ready_with_many_properties_parses_in_one_pass():
+    body = _Peer.command(b"READY", {bytes([i]): b"v" for i in range(200)})
+    name, properties = _Peer.parse_command(body)
+    assert name == b"READY" and len(properties) == 200

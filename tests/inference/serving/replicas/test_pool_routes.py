@@ -207,3 +207,16 @@ async def test_the_index_keeps_only_the_pools_runs(tmp_path, monkeypatch):
     kv.reset("gone#9/1", 16)
     await pool.pick(CountingPlace(), None, RouteRequest())
     assert kv.blocks("gone#9/1") is None
+
+
+async def test_a_completion_of_token_ids_is_keyed_too(tmp_path, monkeypatch):
+    """Its prompt reads as no text (no chunk), yet its own ids key it."""
+    FakeWorkers(monkeypatch)
+    pool = _kv_pool(tmp_path)
+    await _running(pool)
+    for worker in pool.workers:
+        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    pool._tokenizer = tokenizer = FakeTokenizer()
+    await pool.forward(CountingPlace(), "POST", "/v1/completions",
+                       b'{"prompt": [1, 2, 3, 4]}', {})
+    assert len(tokenizer.calls) == 1

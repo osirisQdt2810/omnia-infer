@@ -69,9 +69,10 @@ def test_conversations_are_deterministic_and_grow_turn_by_turn():
                      shared_prefix=300, prefix_groups=2)
     one, two = Workload(plan), Workload(plan)
     assert [one.body(n) for n in range(12)] == [two.body(n) for n in range(12)]
-    turns = [_json.loads(one.body(n))["messages"] for n in (1, 4, 7, 10, 13)]
+    turns = [_json.loads(one.body(n))["messages"] for n in (2, 5, 8, 11, 14)]
+    assert len(_json.loads(one.body(1))["messages"]) == 2  # the first measured: a first turn
     assert [len(m) for m in turns] == [2, 4, 6, 8, 2]  # conversation 1, turns 0..3, then again
     for shorter, longer in zip(turns[:3], turns[1:4], strict=True):
         assert longer[:len(shorter)] == shorter  # each turn's history is the last turn's prompt
     assert len(turns[0][1]["content"]) >= 50 and turns[0][0]["content"].startswith("Group ")
-    assert _json.loads(one.body(0))["messages"][1] != turns[0][1]
+    assert _json.loads(one.body(1))["messages"][1] != turns[0][1]
