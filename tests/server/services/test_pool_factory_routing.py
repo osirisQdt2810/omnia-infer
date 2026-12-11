@@ -74,3 +74,18 @@ def test_serve_checks_it_before_it_starts(tmp_path):
     _write(tmp_path, '[routing]\npicker = "fastest"\n')
     with pytest.raises(ConfigError, match="unknown router picker 'fastest'"):
         Container(tmp_path).check_context()
+
+
+def test_fair_queues_reach_every_pool_catalog_or_hand(tmp_path):
+    from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+
+    _write(tmp_path, "")
+    factory = _factory(tmp_path, _env("cuda"))
+    spec = ModelCatalog().get(QWEN)
+    variant = ModelOffer(BackendResolver()).resolve(spec, Mode.GPU, _env("cuda"))
+    assert not factory.build(spec, Mode.GPU, variant).pool.fair_queues
+    factory.fair_queues = True
+    assert factory.build(spec, Mode.GPU, variant).pool.fair_queues
+    hand = HandModelSpec(id="m", kind="text", engine="vllm", required_mib=1000,
+                         options={"model": "repo/m"})
+    assert factory.build_hand(hand).pool.fair_queues

@@ -10,7 +10,9 @@
 
 A label value is only ever a route template, a known HTTP method (``other`` for any else), a
 resolved model id and mode, an HTTP status or one of the fixed words above: never a token's name,
-a client's address, a prompt or a raw path.
+a client's address, a prompt or a raw path. Under tenancy (``[tenants]``) the tenants' own
+instruments (``TenantMetrics``) are labelled with the tenant, a name the operator made (by
+default a token's name), bounded by the token store and ``[tenants]``.
 """
 
 from __future__ import annotations

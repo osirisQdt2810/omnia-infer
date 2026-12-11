@@ -14,6 +14,10 @@ can quote the id that finds the traceback. Once the headers are out it is re-rai
 
 A reply is a stream when its ``Content-Type`` is ``text/event-stream``: only that one records
 its first chunk and how long it streamed (a streamed audio reply does not).
+
+Under tenancy a request whose token's tenant is known is also recorded per tenant
+(``TenantMetrics``), and its access line names the tenant (a ``tenant`` field, `` for
+<tenant>``); without tenancy the line is exactly as before.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ if TYPE_CHECKING:
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
     from omnia_infer.server.services.metrics import GatewayMetrics
+    from omnia_infer.server.services.tenancy.metrics import TenantMetrics
 
 _ACCESS = logging.getLogger("omnia_infer.access")
 _LOG = logging.getLogger(__name__)
@@ -100,11 +105,14 @@ class TelemetryMiddleware:
                                                    "HEAD", "OPTIONS"})
 
     def __init__(self, app: "ASGIApp", *, metrics: "GatewayMetrics", routes: RouteLabel,
-                 clock: Callable[[], float] = time.perf_counter) -> None:
+                 clock: Callable[[], float] = time.perf_counter,
+                 tenants: Optional["TenantMetrics"] = None) -> None:
+        """``tenants``: tenancy's per-tenant instruments (None: tenancy is off)."""
         self.app = app
         self.metrics = metrics
         self.routes = routes
         self.clock = clock
+        self.tenants = tenants
 
     async def __call__(self, scope: "Scope", receive: "Receive", send: "Send") -> None:
         if scope["type"] != "http":
@@ -180,6 +188,11 @@ class TelemetryMiddleware:
         said = f"{method} {route} {exchange.status} {seconds:.3f}s"
         if context.model:
             said += f" {context.model}/{context.mode}"
+        if context.tenant:
+            fields["tenant"] = context.tenant
+            said += f" for {context.tenant}"
+            if self.tenants is not None:
+                self.tenants.finished(context.tenant, seconds, first_chunk)
         if first_chunk is not None:
             fields["first_chunk_seconds"] = round(first_chunk, 4)
             said += f" first chunk {first_chunk:.3f}s"

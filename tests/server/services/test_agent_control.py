@@ -17,7 +17,7 @@ from omnia_infer.server.services.agent_control import (
     NodeTokens,
     RunSecret,
 )
-from omnia_infer.server.services.tokens import TokenStore
+from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 SECRET = "the-run-secret"
 BEARER = f"Bearer {SECRET}"
@@ -151,4 +151,49 @@ class TestWatch:
         assert not control.knows(RoutePaths.WATCH)
         with pytest.raises(AgentDenied) as refused:
             await control.call(RoutePaths.WATCH, BEARER, b"{}")
+        assert refused.value.status == 404
+
+
+class TestLease:
+    """The quota ledger's ``Lease`` on the run secret's listener (tenancy), leased in chunks."""
+
+    @staticmethod
+    def _serving():
+        from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+        from omnia_infer.inference.serving.ledger import QuotaLedger
+
+        control = _control()
+        control.serve_quota(QuotaLedger(TenancySettings(TenantPolicy(requests_per_minute=100)),
+                                        epoch=7))
+        return control
+
+    async def test_the_run_secret_leases_a_chunk(self):
+        from omnia_infer.inference.serving.quota import QuotaPaths
+
+        body = json.dumps({"gateway_id": "gw", "gateway_epoch": 1,
+                           "tenants": [{"tenant": "a", "want_requests": 1}]}).encode()
+        reply = await self._serving().call(QuotaPaths.LEASE, BEARER, body)
+        assert reply["ledger_epoch"] == 7 and reply["grants"][0]["requests"] == 5
+        assert reply["grants"][0]["terms"]["limited"] == ["LIMIT_REQUESTS_PER_MINUTE"]
+
+    async def test_a_node_credential_is_refused(self):
+        with pytest.raises(AgentDenied) as refused:
+            await self._serving().lease(b"{}", node="gpu-b")
+        assert refused.value.status == 403
+
+    @pytest.mark.parametrize("body", [b"[]", b'{"gateway_epoch": -1}', b"not json"])
+    async def test_a_malformed_body_is_400(self, body):
+        from omnia_infer.inference.serving.quota import QuotaPaths
+
+        with pytest.raises(AgentDenied) as refused:
+            await self._serving().call(QuotaPaths.LEASE, BEARER, body)
+        assert refused.value.status == 400
+
+    async def test_without_a_ledger_it_is_not_a_path(self):
+        from omnia_infer.inference.serving.quota import QuotaPaths
+
+        control = _control()
+        assert not control.knows(QuotaPaths.LEASE)
+        with pytest.raises(AgentDenied) as refused:
+            await control.call(QuotaPaths.LEASE, BEARER, b"{}")
         assert refused.value.status == 404

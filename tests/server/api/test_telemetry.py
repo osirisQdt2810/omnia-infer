@@ -311,3 +311,32 @@ async def test_a_health_poll_left_with_no_answer_stays_quiet(caplog):
         await middleware(scope, receive, send)
     [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
     assert record.levelno == logging.DEBUG and (record.route, record.status) == ("/health", 500)
+
+
+class TestTheTenant:
+    """Under tenancy the access line names the token's tenant and the request is recorded per
+    tenant; without it the line is exactly as before."""
+
+    def _line(self, tmp_path, caplog, config: str, **issue):
+        (tmp_path / "config.toml").write_text(config, encoding="utf-8")
+        container = Container(tmp_path)
+        token = container.tokens.issue("app", **issue)
+        with TestClient(ApiApp(container).build()) as client, \
+                caplog.at_level(logging.INFO, logger="omnia_infer.access"):
+            assert client.get("/v1/models",
+                              headers={"Authorization": f"Bearer {token}"}).status_code == 200
+        [record] = [r for r in caplog.records if r.name == "omnia_infer.access"]
+        return record, container
+
+    def test_without_tenancy_the_line_has_no_tenant(self, tmp_path, caplog):
+        record, container = self._line(tmp_path, caplog, "", tenant="team-a")
+        assert not hasattr(record, "tenant") and " for " not in record.getMessage()
+        assert "omnia_infer_tenant_" not in container.metrics.render()
+
+    def test_under_tenancy_it_names_the_tenant(self, tmp_path, caplog):
+        record, container = self._line(tmp_path, caplog, "[tenants]\n", tenant="team-a")
+        assert record.tenant == "team-a"
+        assert record.getMessage().startswith("GET /v1/models 200 ")
+        assert " for team-a from testclient" in record.getMessage()
+        assert ('omnia_infer_tenant_request_seconds_count{tenant="team-a"}'
+                in container.metrics.render())

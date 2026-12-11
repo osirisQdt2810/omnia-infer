@@ -7,7 +7,9 @@ Two listeners, two kinds of credential: this host's agents (``serve --agents per
 the run's secret (:class:`RunSecret`), compared in constant time; other machines' agents present
 a node token (:class:`NodeTokens`), whose name is the node. The run-secret listener also serves
 the route table's ``Watch`` (``omnia.routing.v1``, D20) once given its source
-(:meth:`AgentControl.serve_routes`); a node's credential is never let read it.
+(:meth:`AgentControl.serve_routes`), and under tenancy the quota ledger's ``Lease``
+(``omnia.quota.v1``, D24; :meth:`AgentControl.serve_quota`); a node's credential is never let
+call either.
 
 Holds: ``AgentDenied`` (a refusal, in the Connect error shape), ``AgentCredentials``,
 ``RunSecret``, ``NodeTokens``, ``AgentControl``.
@@ -27,6 +29,7 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
+from omnia_infer.inference.serving.quota import QUOTA_WIRE, LeaseRequest, QuotaPaths
 from omnia_infer.inference.serving.routing.table.routes import (
     ROUTING_WIRE,
     RoutePaths,
@@ -35,8 +38,9 @@ from omnia_infer.inference.serving.routing.table.routes import (
 
 if TYPE_CHECKING:
     from omnia_infer.inference.agents.coordinator import AgentDirectory
+    from omnia_infer.inference.serving.ledger import QuotaLedger
     from omnia_infer.inference.serving.routing.table.source import RouteTableSource
-    from omnia_infer.server.services.tokens import TokenStore
+    from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 
 class AgentDenied(Exception):
@@ -111,12 +115,18 @@ class AgentControl:
             AgentPaths.REGISTER: self.register, AgentPaths.REPORT: self.report,
             AgentPaths.POLL_COMMANDS: self.commands}
         self._routes: Optional["RouteTableSource"] = None
+        self._ledger: Optional["QuotaLedger"] = None
 
     def serve_routes(self, source: "RouteTableSource") -> None:
         """Serve the route table's ``Watch`` from ``source`` too (the run secret's listener
         only)."""
         self._routes = source
         self._calls[RoutePaths.WATCH] = self.watch
+
+    def serve_quota(self, ledger: "QuotaLedger") -> None:
+        """Serve the quota ledger's ``Lease`` too (tenancy; the run secret's listener only)."""
+        self._ledger = ledger
+        self._calls[QuotaPaths.LEASE] = self.lease
 
     def knows(self, path: str) -> bool:
         return path in self._calls
@@ -168,6 +178,21 @@ class AgentControl:
         snapshot = await self._routes.watch(request.known_epoch, request.known_version,
                                             request.wait_seconds)
         return ROUTING_WIRE.encode(snapshot)
+
+    async def lease(self, body: bytes, node: str = "") -> dict:
+        """A gateway's lease of its tenants' allowances, in chunks (a remote lease).
+
+        Raises:
+            AgentDenied: a node's credential (403), or a body that is not a ``LeaseRequest``
+                (400).
+        """
+        if node or self._ledger is None:
+            raise AgentDenied(403, "permission_denied", "only this host may lease quotas")
+        try:
+            request = QUOTA_WIRE.loads(LeaseRequest, body)
+        except WireError as exc:
+            raise AgentDenied(400, "invalid_argument", str(exc)) from None
+        return QUOTA_WIRE.encode(self._ledger.lease_now(request, exact=False))
 
     @staticmethod
     def _read(message: type, body: bytes) -> Any:

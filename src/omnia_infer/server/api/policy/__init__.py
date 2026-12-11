@@ -1,7 +1,7 @@
 """Who may call what, and how a refusal looks.
 
     access.py   AccessGuard (the one middleware), ClientAddress
-    scopes.py   ScopePolicy: (method, route) -> Scope.USE | Scope.ADMIN, one table
+    scopes.py   ScopePolicy: (method, route) -> Permission, one table
     limits.py   Lockout, CappedBody, MAX_BODY_BYTES: HTTP-time limits
     errors.py   ErrorHandlers, ErrorResponse: every ``InferFailure`` -> one body shape
 """

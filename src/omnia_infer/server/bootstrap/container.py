@@ -9,10 +9,17 @@ processes' side of the coordinator: the directory, the fleet, the control servic
 replicas elsewhere. With ``[nodes] listen`` (phase 3) other machines' agents join too: their
 token store, the TLS listener they dial, and the routes to their proxies; ``agents="none"``
 runs no agent of its own, only theirs. With ``local`` (the default) none of it exists.
+
+With a ``[tenants]`` table (tenancy, D22-D24) it builds the quota ledger and its in-process gate,
+the tenants' metrics and usage books, and makes every pool's waiting rooms fair; the agents'
+listener then also serves the ledger's ``Lease``. Without it none of that exists, and the server
+answers exactly as before.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import dataclasses
 import logging
 import secrets
@@ -27,6 +34,7 @@ from omnia_infer.core.home import (
     ModelsDirResolver,
     NodesStore,
     QueueStore,
+    TenantStore,
 )
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.core.telemetry import MetricRegistry
@@ -42,7 +50,14 @@ from omnia_infer.inference.catalog.offer import (
 from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
-from omnia_infer.inference.serving import ModelManager, RouteTableMetrics, ServingMetrics
+from omnia_infer.inference.serving import (
+    ModelManager,
+    QuotaLeaseMetrics,
+    QuotaLedger,
+    RouteTableMetrics,
+    ServingMetrics,
+)
+from omnia_infer.inference.serving.quota import QuotaGate
 from omnia_infer.server.api.policy import Lockout
 from omnia_infer.server.services.admin import (
     ControlService,
@@ -58,7 +73,12 @@ from omnia_infer.server.services.installed_models import InstalledModels
 from omnia_infer.server.services.jobs import JobBoard
 from omnia_infer.server.services.metrics import GatewayMetrics
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
-from omnia_infer.server.services.tokens import TokenStore
+from omnia_infer.server.services.tenancy import (
+    TenantMetrics,
+    TenantService,
+    TokenStore,
+    UsageBooks,
+)
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import NodeSettings
@@ -111,6 +131,7 @@ class Container:
         self.metrics = MetricRegistry()
         self.serving_metrics = ServingMetrics(self.metrics)
         self.gateway_metrics = GatewayMetrics(self.metrics, self.version)
+        self._tenancy()
 
         from omnia_infer.devices import probes as _probes  # noqa: F401 - registers device probes
 
@@ -172,12 +193,16 @@ class Container:
             # This host's agents' listener serves the route table too; a desktop never does.
             self.agent_control.serve_routes(self.model_manager.routes)
             RouteTableMetrics(self.metrics, self.model_manager.routes)
+            if self.quota_ledger is not None:
+                self.agent_control.serve_quota(self.quota_ledger)
+                QuotaLeaseMetrics(self.metrics, self.quota_ledger)
         self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
                                             self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
         self.worker_pool_factory = WorkerPoolFactory(
             self.home, self.install_record, self.environment, cpu_probe_name="cpu",
-            gpu_probe_name=gpu_probe_name or "nvidia", resend_unsent=agents != "local")
+            gpu_probe_name=gpu_probe_name or "nvidia", resend_unsent=agents != "local",
+            fair_queues=self.tenancy)
         self.installed_models = InstalledModels(
             self.catalog, self.model_offer, self.availability, self.model_library, self.home,
             self.engine_service, self.model_manager, self.worker_pool_factory,
@@ -199,11 +224,47 @@ class Container:
 
         self.model_resolver = ModelResolver(self.installed_models)
         self.inference_service = InferenceService(self.model_manager, self.model_resolver,
-                                                   self.installed_models, self.gateway_metrics)
+                                                   self.installed_models, self.gateway_metrics,
+                                                   quota=self.quota_gate,
+                                                   tenant_metrics=self.tenant_metrics)
         self.voice_directory = VoiceDirectory(self.catalog, self.installed_models)
 
         self.tokens = TokenStore(self.home.tokens_file)
         self.lockout = Lockout()
+        self.tenant_service = TenantService(TenantStore(self.home.config_file), self.tokens,
+                                            self.quota_ledger, self.quota_gate)
+
+    def _tenancy(self) -> None:
+        """``[tenants]``: the quota ledger (its books read back), its in-process gate and the
+        tenants' metrics; all None, and :attr:`tenancy` False, without the table.
+
+        Raises:
+            ConfigError: ``[tenants]`` cannot be used as written.
+        """
+        settings = TenantStore(self.home.config_file).settings()
+        #: Whether ``[tenants]`` was there at the start: tokens' tenants, fair rooms, quotas.
+        self.tenancy = settings is not None
+        self.usage_books: Optional[UsageBooks] = None
+        self.quota_ledger: Optional[QuotaLedger] = None
+        self.quota_gate: Optional[QuotaGate] = None
+        self.tenant_metrics: Optional[TenantMetrics] = None
+        self._books_task: Optional[asyncio.Task] = None
+        if settings is None:
+            return
+        self.usage_books = UsageBooks(self.home.usage_file)
+        self.quota_ledger = QuotaLedger(settings, books=self.usage_books.read())
+        self.quota_gate = QuotaGate(self.quota_ledger)
+        self.tenant_metrics = TenantMetrics(self.metrics, self.quota_gate)
+
+    async def _close_books(self) -> None:
+        """Stop the books' minute writes and write them once more (tenancy only)."""
+        if self._books_task is not None:
+            self._books_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._books_task
+            self._books_task = None
+        if self.usage_books is not None and self.quota_ledger is not None:
+            await asyncio.to_thread(self.usage_books.write, self.quota_ledger.books())
 
     @staticmethod
     def _pin_gpus(probe: Optional["DeviceProbe"], gpus: Optional[tuple[int, ...]]) -> None:
@@ -356,6 +417,7 @@ class Container:
         self.installed_models.check_context()
         self.worker_pool_factory.replica_store.check()
         self.worker_pool_factory.check_routing()
+        TenantStore(self.home.config_file).check()
 
     def register_hand_models(self) -> None:
         """Register the home's hand-config ``[[models]]`` (at start); every catalog model is
@@ -382,13 +444,19 @@ class Container:
         if self.node_listener is not None:
             await self.node_listener.start()
 
+    async def start_books(self) -> None:
+        """Tenancy: write the usage books every minute; nothing without ``[tenants]``."""
+        if self.usage_books is not None and self.quota_ledger is not None:
+            self._books_task = asyncio.create_task(self.usage_books.keep(self.quota_ledger))
+
     async def model_manager_shutdown(self) -> None:
-        """Answer every route-table watch at once (a long-poll never holds the shutdown), stop
-        the idle reaper, then every model. With agents: no agent lost from here on is
-        revived, each of this host's agents stops its own models and exits, every run on a
-        node is unloaded over its still open listener, then that listener closes, the routes
-        to the nodes are let go, and the lease watch stops."""
+        """Answer every route-table watch at once (a long-poll never holds the shutdown), write
+        the usage books (tenancy), stop the idle reaper, then every model. With agents: no
+        agent lost from here on is revived, each of this host's agents stops its own models
+        and exits, every run on a node is unloaded over its still open listener, then that
+        listener closes, the routes to the nodes are let go, and the lease watch stops."""
         self.model_manager.routes.close()
+        await self._close_books()
         if hasattr(self, "idle_reaper"):
             await self.idle_reaper.stop()
         if self.agent_directory is not None:

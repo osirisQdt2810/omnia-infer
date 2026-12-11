@@ -9,14 +9,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from omnia_infer.client.errors import ErrorCode
-from omnia_infer.client.schemas.values import Scope
+from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.server.api.policy.scopes import ScopePolicy
+from omnia_infer.server.services.tenancy.tokens import GRANTS, Permission
 
 if TYPE_CHECKING:
     from fastapi import Request
 
     from omnia_infer.server.api.policy.limits import Lockout
-    from omnia_infer.server.services.tokens import TokenStore
+    from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 
 class ClientAddress:
@@ -34,14 +35,17 @@ class ClientAddress:
 
 
 class AccessGuard:
-    """Every path but ``/health`` needs a token; a route whose scope is ``admin`` needs one
-    with that scope too."""
+    """Every path but ``/health`` needs a token, one that grants the permission
+    :class:`ScopePolicy` names for the route. Under tenancy (``[tenants]``) the request is
+    labelled with the token's tenant."""
 
     OPEN_PATHS = frozenset({"/health", "/openapi.json", "/docs"})
 
-    def __init__(self, tokens: "TokenStore", lockout: "Lockout") -> None:
+    def __init__(self, tokens: "TokenStore", lockout: "Lockout", *,
+                 tenancy: bool = False) -> None:
         self.tokens = tokens
         self.lockout = lockout
+        self.tenancy = tenancy
 
     async def __call__(self, request: "Request", call_next):
         from omnia_infer.server.api.policy.errors import ErrorResponse
@@ -63,11 +67,22 @@ class AccessGuard:
         self.lockout.succeeded(client)
         request.state.holder = holder
         needed = ScopePolicy.scope_for(request.method, request.url.path)
-        if needed is Scope.ADMIN and not holder.admin:
-            return ErrorResponse(403, "this token may use the server but not change it; an "
-                                 "admin token can (omnia-infer token issue <name> --admin)",
-                                 ErrorCode.FORBIDDEN)
+        if not holder.permits(needed):
+            return ErrorResponse(403, self.refusal(holder.name, needed), ErrorCode.FORBIDDEN)
+        if self.tenancy:
+            context = RequestContext.current()
+            if context is not None:
+                context.assign(holder.tenant)
         return await call_next(request)
+
+    @staticmethod
+    def refusal(name: str, needed: Permission) -> str:
+        """Why a token is refused ``needed``: 0.15's words for what only ``admin`` grants."""
+        if needed not in GRANTS["use"]:
+            return ("this token may use the server but not change it; an admin token can "
+                    "(omnia-infer token issue <name> --admin)")
+        return (f"this token lacks the {needed.value} scope (omnia-infer token set {name} "
+                f"--scope {needed.value})")
 
     @staticmethod
     def presented_key(authorization, x_api_key) -> str:

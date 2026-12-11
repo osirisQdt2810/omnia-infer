@@ -23,6 +23,7 @@ class ImagesRouter:
 
     async def generate(self, request: Request, body: ImageRequest) -> ImageList:
         raw = await request.body()
-        response, _worker = await self.inference.call(
-            "image", UpstreamCall("POST", "/v1/images/generations", raw, dict(request.headers)))
+        response = (await self.inference.call(
+            "image", UpstreamCall("POST", "/v1/images/generations", raw,
+                                  dict(request.headers)))).response
         return Codec.decode(ImageList, json.loads(response.content or b"{}"))

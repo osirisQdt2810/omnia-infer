@@ -6,7 +6,8 @@ and tested without either.
 Holds: ``UnknownModel``, ``ModelNotReady``, ``ModelNotPrepared``, ``ModelNotOffered``,
 ``ModelNotInstalled``, ``ModeUnsupported``, ``EngineUnusableFailure``, ``DiskFull``,
 ``FetchFailed``, ``GpuUnavailable``, ``EngineBusyFailure``, ``QueueFullFailure``,
-``SaturatedFailure``, ``EngineError``, ``ExceedContextSize``.
+``SaturatedFailure``, ``DisplacedFailure``, ``RateLimited``, ``EngineError``,
+``ExceedContextSize``.
 """
 
 from __future__ import annotations
@@ -118,6 +119,30 @@ class SaturatedFailure(QueueFullFailure):
     @property
     def status(self) -> int:
         return 429
+
+
+class DisplacedFailure(QueueFullFailure):
+    """Its place in a full waiting room went to a tenant under its fair share, or of a higher
+    priority (D23): 429, ``queue_full``, ``reason`` ``fair_share``, and ``Retry-After``."""
+
+    def __init__(self, message: str, *, retry_after: int = 5, **extra: Any) -> None:
+        super().__init__(message, retry_after=retry_after, reason="fair_share", **extra)
+
+    @property
+    def status(self) -> int:
+        return 429
+
+
+class RateLimited(InferFailure):
+    """The token's tenant is over one of its limits (``[tenants]``, D24): 429
+    ``rate_limited``, the ``tenant`` and the ``limit`` that bound, and ``Retry-After``."""
+
+    code = ErrorCode.RATE_LIMITED
+
+    def __init__(self, message: str, *, tenant: str, limit: str, retry_after: int = 1,
+                 **extra: Any) -> None:
+        super().__init__(message, tenant=tenant, limit=limit, **extra)
+        self.retry_after = retry_after
 
 
 class EngineError(InferFailure):

@@ -12,11 +12,13 @@ from typing import TYPE_CHECKING, Optional
 from fastapi import Depends, Header, Request
 from fastapi.params import Depends as DependsType
 
-from omnia_infer.client.schemas.values import MODE_HEADER, Scope
+from omnia_infer.client.schemas.values import MODE_HEADER
 from omnia_infer.core.errors import Forbidden
+from omnia_infer.server.api.policy.access import AccessGuard
+from omnia_infer.server.services.tenancy.tokens import Permission
 
 if TYPE_CHECKING:
-    from omnia_infer.server.services.tokens import TokenHolder
+    from omnia_infer.server.services.tenancy.tokens import TokenHolder
 
 
 class ApiDependencies:
@@ -25,14 +27,15 @@ class ApiDependencies:
         return request.state.holder
 
     @staticmethod
-    def require(scope: Scope) -> DependsType:
+    def require(permission: Permission) -> DependsType:
         """A route ``dependencies=[...]`` entry: refuses with :class:`Forbidden` unless the
-        request's token carries ``scope`` (defense in depth; ``AccessGuard`` already checked)."""
+        request's token grants ``permission`` (defense in depth; ``AccessGuard`` already
+        checked, with the same words)."""
 
         def checker(request: Request) -> "TokenHolder":
             holder = request.state.holder
-            if scope is Scope.ADMIN and not holder.admin:
-                raise Forbidden("this token may use the server but not change it")
+            if not holder.permits(permission):
+                raise Forbidden(AccessGuard.refusal(holder.name, permission))
             return holder
 
         return Depends(checker)

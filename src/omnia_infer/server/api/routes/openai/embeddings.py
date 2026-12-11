@@ -22,8 +22,9 @@ class EmbeddingsRouter:
 
     async def embed(self, request: Request, body: EmbeddingRequest) -> EmbeddingList:
         raw = await request.body()
-        response, _worker = await self.inference.call(
-            "embeddings", UpstreamCall("POST", "/v1/embeddings", raw, dict(request.headers)))
+        response = (await self.inference.call(
+            "embeddings", UpstreamCall("POST", "/v1/embeddings", raw,
+                                       dict(request.headers)))).response
         from omnia_infer.client.codec import Codec
 
         return Codec.decode(EmbeddingList, json.loads(response.content or b"{}"))

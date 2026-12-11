@@ -75,16 +75,16 @@ class TestACall:
                                                                         monkeypatch):
         fakes = FakeWorkers(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
-        response, _worker = await _service(manager, installed).call(
-            "text", UpstreamCall("POST", CHAT, QWEN_BODY))
+        response = (await _service(manager, installed).call(
+            "text", UpstreamCall("POST", CHAT, QWEN_BODY))).response
         assert response == f"{QWEN} on nvidia:0"
         assert fakes.launched == [(QWEN, "nvidia:0", 0.0)]
 
     async def test_the_header_routes_it_to_that_mode(self, tmp_path, monkeypatch):
         FakeWorkers(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
-        response, _worker = await _service(manager, installed).call(
-            "text", UpstreamCall("POST", CHAT, QWEN_BODY, {"x-omnia-mode": "cpu"}))
+        response = (await _service(manager, installed).call(
+            "text", UpstreamCall("POST", CHAT, QWEN_BODY, {"x-omnia-mode": "cpu"}))).response
         assert response == f"{QWEN} on cpu:0"
         assert manager.loaded_modes(QWEN) == ("cpu",)
 

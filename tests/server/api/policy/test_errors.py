@@ -37,6 +37,7 @@ _CASES: tuple[tuple[type, dict], ...] = (
     (failures.GpuUnavailable, {}),
     (failures.EngineBusyFailure, {}),
     (failures.QueueFullFailure, {}),
+    (failures.RateLimited, {"tenant": "team-a", "limit": "requests_per_minute"}),
     (failures.EngineError, {}),
     (failures.ExceedContextSize, {}),
     (failures.ModelNotInstalled, {"model": "m", "mode": "gpu"}),
@@ -78,7 +79,9 @@ async def test_the_body_and_status_for_every_code(cls, kwargs):
                                                                    "missing": "weights"}),
                                          (failures.GpuUnavailable, {}),
                                          (failures.EngineBusyFailure, {}),
-                                         (failures.QueueFullFailure, {})])
+                                         (failures.QueueFullFailure, {}),
+                                         (failures.RateLimited, {"tenant": "t", "limit": ""}),
+                                         (failures.DisplacedFailure, {})])
 async def test_a_retryable_failure_carries_retry_after(cls, kwargs):
     failure = cls("try later", **kwargs)
 
@@ -92,3 +95,19 @@ async def test_a_validation_error_is_the_same_shape_too():
 
     assert response.status_code == 400
     assert json.loads(response.body)["error"]["code"] == ErrorCode.BAD_REQUEST
+
+
+async def test_a_displaced_request_is_429_queue_full_fair_share():
+    response = await ErrorHandlers.infer_failure(None, failures.DisplacedFailure("gone"))
+    error = json.loads(response.body)["error"]
+    assert response.status_code == 429 and response.headers["Retry-After"] == "5"
+    assert (error["code"], error["reason"]) == ("queue_full", "fair_share")
+
+
+async def test_a_rate_limited_request_names_its_limit_and_when_to_come_back():
+    failure = failures.RateLimited("over", tenant="team-a", limit="concurrent", retry_after=7)
+    response = await ErrorHandlers.infer_failure(None, failure)
+    error = json.loads(response.body)["error"]
+    assert response.status_code == 429 and response.headers["Retry-After"] == "7"
+    assert (error["code"], error["tenant"], error["limit"]) == ("rate_limited", "team-a",
+                                                                "concurrent")

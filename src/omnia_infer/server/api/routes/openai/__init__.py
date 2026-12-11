@@ -7,7 +7,8 @@
                                          GET /v1/audio/voices
     images.py               ImagesRouter        POST /v1/images/generations
     models.py               ModelsRouter        GET /v1/models, /v1/models/{id}
-    stream_relay.py      StreamRelay: a streamed reply that touches its worker when it ends
+    stream_relay.py      StreamRelay: a streamed reply that touches its worker when it ends, and
+                         feeds its usage tap (tenancy)
 """
 
 from omnia_infer.server.api.routes.openai.audio import AudioRouter
