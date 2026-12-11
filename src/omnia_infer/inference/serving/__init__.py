@@ -6,7 +6,9 @@
                       gateway counts it
     metrics.py        ServingMetrics, RefMeter: the waits, loads and placements it records;
                       RouteTableMetrics: the route table's watches; QuotaLeaseMetrics: the
-                      quota ledger's leases
+                      quota ledger's leases; KvMetrics: the KV events applied
+    kv_feed.py        KvFeed: the engines' KV events (``omnia.kv.v1``, D25) applied to the
+                      pools' routers
     ledger.py         QuotaLedger, TenantUsage: every tenant's allowances, leased to the
                       gateways (D24), and their usage per UTC day
     publisher.py      RoutePublisher: the route table (D20), built live from the pools
@@ -18,8 +20,10 @@
                       ReplicaView, PoolDrain (placement over a NodeAgent)
 """
 
+from omnia_infer.inference.serving.kv_feed import KvFeed
 from omnia_infer.inference.serving.ledger import QuotaLedger, TenantUsage
 from omnia_infer.inference.serving.metrics import (
+    KvMetrics,
     QuotaLeaseMetrics,
     RouteTableMetrics,
     ServingMetrics,
@@ -47,8 +51,9 @@ from omnia_infer.inference.serving.scheduling import (
     Seat,
 )
 
-__all__ = ["Drainable", "EngineBusy", "IdleReaper", "LoadTimeout", "LocalProcessLauncher",
-           "ModelManager", "PendingRegistration", "Placement", "QueueFull", "QuotaLeaseMetrics",
-           "QuotaLedger", "RequestQueue", "Resident", "RoutePublisher", "RouteTableMetrics",
-           "Router", "Saturated", "Seat", "ServingMetrics", "TenantUsage", "Worker",
-           "WorkerLauncher", "WorkerPool", "WorkerStartFailed"]
+__all__ = ["Drainable", "EngineBusy", "IdleReaper", "KvFeed", "KvMetrics", "LoadTimeout",
+           "LocalProcessLauncher", "ModelManager", "PendingRegistration", "Placement",
+           "QueueFull", "QuotaLeaseMetrics", "QuotaLedger", "RequestQueue", "Resident",
+           "RoutePublisher", "RouteTableMetrics", "Router", "Saturated", "Seat",
+           "ServingMetrics", "TenantUsage", "Worker", "WorkerLauncher", "WorkerPool",
+           "WorkerStartFailed"]

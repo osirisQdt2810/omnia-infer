@@ -1,0 +1,16 @@
+{
+  "block_tokens": 2,
+  "comment": "An id beyond uint32 ends the chain at its block.",
+  "keys": [
+    "cdd5d7ec26daa0f2"
+  ],
+  "model": "m",
+  "tokens": [
+    1,
+    2,
+    3,
+    4294967296,
+    5,
+    6
+  ]
+}

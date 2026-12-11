@@ -1,0 +1,57 @@
+{
+  "body": {
+    "add_generation_prompt": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "continue_final_message": true,
+    "messages": [
+      {
+        "content": "hi",
+        "role": "user"
+      }
+    ],
+    "model": "alias",
+    "temperature": 0.2,
+    "tools": [
+      {
+        "function": {
+          "name": "lookup",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        "type": "function"
+      }
+    ]
+  },
+  "comment": "What the template reads is forwarded as the request says it.",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/chat/completions",
+  "tokenize": {
+    "add_generation_prompt": false,
+    "add_special_tokens": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "continue_final_message": true,
+    "messages": [
+      {
+        "content": "hi",
+        "role": "user"
+      }
+    ],
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "tools": [
+      {
+        "function": {
+          "name": "lookup",
+          "parameters": {
+            "type": "object"
+          }
+        },
+        "type": "function"
+      }
+    ]
+  }
+}

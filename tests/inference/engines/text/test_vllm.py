@@ -210,3 +210,58 @@ class TestWhatItHolds:
     def test_unknown_memory_leaves_the_declared_need(self, tmp_path):
         launch = _launch(tmp_path, _model(), gpu(0, used=0, total=0, backend="vulkan"))
         assert launch.device_mib == 0
+
+
+class TestKvEvents:
+    """0.17 (D25): ``kv_events`` turns on its prefix cache, cached tokens in each usage, and
+    its KV events on a loopback port of their own; off, the command line is 0.16's."""
+
+    def test_off_the_command_line_and_the_launch_are_unchanged(self, tmp_path):
+        launch = _launch(tmp_path, _model(), _picked(1000))
+        assert launch.kv_events is None
+        assert not any(arg.startswith("--kv-events") or arg.startswith("--enable-prefix")
+                       or arg == "--enable-prompt-tokens-details" for arg in launch.argv)
+        assert list(launch.argv[3:9]) == ["serve", "/weights/qwen", "--host", "127.0.0.1",
+                                          "--port", "9000"]
+
+    def test_on_it_publishes_to_a_loopback_port_and_says_where(self, tmp_path, monkeypatch):
+        import json
+
+        from omnia_infer.core.process.loopback_port import LoopbackPort
+        from omnia_infer.inference.engines import EngineKvEvents
+
+        asked = []
+        monkeypatch.setattr(LoopbackPort, "any_free",
+                            staticmethod(lambda *, besides=(): asked.append(besides) or 41874))
+        launch = _launch(tmp_path, _model(kv_events=True), _picked(1000))
+        assert launch.kv_events == EngineKvEvents("tcp://127.0.0.1:41874", "vllm", "",
+                                                  "/tokenize")
+        assert asked == [(9000,)]  # never its own serving port
+        argv = list(launch.argv)
+        flags = argv[argv.index("--enable-prefix-caching"):argv.index("--kv-events-config") + 2]
+        assert flags[:2] == ["--enable-prefix-caching", "--enable-prompt-tokens-details"]
+        assert json.loads(flags[3]) == {"enable_kv_cache_events": True, "publisher": "zmq",
+                                        "endpoint": "tcp://127.0.0.1:41874", "topic": ""}
+
+    def test_it_says_it_can(self):
+        assert VllmEngine.publishes_kv_events
+
+
+class TestCpuTier:
+    """0.17: ``kv_cpu_gib`` gives its KV cache a CPU tier (vLLM's native offloading), and the
+    launch says the host RAM it takes."""
+
+    def test_off_by_default(self, tmp_path):
+        launch = _launch(tmp_path, _model(), _picked(1000))
+        assert launch.host_mib == 0 and "--kv-offloading-size" not in launch.argv
+
+    def test_on_it_offloads_and_says_its_ram(self, tmp_path):
+        launch = _launch(tmp_path, _model(kv_cpu_gib=4.5), _picked(1000))
+        argv = list(launch.argv)
+        assert argv[argv.index("--kv-offloading-size") + 1] == "4.5"
+        assert argv[argv.index("--kv-offloading-backend") + 1] == "native"
+        assert launch.host_mib == 4608
+
+    def test_a_negative_size_is_a_config_error(self):
+        with pytest.raises(ConfigError):
+            VllmEngine().check_options(_model(kv_cpu_gib=-1))

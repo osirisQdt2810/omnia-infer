@@ -130,6 +130,19 @@
               "number": 2
             }
           ]
+        },
+        {
+          "name": "KvEventFormat",
+          "value": [
+            {
+              "name": "KV_EVENT_FORMAT_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "KV_EVENT_FORMAT_VLLM",
+              "number": 1
+            }
+          ]
         }
       ],
       "messageType": [
@@ -769,6 +782,40 @@
         {
           "field": [
             {
+              "jsonName": "endpoint",
+              "label": "LABEL_OPTIONAL",
+              "name": "endpoint",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "format",
+              "label": "LABEL_OPTIONAL",
+              "name": "format",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.agent.v1.KvEventFormat"
+            },
+            {
+              "jsonName": "topic",
+              "label": "LABEL_OPTIONAL",
+              "name": "topic",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "tokenizePath",
+              "label": "LABEL_OPTIONAL",
+              "name": "tokenize_path",
+              "number": 4,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "EngineKvEvents"
+        },
+        {
+          "field": [
+            {
               "jsonName": "argv",
               "label": "LABEL_REPEATED",
               "name": "argv",
@@ -824,6 +871,21 @@
               "number": 7,
               "type": "TYPE_MESSAGE",
               "typeName": ".omnia.agent.v1.EngineGauges"
+            },
+            {
+              "jsonName": "kvEvents",
+              "label": "LABEL_OPTIONAL",
+              "name": "kv_events",
+              "number": 8,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.agent.v1.EngineKvEvents"
+            },
+            {
+              "jsonName": "hostMib",
+              "label": "LABEL_OPTIONAL",
+              "name": "host_mib",
+              "number": 9,
+              "type": "TYPE_UINT32"
             }
           ],
           "name": "WorkerLaunch",

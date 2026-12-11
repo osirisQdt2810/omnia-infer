@@ -1,6 +1,7 @@
 """``RouteRequest``: what the router reads from a request, cheaply and once (§6.6, D7).
 
-The prompt is read as text, never tokenised: its leading full chunks of
+The prompt is read as text, never tokenised here (the pool may add the engine's own block keys,
+D26): its leading full chunks of
 :attr:`RouteRequest.CHUNK_CHARS` characters are hashed, each chained to the one before, so two
 prompts share a leading hash exactly as far as they share their leading text. The session (the
 ``X-Session-Id`` header, else the OpenAI ``user`` field) is kept only as a digest. Nothing of
@@ -26,6 +27,12 @@ class RouteRequest:
     chunks: tuple[int, ...] = ()
     #: A digest of the session; "" for none.
     session: str = dataclasses.field(default="", repr=False)
+    #: The prompt's block keys (``kv.v1``, D25), from the engine's own tokens; empty unless
+    #: the pool tokenised it (never set by :meth:`of`).
+    blocks: tuple[int, ...] = dataclasses.field(default=(), repr=False)
+    #: The tokens a block of :attr:`blocks` holds, and the prompt's tokens in all.
+    block_tokens: int = 0
+    prompt_tokens: int = 0
 
     CHUNK_CHARS: ClassVar[int] = 512
     #: At most this many chunks are hashed: 32k characters.

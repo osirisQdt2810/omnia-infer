@@ -6,9 +6,10 @@ hand and a stdlib test checks them against its descriptor (D10, D16); :data:`AGE
 them as proto3 JSON. The transport is HTTP/1.1 on Connect-style unary paths (:class:`AgentPaths`):
 the agent dials, the coordinator answers, and the version is in the path.
 
-Holds: ``AgentPaths``, ``EventKind``, ``ReasonCode``, ``GaugeFormat``, ``InstalledEngine``,
-``Installed``, ``Snapshot``, ``Registration``, ``Lease``, ``AgentEvent``, ``Report``, ``Beat``,
-``PlaceCommand``, ``UnloadCommand``, ``Command``, ``CommandPoll``, ``CommandBatch``;
+Holds: ``AgentPaths``, ``EventKind``, ``ReasonCode``, ``GaugeFormat``, ``KvEventFormat``,
+``InstalledEngine``, ``Installed``, ``Snapshot``, ``Registration``, ``Lease``, ``AgentEvent``,
+``Report``, ``Beat``, ``PlaceCommand``, ``UnloadCommand``, ``Command``, ``CommandPoll``,
+``CommandBatch``;
 ``SECRET_ENV``, ``AGENT_COMMAND_ENV``, ``REPLICA_HEADER``, ``UNSENT_HEADER`` and
 :data:`AGENT_WIRE`.
 """
@@ -32,6 +33,7 @@ from omnia_infer.inference.agents.messages import (
     SliceReport,
 )
 from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 from omnia_infer.inference.engines.launch import WorkerLaunch
 
 #: The run's secret, given to an agent process in its environment (never in its argv, which
@@ -103,6 +105,13 @@ class GaugeFormat(str, enum.Enum):
     UNSPECIFIED = ""
     PROMETHEUS = "prometheus"
     SLOTS = "slots"
+
+
+class KvEventFormat(str, enum.Enum):
+    """``EngineKvEvents.format`` on the wire; each value is the format's own name."""
+
+    UNSPECIFIED = ""
+    VLLM = "vllm"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -257,7 +266,8 @@ AGENT_WIRE = ProtoJson(WireSchema(
         "ReplicaLoad": ReplicaLoad, "InstalledEngine": InstalledEngine,
         "Installed": Installed, "Snapshot": Snapshot, "Registration": Registration,
         "Lease": Lease, "AgentEvent": AgentEvent, "Report": Report, "Beat": Beat,
-        "EngineGauges": EngineGauges, "WorkerLaunch": WorkerLaunch, "LoadOrder": LoadOrder,
+        "EngineGauges": EngineGauges, "EngineKvEvents": EngineKvEvents,
+        "WorkerLaunch": WorkerLaunch, "LoadOrder": LoadOrder,
         "PlaceCommand": PlaceCommand, "UnloadCommand": UnloadCommand, "Command": Command,
         "CommandPoll": CommandPoll, "CommandBatch": CommandBatch,
     },
@@ -266,8 +276,10 @@ AGENT_WIRE = ProtoJson(WireSchema(
            (LoadOrder, "offload"): "offload_fraction",
            (EngineLoad, "kv_usage"): "kv_usage_fraction"},
     enums={EligibilityCode: "ELIGIBILITY_CODE_", ReplicaState: "REPLICA_STATE_",
-           EventKind: "EVENT_KIND_", ReasonCode: "REASON_CODE_", GaugeFormat: "GAUGE_FORMAT_"},
-    string_enums={(EngineGauges, "format"): GaugeFormat},
+           EventKind: "EVENT_KIND_", ReasonCode: "REASON_CODE_", GaugeFormat: "GAUGE_FORMAT_",
+           KvEventFormat: "KV_EVENT_FORMAT_"},
+    string_enums={(EngineGauges, "format"): GaugeFormat,
+                  (EngineKvEvents, "format"): KvEventFormat},
     # A state a newer agent knows and this coordinator does not still holds its device.
     unknown={ReplicaState: ReplicaState.STARTING},
     oneofs={Command: {"body": ("place", "unload")}},

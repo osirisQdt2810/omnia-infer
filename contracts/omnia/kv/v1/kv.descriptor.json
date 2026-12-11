@@ -1,0 +1,220 @@
+{
+  "file": [
+    {
+      "enumType": [
+        {
+          "name": "Medium",
+          "value": [
+            {
+              "name": "MEDIUM_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "MEDIUM_GPU",
+              "number": 1
+            },
+            {
+              "name": "MEDIUM_CPU",
+              "number": 2
+            },
+            {
+              "name": "MEDIUM_DISK",
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "messageType": [
+        {
+          "field": [
+            {
+              "jsonName": "keys",
+              "label": "LABEL_REPEATED",
+              "name": "keys",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "medium",
+              "label": "LABEL_OPTIONAL",
+              "name": "medium",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.kv.v1.Medium"
+            }
+          ],
+          "name": "BlocksStored"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "keys",
+              "label": "LABEL_REPEATED",
+              "name": "keys",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "medium",
+              "label": "LABEL_OPTIONAL",
+              "name": "medium",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.kv.v1.Medium"
+            }
+          ],
+          "name": "BlocksRemoved"
+        },
+        {
+          "name": "AllCleared"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "stored",
+              "label": "LABEL_OPTIONAL",
+              "name": "stored",
+              "number": 1,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.kv.v1.BlocksStored"
+            },
+            {
+              "jsonName": "removed",
+              "label": "LABEL_OPTIONAL",
+              "name": "removed",
+              "number": 2,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.kv.v1.BlocksRemoved"
+            },
+            {
+              "jsonName": "cleared",
+              "label": "LABEL_OPTIONAL",
+              "name": "cleared",
+              "number": 3,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.kv.v1.AllCleared"
+            }
+          ],
+          "name": "KvEvent",
+          "oneofDecl": [
+            {
+              "name": "body"
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "replicaId",
+              "label": "LABEL_OPTIONAL",
+              "name": "replica_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "generation",
+              "label": "LABEL_OPTIONAL",
+              "name": "generation",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "blockTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "block_tokens",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "reset",
+              "label": "LABEL_OPTIONAL",
+              "name": "reset",
+              "number": 5,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "dropped",
+              "label": "LABEL_OPTIONAL",
+              "name": "dropped",
+              "number": 6,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "events",
+              "label": "LABEL_REPEATED",
+              "name": "events",
+              "number": 7,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.kv.v1.KvEvent"
+            }
+          ],
+          "name": "ReplicaKvEvents"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "agentId",
+              "label": "LABEL_OPTIONAL",
+              "name": "agent_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "epoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "epoch",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "replicas",
+              "label": "LABEL_REPEATED",
+              "name": "replicas",
+              "number": 3,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.kv.v1.ReplicaKvEvents"
+            }
+          ],
+          "name": "KvEventBatch"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "reregister",
+              "label": "LABEL_OPTIONAL",
+              "name": "reregister",
+              "number": 1,
+              "type": "TYPE_BOOL"
+            }
+          ],
+          "name": "KvAck"
+        }
+      ],
+      "name": "omnia/kv/v1/kv.proto",
+      "package": "omnia.kv.v1",
+      "service": [
+        {
+          "method": [
+            {
+              "inputType": ".omnia.kv.v1.KvEventBatch",
+              "name": "Publish",
+              "outputType": ".omnia.kv.v1.KvAck"
+            }
+          ],
+          "name": "KvEvents"
+        }
+      ],
+      "syntax": "proto3"
+    }
+  ]
+}

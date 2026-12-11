@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import abc
 import dataclasses
-from typing import TYPE_CHECKING, ClassVar, Protocol, Sequence
+from typing import TYPE_CHECKING, ClassVar, Optional, Protocol, Sequence
 
 from omnia_infer.core.registry import Registry
 
@@ -38,6 +38,9 @@ class Candidate:
     #: Its waiting room is full: a request sent there is refused (``queue_full``). The router
     #: never chooses it while another candidate has room.
     queue_full: bool = False
+    #: The share of its KV cache in use, as its engine last reported it (D11's second,
+    #: lagging signal); None when unknown.
+    kv_usage: Optional[float] = None
 
     @property
     def has_room(self) -> bool:
@@ -51,6 +54,8 @@ class RouteMeter(Protocol):
     def routed(self, reason: str) -> None: ...
 
     def prefix_chunks(self, matched: int, missed: int) -> None: ...
+
+    def prefix_blocks(self, matched: int, missed: int) -> None: ...
 
     def saturated(self, action: str) -> None: ...
 
@@ -76,6 +81,12 @@ class Scorer(abc.ABC):
               memory: "AffinityMemory") -> list[float]:
         """One value in 0..1 per candidate, in order; :data:`NEUTRAL` for all with no
         evidence."""
+
+    def abstains(self, candidates: Sequence[Candidate]) -> bool:
+        """Whether it is left out of this choice altogether, its weight too: a signal no
+        candidate has (so a pool whose engines report no gauges totals exactly as before the
+        scorer existed, to the last bit). False: it answers :data:`NEUTRAL` instead."""
+        return False
 
 
 class Picker(abc.ABC):

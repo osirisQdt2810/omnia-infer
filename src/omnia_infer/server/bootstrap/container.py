@@ -178,6 +178,7 @@ class Container:
         self.agents_url = ""
         self.agent_directory: Optional["AgentDirectory"] = None
         self.agent_fleet = self.agent_control = self.node_listener = self.node_routes = None
+        self.node_control = None
         self.node_tokens: Optional[TokenStore] = None
         agent_factory = (self._agent_side(probes, gpu_probe_name)
                          if agents != "local" else None)
@@ -189,6 +190,9 @@ class Container:
             metrics=self.serving_metrics, agent_factory=agent_factory)
         if self.agent_directory is not None:
             self.agent_directory.on_lost(lambda _agent_id: self.model_manager.revive())
+        for control in (self.agent_control, self.node_control):
+            if control is not None:  # the agents' KV events (D25), on both listeners
+                control.serve_kv(self.model_manager.kv_feed)
         if self.agent_control is not None:
             # This host's agents' listener serves the route table too; a desktop never does.
             self.agent_control.serve_routes(self.model_manager.routes)
@@ -333,7 +337,7 @@ class Container:
         from omnia_infer.server.bootstrap.listener import SideListener
         from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
 
-        control = AgentControl(directory, NodeTokens(self.node_tokens))
+        control = self.node_control = AgentControl(directory, NodeTokens(self.node_tokens))
         return SideListener(AgentApp(control).build(), host=nodes.host, port=nodes.port,
                             certfile=nodes.tls_cert, keyfile=nodes.tls_key)
 
@@ -444,6 +448,11 @@ class Container:
             await self.agent_fleet.start(self.agents_url)
         if self.node_listener is not None:
             await self.node_listener.start()
+
+    async def start_kv(self) -> None:
+        """Relay this machine's engines' KV events into the routers, in process (D25): only
+        when this process is the agent; agent processes relay their own."""
+        self.model_manager.start_kv()
 
     async def start_books(self) -> None:
         """Tenancy: write the usage books every minute; nothing without ``[tenants]``."""

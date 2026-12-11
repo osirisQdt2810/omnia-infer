@@ -27,14 +27,17 @@ Holds: ``VllmOptions``, ``VllmEngine``.
 from __future__ import annotations
 
 import dataclasses
+import json
 import math
 from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.engines.base import Batching, TextEngine, register_engine
 from omnia_infer.inference.engines.gauges import EngineGauges
+from omnia_infer.inference.engines.kv import EngineKvEvents
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (
@@ -89,8 +92,17 @@ class VllmOptions:
     #: GiB of the weights kept in system RAM (``--cpu-offload-gb``); set by placement's bounded
     #: offload, 0 otherwise.
     cpu_offload_gb: float = 0.0
+    #: Publish its prefix cache's KV events and report cached prompt tokens, for precise
+    #: routing (D25): off unless ``[engines.vllm] kv_events = true`` (or the model's own
+    #: options), and then only for a model that may run more than one replica.
+    kv_events: bool = False
+    #: GiB of system RAM for a CPU tier of its KV cache (vLLM's native offloading,
+    #: ``--kv-offloading-size``); 0: none. The launch says it as ``host_mib``.
+    kv_cpu_gib: float = 0.0
 
     def __post_init__(self) -> None:
+        if self.kv_cpu_gib < 0:
+            raise ValueError(f"kv_cpu_gib must be 0 or more, not {self.kv_cpu_gib}")
         if self.memory_margin_gib < 0:
             raise ValueError(f"memory_margin_gib must be 0 or more, not {self.memory_margin_gib}")
 
@@ -112,12 +124,15 @@ class VllmEngine(TextEngine):
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild(Mode.GPU, _plan, PlatformPattern("linux", "x86_64", "cuda")),
     )
+    publishes_kv_events: ClassVar[bool] = True
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
         utilization = self.utilization(options, model, device)
         kv_dtype = _KV_CACHE_DTYPES.get(model.kv_cache_type, "")
+        kv_events = (EngineKvEvents(f"tcp://127.0.0.1:{LoopbackPort.any_free(besides=(port,))}",
+                                    "vllm", "", "/tokenize") if options.kv_events else None)
         # ``python -m``, never the ``vllm`` console script: pip writes that script's shebang
         # with the staging venv's path, which is gone once the env is renamed into place.
         argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
@@ -129,6 +144,9 @@ class VllmEngine(TextEngine):
                "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
                *(("--cpu-offload-gb", str(options.cpu_offload_gb))
                  if options.cpu_offload_gb > 0 else ()),
+               *(self._kv_flags(kv_events) if kv_events is not None else ()),
+               *(("--kv-offloading-size", f"{options.kv_cpu_gib:g}", "--kv-offloading-backend",
+                  "native") if options.kv_cpu_gib > 0 else ()),
                *model.server_args, *options.extra_args)
         # Only a catalog pick (``offline``) gets an HF_HUB_CACHE of ours: a hand config's own
         # HF repo id self-fetches exactly as before, into whatever cache (or none) the
@@ -139,7 +157,17 @@ class VllmEngine(TextEngine):
             launch_env["HF_HUB_OFFLINE"] = "1"
             launch_env["TRANSFORMERS_OFFLINE"] = "1"
         held = math.ceil(utilization * device.memory_total_mib) if device.memory_known else 0
-        return WorkerLaunch(argv=argv, env=launch_env, device_mib=held)
+        return WorkerLaunch(argv=argv, env=launch_env, device_mib=held, kv_events=kv_events,
+                            host_mib=math.ceil(options.kv_cpu_gib * 1024))
+
+    @staticmethod
+    def _kv_flags(source: EngineKvEvents) -> tuple[str, ...]:
+        """Its prefix cache on, cached tokens in each reply's usage, and its KV events published
+        to ``source``'s loopback endpoint (vLLM connects there: it binds only a wildcard)."""
+        config = {"enable_kv_cache_events": True, "publisher": "zmq",
+                  "endpoint": source.endpoint, "topic": source.topic}
+        return ("--enable-prefix-caching", "--enable-prompt-tokens-details",
+                "--kv-events-config", json.dumps(config, separators=(",", ":")))
 
     def sequence_limit(self, model: "ServedModel") -> int:
         """``--max-num-seqs``: ``parallel``, else the one in its server or extra arguments

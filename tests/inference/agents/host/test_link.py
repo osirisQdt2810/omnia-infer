@@ -103,3 +103,20 @@ async def test_the_coordinators_certificate_is_checked_as_told():
         pool = link._client._transport._pool
         assert pool._ssl_context is context
     assert link._client.is_closed
+
+
+async def test_kv_events_are_published_as_kv_v1():
+    from omnia_infer.inference.engines.kv import KvEventBatch, KvPaths, ReplicaKvEvents
+
+    seen = []
+
+    def handler(request: httpx.Request):
+        seen.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json={"reregister": True})
+
+    link = _link(handler)
+    ack = await link.publish_kv(KvEventBatch("nvidia-0", 4, (ReplicaKvEvents("m#1", 2),)))
+    await link.aclose()
+    assert ack.reregister
+    assert seen == [(KvPaths.PUBLISH, {"agent_id": "nvidia-0", "epoch": 4,
+                                       "replicas": [{"replica_id": "m#1", "generation": 2}]})]

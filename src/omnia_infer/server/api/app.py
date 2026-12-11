@@ -95,6 +95,9 @@ class ApiApp:
         app.router.on_startup.append(c.model_manager_start_reaper)
         # --agents per-gpu: the agent processes (nothing in one process).
         app.router.on_startup.append(c.start_agents)
+        # The engines' KV events into the routers, in process (none from engines that publish
+        # none: nothing is followed on a desktop).
+        app.router.on_startup.append(c.start_kv)
         # Tenancy: the usage books written every minute (nothing without [tenants]).
         app.router.on_startup.append(c.start_books)
         app.router.on_shutdown.append(c.model_manager_shutdown)

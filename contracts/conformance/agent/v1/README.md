@@ -6,7 +6,7 @@ a peer in any language can replay them.
 
 | Folder | Holds | A reader must |
 |---|---|---|
-| `messages/` | one canonical encoding per message (golden files) | decode it to the same values, and write those values back byte-equal after sorting keys |
+| `messages/` | one canonical encoding per message (golden files; `WorkerLaunch.kv_events.json`, 0.17, a launch whose engine publishes KV events) | decode it to the same values, and write those values back byte-equal after sorting keys |
 | `tolerant/` | `input` a reader must accept, and the canonical form it reads as (`expected`) | read `input` and write `expected` |
 | `invalid/` | `input` a reader must refuse, and why (`reason`) | refuse it |
 | `scenarios/` | scripted exchanges with a coordinator, one JSON line per call | answer each `call` with `status` and a reply holding `reply` |

@@ -1,0 +1,12 @@
+{
+  "input": {
+    "cleared": {},
+    "stored": {
+      "keys": [
+        "0123456789abcdef"
+      ]
+    }
+  },
+  "message": "KvEvent",
+  "reason": "a oneof has at most one member set"
+}

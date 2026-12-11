@@ -6,9 +6,13 @@ Holds: ``FakeEngineServer`` (the engine: one asyncio loop, the stdlib only) and
 ``FakeEngineCommand``.
 
 It serves ``GET /health`` (503 until ``--load-seconds`` have passed, then 200), ``GET /metrics``
-(vLLM's running/waiting/KV gauges, from the requests it holds), ``GET /v1/models`` and
+(vLLM's running/waiting/KV gauges, from the requests it holds), ``GET /v1/models``,
 ``POST /v1/chat/completions`` (``max_tokens`` tokens, or ``--tokens``; streamed as SSE when
-asked), over HTTP/1.1 with keep-alive. It is never in the catalog and never listed by
+asked) and ``POST /tokenize`` (a deterministic fake tokenizer), over HTTP/1.1 with keep-alive.
+With ``--kv-blocks`` it keeps a prefix cache (``FakePrefixCache``): each reply's usage says its
+cached tokens, ``/metrics`` carries vLLM's prefix-cache counters, a prompt's uncached tokens cost
+``--prefill-ms-per-token`` each, and with ``--kv-events`` every change is published as vLLM
+publishes it. It is never in the catalog and never listed by
 ``/admin/engines``: an agent runs it only when a launch names it.
 """
 
@@ -19,9 +23,13 @@ import asyncio
 import contextlib
 import json
 import time
+import urllib.parse
 from typing import Optional
 
+from omnia_infer.inference.engines.kv import ZmtpPublisher
+from omnia_infer.inference.serving.routing.request import RouteRequest
 from omnia_infer.server.bootstrap.commands.base import Command
+from omnia_infer.server.bootstrap.commands.node.fake_cache import FakePrefixCache
 
 #: The KV cache one request takes, as a share: the gauge follows the requests held.
 _KV_PER_REQUEST = 1 / 16
@@ -32,7 +40,13 @@ class FakeEngineServer:
     """One replica's engine, as seen from outside."""
 
     def __init__(self, *, model: str = "fake", host: str = "127.0.0.1", port: int = 0,
-                 load_seconds: float = 0.0, tokens: int = 8, tokens_per_s: float = 0.0) -> None:
+                 load_seconds: float = 0.0, tokens: int = 8, tokens_per_s: float = 0.0,
+                 kv_events: str = "", kv_blocks: int = 0, block_tokens: int = 16,
+                 prefill_ms_per_token: float = 0.0) -> None:
+        """``kv_events``: the endpoint its prefix cache's KV events are published to ("":
+        none); ``kv_blocks``: that cache's size in blocks (0: no prefix cache, nothing
+        cached); ``prefill_ms_per_token``: what each uncached prompt token costs before the
+        first token."""
         self.model = model
         self.host = host
         self.port = port
@@ -43,6 +57,11 @@ class FakeEngineServer:
         #: Chat requests being answered right now.
         self.running = 0
         self._began = time.monotonic()
+        self.prefill_ms_per_token = prefill_ms_per_token
+        self.kv_events = kv_events
+        self.cache = FakePrefixCache(kv_blocks, block_tokens) if kv_blocks > 0 else None
+        #: Prompt tokens asked for, and of those found cached (vLLM's two counters).
+        self.queries = self.hits = 0
 
     @property
     def ready(self) -> bool:
@@ -53,10 +72,20 @@ class FakeEngineServer:
         the port it got)."""
         server = await asyncio.start_server(self._connection, self.host, self.port)
         self.port = server.sockets[0].getsockname()[1]
+        publisher = None
+        if self.cache is not None and self.kv_events:
+            parts = urllib.parse.urlsplit(self.kv_events)
+            publisher = self.cache.publisher = ZmtpPublisher(parts.hostname or "127.0.0.1",
+                                                             parts.port or 0)
+            publisher.start()
         if started is not None:
             started.set()
-        async with server:
-            await server.serve_forever()
+        try:
+            async with server:
+                await server.serve_forever()
+        finally:
+            if publisher is not None:
+                await publisher.aclose()
 
     async def _connection(self, reader: asyncio.StreamReader,
                           writer: asyncio.StreamWriter) -> None:
@@ -96,27 +125,70 @@ class FakeEngineServer:
                                            "data": [{"id": self.model, "object": "model"}]})
         elif method == "POST" and path == "/v1/chat/completions":
             await self._chat(writer, json.loads(body or b"{}"))
+        elif method == "POST" and path == "/tokenize":
+            tokens = self.tokens_of(json.loads(body or b"{}"))
+            await self._send(writer, 200, {"count": len(tokens), "max_model_len": 1 << 20,
+                                           "tokens": tokens})
         else:
             await self._send(writer, 404, {"error": {"message": "not found"}})
 
+    @staticmethod
+    def tokens_of(request: dict) -> list[int]:
+        """A deterministic fake tokenizer: a chat's canonical text (D21's, as the router reads
+        it) and, when a generation prompt is added, a marker; or a completion's prompt; one
+        token per 4 UTF-8 bytes. A chat request and its ``/tokenize`` body read the same."""
+        if isinstance(request.get("messages"), list):
+            text = RouteRequest._prompt({"messages": request["messages"],
+                                         "tools": request.get("tools")})
+            if request.get("add_generation_prompt", True):
+                text += "\x1d<assistant>"
+        else:
+            prompt = request.get("prompt")
+            text = prompt if isinstance(prompt, str) else ""
+        data = text.encode("utf-8", "surrogatepass")
+        return [int.from_bytes(data[i:i + 4], "little") for i in range(0, len(data), 4)]
+
     def metrics(self) -> str:
-        """vLLM's three load gauges, as its ``/metrics`` names them."""
+        """vLLM's three load gauges, as its ``/metrics`` names them; with a prefix cache, its
+        two prefix-cache counters too."""
         labels = f'{{model_name="{self.model}"}}'
-        return (f"# TYPE vllm:num_requests_running gauge\n"
+        cache = (f"# TYPE vllm:prefix_cache_queries_total counter\n"
+                 f"vllm:prefix_cache_queries_total{labels} {float(self.queries)}\n"
+                 f"# TYPE vllm:prefix_cache_hits_total counter\n"
+                 f"vllm:prefix_cache_hits_total{labels} {float(self.hits)}\n"
+                 if self.cache is not None else "")
+        return cache + (f"# TYPE vllm:num_requests_running gauge\n"
                 f"vllm:num_requests_running{labels} {float(self.running)}\n"
                 f"# TYPE vllm:num_requests_waiting gauge\n"
                 f"vllm:num_requests_waiting{labels} 0.0\n"
                 f"# TYPE vllm:kv_cache_usage_perc gauge\n"
                 f"vllm:kv_cache_usage_perc{labels} {min(1.0, self.running * _KV_PER_REQUEST)}\n")
 
+    async def _prefill(self, request: dict) -> dict:
+        """The prompt through the prefix cache, its uncached part's cost waited out; its
+        usage's prompt figures."""
+        if self.cache is None:  # no prefix cache: no tokenizer either, as before 0.17
+            return {"prompt_tokens": 1}
+        tokens = self.tokens_of(request)
+        cached = self.cache.serve(tokens)
+        self.queries += len(tokens)
+        self.hits += cached
+        await self.cache.flush()
+        if self.prefill_ms_per_token > 0:
+            await asyncio.sleep((len(tokens) - cached) * self.prefill_ms_per_token / 1000)
+        return {"prompt_tokens": len(tokens), "prompt_tokens_details": {"cached_tokens": cached}}
+
     async def _chat(self, writer: asyncio.StreamWriter, request: dict) -> None:
         count = int(request.get("max_tokens") or self.tokens)
         gap = 1.0 / self.tokens_per_s if self.tokens_per_s > 0 else 0.0
         self.running += 1
         try:
+            prompt = await self._prefill(request)
+            usage = {**prompt, "completion_tokens": count,
+                     "total_tokens": prompt["prompt_tokens"] + count}
             if not request.get("stream"):
                 await asyncio.sleep(gap * count)
-                await self._send(writer, 200, self._completion(count))
+                await self._send(writer, 200, self._completion(count, usage))
                 return
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                          b"Transfer-Encoding: chunked\r\n\r\n")
@@ -124,6 +196,9 @@ class FakeEngineServer:
                 await asyncio.sleep(gap)
                 await self._chunk(writer, self._delta(f"tok{index} "))
             await self._chunk(writer, self._delta(None, finish="length"))
+            if (request.get("stream_options") or {}).get("include_usage"):
+                await self._chunk(writer, {"id": "chatcmpl-fake", "choices": [],
+                                           "usage": usage})
             await self._chunk(writer, "[DONE]")
             writer.write(b"0\r\n\r\n")
             await writer.drain()
@@ -145,13 +220,12 @@ class FakeEngineServer:
                      f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
         await writer.drain()
 
-    def _completion(self, count: int) -> dict:
+    def _completion(self, count: int, usage: dict) -> dict:
         text = "".join(f"tok{index} " for index in range(count))
         return {"id": "chatcmpl-fake", "object": "chat.completion", "model": self.model,
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
                              "finish_reason": "length"}],
-                "usage": {"prompt_tokens": 1, "completion_tokens": count,
-                          "total_tokens": count + 1}}
+                "usage": usage}
 
     def _delta(self, content: Optional[str], *, finish: Optional[str] = None) -> dict:
         delta = {"content": content} if content is not None else {}
@@ -175,11 +249,21 @@ class FakeEngineCommand(Command):
                             help="tokens per reply when the request sets no max_tokens")
         parser.add_argument("--tokens-per-s", type=float, default=0.0,
                             help="tokens a second per request (0: as fast as it can)")
+        parser.add_argument("--kv-events", default="", metavar="ENDPOINT",
+                            help="publish its prefix cache's KV events, as vLLM does, to this "
+                                 "tcp:// endpoint (with --kv-blocks)")
+        parser.add_argument("--kv-blocks", type=int, default=0,
+                            help="its prefix cache's size in blocks (0: no prefix cache)")
+        parser.add_argument("--block-tokens", type=int, default=16)
+        parser.add_argument("--prefill-ms-per-token", type=float, default=0.0,
+                            help="what each uncached prompt token costs before the first one")
 
     def run(self, args: argparse.Namespace) -> int:
         server = FakeEngineServer(model=args.model, host=args.host, port=args.port,
                                   load_seconds=args.load_seconds, tokens=args.tokens,
-                                  tokens_per_s=args.tokens_per_s)
+                                  tokens_per_s=args.tokens_per_s, kv_events=args.kv_events,
+                                  kv_blocks=args.kv_blocks, block_tokens=args.block_tokens,
+                                  prefill_ms_per_token=args.prefill_ms_per_token)
         with contextlib.suppress(KeyboardInterrupt):
             asyncio.run(server.serve())
         return 0

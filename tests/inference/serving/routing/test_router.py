@@ -29,6 +29,9 @@ class SpyMeter:
     def prefix_chunks(self, matched: int, missed: int) -> None:
         self.calls.append(("prefix_chunks", matched, missed))
 
+    def prefix_blocks(self, matched: int, missed: int) -> None:
+        self.calls.append(("prefix_blocks", matched, missed))
+
     def saturated(self, action: str) -> None:
         self.calls.append(("saturated", action))
 
@@ -50,7 +53,7 @@ class TestFromSettings:
     @pytest.mark.parametrize("settings, said", [
         (RoutingSettings(filters=("nope",)), "unknown router filter 'nope'; known: balanced, "
                                              "free_slot"),
-        (RoutingSettings(scorers=(("nope", 1.0),)), "known: load, prefix, session"),
+        (RoutingSettings(scorers=(("nope", 1.0),)), "known: kv_room, load, prefix, session"),
         (RoutingSettings(picker="nope"), "known: max_score, round_robin"),
         (RoutingSettings(scorers=(("load", 0.0),)), "needs a scorer with a weight above 0"),
         (RoutingSettings(scorers=()), "needs a scorer"),
@@ -246,3 +249,63 @@ class TestAFullRoom:
         router = _router(RoutingSettings(saturation="enforce", saturation_waiting=2))
         with pytest.raises(Saturated):
             router.route(RouteRequest(), self._full_first(30, 15), SpyMeter())
+
+
+# --- 0.17: the engines' own index (D25) ----------------------------------------------------------
+BLOCKS = (11, 12, 13, 14)
+PRE_KV = RoutingSettings(scorers=(("prefix", 2.0), ("session", 1.0), ("load", 1.0)))
+WITH_KV_ROOM = RoutingSettings(scorers=(("prefix", 2.0), ("session", 1.0), ("load", 1.0),
+                                        ("kv_room", 0.5)))
+
+
+def _live(router, *keys, held=None):
+    for key in keys:
+        router.memory.kv.reset(key, 16)
+    for key, blocks in (held or {}).items():
+        router.memory.kv.stored(key, blocks, 1)
+
+
+class TestPrecise:
+    def test_a_precise_route_predicts_counts_and_speculates(self):
+        router = Router.from_settings(DEFAULTS)
+        _live(router, "r0/1", "r1/1", held={"r1/1": BLOCKS[:2]})
+        meter = SpyMeter()
+        request = RouteRequest(blocks=BLOCKS, block_tokens=16)
+        assert router.route(request, _candidates(0, 0), meter) == "r1/1"
+        assert ("prefix_blocks", 2, 2) in meter.calls
+        assert router.last_predicted_tokens == 32
+        assert router.memory.kv.run("r1/1", BLOCKS) == (4, 4.0)  # the rest is speculative
+
+    def test_a_burst_sharing_a_new_prefix_follows_the_first_pick(self):
+        router = Router.from_settings(DEFAULTS)
+        _live(router, "r0/1", "r1/1")
+        request = RouteRequest(blocks=BLOCKS, block_tokens=16)
+        picks = [router.route(request, _candidates(i, 0), SpyMeter()) for i in range(3)]
+        assert picks == ["r0/1"] * 3  # within balanced's slack, before any event
+
+    def test_with_nothing_live_it_predicts_nothing(self):
+        router = Router.from_settings(DEFAULTS)
+        meter = SpyMeter()
+        router.route(RouteRequest(blocks=BLOCKS, block_tokens=16), _candidates(0, 0), meter)
+        assert router.last_predicted_tokens is None
+        assert not any(call[0] == "prefix_blocks" for call in meter.calls)
+        assert router.memory.kv.any_live() is False
+
+
+def test_oracle_with_no_engine_gauges_or_events_kv_room_changes_nothing():
+    """kv_room abstains and nothing is live: a profile with it chooses exactly as 0.16's
+    default (prefix 2, session 1, load 1), reason and all, over 500 seeded workloads."""
+    rng = random.Random(17)
+    prompts = ["", "a" * 1100, "a" * 600 + "b" * 600, "c" * 2100]
+    for _case in range(500):
+        new, old = Router.from_settings(WITH_KV_ROOM), Router.from_settings(PRE_KV)
+        n = rng.randint(2, 4)
+        for _step in range(rng.randint(1, 10)):
+            loads = [rng.randint(0, 16) for _ in range(n)]
+            body = ('{"prompt": "%s"}' % rng.choice(prompts)).encode()
+            headers = {"x-session-id": f"s{rng.randrange(3)}"} if rng.random() < 0.5 else {}
+            request = RouteRequest.of(body, headers)
+            candidates = _candidates(*loads)
+            a, b = SpyMeter(), SpyMeter()
+            assert new.route(request, candidates, a) == old.route(request, candidates, b)
+            assert a.calls == b.calls

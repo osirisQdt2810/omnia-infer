@@ -197,3 +197,70 @@ class TestLease:
         with pytest.raises(AgentDenied) as refused:
             await control.call(QuotaPaths.LEASE, BEARER, b"{}")
         assert refused.value.status == 404
+
+
+class TestPublishKv:
+    """The agents' KV events (0.17, D25), on both listeners: a live epoch's batch goes to the
+    feed with the caller's node; a stale one answers ``reregister``."""
+
+    class Feed:
+        def __init__(self):
+            self.got = []
+
+        async def publish(self, batch, *, node=""):
+            from omnia_infer.inference.engines.kv import KvAck
+
+            self.got.append((batch.agent_id, node, [r.key for r in batch.replicas]))
+            return KvAck()
+
+    async def _registered(self, control, bearer, agent_id="cpu", **more):
+        lease = await control.call(AgentPaths.REGISTER, bearer,
+                                   json.dumps({"agent_id": agent_id, **more}).encode())
+        return lease["epoch"]
+
+    async def test_a_live_epochs_batch_reaches_the_feed(self):
+        from omnia_infer.inference.engines.kv import KvPaths
+
+        control, feed = _control(), self.Feed()
+        control.serve_kv(feed)
+        epoch = await self._registered(control, BEARER)
+        body = json.dumps({"agent_id": "cpu", "epoch": epoch, "replicas": [
+            {"replica_id": "m#1", "generation": 2, "reset": True}]}).encode()
+        assert await control.call(KvPaths.PUBLISH, BEARER, body) == {}
+        stale = json.dumps({"agent_id": "cpu", "epoch": epoch + 5}).encode()
+        assert await control.call(KvPaths.PUBLISH, BEARER, stale) == {"reregister": True}
+        assert feed.got == [("cpu", "", ["m#1/2"])]
+
+    async def test_a_node_token_publishes_for_its_own_node(self, tmp_path):
+        from omnia_infer.inference.engines.kv import KvPaths
+
+        store = TokenStore(tmp_path / "node_tokens.json")
+        bearer = f"Bearer {store.issue('gpu-b')}"
+        control, feed = AgentControl(AgentDirectory(poll_seconds=0.01),
+                                     NodeTokens(store)), self.Feed()
+        control.serve_kv(feed)
+        epoch = await self._registered(control, bearer, "gpu-b",
+                                       data_url="https://gpu-b.example:8724")
+        body = json.dumps({"agent_id": "gpu-b", "epoch": epoch}).encode()
+        assert await control.call(KvPaths.PUBLISH, bearer, body) == {}
+        assert feed.got == [("gpu-b", "gpu-b", [])]
+        with pytest.raises(AgentDenied) as refused:
+            await control.call(KvPaths.PUBLISH, BEARER, body)
+        assert refused.value.status == 401
+
+    @pytest.mark.parametrize("body", [b"[]", b'{"epoch": -1}', b"not json",
+                                      b'{"agent_id": "' + b"x" * (1 << 21) + b'"}'],
+                             ids=["list", "negative", "not_json", "too_large"])
+    async def test_a_malformed_or_oversized_body_is_400(self, body):
+        from omnia_infer.inference.engines.kv import KvPaths
+
+        control = _control()
+        control.serve_kv(self.Feed())
+        with pytest.raises(AgentDenied) as refused:
+            await control.call(KvPaths.PUBLISH, BEARER, body)
+        assert refused.value.status == 400
+
+    async def test_without_a_feed_it_is_not_a_path(self):
+        from omnia_infer.inference.engines.kv import KvPaths
+
+        assert not _control().knows(KvPaths.PUBLISH)

@@ -23,8 +23,14 @@ import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.core.wire import WireError
-from omnia_infer.devices.probe import DeviceError, DevicesInUse, EligibilityCode
+from omnia_infer.devices.probe import (
+    DEVICE_PROBES,
+    DeviceError,
+    DevicesInUse,
+    EligibilityCode,
+)
 from omnia_infer.inference.agents.host.link import LinkDown, LinkRefused
+from omnia_infer.inference.agents.kv_relay import KvRelay
 from omnia_infer.inference.agents.messages import LoadOrder, ReplicaLoad, SliceReport
 from omnia_infer.inference.agents.node import PortTaken, UnknownReplica
 from omnia_infer.inference.agents.protocol import (
@@ -225,7 +231,8 @@ class AgentRuntime:
         self._reregister.clear()
         workers = [asyncio.ensure_future(self._sending(lease)),
                    asyncio.ensure_future(self._polling(lease)),
-                   asyncio.ensure_future(self._refreshing(lease))]
+                   asyncio.ensure_future(self._refreshing(lease)),
+                   asyncio.ensure_future(self._relaying(lease))]
         signals = [asyncio.ensure_future(self._stop.wait()),
                    asyncio.ensure_future(self._reregister.wait())]
         try:
@@ -238,6 +245,17 @@ class AgentRuntime:
             for task in workers + signals:
                 task.cancel()
             await asyncio.gather(*workers, *signals, return_exceptions=True)
+
+    async def _relaying(self, lease: Lease) -> None:
+        """Relay its engines' KV events (``omnia.kv.v1``, D25) for this epoch: every stream
+        starts with a reset, so a new registration rebuilds the coordinator's index."""
+        runs = getattr(self._agent, "kv_runs", None)
+        if runs is None:  # an agent with no engines of its own: nothing to relay, ever
+            await asyncio.get_running_loop().create_future()
+        relay = KvRelay(runs, lambda batch: self._call(self._link.publish_kv, batch,
+                                                       timeout=lease.lease_seconds),
+                        agent_id=self.agent_id, epoch=lambda: lease.epoch)
+        await relay.run()
 
     async def _pause(self, seconds: float) -> None:
         with contextlib.suppress(asyncio.TimeoutError):
@@ -420,7 +438,25 @@ class AgentRuntime:
             return (ReasonCode.INSUFFICIENT_MEMORY,
                     f"{wanted} has {report.device.free_mib} MiB free; {model} holds "
                     f"{launch.device_mib} MiB")
+        if launch.host_mib:
+            free = await asyncio.to_thread(self._host_ram_free, order.device)
+            if free is not None and free < launch.host_mib:
+                return (ReasonCode.INSUFFICIENT_MEMORY,
+                        f"this host has {free} MiB of RAM free; {order.model or 'the model'}'s "
+                        f"KV cache tier holds {launch.host_mib} MiB")
         return None
+
+    def _host_ram_free(self, device) -> Optional[int]:
+        """System RAM free now, in MiB: as its agent's CPU slice says, else as this machine's
+        CPU probe reads it (blocking: run off the loop); None when it cannot be read."""
+        free = self._agent.host_ram_free(device)
+        if free is not None:
+            return free
+        try:
+            host = DEVICE_PROBES.get("cpu")().effective_devices()[0]
+        except (DeviceError, IndexError, KeyError):
+            return None
+        return host.free_mib if host.memory_known else None
 
     def _accept_unload(self, command: Command) -> None:
         self._run(self._unload(command.unload.replica_id, command.unload.generation,

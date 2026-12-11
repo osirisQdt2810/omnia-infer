@@ -13,6 +13,7 @@ from __future__ import annotations
 import abc
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Protocol
 
+from omnia_infer.inference.agents.kv_relay import KvRun
 from omnia_infer.inference.agents.messages import (
     LoadOrder,
     ReplicaReport,
@@ -150,6 +151,18 @@ class SupervisingAgent(NodeAgent, abc.ABC):
                              idle_seconds=worker.idle_seconds(),
                              generation=getattr(worker, "generation", 0),
                              pid=getattr(worker, "pid", 0) if running else 0)
+
+    def kv_runs(self) -> tuple[KvRun, ...]:
+        """Every READY replica whose engine publishes KV events (its launch's ``kv_events``):
+        what a :class:`~omnia_infer.inference.agents.kv_relay.KvRelay` follows."""
+        runs = []
+        for worker in self._workers():
+            source = getattr(worker.launch_spec, "kv_events", None)
+            if source is not None and source.endpoint \
+                    and self._report(worker).state is ReplicaState.READY:
+                runs.append(KvRun(worker.replica_id, getattr(worker, "generation", 0),
+                                  worker.model_id, source))
+        return tuple(runs)
 
     def _find(self, replica_id: str) -> Optional[ReplicaProcess]:
         return next((w for w in self._workers() if w.replica_id == replica_id), None)

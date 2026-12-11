@@ -1,0 +1,11 @@
+{"comment":"A route's speculative blocks count as on the GPU until their time to live (10 s) runs out, or until the engine's store confirms them; a reset drops them."}
+{"apply":{"block_tokens":16,"events":[{"stored":{"keys":["0000000000000001"],"medium":"MEDIUM_GPU"}}],"generation":1,"model":"m","replica_id":"r#1","reset":true}}
+{"speculate":["0000000000000001","0000000000000002","0000000000000003"]}
+{"expect":[3,3.0],"run":["0000000000000001","0000000000000002","0000000000000003"]}
+{"advance":5.0}
+{"apply":{"block_tokens":16,"events":[{"stored":{"keys":["0000000000000002"],"medium":"MEDIUM_CPU"}}],"generation":1,"model":"m","replica_id":"r#1"}}
+{"advance":6.0}
+{"expect":[2,1.5],"run":["0000000000000001","0000000000000002","0000000000000003"]}
+{"speculate":["0000000000000003"]}
+{"apply":{"block_tokens":16,"events":[],"generation":1,"model":"m","replica_id":"r#1","reset":true}}
+{"expect":[0,0.0],"run":["0000000000000001","0000000000000002","0000000000000003"]}

@@ -204,6 +204,22 @@ message EngineGauges {
   repeated string kv_usage = 5;
 }
 
+enum KvEventFormat {
+  KV_EVENT_FORMAT_UNSPECIFIED = 0;
+  KV_EVENT_FORMAT_VLLM = 1;
+}
+
+// Where an engine publishes its KV events (0.17, docs/architecture.md D25): the agent listens on
+// the loopback endpoint, reads each batch in its format, keys it and relays it as omnia.kv.v1.
+message EngineKvEvents {
+  // tcp://127.0.0.1:<port>: the agent listens there and the engine dials it.
+  string endpoint = 1;
+  KvEventFormat format = 2;
+  string topic = 3;
+  // Where the engine renders and tokenises a prompt (/tokenize); empty: it cannot be asked.
+  string tokenize_path = 4;
+}
+
 // What to run for one replica.
 message WorkerLaunch {
   // May hold secrets (--api-key): never logged.
@@ -216,6 +232,11 @@ message WorkerLaunch {
   repeated string library_dirs = 5;
   uint32 device_mib = 6;
   EngineGauges gauges = 7;
+  // Where the engine publishes its KV events (0.17); absent: it publishes none.
+  EngineKvEvents kv_events = 8;
+  // System RAM its engine takes for a CPU tier of its KV cache (0.17): the agent refuses the
+  // launch (REASON_CODE_INSUFFICIENT_MEMORY) when its host has less free.
+  uint32 host_mib = 9;
 }
 
 message LoadOrder {

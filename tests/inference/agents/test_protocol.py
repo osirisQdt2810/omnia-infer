@@ -33,7 +33,7 @@ from omnia_infer.inference.agents.protocol import (
     Snapshot,
     UnloadCommand,
 )
-from omnia_infer.inference.engines import EngineLoad, WorkerLaunch
+from omnia_infer.inference.engines import EngineKvEvents, EngineLoad, WorkerLaunch
 from omnia_infer.inference.engines.gauges import EngineGauges
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 
@@ -133,7 +133,7 @@ def test_every_message_is_in_the_wire_schema():
 #: Where a dataclass inside a message may come from: plain values only.
 _VALUE_MODULES = frozenset({messages.__name__, protocol.__name__, Device.__module__,
                             EngineLoad.__module__, EngineGauges.__module__,
-                            WorkerLaunch.__module__})
+                            WorkerLaunch.__module__, EngineKvEvents.__module__})
 _ATOMS = (str, int, float, bool, type(None))
 _STRING_MAP = typing.Mapping[str, str]
 

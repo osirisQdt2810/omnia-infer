@@ -1,0 +1,7 @@
+{
+  "input": [
+    "nvidia-1"
+  ],
+  "message": "KvEventBatch",
+  "reason": "a message is an object"
+}

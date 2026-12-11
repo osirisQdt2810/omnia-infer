@@ -39,6 +39,11 @@ passed down from :meth:`WorkerPool.forward`; the router sets aside a room that i
 request (``RequestQueue.full_for``), so D17 holds per request; and a streamed reply keeps its
 slot until the stream ends, so the engine never holds more streams than the pool admits.
 
+Where its replicas' engines stream their KV events (vLLM, D25), a request with a full chunk of
+prompt is first tokenised by the least-loaded replica's own engine (D26, within 100 ms; else the
+route stays approximate), so the router reads the engines' index; the predicted cached tokens
+are noted on the request's context for the reply's reported ones.
+
 Holds: ``PendingRegistration``, ``WorkerPool``.
 """
 
@@ -55,10 +60,12 @@ import httpx
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.process.loopback_port import LoopbackPort
+from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue
+from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
 from omnia_infer.inference.serving.routing.request import RouteRequest
@@ -144,6 +151,7 @@ class WorkerPool:
         self.ref: Optional[ModelRef] = None
         self.route_source: Optional["RouteTableSource"] = None
         self.chooser = RouteChooser(model=model_id)
+        self._tokenizer = PromptTokenizer()
         self.resend_unsent = resend_unsent
         self.fair_queues = fair_queues
         self._workers: list[Worker] = []
@@ -325,10 +333,13 @@ class WorkerPool:
             routes = self._routes()
             counts = {self._key(w): ReplicaCount(load, q.waiting, q.full_for(flow))
                       for (w, q), load in zip(running, loads, strict=True)}
+            self.chooser.memory.kv.retain({self._key(w) for w in self._workers
+                                           if w.running or w.starting})
             # It has waited at its door already: a drain begun since holds the next request.
             key = self.chooser.choose(dataclasses.replace(routes, draining=False), counts,
                                       request or RouteRequest(), self.meter)
             if key is not None:
+                self._note_prefix(request)
                 return next(pair for pair in running if self._key(pair[0]) == key)
         worker, queue = (next((p for p in pairs if p[0].starting), None)
                          or next((p for p in pairs if not p[0].running), None)
@@ -339,6 +350,15 @@ class WorkerPool:
         await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue
+
+    def _note_prefix(self, request: Optional[RouteRequest]) -> None:
+        """The request's predicted cached tokens beside its prompt's (a precise route), for
+        the reply's reported ones."""
+        router = self.chooser.router
+        context = RequestContext.current()
+        if (context is not None and request is not None and request.blocks
+                and router is not None and router.last_predicted_tokens is not None):
+            context.note_prefix(router.last_predicted_tokens, request.prompt_tokens)
 
     @staticmethod
     def _key(worker: Worker) -> str:
@@ -407,6 +427,9 @@ class WorkerPool:
             routes = self._routes()
             request = (self.chooser.read(body, headers)
                        if RouteChooser.reads_body(routes) and self.running() else None)
+            if request is not None and self.chooser.memory.kv.any_live() and (
+                    request.chunks or TokenizeCall.given_tokens(path, body) is not None):
+                request = await self._tokenised(request, path, body)
             if not self.resend_unsent:
                 return await self._attempt(place, spare, request, method, path, body, headers,
                                            flow)
@@ -414,6 +437,24 @@ class WorkerPool:
                                          flow)
         finally:
             self._changed()
+
+    async def _tokenised(self, request: RouteRequest, path: str, body: bytes) -> RouteRequest:
+        """``request`` with its block keys (D26), from the least-loaded running replica that
+        tokenises, while its replicas' streams agree on a block size; else as it was."""
+        pairs = [(w, q) for w, q in zip(self._workers, self._queues, strict=True)
+                 if w.running and not w.starting and w.launch_spec is not None
+                 and w.launch_spec.kv_events is not None
+                 and w.launch_spec.kv_events.tokenize_path]
+        size = self.chooser.memory.kv.block_tokens([self._key(w) for w, _q in pairs])
+        if not pairs or size is None:
+            return request
+        worker, _queue = min(pairs, key=lambda pair: self._load(*pair))
+        found = await self._tokenizer.blocks(worker, worker.launch_spec.kv_events, path, body,
+                                             self.model_id, size, self.meter)
+        if found is None or not found[0]:
+            return request
+        return dataclasses.replace(request, blocks=found[0], block_tokens=size,
+                                   prompt_tokens=found[1])
 
     async def _attempt(self, place: Place, spare: Optional[Place],
                        request: Optional[RouteRequest], method: str, path: str, body: bytes,

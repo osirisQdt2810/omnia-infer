@@ -1,0 +1,8 @@
+{
+  "input": {
+    "dropped": -1,
+    "replica_id": "m#1"
+  },
+  "message": "ReplicaKvEvents",
+  "reason": "integers are uint32"
+}

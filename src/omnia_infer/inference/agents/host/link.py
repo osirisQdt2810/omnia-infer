@@ -1,6 +1,6 @@
 """``CoordinatorLink``: an agent process's one connection to its coordinator: the three calls of
-the agent protocol, as proto3 JSON over HTTP/1.1 with the run's secret (or a node's token) as a
-bearer token.
+the agent protocol, and the KV events' ``Publish`` (``omnia.kv.v1``), as proto3 JSON over
+HTTP/1.1 with the run's secret (or a node's token) as a bearer token.
 
 Holds: ``LinkDown``, ``LinkRefused``, ``CoordinatorLink``.
 
@@ -16,7 +16,7 @@ from typing import ClassVar, Optional, Union
 
 import httpx
 
-from omnia_infer.core.wire import WireError
+from omnia_infer.core.wire import ProtoJson, WireError
 from omnia_infer.inference.agents.protocol import (
     AGENT_WIRE,
     AgentPaths,
@@ -27,6 +27,7 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
+from omnia_infer.inference.engines.kv import KV_WIRE, KvAck, KvEventBatch, KvPaths
 
 
 class LinkDown(ConnectionError):
@@ -73,8 +74,13 @@ class CoordinatorLink:
         return await self._call(AgentPaths.POLL_COMMANDS, poll, CommandBatch,
                                 timeout=wait + (timeout or self._timeout))
 
+    async def publish_kv(self, batch: KvEventBatch, *,
+                         timeout: Optional[float] = None) -> KvAck:
+        """Relay one batch of KV events (``omnia.kv.v1``, D25)."""
+        return await self._call(KvPaths.PUBLISH, batch, KvAck, timeout=timeout, wire=KV_WIRE)
+
     async def _call(self, path: str, message, reply: type, *,
-                    timeout: Optional[float] = None):
+                    timeout: Optional[float] = None, wire: ProtoJson = AGENT_WIRE):
         """Post ``message`` to ``path``; the reply read as ``reply``. ``timeout``: for this call
         (the link's own when None).
 
@@ -83,7 +89,7 @@ class CoordinatorLink:
             LinkDown: no answer, another status, or an answer that is not a ``reply``.
         """
         try:
-            response = await self._client.post(path, content=AGENT_WIRE.dumps(message),
+            response = await self._client.post(path, content=wire.dumps(message),
                                                timeout=timeout or self._timeout)
         except httpx.HTTPError as exc:
             raise LinkDown(f"{path}: {type(exc).__name__}: {exc}") from exc
@@ -92,7 +98,7 @@ class CoordinatorLink:
         if response.status_code != 200:
             raise LinkDown(f"{path}: {response.status_code} {response.text[:200]}")
         try:
-            return AGENT_WIRE.loads(reply, response.content)
+            return wire.loads(reply, response.content)
         except WireError as exc:
             raise LinkDown(f"{path}: an unreadable reply: {exc}") from exc
 

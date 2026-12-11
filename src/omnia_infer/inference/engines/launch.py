@@ -5,8 +5,8 @@
                   §2.6, D3), or an unpacked release archive and the binary it holds
     WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``; its
                   ``shown_argv()`` masks the secrets an operator may pass, and its ``gauges``
-                  say where it publishes its load; ``portable()``/``placed()`` carry it to
-                  another machine
+                  say where it publishes its load, its ``kv_events`` its KV events;
+                  ``portable()``/``placed()`` carry it to another machine
     HostPaths     one machine's home and weights folders, and the tokens that stand for them
                   in a launch sent to another machine
     InsufficientMemory  ``launch()``'s refusal: the chosen device lacks the memory the model
@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
 
 from omnia_infer.inference.engines.gauges import EngineGauges
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 
 
 @dataclasses.dataclass(frozen=True)
@@ -143,6 +144,12 @@ class WorkerLaunch:
     #: Where this replica publishes its load (its engine's ``gauges``; ``WorkerPoolFactory``
     #: stamps it): what the node agent scrapes.
     gauges: EngineGauges = EngineGauges()
+    #: Where this replica publishes its KV events and tokenises a prompt (vLLM with several
+    #: replicas, D25); None: it publishes none, and the router stays approximate for it.
+    kv_events: Optional[EngineKvEvents] = None
+    #: System RAM this replica's engine takes beyond its process's own (a CPU tier of its KV
+    #: cache); an agent refuses the launch when its host has less free. 0: none.
+    host_mib: int = 0
 
     #: Flags whose value is a secret: never shown (``/admin/status``).
     SECRET_FLAGS: ClassVar[frozenset[str]] = frozenset({"--api-key", "--hf-token", "-hft",

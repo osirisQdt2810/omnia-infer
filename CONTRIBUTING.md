@@ -83,11 +83,13 @@ src/omnia_infer/
 ├── inference/             grouping: everything that turns a pinned model into a running one
 │   ├── engines/           L2 · base (Engine, the kind bases, ENGINES), launch, options,
 │   │                      platform_build, requirements; text/ stt/ tts/ embeddings/ image/;
-│   │                      locks/ (package data)
+│   │                      kv/ (an engine's KV events to omnia.kv.v1: keys, events, the
+│   │                      MessagePack and ZMTP readers, batches, source); locks/ (package data)
 │   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
 │   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
 │   │                      (NodeAgent), supervisor (SupervisingAgent), local (LocalAgent: this
-│   │                      machine, in-process), protocol (the agent protocol v1);
+│   │                      machine, in-process), protocol (the agent protocol v1), kv_relay
+│   │                      (KvRelay: its engines' KV events, keyed and relayed);
 │   │                      coordinator/ (directory, session, run, remote, fleet,
 │   │                      dataplane: the routes to other machines' proxies) and host/
 │   │                      (runtime, link, book, proxy: a node's data port, ledger: its
@@ -95,10 +97,12 @@ src/omnia_infer/
 │   ├── install/           L3 · engine, model, disk_space; state/ (+ holdings: what a node
 │   │                      reports installed), env/, fetch/
 │   ├── serving/           L3 · model_manager (the coordinator), publisher (its route table),
-│   │                      ledger (its quota ledger), metrics; replicas/ (worker, pool,
-│   │                      request_queue, fairness: fair admission across tenants); scheduling/
-│   │                      (placement, agent_views, idle_reaper); routing/ (base, request,
-│   │                      affinity, saturation, router, chooser; filters/ scorers/ pickers/,
+│   │                      ledger (its quota ledger), kv_feed (the KV events into the routers),
+│   │                      metrics; replicas/ (worker, pool, request_queue, fairness: fair
+│   │                      admission across tenants, tokens: a prompt tokenised by its engine);
+│   │                      scheduling/ (placement, agent_views, idle_reaper); routing/ (base,
+│   │                      request, affinity, kv_index, saturation, router, chooser; filters/
+│   │                      scorers/ pickers/,
 │   │                      one plugin per module; table/: the route table's messages and
 │   │                      RouteTableSource); quota/ (terms, bucket, source, gate, usage: the
 │   │                      gateway's side of tenants' quotas, the quota.v1 messages)
@@ -116,7 +120,7 @@ src/omnia_infer/
 │   └── bootstrap/         L6 · container, runner, listener (one more app on a socket of its
 │                          own, with TLS); commands/ (base, serve, tokens, devices,
 │                          openapi, bench; admin/: init, models, engines, home_write; node/:
-│                          agent, fake_engine)
+│                          agent, fake_engine, fake_cache)
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
                            each a runnable package (__main__.py → app.main())
 ```
@@ -174,7 +178,8 @@ tree, that it reports a planted violation):
   on the wire (L14). The gateway's side of the route table and of the quotas
   (`inference/serving/routing/`, `inference/serving/quota/`, `server/services/inference.py`,
   `server/api/routes/openai/`) never imports the coordinator
-  (`inference.serving.model_manager`, `.publisher`, `.scheduling`, `.ledger`), the agents, nor
+  (`inference.serving.model_manager`, `.publisher`, `.scheduling`, `.ledger`, `.kv_feed`), the
+  agents, nor
   the `inference.serving` package root that re-exports them, wherever the statement sits: it
   reads routes only through a `RouteTableSource` and leases quotas only through a `QuotaSource`
   (L15). `inference/serving/replicas/pool.py` is the one module on both sides until 0.18. The
@@ -207,7 +212,7 @@ subcommand (`server/bootstrap/commands/COMMANDS`).
 
 What never moves without a release note: the commands and their flags, JSON lines and exit
 codes; the HTTP routes, scopes, bodies and error codes; config keys (`[tenants]` and its
-`[tenants."<name>"]` keys among them); environment variables; the
+`[tenants."<name>"]` keys among them, `[engines.vllm] kv_events` and `kv_cpu_gib`); environment variables; the
 `omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the agent protocol and the
 agent process contract (`contracts/`, below); the client's module paths
 (`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
@@ -279,7 +284,16 @@ repository root:
   `OMNIA_INFER_QUOTA_GATEWAY_COMMAND` (a JSON argv prefix; hidden, test only) replaces
   `python -m tests.fakes.quota_gateway`, the secret in `OMNIA_INFER_QUOTA_SECRET`.
 - `contracts/conformance/engine/v1/gauges/` pins what an agent reads from an engine's own load
-  figures.
+  figures, and `engine/v1/kv_events/` what it relays of an engine's KV event stream (one stream
+  recorded live from vLLM 0.16).
+- `contracts/omnia/kv/v1/kv.proto` is the KV events an agent relays (D25): omnia's block keys,
+  never an engine's hashes, posted to `/omnia.kv.v1.KvEvents/Publish` on either control
+  listener, with its own descriptor set, built the same way: `buf build contracts --path
+  contracts/omnia/kv/v1/kv.proto --exclude-source-info --as-file-descriptor-set -o
+  contracts/omnia/kv/v1/kv.descriptor.json`. `contracts/conformance/kv/v1/` adds `keys/` (a
+  prompt's tokens to its keys), `render/` (what a request asks the engine's `/tokenize`),
+  `tokenizer/` (recorded live) and `streams/` (batches to what the index holds). The routing
+  decision vectors gain `kv_room.jsonl` and `kv_prefix.jsonl`.
 
 v1 changes only additively (new fields, new enum values, new oneof members); anything else is a
 v2, served beside v1 at its own paths for a release.

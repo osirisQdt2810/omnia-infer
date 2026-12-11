@@ -1,0 +1,9 @@
+{
+  "body": {
+    "input": "a"
+  },
+  "comment": "Another route: nothing is asked.",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "path": "/v1/embeddings",
+  "tokenize": null
+}

@@ -1,0 +1,11 @@
+{"comment":"What a run holds, as its batches say: the leading run of a request's blocks, each weighed by its fastest medium (GPU 1, CPU 0.5, disk 0.25); a removal takes one medium; nothing counts before the run's first reset."}
+{"apply":{"block_tokens":16,"events":[{"stored":{"keys":["0000000000000001","0000000000000002"],"medium":"MEDIUM_GPU"}}],"generation":1,"model":"m","replica_id":"r#1"}}
+{"expect":[0,0.0],"run":["0000000000000001","0000000000000002"]}
+{"apply":{"block_tokens":16,"events":[{"stored":{"keys":["0000000000000001","0000000000000002"],"medium":"MEDIUM_GPU"}},{"stored":{"keys":["0000000000000003"],"medium":"MEDIUM_CPU"}},{"stored":{"keys":["0000000000000004"],"medium":"MEDIUM_DISK"}}],"generation":1,"model":"m","replica_id":"r#1","reset":true}}
+{"expect":[4,2.75],"run":["0000000000000001","0000000000000002","0000000000000003","0000000000000004","0000000000000005"]}
+{"apply":{"block_tokens":16,"events":[{"stored":{"keys":["0000000000000003"],"medium":"MEDIUM_GPU"}},{"removed":{"keys":["0000000000000003"],"medium":"MEDIUM_CPU"}}],"generation":1,"model":"m","replica_id":"r#1"}}
+{"expect":[4,3.25],"run":["0000000000000001","0000000000000002","0000000000000003","0000000000000004"]}
+{"apply":{"block_tokens":16,"events":[{"removed":{"keys":["0000000000000002"],"medium":"MEDIUM_GPU"}}],"generation":1,"model":"m","replica_id":"r#1"}}
+{"expect":[1,1.0],"run":["0000000000000001","0000000000000002","0000000000000003"]}
+{"apply":{"block_tokens":16,"events":[{"cleared":{}}],"generation":1,"model":"m","replica_id":"r#1"}}
+{"expect":[0,0.0],"run":["0000000000000001"]}

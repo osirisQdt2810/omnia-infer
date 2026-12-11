@@ -61,6 +61,15 @@ class BenchCommand(Command):
         parser.add_argument("--prefix-groups", type=int, default=1, metavar="N",
                             help="how many different shared prompts, drawn in a fixed "
                                  "pseudo-random order (default 1)")
+        parser.add_argument("--conversations", type=int, default=0, metavar="N",
+                            help="multi-turn chats: each request is the next turn of one of N "
+                                 "conversations, carrying its history (default 0: none)")
+        parser.add_argument("--turns", type=int, default=8, metavar="T",
+                            help="turns a conversation grows to before it starts again "
+                                 "(default 8)")
+        parser.add_argument("--turn-chars", type=int, default=600, metavar="C",
+                            help="characters of user text, and of reply, per turn "
+                                 "(default 600)")
         parser.add_argument("--ignore-eos", action="store_true",
                             help="ask the engine to write all max tokens (vLLM, llama.cpp)")
         parser.add_argument("--timeout", type=float, default=600.0, metavar="SECONDS",
@@ -99,7 +108,9 @@ class BenchCommand(Command):
                              timeout_s=args.timeout,
                              slo=Slo(ttft_ms=args.slo_ttft_ms, tpot_ms=args.slo_tpot_ms),
                              per_request=args.per_request, shared_prefix=args.shared_prefix,
-                             prefix_groups=args.prefix_groups)
+                             prefix_groups=args.prefix_groups,
+                             conversations=args.conversations, turns=args.turns,
+                             turn_chars=args.turn_chars)
         except ValueError as exc:
             return Failure.usage(str(exc)).report()
         report = BenchReport(quiet=args.quiet, per_request=plan.per_request)

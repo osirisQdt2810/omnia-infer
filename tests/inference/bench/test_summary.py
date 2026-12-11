@@ -87,3 +87,12 @@ class TestOverhead:
     def test_a_run_with_nothing_measured_cannot_be_compared(self):
         with pytest.raises(ValueError):
             Overhead.of(self._summary([], []), self._summary([1.0], [2.0]))
+
+
+def test_the_cache_hit_rate_is_the_cached_share_of_the_prompts_that_say():
+    from omnia_infer.inference.bench.summary import BenchSummary
+
+    assert BenchSummary._hit_rate([]) is None
+    said = [type("T", (), {"prompt_tokens": p, "cached_tokens": c})()
+            for p, c in ((100, 50), (100, None), (300, 250), (0, 0))]
+    assert BenchSummary._hit_rate(said) == 0.75

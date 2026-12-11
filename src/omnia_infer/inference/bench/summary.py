@@ -10,6 +10,8 @@ Holds: ``Percentiles`` (p50, p90, p99 and mean, linearly interpolated), ``BenchS
     wall time   the first measured send to the last end
     throughput  output tokens, and successful requests, per wall-time second
     goodput     requests meeting every SLO given, per wall-time second (only with an SLO)
+    cache hit   the engine's cached prompt tokens over the prompt tokens, of the requests
+                whose usage says them (``cache_hit_rate``, left out when none does)
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ class BenchSummary:
     def __init__(self, *, completed: int, failed: int, errors: dict[str, int],
                  duration_s: float, ttft: list[float], tpot: list[float], itl: list[float],
                  e2e: list[float], output_tokens: int, slo: "Slo", slo_met: int,
-                 interrupted: bool) -> None:
+                 interrupted: bool, cache_hit_rate: Optional[float] = None) -> None:
         self.completed = completed
         self.failed = failed
         self.errors = errors
@@ -60,6 +62,7 @@ class BenchSummary:
         self.slo = slo
         self.slo_met = slo_met
         self.interrupted = interrupted
+        self.cache_hit_rate = cache_hit_rate
 
     @classmethod
     def of(cls, result: "BenchResult", slo: "Slo") -> BenchSummary:
@@ -77,7 +80,14 @@ class BenchSummary:
                    itl=[gap * 1000 for t in ok for gap in t.gaps],
                    e2e=[t.e2e * 1000 for t in ok],
                    output_tokens=sum(t.output_tokens for t in ok), slo=slo,
-                   slo_met=sum(1 for t in ok if slo.met(t)), interrupted=result.interrupted)
+                   slo_met=sum(1 for t in ok if slo.met(t)), interrupted=result.interrupted,
+                   cache_hit_rate=cls._hit_rate(ok))
+
+    @staticmethod
+    def _hit_rate(ok) -> Optional[float]:
+        said = [t for t in ok if t.cached_tokens is not None and t.prompt_tokens]
+        prompt = sum(t.prompt_tokens for t in said)
+        return round(sum(t.cached_tokens for t in said) / prompt, 4) if prompt else None
 
     def _per_second(self, count: float) -> float:
         return round(count / self.duration_s, 3) if self.duration_s > 0 else 0.0
@@ -87,7 +97,7 @@ class BenchSummary:
         if self.slo.given():
             goodput = {"requests_per_s": self._per_second(self.slo_met),
                        "slo_met": self.slo_met, "slo": self.slo.to_json()}
-        return {"requests": {"completed": self.completed, "failed": self.failed,
+        out = {"requests": {"completed": self.completed, "failed": self.failed,
                              "errors": self.errors},
                 "duration_s": round(self.duration_s, 3),
                 "output_tokens": self.output_tokens,
@@ -96,6 +106,9 @@ class BenchSummary:
                 "throughput": {"output_tokens_per_s": self._per_second(self.output_tokens),
                                "requests_per_s": self._per_second(self.completed)},
                 "goodput": goodput, "interrupted": self.interrupted}
+        if self.cache_hit_rate is not None:  # only when the engine says: older lines unchanged
+            out["cache_hit_rate"] = self.cache_hit_rate
+        return out
 
     def text(self) -> str:
         """A table for a person: the counts, the latencies, the rates."""
@@ -118,6 +131,8 @@ class BenchSummary:
                                if value is not None)
             lines.append(f"goodput    {data['goodput']['requests_per_s']:.2f} req/s "
                          f"({self.slo_met}/{self.completed} met {bounds})")
+        if self.cache_hit_rate is not None:
+            lines.append(f"cache hit  {self.cache_hit_rate:.1%} of the prompt tokens")
         if self.errors:
             lines.append("errors     " + ", ".join(f"{code} {n}"
                                                    for code, n in self.errors.items()))

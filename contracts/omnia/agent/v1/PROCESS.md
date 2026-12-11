@@ -104,6 +104,13 @@ that address (its data port).
   `ready_timeout_seconds` is `REASON_CODE_INVALID_LAUNCH`.
 - `place` is idempotent on `(replica_id, generation)`; an `unload` of a run it does not hold
   only reports `STOPPED`.
+- A launch whose `kv_events` names a loopback endpoint (0.17): before starting, its port must be
+  free too, else `REASON_CODE_PORT_IN_USE`; once the run is `READY` the agent listens there
+  (the engine's ZeroMQ publisher dials it), keys each batch with omnia's block keys and posts
+  them to `POST /omnia.kv.v1.KvEvents/Publish` (`contracts/omnia/kv/v1/kv.proto`) under its
+  epoch, every 100 ms while there are any; each stream's first batch of an epoch, and its first
+  after a gap, carries `reset`. An answer with `reregister`, or a batch not taken, resets the
+  streams it held.
 
 ## A node agent's data port
 

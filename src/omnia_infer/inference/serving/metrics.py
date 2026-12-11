@@ -3,8 +3,8 @@ read at each scrape, the load the gateway counts itself (D11).
 
 Holds: ``ServingMetrics`` (the serving layer's instruments on one registry), ``RefMeter`` (one
 model in one mode recording into them, injected into its pool and replicas),
-``RouteTableMetrics`` (the route table's watches) and ``QuotaLeaseMetrics`` (the quota ledger's
-leases to remote gateways).
+``RouteTableMetrics`` (the route table's watches), ``QuotaLeaseMetrics`` (the quota ledger's
+leases to remote gateways) and ``KvMetrics`` (the KV events applied, and the index's size).
 
     omnia_infer_queue_wait_seconds{model,mode,stage}   door | load | slot
     omnia_infer_loads_total{model,mode,outcome}        ok | out_of_memory | failed | cancelled
@@ -30,6 +30,27 @@ leases to remote gateways).
     omnia_infer_route_table_watchers                   watches waiting now
     omnia_infer_route_table_version                    the last version published
 
+Made on first use only (0.17, D25, D26: a pool whose engines publish KV events), so a desktop's
+``/metrics`` never changes:
+
+    omnia_infer_router_prefix_blocks_total{model,mode,outcome}
+                                                       matched | missed: the prompt's blocks the
+                                                       chosen replica's engine holds (its own index)
+    omnia_infer_router_tokenize_total{model,outcome}   ok | timeout | error | refused | unread:
+                                                       the engine asked for a prompt's tokens
+    omnia_infer_router_tokenize_seconds{model}         asking it, until its answer
+    omnia_infer_router_cached_tokens_total{model,source}
+                                                       predicted | reported: cached prompt
+                                                       tokens, the router's and the engine's,
+                                                       counted together for one request
+    omnia_infer_router_prompt_tokens_total{model}      that request's prompt tokens (reported)
+
+``KvMetrics``, made at the first KV event (``KvFeed``):
+
+    omnia_infer_kv_events_total{model,kind}            stored | removed | cleared | reset | dropped
+                                                       | unknown: the events applied, by kind
+    omnia_infer_kv_index_blocks{model}                 blocks the index holds now, every replica
+
 ``QuotaLeaseMetrics``, only where the quota ledger is served (``[tenants]`` with ``serve --agents
 per-gpu``):
 
@@ -39,7 +60,7 @@ per-gpu``):
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Iterable, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Mapping, Optional
 
 from omnia_infer.core.telemetry import Histogram, MetricRegistry
 
@@ -48,6 +69,28 @@ if TYPE_CHECKING:
     from omnia_infer.inference.serving.ledger import QuotaLedger
     from omnia_infer.inference.serving.model_manager import Occupancy
     from omnia_infer.inference.serving.publisher import RoutePublisher
+
+
+#: A histogram of sub-millisecond to sub-second steps (a tokenize call's 100 ms bound).
+_FAST = (0.0005, 0.001, 0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 1.0)
+#: The families made on first use: name -> (kind, help, labels).
+_LAZY: Mapping[str, tuple[str, str, tuple[str, ...]]] = {
+    "omnia_infer_router_prefix_blocks_total": (
+        "counter", "Prompt blocks the chosen replica's engine held (matched) or not (missed), "
+        "from its own KV events.", ("model", "mode", "outcome")),
+    "omnia_infer_router_tokenize_total": (
+        "counter", "Prompts the router asked an engine to tokenise, by outcome.",
+        ("model", "outcome")),
+    "omnia_infer_router_tokenize_seconds": (
+        "histogram", "Seconds an engine took to tokenise a prompt for the router.", ("model",)),
+    "omnia_infer_router_cached_tokens_total": (
+        "counter", "Cached prompt tokens of the requests whose engine reported them: as the "
+        "router predicted (predicted) and as the engine reported (reported).",
+        ("model", "source")),
+    "omnia_infer_router_prompt_tokens_total": (
+        "counter", "Prompt tokens of the requests counted in "
+        "omnia_infer_router_cached_tokens_total.", ("model",)),
+}
 
 
 class ServingMetrics:
@@ -83,6 +126,36 @@ class ServingMetrics:
             "counted only (shadow), or refused with 429.", ("model", "mode", "action"))
         #: What :meth:`track` was given: every source the load gauges read, in order.
         self._occupancies: list[Callable[[], Iterable["Occupancy"]]] = []
+        #: The families made on first use, by name.
+        self._lazy: dict[str, Any] = {}
+        #: Every source of KV index sizes (:meth:`kv`), summed into one family.
+        self._kv_sizes: list[Callable[[], Iterable[tuple[str, int]]]] = []
+        self._kv: Optional[KvMetrics] = None
+
+    def kv(self, sizes: Callable[[], Iterable[tuple[str, int]]]) -> KvMetrics:
+        """The one :class:`KvMetrics` of this registry, ``sizes()`` added to what its gauge
+        reads: two managers on one registry share it, never a duplicate metric."""
+        self._kv_sizes.append(sizes)
+        if self._kv is None:
+            self._kv = KvMetrics(self.registry, self._all_kv_sizes)
+        return self._kv
+
+    def _all_kv_sizes(self) -> list[tuple[str, int]]:
+        totals: dict[str, int] = {}
+        for sizes in self._kv_sizes:
+            for model, count in sizes():
+                totals[model] = totals.get(model, 0) + count
+        return sorted(totals.items())
+
+    def lazy(self, name: str) -> Any:
+        """The family ``name`` (one of :data:`_LAZY`), made at its first use."""
+        family = self._lazy.get(name)
+        if family is None:
+            kind, help_text, labels = _LAZY[name]
+            family = self._lazy[name] = (
+                self.registry.counter(name, help_text, labels) if kind == "counter"
+                else self.registry.histogram(name, help_text, labels, buckets=_FAST))
+        return family
 
     def for_ref(self, ref: "ModelRef") -> RefMeter:
         """The meter ``ref``'s pool and replicas record into."""
@@ -164,6 +237,31 @@ class RefMeter:
         """Every replica was saturated: ``shadow`` (counted only) or ``refused``."""
         self._metrics.router_saturated.inc(model=self.model, mode=self.mode, action=action)
 
+    def prefix_blocks(self, matched: int, missed: int) -> None:
+        """The chosen replica's engine holds ``matched`` of a prompt's blocks as a leading run,
+        and not the ``missed`` others; a count of 0 adds nothing."""
+        for outcome, count in (("matched", matched), ("missed", missed)):
+            if count:
+                self._metrics.lazy("omnia_infer_router_prefix_blocks_total").inc(
+                    count, model=self.model, mode=self.mode, outcome=outcome)
+
+    def tokenized(self, outcome: str, seconds: float) -> None:
+        """The engine was asked for a prompt's tokens: ``ok``, ``timeout``, ``error``,
+        ``refused`` or ``unread``, after ``seconds``."""
+        self._metrics.lazy("omnia_infer_router_tokenize_total").inc(model=self.model,
+                                                                    outcome=outcome)
+        self._metrics.lazy("omnia_infer_router_tokenize_seconds").observe(seconds,
+                                                                          model=self.model)
+
+    def cached_tokens(self, predicted: int, reported: int, prompt: int) -> None:
+        """One request's cached prompt tokens, as the router predicted them and as the engine
+        reported them, and its prompt tokens."""
+        cached = self._metrics.lazy("omnia_infer_router_cached_tokens_total")
+        cached.inc(predicted, model=self.model, source="predicted")
+        cached.inc(reported, model=self.model, source="reported")
+        self._metrics.lazy("omnia_infer_router_prompt_tokens_total").inc(prompt,
+                                                                         model=self.model)
+
 
 class RouteTableMetrics:
     """The route table's watches, on ``registry``: made only where ``Watch`` is served, so a
@@ -199,3 +297,28 @@ class QuotaLeaseMetrics:
 
     def leased(self, outcome: str) -> None:
         self._leases.inc(outcome=outcome)
+
+
+class KvMetrics:
+    """The KV events applied to the routers' indexes, and their size: made at the first event
+    (``record``), so a server whose engines publish none never shows them."""
+
+    def __init__(self, registry: MetricRegistry,
+                 sizes: Callable[[], Iterable[tuple[str, int]]]) -> None:
+        """``sizes()``: each model's blocks held now, read at each scrape."""
+        self._registry = registry
+        self._sizes = sizes
+        self._events = None
+
+    def record(self, model: str, kind: str, count: int = 1) -> None:
+        """``count`` events of ``kind`` applied for ``model`` (0 adds nothing)."""
+        if not count:
+            return
+        if self._events is None:
+            self._events = self._registry.counter(
+                "omnia_infer_kv_events_total", "KV events applied to the routers' indexes, by "
+                "kind.", ("model", "kind"))
+            self._registry.gauge("omnia_infer_kv_index_blocks", "KV blocks the routers' "
+                                 "indexes hold now, every replica of a model.", ("model",),
+                                 lambda: [({"model": m}, float(n)) for m, n in self._sizes()])
+        self._events.inc(count, model=model, kind=kind)

@@ -4,7 +4,7 @@ agent's own look before a start, unloads (one during a start too), duplicate com
 registration when told, and the ways it stops: told to, cut off for three leases, refused. As a
 node agent: it never stops when cut off, registers with its proxy, platform and holdings, takes
 its data token from the lease, reads its token again after a refusal, says a taken port, and
-writes its engines down."""
+writes its engines down. Its engines' KV events are relayed under its epoch."""
 
 from __future__ import annotations
 
@@ -27,7 +27,8 @@ from omnia_infer.inference.agents.protocol import (
     ReasonCode,
     UnloadCommand,
 )
-from omnia_infer.inference.engines import WorkerLaunch
+from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+from omnia_infer.inference.engines.kv import KvAck, MsgPacker, ZmtpPublisher
 from omnia_infer.inference.serving.replicas.worker import Worker
 from tests.helpers import FakeGroup, FakeWorkers, fake_probe, gpu, until
 
@@ -40,7 +41,7 @@ class Link:
     """The coordinator, in memory: it answers each call as a test sets it up."""
 
     def __init__(self):
-        self.registrations, self.reports, self.polls = [], [], []
+        self.registrations, self.reports, self.polls, self.kv = [], [], [], []
         self.queue: list[Command] = []
         self.epoch = 0
         self.reregister = False
@@ -78,6 +79,11 @@ class Link:
         if not pending:
             await asyncio.sleep(wait)
         return CommandBatch(pending, self.reregister)
+
+    async def publish_kv(self, batch, *, timeout=None):
+        self._check()
+        self.kv.append(batch)
+        return KvAck(self.reregister)
 
     async def aclose(self):
         self.closed = True
@@ -444,3 +450,39 @@ async def test_a_start_replaced_by_a_new_epochs_place_starts_nothing(monkeypatch
     assert (EventKind.READY, "m#1", 2) not in link.events()
     assert book.generation("m#1") == 1 and book.process("m#1").running
     await _stop(runtime, task)
+
+
+async def test_a_ready_runs_kv_events_are_relayed_under_its_epoch(runtime):
+    from omnia_infer.core.process.loopback_port import LoopbackPort
+
+    runtime, link, _book, _fakes = runtime
+    port = LoopbackPort.any_free()
+    launch = dataclasses.replace(LAUNCH, kv_events=EngineKvEvents(
+        f"tcp://127.0.0.1:{port}", "vllm", "", "/tokenize"))
+    link.queue.append(_place(1, launch=launch))
+    task = await _running(runtime)
+    publisher = ZmtpPublisher("127.0.0.1", port)
+    publisher.start()
+    try:
+        await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+        await asyncio.wait_for(publisher.subscribed(), 5)
+        await publisher.publish([b"", (0).to_bytes(8, "big"),
+                                 MsgPacker.pack([0.0, [["AllBlocksCleared"]]])])
+        await until(lambda: link.kv)
+        [batch] = link.kv
+        assert (batch.agent_id, batch.epoch) == ("nvidia-0", link.epoch)
+        assert [(r.key, r.reset) for r in batch.replicas] == [("m#1/1", True)]
+    finally:
+        await publisher.aclose()
+        await _stop(runtime, task)
+
+
+async def test_a_launch_needing_more_host_ram_than_is_free_is_refused(runtime, monkeypatch):
+    runtime, link, _book, _fakes = runtime
+    monkeypatch.setattr(AgentRuntime, "_host_ram_free", lambda self, device: 1000)
+    link.queue.append(_place(1, launch=dataclasses.replace(LAUNCH, host_mib=4096)))
+    task = await _running(runtime)
+    await until(lambda: link.failures())
+    await _stop(runtime, task)
+    [(code, detail)] = link.failures()
+    assert code is ReasonCode.INSUFFICIENT_MEMORY and "4096 MiB" in detail

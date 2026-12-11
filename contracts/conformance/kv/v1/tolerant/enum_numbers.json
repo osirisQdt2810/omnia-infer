@@ -1,0 +1,16 @@
+{
+  "comment": "An enum may be written as its number.",
+  "expected": {
+    "keys": [
+      "0123456789abcdef"
+    ],
+    "medium": "MEDIUM_CPU"
+  },
+  "input": {
+    "keys": [
+      "0123456789abcdef"
+    ],
+    "medium": 2
+  },
+  "message": "BlocksRemoved"
+}

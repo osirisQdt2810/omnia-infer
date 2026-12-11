@@ -162,3 +162,14 @@ async def test_an_error_body_cut_short_is_failed_with_its_status():
     timing = await TimedRequest(endpoint, StepClock()).run("r", b"{}")
     assert (timing.ok, timing.status, timing.error) == (False, 503, "http_503")
     assert endpoint.closed
+
+
+def test_a_usage_s_prompt_and_cached_tokens_are_read_when_said():
+    from omnia_infer.inference.bench.timing import TimedRequest
+
+    read = TimedRequest._prompt_figures
+    assert read({"prompt_tokens": 40, "prompt_tokens_details": {"cached_tokens": 32}}) \
+        == (40, 32)
+    assert read({"prompt_tokens": 40}) == (40, None)
+    assert read({"prompt_tokens": True, "prompt_tokens_details": {"cached_tokens": -1}}) \
+        == (None, None)

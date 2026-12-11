@@ -1,0 +1,12 @@
+{
+  "comment": "An event of a kind this reader does not know has no member set: it is skipped.",
+  "expected": {},
+  "input": {
+    "evicted_to_peer": {
+      "keys": [
+        "0123456789abcdef"
+      ]
+    }
+  },
+  "message": "KvEvent"
+}

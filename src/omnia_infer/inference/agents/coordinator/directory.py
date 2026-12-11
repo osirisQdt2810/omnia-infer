@@ -240,6 +240,10 @@ class AgentDirectory:
             return CommandBatch(reregister=True)
         return CommandBatch(commands)
 
+    def holds(self, agent_id: str, epoch: int, node: str = "") -> bool:
+        """Whether ``agent_id``'s session of ``epoch`` is live, and ``node``'s own."""
+        return self._current(agent_id, epoch, node) is not None
+
     def _current(self, agent_id: str, epoch: int, node: str) -> Optional[AgentSession]:
         session = self._sessions.get(agent_id)
         if session is None or session.lost or session.epoch != epoch or session.node != node:

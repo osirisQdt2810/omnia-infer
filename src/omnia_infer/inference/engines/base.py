@@ -243,6 +243,9 @@ class TextEngine(Engine):
     kind: ClassVar[Kind] = Kind.TEXT
     chat_path: ClassVar[str] = "/v1/chat/completions"
     completions_path: ClassVar[str] = "/v1/completions"
+    #: Whether it can publish its prefix cache's KV events (§6.5's ``kv_events`` capability,
+    #: D25): its ``kv_events`` option then turns them on, with its launch's ``kv_events``.
+    publishes_kv_events: ClassVar[bool] = False
 
 
 class SpeechToTextEngine(Engine):

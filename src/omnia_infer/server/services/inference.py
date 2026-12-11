@@ -6,7 +6,8 @@
     Forwarder         what a request is forwarded through (the coordinator's ModelManager in
                       process): the gateway never names the coordinator (L15)
     Forwarded         what a forwarded request came back with: the reply, its worker, and
-                      (under tenancy, for a stream) the tap that charges what it used
+                      (under tenancy, or after a precise route, for a stream) the tap that
+                      charges what it used and pairs the predicted cached tokens with it
     InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a worker, with
                       the request's id (``X-Request-Id``) for the engine to adopt; under
                       tenancy admitted through the quota gate first, in its tenant's fair turn
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from typing import TYPE_CHECKING, Any, Mapping, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Protocol
 
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
@@ -25,7 +26,7 @@ from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving.quota import ModelNotAllowed, OverQuota, UsageTap
+from omnia_infer.inference.serving.quota import ModelNotAllowed, OverQuota, Usage, UsageTap
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import (
     Displaced,
@@ -156,7 +157,8 @@ class Forwarder(Protocol):
 @dataclasses.dataclass(frozen=True)
 class Forwarded:
     """A forwarded request's reply and the worker it ran on (told once a streamed reply ends);
-    under tenancy, a streamed reply's :class:`UsageTap`, fed and closed by the relay."""
+    under tenancy or after a precise route (D25), a streamed reply's :class:`UsageTap`, fed and
+    closed by the relay."""
 
     response: Any
     worker: "Worker"
@@ -228,7 +230,32 @@ class InferenceService:
             failure = self._refusal(ref, exc)
             self.metrics.refused(ref, failure.code)
             raise failure from exc
+        pairs = self._pairs(kind, worker, context)
+        if not pairs:
+            return Forwarded(response, worker)
+        if "text/event-stream" in response.headers.get("content-type", ""):
+            return Forwarded(response, worker, UsageTap(len(call.body), ends=pairs))
+        usage = UsageTap.of_body(response.content, len(call.body))
+        for pair in pairs:
+            pair(usage)
         return Forwarded(response, worker)
+
+    @staticmethod
+    def _pairs(kind: str, worker: "Worker",
+               context: Optional[RequestContext]) -> list[Callable[[Usage], None]]:
+        """What a precise route's prediction (D25) is paired with the reply's usage by: the
+        predicted and the reported cached tokens counted together, when the engine reports
+        them; nothing when the route predicted nothing."""
+        if context is None or context.prefix is None or kind not in _TOKEN_KINDS:
+            return []
+        predicted, _prompt = context.prefix
+
+        def paired(usage: Usage) -> None:
+            if usage.cached_tokens is not None and not usage.estimated:
+                worker.meter.cached_tokens(predicted, usage.cached_tokens,
+                                           usage.prompt_tokens)
+
+        return [paired]
 
     async def _admitted(self, kind: str, ref: ModelRef, call: UpstreamCall,
                         context: Optional[RequestContext]) -> Forwarded:
@@ -261,12 +288,17 @@ class InferenceService:
                 self.metrics.refused(ref, failure.code)
                 raise failure from exc
             streamed = "text/event-stream" in response.headers.get("content-type", "")
+            pairs = self._pairs(kind, worker, context)
             if streamed and kind in _TOKEN_KINDS:
                 handed_over = True
-                return Forwarded(response, worker, UsageTap(admission, len(call.body)))
+                return Forwarded(response, worker, UsageTap(len(call.body),
+                                                            ends=[admission.end, *pairs]))
             handed_over = True
-            admission.end(UsageTap.of_body(response.content, len(call.body))
-                          if kind in _TOKEN_KINDS and not streamed else None)
+            usage = (UsageTap.of_body(response.content, len(call.body))
+                     if kind in _TOKEN_KINDS and not streamed else None)
+            admission.end(usage)
+            for pair in pairs if usage is not None else ():
+                pair(usage)
             return Forwarded(response, worker)
         finally:
             if not handed_over:
