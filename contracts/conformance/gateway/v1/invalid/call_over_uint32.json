@@ -1,0 +1,7 @@
+{
+  "input": {
+    "call": 4294967296
+  },
+  "message": "Admit",
+  "reason": "every integer is a uint32"
+}

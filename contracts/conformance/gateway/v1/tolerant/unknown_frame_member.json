@@ -1,0 +1,10 @@
+{
+  "comment": "A frame whose only member is of a kind this reader does not know reads as an empty frame (it is ignored).",
+  "expected": {},
+  "input": {
+    "handover": {
+      "ticket": 2
+    }
+  },
+  "message": "Frame"
+}

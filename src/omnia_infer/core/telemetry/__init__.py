@@ -2,6 +2,8 @@
 
     instruments.py      Counter, Histogram, CallbackGauge: the metric instruments
     exposition.py       MetricRegistry, CONTENT_TYPE: every metric, as Prometheus text
+    merge.py            MetricFamilies, MergedExposition (+ MetricFamily, MetricSample, Label):
+                        a registry as plain data, and one text over several processes'
     request_context.py  RequestContext, REQUEST_ID_HEADER: the request being served, its id
     log_format.py       LogSetup, JsonLineFormatter, TextFormatter, RequestIdFilter, FORMATS:
                         how a log line looks, and the one handler ``serve`` installs
@@ -16,8 +18,16 @@ from omnia_infer.core.telemetry.log_format import (
     RequestIdFilter,
     TextFormatter,
 )
+from omnia_infer.core.telemetry.merge import (
+    Label,
+    MergedExposition,
+    MetricFamilies,
+    MetricFamily,
+    MetricSample,
+)
 from omnia_infer.core.telemetry.request_context import REQUEST_ID_HEADER, RequestContext
 
 __all__ = ["CONTENT_TYPE", "FORMATS", "REQUEST_ID_HEADER", "CallbackGauge", "Counter",
-           "Histogram", "JsonLineFormatter", "LogSetup", "MetricRegistry", "RequestContext",
+           "Histogram", "JsonLineFormatter", "Label", "LogSetup", "MergedExposition",
+           "MetricFamilies", "MetricFamily", "MetricRegistry", "MetricSample", "RequestContext",
            "RequestIdFilter", "TextFormatter"]

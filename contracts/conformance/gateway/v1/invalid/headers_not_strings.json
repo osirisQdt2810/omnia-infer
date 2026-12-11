@@ -1,0 +1,9 @@
+{
+  "input": {
+    "headers": {
+      "X-A": 1
+    }
+  },
+  "message": "Admitted",
+  "reason": "a map of strings holds strings"
+}

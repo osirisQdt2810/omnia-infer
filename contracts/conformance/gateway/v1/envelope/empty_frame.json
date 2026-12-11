@@ -1,0 +1,9 @@
+{
+  "comment": "A frame of no bytes is a frame (its payload, an empty JSON text, is not a message: the reader of the frame refuses it).",
+  "error": false,
+  "hex": "000000000000000000127b2270696e67223a7b22736571223a317d7d",
+  "payloads": [
+    "",
+    "{\"ping\":{\"seq\":1}}"
+  ]
+}

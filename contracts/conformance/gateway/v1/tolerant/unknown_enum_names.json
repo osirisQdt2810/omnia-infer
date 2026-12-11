@@ -1,0 +1,13 @@
+{
+  "comment": "An enum name a reader does not know reads as the unspecified value.",
+  "expected": {
+    "call": 2,
+    "message": "m"
+  },
+  "input": {
+    "call": 2,
+    "message": "m",
+    "reason": "REFUSAL_REASON_PREEMPTED"
+  },
+  "message": "Refused"
+}

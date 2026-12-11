@@ -18,6 +18,8 @@
                       its affinity memory, Saturated; RouteChooser over the route table's row
     scheduling/       where and when models run: Placement, IdleReaper; SliceView,
                       ReplicaView, PoolDrain (placement over a NodeAgent)
+    gateway/          a gateway worker process's side (0.18): the omnia.gateway.v1 messages,
+                      its links to the supervisor (never the coordinator itself, L15)
 """
 
 from omnia_infer.inference.serving.kv_feed import KvFeed

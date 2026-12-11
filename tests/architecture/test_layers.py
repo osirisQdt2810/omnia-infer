@@ -85,7 +85,8 @@ AGENT_SIDES = {"inference/agents/coordinator/": "inference.agents.host",
 #: L15: the gateway's side of the route table and of the quotas: what never names the
 #: coordinator (D20, D24).
 GATEWAY = ("inference/serving/routing/", "inference/serving/quota/",
-           "server/services/inference.py", "server/api/routes/openai/")
+           "server/services/inference.py", "server/api/routes/openai/",
+           "inference/serving/gateway/")
 #: ... below these (the coordinator, its quota ledger, its KV event feed, placement, the
 #: agents) ...
 COORDINATOR = ("inference.serving.model_manager", "inference.serving.publisher",

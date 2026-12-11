@@ -1,0 +1,6 @@
+{
+  "comment": "The stream ends three bytes into a frame's head.",
+  "error": true,
+  "hex": "000000",
+  "payloads": []
+}

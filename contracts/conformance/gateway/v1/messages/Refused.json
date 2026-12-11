@@ -1,0 +1,7 @@
+{
+  "call": 8,
+  "message": "nvidia:0 has 3000 MiB free",
+  "reason": "REFUSAL_REASON_INSUFFICIENT_MEMORY",
+  "reason_code": "insufficient_memory",
+  "retry_after": 120
+}

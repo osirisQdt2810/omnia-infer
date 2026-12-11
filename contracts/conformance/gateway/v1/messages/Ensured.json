@@ -1,0 +1,7 @@
+{
+  "call": 11,
+  "error": {
+    "message": "the supervisor failed",
+    "status": 500
+  }
+}

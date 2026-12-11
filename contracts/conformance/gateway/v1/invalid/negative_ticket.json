@@ -1,0 +1,7 @@
+{
+  "input": {
+    "ticket": -1
+  },
+  "message": "Release",
+  "reason": "every integer is a uint32"
+}

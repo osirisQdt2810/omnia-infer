@@ -1,0 +1,8 @@
+{
+  "comment": "The stream ends inside a frame's payload, after one whole frame.",
+  "error": true,
+  "hex": "00000000127b22706f6e67223a7b22736571223a317d7d00000000127b227069",
+  "payloads": [
+    "{\"pong\":{\"seq\":1}}"
+  ]
+}

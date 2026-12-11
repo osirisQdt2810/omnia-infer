@@ -1,0 +1,14 @@
+{
+  "base_url": "https://gpu-b.example:8724",
+  "call": 7,
+  "headers": {
+    "Authorization": "Bearer data-token",
+    "X-Omnia-Replica": "qwen3-4b#1/3"
+  },
+  "key": "qwen3-4b#1/3",
+  "predicted_tokens": 512,
+  "proxied": true,
+  "resend_unsent": true,
+  "ticket": 41,
+  "waited_seconds": 0.25
+}

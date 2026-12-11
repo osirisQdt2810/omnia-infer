@@ -1,0 +1,10 @@
+{
+  "comment": "An empty message is a member of the oneof all the same.",
+  "expected": {
+    "drain": {}
+  },
+  "input": {
+    "drain": {}
+  },
+  "message": "Frame"
+}

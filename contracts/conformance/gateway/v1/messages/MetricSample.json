@@ -1,0 +1,14 @@
+{
+  "labels": [
+    {
+      "name": "route",
+      "value": "/v1/chat/completions"
+    },
+    {
+      "name": "status",
+      "value": "200"
+    }
+  ],
+  "name": "omnia_infer_requests_total",
+  "value": 12.0
+}

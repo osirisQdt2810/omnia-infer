@@ -1,0 +1,73 @@
+# The gateway worker process contract (omnia.gateway.v1)
+
+`gateway.proto` says what a gateway worker and its supervisor send each other. This file says
+how a worker process is started, stopped and kept honest, so that any executable that keeps both
+can stand in for omnia-infer's own (the swap test, `tests/contracts/test_gateway_swap.py`, runs
+the gateway cluster suite against whatever `OMNIA_INFER_GATEWAY_COMMAND` names).
+
+A worker serves the public `/v1` requests that reach a model; it relays every other request to
+the supervisor unchanged. It holds no configuration and no state of its own beyond its
+connections: what it needs it reads from the supervisor (the route table, quota leases, the
+`Welcome`), and from the home's token file.
+
+## Started with
+
+```
+<gateway executable> gateway --worker-id ID --channel HOST:PORT --control URL --admin URL
+                             --home DIR [--listen-fd FD]
+```
+
+- `--worker-id ID`: `gw-0`, `gw-1`, ...: stable across its restarts, unique on the supervisor.
+- `--channel HOST:PORT`: the supervisor's gateway channel, a loopback TCP port. The worker
+  opens one connection and says `Hello` (its id, its pid, its version, protocol 1, the secret).
+- `--control URL`: the supervisor's control listener: the route table's `Watch`
+  (`URL/omnia.routing.v1.RouteTable/Watch`, long-polled) and, under tenancy, the quota
+  `Lease` (`URL/omnia.quota.v1.Quota/Lease`, every second), each with the secret as a bearer
+  token.
+- `--admin URL`: where every request the worker does not serve itself is relayed, its
+  `X-Forwarded-For` kept as the client sent it (added, the client's address, when absent).
+- `--home DIR`: whose `state/tokens.json` it checks tokens against (read again when it
+  changes). It takes no lock on the home: the supervisor holds it.
+- `--listen-fd FD` (POSIX): the listening socket, inherited; it accepts on it. On Windows the
+  socket comes in `Welcome.listen_share` instead (`socket.share` for the worker's pid, base64).
+
+The worker serves `POST` to the `/v1` routes that reach a model, and `GET /health`; it relays
+everything else.
+
+## Environment
+
+- `OMNIA_INFER_GATEWAY_SECRET` (required): the run's secret. The worker reads it and removes it
+  from its environment. It is never in argv and never logged.
+- `OMNIA_INFER_LOG_FORMAT`: `text` or `json`, as the supervisor's own; each line is tagged with
+  the worker's id (`[gw-1]` in text, a `process` field in JSON lines).
+- `OMNIA_INFER_GATEWAY_COMMAND` is the supervisor's, not the worker's: a JSON argv prefix the
+  supervisor starts workers with in place of its own Python (test only).
+
+## Exit codes
+
+| Code | When |
+|---|---|
+| 0 | Drained: told to (`Drain`), or the supervisor is gone (the channel's end). Every request it had accepted was answered first. |
+| 2 | Refused: no secret; the channel closed before `Welcome` (a wrong secret, protocol or version); 401 or 404 from `Watch` or `Lease`. Starting it again cannot help. |
+| 1 | Anything else that ended it: no route table within 5 s of `Welcome`, a socket it cannot adopt. |
+
+## Drain
+
+On `Drain` the worker stops accepting, answers every request it has accepted (streams to their
+end, with no time limit), says `Bye` and exits 0. The supervisor drains every worker first when
+it is told to stop (SIGTERM, SIGHUP, `--exit-with-stdin`), waits for each to exit, and only then
+stops its agents and models. A second signal to the supervisor kills the workers.
+
+## Liveness
+
+- The supervisor pings every second; a worker answers each `Ping` with a `Pong` of the same
+  `seq`. One that has not answered for 5 s (stopped, or its loop stalled) is killed and started
+  again: fenced.
+- A worker that exits, or whose stream ends, is forgotten at once: every ticket it held is
+  released, every stream it relayed is ended, and its quota holdings are dropped. Only the
+  connections it had accepted fail. It is started again after 1 s, doubling to 30 s while it
+  keeps failing before it says `Ready`.
+- Its version must equal the supervisor's, and its protocol be 1.
+- POSIX: each worker runs in a session of its own (a terminal's SIGINT reaches only the
+  supervisor) and is given the listening socket's descriptor alone. Windows: each runs in the
+  supervisor's job object, so it ends with the supervisor whatever ends that.

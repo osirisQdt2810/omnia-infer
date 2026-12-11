@@ -70,8 +70,10 @@
           "device": "nvidia:0",
           "device_kind": "nvidia",
           "key": "qwen3-4b#2/1",
+          "kv_block_tokens": 16,
           "node": "local",
-          "state": "ROUTE_STATE_STARTING"
+          "state": "ROUTE_STATE_STARTING",
+          "tokenize_path": "/tokenize"
         }
       ]
     }

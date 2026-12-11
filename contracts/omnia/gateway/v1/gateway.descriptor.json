@@ -1,0 +1,991 @@
+{
+  "file": [
+    {
+      "enumType": [
+        {
+          "name": "RefusalReason",
+          "value": [
+            {
+              "name": "REFUSAL_REASON_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "REFUSAL_REASON_QUEUE_FULL",
+              "number": 1
+            },
+            {
+              "name": "REFUSAL_REASON_DISPLACED",
+              "number": 2
+            },
+            {
+              "name": "REFUSAL_REASON_LOAD_TIMEOUT",
+              "number": 3
+            },
+            {
+              "name": "REFUSAL_REASON_SATURATED",
+              "number": 4
+            },
+            {
+              "name": "REFUSAL_REASON_ENGINE_BUSY",
+              "number": 5
+            },
+            {
+              "name": "REFUSAL_REASON_INSUFFICIENT_MEMORY",
+              "number": 6
+            },
+            {
+              "name": "REFUSAL_REASON_IN_USE_BY_ANOTHER_USER",
+              "number": 7
+            },
+            {
+              "name": "REFUSAL_REASON_NOT_REGISTERED",
+              "number": 8
+            },
+            {
+              "name": "REFUSAL_REASON_UNAVAILABLE",
+              "number": 9
+            }
+          ]
+        },
+        {
+          "name": "Outcome",
+          "value": [
+            {
+              "name": "OUTCOME_UNSPECIFIED",
+              "number": 0
+            },
+            {
+              "name": "OUTCOME_DONE",
+              "number": 1
+            },
+            {
+              "name": "OUTCOME_STREAMING",
+              "number": 2
+            },
+            {
+              "name": "OUTCOME_UNSENT",
+              "number": 3
+            },
+            {
+              "name": "OUTCOME_UNREACHABLE",
+              "number": 4
+            },
+            {
+              "name": "OUTCOME_FAILED",
+              "number": 5
+            }
+          ]
+        }
+      ],
+      "messageType": [
+        {
+          "field": [
+            {
+              "jsonName": "chunks",
+              "label": "LABEL_REPEATED",
+              "name": "chunks",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "session",
+              "label": "LABEL_OPTIONAL",
+              "name": "session",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "blocks",
+              "label": "LABEL_REPEATED",
+              "name": "blocks",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "blockTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "block_tokens",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "promptTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "prompt_tokens",
+              "number": 5,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "RouteDigest"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "tenant",
+              "label": "LABEL_OPTIONAL",
+              "name": "tenant",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "weight",
+              "label": "LABEL_OPTIONAL",
+              "name": "weight",
+              "number": 2,
+              "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "rank",
+              "label": "LABEL_OPTIONAL",
+              "name": "rank",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "FlowTerms"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "mode",
+              "label": "LABEL_OPTIONAL",
+              "name": "mode",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "requestId",
+              "label": "LABEL_OPTIONAL",
+              "name": "request_id",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "digest",
+              "label": "LABEL_OPTIONAL",
+              "name": "digest",
+              "number": 5,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.RouteDigest"
+            },
+            {
+              "jsonName": "flow",
+              "label": "LABEL_OPTIONAL",
+              "name": "flow",
+              "number": 6,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.FlowTerms"
+            },
+            {
+              "jsonName": "waitSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "wait_seconds",
+              "number": 7,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "Admit"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "ticket",
+              "label": "LABEL_OPTIONAL",
+              "name": "ticket",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "key",
+              "label": "LABEL_OPTIONAL",
+              "name": "key",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "baseUrl",
+              "label": "LABEL_OPTIONAL",
+              "name": "base_url",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "proxied",
+              "label": "LABEL_OPTIONAL",
+              "name": "proxied",
+              "number": 5,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "headers",
+              "label": "LABEL_REPEATED",
+              "name": "headers",
+              "number": 6,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Admitted.HeadersEntry"
+            },
+            {
+              "jsonName": "predictedTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "predicted_tokens",
+              "number": 7,
+              "oneofIndex": 0,
+              "proto3Optional": true,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "resendUnsent",
+              "label": "LABEL_OPTIONAL",
+              "name": "resend_unsent",
+              "number": 8,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "waitedSeconds",
+              "label": "LABEL_OPTIONAL",
+              "name": "waited_seconds",
+              "number": 9,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "Admitted",
+          "nestedType": [
+            {
+              "field": [
+                {
+                  "jsonName": "key",
+                  "label": "LABEL_OPTIONAL",
+                  "name": "key",
+                  "number": 1,
+                  "type": "TYPE_STRING"
+                },
+                {
+                  "jsonName": "value",
+                  "label": "LABEL_OPTIONAL",
+                  "name": "value",
+                  "number": 2,
+                  "type": "TYPE_STRING"
+                }
+              ],
+              "name": "HeadersEntry",
+              "options": {
+                "mapEntry": true
+              }
+            }
+          ],
+          "oneofDecl": [
+            {
+              "name": "_predicted_tokens"
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "reason",
+              "label": "LABEL_OPTIONAL",
+              "name": "reason",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.gateway.v1.RefusalReason"
+            },
+            {
+              "jsonName": "message",
+              "label": "LABEL_OPTIONAL",
+              "name": "message",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "retryAfter",
+              "label": "LABEL_OPTIONAL",
+              "name": "retry_after",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "reasonCode",
+              "label": "LABEL_OPTIONAL",
+              "name": "reason_code",
+              "number": 5,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Refused"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "ticket",
+              "label": "LABEL_OPTIONAL",
+              "name": "ticket",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "outcome",
+              "label": "LABEL_OPTIONAL",
+              "name": "outcome",
+              "number": 2,
+              "type": "TYPE_ENUM",
+              "typeName": ".omnia.gateway.v1.Outcome"
+            }
+          ],
+          "name": "Release"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "ticket",
+              "label": "LABEL_OPTIONAL",
+              "name": "ticket",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "StreamEnded"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Cancel"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "kind",
+              "label": "LABEL_OPTIONAL",
+              "name": "kind",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "mode",
+              "label": "LABEL_OPTIONAL",
+              "name": "mode",
+              "number": 4,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Resolve"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "name",
+              "label": "LABEL_OPTIONAL",
+              "name": "name",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "value",
+              "label": "LABEL_OPTIONAL",
+              "name": "value",
+              "number": 2,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Label"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "code",
+              "label": "LABEL_OPTIONAL",
+              "name": "code",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "message",
+              "label": "LABEL_OPTIONAL",
+              "name": "message",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "status",
+              "label": "LABEL_OPTIONAL",
+              "name": "status",
+              "number": 3,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "extra",
+              "label": "LABEL_REPEATED",
+              "name": "extra",
+              "number": 4,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Label"
+            },
+            {
+              "jsonName": "retryAfter",
+              "label": "LABEL_OPTIONAL",
+              "name": "retry_after",
+              "number": 5,
+              "oneofIndex": 0,
+              "proto3Optional": true,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Failure",
+          "oneofDecl": [
+            {
+              "name": "_retry_after"
+            }
+          ]
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "mode",
+              "label": "LABEL_OPTIONAL",
+              "name": "mode",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "error",
+              "label": "LABEL_OPTIONAL",
+              "name": "error",
+              "number": 4,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Failure"
+            }
+          ],
+          "name": "Resolved"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "model",
+              "label": "LABEL_OPTIONAL",
+              "name": "model",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "mode",
+              "label": "LABEL_OPTIONAL",
+              "name": "mode",
+              "number": 3,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Ensure"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "error",
+              "label": "LABEL_OPTIONAL",
+              "name": "error",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Failure"
+            }
+          ],
+          "name": "Ensured"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "workerId",
+              "label": "LABEL_OPTIONAL",
+              "name": "worker_id",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "pid",
+              "label": "LABEL_OPTIONAL",
+              "name": "pid",
+              "number": 2,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "version",
+              "label": "LABEL_OPTIONAL",
+              "name": "version",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "protocol",
+              "label": "LABEL_OPTIONAL",
+              "name": "protocol",
+              "number": 4,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "secret",
+              "label": "LABEL_OPTIONAL",
+              "name": "secret",
+              "number": 5,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Hello"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "epoch",
+              "label": "LABEL_OPTIONAL",
+              "name": "epoch",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "tenancy",
+              "label": "LABEL_OPTIONAL",
+              "name": "tenancy",
+              "number": 2,
+              "type": "TYPE_BOOL"
+            },
+            {
+              "jsonName": "nodesCa",
+              "label": "LABEL_OPTIONAL",
+              "name": "nodes_ca",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "controlUrl",
+              "label": "LABEL_OPTIONAL",
+              "name": "control_url",
+              "number": 4,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "adminUrl",
+              "label": "LABEL_OPTIONAL",
+              "name": "admin_url",
+              "number": 5,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "listenShare",
+              "label": "LABEL_OPTIONAL",
+              "name": "listen_share",
+              "number": 6,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "Welcome"
+        },
+        {
+          "name": "Ready"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "MetricsPull"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "name",
+              "label": "LABEL_OPTIONAL",
+              "name": "name",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "labels",
+              "label": "LABEL_REPEATED",
+              "name": "labels",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Label"
+            },
+            {
+              "jsonName": "value",
+              "label": "LABEL_OPTIONAL",
+              "name": "value",
+              "number": 3,
+              "type": "TYPE_DOUBLE"
+            }
+          ],
+          "name": "MetricSample"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "name",
+              "label": "LABEL_OPTIONAL",
+              "name": "name",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "help",
+              "label": "LABEL_OPTIONAL",
+              "name": "help",
+              "number": 2,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "kind",
+              "label": "LABEL_OPTIONAL",
+              "name": "kind",
+              "number": 3,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "samples",
+              "label": "LABEL_REPEATED",
+              "name": "samples",
+              "number": 4,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.MetricSample"
+            }
+          ],
+          "name": "MetricFamily"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "call",
+              "label": "LABEL_OPTIONAL",
+              "name": "call",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "families",
+              "label": "LABEL_REPEATED",
+              "name": "families",
+              "number": 2,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.MetricFamily"
+            }
+          ],
+          "name": "MetricsSnapshot"
+        },
+        {
+          "name": "Drain"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "inFlight",
+              "label": "LABEL_OPTIONAL",
+              "name": "in_flight",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Bye"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "seq",
+              "label": "LABEL_OPTIONAL",
+              "name": "seq",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Ping"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "seq",
+              "label": "LABEL_OPTIONAL",
+              "name": "seq",
+              "number": 1,
+              "type": "TYPE_UINT32"
+            }
+          ],
+          "name": "Pong"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "hello",
+              "label": "LABEL_OPTIONAL",
+              "name": "hello",
+              "number": 1,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Hello"
+            },
+            {
+              "jsonName": "welcome",
+              "label": "LABEL_OPTIONAL",
+              "name": "welcome",
+              "number": 2,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Welcome"
+            },
+            {
+              "jsonName": "ready",
+              "label": "LABEL_OPTIONAL",
+              "name": "ready",
+              "number": 3,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Ready"
+            },
+            {
+              "jsonName": "admit",
+              "label": "LABEL_OPTIONAL",
+              "name": "admit",
+              "number": 4,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Admit"
+            },
+            {
+              "jsonName": "admitted",
+              "label": "LABEL_OPTIONAL",
+              "name": "admitted",
+              "number": 5,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Admitted"
+            },
+            {
+              "jsonName": "refused",
+              "label": "LABEL_OPTIONAL",
+              "name": "refused",
+              "number": 6,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Refused"
+            },
+            {
+              "jsonName": "release",
+              "label": "LABEL_OPTIONAL",
+              "name": "release",
+              "number": 7,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Release"
+            },
+            {
+              "jsonName": "streamEnded",
+              "label": "LABEL_OPTIONAL",
+              "name": "stream_ended",
+              "number": 8,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.StreamEnded"
+            },
+            {
+              "jsonName": "cancel",
+              "label": "LABEL_OPTIONAL",
+              "name": "cancel",
+              "number": 9,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Cancel"
+            },
+            {
+              "jsonName": "resolve",
+              "label": "LABEL_OPTIONAL",
+              "name": "resolve",
+              "number": 10,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Resolve"
+            },
+            {
+              "jsonName": "resolved",
+              "label": "LABEL_OPTIONAL",
+              "name": "resolved",
+              "number": 11,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Resolved"
+            },
+            {
+              "jsonName": "ensure",
+              "label": "LABEL_OPTIONAL",
+              "name": "ensure",
+              "number": 12,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Ensure"
+            },
+            {
+              "jsonName": "ensured",
+              "label": "LABEL_OPTIONAL",
+              "name": "ensured",
+              "number": 13,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Ensured"
+            },
+            {
+              "jsonName": "metricsPull",
+              "label": "LABEL_OPTIONAL",
+              "name": "metrics_pull",
+              "number": 14,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.MetricsPull"
+            },
+            {
+              "jsonName": "metrics",
+              "label": "LABEL_OPTIONAL",
+              "name": "metrics",
+              "number": 15,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.MetricsSnapshot"
+            },
+            {
+              "jsonName": "drain",
+              "label": "LABEL_OPTIONAL",
+              "name": "drain",
+              "number": 16,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Drain"
+            },
+            {
+              "jsonName": "bye",
+              "label": "LABEL_OPTIONAL",
+              "name": "bye",
+              "number": 17,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Bye"
+            },
+            {
+              "jsonName": "ping",
+              "label": "LABEL_OPTIONAL",
+              "name": "ping",
+              "number": 18,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Ping"
+            },
+            {
+              "jsonName": "pong",
+              "label": "LABEL_OPTIONAL",
+              "name": "pong",
+              "number": 19,
+              "oneofIndex": 0,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.Pong"
+            }
+          ],
+          "name": "Frame",
+          "oneofDecl": [
+            {
+              "name": "body"
+            }
+          ]
+        }
+      ],
+      "name": "omnia/gateway/v1/gateway.proto",
+      "package": "omnia.gateway.v1",
+      "service": [
+        {
+          "method": [
+            {
+              "clientStreaming": true,
+              "inputType": ".omnia.gateway.v1.Frame",
+              "name": "Connect",
+              "outputType": ".omnia.gateway.v1.Frame",
+              "serverStreaming": true
+            }
+          ],
+          "name": "GatewayChannel"
+        }
+      ],
+      "syntax": "proto3"
+    }
+  ]
+}

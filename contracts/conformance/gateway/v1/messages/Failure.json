@@ -1,0 +1,6 @@
+{
+  "code": "queue_full",
+  "message": "the queue is full; try again shortly",
+  "retry_after": 5,
+  "status": 503
+}

@@ -1,0 +1,12 @@
+{
+  "comment": "An enum may be written as its number.",
+  "expected": {
+    "outcome": "OUTCOME_STREAMING",
+    "ticket": 9
+  },
+  "input": {
+    "outcome": 2,
+    "ticket": 9
+  },
+  "message": "Release"
+}

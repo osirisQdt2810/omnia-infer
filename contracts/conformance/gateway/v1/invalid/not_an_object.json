@@ -1,0 +1,8 @@
+{
+  "input": [
+    1,
+    2
+  ],
+  "message": "Frame",
+  "reason": "a message is a JSON object"
+}

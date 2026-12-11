@@ -1,0 +1,24 @@
+{
+  "call": 10,
+  "error": {
+    "code": "model_not_offered",
+    "extra": [
+      {
+        "name": "model",
+        "value": "qwen3-4b"
+      },
+      {
+        "name": "mode",
+        "value": "gpu"
+      },
+      {
+        "name": "filter",
+        "value": "llama*"
+      }
+    ],
+    "message": "'qwen3-4b' is not offered on this server for gpu",
+    "status": 404
+  },
+  "mode": "gpu",
+  "model": "qwen3-4b"
+}

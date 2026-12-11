@@ -1,0 +1,12 @@
+{
+  "input": {
+    "ping": {
+      "seq": 1
+    },
+    "pong": {
+      "seq": 1
+    }
+  },
+  "message": "Frame",
+  "reason": "a frame carries exactly one message"
+}

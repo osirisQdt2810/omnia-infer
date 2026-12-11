@@ -1,0 +1,8 @@
+{
+  "admin_url": "http://127.0.0.1:41002",
+  "control_url": "http://127.0.0.1:41001",
+  "epoch": 536870917,
+  "listen_share": "AQID",
+  "nodes_ca": "-----BEGIN CERTIFICATE-----\n",
+  "tenancy": true
+}

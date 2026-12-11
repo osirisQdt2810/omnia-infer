@@ -1,0 +1,26 @@
+{
+  "comment": "Fields a reader does not know are ignored, at any depth.",
+  "expected": {
+    "call": 1,
+    "digest": {
+      "chunks": [
+        "00000000000000ff"
+      ]
+    },
+    "mode": "gpu",
+    "model": "m"
+  },
+  "input": {
+    "call": 1,
+    "digest": {
+      "chunks": [
+        "00000000000000ff"
+      ],
+      "salt": "y"
+    },
+    "mode": "gpu",
+    "model": "m",
+    "priority_hint": "x"
+  },
+  "message": "Admit"
+}

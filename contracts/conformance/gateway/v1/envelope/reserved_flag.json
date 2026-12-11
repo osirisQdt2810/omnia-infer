@@ -1,0 +1,6 @@
+{
+  "comment": "A flag byte other than 0x00 is reserved (Connect's compressed and end-of-stream frames are not used): the stream is closed.",
+  "error": true,
+  "hex": "01000000127b2270696e67223a7b22736571223a317d7d",
+  "payloads": []
+}
