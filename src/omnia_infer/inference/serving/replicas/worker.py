@@ -34,7 +34,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
-import json
 import logging
 import os
 import time
@@ -42,7 +41,6 @@ from typing import IO, TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional, P
 
 import httpx
 
-from omnia_infer.client.schemas.values import MODE_HEADER
 from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
@@ -56,6 +54,7 @@ from omnia_infer.inference.agents import (
 from omnia_infer.inference.agents.protocol import UNSENT_HEADER
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.serving.metrics import RefMeter
+from omnia_infer.inference.serving.replicas.forwarding import ForwardedRequest
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 
 if TYPE_CHECKING:
@@ -386,19 +385,6 @@ class Worker:
     def health(self) -> bool:
         return self.running
 
-    #: Hop-by-hop headers (RFC 7230 §6.1), plus ``Host`` and ``Content-Length``: framing of the
-    #: INBOUND request, never to be replayed onto the outbound one. httpx computes its own
-    #: Content-Length from the (possibly rewritten, so differently sized) body; Host/Connection
-    #: belong to the client's own connection, not this loopback one to the worker. The mode
-    #: header is the gateway's own: it chose this worker, and an engine never sees it. Nor does
-    #: an engine, or a node, ever see the caller's credentials: its gateway token was checked
-    #: here, and is no one else's to read (0.14; before, it reached a loopback engine, which
-    #: never used it). Names are compared lowercased.
-    _DROP_HEADERS: ClassVar[frozenset] = frozenset({
-        "content-length", "host", "connection", "keep-alive", "proxy-authenticate",
-        "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade",
-        "authorization", "cookie", "x-api-key", MODE_HEADER.lower()})
-
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
         """Forward one request; the idle clock resets on the way in AND out.
 
@@ -408,13 +394,12 @@ class Worker:
         """
         self._last_used = time.monotonic()
         try:
-            forwarded = httpx.Headers([(k, v) for k, v in headers.items()
-                                       if k.lower() not in self._DROP_HEADERS])
+            forwarded = httpx.Headers(ForwardedRequest.headers(headers))
             target: Optional["ReplicaTarget"] = getattr(self._group, "target", None)
             if target is None:
                 request = self._client.build_request(
                     method, f"http://127.0.0.1:{self.port}{path}",
-                    content=self._rewritten(body), headers=forwarded)
+                    content=ForwardedRequest.body(body, self.model_id), headers=forwarded)
                 response = await self._client.send(request, stream=True)
             else:
                 response = await self._send_to(target, method, path, body, forwarded)
@@ -438,7 +423,8 @@ class Worker:
         for name, value in target.headers().items():
             headers[name] = value
         request = target.client.build_request(method, target.url(path),
-                                              content=self._rewritten(body), headers=headers)
+                                              content=ForwardedRequest.body(body, self.model_id),
+                                              headers=headers)
         try:
             response = await target.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
@@ -452,19 +438,10 @@ class Worker:
                                f"({response.status_code})")
         return response
 
-    def _rewritten(self, body: bytes) -> bytes:
-        """Set the request's ``model`` to this worker's own: an unknown id reaches the engine
-        under a name it knows, instead of the engine's own 404."""
-        if not self.model_id or body[:256].lstrip()[:1] != b"{":
-            return body
-        try:
-            payload = json.loads(body)
-        except ValueError:
-            return body
-        if not isinstance(payload, dict):
-            return body
-        payload["model"] = self.model_id
-        return json.dumps(payload).encode()
+    def touch(self) -> None:
+        """A request it served (sent from elsewhere: a gateway worker process) began or ended:
+        the idle clock restarts from now, as :meth:`send` restarts it."""
+        self._last_used = time.monotonic()
 
     def finish_stream(self) -> None:
         """A streamed reply :meth:`send` returned has ended: no longer in flight, and the idle

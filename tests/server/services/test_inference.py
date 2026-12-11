@@ -46,7 +46,7 @@ class OneModel:
 
 def _service(manager, installed, metrics=None):
     metrics = metrics or GatewayMetrics(MetricRegistry(), "test")
-    return InferenceService(manager, ModelResolver(installed), installed, metrics)
+    return InferenceService(manager, ModelResolver(installed), metrics)
 
 
 def _one_gpu_model(manager, pool, model_id="qwen"):

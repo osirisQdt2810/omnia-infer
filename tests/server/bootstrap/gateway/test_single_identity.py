@@ -1,7 +1,8 @@
-"""What the gateway answers, byte for byte, over one scripted session (``tests/fakes/identity.py``):
-the golden transcript was recorded on 0.17.0, before 0.18's refactors, and ``[gateway] workers =
-1`` must answer it exactly so (status, headers and body of every answer; ``/metrics``,
-``/admin/routes`` and ``/openapi.json`` with only their run-to-run values masked).
+"""What ``SingleProcessGateway`` answers, byte for byte, over one scripted session
+(``tests/fakes/identity.py``): the golden transcript was recorded on 0.17.0, before 0.18's
+refactors, and ``[gateway] workers = 1`` must answer it exactly so (status, headers and body of
+every answer; ``/metrics``, ``/admin/routes`` and ``/openapi.json`` with only their run-to-run
+values masked).
 
 Regenerate it only for a change meant to be visible, with ``OMNIA_INFER_UPDATE_GOLDEN=1``, and
 review the diff."""
@@ -14,8 +15,8 @@ from pathlib import Path
 
 import httpx
 
-from omnia_infer.server.api import ApiApp
 from omnia_infer.server.bootstrap.container import Container
+from omnia_infer.server.bootstrap.gateway import SingleProcessGateway
 from tests.fakes.identity import TENANTS_TOML, IdentitySession
 
 GOLDEN = Path(__file__).resolve().parent / "identity.golden.json"
@@ -30,7 +31,8 @@ async def _transcript(root: Path, *, tenancy: bool) -> list[dict]:
     session = IdentitySession(container, tenancy=tenancy)
     await session.seed()
     try:
-        transport = httpx.ASGITransport(app=ApiApp(container).build())
+        app = SingleProcessGateway(container, host="127.0.0.1", port=0).app()
+        transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://gateway") as client:
             return await session.run(client)
     finally:

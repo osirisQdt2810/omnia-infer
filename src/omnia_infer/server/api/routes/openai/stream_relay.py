@@ -1,4 +1,4 @@
-"""``StreamRelay``: an SSE reply passed on chunk by chunk, telling the worker when it ends, and
+"""``StreamRelay``: an SSE reply passed on chunk by chunk, telling its replica when it ends, and
 (under tenancy) its usage tap what it carried.
 
 Under tenancy a stream's end also frees the slot it holds in its replica's fair waiting room and
@@ -21,7 +21,8 @@ if TYPE_CHECKING:
 
 
 class _Ending:
-    """A relayed stream's end, done once: the worker told, the usage tap closed."""
+    """A relayed stream's end, done once: the replica told (its ``ReplicaHandle``), the usage
+    tap closed."""
 
     def __init__(self, forwarded: "Forwarded") -> None:
         self.forwarded = forwarded

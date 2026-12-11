@@ -44,17 +44,22 @@ prompt is first tokenised by the least-loaded replica's own engine (D26, within 
 route stays approximate), so the router reads the engines' index; the predicted cached tokens
 are noted on the request's context for the reply's reported ones.
 
-Holds: ``PendingRegistration``, ``WorkerPool``.
+A request is admitted in one step, :meth:`WorkerPool.admitted` (the replica chosen, a slot
+taken: an :class:`Admission`), and sent in another: ``forward`` does both in this process, and a
+gateway worker process (0.18) is admitted here by the coordinator's broker and sends itself.
+
+Holds: ``Unsent``, ``Admission``, ``WorkerPool``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import logging
 import math
 import time
-from typing import TYPE_CHECKING, Awaitable, Callable, ClassVar, Mapping, Optional
+from typing import TYPE_CHECKING, AsyncIterator, Awaitable, Callable, ClassVar, Mapping, Optional
 
 import httpx
 
@@ -64,7 +69,7 @@ from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.replicas.fairness import Flow
-from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue
+from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue, Slot
 from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
@@ -96,25 +101,21 @@ Place = Callable[[], Awaitable["Seat"]]
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, NotForwarded)
 
 
-class _Unsent(Exception):
+class Unsent(Exception):
     """A request that never reached an engine, and why: it may be sent again."""
 
 
 @dataclasses.dataclass(frozen=True)
-class PendingRegistration:
-    """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.inference.serving.model_manager.
-    ModelManager.register`: what a
-    :class:`~omnia_infer.server.services.pool_factory.WorkerPoolFactory` (a catalog model's
-    factory, or a hand config's) hands back, so the caller never has to know how either was
-    built."""
+class Admission:
+    """One request admitted to a replica: the replica, its room, the slot it holds there (a
+    fair room's; None in a FIFO one), the cached tokens the route predicted (a precise route;
+    else None), and whether a try that never reaches the engine may be sent again."""
 
-    ref: "ModelRef"
-    kind: str
-    pool: "WorkerPool"
-    probe_name: str
-    #: Which engine this pool launches through (``EngineService.remove_env()``'s own check, D7: an
-    #: env a live pool still needs must never be deleted, catalog-tracked or not).
-    engine_name: str
+    worker: Worker
+    queue: RequestQueue
+    slot: Optional[Slot]
+    predicted: Optional[int]
+    resend_unsent: bool = False
 
 
 class WorkerPool:
@@ -204,7 +205,8 @@ class WorkerPool:
         stream ended, a replica stopped): a load waiting for room looks again."""
         self._listeners.append(listener)
 
-    def _changed(self) -> None:
+    def changed(self) -> None:
+        """Tell every listener it may have become idle (a request or a stream ended)."""
         for listener in self._listeners:
             listener()
 
@@ -244,7 +246,7 @@ class WorkerPool:
 
         def ended() -> None:
             queue.end_stream()
-            self._changed()
+            self.changed()
 
         return ended
 
@@ -313,6 +315,13 @@ class WorkerPool:
             Saturated: its profile refuses a saturated pool (``[routing] saturation =
                 "enforce"``).
         """
+        worker, queue, _predicted = await self._choose(place, spare, request, flow)
+        return worker, queue
+
+    async def _choose(self, place: Place, spare: Optional[Place],
+                      request: Optional[RouteRequest],
+                      flow: Optional[Flow]) -> tuple[Worker, RequestQueue, Optional[int]]:
+        """:meth:`pick`, with the cached tokens its route predicted (None for none)."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.load_wait_seconds
         if self.draining and self._queues:
@@ -339,8 +348,8 @@ class WorkerPool:
             key = self.chooser.choose(dataclasses.replace(routes, draining=False), counts,
                                       request or RouteRequest(), self.meter)
             if key is not None:
-                self._note_prefix(request)
-                return next(pair for pair in running if self._key(pair[0]) == key)
+                worker, queue = next(pair for pair in running if self._key(pair[0]) == key)
+                return worker, queue, self._predicted(request)
         worker, queue = (next((p for p in pairs if p[0].starting), None)
                          or next((p for p in pairs if not p[0].running), None)
                          or self._new_replica())
@@ -349,16 +358,23 @@ class WorkerPool:
         began = time.perf_counter()
         await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
         self.meter.waited("load", time.perf_counter() - began)
-        return worker, queue
+        return worker, queue, None
 
-    def _note_prefix(self, request: Optional[RouteRequest]) -> None:
+    def _predicted(self, request: Optional[RouteRequest]) -> Optional[int]:
+        """The cached tokens the route just predicted for ``request`` (a precise route: its
+        prompt has block keys); None for any other."""
+        router = self.chooser.router
+        if request is None or not request.blocks or router is None:
+            return None
+        return router.last_predicted_tokens
+
+    @staticmethod
+    def _note_prefix(admission: Admission, request: Optional[RouteRequest]) -> None:
         """The request's predicted cached tokens beside its prompt's (a precise route), for
         the reply's reported ones."""
-        router = self.chooser.router
         context = RequestContext.current()
-        if (context is not None and request is not None and request.blocks
-                and router is not None and router.last_predicted_tokens is not None):
-            context.note_prefix(router.last_predicted_tokens, request.prompt_tokens)
+        if context is not None and request is not None and admission.predicted is not None:
+            context.note_prefix(admission.predicted, request.prompt_tokens)
 
     @staticmethod
     def _key(worker: Worker) -> str:
@@ -402,7 +418,7 @@ class WorkerPool:
         error = None if start.cancelled() else start.exception()
         if error is not None:
             _LOG.info("[%s] no second replica: %s", self.model_id, error)
-        self._changed()
+        self.changed()
 
     async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
                       *, spare: Optional[Place] = None, flow: Optional[Flow] = None) -> tuple:
@@ -436,7 +452,7 @@ class WorkerPool:
             return await self._resending(place, spare, request, method, path, body, headers,
                                          flow)
         finally:
-            self._changed()
+            self.changed()
 
     async def _tokenised(self, request: RouteRequest, path: str, body: bytes) -> RouteRequest:
         """``request`` with its block keys (D26), from the least-loaded running replica that
@@ -456,31 +472,49 @@ class WorkerPool:
         return dataclasses.replace(request, blocks=found[0], block_tokens=size,
                                    prompt_tokens=found[1])
 
-    async def _attempt(self, place: Place, spare: Optional[Place],
-                       request: Optional[RouteRequest], method: str, path: str, body: bytes,
-                       headers: dict, flow: Optional[Flow] = None) -> tuple:
-        """One try: pick a replica, take a slot, send. With :attr:`resend_unsent`, a try that
-        never reached an engine raises ``_Unsent``."""
+    @contextlib.asynccontextmanager
+    async def admitted(self, place: Place, spare: Optional[Place],
+                       request: Optional[RouteRequest],
+                       flow: Optional[Flow] = None) -> AsyncIterator[Admission]:
+        """One request admitted: its replica chosen (:meth:`pick`) and a slot taken in its
+        room, held while the context lasts. With :attr:`resend_unsent`, a replica lost before
+        the request could be sent raises :class:`Unsent` (it may be sent again).
+
+        Raises:
+            QueueFull, Displaced, LoadTimeout, Saturated: as :meth:`forward`.
+            Unsent: (``resend_unsent``) its agent was lost, or its replica ended while it
+                waited.
+        """
         try:
-            worker, queue = await self.pick(place, spare, request, flow)
+            worker, queue, predicted = await self._choose(place, spare, request, flow)
         except AgentLost as exc:
             if self.resend_unsent:
-                raise _Unsent(str(exc)) from exc
+                raise Unsent(str(exc)) from exc
             raise
         began = time.perf_counter()
         async with queue.admit(flow) as slot:
             self.meter.waited("slot", time.perf_counter() - began)
             if self.resend_unsent and not worker.running:
-                raise _Unsent(f"{worker.replica_id} ended while the request waited")
+                raise Unsent(f"{worker.replica_id} ended while the request waited")
+            yield Admission(worker, queue, slot, predicted, self.resend_unsent)
+
+    async def _attempt(self, place: Place, spare: Optional[Place],
+                       request: Optional[RouteRequest], method: str, path: str, body: bytes,
+                       headers: dict, flow: Optional[Flow] = None) -> tuple:
+        """One try: admitted (:meth:`admitted`), then sent. With :attr:`resend_unsent`, a try
+        that never reached an engine raises ``Unsent``."""
+        async with self.admitted(place, spare, request, flow) as admission:
+            self._note_prefix(admission, request)
+            worker = admission.worker
             try:
                 response = await worker.send(method, path, body, headers)
             except _NOT_SENT as exc:
                 if self.resend_unsent:
-                    raise _Unsent(f"{worker.replica_id} refused it: {exc!r}") from exc
+                    raise Unsent(f"{worker.replica_id} refused it: {exc!r}") from exc
                 raise
-            if slot is not None and "text/event-stream" in getattr(
+            if admission.slot is not None and "text/event-stream" in getattr(
                     response, "headers", {}).get("content-type", ""):
-                slot.keep()  # a fair room: the stream holds the slot until it ends
+                admission.slot.keep()  # a fair room: the stream holds the slot until it ends
         return response, worker
 
     async def _resending(self, place: Place, spare: Optional[Place],
@@ -492,7 +526,7 @@ class WorkerPool:
             try:
                 return await self._attempt(place, spare, request, method, path, body, headers,
                                            flow)
-            except _Unsent as exc:
+            except Unsent as exc:
                 if loop.time() + self.resend_pause_seconds >= deadline:
                     raise LoadTimeout(f"{self.model_id!r} could not take the request within "
                                       f"{self.load_wait_seconds:.0f}s: {exc}") from exc
@@ -527,7 +561,7 @@ class WorkerPool:
         error = None if start.cancelled() else start.exception()
         if error is not None:
             _LOG.info("[%s] not started again: %s", self.model_id, error)
-        self._changed()
+        self.changed()
 
     def status(self) -> dict:
         """The model, its replicas (each with its load, ``in_flight``) and its requests in
@@ -540,7 +574,7 @@ class WorkerPool:
         stopped = any(w.running for w in self._workers)
         for worker in self._workers:
             await worker.unload(reason)
-        self._changed()
+        self.changed()
         return stopped
 
     async def stop_if_idle(self, timeout_seconds: float) -> bool:
@@ -553,6 +587,6 @@ class WorkerPool:
             if await worker.stop_if_idle(timeout_seconds):
                 stopped = True
         if stopped:
-            self._changed()
+            self.changed()
         return stopped
 

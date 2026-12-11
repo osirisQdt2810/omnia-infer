@@ -65,7 +65,7 @@ def _service(forwarder, policy=None, quota=True):
     ledger = QuotaLedger(TenancySettings(TenantPolicy(), {"team-a": policy}))
     gate = QuotaGate(ledger) if quota else None
     tenants = TenantMetrics(registry, gate) if gate is not None else None
-    service = InferenceService(forwarder, ModelResolver(OneModel(REF)), OneModel(REF),
+    service = InferenceService(forwarder, ModelResolver(OneModel(REF)),
                                GatewayMetrics(registry, "t"), quota=gate,
                                tenant_metrics=tenants)
     return service, ledger, gate, registry

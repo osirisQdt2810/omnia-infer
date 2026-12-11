@@ -228,8 +228,7 @@ class Container:
 
         self.model_resolver = ModelResolver(self.installed_models)
         self.inference_service = InferenceService(self.model_manager, self.model_resolver,
-                                                   self.installed_models, self.gateway_metrics,
-                                                   quota=self.quota_gate,
+                                                   self.gateway_metrics, quota=self.quota_gate,
                                                    tenant_metrics=self.tenant_metrics)
         self.voice_directory = VoiceDirectory(self.catalog, self.installed_models)
 
@@ -428,6 +427,10 @@ class Container:
         """Register the home's hand-config ``[[models]]`` (at start); every catalog model is
         registered by :class:`InstalledModels` the first time a request names it."""
         self.installed_models.register_hand_models()
+
+    async def render_metrics(self) -> str:
+        """``/metrics``: this process's registry, as Prometheus text."""
+        return self.metrics.render()
 
     async def model_manager_start_reaper(self) -> None:
         from omnia_infer.inference.serving import IdleReaper

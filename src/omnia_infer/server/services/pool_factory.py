@@ -28,6 +28,8 @@ catalog model and a hand ``[[models]]`` one alike. A pool that may run more than
 :class:`~omnia_infer.inference.serving.routing.Router` built from ``[routing]`` and its
 ``[routing."<id>"]`` (``RoutingStore``); a pool of one replica has none, and routes as before.
 Under tenancy (``[tenants]``, ``fair_queues``) every pool's waiting rooms are fair across tenants.
+
+Holds: ``PendingRegistration`` (a built pool, ready to register) and ``WorkerPoolFactory``.
 """
 
 from __future__ import annotations
@@ -49,7 +51,7 @@ from omnia_infer.core.home.tables import (
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
-from omnia_infer.inference.serving.replicas.pool import PendingRegistration, WorkerPool
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.routing import Router
 
 if TYPE_CHECKING:
@@ -63,6 +65,21 @@ if TYPE_CHECKING:
 
 #: Offloads every layer to the GPU; llama.cpp clamps to what the model actually has.
 _ALL_GPU_LAYERS = 999
+
+
+@dataclasses.dataclass(frozen=True)
+class PendingRegistration:
+    """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.inference.serving.model_manager.
+    ModelManager.register`: what a :class:`WorkerPoolFactory` (a catalog model's factory, or a
+    hand config's) hands back, so the caller never has to know how either was built."""
+
+    ref: ModelRef
+    kind: str
+    pool: WorkerPool
+    probe_name: str
+    #: Which engine this pool launches through (``EngineService.remove_env()``'s own check, D7: an
+    #: env a live pool still needs must never be deleted, catalog-tracked or not).
+    engine_name: str
 
 
 class WorkerPoolFactory:

@@ -33,7 +33,6 @@ from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.replicas import (
     LoadTimeout,
     LocalProcessLauncher,
-    PendingRegistration,
     QueueFull,
     RequestQueue,
     Worker,
@@ -52,7 +51,7 @@ from omnia_infer.inference.serving.scheduling import (
 )
 
 __all__ = ["Drainable", "EngineBusy", "IdleReaper", "KvFeed", "KvMetrics", "LoadTimeout",
-           "LocalProcessLauncher", "ModelManager", "PendingRegistration", "Placement",
+           "LocalProcessLauncher", "ModelManager", "Placement",
            "QueueFull", "QuotaLeaseMetrics", "QuotaLedger", "RequestQueue", "Resident",
            "RoutePublisher", "RouteTableMetrics", "Router", "Saturated", "Seat",
            "ServingMetrics", "TenantUsage", "Worker", "WorkerLauncher", "WorkerPool",

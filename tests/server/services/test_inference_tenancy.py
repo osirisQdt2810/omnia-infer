@@ -92,8 +92,8 @@ def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, Worke
     manager.register(ref, "text", pool, "cpu", "fake-engine")
     gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy()))) if tenancy else None
     installed = _OneModel(ref)
-    return InferenceService(manager, ModelResolver(installed), installed,
-                            GatewayMetrics(registry, "t"), quota=gate), pool
+    return InferenceService(manager, ModelResolver(installed), GatewayMetrics(registry, "t"),
+                            quota=gate), pool
 
 
 async def _as(tenant: str, call):
