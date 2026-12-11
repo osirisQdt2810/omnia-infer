@@ -58,7 +58,19 @@ hold across all workers exactly as in one process. It is off until `[gateway] wo
 
 ### Measured
 
-@@CHANGELOG_MEASURED@@
+- **CPU ceiling** (a fake-engine rig on a shared Linux server, architecture §6.13): one process
+  peaks at 216 req/s; 4 workers at 656 (3.0×), imbalance at most 1.16. The supervisor spends
+  0.65–0.79 ms of CPU a request there (about 190 µs on a quiet laptop): over its 150 µs bar,
+  the trigger for a credit fast path. An admit's round trip adds about 1.1 ms to TTFT p50 at 8
+  clients (bar 0.5 ms, missed).
+- **`workers = 1` against 0.17.0:** the same overhead on the fake-engine rig (TTFT added
+  −0.02 ms at p50 on a laptop, −0.07 ms on the server; CPU within ±1.1%).
+- **Two RTX A5000, Qwen2.5-14B-Instruct-AWQ, two replicas** (the median of three interleaved
+  runs): `workers = 1` matches 0.17.0 (throughput within 2%, hit rate within 0.01); `workers =
+  4` with 64 clients serves 1.33× the tokens a second with TTFT p50 102 ms against 346 ms, and
+  is never slower on W0 or the cache-pressure run.
+- **Chaos:** one of four workers killed under 64 clients: 3 requests failed (its own), it was
+  back in 2.3 s, and every later request succeeded.
 
 ### Not in this release
 
