@@ -97,3 +97,61 @@ async def test_one_replica_is_unchanged_its_full_room_refuses(tmp_path, monkeypa
         await pool.forward(CountingPlace(), "POST", "/x", b"", {})
     fakes.reply["m"].set()
     await asyncio.gather(first, *held)
+
+
+
+async def test_a_room_full_for_one_tenant_is_open_to_another_under_its_share(tmp_path,
+                                                                            monkeypatch):
+    """D17 per request (D23): the router sets aside a room that is full for THIS request; a
+    tenant under its share may still enter a room another tenant filled."""
+    from omnia_infer.inference.serving.replicas.fairness import Flow, Place
+
+    fakes = FakeWorkers(monkeypatch)
+    fakes.hold(fakes.reply, "m")
+    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+                      max_concurrency=4, max_replicas=2, routing=RoutingSettings(),
+                      fair_queues=True)
+    await _two_running(pool)
+    first = pool._queues[0]
+    request = RouteChooser.read(BODY, {})
+    pool.chooser.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
+    noisy = Flow("noisy")
+    first._waiting = first.depth  # the noisy tenant fills the first room
+    first._places.update({Place(noisy, i): None for i in range(first.depth)})
+    pool.workers[1].streams = first.depth  # as loaded as the first: affinity decides
+    assert first.full_for(noisy) and not first.full_for(Flow("quiet"))
+    worker, _queue = await pool.pick(CountingPlace(), None, request, noisy)
+    assert worker is pool.workers[1]
+    worker, _queue = await pool.pick(CountingPlace(), None, request, Flow("quiet"))
+    assert worker is pool.workers[0]
+    fakes.reply["m"].set()
+
+
+class _StreamReply:
+    headers = {"content-type": "text/event-stream"}
+
+
+async def test_a_fair_pool_s_stream_holds_its_slot_until_it_ends(tmp_path, monkeypatch):
+    """Tenancy (D23): a streamed reply keeps its slot in a fair room until the stream ends, so
+    the engine never holds more streams than the pool admits and the room's order decides when
+    a stream starts; a FIFO pool frees it at the reply's headers, as before."""
+    from omnia_infer.inference.serving.replicas.fairness import Flow
+    from omnia_infer.inference.serving.replicas.worker import Worker
+
+    FakeWorkers(monkeypatch)
+
+    async def send(worker, method, path, body, headers):
+        worker.streams += 1
+        return _StreamReply()
+
+    monkeypatch.setattr(Worker, "send", send)
+    for fair, held in ((True, 1), (False, 0)):
+        pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda p, d, o: None,
+                          fair_queues=fair)
+        _reply, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {},
+                                            flow=Flow("a") if fair else None)
+        queue = pool._queues[0]
+        assert queue._streams == held and queue.in_flight == 0
+        assert queue._free == (0 if fair else 1)
+        worker.finish_stream()
+        assert queue._streams == 0 and queue._free == 1

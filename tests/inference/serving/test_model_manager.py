@@ -120,7 +120,7 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
                                                                                 tmp_path):
     handed = {}
 
-    async def forward(pool, place, method, path, body, headers, *, spare=None):
+    async def forward(pool, place, method, path, body, headers, *, spare=None, flow=None):
         handed[pool.model_id] = spare
         return "ok", None
 
