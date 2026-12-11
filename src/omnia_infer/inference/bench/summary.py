@@ -1,6 +1,7 @@
 """What a run measured, summed up: latencies by percentile, throughput and goodput.
 
-Holds: ``Percentiles`` (p50, p90, p99 and mean, linearly interpolated) and ``BenchSummary``.
+Holds: ``Percentiles`` (p50, p90, p99 and mean, linearly interpolated), ``BenchSummary`` and
+``Overhead`` (what a gateway adds over its baseline, two runs of one plan).
 
     TTFT        send to the first token
     TPOT        (end - first token) / (tokens - 1), per request
@@ -14,6 +15,7 @@ Holds: ``Percentiles`` (p50, p90, p99 and mean, linearly interpolated) and ``Ben
 from __future__ import annotations
 
 import collections
+import dataclasses
 import math
 from typing import TYPE_CHECKING, Optional, Sequence
 
@@ -120,3 +122,43 @@ class BenchSummary:
             lines.append("errors     " + ", ".join(f"{code} {n}"
                                                    for code, n in self.errors.items()))
         return "\n".join(lines)
+
+
+@dataclasses.dataclass(frozen=True)
+class Overhead:
+    """What a gateway adds to the latency of the endpoint behind it (``bench --baseline-url``):
+    its run's percentiles less the baseline's, in ms. The trigger (§6.13: a gateway step worth
+    a process of its own) is met when the added p99 TTFT is over ``max(10 ms, 5 %)`` of the
+    gateway's p99 TTFT."""
+
+    ttft_p50_ms: float
+    ttft_p99_ms: float
+    e2e_p99_ms: float
+    #: The added p99 TTFT as a share of the gateway's own p99 TTFT.
+    share_of_p99_ttft: float
+    trigger_met: bool
+
+    #: The trigger's floor (ms) and share.
+    FLOOR_MS = 10.0
+    SHARE = 0.05
+
+    @classmethod
+    def of(cls, baseline: BenchSummary, gateway: BenchSummary) -> Overhead:
+        """Raises ValueError: a run with no TTFT or E2E measured."""
+        if not (baseline.ttft and gateway.ttft and baseline.e2e and gateway.e2e):
+            raise ValueError("both runs need a successful request to compare")
+        ttft_base, ttft_gate = Percentiles.of(baseline.ttft), Percentiles.of(gateway.ttft)
+        e2e_base, e2e_gate = Percentiles.of(baseline.e2e), Percentiles.of(gateway.e2e)
+        added_p99 = ttft_gate["p99"] - ttft_base["p99"]
+        share = added_p99 / ttft_gate["p99"] if ttft_gate["p99"] > 0 else 0.0
+        return cls(round(ttft_gate["p50"] - ttft_base["p50"], 3), round(added_p99, 3),
+                   round(e2e_gate["p99"] - e2e_base["p99"], 3), round(share, 4),
+                   added_p99 > max(cls.FLOOR_MS, cls.SHARE * ttft_gate["p99"]))
+
+    def to_json(self) -> dict:
+        return dataclasses.asdict(self)
+
+    def text(self) -> str:
+        return (f"overhead   TTFT +{self.ttft_p50_ms:.2f} ms p50, +{self.ttft_p99_ms:.2f} ms p99 "
+                f"({self.share_of_p99_ttft:.1%} of p99), E2E +{self.e2e_p99_ms:.2f} ms p99; "
+                f"trigger {'met' if self.trigger_met else 'not met'}")

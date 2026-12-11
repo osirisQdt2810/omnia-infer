@@ -1,0 +1,111 @@
+// The route table, version 1: what the coordinator publishes about every model's replicas and
+// what a gateway chooses a replica from (docs/architecture.md section 6.1, D20 and D21).
+//
+// The wire is proto3 JSON over HTTP/1.1 on a Connect-style unary path
+// (POST /omnia.routing.v1.RouteTable/Watch), with the run's secret as a bearer token, on the
+// coordinator's control listener. Writers emit proto field names and leave zero values out;
+// readers accept lowerCamelCase, read null as absent, and ignore unknown fields and enum names.
+// Every integer is 32-bit, every float finite. The conformance vectors beside this file pin
+// these rules and the decisions a reader makes (contracts/conformance/routing/v1/).
+syntax = "proto3";
+
+package omnia.routing.v1;
+
+service RouteTable {
+  // A long-poll: answers at once for another epoch or an older version; else when the table
+  // changes, or after wait_seconds (capped at 30) with the same table.
+  rpc Watch(WatchRequest) returns (RouteTableSnapshot);
+}
+
+// The table a reader holds, and how long it may wait for a newer one.
+message WatchRequest {
+  uint32 known_epoch = 1;
+  uint32 known_version = 2;
+  double wait_seconds = 3;
+  string reader_id = 4;
+}
+
+// The whole table (state of the world, never a delta): versions grow within an epoch, and a
+// coordinator's run opens a new epoch.
+message RouteTableSnapshot {
+  uint32 epoch = 1;
+  uint32 version = 2;
+  // Sorted by (model, mode).
+  repeated ModelRoutes models = 3;
+}
+
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_CPU = 1;
+  MODE_GPU = 2;
+}
+
+enum RouteState {
+  ROUTE_STATE_UNSPECIFIED = 0;
+  ROUTE_STATE_STARTING = 1;
+  ROUTE_STATE_READY = 2;
+}
+
+// What a saturated pool does; unspecified reads as shadow.
+enum SaturationMode {
+  SATURATION_MODE_UNSPECIFIED = 0;
+  SATURATION_MODE_OFF = 1;
+  SATURATION_MODE_SHADOW = 2;
+  SATURATION_MODE_ENFORCE = 3;
+}
+
+message ScorerWeight {
+  string name = 1;
+  double weight = 2;
+}
+
+// A pool's routing profile, resolved: an empty filters list means no filter; an empty picker
+// reads as max_score; saturation_waiting 0 reads as 8.
+message RouteProfile {
+  repeated string filters = 1;
+  repeated ScorerWeight scorers = 2;
+  string picker = 3;
+  SaturationMode saturation = 4;
+  uint32 saturation_waiting = 5;
+}
+
+message AdmissionLimits {
+  uint32 sequence_limit = 1;
+  uint32 queue_depth = 2;
+  double queue_timeout_seconds = 3;
+  double load_wait_seconds = 4;
+}
+
+// A replica's load as its engine last reported it: absent is unknown, never 0.
+message ReplicaGauges {
+  optional uint32 requests_running = 1;
+  optional uint32 requests_waiting = 2;
+  optional double kv_usage_fraction = 3;
+}
+
+// One run of one replica: key is "<replica id>/<generation>".
+message RouteReplica {
+  string key = 1;
+  RouteState state = 2;
+  string node = 3;
+  string device = 4;
+  string device_kind = 5;
+  string base_url = 6;
+  bool proxied = 7;
+  ReplicaGauges gauges = 8;
+}
+
+// One model in one mode.
+message ModelRoutes {
+  string model = 1;
+  Mode mode = 2;
+  string kind = 3;
+  string engine = 4;
+  uint32 max_replicas = 5;
+  // Absent: no router; the least loaded is chosen, ties to the first, and the body is unread.
+  RouteProfile profile = 6;
+  AdmissionLimits limits = 7;
+  bool draining = 8;
+  // Order is significant: ties go to the first.
+  repeated RouteReplica replicas = 9;
+}

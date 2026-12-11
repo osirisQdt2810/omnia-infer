@@ -148,9 +148,11 @@ jobs:
           for descriptor in Path("contracts").rglob("*.descriptor.json"):
               kept.update(files(descriptor))
           if built != kept:
-              print("A checked-in descriptor set is stale: rebuild it with")
-              print("  buf build contracts --exclude-source-info --as-file-descriptor-set "
-                    "-o contracts/omnia/agent/v1/agent.descriptor.json")
+              print("A checked-in descriptor set is stale: rebuild each one with")
+              for name in ("agent", "routing"):
+                  proto = f"contracts/omnia/{name}/v1/{name}"
+                  print(f"  buf build contracts --path {proto}.proto --exclude-source-info "
+                        f"--as-file-descriptor-set -o {proto}.descriptor.json")
               print(json.dumps({"built": built}, indent=1, sort_keys=True)[:20000])
               sys.exit(1)
           print(f"{len(built)} file(s) up to date")

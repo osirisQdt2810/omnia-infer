@@ -16,6 +16,7 @@ from typing import ClassVar, Optional, Union
 
 import httpx
 
+from omnia_infer.core.wire import WireError
 from omnia_infer.inference.agents.protocol import (
     AGENT_WIRE,
     AgentPaths,
@@ -26,7 +27,6 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
-from omnia_infer.inference.agents.wire import WireError
 
 
 class LinkDown(ConnectionError):

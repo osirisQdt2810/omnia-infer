@@ -1,0 +1,11 @@
+{
+  "body": "[{\"id\": 0, \"is_processing\": true}, {\"id\": 1, \"is_processing\": false}, {\"id\": 2, \"is_processing\": true}, \"x\"]",
+  "comment": "llama.cpp's /slots: running is the slots processing; waiting and KV are unknown.",
+  "expected": {
+    "requests_running": 2
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_SLOTS",
+    "path": "/slots"
+  }
+}

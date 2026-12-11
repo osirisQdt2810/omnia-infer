@@ -1,0 +1,7 @@
+{
+  "input": {
+    "known_version": -1
+  },
+  "message": "WatchRequest",
+  "reason": "integers are uint32"
+}

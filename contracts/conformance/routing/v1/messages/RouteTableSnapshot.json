@@ -1,0 +1,80 @@
+{
+  "epoch": 1073741829,
+  "models": [
+    {
+      "draining": true,
+      "engine": "whisper",
+      "kind": "stt",
+      "limits": {
+        "load_wait_seconds": 300.0,
+        "queue_depth": 16,
+        "queue_timeout_seconds": 30.0,
+        "sequence_limit": 1
+      },
+      "max_replicas": 1,
+      "mode": "MODE_CPU",
+      "model": "whisper-small"
+    },
+    {
+      "engine": "vllm",
+      "kind": "text",
+      "limits": {
+        "load_wait_seconds": 300.0,
+        "queue_depth": 16,
+        "queue_timeout_seconds": 30.0,
+        "sequence_limit": 4
+      },
+      "max_replicas": 2,
+      "mode": "MODE_GPU",
+      "model": "qwen3-4b",
+      "profile": {
+        "filters": [
+          "free_slot",
+          "balanced"
+        ],
+        "picker": "max_score",
+        "saturation": "SATURATION_MODE_SHADOW",
+        "saturation_waiting": 8,
+        "scorers": [
+          {
+            "name": "prefix",
+            "weight": 2.0
+          },
+          {
+            "name": "session",
+            "weight": 1.0
+          },
+          {
+            "name": "load",
+            "weight": 1.0
+          }
+        ]
+      },
+      "replicas": [
+        {
+          "base_url": "https://gpu-b.example:8724",
+          "device": "nvidia:1",
+          "device_kind": "nvidia",
+          "gauges": {
+            "kv_usage_fraction": 0.125,
+            "requests_running": 2,
+            "requests_waiting": 0
+          },
+          "key": "qwen3-4b#1/3",
+          "node": "gpu-b",
+          "proxied": true,
+          "state": "ROUTE_STATE_READY"
+        },
+        {
+          "base_url": "http://127.0.0.1:41873",
+          "device": "nvidia:0",
+          "device_kind": "nvidia",
+          "key": "qwen3-4b#2/1",
+          "node": "local",
+          "state": "ROUTE_STATE_STARTING"
+        }
+      ]
+    }
+  ],
+  "version": 13
+}

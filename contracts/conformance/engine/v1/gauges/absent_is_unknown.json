@@ -1,0 +1,21 @@
+{
+  "body": "vllm:num_requests_running 0\n",
+  "comment": "A gauge the body does not hold is unknown (absent), never 0.",
+  "expected": {
+    "requests_running": 0
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "vllm:kv_cache_usage_perc",
+      "vllm:gpu_cache_usage_perc"
+    ],
+    "path": "/metrics",
+    "running": [
+      "vllm:num_requests_running"
+    ],
+    "waiting": [
+      "vllm:num_requests_waiting"
+    ]
+  }
+}

@@ -1,4 +1,5 @@
-"""``ControlRouter``: ``GET /admin/status``, ``POST /admin/warm``, ``/admin/stop``."""
+"""``ControlRouter``: ``GET /admin/status``, ``POST /admin/warm``, ``/admin/stop``, and
+``GET /admin/routes`` (admin scope; not in the client: an operator's view of the route table)."""
 
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ class ControlRouter:
                              response_model=ServerStatus)
         router.add_api_route("/admin/warm", self.warm, methods=["POST"], status_code=202)
         router.add_api_route("/admin/stop", self.stop, methods=["POST"])
+        router.add_api_route("/admin/routes", self.routes, methods=["GET"],
+                             response_model=dict, summary="The route table (admin)")
         return router
 
     async def status(self, request: Request) -> ServerStatus:
@@ -39,3 +42,8 @@ class ControlRouter:
         body = body or StopRequest()
         stopped = await self.control.stop(body.device)
         return {"stopped": True, "device": body.device or "all", "models": stopped}
+
+    async def routes(self) -> dict:
+        """The route table now: every model and mode, its replicas in order (their state, node,
+        device and engine gauges), its routing profile and admission limits."""
+        return self.control.routes()

@@ -7,7 +7,7 @@ for the mode and its weights (:meth:`RemoteAgent.accepts`); this host's take any
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable, Iterable, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Sequence
 
 from omnia_infer.inference.agents.messages import LoadSnapshot, ReplicaLoad, SliceReport
 from omnia_infer.inference.agents.node import AgentLost
@@ -102,11 +102,15 @@ class RemoteAgent(SupervisingAgent):
     def _live_nodes(self) -> Iterable["AgentSession"]:
         return (s for s in self.directory.sessions() if s.node)
 
+    def last_loads(self) -> Mapping[str, EngineLoad]:
+        """Each replica's engine load as its agent last reported it, by replica id."""
+        return {load.replica_id: load.load for s in self.directory.sessions()
+                for load in s.loads()}
+
     async def engine_load(self) -> LoadSnapshot:
         """Every running replica's engine load, as its agent last reported it; unknown where it
         has not."""
-        cached = {load.replica_id: load.load for s in self.directory.sessions()
-                  for load in s.loads()}
+        cached = self.last_loads()
         return LoadSnapshot(self.agent_id, tuple(
             ReplicaLoad(r.replica_id, r.model, cached.get(r.replica_id, EngineLoad()))
             for r in self.replicas() if r.running))

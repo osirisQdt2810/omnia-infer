@@ -1,0 +1,19 @@
+{
+  "body": "",
+  "comment": "An empty body: everything unknown.",
+  "expected": {},
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "vllm:kv_cache_usage_perc",
+      "vllm:gpu_cache_usage_perc"
+    ],
+    "path": "/metrics",
+    "running": [
+      "vllm:num_requests_running"
+    ],
+    "waiting": [
+      "vllm:num_requests_waiting"
+    ]
+  }
+}

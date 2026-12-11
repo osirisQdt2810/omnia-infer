@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, AsyncIterator
 import httpx
 
 if TYPE_CHECKING:
-    from omnia_infer.inference.serving import Worker
+    from omnia_infer.inference.serving.replicas.worker import Worker
 
 
 class StreamRelay:

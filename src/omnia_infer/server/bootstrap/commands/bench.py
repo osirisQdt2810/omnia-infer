@@ -1,6 +1,9 @@
 """``omnia-infer bench``: measure an OpenAI-compatible chat endpoint (this gateway or any other):
 TTFT, TPOT, inter-token latency, end-to-end latency, throughput and, given an SLO, goodput.
 
+With ``--baseline-url`` the same plan runs first against that endpoint (the engine behind the
+gateway, say), then against ``--url``, and an ``overhead`` line says what the gateway adds.
+
 It needs no home and starts no server. The key comes from ``OMNIA_INFER_API_KEY`` only, never
 from a flag, which other users of a shared machine could read in its process list.
 
@@ -11,6 +14,8 @@ interrupted (the summary of what was measured is still printed).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import dataclasses
 import os
 from pathlib import Path
 from typing import ClassVar
@@ -66,15 +71,16 @@ class BenchCommand(Command):
                             help="a JSON line for each request as it ends")
         parser.add_argument("--quiet", action="store_true",
                             help="no table on stderr: the JSON lines only")
+        parser.add_argument("--baseline-url", metavar="URL",
+                            help="run the same plan against this endpoint first (the engine "
+                                 "behind the gateway), and report what --url adds")
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.inference.bench import (
             DEFAULT_PROMPT,
             BenchPlan,
             BenchReport,
-            BenchRunner,
-            BenchSummary,
-            HttpChatEndpoint,
+            Overhead,
             Slo,
         )
 
@@ -96,17 +102,34 @@ class BenchCommand(Command):
                              prefix_groups=args.prefix_groups)
         except ValueError as exc:
             return Failure.usage(str(exc)).report()
-        endpoint = HttpChatEndpoint(plan.url, os.environ.get(self.API_KEY_ENV, ""),
-                                    mode=plan.mode, timeout_s=plan.timeout_s)
         report = BenchReport(quiet=args.quiet, per_request=plan.per_request)
-        report.start(plan)
-        result = BenchRunner(plan, endpoint, on_timing=report.timing).run()
-        summary = BenchSummary.of(result, plan.slo)
-        report.summary(summary)
+        baseline = None
+        if args.baseline_url:
+            base_plan = dataclasses.replace(plan, url=args.baseline_url, mode="")
+            result, baseline = self._measure(base_plan, report)
+            if result.interrupted:
+                return INTERRUPTED
+        result, summary = self._measure(plan, report)
         if result.interrupted:
             return INTERRUPTED
+        if baseline is not None:
+            # A run with nothing measured cannot be compared: its summary already says so.
+            with contextlib.suppress(ValueError):
+                report.overhead(Overhead.of(baseline, summary))
         if summary.completed == 0:
             errors = ", ".join(f"{code} {n}" for code, n in summary.errors.items()) or "none"
             return Failure(f"no request to {plan.url} succeeded (errors: {errors})",
                            code="bench_failed").report()
         return 0
+
+    def _measure(self, plan, report) -> tuple:
+        """One run of ``plan``: its result and its summary, both reported."""
+        from omnia_infer.inference.bench import BenchRunner, BenchSummary, HttpChatEndpoint
+
+        endpoint = HttpChatEndpoint(plan.url, os.environ.get(self.API_KEY_ENV, ""),
+                                    mode=plan.mode, timeout_s=plan.timeout_s)
+        report.start(plan)
+        result = BenchRunner(plan, endpoint, on_timing=report.timing).run()
+        summary = BenchSummary.of(result, plan.slo)
+        report.summary(summary)
+        return result, summary

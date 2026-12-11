@@ -21,6 +21,7 @@ import shutil
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Optional
 
 import pytest
 
@@ -60,6 +61,17 @@ class TrackedText:
             and (self._root / path).resolve() not in own
         ]
 
+    @staticmethod
+    def _text(data: bytes) -> Optional[str]:
+        """``data`` as text; None for a binary (a NUL in its first 8 KB, or not UTF-8): the
+        one definition both readers share, so every tracked file is read by one of them."""
+        if b"\0" in data[:8192]:
+            return None
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
     def binaries(self) -> Iterator[tuple[str, str]]:
         """Yield ``(path, text)`` for every tracked binary file, its bytes read as UTF-8 with
         replacements: a binary may still hold a path (a coverage or SQLite database does)."""
@@ -67,7 +79,7 @@ class TrackedText:
             file = self._root / path
             if file.is_file():
                 data = file.read_bytes()
-                if b"\0" in data[:8192]:
+                if self._text(data) is None:
                     yield path, data.decode("utf-8", errors="replace")
 
     def lines(self) -> Iterator[tuple[str, int, str]]:
@@ -76,13 +88,9 @@ class TrackedText:
             file = self._root / path
             if not file.is_file():
                 continue  # a submodule's gitlink, or a path deleted but not yet staged
-            data = file.read_bytes()
-            if b"\0" in data[:8192]:
-                continue  # binary: an image, an archive
-            try:
-                text = data.decode("utf-8")
-            except UnicodeDecodeError:
-                continue
+            text = self._text(file.read_bytes())
+            if text is None:
+                continue  # binary: an image, an archive (binaries() reads it)
             for number, line in enumerate(text.splitlines(), 1):
                 yield path, number, line
 
@@ -220,7 +228,7 @@ class TestTheRepoHoldsNoPrivateData:
             f"stay in {ALLOWLIST.name} with its reason:\n  {_at(found)}"
         )
 
-    def test_no_tracked_path_has_an_identifying_value(self):
+    def test_no_tracked_path_has_an_identifying_value(self, tracked):
         patterns = GenericPatterns(_allowlist())
         found = [
             f"{path}: {finding}"
@@ -233,10 +241,10 @@ class TestTheRepoHoldsNoPrivateData:
             + _at(found)
         )
 
-    def test_no_tracked_binary_holds_a_home_folder(self):
+    def test_no_tracked_binary_holds_a_home_folder(self, tracked):
         """A binary is skipped by the line check; a home folder is still read in it (only that:
-        an image's bytes may look like an address)."""
-        patterns = GenericPatterns(_allowlist())
+        an image's bytes may look like an address). No home folder can be allowlisted."""
+        patterns = GenericPatterns()
         found = [
             f"{path}: a home folder named after a real user"
             for path, text in TrackedText(REPO_ROOT).binaries()

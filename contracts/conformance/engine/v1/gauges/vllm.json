@@ -1,0 +1,23 @@
+{
+  "body": "# HELP vllm:num_requests_running Number of requests in model execution batches.\n# TYPE vllm:num_requests_running gauge\nvllm:num_requests_running{engine=\"0\",model_name=\"qwen3-4b\"} 3.0\nvllm:num_requests_waiting{engine=\"0\",model_name=\"qwen3-4b\"} 1.0\nvllm:kv_cache_usage_perc{engine=\"0\",model_name=\"qwen3-4b\"} 0.42\n",
+  "comment": "vLLM's /metrics: one series each.",
+  "expected": {
+    "kv_usage_fraction": 0.42,
+    "requests_running": 3,
+    "requests_waiting": 1
+  },
+  "gauges": {
+    "format": "GAUGE_FORMAT_PROMETHEUS",
+    "kv_usage": [
+      "vllm:kv_cache_usage_perc",
+      "vllm:gpu_cache_usage_perc"
+    ],
+    "path": "/metrics",
+    "running": [
+      "vllm:num_requests_running"
+    ],
+    "waiting": [
+      "vllm:num_requests_waiting"
+    ]
+  }
+}

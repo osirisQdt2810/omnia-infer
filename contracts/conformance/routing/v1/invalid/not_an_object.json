@@ -1,0 +1,7 @@
+{
+  "input": [
+    1
+  ],
+  "message": "RouteTableSnapshot",
+  "reason": "a message is an object"
+}

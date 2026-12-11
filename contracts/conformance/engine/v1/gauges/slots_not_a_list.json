@@ -1,0 +1,9 @@
+{
+  "body": "{\"error\": \"slots disabled\"}",
+  "comment": "A slots body that is not a list: everything unknown.",
+  "expected": {},
+  "gauges": {
+    "format": "GAUGE_FORMAT_SLOTS",
+    "path": "/slots"
+  }
+}

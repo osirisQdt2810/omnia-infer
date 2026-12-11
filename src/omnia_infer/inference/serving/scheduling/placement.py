@@ -55,6 +55,7 @@ from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.agents import LoadOrder
 from omnia_infer.inference.serving.metrics import ServingMetrics
+from omnia_infer.inference.serving.routing.table.source import EnsureRefused
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device, Eligibility
@@ -64,9 +65,9 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 
 
-class EngineBusy(RuntimeError):
+class EngineBusy(EnsureRefused):
     """No device can take it, and nothing of this server's own could make room: a thing to
-    wait out (503), not a bug to report."""
+    wait out (503), not a bug to report. The gateway knows it as ``EnsureRefused``."""
 
 
 class Drainable(Protocol):

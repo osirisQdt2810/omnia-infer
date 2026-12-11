@@ -28,6 +28,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.inference.agents import LocalAgent, NodeAgent
 from omnia_infer.inference.serving.metrics import ServingMetrics
+from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.scheduling.agent_views import (
     PoolDrain,
     ReplicaView,
@@ -97,6 +98,9 @@ class ModelManager:
             agent_factory(self._workers) if agent_factory is not None
             else LocalAgent(self.probes, exclusive=exclusive, user_exclusive=user_exclusive,
                             workers=self._workers))
+        #: The route table (D20): every registered pool's row, built live; what each pool
+        #: chooses over, and what ``Watch`` serves.
+        self.routes = RoutePublisher(self._entries, loads=self.agent.last_loads)
         self.load_wait_seconds = load_wait_seconds
         self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
         self._placements = {name: Placement(SliceView(self.agent, name), max_gpus=max_gpus,
@@ -125,19 +129,26 @@ class ModelManager:
             pool.watch(placement.notify)
         pool.load_wait_seconds = self.load_wait_seconds
         pool.meter = self._metrics.for_ref(ref)
+        pool.ref = ref
+        pool.route_source = self.routes
+        pool.watch(self.routes.notify)
         self._entries[ref] = _Entry(ref, kind, pool, probe_name, engine_name)
+        self.routes.notify()
 
     def registered(self, ref: ModelRef) -> bool:
         return ref in self._entries
 
     def unregister(self, ref: ModelRef) -> Optional["WorkerPool"]:
         entry = self._entries.pop(ref, None)
+        self.routes.notify()
         return entry.pool if entry is not None else None
 
     def unregister_all(self, model_id: str) -> list["WorkerPool"]:
         """Every mode of ``model_id``, unregistered; their pools (still to be stopped)."""
         refs = [ref for ref in self._entries if ref.id == model_id]
-        return [self._entries.pop(ref).pool for ref in refs]
+        pools = [self._entries.pop(ref).pool for ref in refs]
+        self.routes.notify()
+        return pools
 
     def engines_in_use(self) -> frozenset[str]:
         """Every engine a registered pool uses — catalog-tracked or a hand config alike

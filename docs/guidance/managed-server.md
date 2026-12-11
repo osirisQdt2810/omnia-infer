@@ -254,8 +254,9 @@ operating system, GPU family and omnia-infer version (the same minor version, `0
      -keyout cluster-ca.key -out cluster-ca.pem
    openssl req -newkey rsa:3072 -nodes -subj "/CN=gpu-b.example" \
      -keyout gpu-b.key -out gpu-b.csr
+   printf "subjectAltName=DNS:gpu-b.example\n" > gpu-b.ext
    openssl x509 -req -in gpu-b.csr -CA cluster-ca.pem -CAkey cluster-ca.key -CAcreateserial \
-     -days 825 -out gpu-b.pem -extfile <(printf "subjectAltName=DNS:gpu-b.example")
+     -days 825 -out gpu-b.pem -extfile gpu-b.ext
    ```
 
    Do the same for the gateway (`gw.example`). Use `IP:192.0.2.10` in place of `DNS:...` for a

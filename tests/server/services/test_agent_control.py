@@ -105,3 +105,50 @@ def test_it_knows_exactly_the_v1_paths():
     assert all(control.knows(p) for p in (AgentPaths.REGISTER, AgentPaths.REPORT,
                                            AgentPaths.POLL_COMMANDS))
     assert not control.knows("/agent/v1/register")
+
+
+class TestWatch:
+    """The route table's ``Watch`` on the run secret's listener, once given its source."""
+
+    @staticmethod
+    def _serving():
+        from omnia_infer.inference.serving.routing.table import (
+            ModelRoutes,
+            RecordedRouteTableSource,
+            RouteTableSnapshot,
+        )
+
+        control = _control()
+        control.serve_routes(RecordedRouteTableSource(
+            [RouteTableSnapshot(9, 2, (ModelRoutes("m", "gpu"),))]))
+        return control
+
+    async def test_the_run_secret_reads_the_table(self):
+        from omnia_infer.inference.serving.routing.table import RoutePaths
+
+        reply = await self._serving().call(RoutePaths.WATCH, BEARER,
+                                           b'{"known_epoch": 9, "wait_seconds": 1}')
+        assert reply == {"epoch": 9, "version": 2,
+                         "models": [{"model": "m", "mode": "MODE_GPU"}]}
+
+    async def test_a_node_credential_is_refused(self):
+        with pytest.raises(AgentDenied) as refused:
+            await self._serving().watch(b"{}", node="gpu-b")
+        assert refused.value.status == 403
+
+    @pytest.mark.parametrize("body", [b"[]", b'{"wait_seconds": "NaN"}', b"not json"])
+    async def test_a_malformed_body_is_400(self, body):
+        from omnia_infer.inference.serving.routing.table import RoutePaths
+
+        with pytest.raises(AgentDenied) as refused:
+            await self._serving().call(RoutePaths.WATCH, BEARER, body)
+        assert refused.value.status == 400
+
+    async def test_without_a_source_it_is_not_a_path(self):
+        from omnia_infer.inference.serving.routing.table import RoutePaths
+
+        control = _control()
+        assert not control.knows(RoutePaths.WATCH)
+        with pytest.raises(AgentDenied) as refused:
+            await control.call(RoutePaths.WATCH, BEARER, b"{}")
+        assert refused.value.status == 404

@@ -1,5 +1,6 @@
 """``ControlService``: ``GET /admin/status`` (every model and mode: where it runs, its offload),
-``POST /admin/warm``/``/stop`` (per device).
+``POST /admin/warm``/``/stop`` (per device), and ``GET /admin/routes`` (the route table, D20,
+as ``omnia.routing.v1`` writes it).
 
 Each replica's ``argv`` is shown to an admin token only: it holds the server's own paths (its
 home, the engine's interpreter, the weights), which a token that may only use the server has no
@@ -15,9 +16,11 @@ from typing import TYPE_CHECKING, Optional, Sequence
 from omnia_infer.client.codec import Codec
 from omnia_infer.client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
 from omnia_infer.core.errors import BadRequest
+from omnia_infer.inference.serving.routing.table.routes import ROUTING_WIRE
 
 if TYPE_CHECKING:
     from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving.routing.table.source import RouteTableSource
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.jobs import JobBoard
 
@@ -28,8 +31,11 @@ _DEVICES = frozenset({"cpu", "gpu"})
 
 class ControlService:
     def __init__(self, model_manager: "ModelManager", installed_models: "InstalledModels",
-                job_board: "JobBoard", version: str, model_filter_raw: str = "") -> None:
+                job_board: "JobBoard", version: str, model_filter_raw: str = "", *,
+                routes: Optional["RouteTableSource"] = None) -> None:
+        """``routes``: the route table (None: the manager's own)."""
         self.model_manager = model_manager
+        self._routes = routes
         self.installed_models = installed_models
         self.job_board = job_board
         self.version = version
@@ -65,3 +71,8 @@ class ControlService:
         if device is not None and device not in _DEVICES:
             raise BadRequest(f"device must be \"cpu\" or \"gpu\", not {device!r}")
         return await self.model_manager.stop_all("asked to stop", device=device)
+
+    def routes(self) -> dict:
+        """The route table now, as proto3 JSON (``omnia.routing.v1.RouteTableSnapshot``)."""
+        source = self._routes if self._routes is not None else self.model_manager.routes
+        return ROUTING_WIRE.encode(source.current())

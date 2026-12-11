@@ -147,6 +147,14 @@ class Worker:
     def device(self) -> Optional["Device"]:
         return self._device if self.running else None
 
+    def address(self) -> tuple[str, bool]:
+        """Where its requests go: ``(base URL, proxied)``, its node agent's proxy for a run on
+        another machine, else its loopback port."""
+        target: Optional["ReplicaTarget"] = getattr(self._group, "target", None)
+        if target is not None:
+            return target.url(""), True
+        return f"http://127.0.0.1:{self.port}", False
+
     @property
     def pid(self) -> int:
         """Its run's leader (on POSIX also its group's id); 0 when there is none."""

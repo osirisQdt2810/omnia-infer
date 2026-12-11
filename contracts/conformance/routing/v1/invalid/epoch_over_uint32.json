@@ -1,0 +1,7 @@
+{
+  "input": {
+    "epoch": 4294967296
+  },
+  "message": "RouteTableSnapshot",
+  "reason": "integers are uint32"
+}

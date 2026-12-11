@@ -79,3 +79,40 @@ def test_gpus_names_only_gpus_this_machine_has(tmp_path, three_gpus):
 def test_an_unknown_layout_is_a_config_error(tmp_path):
     with pytest.raises(ConfigError, match="--agents"):
         Container(tmp_path, agents="everywhere")
+
+
+def test_per_gpu_serves_the_route_table_and_counts_its_watches(tmp_path, three_gpus):
+    from omnia_infer.inference.serving.routing.table import RoutePaths
+
+    container = Container(tmp_path, agents="per-gpu")
+    assert container.agent_control.knows(RoutePaths.WATCH)
+    assert "omnia_infer_route_table_watchers" in container.metrics.render()
+
+
+def test_local_serves_no_route_table_and_its_metrics_are_unchanged(tmp_path):
+    container = Container(tmp_path)
+    assert container.agent_control is None
+    assert "route_table" not in container.metrics.render()
+
+
+async def test_shutdown_answers_a_pending_watch_first(tmp_path):
+    import asyncio
+
+    container = Container(tmp_path)
+    routes = container.model_manager.routes
+    known = routes.current()
+    waiting = asyncio.ensure_future(routes.watch(known.epoch, known.version, 30.0))
+    await asyncio.sleep(0.01)
+    order = []
+    real_close = routes.close
+    routes.close = lambda: (order.append("routes"), real_close())
+    real_shutdown = container.model_manager.shutdown
+
+    async def shutdown(*args):
+        order.append("models")
+        await real_shutdown(*args)
+
+    container.model_manager.shutdown = shutdown
+    await container.model_manager_shutdown()
+    assert order == ["routes", "models"]
+    assert await asyncio.wait_for(waiting, 0.5) is known

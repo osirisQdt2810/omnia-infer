@@ -1,0 +1,9 @@
+{
+  "input": {
+    "replicas": {
+      "key": "a/1"
+    }
+  },
+  "message": "ModelRoutes",
+  "reason": "a repeated field is a list"
+}

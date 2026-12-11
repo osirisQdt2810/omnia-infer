@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.core.wire import WireError
 from omnia_infer.devices import Device, Eligibility, EligibilityCode
 from omnia_infer.inference.agents.messages import (
     DeviceReport,
@@ -41,7 +42,6 @@ from omnia_infer.inference.agents.protocol import (
     Snapshot,
     UnloadCommand,
 )
-from omnia_infer.inference.agents.wire import WireError
 from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
 from omnia_infer.inference.engines.launch import WorkerLaunch
 

@@ -1,0 +1,29 @@
+{
+  "comment": "An unknown mode, state or saturation reads as unspecified: the row is unroutable, the replica is never chosen, the profile shadows.",
+  "expected": {
+    "model": "m",
+    "profile": {
+      "picker": "max_score"
+    },
+    "replicas": [
+      {
+        "key": "a/1"
+      }
+    ]
+  },
+  "input": {
+    "mode": "MODE_NPU",
+    "model": "m",
+    "profile": {
+      "picker": "max_score",
+      "saturation": "SATURATION_MODE_LOUD"
+    },
+    "replicas": [
+      {
+        "key": "a/1",
+        "state": "ROUTE_STATE_PAUSED"
+      }
+    ]
+  },
+  "message": "ModelRoutes"
+}

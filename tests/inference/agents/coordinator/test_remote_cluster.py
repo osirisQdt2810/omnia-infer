@@ -6,6 +6,7 @@ failure the design names is injected and its outcome checked."""
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 import time
 
@@ -18,9 +19,15 @@ from tests.helpers import group_alive, until
 LEASE = 1.0
 WAIT = 120.0
 
-# Linux and Windows only: CI's macOS runner, about four times slower with processes, has no room
-# for these nine clusters in its 15 minutes; the swap test's node leg runs a node agent there.
-pytestmark = pytest.mark.skipif(sys.platform == "darwin", reason="CI's macOS time budget")
+# Not on CI's macOS runner: about four times slower with processes, it has no room for these
+# nine clusters in its 15 minutes (the swap test's node leg runs a node agent there); a Mac run
+# by hand runs them. A test may wait out WAIT up to three times: its own ceiling is above that,
+# so a failed wait reports its own assertion, not the session's 180 s timeout.
+pytestmark = [
+    pytest.mark.skipif(sys.platform == "darwin" and os.environ.get("CI") == "true",
+                       reason="CI's macOS time budget"),
+    pytest.mark.timeout(int(3 * WAIT + 60)),
+]
 
 
 @pytest.fixture

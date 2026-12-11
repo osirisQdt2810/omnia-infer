@@ -3,6 +3,8 @@
     UpstreamCall      method, path, body, headers, streaming (a value)
     ModelResolver     a request -> the model and mode it runs on (its ``model``, its mode header)
     VoiceDirectory    voices of a TTS model, from the catalog
+    Forwarder         what a request is forwarded through (the coordinator's ModelManager in
+                      process): the gateway never names the coordinator (L15)
     InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a worker, with
                       the request's id (``X-Request-Id``) for the engine to adopt
 """
@@ -11,7 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from typing import TYPE_CHECKING, Mapping, Optional
+from typing import TYPE_CHECKING, Mapping, Optional, Protocol
 
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
@@ -20,7 +22,9 @@ from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving import EngineBusy, LoadTimeout, QueueFull, Saturated
+from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, QueueFull
+from omnia_infer.inference.serving.routing.saturation import Saturated
+from omnia_infer.inference.serving.routing.table.source import EnsureRefused
 from omnia_infer.server.services.failures import (
     EngineBusyFailure,
     GpuUnavailable,
@@ -32,7 +36,6 @@ from omnia_infer.server.services.failures import (
 if TYPE_CHECKING:
     from omnia_infer.core.errors import InferFailure
     from omnia_infer.inference.catalog import ModelCatalog
-    from omnia_infer.inference.serving import ModelManager
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.metrics import GatewayMetrics
 
@@ -122,8 +125,17 @@ class VoiceDirectory:
         return VoiceList(model=spec.id, voices=voices)
 
 
+class Forwarder(Protocol):
+    """Forwards one request to a replica of ``ref``, starting one first if none runs."""
+
+    async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
+                      headers: dict) -> tuple:
+        """``(response, worker)``."""
+        ...
+
+
 class InferenceService:
-    def __init__(self, model_manager: "ModelManager", resolver: ModelResolver,
+    def __init__(self, model_manager: Forwarder, resolver: ModelResolver,
                 installed_models: "InstalledModels", metrics: "GatewayMetrics") -> None:
         self.model_manager = model_manager
         self.resolver = resolver
@@ -165,7 +177,7 @@ class InferenceService:
             return await self.model_manager.forward(ref, call.method, call.path, call.body,
                                                     self._forwarded(call.headers, context))
         except (Saturated, LoadTimeout, QueueFull, InsufficientMemory, DevicesInUse,
-                EngineBusy) as exc:
+                EnsureRefused) as exc:
             failure = self._refusal(ref, exc)
             self.metrics.refused(ref, failure.code)
             raise failure from exc

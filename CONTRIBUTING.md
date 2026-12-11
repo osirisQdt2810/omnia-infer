@@ -68,6 +68,7 @@ src/omnia_infer/
 │   ├── registry.py        Registry[T]: the one name → class mechanism
 │   ├── errors.py          ConfigError; InferFailure (code + HTTP status) and the generic refusals
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
+│   ├── wire.py            ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON (D10)
 │   ├── home/              resolver, layout, lock, tables ([devices]/[queue]/[logging]), hand_models
 │   ├── process/           tree, posix_group, windows_job, loopback_port, library_path, output
 │   └── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
@@ -85,17 +86,19 @@ src/omnia_infer/
 │   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
 │   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
 │   │                      (NodeAgent), supervisor (SupervisingAgent), local (LocalAgent: this
-│   │                      machine, in-process), protocol (the agent protocol v1), wire
-│   │                      (ProtoJson); coordinator/ (directory, session, run, remote, fleet,
+│   │                      machine, in-process), protocol (the agent protocol v1);
+│   │                      coordinator/ (directory, session, run, remote, fleet,
 │   │                      dataplane: the routes to other machines' proxies) and host/
 │   │                      (runtime, link, book, proxy: a node's data port, ledger: its
 │   │                      orphans): its two sides, apart
 │   ├── install/           L3 · engine, model, disk_space; state/ (+ holdings: what a node
 │   │                      reports installed), env/, fetch/
-│   ├── serving/           L3 · model_manager (the coordinator), metrics; replicas/ (worker,
-│   │                      pool, request_queue); scheduling/ (placement, agent_views,
-│   │                      idle_reaper); routing/ (base, request, affinity, saturation,
-│   │                      router; filters/ scorers/ pickers/, one plugin per module)
+│   ├── serving/           L3 · model_manager (the coordinator), publisher (its route table),
+│   │                      metrics; replicas/ (worker, pool, request_queue); scheduling/
+│   │                      (placement, agent_views, idle_reaper); routing/ (base, request,
+│   │                      affinity, saturation, router, chooser; filters/ scorers/ pickers/,
+│   │                      one plugin per module; table/: the route table's messages and
+│   │                      RouteTableSource)
 │   └── bench/             L1 · measuring any OpenAI-compatible endpoint from outside: plan,
 │                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
@@ -163,7 +166,12 @@ tree, that it reports a planted violation):
   `LocalAgent`: which agent the coordinator talks to is decided in one place, any other given to
   it as a factory (L12). The agent protocol's two sides, `inference/agents/coordinator/` and
   `inference/agents/host/`, never import each other, wherever the statement sits: they meet only
-  on the wire (L14).
+  on the wire (L14). The gateway's side of the route table (`inference/serving/routing/`,
+  `server/services/inference.py`, `server/api/routes/openai/`) never imports the coordinator
+  (`inference.serving.model_manager`, `.publisher`, `.scheduling`), the agents, nor the
+  `inference.serving` package root that re-exports them, wherever the statement sits: it reads
+  routes only through a `RouteTableSource` (L15). `inference/serving/replicas/pool.py` is the
+  one module on both sides until 0.18.
 - **Concurrency** (`test_concurrency.py`, C1). The API, the services, serving and the agents
   import no thread or process pool (`threading`, `concurrent`, `multiprocessing`): see
   [Concurrency](#concurrency).
@@ -222,8 +230,8 @@ A seam between processes is a schema plus conformance vectors (architecture D10,
 repository root:
 
 - `contracts/omnia/agent/v1/agent.proto` is the agent protocol v1, the source of truth;
-  `agent.descriptor.json` beside it is its descriptor set (`buf build contracts
-  --exclude-source-info --as-file-descriptor-set -o
+  `agent.descriptor.json` beside it is its descriptor set (`buf build contracts --path
+  contracts/omnia/agent/v1/agent.proto --exclude-source-info --as-file-descriptor-set -o
   contracts/omnia/agent/v1/agent.descriptor.json`), and `PROCESS.md` the agent process's
   contract (argv, env, exit codes, signals). `buf` is a CI tool only: `buf lint`, `buf
   breaking` (`WIRE_JSON`) and "the descriptor is up to date" run there.
@@ -239,6 +247,19 @@ repository root:
   `python -m omnia_infer` wherever `serve` or a test starts an agent. Any implementation must
   pass it, as the Python one does on every CI leg; `omnia-infer fake-engine` gives it engines
   with no model behind them.
+
+- `contracts/omnia/routing/v1/routing.proto` is the route table (D20): its messages and its
+  `Watch` long-poll, mirrored by `inference/serving/routing/table/` and written by the same
+  `ProtoJson` (`core/wire.py`), with its own descriptor set, built the same way: `buf build
+  contracts --path contracts/omnia/routing/v1/routing.proto --exclude-source-info
+  --as-file-descriptor-set -o contracts/omnia/routing/v1/routing.descriptor.json`.
+  `contracts/conformance/routing/v1/` adds `requests/` (what a request reads as) and
+  `decisions/` (which replica each request goes to, and why): routing decisions are a contract
+  (D21), replayed bit for bit. Its swap test (`tests/contracts/test_routing_swap.py`) runs a
+  reader in its own process: `OMNIA_INFER_ROUTE_READER_COMMAND` (a JSON argv prefix; hidden,
+  test only) replaces `python -m tests.fakes.route_reader`.
+- `contracts/conformance/engine/v1/gauges/` pins what an agent reads from an engine's own load
+  figures.
 
 v1 changes only additively (new fields, new enum values, new oneof members); anything else is a
 v2, served beside v1 at its own paths for a release.

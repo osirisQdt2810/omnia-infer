@@ -14,6 +14,7 @@ from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.serving import EngineBusy, LoadTimeout, ModelManager, QueueFull
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.routing.table import EnsureRefused
 from omnia_infer.server.services.failures import (
     EngineBusyFailure,
     GpuUnavailable,
@@ -226,6 +227,12 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
         running = True
         starting = False
         streams = 0
+        replica_id = "qwen#1"
+        generation = 1
+        device = None
+
+        def address(self):
+            return "http://127.0.0.1:1", False
 
         async def send(self, method, path, body, headers):
             return "answered"
@@ -284,6 +291,7 @@ class TestTheRequestId:
     (LoadTimeout("slow"), "model_not_ready"),
     (QueueFull("full"), "queue_full"),
     (EngineBusy("taken"), "engine_busy"),
+    (EnsureRefused("no seat"), "engine_busy"),
     (DevicesInUse.everywhere(), "gpu_unavailable"),
 ])
 async def test_each_refusal_is_counted_with_its_code(error, code):

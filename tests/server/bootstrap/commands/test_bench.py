@@ -122,3 +122,17 @@ def test_an_interrupted_run_prints_its_summary_and_exits_130(capsys, monkeypatch
     monkeypatch.setattr(BenchRunner, "run", lambda self: BenchResult((), 0.0, 1.0, True))
     code, lines, _err = _bench(capsys, "http://127.0.0.1:1", "--quiet")
     assert code == 130 and _summary(lines)["interrupted"] is True
+
+
+def test_a_baseline_runs_first_and_the_overhead_is_reported(capsys):
+    with FakeStreamingEngine() as base, FakeStreamingEngine(delay=0.002) as gateway:
+        code, lines, err = _bench(capsys, gateway.url, "--baseline-url", base.url,
+                                  "--requests", "4", "--mode", "gpu")
+    assert code == 0
+    assert [line["event"] for line in lines] == ["bench_start", "summary", "bench_start",
+                                                 "summary", "overhead"]
+    assert lines[0]["url"] == base.url and lines[2]["url"] == gateway.url
+    assert set(lines[-1]) == {"event", "ttft_p50_ms", "ttft_p99_ms", "e2e_p99_ms",
+                              "share_of_p99_ttft", "trigger_met"}
+    assert "x-omnia-mode" not in {k.lower() for h in base.received for k in h}
+    assert "overhead" in err

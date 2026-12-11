@@ -503,6 +503,7 @@ which pod to send to and then sends the bytes itself (section 6.11).
 | Desired state: which replicas should exist, where | coordinator | soft; optionally journaled | agents' reports + policy |
 | Observed state: devices, replicas, load | agents (truth), coordinator (cache) | soft | heartbeats |
 | Weights and engine envs on a node | agent | durable on that node's disk | the agent scans its disk (stat by pinned size, as 0.7.6 does) |
+| Route table: each model's replicas, profile and limits (0.15) | coordinator | soft | rebuilt from the pools and the agents' reports at every read |
 | Request queues, doors, in-flight counts | gateway | soft | lost on gateway restart (clients retry) |
 | KV block index | router | soft | engines' KV events (and a full re-sync on reconnect) |
 | KV cache contents | engines and KV tiers | soft (a cache) | recomputed on a miss |
@@ -629,6 +630,22 @@ coordinator to place one and holds the request in the model's waiting room, exac
 the routing profiles and admission limits, so `config.toml` is read by the coordinator alone and
 a gateway in another language would never parse it (section 6.13).
 
+*As built in 0.15* (D20). The coordinator's `RoutePublisher` is the in-process
+`RouteTableSource`: it builds a model's row from its pool at each read (its replicas in the
+pool's order, `READY` once started and `STARTING` while starting, each with its node, device,
+address and the engine gauges its agent last reported; the profile, absent for a pool of one
+replica; the limits; whether the pool drains), so in process the table is never stale. Every
+pool chooses over the row its source gives (`WorkerPool._routes`; its own row while
+unregistered). Out of process, the whole table is a state-of-the-world snapshot, versioned
+within a random epoch per coordinator run (a version only when its content changed), served by
+`Watch` (`POST /omnia.routing.v1.RouteTable/Watch`, a long-poll answered at once for another
+epoch or an older version, else on a change or after at most 30 s) on the run secret's control
+listener (`serve --agents per-gpu`); a node's credential never reads it, and a desktop serves
+none. A watcher looks again every 0.5 s besides the pools' change signal, so an external
+reader is at most that tick, one agent heartbeat (1 s on this host, a fifth of the lease for a
+node) and its round trip behind. Admission and the send stay in `WorkerPool` until 0.18: only the
+choice moved behind the table.
+
 **Evolution.** Today's `server.api` + `server.services.inference` become the gateway. Today's
 `ModelManager` + `Placement` + `IdleReaper` become the coordinator. Today's `Worker` +
 `WorkerLauncher` + `devices` become the agent. In phase 1 all three are one process.
@@ -736,6 +753,18 @@ one, so 4 to 5 requests) even with its room full and the other's still open, and
 was refused (seen at 48 clients over 2 replicas). The saturation detector still judges every
 replica, full or not, so `shadow` and `enforce` mean what they meant; a pool of one replica has
 no router and is unchanged.
+
+**Since 0.15.** The choice is `RouteChooser`'s (`routing/chooser.py`), one per pool, over the
+pool's route-table row and the gateway's own counts (`ReplicaCount`: load, waiting, a full
+room): only `READY` replicas the gateway counts, in table order; none while the row drains (the
+pool has already waited at its door); with no profile, the least loaded, ties to the first, the
+body never read and nothing recorded; else the profile's `Router`, built once per profile and
+rebuilt only when it changes, its affinity memory kept. A reader facing a profile it cannot
+build (an unknown plugin from a newer coordinator, or no scorer above weight 0) falls back to
+the default profile with one warning and counts it (`fallbacks`): section 6.2's original
+design, for readers in other processes; the coordinator itself still refuses such a
+`[routing]` at start. An oracle property test proves the choice is 0.14's over the same
+candidates, and the decision vectors pin it for any reader (D21).
 
 ### 6.3 Coordinator: scheduling and placement across nodes
 
@@ -1134,6 +1163,12 @@ reasons `unreachable` and `revoked`; without `[nodes]` `/metrics` is byte-equal 
 platform, proxy, report age, devices, replicas and holdings; `/admin/status` keeps its shape, a
 replica's `device` reading `gpu-b/nvidia:0` on a node.
 
+*As built in 0.15:* `GET /admin/routes` (admin scope, not in the client) shows the route table
+as `omnia.routing.v1` writes it. With `--agents per-gpu`, `/metrics` gains
+`omnia_infer_route_table_watches_total{outcome}` (`changed`, `unchanged`),
+`omnia_infer_route_table_watchers` and `omnia_infer_route_table_version`; a desktop's `/metrics`
+is byte-equal to 0.14's.
+
 **Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
 crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans
 (admission, routing decision with its scores, queue wait, load wait, upstream time to first
@@ -1317,6 +1352,27 @@ what the gateway adds is counted; `bench` also gains `omnia_infer_process_cpu_se
 | **Tokenizer for prefix hashing** (0.17) | only as part of a native gateway | tokenisation above 1 ms p99 per request, or above 20% of gateway CPU | first the engine's render endpoint or HF `tokenizers` (already Rust) in-process, then a process pool |
 | **KV block index** (0.17) | a Go or Rust indexer, as llm-d's | KV event ingest above about 50 000 blocks/s, or index memory over budget | the same `kv.v1` events in front of it |
 
+**The recorded baseline (0.15).** `bench --overhead` is `bench --baseline-url`: the same plan
+straight to an engine, then through the gateway, with an `overhead` line (TTFT p50 and p99 and
+E2E p99 added; the share of p99 TTFT; whether the trigger above is met). The rig,
+`tests/fakes/overhead.py`, serves the `/v1` surface (chat router, inference service, telemetry
+middleware) over a pool of two `fake-engine` replicas with the default routing profile, so every
+request is routed, and measures the gateway's own CPU per 1000 requests (`time.process_time()`;
+bench runs in another process). 3000 requests at concurrency 8 and 16 tokens each, the median
+of three interleaved runs per version, on an otherwise idle laptop (Apple silicon,
+Python 3.13):
+
+| Version | TTFT added, p50 | TTFT added, p99 | Gateway CPU per 1000 requests |
+|---|---|---|---|
+| 0.14.0 | 4.82 ms | 5.84 ms | 0.832 s |
+| 0.15.0 | 4.83 ms | 5.19 ms | 0.834 s |
+
+0.15 adds 0.01 ms at p50 over 0.14 (the bound was 0.2 ms): building the route-table row per
+request costs nothing measurable. Neither is near the trigger (10 ms at these TTFTs). On a
+shared Linux server under a load average above 70 on 48 cores, the same rig measured 80 to
+130 ms added at p50 for both versions alike: what a busy host's scheduler adds, not the
+gateway; the numbers that count are taken on a quiet host.
+
 **What stays Python.** The **coordinator** (registry, placement, idle and scale policy, tokens
 and quotas) works at a seconds scale, like the control loops of Ray Serve, Dynamo and LMCache,
 none of which was rewritten for speed: it stays Python for good. The **node agent** is process
@@ -1341,7 +1397,7 @@ contract. Version numbers are indicative.
 | **0.13 Agents on localhost (phase 2)** (shipped in 0.13.0; the data path goes direct to each replica's port, the agent proxy moving to 0.14 (D3); v1 sends whole snapshots, has only `place`/`unload`, and adopts nothing; the scenario vectors cover the coordinator's side and the swap suite, a test module driven by `OMNIA_INFER_AGENT_COMMAND`, the agent's, so no `omnia-infer conformance` command yet; the `buf` CI job lands in its own change) | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests. **The contract work (D10, D16):** `contracts/omnia/agent/v1/agent.proto` with its descriptor set checked in and the wire dataclasses verified against it; Connect-style paths (`/omnia.agent.v1.AgentControl/...`); conformance vectors and goldens; the process contract (`PROCESS.md`: argv, env, exit codes, signals); `OMNIA_INFER_AGENT_COMMAND` to run any agent executable; `--fake-devices`; `omnia-infer fake-engine` as a command | killing an agent moves its models elsewhere within one lease; no request is lost that had not started; the agent suite passes against the Python agent run as an external process (through `OMNIA_INFER_AGENT_COMMAND`) on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
 | **0.14 Remote agents (phase 3)** (shipped in 0.14.0; the agent keeps `--coordinator` rather than `--join`; installs stay the operator's on each node, reported in snapshots; the cluster is homogeneous (one OS and accelerator family, one minor version); `max_gpus` is a cluster-wide cap (D19); no adoption, no mTLS; the fetch, locality, flakiness and engine-suite items move to 0.14.1) | node tokens with rotation; TLS both ways; `[nodes]` and `serve --agents none`; the agent proxy data path with its unsent marker; per-node install state (`installed`) and placement by holdings; host-neutral launch specs (`${OMNIA_HOME}`, `${OMNIA_MODELS}` resolved by the agent); node-qualified device ids; `/admin/nodes` and node metrics; a node agent that never exits when cut off, and sweeps its orphans (Linux) | a two-host cluster serves the catalog; a killed or partitioned node's models move to another node within a lease, with no unstarted request lost; `buf breaking` shows no break from 0.13; the swap suite's node leg passes on Linux, macOS and Windows CI |
 | **0.14.1 Node installs** | `fetch`/`prepare` and their job events as additive v1 fields; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement (a node that already has the weights); flakiness score; the engine conformance suite and gauge vectors | weights are fetched from the origin once per cluster; every shipped engine and stdlib worker passes the engine suite |
-| **0.15 Route-table seam** | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
+| **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `WorkerPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
 | **0.16 Tenancy** | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
 | **0.17 Cache-aware** | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
 | **0.18 Gateway workers** (gated) | `serve --gateways N`: a coordinator process and N gateway processes on one shared socket, the route table by long-poll, load counts merged by the coordinator (section 6.13) | **built only when** `bench --overhead` on a real server shows the gateway adding more than 10 ms or 5% of p99 TTFT, or the target load is not met with ≤ 4 workers; then near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
@@ -1715,7 +1771,8 @@ fields ignored, a missing field means the default) already match proto3. *Agains
 dataclasses must mirror the schema by hand (the test catches drift); proto3 JSON constrains the
 messages (no 64-bit integers, which it writes as strings; every default the zero value; unions as
 `oneof`); and JSON costs more bytes and parsing per message than binary, irrelevant at tens of
-agents.
+agents. *Note (0.15):* `ProtoJson`, the one writer of every such protocol, lives in `core/wire.py`,
+so the pure routing package (L13) writes `routing.v1` with it.
 
 **D11. The gateway counts load itself.** *For:* at dispatch time the gateway knows exactly what
 it has sent and not yet seen finish (requests, and prompt tokens not yet prefilled), while engine
@@ -1789,6 +1846,32 @@ LRU unloading and draining keep their meaning across them. A node limits itself 
 stays exactly what it was; *Against:* no per-node budget; a model that only some nodes hold can
 find the cap taken by models on others: an idle one gives its place up, a busy one makes it
 `engine_busy` until it is idle.
+
+**D20. The route table (0.15).** The coordinator publishes every model's replicas, routing
+profile and admission limits as one table (`omnia.routing.v1`), and the gateway reads routes
+only through a `RouteTableSource` (L15). In process the rows are built live from the pools at
+each read, so the table is never stale; out of process it is a state-of-the-world snapshot by
+long-poll (`Watch`), never deltas, versioned within a random epoch per coordinator run, with a
+stated staleness bound (a 0.5 s tick, one heartbeat, a round trip). A reader keeps its last
+table while it cannot connect, adopts a new epoch whatever its version, and falls back to the
+default profile when a profile names a plugin it does not know (the coordinator still stops at
+start on a bad `[routing]`, as since 0.12). *For:* the gateway can leave the coordinator's
+process (0.18) and be written in another language without parsing `config.toml`; a whole
+snapshot needs no ordering or resync logic; the rows carry only what a choice reads.
+*Against:* the table is rebuilt per request in process (one small allocation per replica,
+measured in section 6.13) and, while gauges move, its version grows about once per heartbeat;
+`WorkerPool` stays on both sides until admission moves (0.18).
+
+**D21. Routing decisions are a contract (0.15).** A request reads as the canonical prompt text
+(Python's `json.dumps(sort_keys=True)` for tools and non-text parts: ASCII only, `", "` and
+`": "`, Python's float repr; WTF-8 for lone surrogates; a 1 MiB cap; a `{` within the first 256
+bytes), hashed in chained 512-character chunks; weighted totals are IEEE-754 doubles summed in
+the profile's order; ties go to the first replica in table order, and a reason's margin tie to
+the scorer written first. `contracts/conformance/routing/v1/` pins each rule with request and
+decision vectors, replayed bit for bit. *For:* any reader, in any process or language, chooses
+exactly as the gateway does, and a change of behaviour shows in a vector's diff. *Against:* the
+canonical text is Python-shaped, a known tax on a native router (it must reproduce `json.dumps`
+and Python's float repr).
 
 ---
 

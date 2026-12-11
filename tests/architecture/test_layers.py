@@ -1,4 +1,4 @@
-"""Layer rules (L1-L14): a higher layer may import a lower one, never the other way. A cycle, or
+"""Layer rules (L1-L15): a higher layer may import a lower one, never the other way. A cycle, or
 a low-level package reaching up, is how "the engine knows about the API" slips in a line at a
 time; these checks fail the build the day it does.
 
@@ -82,6 +82,14 @@ ROUTING_REACH = ("core", "client", "inference.serving.routing")
 AGENT_SIDES = {"inference/agents/coordinator/": "inference.agents.host",
                "inference/agents/host/": "inference.agents.coordinator"}
 #: L10: packages that only group units.
+#: L15: the gateway's side of the route table: what never names the coordinator (D20).
+GATEWAY = ("inference/serving/routing/", "server/services/inference.py",
+           "server/api/routes/openai/")
+#: ... below these (the coordinator, placement, the agents) ...
+COORDINATOR = ("inference.serving.model_manager", "inference.serving.publisher",
+               "inference.serving.scheduling", "inference.agents")
+#: ... nor this package's root, which re-exports the coordinator.
+SERVING_ROOT = "inference.serving"
 GROUPING_INITS = ("inference/__init__.py", "server/__init__.py",
                   "server/api/routes/__init__.py")
 
@@ -224,10 +232,32 @@ def agent_sides_apart(tree: SourceTree) -> list[str]:
     return bad
 
 
+# --- L15 ---------------------------------------------------------------------------------------
+def gateway_apart_from_the_coordinator(tree: SourceTree) -> list[str]:
+    """The gateway reads routes only through the route table (``RouteTableSource``): wherever an
+    import sits, the router, the ``/v1`` service and its routes never name the coordinator,
+    placement or the agents, nor the ``inference.serving`` root that re-exports them, so the
+    coordinator can move to another process (0.18) without touching them. The one module on
+    both sides until then is ``inference/serving/replicas/pool.py``."""
+    root = root_name()
+    never = tuple(f"{root}.{name}" for name in COORDINATOR)
+    package = f"{root}.{SERVING_ROOT}"
+    bad = []
+    for module in tree.modules:
+        if not module.rel.as_posix().startswith(GATEWAY):
+            continue
+        for imp in module.imports:
+            hit = any(t == n or t.startswith(n + ".") for t in imp.targets for n in never)
+            if hit or imp.targets[0] == package:
+                bad.append(f"{module.rel}: imports {imp.targets[0]}; the gateway reads the "
+                           "coordinator only through the route table")
+    return bad
+
+
 CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
           "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing,
           "L12": local_agent_outside_the_coordinator, "L13": routing_purity,
-          "L14": agent_sides_apart}
+          "L14": agent_sides_apart, "L15": gateway_apart_from_the_coordinator}
 
 
 def test_every_unit_has_a_layer():
@@ -295,9 +325,23 @@ _VIOLATIONS = {
             "inference/agents/host/__init__.py": "",
             "inference/agents/host/b.py":
                 "def f():\n    import omnia_infer.inference.agents.coordinator.a\n"},
+    "L15": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
+            "inference/serving/routing/__init__.py": "",
+            "inference/serving/routing/x.py":
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
+                "    from omnia_infer.inference.serving.model_manager import ModelManager\n",
+            "server/__init__.py": "", "server/services/__init__.py": "",
+            "server/services/inference.py":
+                "from omnia_infer.inference.serving import QueueFull\n"
+                "from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout\n",
+            "server/api/__init__.py": "", "server/api/routes/__init__.py": "",
+            "server/api/routes/openai/__init__.py": "",
+            "server/api/routes/openai/chat.py":
+                "def f():\n    import omnia_infer.inference.agents.node\n",
+            "server/services/other.py": "from omnia_infer.inference.serving import X\n"},
 }
 _EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2,
-                  "L13": 2, "L14": 2}
+                  "L13": 2, "L14": 2, "L15": 3}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

@@ -42,7 +42,7 @@ from omnia_infer.inference.catalog.offer import (
 from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
-from omnia_infer.inference.serving import ModelManager, ServingMetrics
+from omnia_infer.inference.serving import ModelManager, RouteTableMetrics, ServingMetrics
 from omnia_infer.server.api.policy import Lockout
 from omnia_infer.server.services.admin import (
     ControlService,
@@ -168,6 +168,10 @@ class Container:
             metrics=self.serving_metrics, agent_factory=agent_factory)
         if self.agent_directory is not None:
             self.agent_directory.on_lost(lambda _agent_id: self.model_manager.revive())
+        if self.agent_control is not None:
+            # This host's agents' listener serves the route table too; a desktop never does.
+            self.agent_control.serve_routes(self.model_manager.routes)
+            RouteTableMetrics(self.metrics, self.model_manager.routes)
         self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
                                             self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
@@ -189,7 +193,8 @@ class Container:
         self.settings_service = SettingsService(self.home.settings_file)
         self.control_service = ControlService(self.model_manager, self.installed_models,
                                               self.job_board, self.version,
-                                              self.model_filter.raw)
+                                              self.model_filter.raw,
+                                              routes=self.model_manager.routes)
         self.node_service = NodeService(self.agent_directory)
 
         self.model_resolver = ModelResolver(self.installed_models)
@@ -378,10 +383,12 @@ class Container:
             await self.node_listener.start()
 
     async def model_manager_shutdown(self) -> None:
-        """Stop the idle reaper, then every model. With agents: no agent lost from here on is
+        """Answer every route-table watch at once (a long-poll never holds the shutdown), stop
+        the idle reaper, then every model. With agents: no agent lost from here on is
         revived, each of this host's agents stops its own models and exits, every run on a
         node is unloaded over its still open listener, then that listener closes, the routes
         to the nodes are let go, and the lease watch stops."""
+        self.model_manager.routes.close()
         if hasattr(self, "idle_reaper"):
             await self.idle_reaper.stop()
         if self.agent_directory is not None:

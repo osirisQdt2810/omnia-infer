@@ -1,0 +1,109 @@
+"""``WorkerPool`` and the route table: it chooses over the row its source gives (a row listing
+one of two running replicas sends everything there), its own row while unregistered, never
+reads the body of a one-replica pool, and its own row says its replicas, limits and drain."""
+
+from __future__ import annotations
+
+import dataclasses
+
+from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.home.tables import RoutingSettings
+from omnia_infer.inference.engines.gauges import EngineLoad
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.routing import RouteRequest
+from omnia_infer.inference.serving.routing.table import (
+    RecordedRouteTableSource,
+    RouteState,
+    RouteTableSnapshot,
+)
+from tests.helpers import FakeWorkers, until
+from tests.inference.serving.replicas.test_pool import CountingPlace
+
+REF = ModelRef("m", Mode.GPU)
+
+
+def _pool(tmp_path, **kwargs) -> WorkerPool:
+    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+                      max_replicas=2, max_concurrency=4, **kwargs)
+
+
+async def _running(pool: WorkerPool, n: int = 2) -> None:
+    for index in range(n):
+        worker, _queue = pool._new_replica()
+        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
+        await worker.started()
+
+
+async def test_it_chooses_over_the_row_its_source_gives(tmp_path, monkeypatch):
+    FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, routing=RoutingSettings())
+    await _running(pool)
+    own = pool.model_routes(REF)
+    only_second = dataclasses.replace(own, replicas=own.replicas[1:])
+    pool.ref, pool.route_source = REF, RecordedRouteTableSource(
+        [RouteTableSnapshot(1, 1, (only_second,))])
+    pool.workers[1].streams = 3  # busier: the least loaded would be the first
+    for _ in range(3):
+        worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+        assert worker is pool.workers[1]
+
+
+async def test_unregistered_or_missing_from_the_table_it_uses_its_own_row(tmp_path,
+                                                                          monkeypatch):
+    FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, routing=RoutingSettings())
+    await _running(pool)
+    pool.workers[0].streams = 3
+    worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+    assert worker is pool.workers[1]
+    pool.ref, pool.route_source = REF, RecordedRouteTableSource([RouteTableSnapshot(1, 1)])
+    worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+    assert worker is pool.workers[1]
+
+
+async def test_one_replica_never_reads_the_body(tmp_path, monkeypatch):
+    FakeWorkers(monkeypatch)
+
+    def never(cls, body, headers):
+        raise AssertionError("read with no profile")
+
+    monkeypatch.setattr(RouteRequest, "of", classmethod(never))
+    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None)
+    for _ in range(2):
+        response, _worker = await pool.forward(CountingPlace(), "POST", "/x", b'{"a": 1}', {})
+        assert response == "m on nvidia:0"
+
+
+async def test_its_own_row(tmp_path, monkeypatch):
+    FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, routing=RoutingSettings(saturation="enforce"))
+    pool.load_wait_seconds = 60.0
+    await _running(pool, 1)
+    first = pool.workers[0]
+    row = pool.model_routes(REF, "text", "vllm", loads={first.replica_id: EngineLoad(2)})
+    assert (row.model, row.mode, row.kind, row.engine, row.max_replicas) == ("m", "gpu", "text",
+                                                                           "vllm", 2)
+    assert row.profile.saturation == "enforce" and not row.draining
+    assert (row.limits.sequence_limit, row.limits.queue_depth,
+            row.limits.load_wait_seconds) == (4, 16, 60.0)
+    [replica] = row.replicas
+    assert replica.key == pool._key(first) and replica.state is RouteState.READY
+    assert (replica.device, replica.device_kind) == ("nvidia:0", "nvidia")
+    assert (replica.base_url, replica.proxied) == first.address()
+    assert replica.base_url == f"http://127.0.0.1:{first.port}" and not replica.proxied
+    assert replica.gauges.requests_running == 2 and replica.gauges.kv_usage is None
+    pool.drain()
+    assert pool.model_routes(REF).draining
+    assert WorkerPool("m", 1, tmp_path, launch_factory=None).model_routes(REF).profile is None
+
+
+async def test_a_starting_replica_is_listed_as_starting(tmp_path, monkeypatch):
+    fakes = FakeWorkers(monkeypatch)
+    fakes.ready["m"].clear()
+    pool = _pool(tmp_path, routing=RoutingSettings())
+    worker, _queue = pool._new_replica()
+    start = worker.begin(CountingPlace(), pool.load_wait_seconds)
+    await until(lambda: fakes.launched)
+    assert [r.state for r in pool.model_routes(REF).replicas] == [RouteState.STARTING]
+    fakes.ready["m"].set()
+    await start
