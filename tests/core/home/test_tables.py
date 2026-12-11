@@ -45,6 +45,35 @@ def test_a_second_write_replaces_the_first(tmp_path):
     assert table.read() == {"key": "b"}
 
 
+def test_a_family_write_replaces_every_subtable_and_keeps_the_rest(tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text('[server]\nport = 8721\n\n[x]\na = 1\n\n[x."old"]\nb = 2\n\n'
+                      '[x.bare]\nc = 3\n\n[xy]\nkept = true\n\n[[models]]\nid = "m"\n',
+                      encoding="utf-8")
+    table = TomlTable(config, "x")
+    table.write({"a": 5}, subtables={"new.one": {"b": 6}, "two": {}})
+    text = config.read_text(encoding="utf-8")
+    assert '[x."old"]' not in text and "[x.bare]" not in text
+    assert "[server]" in text and "[xy]" in text and "[[models]]" in text
+    assert table.read() == {"a": 5, "new.one": {"b": 6}, "two": {}}
+
+
+def test_a_plain_write_keeps_the_subtables(tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text('[x]\na = 1\n\n[x."kept"]\nb = 2\n', encoding="utf-8")
+    TomlTable(config, "x").write({"a": 2})
+    assert '[x."kept"]' in config.read_text(encoding="utf-8")
+
+
+def test_a_table_is_present_only_when_written(tmp_path):
+    config = tmp_path / "config.toml"
+    assert not TomlTable(config, "x").present()
+    config.write_text("[y]\n", encoding="utf-8")
+    assert not TomlTable(config, "x").present()
+    config.write_text("[x]\n", encoding="utf-8")
+    assert TomlTable(config, "x").present() and TomlTable(config, "x").read() == {}
+
+
 def test_no_file_reads_as_empty(tmp_path):
     assert TomlTable(tmp_path / "config.toml", "example").read() == {}
 

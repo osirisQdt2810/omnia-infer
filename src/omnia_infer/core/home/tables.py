@@ -1,7 +1,8 @@
 """The home's ``config.toml`` tables, each read and written whole.
 
-    TomlTable       read/replace ONE top-level ``[name]`` table, every other section untouched —
-                    the one hand-rolled TOML writer every store here shares
+    TomlTable       read/replace ONE top-level ``[name]`` table (with ``subtables``, the whole
+                    ``[name."<key>"]`` family), every other section untouched — the one
+                    hand-rolled TOML writer every store here shares
     DevicesStore    ``[devices]``: ``operator_binaries``, ``exclusive``, ``max_gpus``,
                     ``max_offload`` and the probe settings (§2.4)
     QueueStore      ``[queue]``: ``load_wait_seconds``
@@ -92,29 +93,42 @@ class TomlTable:
         data = tomllib.loads(self.config_file.read_text(encoding="utf-8"))
         return data.get(self.name, {})
 
-    def write(self, table: dict) -> None:
+    def present(self) -> bool:
+        """Whether ``config.toml`` has a ``[name]`` table at all (an empty one included)."""
+        if not self.config_file.is_file():
+            return False
+        return self.name in tomllib.loads(self.config_file.read_text(encoding="utf-8"))
+
+    def write(self, table: dict, *, subtables: Optional[Mapping[str, dict]] = None) -> None:
         """Replace ``[name]`` in ``config.toml``, keeping every other section untouched (a
-        hand-written ``[server]``/``[[models]]`` is read, never rewritten)."""
+        hand-written ``[server]``/``[[models]]`` is read, never rewritten). With ``subtables``
+        the whole family is replaced: ``[name]``, then one ``[name."<key>"]`` section per
+        entry, and any ``[name.<key>]`` or ``[name."<key>"]`` section there was is dropped."""
         existing_text = ""
         if self.config_file.is_file():
             existing_text = self.config_file.read_text(encoding="utf-8")
-        kept = self._without_section(existing_text)
+        kept = self._without_section(existing_text, family=subtables is not None)
+        sections = [_dump_table(self.name, table)]
+        sections += [_dump_table(f'{self.name}."{key}"', sub)
+                     for key, sub in (subtables or {}).items()]
         new_text = kept + ("\n" if kept and not kept.endswith("\n\n") else "") + \
-            _dump_table(self.name, table)
+            "\n".join(sections)
         self.config_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.config_file.with_suffix(".tmp")
         tmp.write_text(new_text, encoding="utf-8")
         os.replace(tmp, self.config_file)
 
-    def _without_section(self, text: str) -> str:
-        """``text`` with its ``[name]`` section (and only that one) removed, line by line:
-        simple and exact, since this store is the only writer of that section."""
+    def _without_section(self, text: str, *, family: bool = False) -> str:
+        """``text`` with its ``[name]`` section (and only that one; with ``family`` its
+        ``[name.*]`` sections too) removed, line by line: simple and exact, since this store is
+        the only writer of that section."""
         kept: list[str] = []
         skipping = False
         for line in text.splitlines():
             stripped = line.strip()
             if stripped.startswith("[") and stripped.endswith("]"):
-                skipping = stripped == f"[{self.name}]"
+                skipping = stripped == f"[{self.name}]" or (
+                    family and stripped.startswith(f"[{self.name}."))
                 if skipping:
                     continue
             if not skipping:

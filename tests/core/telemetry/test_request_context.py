@@ -64,3 +64,13 @@ async def test_two_tasks_each_see_their_own():
     await asyncio.gather(serve("one"), serve("two"))
     assert seen == {"one": "one", "two": "two"}
     assert RequestContext.current() is None
+
+
+def test_a_request_is_for_no_tenant_until_one_is_assigned():
+    context, token = RequestContext.begin(None)
+    try:
+        assert context.tenant == ""
+        context.assign("team-a")
+        assert RequestContext.current().tenant == "team-a"
+    finally:
+        RequestContext.end(token)
