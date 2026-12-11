@@ -128,7 +128,8 @@ class FairShare:
         place of the tenant most over its share. Never a place of its own tenant, never one of
         a higher class.
         """
-        lower = [p for p in places if p.flow.rank > arriving.rank]
+        lower = [p for p in places
+                 if p.flow.rank > arriving.rank and p.flow.tenant != arriving.tenant]
         if lower:
             worst = max(p.flow.rank for p in lower)
             lower = [p for p in lower if p.flow.rank == worst]

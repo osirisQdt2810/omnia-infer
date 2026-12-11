@@ -12,7 +12,9 @@ holds; once that is used, requests are refused (``Retry-After: 1``).
 
 Tokens are charged after the reply (a debt model): a request is admitted while the tenant holds
 at least one token of allowance, and whatever it used beyond that is charged as debt, so the
-overshoot is bounded by the tenant's requests in flight.
+overshoot is bounded by the tenant's requests in flight. In process every request prepays its
+own token at the ledger (none carried over from another request), so a limit cut live applies to
+the very next request; what it did not use is given back when it ends.
 
 Holds: ``Admission`` (one admitted request) and ``QuotaGate``.
 """
@@ -86,11 +88,13 @@ class Admission:
     """One request a tenant's allowances let in: :meth:`end` (or :meth:`refund`) exactly once
     when it is over; any further call does nothing."""
 
-    def __init__(self, gate: "QuotaGate", tenant: str, terms: TenantTerms, slot: bool) -> None:
+    def __init__(self, gate: "QuotaGate", tenant: str, terms: TenantTerms, slot: bool,
+                 prepaid: int = 0) -> None:
         self.tenant = tenant
         self.terms = terms
         self._gate = gate
         self._slot = slot
+        self._prepaid = prepaid
         self._ended = False
 
     def end(self, usage: Optional[Usage]) -> None:
@@ -98,7 +102,7 @@ class Admission:
         if self._ended:
             return
         self._ended = True
-        self._gate._end(self.tenant, usage, self._slot)
+        self._gate._end(self.tenant, usage, self._slot, self._prepaid)
 
     def refund(self) -> None:
         """Serving refused it (not now): the request is given back, then it ends."""
@@ -152,14 +156,20 @@ class QuotaGate:
             raise OverQuota(tenant, Limit.UNSPECIFIED, 1)
         if not terms.allows(model):
             raise ModelNotAllowed(tenant, model)
-        wanted = self._wanted(held, terms)
+        wanted = self._wanted(held, terms, prepay=self.exact)
+        prepaid = 0
         if wanted:
             grant = await self._lease(TenantLease(
                 tenant, want_requests=wanted.get(Limit.REQUESTS_PER_MINUTE, 0),
                 want_tokens=wanted.get(Limit.TOKENS_PER_MINUTE, 0),
                 want_slots=wanted.get(Limit.CONCURRENT, 0), slots_held=held.slots,
                 spent=held.spent))
-            short = self._wanted(held, terms)
+            if self.exact:  # exactly what was asked, or short: nothing carried over
+                short = [limit for limit, want in wanted.items()
+                         if self._granted(grant, limit) < want]
+                prepaid = grant.tokens if grant is not None else 0
+            else:
+                short = list(self._wanted(held, terms))
             if short:
                 limit = grant.short_of if grant is not None and grant.short_of else next(
                     iter(short))
@@ -170,24 +180,34 @@ class QuotaGate:
         held.requests_spent += 1
         held.in_flight += 1
         held.busy = True
-        return Admission(self, tenant, terms, Limit.CONCURRENT in terms.limited)
+        return Admission(self, tenant, terms, Limit.CONCURRENT in terms.limited, prepaid)
 
     @staticmethod
-    def _wanted(held: _Held, terms: TenantTerms) -> dict[Limit, int]:
+    def _wanted(held: _Held, terms: TenantTerms, *, prepay: bool = False) -> dict[Limit, int]:
         """What it lacks to admit one request: a unit per limited dimension it holds none of
-        (the token dimensions asked for together, as ``TOKENS_PER_MINUTE``)."""
+        (the token dimensions asked for together, as ``TOKENS_PER_MINUTE``); with ``prepay``
+        a token whatever it holds."""
         wanted = {}
         if Limit.REQUESTS_PER_MINUTE in terms.limited and held.requests < 1:
             wanted[Limit.REQUESTS_PER_MINUTE] = 1
-        if any(limit in terms.limited for limit in _TOKENS) and held.tokens < 1:
+        if any(limit in terms.limited for limit in _TOKENS) and (prepay or held.tokens < 1):
             wanted[Limit.TOKENS_PER_MINUTE] = 1
         if Limit.CONCURRENT in terms.limited and held.slots <= held.in_flight:
             wanted[Limit.CONCURRENT] = 1
         return wanted
 
-    def _end(self, tenant: str, usage: Optional[Usage], slot: bool) -> None:
+    @staticmethod
+    def _granted(grant: Optional[Grant], limit: Limit) -> int:
+        if grant is None:
+            return 0
+        if limit is Limit.REQUESTS_PER_MINUTE:
+            return grant.requests
+        return grant.slots if limit is Limit.CONCURRENT else grant.tokens
+
+    def _end(self, tenant: str, usage: Optional[Usage], slot: bool, prepaid: int = 0) -> None:
         held = self._held[tenant]
         held.in_flight -= 1
+        used = usage.total if usage is not None else 0
         if usage is not None:
             held.tokens -= min(held.tokens, usage.total)
             if usage.estimated:
@@ -201,7 +221,10 @@ class QuotaGate:
             return
         if slot:
             held.slots = max(0, held.slots - 1)
-        self._report_now(TenantLease(tenant, slots_held=held.slots, spent=held.spent))
+        unused = min(prepaid - min(prepaid, used), held.tokens)
+        held.tokens -= unused
+        self._report_now(TenantLease(tenant, slots_held=held.slots, spent=held.spent,
+                                     return_tokens=unused))
 
     # --- the ledger ------------------------------------------------------------------------------
     async def _lease(self, lease: TenantLease) -> Optional[Grant]:

@@ -49,3 +49,46 @@ async def test_keep_writes_the_ledger_s_books_until_cancelled(tmp_path):
             break
     task.cancel()
     assert books.read()["a"]["2026-12-01"].requests == 7
+
+
+async def test_a_save_waits_for_the_write_under_way_and_never_raises(tmp_path, monkeypatch):
+    """The last write at shutdown starts only once a minute's write has finished (they share a
+    file), and a disk that refuses it is logged, not raised (CodeRabbit, #58)."""
+    import threading
+    import time
+
+    books = UsageBooks(tmp_path / "usage.json")
+    order, real = [], books.write
+
+    def slow(data):
+        order.append(("start", threading.get_ident()))
+        time.sleep(0.05)
+        real(data)
+        order.append(("end", threading.get_ident()))
+
+    monkeypatch.setattr(books, "write", slow)
+    first = asyncio.ensure_future(books.save({"a": {"2026-12-01": TenantUsage(requests=1)}}))
+    await asyncio.sleep(0)
+    assert await books.save({"a": {"2026-12-01": TenantUsage(requests=2)}})
+    await first
+    assert [step for step, _ in order] == ["start", "end", "start", "end"]
+    assert books.read()["a"]["2026-12-01"].requests == 2
+
+    def refused(data):
+        raise OSError("no space left")
+
+    monkeypatch.setattr(books, "write", refused)
+    assert not await books.save({})
+
+
+async def test_a_cancelled_keep_lets_its_write_finish_first(tmp_path):
+    class Ledger:
+        def books(self):
+            return {"a": {"2026-12-01": TenantUsage(requests=3)}}
+
+    books = UsageBooks(tmp_path / "usage.json")
+    task = asyncio.create_task(books.keep(Ledger(), every=0))
+    await asyncio.sleep(0.01)
+    task.cancel()
+    assert await books.save(Ledger().books())
+    assert books.read()["a"]["2026-12-01"].requests == 3

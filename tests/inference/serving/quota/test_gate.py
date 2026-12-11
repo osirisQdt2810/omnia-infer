@@ -206,3 +206,29 @@ async def test_an_unknown_tenant_with_no_ledger_is_refused():
     with pytest.raises(OverQuota) as refused:
         await gate.admit("a", "m")
     assert refused.value.limit is Limit.UNSPECIFIED and refused.value.retry_after == 1
+
+
+async def test_in_process_a_live_cut_applies_to_the_very_next_request():
+    """Every in-process request prepays its own token, so a token held by a request still
+    running never lets another in past a lowered limit (CodeRabbit, #58)."""
+    clock = Clock()
+    ledger = _ledger(clock, tokens_per_day=100)
+    gate = QuotaGate(ledger, clock=clock)
+    (await gate.admit("a", "m")).end(Usage(60, 30))
+    running = await gate.admit("a", "m")
+    ledger.update(TenancySettings(TenantPolicy(), {"a": TenantPolicy(tokens_per_day=90)}))
+    with pytest.raises(OverQuota) as refused:
+        await gate.admit("a", "m")
+    assert refused.value.limit is Limit.TOKENS_PER_DAY
+    running.end(None)
+
+
+async def test_a_prepaid_token_a_request_did_not_use_is_given_back():
+    clock = Clock()
+    ledger = _ledger(clock, tokens_per_minute=60)
+    gate = QuotaGate(ledger, clock=clock)
+    for _ in range(5):
+        (await gate.admit("a", "m")).end(None)  # speech or images: no tokens
+    assert ledger.view("a")["tokens_left"] == 60
+    (await gate.admit("a", "m")).end(Usage(10, 0))
+    assert ledger.view("a")["tokens_left"] == 50

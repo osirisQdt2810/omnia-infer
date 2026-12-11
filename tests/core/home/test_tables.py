@@ -338,3 +338,15 @@ class TestNodesStore:
     def test_what_cannot_be_run_is_a_config_error(self, tmp_path, text, why):
         with pytest.raises(ConfigError, match=why):
             self._settings(tmp_path, text)
+
+
+def test_a_header_with_a_trailing_comment_is_a_section_of_its_own(tmp_path):
+    """A family write must keep ``[devices] # hardware`` and its keys (CodeRabbit, #58)."""
+    config = tmp_path / "config.toml"
+    config.write_text('[x]\na = 1\n\n[x."old"] # gone\nb = 2\n\n[devices] # hardware\n'
+                      'max_gpus = 2\n\n[[models]] # one\nid = "m"\n', encoding="utf-8")
+    TomlTable(config, "x").write({"a": 3}, subtables={"new": {"c": 4}})
+    text = config.read_text(encoding="utf-8")
+    assert "[devices] # hardware" in text and "max_gpus = 2" in text
+    assert "[[models]] # one" in text and '[x."old"]' not in text
+    assert TomlTable(config, "devices").read() == {"max_gpus": 2}

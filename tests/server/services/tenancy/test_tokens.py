@@ -272,3 +272,14 @@ class TestFinerScopes:
         store.adopt("omnia", token, scopes=["models.manage"], tenant="desk")
         holder = store.verify(token)
         assert holder.permits(Permission.MODELS_MANAGE) and holder.tenant == "desk"
+
+
+def test_adopting_with_a_permission_keeps_the_implicit_use(tmp_path):
+    """An entry with no scopes is ``use``; adding a permission keeps it (CodeRabbit, #58)."""
+    store = TokenStore(tmp_path / "tokens.json")
+    token = "omnia-" + "k" * 40
+    store.adopt("omnia", token)
+    store.adopt("omnia", token, scopes=["models.manage"])
+    holder = store.verify(token)
+    assert holder.permits(Permission.INFER_TEXT) and holder.permits(Permission.MODELS_MANAGE)
+    assert holder.scopes == {"models.manage", "use"}

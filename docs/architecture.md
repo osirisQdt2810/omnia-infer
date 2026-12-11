@@ -1310,7 +1310,10 @@ Target, in order of need:
 - **Tokens are charged after the reply** (a debt model): a request is admitted while its tenant
   holds at least one token of allowance, and what it used beyond that is charged as debt, so a
   tenant can overshoot by at most what its requests in flight use, and is refused until its
-  bucket refills. Usage is the engine's own (`usage` in a JSON reply, in a stream's last events)
+  bucket refills. In process each request prepays its own token (none carried over from another
+  request), so a limit lowered live applies to the very next request; a remote gateway's chunk
+  is spent or lapses within the lease's ttl. A day's allowance is only ever refunded what it
+  funded itself. Usage is the engine's own (`usage` in a JSON reply, in a stream's last events)
   or, when it reports none, estimated (a quarter of the request's bytes as prompt tokens, a
   stream's events as completion tokens) and counted apart. Audio and image requests count as
   requests only.

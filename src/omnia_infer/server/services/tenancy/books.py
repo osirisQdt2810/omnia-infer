@@ -26,6 +26,8 @@ class UsageBooks:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        #: One write at a time: a minute's write and the last one at shutdown share a file.
+        self._writing = asyncio.Lock()
 
     def read(self) -> dict[str, dict[str, TenantUsage]]:
         """Every tenant's days as last written; nothing when there is no file (or one that
@@ -56,11 +58,22 @@ class UsageBooks:
                       handle, indent=2)
         os.replace(tmp, self.path)
 
-    async def keep(self, ledger: "QuotaLedger", every: float = 60.0) -> None:
-        """Write ``ledger``'s books every ``every`` seconds, off the loop, until cancelled."""
-        while True:
-            await asyncio.sleep(every)
+    async def save(self, books: Mapping[str, Mapping[str, TenantUsage]]) -> bool:
+        """Write ``books`` off the loop, after any write still under way; whether it was
+        written (a failure is logged, never raised: the books are worth less than a clean
+        shutdown)."""
+        async with self._writing:
             try:
-                await asyncio.to_thread(self.write, ledger.books())
+                await asyncio.to_thread(self.write, books)
             except OSError as exc:
                 _LOG.warning("the usage books cannot be written: %s", exc)
+                return False
+            return True
+
+    async def keep(self, ledger: "QuotaLedger", every: float = 60.0) -> None:
+        """Write ``ledger``'s books every ``every`` seconds, off the loop, until cancelled. A
+        write under way when it is cancelled still finishes (and holds :meth:`save`'s turn
+        until it has)."""
+        while True:
+            await asyncio.sleep(every)
+            await asyncio.shield(asyncio.ensure_future(self.save(ledger.books())))

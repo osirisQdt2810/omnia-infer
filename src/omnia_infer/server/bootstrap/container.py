@@ -257,14 +257,15 @@ class Container:
         self.tenant_metrics = TenantMetrics(self.metrics, self.quota_gate)
 
     async def _close_books(self) -> None:
-        """Stop the books' minute writes and write them once more (tenancy only)."""
+        """Stop the books' minute writes and write them once more, after any write still under
+        way (tenancy only); a failure is logged and the shutdown goes on."""
         if self._books_task is not None:
             self._books_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._books_task
             self._books_task = None
         if self.usage_books is not None and self.quota_ledger is not None:
-            await asyncio.to_thread(self.usage_books.write, self.quota_ledger.books())
+            await self.usage_books.save(self.quota_ledger.books())
 
     @staticmethod
     def _pin_gpus(probe: Optional["DeviceProbe"], gpus: Optional[tuple[int, ...]]) -> None:

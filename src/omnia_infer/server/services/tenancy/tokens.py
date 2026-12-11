@@ -198,9 +198,11 @@ class TokenStore:
             same_name, same_token = entry["name"] == name, entry["sha256"] == digest
             if same_name and same_token:
                 wanted = {*scopes, *([Scope.ADMIN.value] if admin else [])}
+                # An entry with no scopes is ``use``: adding a permission keeps that.
+                held = entry.get("scopes") or ([Scope.USE.value] if scopes else [])
                 changed = False
-                if not wanted <= set(entry.get("scopes", [])):
-                    entry["scopes"] = sorted({*entry.get("scopes", []), *wanted})
+                if not wanted <= set(held):
+                    entry["scopes"] = sorted({*held, *wanted})
                     changed = True
                 if tenant and entry.get("tenant") != tenant:
                     entry["tenant"] = tenant

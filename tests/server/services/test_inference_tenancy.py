@@ -5,9 +5,10 @@ fake engine runs any number at once, so the pool's two slots stand for the engin
 limit), a ``quiet`` one 30 streamed requests in a row (each holding its slot to its end).
 With ``[tenants]`` quiet is never refused and its p99 TTFT stays within 3 service times; with
 tenancy off (the control) it is refused or waits more than 5 (so
-the test is not vacuous); and fairness is work-conserving: what both tenants complete together
-is at least nine tenths of what the control completes (quiet's fair share comes out of noisy's,
-never out of the replica's)."""
+the test is not vacuous); noisy is still served meanwhile; and the fair room ends with every slot
+back (none lost to a stream). That no slot idles while a request waits is the fair rooms'
+property test (``replicas/test_fairness_properties.py``), not a throughput measured here, which
+depends on the runner's timers."""
 
 from __future__ import annotations
 
@@ -79,7 +80,7 @@ async def engine(tmp_path):
     await process.wait()
 
 
-def _service(port: int, logs, *, tenancy: bool) -> InferenceService:
+def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, WorkerPool]:
     registry = MetricRegistry()
     manager = ModelManager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
     pool = WorkerPool("fake", 0, logs, launch_factory=lambda port, device, offload: None,
@@ -92,7 +93,7 @@ def _service(port: int, logs, *, tenancy: bool) -> InferenceService:
     gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy()))) if tenancy else None
     installed = _OneModel(ref)
     return InferenceService(manager, ModelResolver(installed), installed,
-                            GatewayMetrics(registry, "t"), quota=gate)
+                            GatewayMetrics(registry, "t"), quota=gate), pool
 
 
 async def _as(tenant: str, call):
@@ -140,22 +141,24 @@ async def _run(service: InferenceService) -> dict:
 
     clients = [asyncio.create_task(noisy()) for _ in range(NOISY_CLIENTS)]
     await asyncio.sleep(0.5)  # the room fills first
-    began, before = time.monotonic(), noisy_done
+    before = noisy_done
     ttfts, refused = await quiet()
-    seconds, done = time.monotonic() - began, noisy_done - before
+    done = noisy_done - before
     stop.set()
     await asyncio.gather(*clients)
     ttfts.sort()
     return {"p99": ttfts[min(len(ttfts) - 1, int(0.99 * len(ttfts)))] if ttfts else None,
-            "refused": refused, "noisy_per_s": done / seconds,
-            "both_per_s": (done + len(ttfts)) / seconds}
+            "served": len(ttfts), "refused": refused, "noisy_done": done}
 
 
 @pytest.mark.timeout(120)
 async def test_a_noisy_tenant_cannot_push_a_quiet_one_past_its_slo(engine, tmp_path):
-    fair = await _run(_service(engine, tmp_path, tenancy=True))
-    control = await _run(_service(engine, tmp_path, tenancy=False))
-    assert fair["refused"] == 0, fair
+    service, pool = _service(engine, tmp_path, tenancy=True)
+    fair = await _run(service)
+    control = await _run(_service(engine, tmp_path, tenancy=False)[0])
+    assert fair["refused"] == 0 and fair["served"] == QUIET_REQUESTS, fair
     assert fair["p99"] <= 3 * SERVICE_SECONDS, fair
+    assert fair["noisy_done"] > 0, fair
     assert control["refused"] > 0 or control["p99"] > 5 * SERVICE_SECONDS, control
-    assert fair["both_per_s"] >= 0.9 * control["both_per_s"], (fair, control)
+    [queue] = pool._queues
+    assert (queue.in_flight, queue.waiting, queue._streams, queue._free) == (0, 0, 0, 2)

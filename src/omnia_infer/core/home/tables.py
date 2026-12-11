@@ -28,6 +28,7 @@ import dataclasses
 import ipaddress
 import math
 import os
+import re
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
 
@@ -55,6 +56,9 @@ LOG_FORMATS = ("text", "json")
 #: What a saturated pool does (``[routing] saturation``): nothing; count and log it; or refuse
 #: the request with 429.
 SATURATION_MODES = ("off", "shadow", "enforce")
+#: A section header line, ``[name]`` or ``[[name]]``, a trailing comment allowed: group 1 is the
+#: bracketed header without its comment.
+_HEADER = re.compile(r"\s*(\[\[?[^\]#]*\]\]?)\s*(?:#.*)?$")
 
 
 def _toml_value(value: Any) -> str:
@@ -125,10 +129,11 @@ class TomlTable:
         kept: list[str] = []
         skipping = False
         for line in text.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("[") and stripped.endswith("]"):
-                skipping = stripped == f"[{self.name}]" or (
-                    family and stripped.startswith(f"[{self.name}."))
+            header = _HEADER.match(line)
+            if header is not None:
+                name = header.group(1)
+                skipping = name == f"[{self.name}]" or (
+                    family and name.startswith(f"[{self.name}."))
                 if skipping:
                     continue
             if not skipping:

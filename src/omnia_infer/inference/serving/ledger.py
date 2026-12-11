@@ -74,6 +74,27 @@ class _Holding:
     tokens: int = 0
     slots: int = 0
     expires: float = math.inf
+    #: Of :attr:`tokens`, those the daily allowance of UTC day :attr:`day` funded: only those
+    #: are ever given back to it (a day's allowance never refunds an earlier day's grant).
+    day: str = ""
+    day_tokens: int = 0
+
+    def use_tokens(self, count: int, today: str) -> int:
+        """``count`` held tokens are spent or returned (older days' first); how many of them
+        today's allowance funded."""
+        if self.day != today:
+            self.day, self.day_tokens = today, 0
+        earlier = self.tokens - self.day_tokens
+        from_today = max(0, count - earlier)
+        self.tokens -= count
+        self.day_tokens -= from_today
+        return from_today
+
+    def grant_tokens(self, count: int, today: str) -> None:
+        if self.day != today:
+            self.day, self.day_tokens = today, 0
+        self.tokens += count
+        self.day_tokens += count
 
 
 class _Account:
@@ -168,14 +189,15 @@ class QuotaLedger(ImmediateQuotaSource):
         if holding is None or holding.epoch != request.gateway_epoch:
             holding = account.holdings[request.gateway_id] = _Holding(request.gateway_epoch)
         usage = self._today(lease.tenant)
-        self._spend(account, holding, lease, usage)
-        self._give_back(account, holding, lease)
+        today = self._day()
+        self._spend(account, holding, lease, usage, today)
+        self._give_back(account, holding, lease, today)
         holding.slots = min(lease.slots_held, holding.slots)
         requests, short_r, retry_r = self._grant_requests(account, lease, exact)
         tokens, short_t, retry_t = self._grant_tokens(account, lease, exact)
         slots, short_s = self._grant_slots(account, holding, lease)
         holding.requests += requests
-        holding.tokens += tokens
+        holding.grant_tokens(tokens, today)
         if not exact:
             holding.expires = now + self.lease_ttl_seconds
             self._next_lapse = min(self._next_lapse, holding.expires)
@@ -194,7 +216,7 @@ class QuotaLedger(ImmediateQuotaSource):
 
     @staticmethod
     def _spend(account: _Account, holding: _Holding, lease: TenantLease,
-               usage: TenantUsage) -> None:
+               usage: TenantUsage, today: str) -> None:
         """What was spent: booked; what it was not leased charged as debt; refunds given
         back."""
         spent = lease.spent
@@ -209,7 +231,7 @@ class QuotaLedger(ImmediateQuotaSource):
             account.requests.charge(spent.requests - covered)
             account.requests.give_back(spent.refunded)
         covered = min(holding.tokens, spent.tokens)
-        holding.tokens -= covered
+        holding.use_tokens(covered, today)
         debt = spent.tokens - covered
         if account.tokens is not None:
             account.tokens.charge(debt)
@@ -217,17 +239,20 @@ class QuotaLedger(ImmediateQuotaSource):
             account.daily.charge(debt)
 
     @staticmethod
-    def _give_back(account: _Account, holding: _Holding, lease: TenantLease) -> None:
+    def _give_back(account: _Account, holding: _Holding, lease: TenantLease,
+                   today: str) -> None:
+        """What a gateway returns unused: to the minute's buckets; to the daily allowance only
+        what today's allowance funded."""
         returned = min(lease.return_requests, holding.requests)
         holding.requests -= returned
         if account.requests is not None:
             account.requests.give_back(returned)
         returned = min(lease.return_tokens, holding.tokens)
-        holding.tokens -= returned
+        funded_today = holding.use_tokens(returned, today)
         if account.tokens is not None:
             account.tokens.give_back(returned)
         if account.daily is not None:
-            account.daily.give_back(returned)
+            account.daily.give_back(funded_today)
 
     def _chunk(self, want: int, per: int, exact: bool) -> int:
         return want if exact else max(want, math.ceil(per * self.remote_chunk_fraction))
@@ -346,8 +371,7 @@ class QuotaLedger(ImmediateQuotaSource):
             "tokens_left": (math.floor(tokens.level()) if tokens is not None
                             else policy.tokens_per_minute or None),
             "tokens_left_today": (day.left if day is not None else (
-                max(0, policy.tokens_per_day - today.tokens) or None
-                if policy.tokens_per_day else None)),
+                policy.tokens_per_day - today.tokens if policy.tokens_per_day else None)),
             "slots_held": account.slots_held() if account is not None else 0,
             "today": dataclasses.asdict(today),
         }

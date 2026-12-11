@@ -94,3 +94,12 @@ def test_no_victim_when_the_newcomer_is_at_its_share_or_nobody_is_over():
 def test_weights_shape_the_share():
     places = _places(*([Flow("a", 3.0)] * 3), B)
     assert FairShare.victim(Flow("c"), places, 4) is None
+
+
+def test_a_tenant_never_displaces_its_own_lower_class_places():
+    """Its priority raised live, a tenant's queued places keep their old class; its new
+    request takes no place of its own (CodeRabbit, #58)."""
+    old = Flow("t", rank=2)
+    assert FairShare.victim(Flow("t", rank=0), _places(old, old), 2) is None
+    places = _places(old, Flow("u", rank=2))
+    assert FairShare.victim(Flow("t", rank=0), places, 2) is places[1]

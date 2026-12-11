@@ -170,3 +170,25 @@ def test_the_books_carry_today_s_tokens_into_the_daily_allowance():
 
 def test_a_usage_day_reads_back_ignoring_unknown_keys():
     assert TenantUsage.of({"requests": 3, "future": 1}) == TenantUsage(requests=3)
+
+
+def test_a_return_after_midnight_never_refunds_today_s_allowance():
+    """Tokens a day's allowance funded go back only to that day (CodeRabbit, #58)."""
+    ledger, clock, wall = _ledger(TenantPolicy(tokens_per_day=5))
+    wall.now = DAY * 20001 - 30  # 23:59:30 UTC
+    assert _lease(ledger, gateway="g1", want_tokens=5).tokens == 5
+    wall.now += 60  # the next UTC day
+    assert _lease(ledger, gateway="g2", want_tokens=5).tokens == 5
+    _lease(ledger, gateway="g1", return_tokens=5)  # yesterday's grant, unused
+    assert ledger.view("a")["tokens_left_today"] == 0
+    assert _lease(ledger, gateway="g3", want_tokens=1).tokens == 0
+    _lease(ledger, gateway="g2", return_tokens=5)  # today's: refunded
+    assert ledger.view("a")["tokens_left_today"] == 5
+
+
+def test_an_exhausted_day_reads_as_zero_left_before_any_lease_too():
+    books = {"a": {"2024-10-04": TenantUsage(prompt_tokens=100)}}
+    ledger, _clock, _wall = _ledger(TenantPolicy(tokens_per_day=100), books=books)
+    assert ledger.view("a")["tokens_left_today"] == 0
+    _lease(ledger)
+    assert ledger.view("a")["tokens_left_today"] == 0
