@@ -10,7 +10,10 @@ another process). With ``--replicas`` above 1 the pool has a routing profile, so
 is routed. The same file runs on 0.14 (its pools take a router) and on 0.15 (a profile), so
 the two can be compared on one machine. With ``--tenants N`` (0.16) tenancy is on: requests are
 spread over N tenants, round robin, each admitted through the in-process quota gate into fair
-waiting rooms.
+waiting rooms. With ``--kv`` (0.17) the fake engines keep a prefix cache that publishes vLLM's
+KV events, relayed in process into the router's index, so every request with a full chunk of
+prompt (``--prompt-chars``) is tokenised by an engine first: the line adds that call's p50 and
+p99, and the rate at which KV events are keyed and applied to an index.
 """
 
 from __future__ import annotations
@@ -108,10 +111,14 @@ async def run(args: argparse.Namespace) -> dict:
 
     model = "fake"
     ports = [_free_port() for _ in range(args.replicas)]
+    kv_ports = [_free_port() for _ in ports] if args.kv else []
+    kv_flags = [("--kv-blocks", "100000", "--kv-events", f"tcp://127.0.0.1:{p}")
+                for p in kv_ports] or [()] * len(ports)
     engines = [await asyncio.create_subprocess_exec(
         sys.executable, "-m", "omnia_infer", "fake-engine", "--port", str(port), "--model",
-        model, "--tokens", str(args.max_tokens), stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL) for port in ports]
+        model, "--tokens", str(args.max_tokens), *flags, stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL) for port, flags in zip(ports, kv_flags)]
+    tokenize: list[float] = []
     listener = None
     try:
         for port in ports:
@@ -131,6 +138,9 @@ async def run(args: argparse.Namespace) -> dict:
             worker._group = _RunningGroup()
         ref = ModelRef(model, Mode.CPU)
         manager.register(ref, "text", pool, "cpu", "fake-engine")
+        if args.kv:
+            _kv(pool, kv_ports, tokenize)
+            manager.start_kv()
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "overhead")
         tenancy, telemetry = {}, {}
         if args.tenants:
@@ -154,6 +164,9 @@ async def run(args: argparse.Namespace) -> dict:
         bench = [args.bench_python, "-m", "omnia_infer", "bench", "--model", model, "--quiet",
                  "--requests", str(args.requests), "--concurrency", str(args.concurrency),
                  "--max-tokens", str(args.max_tokens), "--warmup", "8"]
+        if args.prompt_chars:
+            bench += ["--prompt", ("A lighthouse keeper finds a message in a bottle. "
+                                   * (args.prompt_chars // 50 + 1))[:args.prompt_chars]]
         process = await asyncio.create_subprocess_exec(
             *bench, "--url", url, "--baseline-url", f"http://127.0.0.1:{ports[0]}",
             stdout=asyncio.subprocess.PIPE)
@@ -174,7 +187,16 @@ async def run(args: argparse.Namespace) -> dict:
         overhead = next((line for line in lines if line["event"] == "overhead"), None)
         import omnia_infer
 
-        return {"version": omnia_infer.__version__, "replicas": args.replicas,
+        extra = {}
+        if args.kv:
+            ordered = sorted(tokenize)
+            extra = {"kv": True, "prompt_chars": args.prompt_chars, "tokenized": len(ordered),
+                     "tokenize_ms_p50": round(ordered[len(ordered) // 2] * 1000, 3)
+                     if ordered else None,
+                     "tokenize_ms_p99": round(ordered[int(len(ordered) * 0.99)] * 1000, 3)
+                     if ordered else None,
+                     "kv_ingest_blocks_per_s": _ingest_rate()}
+        return {**extra, "version": omnia_infer.__version__, "replicas": args.replicas,
                 "tenants": args.tenants,
                 "requests": args.requests, "concurrency": args.concurrency,
                 "overhead": overhead, "baseline_ttft_ms": summaries[0]["ttft_ms"],
@@ -189,6 +211,51 @@ async def run(args: argparse.Namespace) -> dict:
             await engine.wait()
 
 
+def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
+    """0.17: each replica's launch says where its engine publishes KV events and tokenises;
+    every tokenize call of the pool is timed into ``tokenize``."""
+    from omnia_infer.devices import Device
+    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+    from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer
+
+    for index, (worker, port) in enumerate(zip(pool.workers, kv_ports, strict=True)):
+        worker.launch_spec = WorkerLaunch(("fake-engine",), kv_events=EngineKvEvents(
+            f"tcp://127.0.0.1:{port}", "vllm", "", "/tokenize"))
+        worker._device = Device(backend="cpu", index=index, name="cpu", memory_total_mib=0)
+    asked = PromptTokenizer._ask
+
+    async def timed(self, *args):
+        began = time.perf_counter()
+        try:
+            return await asked(self, *args)
+        finally:
+            tokenize.append(time.perf_counter() - began)
+
+    PromptTokenizer._ask = timed
+
+
+def _ingest_rate(blocks: int = 50_000) -> float:
+    """KV events keyed by the agent and applied to a router's index, in blocks a second: one
+    run's stored blocks in batches of 64, then removed (§6.13's trigger: 50 000 a second)."""
+    import hashlib
+
+    from omnia_infer.inference.agents.kv_relay import KvKeyer
+    from omnia_infer.inference.engines.kv import BlockKeys, StoredBlocks
+    from omnia_infer.inference.serving.routing import KvBlockIndex
+
+    keyer, index = KvKeyer("m"), KvBlockIndex()
+    index.reset("r/1", 16)
+    hashes = [hashlib.sha256(str(i).encode()).digest() for i in range(blocks)]
+    began = time.perf_counter()
+    for start in range(0, blocks, 64):
+        part = tuple(hashes[start:start + 64])
+        events, _dropped, _size = keyer.key([StoredBlocks(
+            part, hashes[start - 1] if start else None, tuple(range(16 * len(part))), 16)])
+        for event in events:
+            index.stored("r/1", [BlockKeys.parse(k) for k in event.stored.keys], 1, 16)
+    return round(blocks / (time.perf_counter() - began))
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="overhead")
     parser.add_argument("--replicas", type=int, default=2)
@@ -197,6 +264,10 @@ def main(argv=None) -> int:
     parser.add_argument("--max-tokens", type=int, default=16)
     parser.add_argument("--tenants", type=int, default=0,
                         help="0.16: tenancy on, requests spread over this many tenants")
+    parser.add_argument("--kv", action="store_true",
+                        help="0.17: KV events and engine tokenising (needs --replicas 2+)")
+    parser.add_argument("--prompt-chars", type=int, default=0,
+                        help="send a prompt of this many characters (0: bench's own)")
     parser.add_argument("--bench-python", default=sys.executable,
                         help="the interpreter whose omnia-infer runs bench (one with "
                              "--baseline-url, so 0.14's gateway is measured by the same bench)")
