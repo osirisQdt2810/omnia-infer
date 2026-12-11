@@ -143,3 +143,47 @@ async def test_a_worker_whose_supervisor_is_gone_exits_0(tmp_path):
         assert await supervisor.exit_code() == 0
     finally:
         await supervisor.stop()
+
+
+async def test_a_worker_run_in_process_serves_health_relays_the_rest_and_drains(tmp_path):
+    """The worker's composition root in this loop: ``/health`` served by its own app, any
+    other request relayed to the admin URL its welcome names, then drained: 0."""
+    from fastapi import FastAPI
+
+    from omnia_infer.core.home import HomeLayout
+    from omnia_infer.server.bootstrap.commands.node.gateway import GatewayWorkerProcess
+
+    admin_app = FastAPI()
+    admin_app.add_api_route("/v1/models", lambda: {"data": [], "object": "list"},
+                            methods=["GET"])
+    admin = SideListener(admin_app, host="127.0.0.1", port=0)
+    supervisor = Supervisor(tmp_path)
+    supervisor.control_url = f"http://127.0.0.1:{await supervisor.control.start()}"
+    admin_url = f"http://127.0.0.1:{await admin.start()}"
+    supervisor._welcome = lambda pid: Welcome(3, True, "", supervisor.control_url, admin_url,
+                                              "")
+    supervisor.channel._welcome = supervisor._welcome
+    port = await supervisor.channel.start()
+    process = GatewayWorkerProcess(worker_id="gw-0", channel=f"127.0.0.1:{port}",
+                                   control="http://unused", admin="http://unused",
+                                   home=HomeLayout(tmp_path), secret=SECRET,
+                                   listen_fd=os.dup(supervisor.listener.inherit_fd()))
+    running = asyncio.ensure_future(process._run())
+    try:
+        await _until(lambda: supervisor.channel.ready() == {"gw-0"})
+        import httpx
+
+        url = f"http://127.0.0.1:{supervisor.listener.port}"
+        async with httpx.AsyncClient(base_url=url, timeout=30) as client:
+            health = await client.get("/health")
+            assert health.status_code == 200 and health.json()["status"] == "ok"
+            assert (await client.get("/v1/models")).json() == {"data": [], "object": "list"}
+        families = await supervisor.channel.families()
+        assert any(f.name == "omnia_infer_gateway_worker_requests_total"
+                   for f in families[0].families)
+        supervisor.channel.drain_all()
+        assert await asyncio.wait_for(running, 60) == 0
+    finally:
+        running.cancel()
+        await admin.stop()
+        await supervisor.stop()
