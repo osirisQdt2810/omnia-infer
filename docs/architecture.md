@@ -796,8 +796,9 @@ counts every waiting request, whatever its tenant (`serve` warns once when `enfo
 `[tenants]`). Fairness is per room, so a noisy tenant can still fill the rooms of other
 replicas: 0.18's shared per-model room (late binding) is the real fix.
 
-**Since 0.17 (D25, D26).** For a pool whose engines publish KV events (vLLM with `max` above 1,
-`[engines.vllm] kv_events`), the `prefix` scorer is **precise**: it reads the engines' own
+**Since 0.17 (D25, D26).** For a pool whose engines publish KV events (vLLM with `max` above 1
+and `[engines.vllm] kv_events = true`: opt-in, as the live check below did not pass its bar),
+the `prefix` scorer is **precise**: it reads the engines' own
 index (`routing/kv_index.py`, section 6.6) instead of the router's memory of where it sent a
 prompt. A request reads as before; then, in `WorkerPool.forward` (an await, never inside
 `route()`), a prompt with at least one full 512-character chunk is tokenised by the
@@ -1565,6 +1566,46 @@ pairs): over the 0.3 ms bound set for it by less than the runs' own spread (±0.
 on every chunk, the tenant metrics). Far from the trigger. On the shared server, under a load
 average of 24 on 48 cores, every row measured 46 to 48 ms at p50: the host again.
 
+**0.17 (cache-aware routing).** The same rig, 2000 requests at concurrency 8 with a
+4000-character prompt, the median of three interleaved runs per row, on the same laptop:
+
+| Version | TTFT added, p50 | TTFT added, p99 | Gateway CPU per 1000 requests |
+|---|---|---|---|
+| 0.16.0 | 5.69 ms | 6.72 ms | 0.946 s |
+| 0.17.0, no KV events | 5.66 ms | 6.37 ms | 0.952 s |
+| 0.17.0, KV events (`--kv`) | 14.20 ms | 24.60 ms | 1.932 s |
+
+Without KV events 0.17 adds nothing over 0.16 (the bound was 0.2 ms). With them every routed
+request first asks an engine for its tokens: on fake engines that call takes 5.7 ms at p50 and
+14.5 ms at p99, and doubles the gateway's CPU per request; on the real server (vLLM 0.16,
+Qwen2.5-14B-Instruct-AWQ on two RTX A5000, 32 clients) 21 ms on average, 82% under 25 ms,
+99.7% under 50 ms, 3 of about 3000 over the 100 ms bound. **The tokenisation trigger above
+(1 ms p99, or 20% of the gateway's CPU) is met.** The named next step is a tokenizer in the
+gateway's own processes (HF `tokenizers` in a `spawn` process pool, with the model's template),
+which also takes the call off the engine. The KV index's trigger is far off: the agent's keying
+and the index's ingest run at about 735,000 blocks a second (50,000 is the trigger), and the
+index holds at most `max_replicas × 147,456` entries a pool.
+
+**0.17 live (cache-aware routing, two replicas, the median of three interleaved A/B runs).**
+Prefix-cache hit rate is the engines' own `vllm:prefix_cache_hits_total /
+vllm:prefix_cache_queries_total` over each run.
+
+| Workload | 0.16.0 | 0.17.0, precise | Bar | |
+|---|---|---|---|---|
+| W1b, 64 groups × 6000 characters, 32 clients | hit 0.80, TTFT p50 1574 ms, p99 5.66 s, 610 tok/s | hit 0.80, 1584 ms, 5.66 s, 608 tok/s | hit +0.05, TTFT p50 ≤ 0.85× | invalid: about 98% of each prompt was already cached (no pressure) |
+| W1b′, 160 groups × 10000 characters (about 3× the two replicas' 126,560 KV tokens), 32 clients, 1024 requests | hit 0.467, TTFT p50 4167 ms, p99 7.56 s, 280 tok/s | hit 0.509 (+0.042), 4079 ms (0.98×), 7.58 s (1.00×), 293 tok/s (1.05×) | hit +0.05, TTFT p50 ≤ 0.85×, p99 ≤ 1.05×, tok/s ≥ 1.0× | missed: hit and TTFT p50 |
+| W0, no shared prefix, 16 clients | 977 tok/s, TTFT p50 66.7 ms, p99 280 ms | 969 tok/s (−0.8%), 69.5 ms (+2.8 ms), 300 ms | tok/s ± 2%, TTFT p50 + 3 ms | met |
+
+Calibration held: the router's predicted cached tokens were within 0.3–0.8% of the engines'
+reported ones (bar 10%), and in the capture run every key predicted from `/tokenize` was among
+the keys the engine stored. The `kv_room` ablation on W1b (0.5 against 0) found no gain (hit 0.80
+against 0.81, TTFT p50 1.58 s both), so its default weight is 0. A retry of W1b with
+speculation held 20 s did not change the outcome either. Under pressure precise routing raises
+the hit rate by about four points and throughput by about five percent, but the engine's
+`/tokenize` round trip (about 21 ms, before every routed request) eats most of the prefill it
+saves; precise routing therefore ships opt-in (`[engines.vllm] kv_events = true`) until the
+in-gateway tokenizer above removes that call. Zero errors and zero `queue_full` in every run.
+
 **What stays Python.** The **coordinator** (registry, placement, idle and scale policy, tokens
 and quotas) works at a seconds scale, like the control loops of Ray Serve, Dynamo and LMCache,
 none of which was rewritten for speed: it stays Python for good. The **node agent** is process
@@ -1591,7 +1632,7 @@ contract. Version numbers are indicative.
 | **0.14.1 Node installs** | `fetch`/`prepare` and their job events as additive v1 fields; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement (a node that already has the weights); flakiness score; the engine conformance suite and gauge vectors | weights are fetched from the origin once per cluster; every shipped engine and stdlib worker passes the engine suite |
 | **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `WorkerPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
 | **0.16 Tenancy** (shipped in 0.16.0; the production quota path is in process and exact, the HTTP lease client a test fake until 0.18; fairness is applied inside each replica's room (D17 kept), not in a shared per-model room; fair share counts requests, not tokens or slot-seconds; `/admin/tenants` adds admin paths to the OpenAPI document; one scope beyond the list, `models.operate`, so `use` keeps exactly its 0.15 meaning; under tenancy a stream holds its slot to its last chunk. Exit criteria: on fake engines (100 ms requests) a quiet tenant's p99 TTFT stays within 3 service times and it is never refused (without tenancy it is refused or waits over 5); on a real engine (one vLLM replica of 4 slots, 1 to 2 s streams) fair rooms cut a quiet tenant's p99 TTFT from 15.5 s to 1.7 s against a noisy one at 64 clients, and from 5.0 s to 0.94 s at 20, never refusing it, but not to twice its solo p99 (142 ms): with no preemption a newcomer waits for a running stream to end; two gateway processes share one quota in the swap test) | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
-| **0.17 Cache-aware** | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
+| **0.17 Cache-aware** (shipped in 0.17.0, precise routing opt-in: on two replicas under real cache pressure it raised the hit rate by 0.042 and throughput by 5% but cut TTFT p50 only 2%, short of its bar, the engine's `/tokenize` round trip costing most of the saved prefill (section 6.13); three departures: only the CPU tier, through vLLM's own offloading (the disk tier needs LMCache, compiled and not in the engine lock); no tenant salts (vLLM's events cannot be told apart by salt, and question 8 is open); llama.cpp keeps the approximate scorer and session affinity, as it publishes no events; `kv_room` is built and weighs 0 by default) | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
 | **0.18 Gateway workers** (gated) | `serve --gateways N`: a coordinator process and N gateway processes on one shared socket, the route table by long-poll, load counts merged by the coordinator (section 6.13) | **built only when** `bench --overhead` on a real server shows the gateway adding more than 10 ms or 5% of p99 TTFT, or the target load is not met with ≤ 4 workers; then near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **1.0 Cluster** | stable agent protocol and route table: `agent.v1`, `routing.v1` and `kv.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1`, only if the 0.18 numbers call for it | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |

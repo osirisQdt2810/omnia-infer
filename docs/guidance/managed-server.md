@@ -139,9 +139,9 @@ says. Each copy takes a whole GPU's worth of memory for a vLLM model.
 With more than one copy allowed, omnia-infer chooses a copy for each request:
 
 - **The start of the prompt.** A copy that holds a prompt's start in its cache (the same long
-  system prompt, the same earlier turns) answers sooner. For vLLM models omnia-infer asks the
-  copies themselves what their caches hold, so it also knows what they have dropped; for other
-  models it remembers which start it sent where. It never keeps the text itself.
+  system prompt, the same earlier turns) answers sooner. omnia-infer remembers which start it
+  sent where, or, for vLLM models when you turn it on (below), asks the copies what their caches
+  hold, so it also knows what they have dropped. It never keeps the text itself.
 - **The conversation.** A request that names its conversation, with an `X-Session-Id` header or
   the OpenAI `user` field, goes back to the copy that answered its last turn, for 10 minutes.
 - **How busy each copy is.** Both are weighed against the requests each copy has under way. A
@@ -190,12 +190,14 @@ requests at once with `429` and the code `queue_full`, instead of letting them w
 A setting omnia-infer cannot run (an unknown name, a negative weight, a misspelt setting) stops
 it at start with a message that names it.
 
-For a vLLM model with more than one copy, asking the copies what they hold is on by default. To
-turn it off for every vLLM model, and go back to remembering where each start was sent:
+For a vLLM model with more than one copy, omnia-infer can ask the copies what their caches hold
+instead of remembering where each start was sent. It is off unless you turn it on: it helps
+most when many long prompts share their starts and the copies' memory is too small to keep them
+all, and each request then waits a little (about 20 ms) while a copy measures its prompt.
 
 ```toml
 [engines.vllm]
-kv_events = false
+kv_events = true
 ```
 
 A vLLM model can also keep part of its cache in the server's memory instead of dropping it,

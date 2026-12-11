@@ -1,5 +1,91 @@
 # Changelog
 
+## 0.17.0 (2026-12-11)
+
+Cache-aware routing, opt-in: for a vLLM model with several copies, omnia-infer can ask the copies
+what their prompt caches hold, instead of remembering where it sent each prompt's start. On two
+copies under real cache pressure it raised the cache hit rate from 0.47 to 0.51 and throughput
+by 5%, but shortened the time to the first token by only 2%: the call that measures each prompt
+costs most of what it saves. It is off until `[engines.vllm] kv_events = true`; without it
+nothing changes.
+
+### Added
+
+- **`[engines.vllm] kv_events = true`:** for a vLLM model with `[replicas."<id>"] max` above 1,
+  each copy publishes its prefix cache's changes (vLLM's KV events, over ZeroMQ on a loopback
+  port of its own), its agent relays them as `omnia.kv.v1`, and the router reads what each copy
+  really holds (D25): before routing, one copy's own `/tokenize` measures the prompt (D26,
+  within 100 ms, else the route is as before), the prompt's blocks held count by their tier,
+  and a burst sharing a new prompt start follows the first pick for 10 s before the copy says it
+  stored it. The engine also reports each prompt's cached tokens in its usage
+  (`prompt_tokens_details`).
+- **`[engines.vllm] kv_cpu_gib`:** a CPU tier for a vLLM model's KV cache (vLLM's native
+  offloading); a copy does not start where the host has less RAM free.
+- **The router scorer `kv_room`:** prefers a copy with more of its KV cache free (the engine's
+  own gauge); registered, weight 0 unless a profile names it.
+- **Metrics** (only once a copy publishes KV events): `omnia_infer_kv_events_total{model,kind}`,
+  `omnia_infer_kv_index_blocks{model}`, `omnia_infer_router_prefix_blocks_total`,
+  `omnia_infer_router_tokenize_total{model,outcome}`, `omnia_infer_router_tokenize_seconds`,
+  and, side by side for each request whose engine reports them,
+  `omnia_infer_router_cached_tokens_total{model,source}` (`predicted`, `reported`) with
+  `omnia_infer_router_prompt_tokens_total`.
+- **`bench --conversations N --turns T --turn-chars C`:** multi-turn chats that grow turn by
+  turn; the summary carries `cache_hit_rate` when the engine reports cached tokens.
+- **`fake-engine --kv-blocks N --kv-events ENDPOINT --block-tokens B --prefill-ms-per-token F`**
+  and `POST /tokenize`: a fake prefix cache that publishes vLLM's events (tests).
+
+### Unchanged
+
+- Without `kv_events = true`: every route, byte for byte (the decision vectors and oracle tests
+  pass unchanged), vLLM's command line, the ports and processes, and `/metrics`. The desktop and
+  llama.cpp are unchanged whatever is set.
+- The client Omnia vendors, and the OpenAPI document (its version aside).
+
+### Visible
+
+- With `kv_events = true`: vLLM starts with `--enable-prefix-caching`,
+  `--enable-prompt-tokens-details` and `--kv-events-config`, and its replies' usage carries
+  `prompt_tokens_details.cached_tokens`.
+
+### Measured (two RTX A5000, Qwen2.5-14B-Instruct-AWQ, the median of three A/B runs)
+
+- Under cache pressure (160 shared prompts of 10,000 characters, about 3× the two copies' KV
+  cache, 32 clients): hit rate 0.467 → 0.509, TTFT p50 4167 → 4079 ms, p99 7.56 → 7.58 s,
+  throughput 280 → 293 tok/s, no error. The bar (hit +0.05, TTFT p50 ≤ 0.85×) was missed, hence
+  opt-in. The first run's workload (64 prompts of 6,000 characters) had no pressure (about 98%
+  of each prompt cached) and showed nothing either way.
+- The router's predicted cached tokens were within 0.8% of the engines' reported ones.
+- With no shared prompt: 977 → 969 tok/s (−0.8%), TTFT p50 66.7 → 69.5 ms, within the bar
+  (±2%, +3 ms).
+- The `/tokenize` call: about 21 ms a request on the server; on fake engines 5.7 ms p50,
+  14.5 ms p99, and twice the gateway's CPU per request: architecture §6.13's trigger is met, and
+  a tokenizer in the gateway's own processes is the next step.
+
+### Not in this release
+
+- The disk tier (LMCache, a compiled package), and placement that plans for the CPU tier's RAM.
+- Tenant salts: the cache stays shared across tenants, as it is inside the engine.
+- A capacity-aware memory for llama.cpp and MLX (they publish no events), and SGLang.
+- A tokenizer in the gateway, and relaying the KV index to gateway processes (0.18).
+
+### For contributors
+
+- `omnia.kv.v1` (`contracts/omnia/kv/v1/kv.proto` and its descriptor): `Publish`, on both
+  control listeners; `contracts/conformance/kv/v1/` (messages, tolerant, invalid, keys, render,
+  tokenizer recorded live, streams); `contracts/conformance/engine/v1/kv_events/vllm-0.16.0/`
+  (synthetic streams and one recorded live); the decision vectors `kv_room.jsonl` and
+  `kv_prefix.jsonl`.
+- `agent.v1`: `EngineKvEvents`, `KvEventFormat`, `WorkerLaunch.kv_events` (8) and `host_mib`
+  (9), additive; `PROCESS.md` says what an agent does with them.
+- `inference/engines/kv/` (keys, events, MessagePack and ZMTP 3.0 on the standard library,
+  batches, source), `inference/agents/kv_relay.py`, `inference/serving/kv_feed.py`,
+  `routing/kv_index.py`, `routing/scorers/kv_room.py`, `replicas/tokens.py`,
+  `commands/node/fake_cache.py`; `UsageTap(request_bytes, ends=[...])` replaces
+  `UsageTap(admission, request_bytes)`; L15 covers `kv_feed`.
+- A CI cluster of two fake engines shows precise routing beating the approximate one under
+  eviction (hit rate +0.10 on average over five seeds); property tests of the index and of the
+  relay mirroring a fake cache through real ZMTP; `tests/fakes/overhead.py --kv`.
+
 ## 0.16.0 (2026-12-11)
 
 Tenancy: several clients can share one server fairly. With a `[tenants]` table each client
