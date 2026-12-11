@@ -209,6 +209,13 @@
               "name": "load_wait_seconds",
               "number": 4,
               "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "fairQueuing",
+              "label": "LABEL_OPTIONAL",
+              "name": "fair_queuing",
+              "number": 5,
+              "type": "TYPE_BOOL"
             }
           ],
           "name": "AdmissionLimits"

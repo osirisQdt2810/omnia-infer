@@ -15,7 +15,7 @@ import pytest
 from omnia_infer.inference.agents.coordinator import AgentDirectory, NodeTerms
 from omnia_infer.server.api.agent_app import AgentApp
 from omnia_infer.server.services.agent_control import AgentControl, NodeTokens, RunSecret
-from omnia_infer.server.services.tokens import TokenStore
+from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 SCENARIOS = sorted((Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "agent"
                     / "v1" / "scenarios").glob("*.jsonl"))

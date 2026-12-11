@@ -1,0 +1,14 @@
+{
+  "comment": "Zero values written out read the same as left out.",
+  "expected": {
+    "tenant": "a"
+  },
+  "input": {
+    "return_requests": 0,
+    "spent": {},
+    "tenant": "a",
+    "want_requests": 0,
+    "want_tokens": 0
+  },
+  "message": "TenantLease"
+}

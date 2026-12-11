@@ -74,6 +74,8 @@ message AdmissionLimits {
   uint32 queue_depth = 2;
   double queue_timeout_seconds = 3;
   double load_wait_seconds = 4;
+  // The waiting rooms order requests fairly across tenants ([tenants], D23); false: FIFO.
+  bool fair_queuing = 5;
 }
 
 // A replica's load as its engine last reported it: absent is unknown, never 0.

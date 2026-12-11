@@ -1,0 +1,12 @@
+{
+  "comment": "A uint32 may come as a string, a float as a string.",
+  "expected": {
+    "ledger_epoch": 12,
+    "ttl_seconds": 10.5
+  },
+  "input": {
+    "ledger_epoch": "12",
+    "ttl_seconds": "10.5"
+  },
+  "message": "LeaseReply"
+}

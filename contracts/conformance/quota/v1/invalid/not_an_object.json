@@ -1,0 +1,7 @@
+{
+  "input": [
+    "gw-1"
+  ],
+  "message": "LeaseRequest",
+  "reason": "a message is an object"
+}

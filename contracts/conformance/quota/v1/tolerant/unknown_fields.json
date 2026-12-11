@@ -1,0 +1,31 @@
+{
+  "comment": "Fields a reader does not know are ignored, at any depth.",
+  "expected": {
+    "grants": [
+      {
+        "requests": 2,
+        "tenant": "a",
+        "terms": {
+          "tenant": "a"
+        }
+      }
+    ],
+    "ledger_epoch": 3
+  },
+  "input": {
+    "grants": [
+      {
+        "burst": 9,
+        "requests": 2,
+        "tenant": "a",
+        "terms": {
+          "colour": "x",
+          "tenant": "a"
+        }
+      }
+    ],
+    "ledger_epoch": 3,
+    "region": "r2"
+  },
+  "message": "LeaseReply"
+}

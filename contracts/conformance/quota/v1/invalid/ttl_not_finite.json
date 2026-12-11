@@ -1,0 +1,7 @@
+{
+  "input": {
+    "ttl_seconds": "NaN"
+  },
+  "message": "LeaseReply",
+  "reason": "floats are finite"
+}

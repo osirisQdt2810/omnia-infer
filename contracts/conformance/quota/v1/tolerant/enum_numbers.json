@@ -1,0 +1,20 @@
+{
+  "comment": "An enum may be written as its number.",
+  "expected": {
+    "limited": [
+      "LIMIT_REQUESTS_PER_MINUTE",
+      "LIMIT_CONCURRENT"
+    ],
+    "priority": "PRIORITY_LOW",
+    "tenant": "a"
+  },
+  "input": {
+    "limited": [
+      1,
+      4
+    ],
+    "priority": 3,
+    "tenant": "a"
+  },
+  "message": "TenantTerms"
+}

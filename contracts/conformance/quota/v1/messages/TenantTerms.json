@@ -1,0 +1,13 @@
+{
+  "limited": [
+    "LIMIT_REQUESTS_PER_MINUTE",
+    "LIMIT_CONCURRENT"
+  ],
+  "models": [
+    "qwen*",
+    "whisper-small"
+  ],
+  "priority": "PRIORITY_HIGH",
+  "tenant": "team-a",
+  "weight": 2.0
+}
