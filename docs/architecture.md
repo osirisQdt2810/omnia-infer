@@ -213,8 +213,11 @@ timeout (30 minutes by default).
 | Tenants' terms (`[tenants]`, `[tenants."<name>"]`; 0.16) | `<home>/config.toml` | `core/home/tenants.py` |
 | Tenants' usage per UTC day (only with `[tenants]`; 0.16) | `<home>/state/usage.json` | `server/services/tenancy/books.py` |
 | Settings (`[devices]`, `[queue]`, `[logging]`, `[engines.*]`, `[context."<id>"]`, `[replicas."<id>"]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
-| Running replicas, placement, queues | gateway memory | `inference/serving` |
-| Metrics (rendered at `/metrics`) | gateway memory | `core/telemetry`, `inference/serving/metrics.py`, `server/services/metrics.py` |
+| Running replicas, placement, queues | gateway memory (with `[gateway] workers` > 1: the supervisor's, one copy; 0.18) | `inference/serving` |
+| Gateway workers' shape and lifecycle (`[gateway] workers`, `serve --workers`; 0.18) | supervisor memory; `<home>/config.toml` | `server/bootstrap/gateway/` |
+| Central admission for gateway workers (tickets each worker holds; 0.18) | supervisor memory | `inference/serving/broker.py`, `server/services/gateway/` |
+| A gateway worker's copies: route table (watched), quota leases, its supervisor stream (0.18) | worker memory, rebuilt from the supervisor | `inference/serving/gateway/` |
+| Metrics (rendered at `/metrics`) | gateway memory (0.18: the supervisor merges its workers') | `core/telemetry`, `inference/serving/metrics.py`, `server/services/metrics.py` |
 | Engine logs | `<home>/state/logs/` (one per worker) | `core/process/output.py` |
 | The gateway's own log and access lines | stderr, text or JSON lines | `core/telemetry/log_format.py`, `server/api/telemetry.py` |
 
@@ -506,7 +509,8 @@ which pod to send to and then sends the bytes itself (section 6.11).
 | Observed state: devices, replicas, load | agents (truth), coordinator (cache) | soft | heartbeats |
 | Weights and engine envs on a node | agent | durable on that node's disk | the agent scans its disk (stat by pinned size, as 0.7.6 does) |
 | Route table: each model's replicas, profile and limits (0.15) | coordinator | soft | rebuilt from the pools and the agents' reports at every read |
-| Request queues, doors, in-flight counts | gateway | soft | lost on gateway restart (clients retry) |
+| Request queues, doors, in-flight counts | gateway; with gateway workers (0.18), the supervisor (one copy) | soft | lost on gateway restart (clients retry); a lost worker's tickets are released by the supervisor |
+| A gateway worker's route table and quota leases (0.18) | gateway worker (a copy) | soft | the supervisor's `Watch` and quota `Lease` on (re)connect |
 | KV block index | router | soft | engines' KV events (and a full re-sync on reconnect) |
 | KV cache contents | engines and KV tiers | soft (a cache) | recomputed on a miss |
 
@@ -621,7 +625,7 @@ Each layer lists its responsibilities, its interfaces, and how today's modules e
 | Changes | what runs where, who may do what, what is installed | nothing durable; moves bytes |
 | Latency budget | seconds (a model load takes tens of seconds anyway) | microseconds to milliseconds per request |
 | Failure | degrades to "no new placements"; running replicas keep serving | a gateway restart drops in-flight requests; clients retry |
-| Scale | one active coordinator (a standby later) | N gateways behind a load balancer, each with the same route table |
+| Scale | one active coordinator (a standby later) | N gateway workers on the coordinator's host, one shared listening socket (0.18); N gateways behind a load balancer, each with the same route table (later) |
 
 The control plane publishes a **route table** to the data plane: for each model ref, its ready
 replicas, their addresses and static attributes (device kind, role, engine), plus a stream of
@@ -647,6 +651,12 @@ none. A watcher looks again every 0.5 s besides the pools' change signal, so an 
 reader is at most that tick, one agent heartbeat (1 s on this host, a fifth of the lease for a
 node) and its round trip behind. Admission and the send stay in `WorkerPool` until 0.18: only the
 choice moved behind the table.
+
+*Since 0.18* (D27, D29). With `[gateway] workers` above 1 the data plane is N gateway worker
+processes on the coordinator's host; the coordinator's process becomes their **supervisor** and
+keeps the one copy of the rooms, the router and the KV index. A worker reads the table through
+`Watch` (a `WatchedRouteTable`) to resolve models and find a replica's address and tokenizer,
+and asks the supervisor for every admission (section 6.2).
 
 **Evolution.** Today's `server.api` + `server.services.inference` become the gateway. Today's
 `ModelManager` + `Placement` + `IdleReaper` become the coordinator. Today's `Worker` +
@@ -794,7 +804,7 @@ place in it, and the router sets aside exactly those rooms, so the decision vect
 place too; displacing it never cancels the start. The saturation detector stays tenant-blind: it
 counts every waiting request, whatever its tenant (`serve` warns once when `enforce` meets
 `[tenants]`). Fairness is per room, so a noisy tenant can still fill the rooms of other
-replicas: 0.18's shared per-model room (late binding) is the real fix.
+replicas: a shared per-model room (late binding, not built in 0.18: D17) is the real fix.
 
 **Since 0.17 (D25, D26).** For a pool whose engines publish KV events (vLLM with `max` above 1
 and `[engines.vllm] kv_events = true`: opt-in, as the live check below did not pass its bar),
@@ -820,6 +830,44 @@ the prompt to beat an idle peer, and a full hit loses to an idle peer once `bala
 (more than `max(4, 25%)` above the least loaded). `kv_room` is registered but weighs 0 unless a
 profile names it: the live ablation (W1b, section 6.13) found 0.5 no better than 0 (hit rate
 0.80 against 0.81, TTFT p50 1.58 s against 1.58 s), so it is not turned on by default.
+
+**Since 0.18 (D27–D30).** The gateway has two shapes behind one `Gateway` interface
+(`server/bootstrap/gateway/`), chosen once by `ServerRunner`. `[gateway] workers = 1` (the
+default, `serve --workers 1`) is `SingleProcessGateway`: 0.17's one process, its answers byte for
+byte 0.17's (a recorded session replayed as a golden, `test_single_identity.py`).
+`[gateway] workers = N` (2 to 32) is `MultiProcessGateway`: the supervisor binds the public
+socket once and shares it with N `omnia-infer gateway` processes (`gw-0` … `gw-{N-1}`; POSIX:
+the descriptor inherited, `--listen-fd`; Windows: `socket.share` handed over in the
+`Welcome`), so the kernel spreads connections over the workers on every OS (D28). A worker
+holds the whole request path that costs CPU: TLS-free HTTP, auth and scopes, the tenant's quota
+door (leased from the supervisor's ledger, D24), body parsing, tokenising (D26, from the
+table's `tokenize_path`), the send to the engine and the stream relay. Everything else (admin,
+`/metrics`, the routes that change state) is relayed to the supervisor unchanged.
+
+*Admission stays central* (D29). Before each send a worker sends `Admit` (the model, the mode,
+the tenant's flow, and the request's routing digest: its prefix chunk hashes, its session and,
+once tokenised, its KV block keys) on its `omnia.gateway.v1` stream; the supervisor's
+`AdmissionBroker` runs exactly what one process runs, `ModelManager.admitted` →
+`WorkerPool.admitted` (resolve, ensure a replica, the router, the fair rooms, displacement, the
+saturation detector, the KV index's speculation), and answers `Admitted` with a ticket and the
+replica's address, or `Refused` with the reason one process raises (the worker raises it as the
+same exception, so the client sees the same status, body and `Retry-After`). The worker then
+sends to the engine itself and reports `Release(ticket, outcome)` (and `StreamEnded` for a
+stream that held its slot), so the slot frees exactly when it would in one process. A send that
+never reached the engine comes back `UNSENT` and the supervisor re-admits it, as `WorkerPool`
+retries a replica that refused a connection. Since the supervisor decides in arrival order over
+the same state, N workers decide as one process would for the same arrivals: fairness across
+tenants, priority classes, displacement and quotas hold across workers, not per worker (a
+500-case property test against the one-process oracle). What is per worker: the wrong-token
+lockout (each worker counts its own clients' failures), and connections (the kernel spreads
+them; a client's keep-alive connection stays on its worker).
+
+*A worker's loss.* A worker that exits, or misses the supervisor's 1 s pings for 5 s (fenced,
+killed), is started again after 1 s, doubling to 30 s while it keeps failing. The supervisor
+releases every ticket it held at once (`AdmissionBroker.forget`), so the rooms and slots never
+leak; its own clients' connections drop, and every other worker serves on. On `SIGTERM` the
+supervisor drains the workers first (each stops accepting, finishes what it holds, says `Bye`),
+then stops its own server and the replicas.
 
 ### 6.3 Coordinator: scheduling and placement across nodes
 
@@ -1293,6 +1341,21 @@ engine reports its cached tokens: `omnia_infer_router_cached_tokens_total{model,
 multi-turn chats that grow turn by turn, and its summary carries `cache_hit_rate` (the engine's
 cached over prompt tokens) when the engine reports them.
 
+*As built in 0.18:* with `[gateway] workers` above 1, the supervisor's `/metrics` is one
+exposition of every process: it pulls each worker's families over its stream (`MetricsPull`,
+1 s bound) and merges them with its own (`MergedExposition`: counters and histograms summed
+per label set, gauges summed, one `# HELP`/`# TYPE` per family), so a dashboard reads the same
+names as before, whatever N is. Six families are new, and multi-process only (a single process
+renders none of them, so its `/metrics` stays byte-equal to 0.17's):
+`omnia_infer_gateway_workers{state}` (`ready`, `starting`, `draining`),
+`omnia_infer_gateway_worker_restarts_total{reason}` (`exited`, `fenced`),
+`omnia_infer_gateway_admit_seconds` (an admit's round trip to the supervisor, less its wait in
+a room: what central admission costs), `omnia_infer_gateway_worker_requests_total{process}`
+(`gw-0` … : the requests each worker took; max over mean is the **imbalance**),
+`omnia_infer_gateway_cpu_seconds{process}` (`supervisor`, `gw-0` …) and
+`omnia_infer_gateway_scrape_misses_total` (a worker that did not answer a pull in time; its
+families are left out of that scrape, not zeroed). `process` is bounded by N (at most 32).
+
 **Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
 crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans
 (admission, routing decision with its scores, queue wait, load wait, upstream time to first
@@ -1406,6 +1469,7 @@ Target, in order of need:
 |---|---|---|---|
 | **Single desktop** (Omnia runs it) | one: gateway + coordinator + in-process agent | none | Omnia installs and starts it; zero config |
 | **Single server** | one process (default) or `--agents per-gpu` | localhost | `scripts/` + systemd unit (today), optional tunnel |
+| **Single server with gateway workers** (0.18) | a supervisor (coordinator + central admission) and `[gateway] workers` = N `omnia-infer gateway` processes on one shared socket; with or without `--agents per-gpu` | the supervisor starts its workers; each dials it back on loopback with the run's secret | the same package; one setting (`serve --workers N` for a run). For many short concurrent requests, where one process's CPU is the limit; a desktop keeps 1 |
 | **Small cluster** (a few hosts; 0.14) | coordinator + gateway on one host (`[nodes]`, `--agents per-gpu` or `none`); `omnia-infer agent --coordinator https://... --data-listen ...` on others, under a service manager | agents dial in over TLS with a node token; the gateway reaches each node's proxy (LAN or VPN) | same package and version on every host, one OS and accelerator family; models prepared on each node |
 | **Kubernetes** | gateway/coordinator Deployment; agents as a DaemonSet (one per GPU node) or engine pods managed by Kubernetes directly | Kubernetes API | a Helm chart |
 
@@ -1508,15 +1572,18 @@ section is omnia-infer's version of that rule; the evidence is in the research's
 4. **Free-threaded Python is watched, not relied on.** It is supported from Python 3.14 (PEP
    779), but the engines' wheels, uvicorn and httpx would all have to be free-thread clean first.
    Revisited at 1.x.
-5. **More cores means more gateway processes, not threads** (0.18, gated by the trigger below):
-   one coordinator process, which is today's process without the HTTP data plane, and N gateway
-   workers that are stateless but for soft per-worker state (in-flight counts, affinity memory,
-   rate-limit slices). The parent binds the socket and hands it to each worker, as uvicorn's own
-   multi-process supervisor does on every OS, so nothing needs `SO_REUSEPORT`, which Windows
-   lacks. Workers long-poll the route table (the Ray Serve pattern) and report their load counts
-   every 100-250 ms for the coordinator to merge into the next snapshot; quotas are token-bucket
-   slices leased from the coordinator. `serve` with no flags keeps N = 1 with the coordinator in
-   the same process: the desktop shape never changes.
+5. **More cores means more gateway processes, not threads** (0.18, built ahead of the trigger
+   below): one supervisor process, the coordinator with the rooms, the router and the KV index,
+   and N gateway workers (`[gateway] workers`, `serve --workers`) that hold the whole CPU-bound
+   request path (HTTP, auth, parsing, tokenising, the send and the relay). The supervisor binds
+   the socket and shares it with each worker, as uvicorn's own multi-process supervisor does on
+   every OS, so nothing needs `SO_REUSEPORT`, which Windows lacks (D28). Workers long-poll the
+   route table (the Ray Serve pattern) and lease quotas from the supervisor's ledger; *as
+   built*, the load counts are not merged but kept once: a worker asks the supervisor for every
+   admission over `omnia.gateway.v1` (D29, D30), so N workers decide exactly as one process
+   would, at the cost of a loopback round trip and the supervisor's CPU per request (measured
+   below). `serve` with no flags keeps N = 1 with the coordinator in the same process, byte for
+   byte 0.17: the desktop shape never changes.
 
 **What may be rewritten natively, and what triggers it.** Every trigger is measured by
 `bench --overhead` against `omnia-infer fake-engine` (no model time, a set token rate), so only
@@ -1606,6 +1673,51 @@ the hit rate by about four points and throughput by about five percent, but the 
 saves; precise routing therefore ships opt-in (`[engines.vllm] kv_events = true`) until the
 in-gateway tokenizer above removes that call. Zero errors and zero `queue_full` in every run.
 
+**0.18 (gateway workers): the CPU ceiling.** The rig `tests/fakes/ceiling.py` runs the real
+`ServerRunner` over eight `fake-engine` replicas of one model (one token a reply, sequence limit
+64, so only the gateway is measured), single or with N workers; four `bench` processes give the
+load. On the shared Linux server (two 12-core Xeons at 2.1 GHz, 18 of their 48 threads pinned
+busy by another job, load average 19 to 23, the deployment's Python 3.10): the gateway's
+processes pinned to N+1 whole free cores, the engines and the clients on the busy cores' idle
+hyperthreads; the median of three interleaved runs per row:
+
+| Workers | Peak req/s (clients) | req/s at 128 clients | 16-token streams, req/s at 128 | Gateway CPU per 1000 requests, workers summed | Supervisor CPU per request | Imbalance | Admit p50 / p99 (32 clients) |
+|---|---|---|---|---|---|---|---|
+| 1 | 216 (4) | 163 | 134 | 4.8–6.3 s | — | — | — |
+| 2 | 364 (4) | 315 | 272 | 5.2–6.8 s | 0.78–1.18 ms | 1.00–1.12 | 9.5 / 24.8 ms |
+| 4 | 656 (32) | 615 | 478 | 5.3–6.3 s | 0.65–0.79 ms | 1.01–1.16 | 6.4 / 41.4 ms |
+
+Against the bars: **N = 4 serves 3.0× the single process's peak** (3.8× at 128 clients, 3.6× on
+streams; bar 3.0×, met), and the **imbalance** stays at or under 1.16 (bar 1.25, met). The
+**supervisor's CPU, 0.65 to 0.79 ms a request at N = 4, misses its bar of 150 µs**: on a quiet
+laptop (Apple silicon, Python 3.14), where the single process spends 1.38 ms a request, it is
+about 190 µs; on either host it is about an eighth of a request's whole cost (frame decoding,
+the pool's admission and the router, the event loop's wake-ups, none dominant), so this host's
+supervisor would saturate near 1,400 requests a second, about eight workers. **What the admit
+round trip adds**, on paced streams (16 tokens at 200 a second, 8 clients, no process
+saturated): TTFT p50 11.17 ms single, 12.31 ms at N = 2 (+1.1 ms; bar +0.5 ms, missed), p99
+23.6 ms against 18.1 ms (lower: the work is spread). No configuration kept the added p99 TTFT
+under 10 ms on this host at any load step: at 4 clients a single process already adds 18 ms at
+p99 (it spends about 5 ms of CPU a request here), N = 4 14 ms. The two misses meet Q14's trigger
+(a credit fast path, or binary frames); neither is a correctness issue, and 0.18 ships as
+designed. Workers are worth it where one process's core is the limit; with few clients, one
+process answers sooner.
+
+**0.18 at N = 1 (the regression bound).** `tests/fakes/overhead.py`, 2000 requests at
+concurrency 8 and 16 tokens, the median of three interleaved runs:
+
+| Host | Version | TTFT added, p50 | TTFT added, p99 | Gateway CPU per 1000 requests |
+|---|---|---|---|---|
+| laptop (Apple silicon, Python 3.14) | 0.17.0 | 5.25 ms | 6.67 ms | 0.912 s |
+| | 0.18.0 | 5.23 ms | 6.71 ms | 0.908 s |
+| server (as above, saturated by the rig) | 0.17.0 | 42.25 ms | 57.40 ms | 5.448 s |
+| | 0.18.0 | 42.18 ms | 57.77 ms | 5.507 s |
+
+0.18 adds nothing at N = 1 (−0.02 and −0.07 ms at p50; bound 0.2 ms) and its CPU is within
+−0.4% and +1.1% (bound ±3%).
+
+@@GPU@@
+
 **What stays Python.** The **coordinator** (registry, placement, idle and scale policy, tokens
 and quotas) works at a seconds scale, like the control loops of Ray Serve, Dynamo and LMCache,
 none of which was rewritten for speed: it stays Python for good. The **node agent** is process
@@ -1633,9 +1745,9 @@ contract. Version numbers are indicative.
 | **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `WorkerPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
 | **0.16 Tenancy** (shipped in 0.16.0; the production quota path is in process and exact, the HTTP lease client a test fake until 0.18; fairness is applied inside each replica's room (D17 kept), not in a shared per-model room; fair share counts requests, not tokens or slot-seconds; `/admin/tenants` adds admin paths to the OpenAPI document; one scope beyond the list, `models.operate`, so `use` keeps exactly its 0.15 meaning; under tenancy a stream holds its slot to its last chunk. Exit criteria: on fake engines (100 ms requests) a quiet tenant's p99 TTFT stays within 3 service times and it is never refused (without tenancy it is refused or waits over 5); on a real engine (one vLLM replica of 4 slots, 1 to 2 s streams) fair rooms cut a quiet tenant's p99 TTFT from 15.5 s to 1.7 s against a noisy one at 64 clients, and from 5.0 s to 0.94 s at 20, never refusing it, but not to twice its solo p99 (142 ms): with no preemption a newcomer waits for a running stream to end; two gateway processes share one quota in the swap test) | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
 | **0.17 Cache-aware** (shipped in 0.17.0, precise routing opt-in: on two replicas under real cache pressure it raised the hit rate by 0.042 and throughput by 5% but cut TTFT p50 only 2%, short of its bar, the engine's `/tokenize` round trip costing most of the saved prefill (section 6.13); three departures: only the CPU tier, through vLLM's own offloading (the disk tier needs LMCache, compiled and not in the engine lock); no tenant salts (vLLM's events cannot be told apart by salt, and question 8 is open); llama.cpp keeps the approximate scorer and session affinity, as it publishes no events; `kv_room` is built and weighs 0 by default) | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
-| **0.18 Gateway workers** (gated) | `serve --gateways N`: a coordinator process and N gateway processes on one shared socket, the route table by long-poll, load counts merged by the coordinator (section 6.13) | **built only when** `bench --overhead` on a real server shows the gateway adding more than 10 ms or 5% of p99 TTFT, or the target load is not met with ≤ 4 workers; then near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
-| **1.0 Cluster** | stable agent protocol and route table: `agent.v1`, `routing.v1` and `kv.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
-| **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1`, only if the 0.18 numbers call for it | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
+| **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; @@ROADMAP_GPU@@) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
+| **1.0 Cluster** | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
+| **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
 ports, the same files in the home. Omnia (the Anki add-on) keeps installing and running
@@ -2008,12 +2120,17 @@ dataclasses must mirror the schema by hand (the test catches drift); proto3 JSON
 messages (no 64-bit integers, which it writes as strings; every default the zero value; unions as
 `oneof`); and JSON costs more bytes and parsing per message than binary, irrelevant at tens of
 agents. *Note (0.15):* `ProtoJson`, the one writer of every such protocol, lives in `core/wire.py`,
-so the pure routing package (L13) writes `routing.v1` with it.
+so the pure routing package (L13) writes `routing.v1` with it. *Note (0.18):* `omnia.gateway.v1`
+is the first stream (D30): the same proto3 JSON, framed as Connect envelopes on one loopback TCP
+connection per worker rather than unary HTTP paths, because an admit per request is the one
+message rate here that unary calls would make costly.
 
 **D11. The gateway counts load itself.** *For:* at dispatch time the gateway knows exactly what
 it has sent and not yet seen finish (requests, and prompt tokens not yet prefilled), while engine
 gauges arrive late and lag behind a burst. *Against:* several gateways must share their counts
 (through the coordinator) or accept approximate ones; engine gauges remain as a second signal.
+*0.18:* the counts are not shared but kept once: gateway workers ask the supervisor for every
+admission (D29), so the counts the router reads are as exact with N workers as with one.
 
 **D12. Agents normalise; snapshots resync.** *For:* one vocabulary for every engine's metrics
 and KV events; a restarted coordinator or gateway rebuilds its state from one snapshot per agent
@@ -2069,6 +2186,10 @@ routing and changes what the saturation detector counts, so it waits for that wo
 only when the request may take no place in it (`full_for`), so this decision keeps its form;
 late binding is still 0.18's.
 
+*0.18:* late binding was not built: it would change what the saturation detector counts and so
+break `workers = 1`'s byte identity with 0.17. With gateway workers the rooms stay per replica
+and live once, in the supervisor (D29); late binding is its own decision for 0.19 or later.
+
 **D18. Node identity and transport (0.14).** A node is known by a node token whose name is the
 node, from a store apart from the clients' (`token issue --node`; rotation keeps the old token
 for a grace period, revocation ends it at the next call), and both channels run over TLS checked
@@ -2105,7 +2226,10 @@ snapshot needs no ordering or resync logic; the rows carry only what a choice re
 measured in section 6.13) and, while gauges move, its version grows about once per heartbeat;
 `WorkerPool` stays on both sides until admission moves (0.18). *0.16:* `AdmissionLimits` gains
 `fair_queuing` (additive), so a gateway in another process learns whether a pool's rooms are
-fair without reading `config.toml`.
+fair without reading `config.toml`. *0.18:* gateway workers are the table's first readers in
+production (`WatchedRouteTable`); they use it to resolve a model and to reach and tokenise on a
+replica (`RouteReplica` gains `kv_block_tokens` and `tokenize_path`, additive), never to choose:
+the choice stays the supervisor's (D29).
 
 **D21. Routing decisions are a contract (0.15).** A request reads as the canonical prompt text
 (Python's `json.dumps(sort_keys=True)` for tools and non-text parts: ASCII only, `", "` and
@@ -2157,6 +2281,10 @@ would be the next step).
 *0.17:* a request is tokenised after the quota gate admits it and before it takes a place in
 a room; the KV index is tenant-blind.
 
+*0.18:* with gateway workers the rooms are the supervisor's, so fairness, priority and
+displacement hold across every worker's requests (a quiet tenant on one worker against a noisy
+one on another is the cluster test's case).
+
 **D24. Quotas are leases from the coordinator (0.16).** A `QuotaLedger` holds each tenant's
 buckets (requests and tokens a minute), its daily allowance (tokens a UTC day) and the
 concurrency slots each gateway holds; gateways lease allowances (`omnia.quota.v1` `Lease`) and
@@ -2169,6 +2297,12 @@ before 0.18 needs it, with a swap test of two gateway processes; a ledger restar
 under-admits. *Against:* until 0.18 the HTTP lease client is a test fake; a remote gateway's
 chunks make the bound per minute, not per instant; estimated usage (engines that report none in
 streams) makes token quotas approximate there.
+
+*0.18:* each gateway worker's `QuotaGate` leases from the supervisor's ledger over HTTP
+(`LeasedQuotaSource`), the remote mode's first production use. It sends one ledger call at a
+time and takes what it reports as spent before the call goes (restoring it if the call fails):
+before, two concurrent calls could report the same spending twice, or read a slot count the
+other had already changed, and a 2-slot concurrency limit admitted 6.
 
 **D25. Precise prefix from engine events, keyed by the agent (0.17).** Each agent subscribes to
 its replicas' KV events (ZMTP on the standard library), keys every stored block with omnia's own
@@ -2184,6 +2318,9 @@ ids alone (multimodal, cache salts, LoRA) are keyed apart or dropped; a shadow r
 was rejected (it cannot see evictions other traffic causes), so was a pyzmq relay process per
 replica (one more supervised process, for about 250 lines of ZMTP).
 
+*0.18:* the index stays one, in the supervisor; a worker sends the keys it computed with its
+`Admit`, and the supervisor's pool scores and speculates on them exactly as in one process.
+
 **D26. The engine tokenises for the router (0.17).** Before routing, the pool asks one
 replica's `/tokenize` for the prompt's tokens, rendered by the engine's own template, only for
 a prompt with a full 512-character chunk and within 100 ms; anything else stays approximate.
@@ -2193,6 +2330,56 @@ predicted cached tokens equal to the reported ones). *Against:* one more request
 per routed request, measured against section 6.13's trigger; the next step if it is met is HF
 `tokenizers` in a process pool.
 
+**D27. Gateway shapes; request state is composed, not inherited (0.18).** The data plane has
+one interface, `Gateway`, with two shapes chosen once by `ServerRunner`: `SingleProcessGateway`
+(`[gateway] workers = 1`, the default; 0.17's process, its answers byte for byte 0.17's) and
+`MultiProcessGateway` (a supervisor and N `omnia-infer gateway` workers). What a request needs
+(resolving a model, admission, quotas, the route table) reaches the request path as interfaces
+(`RequestResolver`, `Forwarder`, `QuotaSource`, `RouteTableSource`), each with an in-process and
+a remote implementation, so the inference service and the routes are the same code in both
+shapes. *For:* the desktop and every single-process deployment are untouched (a recorded
+session replayed as a golden proves it); a worker is a composition, not a subclass, so neither
+shape carries the other's state; a worker in another language replaces exactly one process
+(`OMNIA_INFER_GATEWAY_COMMAND`, `PROCESS.md`). *Against:* two compositions to keep in step (the
+transcript and cluster tests replay the same session through both); a worker is one more
+supervised process with its own restart and fencing.
+
+**D28. One listening socket, bound once and shared, on every OS (0.18).** The supervisor binds
+and listens on the public address once; each worker accepts on that same socket (POSIX: the
+descriptor inherited through `pass_fds`, named by `--listen-fd`; Windows: `socket.share(pid)`,
+sent in the worker's `Welcome`). *For:* no `SO_REUSEPORT` (Windows has none, and it rebinds per
+process); a worker restart never closes the port; the kernel spreads connections with no proxy
+hop. *Against:* the spread is per connection, not per request: a client that keeps one
+keep-alive connection stays on one worker, so a few heavy clients can leave the workers uneven
+(`omnia_infer_gateway_worker_requests_total{process}` shows it; `reuseport` is the trigger if
+it matters).
+
+**D29. Admission and the choice stay central (0.18).** A worker sends `Admit` before every
+send; the supervisor's `AdmissionBroker` runs the one-process path (`ModelManager.admitted` →
+`WorkerPool.admitted`: resolve, ensure, route, the fair rooms, the saturation detector, the KV
+index) and answers a ticket and the replica's address, or the refusal one process raises; the
+worker sends to the engine itself and releases the ticket with the outcome (D3: the bytes never
+pass through the supervisor). *For:* every decision is the one a single process makes for the
+same arrivals (a 500-case property test against the one-process oracle), so fairness, quotas,
+displacement and the KV index need no merging and no approximate counts (D11's "against" is
+gone); the router and the rooms keep one copy. *Against:* an admit's round trip per request
+(`omnia_infer_gateway_admit_seconds`; section 6.13), and the supervisor's CPU per request
+bounds the whole: the measured ceiling and the trigger for a credit fast path (workers admitting
+locally from leased slots) are in section 6.13 and Q14.
+
+**D30. `omnia.gateway.v1` is a stream (0.18).** One loopback TCP connection per worker carries
+every message both ways as Connect envelopes (a flag byte, a 4-byte big-endian length, at most
+4 MiB, then the proto3 JSON of one `Frame` whose `oneof` is the message): `Hello`/`Welcome`
+(the run's secret, the protocol version, the shared socket on Windows), `Admit`/`Admitted`/
+`Refused`, `Release`, `StreamEnded`, `Cancel`, `Resolve`, `Ensure`, `Ping`/`Pong` (1 s; a worker
+silent for 5 s is fenced), `MetricsPull`/`MetricsSnapshot`, `Drain`, `Ready` and `Bye`. Calls are
+matched by id and answered in any order. The route table and quota leases stay on their unary
+HTTP paths (low rate). *For:* one connection, no per-call HTTP cost, and the same schema rules
+as D10 (descriptor in `contracts/`, conformance vectors, a swap test of a scripted worker);
+JSON keeps it debuggable. *Against:* a stream needs its own framing, ordering and lifecycle
+(`PROCESS.md` pins them); binary frames are left for when the measured cost calls for them
+(Q14).
+
 ---
 
 ## 10. Open questions
@@ -2200,9 +2387,9 @@ per routed request, measured against section 6.13's trigger; the next step if it
 1. **Replicas spanning nodes.** Multi-node tensor or pipeline parallelism needs the engine's own
    distributed runtime (Ray or torch distributed). Does an agent group (a "gang") become a
    placement unit, or is that left to Kubernetes-native tools?
-2. **Several gateways.** 0.18's design merges load counts in the coordinator and leases quotas
-   as token-bucket slices (section 6.13); the KV block index and per-pool doors stay per gateway.
-   Should those be shared through the coordinator or a store, or accepted as approximate?
+2. **Several gateways.** *Answered in 0.18:* shared through the supervisor, and exact. Gateway
+   workers ask it for every admission (D29), so the counts, the rooms, the doors and the KV
+   index stay one copy; quotas are leased from its ledger (D24).
 3. **Coordinator high availability.** Standby with a journaled desired state, or accept that a
    coordinator restart only pauses placement?
 4. **Which KV library.** LMCache and Mooncake both integrate with vLLM through its connector
@@ -2231,6 +2418,15 @@ per routed request, measured against section 6.13's trigger; the next step if it
 13. **Cost-weighted fair share.** 0.16 counts a request as one unit of a tenant's share. Should
     a share be counted in tokens or in slot-seconds, so a tenant of long generations cannot take
     more of a replica than one of short ones, and how is the cost known before the reply?
+14. **A credit fast path, or binary frames, and when.** 0.18 pays an admit round trip per
+    request and the supervisor's CPU per request bounds the whole (section 6.13). Should workers
+    admit locally from slot credits the supervisor leases them (exact only while a room is not
+    contended), or should `omnia.gateway.v1` move to binary protobuf frames first, and at what
+    measured supervisor share does either pay for the decisions it would make approximate?
+15. **Gateways on other hosts.** 0.18's workers share one host's socket and dial the supervisor
+    on loopback. Gateways behind a load balancer on other hosts need the stream over TLS with
+    a credential of their own, a shared lockout and a story for the KV index's keys: which
+    first, and is the stream the right transport across a network?
 
 ---
 
