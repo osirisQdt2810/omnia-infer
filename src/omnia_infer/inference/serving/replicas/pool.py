@@ -109,13 +109,15 @@ class Unsent(Exception):
 class Admission:
     """One request admitted to a replica: the replica, its room, the slot it holds there (a
     fair room's; None in a FIFO one), the cached tokens the route predicted (a precise route;
-    else None), and whether a try that never reaches the engine may be sent again."""
+    else None), whether a try that never reaches the engine may be sent again, and the
+    replica's run as the router keys it (``<replica id>/<generation>``)."""
 
     worker: Worker
     queue: RequestQueue
     slot: Optional[Slot]
     predicted: Optional[int]
     resend_unsent: bool = False
+    key: str = ""
 
 
 class WorkerPool:
@@ -260,7 +262,8 @@ class WorkerPool:
                      loads: Optional[Mapping[str, "EngineLoad"]] = None) -> ModelRoutes:
         """Its row of the route table, built now: its replicas running or starting, in its own
         order (READY once started, STARTING while starting), each with its engine's last
-        gauges from ``loads`` (by replica id), its profile and admission limits."""
+        gauges from ``loads`` (by replica id) and its KV block size while its events stream,
+        its profile and admission limits."""
         loads = loads or {}
         replicas = []
         for worker in self._workers:
@@ -269,6 +272,8 @@ class WorkerPool:
             device = worker.device
             base_url, proxied = worker.address()
             load = loads.get(worker.replica_id)
+            launch = getattr(worker, "launch_spec", None)  # a test's stand-in may have none
+            kv = launch.kv_events if launch is not None else None
             replicas.append(RouteReplica(
                 self._key(worker),
                 RouteState.STARTING if worker.starting else RouteState.READY,
@@ -276,7 +281,9 @@ class WorkerPool:
                 device.id if device is not None else "",
                 device.backend if device is not None else "", base_url, proxied,
                 ReplicaGauges(load.requests_running, load.requests_waiting, load.kv_usage)
-                if load is not None else None))
+                if load is not None else None,
+                self.chooser.memory.kv.stream(self._key(worker)) or 0,
+                kv.tokenize_path if kv is not None else ""))
         queue = self._queues[0] if self._queues else RequestQueue(self.max_concurrency)
         return ModelRoutes(ref.id, ref.mode.value, kind, engine, self.max_replicas,
                            self._profile,
@@ -496,7 +503,8 @@ class WorkerPool:
             self.meter.waited("slot", time.perf_counter() - began)
             if self.resend_unsent and not worker.running:
                 raise Unsent(f"{worker.replica_id} ended while the request waited")
-            yield Admission(worker, queue, slot, predicted, self.resend_unsent)
+            yield Admission(worker, queue, slot, predicted, self.resend_unsent,
+                            self._key(worker))
 
     async def _attempt(self, place: Place, spare: Optional[Place],
                        request: Optional[RouteRequest], method: str, path: str, body: bytes,

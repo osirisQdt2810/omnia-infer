@@ -163,3 +163,28 @@ async def test_its_metrics(tmp_path):
     assert 'omnia_infer_route_table_watches_total{outcome="unchanged"} 1' in text
     assert "omnia_infer_route_table_watchers 0" in text
     assert "omnia_infer_route_table_version 1" in text
+
+
+async def test_watchers_woken_together_share_one_build(tmp_path, fakes, monkeypatch):
+    """A supervisor's gateway workers each hold a watch (0.18): a change signal builds the table
+    once for all of them, not once per watcher."""
+    pool = _pool(tmp_path)
+    await _running(pool)
+    publisher = RoutePublisher({REF: Entry(REF, pool)}, epoch=5, clock=Clock())
+    first = publisher.current()
+    builds = []
+    built = pool.model_routes
+
+    def counted(*args, **kwargs):
+        builds.append(True)
+        return built(*args, **kwargs)
+
+    monkeypatch.setattr(pool, "model_routes", counted)
+    watches = [asyncio.ensure_future(publisher.watch(5, first.version, 30)) for _ in range(8)]
+    await asyncio.sleep(0)
+    assert len(builds) == 1  # one build for the eight watches' first look
+    await pool.workers[0].unload("gone")
+    publisher.notify()
+    answered = await asyncio.gather(*watches)
+    assert {a.version for a in answered} == {first.version + 1}
+    assert len(builds) == 2

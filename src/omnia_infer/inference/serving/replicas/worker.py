@@ -443,6 +443,23 @@ class Worker:
         the idle clock restarts from now, as :meth:`send` restarts it."""
         self._last_used = time.monotonic()
 
+    def route_headers(self) -> dict[str, str]:
+        """What a request sent from elsewhere carries to this run's node proxy (its data token
+        and run name, as :meth:`send` sends them); none for a run on this machine."""
+        target: Optional["ReplicaTarget"] = getattr(self._group, "target", None)
+        return dict(target.headers()) if target is not None else {}
+
+    def answered(self, reached: bool) -> None:
+        """A request sent from elsewhere to this run's node proxy reached it, or could not
+        connect (counted toward losing the node, as :meth:`send` counts it)."""
+        target: Optional["ReplicaTarget"] = getattr(self._group, "target", None)
+        if target is None:
+            return
+        if reached:
+            target.reached()
+        else:
+            target.unreachable()
+
     def finish_stream(self) -> None:
         """A streamed reply :meth:`send` returned has ended: no longer in flight, and the idle
         clock restarts from now."""

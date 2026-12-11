@@ -10,7 +10,8 @@ the coordinator opens a random epoch, so a reader never mistakes a restarted tab
 one. A watcher waits on the change signal the pools give (:meth:`RoutePublisher.notify`) and
 looks again every :attr:`RoutePublisher.tick_seconds`, which catches what no signal reports (a
 process death, an agent's gauges): an external reader is at most a tick, one agent heartbeat
-and its round trip behind. Nothing is built while nobody watches.
+and its round trip behind. Nothing is built while nobody watches, and the watchers share one
+build per change signal or tick (a supervisor's gateway workers each hold a watch, 0.18).
 
 Holds: ``RouteEntry`` (a registered pool, as the publisher reads it) and ``RoutePublisher``.
 """
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import math
 import random
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Mapping, Optional, Protocol
@@ -65,6 +67,10 @@ class RoutePublisher(RouteTableSource):
         self._changed = asyncio.Event()
         self._closed = False
         self._watchers = 0
+        #: Change signals so far, and the table built for the watchers at the last
+        #: ``(signal count, tick)``: one build shared by every watcher woken together.
+        self._signals = 0
+        self._shared: Optional[tuple[tuple[int, int], RouteTableSnapshot]] = None
         #: Told of each answered watch: whether the table it gave was newer (metrics).
         self.on_answer: Optional[Callable[[bool], None]] = None
 
@@ -110,8 +116,16 @@ class RoutePublisher(RouteTableSource):
     # --- watching ------------------------------------------------------------------------------
     def notify(self) -> None:
         """Something may have changed: every watcher looks again. O(1)."""
+        self._signals += 1
         self._changed.set()
         self._changed = asyncio.Event()
+
+    def _for_watchers(self) -> RouteTableSnapshot:
+        """:meth:`current`, built at most once per change signal and tick for every watcher."""
+        stamp = (self._signals, math.floor(self._clock() / self.tick_seconds))
+        if self._shared is None or self._shared[0] != stamp:
+            self._shared = (stamp, self.current())
+        return self._shared[1]
 
     def close(self) -> None:
         """Answer every watcher now, and every later watch at once (shutdown)."""
@@ -122,7 +136,7 @@ class RoutePublisher(RouteTableSource):
                     wait_seconds: float) -> RouteTableSnapshot:
         """The table, at once when the reader's is of another epoch or older; else once it
         changes, or after ``wait_seconds`` (0 to :attr:`max_wait_seconds`) with the same."""
-        snapshot = self.current()
+        snapshot = self._for_watchers()
         if not self._closed and (snapshot.epoch, snapshot.version) == (known_epoch,
                                                                        known_version):
             snapshot = await self._wait(snapshot, max(0.0, min(wait_seconds,
@@ -142,9 +156,9 @@ class RoutePublisher(RouteTableSource):
                 with contextlib.suppress(asyncio.TimeoutError):
                     await asyncio.wait_for(self._changed.wait(),
                                            min(self.tick_seconds, remaining))
-                snapshot = self.current()
+                snapshot = self._for_watchers()
                 if snapshot is not known:
                     return snapshot
         finally:
             self._watchers -= 1
-        return self.current()
+        return self._for_watchers()

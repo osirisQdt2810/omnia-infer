@@ -233,6 +233,14 @@ class ModelManager:
         finally:
             entry.pool.changed()
 
+    def pool(self, ref: ModelRef) -> "WorkerPool":
+        """``ref``'s pool.
+
+        Raises:
+            KeyError: ``ref`` is not registered.
+        """
+        return self._entries[ref].pool
+
     def _place_for(self, entry: _Entry) -> "Place":
         placement = self._placements[entry.probe_name]
 

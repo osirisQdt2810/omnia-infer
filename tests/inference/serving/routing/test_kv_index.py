@@ -110,3 +110,16 @@ def test_retain_keeps_only_the_pools_runs(index):
     assert not index.live(["a/1", "b/1"]) and index.live(["b/1"])
     assert index.blocks("a/1") is None and index.blocks("b/1").live
     assert not index.live([])
+
+
+def test_a_runs_stream_says_its_block_size_while_it_is_live():
+    index = KvBlockIndex()
+    assert index.stream("r/1") is None
+    index.reset("r/1", 16)
+    assert index.stream("r/1") == 16
+    index.reset("r/2", 0)
+    assert index.stream("r/2") is None  # live, its size not said yet
+    index.stored("r/2", [1], GPU, block_tokens=32)
+    assert index.stream("r/2") == 32
+    index.retain(["r/2"])
+    assert index.stream("r/1") is None

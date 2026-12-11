@@ -1,4 +1,5 @@
-"""``GatewayMetrics``: what the gateway records per request, and the refusals it answers.
+"""``GatewayMetrics``: what the gateway records per request, and the refusals it answers; and
+``GatewayProcessMetrics``: a multi-process gateway's own (0.18), made only where workers run.
 
     omnia_infer_build_info{version}                           1
     omnia_infer_requests_total{route,method,status,model,mode}
@@ -7,6 +8,17 @@
     omnia_infer_stream_seconds{model,mode,outcome}            completed | disconnected
     omnia_infer_refusals_total{model,mode,code}               queue_full | model_not_ready |
                                                               gpu_unavailable | engine_busy
+
+With ``[gateway] workers`` above 1 (every one summed over the processes by the supervisor's
+``/metrics``):
+
+    omnia_infer_gateway_workers{state}                        ready | starting | draining
+    omnia_infer_gateway_worker_restarts_total{reason}         exited | fenced
+    omnia_infer_gateway_worker_requests_total{process}        gw-0, gw-1, ...: requests each took
+    omnia_infer_gateway_admit_seconds                         an admit's round trip to the
+                                                              supervisor, less its wait there
+    omnia_infer_gateway_cpu_seconds{process}                  supervisor | gw-0 ...: CPU used
+    omnia_infer_gateway_scrape_misses_total                   a worker that missed a scrape
 
 A label value is only ever a route template, a known HTTP method (``other`` for any else), a
 resolved model id and mode, an HTTP status or one of the fixed words above: never a token's name,
@@ -17,7 +29,8 @@ default a token's name), bounded by the token store and ``[tenants]``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+import time
+from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
@@ -27,10 +40,14 @@ if TYPE_CHECKING:
 class GatewayMetrics:
     """The gateway's own instruments, made once on ``registry``."""
 
-    def __init__(self, registry: "MetricRegistry", version: str) -> None:
+    def __init__(self, registry: "MetricRegistry", version: str, *,
+                 build_info: bool = True) -> None:
+        """``build_info``: this registry says the version (False: a gateway worker's, summed
+        into its supervisor's, which says it once)."""
         self.registry = registry
-        registry.gauge("omnia_infer_build_info", "The gateway's version.", ("version",),
-                       lambda: [({"version": version}, 1.0)])
+        if build_info:
+            registry.gauge("omnia_infer_build_info", "The gateway's version.", ("version",),
+                           lambda: [({"version": version}, 1.0)])
         self._requests = registry.counter(
             "omnia_infer_requests_total", "Requests answered.",
             ("route", "method", "status", "model", "mode"))
@@ -63,3 +80,53 @@ class GatewayMetrics:
     def refused(self, ref: "ModelRef", code: str) -> None:
         """A request for ``ref`` answered ``code`` (a 503 the client may retry)."""
         self._refusals.inc(model=ref.id, mode=ref.mode.value, code=code)
+
+
+#: An admit's round trip: sub-millisecond to a second.
+_ADMIT_BUCKETS = (0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.1, 1.0)
+
+
+class GatewayProcessMetrics:
+    """One process of a multi-process gateway: its CPU, and the supervisor's view of its workers
+    (``supervisor``) or a worker's own requests and admits."""
+
+    def __init__(self, registry: "MetricRegistry", process: str, *, supervisor: bool) -> None:
+        """``process``: ``supervisor``, or the worker's id."""
+        self.process = process
+        registry.gauge("omnia_infer_gateway_cpu_seconds", "CPU seconds each gateway process "
+                       "has used.", ("process",),
+                       lambda: [({"process": process}, time.process_time())])
+        #: The workers by state, read at each scrape (the supervisor's fleet sets it).
+        self.states: Callable[[], Mapping[str, int]] = dict
+        if supervisor:
+            registry.gauge("omnia_infer_gateway_workers", "Gateway worker processes, by state.",
+                           ("state",), lambda: [({"state": state}, float(count))
+                                                for state, count in self.states().items()])
+            self._restarts = registry.counter(
+                "omnia_infer_gateway_worker_restarts_total", "Gateway workers started again, "
+                "by why they ended: exited, or fenced (silent too long).", ("reason",))
+            self._misses = registry.counter(
+                "omnia_infer_gateway_scrape_misses_total", "Scrapes a gateway worker's metrics "
+                "missed (it did not answer within a second).")
+        else:
+            self._requests = registry.counter(
+                "omnia_infer_gateway_worker_requests_total", "Requests each gateway worker "
+                "took from the shared socket.", ("process",))
+            self._admits = registry.histogram(
+                "omnia_infer_gateway_admit_seconds", "Seconds an admit took the gateway worker "
+                "and the supervisor, its wait for a slot or a start aside.",
+                buckets=_ADMIT_BUCKETS)
+
+    def restarted(self, reason: str) -> None:
+        self._restarts.inc(reason=reason)
+
+    def missed(self, count: int) -> None:
+        self._misses.inc(float(count))
+
+    def took(self) -> None:
+        """This worker took a request."""
+        self._requests.inc(process=self.process)
+
+    def admitted(self, seconds: float) -> None:
+        """An admit's round trip took ``seconds``, its wait at the supervisor aside."""
+        self._admits.observe(max(0.0, seconds))

@@ -10,7 +10,9 @@ the route table's ``Watch`` (``omnia.routing.v1``, D20) once given its source
 (:meth:`AgentControl.serve_routes`), and under tenancy the quota ledger's ``Lease``
 (``omnia.quota.v1``, D24; :meth:`AgentControl.serve_quota`); a node's credential is never let
 call either. Both listeners take the agents' KV events (``omnia.kv.v1``, D25;
-:meth:`AgentControl.serve_kv`), each agent's only for the replicas on its own node.
+:meth:`AgentControl.serve_kv`), each agent's only for the replicas on its own node. With gateway
+workers and no agent processes (0.18) the run-secret listener has no directory: it serves the
+route table and the quota leases to the workers, and no agent call.
 
 Holds: ``AgentDenied`` (a refusal, in the Connect error shape), ``AgentCredentials``,
 ``RunSecret``, ``NodeTokens``, ``AgentControl``.
@@ -113,13 +115,17 @@ class AgentControl:
     #: The largest KV event batch taken (an agent splits its own below it).
     MAX_KV_BODY: ClassVar[int] = (1 << 20) + 65536
 
-    def __init__(self, directory: "AgentDirectory", credentials: AgentCredentials) -> None:
+    def __init__(self, directory: Optional["AgentDirectory"],
+                 credentials: AgentCredentials) -> None:
+        """``directory``: the agents it hears (None: no agent, only gateway workers' calls)."""
         self._directory = directory
         self._credentials = credentials
         #: Each path -> what answers it (a table: a new version is new paths).
-        self._calls: dict[str, Callable[[bytes, str], Awaitable[dict]]] = {
-            AgentPaths.REGISTER: self.register, AgentPaths.REPORT: self.report,
-            AgentPaths.POLL_COMMANDS: self.commands}
+        self._calls: dict[str, Callable[[bytes, str], Awaitable[dict]]] = {}
+        if directory is not None:
+            self._calls.update({AgentPaths.REGISTER: self.register,
+                                AgentPaths.REPORT: self.report,
+                                AgentPaths.POLL_COMMANDS: self.commands})
         self._routes: Optional["RouteTableSource"] = None
         self._ledger: Optional["QuotaLedger"] = None
         self._kv: Optional["KvFeed"] = None
@@ -137,9 +143,10 @@ class AgentControl:
 
     def serve_kv(self, feed: "KvFeed") -> None:
         """Take the agents' KV events (``omnia.kv.v1``, D25) into ``feed`` too: on both
-        listeners, each run scoped to the caller's node."""
+        listeners, each run scoped to the caller's node (none without a directory)."""
         self._kv = feed
-        self._calls[KvPaths.PUBLISH] = self.publish_kv
+        if self._directory is not None:
+            self._calls[KvPaths.PUBLISH] = self.publish_kv
 
     def knows(self, path: str) -> bool:
         return path in self._calls

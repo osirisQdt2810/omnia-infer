@@ -14,6 +14,12 @@ With a ``[tenants]`` table (tenancy, D22-D24) it builds the quota ledger and its
 the tenants' metrics and usage books, and makes every pool's waiting rooms fair; the agents'
 listener then also serves the ledger's ``Lease``. Without it none of that exists, and the server
 answers exactly as before.
+
+With ``workers`` above 1 (``[gateway] workers``, ``serve --workers``; 0.18, D27-D30) it builds
+the supervisor's side of the gateway workers: the run's control listener (the route table's
+``Watch``, the quota ``Lease``) even without agent processes, the admission broker over the
+model manager, and the gateway channel the workers hold; ``/metrics`` then sums every worker's
+registry into this one. With 1 (the default) none of it exists.
 """
 
 from __future__ import annotations
@@ -85,6 +91,9 @@ if TYPE_CHECKING:
     from omnia_infer.devices import DeviceProbe
     from omnia_infer.inference.agents import NodeAgent
     from omnia_infer.inference.agents.coordinator import AgentDirectory
+    from omnia_infer.inference.serving.gateway import Welcome
+    from omnia_infer.server.services.gateway import GatewayChannel
+    from omnia_infer.server.services.metrics import GatewayProcessMetrics
 
 _LOG = logging.getLogger(__name__)
 #: ``serve --agents``: one process (0.12's); an agent process per GPU and one for the CPU; or
@@ -101,11 +110,13 @@ class Container:
                 model_filter_raw: Optional[str] = None,
                 operator_binaries: Optional[Mapping[str, str]] = None,
                 shared_gpus: bool = False, models_dir: str | Path | None = None,
-                agents: str = "local", gpus: Optional[tuple[int, ...]] = None) -> None:
+                agents: str = "local", gpus: Optional[tuple[int, ...]] = None,
+                workers: int = 1) -> None:
         """``models_dir``: ``serve --models-dir``, the weights folder ahead of
         ``OMNIA_INFER_MODELS_DIR`` and ``[paths] models`` (``ModelsDirResolver``).
         ``agents``: ``serve --agents`` (:data:`AGENT_LAYOUTS`); ``gpus``: ``serve --gpus``, the
-        GPU indices this server may use (None: every one).
+        GPU indices this server may use (None: every one). ``workers``: gateway worker
+        processes (1: none, this process serves).
 
         Raises:
             ConfigError: an unknown agent layout, a GPU index this machine does not have, or
@@ -174,8 +185,11 @@ class Container:
         user_exclusive = self.devices_store.exclusive()
         #: ``serve --agents``; with ``per-gpu`` or ``none`` the agents' side below is built.
         self.agents = agents
-        #: Where the agents dial: the control listener's URL, set by ``ServerRunner``.
+        #: Where the agents (and gateway workers) dial: the control listener's URL, set by the
+        #: gateway's shape once it is bound.
         self.agents_url = ""
+        #: The run's secret, on the control listener (agent processes or gateway workers).
+        self.run_secret = ""
         self.agent_directory: Optional["AgentDirectory"] = None
         self.agent_fleet = self.agent_control = self.node_listener = self.node_routes = None
         self.node_control = None
@@ -236,6 +250,55 @@ class Container:
         self.lockout = Lockout()
         self.tenant_service = TenantService(TenantStore(self.home.config_file), self.tokens,
                                             self.quota_ledger, self.quota_gate)
+        #: Gateway worker processes (1: none); with more, the supervisor's side below.
+        self.gateway_workers = workers
+        self.gateway_channel: Optional["GatewayChannel"] = None
+        self.process_metrics: Optional["GatewayProcessMetrics"] = None
+        #: Where gateway workers relay what they do not serve, and how the listening socket is
+        #: shared with a worker's pid (Windows): both set by ``MultiProcessGateway``.
+        self.admin_url = ""
+        self.listen_share: Callable[[int], str] = lambda _pid: ""
+        if workers > 1:
+            self._gateway_side()
+
+    def _gateway_side(self) -> None:
+        """The supervisor's side of the gateway workers (D27-D30): the control listener's
+        route table and quota leases (one of its own without agent processes), the admission
+        broker, the gateway channel, and their metrics."""
+        from omnia_infer.inference.serving.broker import AdmissionBroker
+        from omnia_infer.server.services.agent_control import AgentControl, RunSecret
+        from omnia_infer.server.services.gateway import GatewayChannel
+        from omnia_infer.server.services.metrics import GatewayProcessMetrics
+
+        if self.agent_control is None:
+            self.run_secret = secrets.token_urlsafe(32)
+            self.agent_control = AgentControl(None, RunSecret(self.run_secret))
+            self.agent_control.serve_routes(self.model_manager.routes)
+            RouteTableMetrics(self.metrics, self.model_manager.routes)
+            if self.quota_ledger is not None:
+                self.agent_control.serve_quota(self.quota_ledger)
+                QuotaLeaseMetrics(self.metrics, self.quota_ledger)
+        self.process_metrics = GatewayProcessMetrics(self.metrics, "supervisor",
+                                                     supervisor=True)
+        self.gateway_channel = GatewayChannel(
+            AdmissionBroker(self.model_manager), self.model_resolver, self.run_secret,
+            version=self.version, welcome=self._welcome, on_forget=self._forget_gateway,
+            metrics=self.process_metrics)
+
+    def _welcome(self, pid: int) -> "Welcome":
+        """What a gateway worker of ``pid`` is told once it is taken."""
+        from omnia_infer.inference.serving.gateway import Welcome
+
+        nodes = self.node_settings
+        ca = Path(nodes.ca).read_text(encoding="utf-8") if nodes is not None and nodes.ca \
+            else ""
+        return Welcome(self.model_manager.routes.epoch, self.tenancy, ca, self.agents_url,
+                       self.admin_url, self.listen_share(pid))
+
+    def _forget_gateway(self, worker_id: str) -> None:
+        """A gateway worker is gone: what it held of the tenants' allowances is dropped."""
+        if self.quota_ledger is not None:
+            self.quota_ledger.forget(worker_id)
 
     def _tenancy(self) -> None:
         """``[tenants]``: the quota ledger (its books read back), its in-process gate and the
@@ -315,7 +378,7 @@ class Container:
             node_names=lambda: [row["name"] for row in self.node_tokens.names()]
             if self.node_tokens is not None else [])
         if plan:
-            secret = secrets.token_urlsafe(32)
+            secret = self.run_secret = secrets.token_urlsafe(32)
             home = self.home.root
             self.agent_fleet = AgentFleet(
                 plan, lambda spec, url: AgentCommand.command_line(spec, url, home=home),
@@ -429,8 +492,13 @@ class Container:
         self.installed_models.register_hand_models()
 
     async def render_metrics(self) -> str:
-        """``/metrics``: this process's registry, as Prometheus text."""
-        return self.metrics.render()
+        """``/metrics``: this process's registry, as Prometheus text; with gateway workers,
+        every worker's summed into it."""
+        if self.gateway_channel is None:
+            return self.metrics.render()
+        from omnia_infer.core.telemetry.merge import MergedExposition
+
+        return MergedExposition.render(self.metrics, await self.gateway_channel.families())
 
     async def model_manager_start_reaper(self) -> None:
         from omnia_infer.inference.serving import IdleReaper

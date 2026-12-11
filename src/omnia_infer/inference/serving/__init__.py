@@ -12,6 +12,8 @@
     ledger.py         QuotaLedger, TenantUsage: every tenant's allowances, leased to the
                       gateways (D24), and their usage per UTC day
     publisher.py      RoutePublisher: the route table (D20), built live from the pools
+    broker.py         AdmissionBroker, Ticket: gateway workers' requests admitted through the
+                      pools, centrally (0.18, D29)
     quota/            tenants' quotas on the gateway's side: QuotaGate, the quota.v1 messages
     replicas/         one model's running copies: Worker, WorkerPool, RequestQueue
     routing/          choosing a replica per request: Router (filters, scorers, a picker),
