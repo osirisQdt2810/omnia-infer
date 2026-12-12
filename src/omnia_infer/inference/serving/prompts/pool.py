@@ -97,9 +97,11 @@ class _Lane:
         self.process = process
         try:
             link = await asyncio.wait_for(dialed, _START_SECONDS)
-        except BaseException:
+        except BaseException as exc:
             self._end(process)
             self.process = None
+            if isinstance(exc, asyncio.TimeoutError):  # never a caller's own wait running out
+                raise _LaneLost("it did not dial back") from None
             raise
         link.lane = self
         self._link = link

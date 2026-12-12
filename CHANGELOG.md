@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.19.0 (2026-12-12)
+
+Cache-aware routing without the engine round trip: for a vLLM model served on more than one copy
+with KV events, the process that routes (the gateway, or the supervisor with workers) now reads
+a prompt's tokens itself, with the model's own tokenizer and chat template, in a few processes of
+its own, as llm-d does, instead of asking a copy's `/tokenize` before every request (about 20 ms
+each). It needs the new `[kv]` extra on the server; without it, or for a desktop, nothing
+changes.
+
+### Added
+
+- **The `[kv]` extra** (`pip install "omnia-infer[kv]"`: `tokenizers` 0.22, the vLLM lock's own,
+  and `jinja2`), for servers only; `scripts/install.sh` installs it. Omnia's desktop install
+  never takes it, and nothing of it is imported unless a pool keys prompts.
+- **Local tokenising** (D31, D32): the model's tokenizer files are found next to its weights (or
+  in the Hugging Face cache for a hand config's repo id), its chat template rendered as vLLM
+  0.16 renders a `/tokenize` body, in tokenizer lanes (`spawn` processes, at most 4, started at
+  the first pool that needs them). A request the lanes cannot render exactly (its own
+  `chat_template`, content parts, …) is measured by a copy as before; a lane too busy or too
+  slow (100 ms) leaves the route approximate. A shadow check compares the first 32 local
+  results per model, then one in 1024, with the copy's own `/tokenize`; one difference turns
+  local tokenising off for that model and says so once.
+- **The PrefixStore** (D33): each lane remembers the tokens of the prompt segments it has seen
+  (a segment ends after a special token, so the tokens join exactly), so a repeated system
+  prompt or history is tokenised once; a long new rest is keyed by its known start at once and
+  tokenised in the background for the requests that follow.
+- **`kv_overlap`** (D34), a scorer for precise routes: Dynamo's cost, a copy's requests under
+  way plus the share of the prompt it would prefill, weighed by **`[routing] overlap_credit`**
+  (more than 0 up to 1, 1 unless set). It weighs nothing unless a profile names it.
+- **`[engines.vllm] local_tokenizer`** (true unless set): false leaves tokenising to the copies.
+- **Metrics:** `omnia_infer_router_tokenize_total{outcome}` gains `local_ok`, `local_partial`,
+  `local_unsupported`, `local_busy`, `local_timeout`, `local_error` and `local_mismatch`; a new
+  family `omnia_infer_tokenizer_tokens_total{model,source}` (`cached`, `encoded`).
+- **Contracts:** `routing.v1` `RouteProfile.overlap_credit` (field 6); `gateway.v1` `PromptInput`
+  and `Admit.prompt` (field 8); `kv.v1` vectors gain `templates/` (recorded with vLLM's own code)
+  and live tokenizer vectors for three model families; routing decision vectors
+  `kv_overlap.jsonl` and `kv_partial.jsonl`.
+
+### Changed
+
+- **Gateway workers no longer tokenise.** Where a model's copies stream KV events, a worker sends
+  the request with its `Admit`, and the supervisor keys it exactly as one process does.
+<!-- KV-DEFAULT-CHANGELOG -->
+
+### Fixed
+
+- **A node-proxied copy routes precisely** with gateway workers (0.18 left it approximate), as
+  the supervisor, not the worker, reads the prompt.
+- **The supervisor's CPU per request:** the per-request frames are written and read by hand,
+  byte for byte the same JSON (Q14).
+
+### Unchanged
+
+- A desktop, a llama.cpp pool, a pool of one copy and a pool without KV events: every answer,
+  decision and `/metrics` line, byte for byte (the oracle and the recorded session).
+- The client Omnia vendors, and the OpenAPI document (its version aside).
+
+### Measured
+<!-- MEASURED -->
+
+### Not in this release
+
+- A credit fast path for gateway workers and binary `gateway.v1` frames (Q14 stays open), and
+  forwarding tokens to the engines (Q11's rest).
+
+### For contributors
+
+- `core/home/tables.py` is a package (`document`, `devices`, `models`, `routing`, `cluster`),
+  every name still imported from `omnia_infer.core.home.tables`.
+- `replicas/tokens.py` is `prompts/engine.py` (`PromptTokenizer` is `EngineTokenizer`).
+- C1 has one allow-listed module, `inference/serving/prompts/pool.py`; L17 keeps the prompts
+  package to the stdlib, `core`, `client`, the KV keys and the router, and L9 keeps `tokenizers`
+  and `jinja2` to `prompts/local.py` and `prompts/render.py`.
+- `Scorer.of(settings)` builds a scorer for a profile; `Scorer.abstains(request, candidates,
+  memory)` (it took the candidates alone).
+- CI installs `.[dev,kv]` on every leg but Ubuntu with Python 3.10, which proves the suite passes
+  without the extra. `scripts/record_templates.py` records the template vectors in a vLLM env.
+
 ## 0.18.0 (2026-12-12)
 
 Gateway workers: omnia-infer can answer requests in several processes at once, so a server whose

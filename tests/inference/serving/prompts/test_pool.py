@@ -205,3 +205,16 @@ def test_nothing_of_it_is_imported_until_a_lane_starts():
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
                           env={**os.environ, "PYTHONPATH": source}, timeout=120, check=True)
     assert done.stdout.strip() == "[]"
+
+
+async def test_a_lane_that_never_dials_back_is_broken_and_its_process_reaped(pools, byte_level,
+                                                                             monkeypatch):
+    from omnia_infer.inference.serving.prompts import pool as lanes
+
+    pool = pools(timeout_seconds=START, restart_seconds=30.0)
+    monkeypatch.setattr(lanes, "_START_SECONDS", 0.2)
+    monkeypatch.setattr(pool, "expect", lambda said: asyncio.get_running_loop().create_future())
+    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "broken"
+    lane = pool.lane(0)
+    await asyncio.sleep(0)
+    assert lane.broken and lane.process is None and not lane.ready
