@@ -192,7 +192,7 @@ it at start with a message that names it.
 
 For a vLLM model with more than one copy, omnia-infer can ask the copies what their caches hold
 instead of remembering where each start was sent. It helps most when many long prompts share
-their starts and the copies' memory is too small to keep them all. <!-- KV-DEFAULT -->
+their starts and the copies' memory is too small to keep them all. It is off unless you turn it on:
 
 ```toml
 [engines.vllm]

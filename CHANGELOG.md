@@ -42,7 +42,8 @@ changes.
 
 - **Gateway workers no longer tokenise.** Where a model's copies stream KV events, a worker sends
   the request with its `Admit`, and the supervisor keys it exactly as one process does.
-<!-- KV-DEFAULT-CHANGELOG -->
+- **`[engines.vllm] kv_events` stays opt-in**, and `kv_overlap` weighs 0 unless named: the live
+  check below did not meet their bars.
 
 ### Fixed
 
@@ -58,7 +59,20 @@ changes.
 - The client Omnia vendors, and the OpenAPI document (its version aside).
 
 ### Measured
-<!-- MEASURED -->
+
+- **Parity:** every recorded `/tokenize` body of Qwen2.5-14B-Instruct, Qwen3-0.6B and
+  Phi-3.5-mini-instruct tokenised exactly as vLLM 0.16 (42 vectors), and four model families'
+  templates render byte for byte as vLLM's own code; no shadow check differed live; predicted
+  cached tokens within 1% of the engines' reported ones.
+- **Two RTX A5000, two replicas of Qwen2.5-14B-Instruct-AWQ, a cache-pressure run** (0.18.0's
+  approximate routing hits 0.27): local precise routing against approximate, hit rate +0.064,
+  throughput +8%, TTFT p50 0.99× (bar 0.85×, missed); against 0.18's precise routing through
+  `/tokenize`, TTFT p50 0.73×. `kv_overlap` at weight 2 cut a multi-turn workload's TTFT p50 by
+  23% but lost the pressure run, so it is not on by default.
+- **Laptop overhead rig:** N = 1 without KV events unchanged (+0 ms, CPU −2%); local tokenising
+  adds 7.4 ms TTFT p50 against 13.8 ms for 0.18's engine call (no KV: 5.6 ms); a lane's answer
+  0.19 ms p50 on an idle loop, about 1.7 ms on a busy one. The supervisor at N = 4: 174 µs of
+  CPU a request without KV (0.18.0: 195 µs, −11%), 320 µs with every prompt keyed.
 
 ### Not in this release
 
