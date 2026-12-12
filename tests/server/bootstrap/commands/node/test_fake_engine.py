@@ -65,6 +65,20 @@ async def test_the_gauges_follow_the_requests_it_holds_and_replies_are_paced(eng
     assert time.monotonic() - began >= 0.19
 
 
+async def test_it_stops_at_once_with_a_clients_keep_alive_connection_open():
+    """Found on CI (Python 3.12): ``wait_closed`` waits for every connection, so a client's
+    idle keep-alive one held the stop forever. Its connections are closed first."""
+    server = FakeEngineServer(model="m", tokens=1)
+    started = asyncio.Event()
+    task = asyncio.ensure_future(server.serve(started))
+    await started.wait()
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{server.port}") as client:
+        assert (await client.get("/v1/models")).status_code == 200  # kept alive
+        task.cancel()
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 10)
+        assert not server._writers
+
+
 def test_it_is_a_registered_command_that_needs_no_home():
     assert FakeEngineCommand in COMMANDS and FakeEngineCommand.homed is False
 

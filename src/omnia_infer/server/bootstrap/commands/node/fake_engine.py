@@ -62,6 +62,8 @@ class FakeEngineServer:
         self.cache = FakePrefixCache(kv_blocks, block_tokens) if kv_blocks > 0 else None
         #: Prompt tokens asked for, and of those found cached (vLLM's two counters).
         self.queries = self.hits = 0
+        #: Its open connections, closed when it stops (a client's keep-alive one among them).
+        self._writers: set[asyncio.StreamWriter] = set()
 
     @property
     def ready(self) -> bool:
@@ -81,14 +83,21 @@ class FakeEngineServer:
         if started is not None:
             started.set()
         try:
-            async with server:
-                await server.serve_forever()
+            # Not serve_forever(): cancelled, it awaits wait_closed itself, which from Python
+            # 3.12 waits for every connection, a client's idle keep-alive one too: forever.
+            await asyncio.get_running_loop().create_future()  # serving since start_server
         finally:
+            # Its connections closed first, so wait_closed ends.
+            server.close()
+            for writer in list(self._writers):
+                writer.close()
+            await server.wait_closed()
             if publisher is not None:
                 await publisher.aclose()
 
     async def _connection(self, reader: asyncio.StreamReader,
                           writer: asyncio.StreamWriter) -> None:
+        self._writers.add(writer)
         try:
             while True:
                 request = await self._request(reader)
@@ -98,6 +107,7 @@ class FakeEngineServer:
         except (ConnectionError, asyncio.IncompleteReadError, ValueError):
             pass
         finally:
+            self._writers.discard(writer)
             writer.close()
 
     @staticmethod

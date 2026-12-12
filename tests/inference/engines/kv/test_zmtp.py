@@ -38,8 +38,11 @@ async def test_long_frames_cross_whole():
     subscriber, publisher = await _pair()
     try:
         big = bytes(range(256)) * 4096  # 1 MiB: an 8-byte length
-        await publisher.publish([b"t", b"\x00" * 8, big])
-        assert (await asyncio.wait_for(subscriber.receive(), 5))[2] == big
+        # Read while it is written: 1 MiB is more than a socket's buffers may hold, so a
+        # publish awaited before anyone reads can wait on its drain for good (seen on macOS).
+        received = asyncio.ensure_future(subscriber.receive())
+        await asyncio.wait_for(publisher.publish([b"t", b"\x00" * 8, big]), 10)
+        assert (await asyncio.wait_for(received, 10))[2] == big
     finally:
         await publisher.aclose()
         await subscriber.aclose()
