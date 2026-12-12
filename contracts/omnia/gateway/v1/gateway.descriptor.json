@@ -196,9 +196,36 @@
               "name": "wait_seconds",
               "number": 7,
               "type": "TYPE_DOUBLE"
+            },
+            {
+              "jsonName": "prompt",
+              "label": "LABEL_OPTIONAL",
+              "name": "prompt",
+              "number": 8,
+              "type": "TYPE_MESSAGE",
+              "typeName": ".omnia.gateway.v1.PromptInput"
             }
           ],
           "name": "Admit"
+        },
+        {
+          "field": [
+            {
+              "jsonName": "path",
+              "label": "LABEL_OPTIONAL",
+              "name": "path",
+              "number": 1,
+              "type": "TYPE_STRING"
+            },
+            {
+              "jsonName": "body",
+              "label": "LABEL_OPTIONAL",
+              "name": "body",
+              "number": 2,
+              "type": "TYPE_STRING"
+            }
+          ],
+          "name": "PromptInput"
         },
         {
           "field": [

@@ -10,6 +10,14 @@ the supervisor unchanged. It holds no configuration and no state of its own beyo
 connections: what it needs it reads from the supervisor (the route table, quota leases, the
 `Welcome`), and from the home's token file.
 
+A worker never tokenises (since 0.19, D31). Where a request's row has a routing profile, lists a
+replica, and a replica streams KV events (`kv_block_tokens` above 0), and the request has a full
+prompt chunk or token ids, its `Admit` carries the request itself as `prompt` (`PromptInput`:
+the path and the body, when the body is UTF-8, at most 1 MiB, and the `Admit` written as JSON at
+most 3 MiB); the supervisor keys it in its own tokenizer lanes before it admits it. A worker
+that computes block keys itself may still send them in `digest.blocks`: they are used as given,
+and its `prompt` is then not read.
+
 ## Started with
 
 ```

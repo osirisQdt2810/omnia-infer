@@ -23,3 +23,10 @@ next line is a step: `send` (a frame, as a worker writes it, the worker named by
 message), or `lose` (the worker's stream ends) with `expect_counts` (each replica's requests in
 flight and waiting, after it). Tickets are numbered from 1 per supervisor; call ids are the
 worker's own.
+
+**0.19 (D31).** `Admit.prompt` (`PromptInput`: the request's `path` and its UTF-8 `body`) asks
+the supervisor to key the request itself, in its own tokenizer, before it admits it; blocks a
+worker sends in `digest.blocks` are used as given and the prompt is then not read. A pool's
+`kv_block_tokens` in a scenario's header says its replicas stream KV events at that block size,
+the supervisor keying prompts with the synthetic byte-level tokenizer of
+`tests/fakes/tokenizer_files.py` (`admit_with_prompt.jsonl`: `predicted_tokens` shows it keyed).

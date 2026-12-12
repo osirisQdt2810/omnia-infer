@@ -4,6 +4,7 @@ no pool of is ensured and asked once more."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from typing import Any
 
@@ -19,6 +20,7 @@ from omnia_infer.inference.serving.gateway.messages import (
     Ensured,
     Failure,
     Outcome,
+    PromptInput,
 )
 from omnia_infer.inference.serving.gateway.sender import NotDelivered
 from omnia_infer.inference.serving.metrics import ServingMetrics
@@ -136,30 +138,52 @@ async def test_the_flow_and_the_request_id_travel():
     assert admit.request_id == "req-7" and admit.flow.flow() == Flow("team-a", 2.0, 0)
 
 
-@pytest.mark.parametrize("replicas, tokenises", [
-    ((RouteReplica("m#1/1", RouteState.READY, base_url="http://127.0.0.1:1",
-                   kv_block_tokens=16, tokenize_path="/tokenize"),
-      RouteReplica("m#2/1", RouteState.READY, base_url="http://127.0.0.1:2",
-                   kv_block_tokens=16, tokenize_path="/tokenize")), True),
-    ((RouteReplica("m#1/1", RouteState.READY, base_url="http://127.0.0.1:1",
-                   kv_block_tokens=16, tokenize_path="/tokenize"),
-      RouteReplica("m#2/1", RouteState.READY, base_url="http://127.0.0.1:2",
-                   kv_block_tokens=32, tokenize_path="/tokenize")), False),
-    ((RouteReplica("m#1/1", RouteState.READY, base_url="https://n.example:1", proxied=True,
-                   kv_block_tokens=16, tokenize_path="/tokenize"),), False),
-    ((RouteReplica("m#1/1", RouteState.READY, base_url="http://127.0.0.1:1",
-                   kv_block_tokens=0, tokenize_path="/tokenize"),), False),
-], ids=["one-size", "two-sizes", "proxied", "not-live"])
-async def test_a_prompt_is_tokenised_only_where_the_table_says_it_can_be(replicas, tokenises):
+LIVE = RouteReplica("m#1/1", RouteState.READY, base_url="http://127.0.0.1:1",
+                    kv_block_tokens=16, tokenize_path="/tokenize")
+
+
+@pytest.mark.parametrize("replicas, attached", [
+    ((LIVE, dataclasses.replace(LIVE, key="m#2/1", kv_block_tokens=32)), True),
+    ((dataclasses.replace(LIVE, base_url="https://n.example:1", proxied=True),), True),
+    ((dataclasses.replace(LIVE, kv_block_tokens=0),), False),
+], ids=["live", "proxied", "not-live"])
+async def test_the_prompt_goes_with_the_admit_where_a_replica_streams(replicas, attached):
+    """0.19 (D31): a worker never tokenises; the supervisor keys the prompt it sends, even
+    for a node-proxied replica (0.18 routed those approximately)."""
     channel, sender = Channel(GRANT), Sender(_reply())
     await _forwarder(channel, _table(*replicas), sender).forward(
         REF, "POST", "/v1/chat/completions", PROMPT, {})
     [admit] = channel.admits
-    assert bool(sender.tokenized) is tokenises
-    assert bool(admit.digest.blocks) is tokenises
-    if tokenises:
-        assert sender.tokenized == [("http://127.0.0.1:1", "/tokenize")]
-        assert (admit.digest.block_tokens, admit.digest.prompt_tokens) == (16, 80)
+    assert sender.tokenized == [] and admit.digest.blocks == ()
+    if attached:
+        assert admit.prompt == PromptInput("/v1/chat/completions", PROMPT.decode())
+    else:
+        assert admit.prompt is None
+
+
+@pytest.mark.parametrize("body", [
+    b'{"prompt": "x"}',  # no full chunk
+    b'{"prompt": "' + b"\xff" * 1200 + b'"}',  # not UTF-8
+    b'{"prompt": "' + b"a" * (1 << 20) + b'"}',  # over 1 MiB
+], ids=["short", "not-utf8", "too-large"])
+async def test_no_prompt_is_sent_that_cannot_be_keyed(body):
+    channel = Channel(GRANT)
+    await _forwarder(channel, _table(LIVE), Sender(_reply())).forward(
+        REF, "POST", "/v1/completions", body, {})
+    assert channel.admits[0].prompt is None
+
+
+async def test_token_ids_go_with_the_admit_too():
+    channel = Channel(GRANT)
+    await _forwarder(channel, _table(LIVE), Sender(_reply())).forward(
+        REF, "POST", "/v1/completions", b'{"prompt": [1, 2, 3]}', {})
+    assert channel.admits[0].prompt is not None
+
+
+def test_a_prompt_whose_encoding_would_overflow_the_envelope_is_not_sent():
+    escaped = ("\u0001" * (600 * 1024)).encode()  # 600 KiB of control characters: 3.5 MiB
+    assert PromptInput.of("/v1/completions", escaped) is None
+    assert PromptInput.of("/v1/completions", b"a" * (900 * 1024)) is not None
 
 
 async def test_a_whole_reply_is_released_done_and_a_stream_streaming_until_it_ends():

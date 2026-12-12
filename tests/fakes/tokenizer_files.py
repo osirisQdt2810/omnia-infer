@@ -5,7 +5,8 @@ Mistral's; an assistant's reply right after ``[/INST]``, so a splice there diffe
 no download: a small deterministic vocabulary over generic words.
 
 ``build(kind, directory)`` writes ``tokenizer.json`` and ``tokenizer_config.json`` there;
-``slow_entry`` and ``dying_entry`` stand in for a lane's entry point (``TokenizerPool``'s tests).
+``slow_entry`` and ``dying_entry`` stand in for a lane's entry point (``TokenizerPool``'s tests),
+and ``InlineLanes`` for the lanes themselves, running the real entry in process.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ def build(kind: str, directory: Path) -> Path:
         tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
         tokenizer.decoder = decoders.ByteLevel()
         trainer = trainers.BpeTrainer(vocab_size=600, special_tokens=specials,
+                                      show_progress=False,
                                       initial_alphabet=pre_tokenizers.ByteLevel.alphabet())
         tokenizer.train_from_iterator(corpus, trainer)
         config = {"chat_template": CHATML, "eos_token": "<|im_end|>",
@@ -65,7 +67,8 @@ def build(kind: str, directory: Path) -> Path:
         tokenizer = Tokenizer(models.BPE(unk_token="<unk>", byte_fallback=True))
         tokenizer.pre_tokenizer = pre_tokenizers.Metaspace(prepend_scheme="first")
         tokenizer.decoder = decoders.Metaspace(prepend_scheme="first")
-        trainer = trainers.BpeTrainer(vocab_size=600, special_tokens=specials)
+        trainer = trainers.BpeTrainer(vocab_size=600, special_tokens=specials,
+                                      show_progress=False)
         tokenizer.train_from_iterator(corpus, trainer)
         bos = tokenizer.token_to_id("<s>")
         tokenizer.post_processor = processors.TemplateProcessing(
@@ -92,3 +95,23 @@ def slow_entry(job):
 def dying_entry(job):
     """A lane's stand-in entry whose process dies at once."""
     os._exit(3)
+
+
+class InlineLanes:
+    """``TokenizerPool``'s stand-in that runs the real lane entry in this process (a scenario's
+    or a cluster test's supervisor, deterministic: no process, no timeout)."""
+
+    lanes = 1
+
+    def warm(self, files) -> None:
+        pass
+
+    async def submit(self, job, lane_key):
+        from omnia_infer.inference.serving.prompts.local import encode
+
+        return encode(job)
+
+    def populate(self, job, lane_key) -> None:
+        from omnia_infer.inference.serving.prompts.local import encode
+
+        encode(job)
