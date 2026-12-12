@@ -37,8 +37,14 @@ Made on first use only (0.17, D25, D26: a pool whose engines publish KV events),
                                                        matched | missed: the prompt's blocks the
                                                        chosen replica's engine holds (its own index)
     omnia_infer_router_tokenize_total{model,outcome}   ok | timeout | error | refused | unread:
-                                                       the engine asked for a prompt's tokens
-    omnia_infer_router_tokenize_seconds{model}         asking it, until its answer
+                                                       the engine asked for a prompt's tokens;
+                                                       since 0.19 (D31) also local_ok |
+                                                       local_partial | local_unsupported |
+                                                       local_busy | local_timeout | local_error
+                                                       | local_mismatch: a tokenizer lane's
+    omnia_infer_router_tokenize_seconds{model}         asking it (or a lane), until its answer
+    omnia_infer_tokenizer_tokens_total{model,source}   cached | encoded: a lane's tokens, taken
+                                                       from its PrefixStore or encoded (0.19)
     omnia_infer_router_cached_tokens_total{model,source}
                                                        predicted | reported: cached prompt
                                                        tokens, the router's and the engine's,
@@ -83,6 +89,9 @@ _LAZY: Mapping[str, tuple[str, str, tuple[str, ...]]] = {
         ("model", "outcome")),
     "omnia_infer_router_tokenize_seconds": (
         "histogram", "Seconds an engine took to tokenise a prompt for the router.", ("model",)),
+    "omnia_infer_tokenizer_tokens_total": (
+        "counter", "Prompt tokens the routing process's tokenizer lanes took from their prefix "
+        "store (cached) or encoded (encoded).", ("model", "source")),
     "omnia_infer_router_cached_tokens_total": (
         "counter", "Cached prompt tokens of the requests whose engine reported them: as the "
         "router predicted (predicted) and as the engine reported (reported).",
@@ -247,11 +256,18 @@ class RefMeter:
 
     def tokenized(self, outcome: str, seconds: float) -> None:
         """The engine was asked for a prompt's tokens: ``ok``, ``timeout``, ``error``,
-        ``refused`` or ``unread``, after ``seconds``."""
+        ``refused`` or ``unread``; or a tokenizer lane, ``local_*`` (0.19); after
+        ``seconds``."""
         self._metrics.lazy("omnia_infer_router_tokenize_total").inc(model=self.model,
                                                                     outcome=outcome)
         self._metrics.lazy("omnia_infer_router_tokenize_seconds").observe(seconds,
                                                                           model=self.model)
+
+    def tokens(self, cached: int, encoded: int) -> None:
+        """A tokenizer lane's answer: tokens from its PrefixStore, and tokens it encoded."""
+        family = self._metrics.lazy("omnia_infer_tokenizer_tokens_total")
+        family.inc(cached, model=self.model, source="cached")
+        family.inc(encoded, model=self.model, source="encoded")
 
     def cached_tokens(self, predicted: int, reported: int, prompt: int) -> None:
         """One request's cached prompt tokens, as the router predicted them and as the engine

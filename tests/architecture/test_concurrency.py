@@ -22,12 +22,18 @@ ONE_LOOP = ("server/api/", "server/services/", "inference/serving/", "inference/
             "server/bootstrap/commands/node/gateway.py")
 #: Modules that start threads or pools of their own.
 THREADED = frozenset({"threading", "_thread", "concurrent", "multiprocessing"})
+#: The one exception, and why: CPU-bound Python (rendering a chat template, tokenising) goes to
+#: processes of its own, never to a thread (§6.13 rule 3, D31). Nothing else on the hot path
+#: may join it.
+EXCEPTIONS = {"inference/serving/prompts/pool.py": "§6.13 rule 3, D31: the tokenizer lanes, "
+                                                   "a spawn process pool"}
 
 
 def threads_on_the_loop(tree: SourceTree) -> list[str]:
     return [f"{m.rel}: imports {imp.targets[0]}; the hot path runs on one loop "
             "(asyncio.to_thread for a blocking call)"
             for m in tree.modules if m.rel.as_posix().startswith(ONE_LOOP)
+            and m.rel.as_posix() not in EXCEPTIONS
             for imp in m.imports if imp.top in THREADED]
 
 
@@ -44,5 +50,13 @@ def test_the_check_reports_a_planted_thread(tmp_path):
                                   "ThreadPoolExecutor\n",
         "inference/serving/z.py": "import asyncio\nasync def f():\n"
                                   "    await asyncio.to_thread(print)\n",
-        "workers/__init__.py": "", "workers/w.py": "import threading\n"})
-    assert len(threads_on_the_loop(tree)) == 2
+        "workers/__init__.py": "", "workers/w.py": "import threading\n",
+        "inference/serving/prompts/__init__.py": "",
+        "inference/serving/prompts/pool.py": "def f():\n    import multiprocessing\n",
+        "inference/serving/prompts/keyer.py": "import concurrent.futures\n"})
+    assert len(threads_on_the_loop(tree)) == 3
+
+
+def test_the_exception_is_one_module_with_its_reason():
+    assert list(EXCEPTIONS) == ["inference/serving/prompts/pool.py"]
+    assert all(reason for reason in EXCEPTIONS.values())

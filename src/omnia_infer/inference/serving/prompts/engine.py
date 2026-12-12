@@ -148,12 +148,14 @@ class EngineTokenizer:
                 return None
         return BlockKeys.of(model, block_tokens, tokens), len(tokens)
 
-    async def _ask(self, worker: Engine, tokenize_path: str,
-                   request: bytes) -> tuple[Optional[list[int]], str]:
+    async def _ask(self, worker: Engine, tokenize_path: str, request: bytes,
+                   timeout: Optional[float] = None) -> tuple[Optional[list[int]], str]:
+        """``request``'s tokens from ``worker`` (None when it failed), and the outcome."""
         try:
             response = await asyncio.wait_for(
                 worker.send("POST", tokenize_path, request,
-                            {"Content-Type": "application/json"}), self.timeout_seconds)
+                            {"Content-Type": "application/json"}),
+                self.timeout_seconds if timeout is None else timeout)
         except asyncio.TimeoutError:
             return None, "timeout"
         except Exception:  # noqa: BLE001 - any failure leaves the route approximate
@@ -162,3 +164,9 @@ class EngineTokenizer:
             return None, "error"
         tokens = TokenizeCall.tokens(response.content)
         return (tokens, "ok") if tokens is not None else (None, "unread")
+
+    async def tokens(self, worker: Engine, tokenize_path: str, request: bytes, *,
+                     timeout: float) -> Optional[list[int]]:
+        """The engine's tokens for a ``/tokenize`` ``request``, uncounted (a shadow check's
+        call, off the request's path); None when it did not answer well within ``timeout``."""
+        return (await self._ask(worker, tokenize_path, request, timeout))[0]

@@ -28,6 +28,10 @@ catalog model and a hand ``[[models]]`` one alike. A pool that may run more than
 :class:`~omnia_infer.inference.serving.routing.Router` built from ``[routing]`` and its
 ``[routing."<id>"]`` (``RoutingStore``); a pool of one replica has none, and routes as before.
 Under tenancy (``[tenants]``, ``fair_queues``) every pool's waiting rooms are fair across tenants.
+A pool whose engines stream KV events (D25) is given a ``PromptKeyer``: the routing process's
+own tokenizer lanes when the ``[kv]`` extra is installed and the model's tokenizer files are on
+this machine (D31; ``[engines.vllm] local_tokenizer = false`` turns it off), the engine's
+``/tokenize`` otherwise, each said once in the log.
 
 Holds: ``PendingRegistration`` (a built pool, ready to register) and ``WorkerPoolFactory``.
 """
@@ -35,9 +39,11 @@ Holds: ``PendingRegistration`` (a built pool, ready to register) and ``WorkerPoo
 from __future__ import annotations
 
 import dataclasses
+import logging
+import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import ConfigError
@@ -51,6 +57,7 @@ from omnia_infer.core.home.tables import (
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
+from omnia_infer.inference.serving.prompts import EngineTokenizer, PromptKeyer, TokenizerFiles
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.routing import Router
 
@@ -62,6 +69,9 @@ if TYPE_CHECKING:
     from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.inference.engines import Engine, WorkerLaunch
     from omnia_infer.inference.install.state import InstallRecord
+    from omnia_infer.inference.serving.prompts import TokenizerPool
+
+_LOG = logging.getLogger(__name__)
 
 #: Offloads every layer to the GPU; llama.cpp clamps to what the model actually has.
 _ALL_GPU_LAYERS = 999
@@ -89,10 +99,13 @@ class WorkerPoolFactory:
                 context_store: Optional[ContextStore] = None,
                 replica_store: Optional[ReplicaStore] = None,
                 routing_store: Optional[RoutingStore] = None,
-                resend_unsent: bool = False, fair_queues: bool = False) -> None:
+                resend_unsent: bool = False, fair_queues: bool = False,
+                tokenizer_pool: Callable[[], Optional["TokenizerPool"]] = lambda: None) -> None:
         """``resend_unsent``: every pool sends again a request that never reached an engine
         (agent processes only, ``WorkerPool``). ``fair_queues``: every pool's waiting rooms
-        order requests across tenants (tenancy only)."""
+        order requests across tenants (tenancy only). ``tokenizer_pool()``: the routing
+        process's tokenizer lanes, made at the first pool that keys prompts (None: the
+        ``[kv]`` extra is not installed)."""
         self.home = home
         self.install_record = install_record
         self.environment = environment
@@ -103,6 +116,7 @@ class WorkerPoolFactory:
         self.routing_store = routing_store or RoutingStore(home.config_file)
         self.resend_unsent = resend_unsent
         self.fair_queues = fair_queues
+        self._tokenizer_pool = tokenizer_pool
 
     def build(self, spec: "ModelSpec", mode: Mode,
              variant: "ModelVariant") -> PendingRegistration:
@@ -126,6 +140,9 @@ class WorkerPoolFactory:
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model),
                           routing=self._routing(spec.id, max_replicas),
                           resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
+        pool.prompts = self._keyer(spec.id, served_model.options,
+                                   (*served_model.server_args,
+                                    *served_model.options.get("extra_args", ())))
         probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
         return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
                                    variant.engine)
@@ -165,6 +182,8 @@ class WorkerPoolFactory:
                           offloadable=mode == "gpu" and engine.can_offload(served_model),
                           routing=self._routing(spec.id, max_replicas),
                           resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
+        pool.prompts = self._keyer(spec.id, served_model.options,
+                                   tuple(served_model.options.get("extra_args", ())))
         return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
                                    spec.engine)
 
@@ -306,6 +325,41 @@ class WorkerPoolFactory:
         if getattr(engine, "publishes_kv_events", False) and options.get("kv_events") \
                 and self.replica_store.max_replicas(model_id) <= 1:
             options["kv_events"] = False
+
+    def _keyer(self, model_id: str, options: dict, args: tuple) -> Optional[PromptKeyer]:
+        """How ``model_id``'s prompts are keyed when its engines stream KV events: the routing
+        process's lanes, else (None) the engine's ``/tokenize``; the reason said once."""
+        if not options.get("kv_events"):
+            return None
+        if options.get("local_tokenizer", True) is False:
+            _LOG.info("[%s] prompts are tokenised by the engine ([engines.vllm] "
+                      "local_tokenizer = false)", model_id)
+            return None
+        lanes = self._tokenizer_pool()
+        if lanes is None:
+            _LOG.info("[%s] prompts are tokenised by the engine (install omnia-infer[kv] to "
+                      "tokenise them here)", model_id)
+            return None
+        files = TokenizerFiles.locate(str(options.get("model", "")), args=args,
+                                      hub_cache=self._hub_cache())
+        if files is None:
+            _LOG.info("[%s] prompts are tokenised by the engine (its tokenizer files are not "
+                      "on this machine, or its arguments override them)", model_id)
+            return None
+        _LOG.info("[%s] prompts are tokenised here, by %d tokenizer lane(s)", model_id,
+                  lanes.lanes)
+        return PromptKeyer(model_id, files, lanes, EngineTokenizer())
+
+    @staticmethod
+    def _hub_cache() -> Path:
+        """Where a hand config's repo id is cached: the Hugging Face cache this process's
+        environment names, as vLLM would find it."""
+        if os.environ.get("HF_HUB_CACHE"):
+            return Path(os.environ["HF_HUB_CACHE"])
+        home = os.environ.get("HF_HOME") or os.path.join(
+            os.environ.get("XDG_CACHE_HOME") or os.path.join(Path.home(), ".cache"),
+            "huggingface")
+        return Path(home) / "hub"
 
     def _engine_defaults(self, engine_name: str) -> dict:
         """``[engines.<engine_name>]`` in ``config.toml``: defaults for that engine's options."""

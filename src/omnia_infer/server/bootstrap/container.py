@@ -63,6 +63,7 @@ from omnia_infer.inference.serving import (
     RouteTableMetrics,
     ServingMetrics,
 )
+from omnia_infer.inference.serving.prompts import TokenizerPool
 from omnia_infer.inference.serving.quota import QuotaGate
 from omnia_infer.server.api.policy import Lockout
 from omnia_infer.server.services.admin import (
@@ -217,10 +218,12 @@ class Container:
         self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
                                             self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
+        #: The routing process's tokenizer lanes (D31): made at the first pool that keys.
+        self.tokenizer_pool: Optional[TokenizerPool] = None
         self.worker_pool_factory = WorkerPoolFactory(
             self.home, self.install_record, self.environment, cpu_probe_name="cpu",
             gpu_probe_name=gpu_probe_name or "nvidia", resend_unsent=agents != "local",
-            fair_queues=self.tenancy)
+            fair_queues=self.tenancy, tokenizer_pool=self._lanes)
         self.installed_models = InstalledModels(
             self.catalog, self.model_offer, self.availability, self.model_library, self.home,
             self.engine_service, self.model_manager, self.worker_pool_factory,
@@ -321,6 +324,13 @@ class Container:
         self.quota_ledger = QuotaLedger(settings, books=self.usage_books.read())
         self.quota_gate = QuotaGate(self.quota_ledger)
         self.tenant_metrics = TenantMetrics(self.metrics, self.quota_gate)
+
+    def _lanes(self) -> Optional[TokenizerPool]:
+        """The tokenizer lanes (D31), made at the first pool that keys prompts; None without
+        the ``[kv]`` extra. A desktop never makes them."""
+        if self.tokenizer_pool is None and TokenizerPool.available():
+            self.tokenizer_pool = TokenizerPool()
+        return self.tokenizer_pool
 
     async def _close_books(self) -> None:
         """Stop the books' minute writes and write them once more, after any write still under
@@ -535,7 +545,8 @@ class Container:
         the usage books (tenancy), stop the idle reaper, then every model. With agents: no
         agent lost from here on is revived, each of this host's agents stops its own models
         and exits, every run on a node is unloaded over its still open listener, then that
-        listener closes, the routes to the nodes are let go, and the lease watch stops."""
+        listener closes, the routes to the nodes are let go, and the lease watch stops; last,
+        the tokenizer lanes."""
         self.model_manager.routes.close()
         await self._close_books()
         if hasattr(self, "idle_reaper"):
@@ -551,3 +562,5 @@ class Container:
             await self.node_routes.aclose()
         if self.agent_directory is not None:
             await self.agent_directory.stop()
+        if self.tokenizer_pool is not None:
+            await self.tokenizer_pool.aclose()

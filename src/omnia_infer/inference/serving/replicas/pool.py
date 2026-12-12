@@ -11,20 +11,18 @@ the gateway's own counts (D11): requests in flight, waiting for a slot, and stre
 relayed. With no routing profile (a pool of one replica) that is the least loaded, ties to the
 first; a pool that may run more than one replica has ``routing`` settings, and its profile's
 filters, scorers and picker choose (§6.2) and may refuse a saturated pool (``Saturated``); the
-scale-out below is counted before it chooses. The pool is the one module on both sides of the
-table until 0.18: it builds its row and chooses over it. Scale-out (off by
-default: ``max_replicas = 1``): once even the least-loaded replica has stayed full (its load at
-the engine's sequence limit) for :attr:`WorkerPool.scale_out_after_seconds`, another replica
-starts in the BACKGROUND on the seat ``spare()`` finds (a free GPU, never by unloading
-anything); the request that noticed it is never held for that start, and a start that fails is
-only logged.
+scale-out below is counted before it chooses. The pool builds its row and chooses over it.
+Scale-out (off by default: ``max_replicas = 1``): once even the least-loaded replica has
+stayed full (its load at the engine's sequence limit) for
+:attr:`WorkerPool.scale_out_after_seconds`, another replica starts in the BACKGROUND on the
+seat ``spare()`` finds (a free GPU, never by unloading anything); the request that noticed it
+is never held for that start, and a start that fails is only logged.
 
 While placement hands its device to a waiting load the pool DRAINS: what is in flight (or
 already queued for a slot) finishes, a new request waits at the door, and once the replica is
 unloaded the door opens and that request starts it again like any other cold one. A spare still
 waiting for its seat is given up when the pool starts draining: it holds nothing yet, and it
-would wait for placement's turn, which the load the pool drains for holds until the pool is
-idle.
+would wait for placement's turn, which the load the pool drains for holds until it is idle.
 
 With agent processes (``serve --agents per-gpu``) a replica can also end because its agent was
 lost. The pool then starts it again at once (:meth:`WorkerPool.revive`, on the coordinator's
@@ -40,9 +38,9 @@ request (``RequestQueue.full_for``), so D17 holds per request; and a streamed re
 slot until the stream ends, so the engine never holds more streams than the pool admits.
 
 Where its replicas' engines stream their KV events (vLLM, D25), a request with a full chunk of
-prompt is first tokenised by the least-loaded replica's own engine (D26, within 100 ms; else the
-route stays approximate), so the router reads the engines' index; the predicted cached tokens
-are noted on the request's context for the reply's reported ones.
+prompt is first keyed (:meth:`WorkerPool.keyed`: this process's tokenizer lanes, D31, else the
+least-loaded replica's engine, D26), so the router reads the engines' index; the predicted
+cached tokens are noted on the request's context for the reply's reported ones.
 
 A request is admitted in one step, :meth:`WorkerPool.admitted` (the replica chosen, a slot
 taken: an :class:`Admission`), and sent in another: ``forward`` does both in this process, and a
@@ -68,7 +66,8 @@ from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
-from omnia_infer.inference.serving.prompts.engine import EngineTokenizer, TokenizeCall
+from omnia_infer.inference.serving.prompts.engine import TokenizeCall
+from omnia_infer.inference.serving.prompts.keyer import PromptKeyer
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue, Slot
 from omnia_infer.inference.serving.replicas.worker import Worker
@@ -154,7 +153,8 @@ class WorkerPool:
         self.ref: Optional[ModelRef] = None
         self.route_source: Optional["RouteTableSource"] = None
         self.chooser = RouteChooser(model=model_id)
-        self._tokenizer = EngineTokenizer()
+        #: How a prompt is keyed (D31; None: the engine's ``/tokenize`` alone, 0.18's).
+        self.prompts: Optional[PromptKeyer] = None
         self.resend_unsent = resend_unsent
         self.fair_queues = fair_queues
         self._workers: list[Worker] = []
@@ -305,9 +305,8 @@ class WorkerPool:
                    flow: Optional[Flow] = None) -> tuple[Worker, RequestQueue]:
         """The replica a request should use: a running one (the one its :attr:`chooser`
         chooses for ``request`` over its row; with no profile the least loaded, ties to the
-        first), else the one starting,
-        waiting (within :attr:`load_wait_seconds`) for it: the first request to find the pool
-        stopped begins the start, every later one waits for that same start.
+        first), else the one starting, waiting (within :attr:`load_wait_seconds`) for it: the
+        first request to find the pool stopped begins the start, every later one waits.
 
         ``place`` is asked only when a replica is to START: a running one keeps its device
         whatever has happened on it since (another user starting there included). ``spare``
@@ -316,8 +315,7 @@ class WorkerPool:
         for it is set aside, and its waits take their fair place.
 
         Raises:
-            QueueFull: the room it would wait in (for a start, or at a draining pool's door)
-                is full.
+            QueueFull: the room it would wait in (a start, a draining pool's door) is full.
             LoadTimeout: it did not start within :attr:`load_wait_seconds`.
             Saturated: its profile refuses a saturated pool (``[routing] saturation =
                 "enforce"``).
@@ -448,11 +446,9 @@ class WorkerPool:
         """
         try:
             routes = self._routes()
-            request = (self.chooser.read(body, headers)
-                       if RouteChooser.reads_body(routes) and self.running() else None)
-            if request is not None and self.chooser.memory.kv.any_live() and (
-                    request.chunks or TokenizeCall.given_tokens(path, body) is not None):
-                request = await self._tokenised(request, path, body)
+            request = await self.keyed(
+                self.chooser.read(body, headers)
+                if RouteChooser.reads_body(routes) and self.running() else None, path, body)
             if not self.resend_unsent:
                 return await self._attempt(place, spare, request, method, path, body, headers,
                                            flow)
@@ -461,9 +457,14 @@ class WorkerPool:
         finally:
             self.changed()
 
-    async def _tokenised(self, request: RouteRequest, path: str, body: bytes) -> RouteRequest:
-        """``request`` with its block keys (D26), from the least-loaded running replica that
-        tokenises, while its replicas' streams agree on a block size; else as it was."""
+    async def keyed(self, request: Optional[RouteRequest], path: str,
+                    body: bytes) -> Optional[RouteRequest]:
+        """``request`` with its block keys (D25) through :attr:`prompts`, while its running
+        replicas' KV streams agree on a block size and it has a full chunk (or token ids); else
+        as it was. ``forward`` and the broker (a gateway worker's ``Admit``) key here."""
+        if request is None or not self.chooser.memory.kv.any_live() or not (
+                request.chunks or TokenizeCall.given_tokens(path, body) is not None):
+            return request
         pairs = [(w, q) for w, q in zip(self._workers, self._queues, strict=True)
                  if w.running and not w.starting and w.launch_spec is not None
                  and w.launch_spec.kv_events is not None
@@ -472,12 +473,11 @@ class WorkerPool:
         if not pairs or size is None:
             return request
         worker, _queue = min(pairs, key=lambda pair: self._load(*pair))
-        found = await self._tokenizer.blocks(worker, worker.launch_spec.kv_events, path, body,
-                                             self.model_id, size, self.meter)
-        if found is None or not found[0]:
-            return request
-        return dataclasses.replace(request, blocks=found[0], block_tokens=size,
-                                   prompt_tokens=found[1])
+        if self.prompts is None:
+            self.prompts = PromptKeyer.engine_only(self.model_id)
+        return await self.prompts.keyed(request, path, body, engine=worker,
+                                        source=worker.launch_spec.kv_events,
+                                        block_tokens=size, meter=self.meter)
 
     @contextlib.asynccontextmanager
     async def admitted(self, place: Place, spare: Optional[Place],

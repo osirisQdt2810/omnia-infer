@@ -4,12 +4,14 @@ Metaspace BPE (``prepend_scheme = "first"``, a BOS added) with an INST-style tem
 Mistral's; an assistant's reply right after ``[/INST]``, so a splice there differs). No model,
 no download: a small deterministic vocabulary over generic words.
 
-``build(kind, directory)`` writes ``tokenizer.json`` and ``tokenizer_config.json`` there.
+``build(kind, directory)`` writes ``tokenizer.json`` and ``tokenizer_config.json`` there;
+``slow_entry`` and ``dying_entry`` stand in for a lane's entry point (``TokenizerPool``'s tests).
 """
 
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 #: The words both vocabularies are trained on (generic, deterministic).
@@ -75,3 +77,18 @@ def build(kind: str, directory: Path) -> Path:
     tokenizer.save(str(directory / "tokenizer.json"))
     (directory / "tokenizer_config.json").write_text(json.dumps(config), encoding="utf-8")
     return directory
+
+
+def slow_entry(job):
+    """A lane's stand-in entry: answers ``ok`` after ``job.inline_chars`` milliseconds."""
+    import time
+
+    from omnia_infer.inference.serving.prompts.local import TokenizeResult
+
+    time.sleep(job.inline_chars / 1000)
+    return TokenizeResult("ok", (1,), 16, detail=str(os.getpid()))
+
+
+def dying_entry(job):
+    """A lane's stand-in entry whose process dies at once."""
+    os._exit(3)

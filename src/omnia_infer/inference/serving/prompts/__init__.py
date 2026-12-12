@@ -9,6 +9,8 @@ with the model's tokenizer and template, the engine's ``/tokenize`` as the fallb
                  pure
     local.py     TokenizeJob, TokenizeResult, LocalTokenizer, encode(): a lane's work (HF
                  tokenizers imported there only)
+    pool.py      TokenizerPool: the lanes, ``spawn`` processes (C1's one exception, §6.13 rule 3)
+    keyer.py     PromptKeyer, KeyerMeter: local, then the engine, then none; the shadow check
     engine.py    TokenizeCall, Engine, TokenizeMeter, EngineTokenizer: a prompt tokenised by its
                  engine's own ``/tokenize`` (D26; the fallback since 0.19)
 """
@@ -20,15 +22,18 @@ from omnia_infer.inference.serving.prompts.engine import (
     TokenizeMeter,
 )
 from omnia_infer.inference.serving.prompts.files import TokenizerFiles
+from omnia_infer.inference.serving.prompts.keyer import KeyerMeter, PromptKeyer
 from omnia_infer.inference.serving.prompts.local import (
     LocalTokenizer,
     TokenizeJob,
     TokenizeResult,
     encode,
 )
+from omnia_infer.inference.serving.prompts.pool import TokenizerPool
 from omnia_infer.inference.serving.prompts.render import ChatTemplate, Unsupported
 from omnia_infer.inference.serving.prompts.segments import PrefixStore, SpecialSplit
 
-__all__ = ["ChatTemplate", "Engine", "EngineTokenizer", "LocalTokenizer", "PrefixStore",
-           "SpecialSplit", "TokenizeCall", "TokenizeJob", "TokenizeMeter", "TokenizeResult",
-           "TokenizerFiles", "Unsupported", "encode"]
+__all__ = ["ChatTemplate", "Engine", "EngineTokenizer", "KeyerMeter", "LocalTokenizer",
+           "PrefixStore", "PromptKeyer", "SpecialSplit", "TokenizeCall", "TokenizeJob",
+           "TokenizeMeter", "TokenizeResult", "TokenizerFiles", "TokenizerPool", "Unsupported",
+           "encode"]
