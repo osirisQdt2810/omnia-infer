@@ -51,9 +51,8 @@ class _Lane:
         self.index = index
         self._pool = pool
         self.process: Any = None
-        self._writer: Optional[asyncio.StreamWriter] = None
+        self._link: Optional[_LaneLink] = None
         self.starting: Optional[asyncio.Task] = None
-        self._reading: Optional[asyncio.Task] = None
         #: The answers awaited, in the order the jobs were sent.
         self._answers: collections.deque[asyncio.Future] = collections.deque()
         #: ``time.monotonic()`` before which a broken lane is not started again.
@@ -70,13 +69,19 @@ class _Lane:
 
     @property
     def ready(self) -> bool:
-        return self._writer is not None
+        return self._link is not None
 
     def start(self) -> "asyncio.Task":
         """Its process begun, in the background, unless it runs or is starting."""
-        if self.starting is None or (self.starting.done() and self._writer is None):
+        if self.starting is None or (self.starting.done() and self._link is None):
             self.starting = asyncio.ensure_future(self._start())
+            self.starting.add_done_callback(self._started)
         return self.starting
+
+    def _started(self, task: "asyncio.Task") -> None:
+        """A start that failed (its process never dialed back) breaks the lane, read once."""
+        if not task.cancelled() and task.exception() is not None:
+            self.broke(_LaneLost(f"it did not start ({type(task.exception()).__name__})"))
 
     async def _start(self) -> None:
         import multiprocessing
@@ -91,13 +96,13 @@ class _Lane:
         process.start()
         self.process = process
         try:
-            reader, writer = await asyncio.wait_for(dialed, _START_SECONDS)
+            link = await asyncio.wait_for(dialed, _START_SECONDS)
         except BaseException:
             self._end(process)
             self.process = None
             raise
-        self._writer = writer
-        self._reading = asyncio.ensure_future(self._read(reader))
+        link.lane = self
+        self._link = link
 
     def send(self, job: Any) -> "asyncio.Future[Any]":
         """``job`` sent; its answer's future, in this lane's order.
@@ -105,27 +110,20 @@ class _Lane:
         Raises:
             _LaneLost: its connection is gone.
         """
-        if self._writer is None or self._writer.is_closing():
+        if self._link is None or self._link.closing:
             raise _LaneLost("not connected")
         data = pickle.dumps(job, protocol=pickle.HIGHEST_PROTOCOL)
-        self._writer.write(struct.pack(">I", len(data)) + data)
+        self._link.write(struct.pack(">I", len(data)) + data)
         answer: asyncio.Future = asyncio.get_running_loop().create_future()
         self._answers.append(answer)
         return answer
 
-    async def _read(self, reader: asyncio.StreamReader) -> None:
-        try:
-            while True:
-                head = await reader.readexactly(4)
-                answer = pickle.loads(await reader.readexactly(struct.unpack(">I", head)[0]))
-                future = self._answers.popleft()
-                if not future.done():
-                    future.set_result(answer)
-                self._pause = self._pool.restart_seconds
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - any end of the stream: the lane is lost
-            self.broke(_LaneLost(f"its process ended ({type(exc).__name__})"))
+    def answered(self, answer: Any) -> None:
+        """The next answer, read off the connection (in the lane's order)."""
+        future = self._answers.popleft()
+        if not future.done():
+            future.set_result(answer)
+        self._pause = self._pool.restart_seconds
 
     def broke(self, error: BaseException) -> None:
         """Its process is gone: every awaited answer fails, and it is not started again for a
@@ -139,9 +137,9 @@ class _Lane:
         self._pause = min(self._pause * 2, self._pool.max_restart_seconds)
 
     def _drop(self, error: BaseException) -> None:
-        writer, self._writer = self._writer, None
-        if writer is not None:
-            writer.close()
+        link, self._link = self._link, None
+        if link is not None:
+            link.close()
         while self._answers:
             future = self._answers.popleft()
             if not future.done():
@@ -159,11 +157,71 @@ class _Lane:
         process.join(5.0)
 
     async def close(self) -> None:
-        for task in (self.starting, self._reading):
-            if task is not None and not task.done():
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+        if self.starting is not None and not self.starting.done():
+            self.starting.cancel()
+            await asyncio.gather(self.starting, return_exceptions=True)
         self._drop(_LaneLost("closed"))
+
+
+class _LaneLink(asyncio.Protocol):
+    """One lane process's connection, read as the loop hands its bytes over: an answer is set
+    on its future in the same callback (no reader task, one loop hop fewer per job)."""
+
+    def __init__(self, pool: "TokenizerPool") -> None:
+        self._pool = pool
+        self.lane: Optional[_Lane] = None
+        self._transport: Optional[asyncio.Transport] = None
+        self._buffer = bytearray()
+        self._said = False
+
+    @property
+    def closing(self) -> bool:
+        return self._transport is None or self._transport.is_closing()
+
+    def connection_made(self, transport: Any) -> None:
+        self._transport = transport
+        sock = transport.get_extra_info("socket")
+        if sock is not None:
+            import socket
+
+            with contextlib.suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def write(self, data: bytes) -> None:
+        assert self._transport is not None
+        self._transport.write(data)
+
+    def close(self) -> None:
+        if self._transport is not None:
+            self._transport.close()
+
+    def data_received(self, data: bytes) -> None:
+        self._buffer += data
+        if not self._said:
+            end = self._buffer.find(b"\n")
+            if end < 0:
+                if len(self._buffer) > 256:
+                    self.close()
+                return
+            said = bytes(self._buffer[:end]).decode("ascii", "replace")
+            del self._buffer[:end + 1]
+            self._said = True
+            if not self._pool.dialed(said, self):
+                self.close()
+                return
+        while len(self._buffer) >= 4 and self.lane is not None:
+            size = struct.unpack(">I", self._buffer[:4])[0]
+            if len(self._buffer) < 4 + size:
+                return
+            answer = pickle.loads(bytes(self._buffer[4:4 + size]))
+            del self._buffer[:4 + size]
+            self.lane.answered(answer)
+
+    def connection_lost(self, exc: Optional[BaseException]) -> None:
+        self._transport = None
+        if self.lane is not None and self.lane._link is self:
+            why = type(exc).__name__ if exc is not None else "EOF"
+            self.lane.broke(_LaneLost(f"its process ended ({why})"))
 
 
 class TokenizerPool:
@@ -205,7 +263,8 @@ class TokenizerPool:
         """The loopback port the lanes dial, and the pool's secret (listening from the first
         lane on)."""
         if self._server is None:
-            self._server = await asyncio.start_server(self._dialed, "127.0.0.1", 0)
+            loop = asyncio.get_running_loop()
+            self._server = await loop.create_server(lambda: _LaneLink(self), "127.0.0.1", 0)
             self._port = self._server.sockets[0].getsockname()[1]
         return self._port, self._secret
 
@@ -215,24 +274,13 @@ class TokenizerPool:
         self._dialing[said] = future
         return future
 
-    async def _dialed(self, reader: asyncio.StreamReader,
-                      writer: asyncio.StreamWriter) -> None:
+    def dialed(self, said: str, link: _LaneLink) -> bool:
         """A lane's process dialing back: taken when it says what this pool awaits."""
-        try:
-            said = (await asyncio.wait_for(reader.readline(), 10.0)).decode("ascii").strip()
-        except (asyncio.TimeoutError, ValueError, ConnectionError):
-            said = ""
-        future = self._dialing.pop(said, None)
+        future = self._dialing.pop(said.strip(), None)
         if future is None or future.done():
-            writer.close()
-            return
-        sock = writer.get_extra_info("socket")
-        if sock is not None:
-            import socket
-
-            with contextlib.suppress(OSError):
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        future.set_result((reader, writer))
+            return False
+        future.set_result(link)
+        return True
 
     # --- jobs ------------------------------------------------------------------------------------
     def warm(self, files: TokenizerFiles) -> None:
@@ -267,8 +315,7 @@ class TokenizerPool:
                 await asyncio.wait_for(asyncio.shield(lane.start()), self.timeout_seconds)
             except asyncio.TimeoutError:
                 return TokenizeResult("busy", detail="lane starting")
-            except Exception as exc:  # noqa: BLE001 - it did not start: broken
-                lane.broke(_LaneLost(type(exc).__name__))
+            except Exception:  # noqa: BLE001 - it did not start: broken (``_started``)
                 return TokenizeResult("broken", detail="lane did not start")
         if lane.pending >= self.lane_depth:
             return TokenizeResult("busy", detail="lane full")

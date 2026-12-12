@@ -76,6 +76,7 @@ async def _keyed(keyer, *, engine=None, body=BODY, path=CHAT, request=REQUEST, m
                             block_tokens=16, meter=meter)
     await asyncio.sleep(0)
     await asyncio.gather(*keyer._tasks)
+    await asyncio.sleep(0)  # the finished checks leave the set
     return out, meter
 
 
@@ -213,3 +214,27 @@ async def test_a_lane_without_a_chunk_uses_lane_zero():
     await _keyed(PromptKeyer("m", FILES, pool, EngineTokenizer()),
                  request=dataclasses.replace(REQUEST, chunks=()))
     assert pool.jobs[0][1] == 0
+
+
+async def test_one_shadow_check_at_a_time():
+    """A result met while a check runs is neither checked nor counted: a burst never sends the
+    engine a burst of calls."""
+    class Held(Engine):
+        def __init__(self):
+            super().__init__()
+            self.gate = asyncio.Event()
+
+        async def send(self, *args):
+            self.calls += 1
+            await self.gate.wait()
+            return await super().send(*args)
+
+    keyer = PromptKeyer("m", FILES, Pool(_ok()), EngineTokenizer())
+    engine = Held()
+    for _ in range(5):
+        await keyer.keyed(REQUEST, CHAT, BODY, engine=engine, source=SOURCE, block_tokens=16,
+                          meter=Meter())
+        await asyncio.sleep(0)
+    assert engine.calls == 1 and keyer._sampled == 1
+    engine.gate.set()
+    await asyncio.gather(*keyer._tasks)

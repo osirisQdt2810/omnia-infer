@@ -65,6 +65,7 @@ class FakeEngineServer:
         self.queries = self.hits = 0
         #: ``--tokenizer``'s files read (None: the deterministic fake tokenizer).
         self._tokenizer = self._local(tokenizer) if tokenizer else None
+        self._memo: dict[str, list[int]] = {}
         #: Its open connections, closed when it stops (a client's keep-alive one among them).
         self._writers: set[asyncio.StreamWriter] = set()
 
@@ -164,7 +165,15 @@ class FakeEngineServer:
         body = {k: v for k, v in request.items() if k not in ("stream", "max_tokens")}
         if "messages" in body:
             body.setdefault("add_special_tokens", False)
-        return self._tokenizer.ids(body)
+        # A repeated prompt is tokenised once (a rig's engine should cost what a model's does
+        # not: nothing the gateway is measured for).
+        key = json.dumps(body, sort_keys=True)
+        tokens = self._memo.get(key)
+        if tokens is None:
+            tokens = self._memo[key] = self._tokenizer.ids(body)
+            if len(self._memo) > 256:
+                self._memo.pop(next(iter(self._memo)))
+        return tokens
 
     @staticmethod
     def tokens_of(request: dict) -> list[int]:

@@ -13,10 +13,10 @@ The decision, per request whose pool streams KV events:
   call costs more);
 - otherwise the engine is asked (0.18's path, within 100 ms), else approximate.
 
-**The shadow check.** The local tokens are compared, off the request's path, with the engine's
-own ``/tokenize`` for the model's first :attr:`PromptKeyer.shadow_first` ``ok`` results and one
-in :attr:`PromptKeyer.shadow_every` after them. One difference turns local tokenising off for
-the model until its pool is built again, says so once (the first differing block, never any
+**The shadow check.** The local tokens are compared, off the request's path and one at a time, with
+the engine's own ``/tokenize`` for the model's first :attr:`PromptKeyer.shadow_first` ``ok`` results
+and one in :attr:`PromptKeyer.shadow_every` after them. One difference turns local tokenising off
+for the model until its pool is built again, says so once (the first differing block, never any
 text) and counts ``local_mismatch``; the engine's path takes over, exactly 0.18's behaviour.
 
 Every answer is counted in ``omnia_infer_router_tokenize_total`` (``local_ok``,
@@ -161,7 +161,10 @@ class PromptKeyer:
     # --- the shadow check -----------------------------------------------------------------------
     def _sample(self) -> bool:
         """Whether this ``ok`` result is checked: the first :attr:`shadow_first`, then one in
-        :attr:`shadow_every`."""
+        :attr:`shadow_every`; one check at a time (a result met while one runs is not counted,
+        so a burst never sends the engine a burst of calls)."""
+        if self._tasks:
+            return False
         self._sampled += 1
         return self._sampled <= self.shadow_first or \
             (self._sampled - self.shadow_first) % self.shadow_every == 0

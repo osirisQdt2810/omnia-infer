@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import array
 import collections
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -246,9 +247,14 @@ def serve(port: int, secret: str, entry: str = "") -> None:
     unless said), a ``TokenizerFiles`` with ``warm``, until the routing process hangs up."""
     import importlib
     import pickle
+    import signal
     import socket
     import struct
 
+    # A terminal's Ctrl-C reaches the whole process group: the routing process stops its lanes
+    # itself (it hangs up, and a lane ends at the end of its stream).
+    with contextlib.suppress(ValueError):  # not the main thread: a test's stand-in
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
     handler: Any = encode
     if entry:
         module, _, name = entry.partition(":")
