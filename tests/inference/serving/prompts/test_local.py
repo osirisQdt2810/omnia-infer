@@ -177,3 +177,59 @@ def test_a_lane_keeps_its_two_latest_file_sets(byte_level, metaspace):
     for files in (byte_level, metaspace, third):
         local.warm(files)
     assert list(local._Lane.held) == [metaspace.fingerprint, third.fingerprint]
+
+
+def test_a_lane_process_loop_answers_each_job_in_order(byte_level):
+    """``serve()``, run here (a thread stands in for the lane's process): it dials back with
+    its secret, answers a warm-up and each job in order, and ends when the routing process
+    hangs up."""
+    import pickle
+    import socket
+    import struct
+    import threading
+
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    lane = threading.Thread(target=local.serve, args=(port, "s3cret:0"), daemon=True)
+    lane.start()
+    conn, _ = listener.accept()
+    incoming = conn.makefile("rb")
+    assert incoming.readline() == b"s3cret:0\n"
+
+    def ask(job):
+        data = pickle.dumps(job)
+        conn.sendall(struct.pack(">I", len(data)) + data)
+        return pickle.loads(incoming.read(struct.unpack(">I", incoming.read(4))[0]))
+
+    assert ask(byte_level) is None  # a warm-up
+    first = ask(TokenizeJob(byte_level, "m", CHAT, _body("q"), 16))
+    second = ask(TokenizeJob(byte_level, "m", CHAT, b"[1]", 16))
+    assert (first.status, second.status) == ("ok", "none")
+    incoming.close()
+    conn.close()
+    lane.join(10)
+    listener.close()
+    assert not lane.is_alive()
+
+
+@pytest.mark.parametrize("settings, bos", [({}, True), ({"add_bos_token": False}, False),
+                                           ({"add_bos_token": True, "add_eos_token": True},
+                                            True)])
+def test_a_llama_tokenizer_follows_its_add_bos_token_as_transformers_does(metaspace, tmp_path,
+                                                                           settings, bos):
+    import dataclasses
+    import shutil
+
+    shutil.copy(metaspace.tokenizer, tmp_path / "tokenizer.json")
+    with open(metaspace.config, encoding="utf-8") as handle:
+        config = json.load(handle)
+    config.update(tokenizer_class="LlamaTokenizer", **settings)
+    (tmp_path / "tokenizer_config.json").write_text(json.dumps(config), encoding="utf-8")
+    files = dataclasses.replace(metaspace, tokenizer=str(tmp_path / "tokenizer.json"),
+                                config=str(tmp_path / "tokenizer_config.json"))
+    tokenizer = LocalTokenizer(files)
+    ids = tokenizer.ids({"prompt": "the river", "add_special_tokens": True})
+    start = tokenizer._tokenizer.token_to_id("<s>")
+    assert (ids[0] == start) is bos
+    assert (ids[-1] == tokenizer._tokenizer.token_to_id("</s>")) is settings.get(
+        "add_eos_token", False)

@@ -246,6 +246,16 @@ class TestKvEvents:
     def test_it_says_it_can(self):
         assert VllmEngine.publishes_kv_events
 
+    def test_local_tokenizer_is_taken_and_changes_no_launch(self, tmp_path, monkeypatch):
+        """0.19 (D31): ``local_tokenizer`` (true unless written false) is the routing process's
+        choice: the engine's command line is the same either way."""
+        from omnia_infer.core.process.loopback_port import LoopbackPort
+
+        monkeypatch.setattr(LoopbackPort, "any_free", staticmethod(lambda *, besides=(): 41874))
+        on = _launch(tmp_path, _model(kv_events=True), _picked(1000))
+        off = _launch(tmp_path, _model(kv_events=True, local_tokenizer=False), _picked(1000))
+        assert on.argv == off.argv and on.kv_events == off.kv_events
+
 
 class TestCpuTier:
     """0.17: ``kv_cpu_gib`` gives its KV cache a CPU tier (vLLM's native offloading), and the

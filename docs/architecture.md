@@ -217,6 +217,7 @@ timeout (30 minutes by default).
 | Gateway workers' shape and lifecycle (`[gateway] workers`, `serve --workers`; 0.18) | supervisor memory; `<home>/config.toml` | `server/bootstrap/gateway/` |
 | Central admission for gateway workers (tickets each worker holds; 0.18) | supervisor memory | `inference/serving/broker.py`, `server/services/gateway/` |
 | A gateway worker's copies: route table (watched), quota leases, its supervisor stream (0.18) | worker memory, rebuilt from the supervisor | `inference/serving/gateway/` |
+| The tokenizer lanes: each model's tokenizer and template, the PrefixStore of encoded prompt segments (only for pools whose engines stream KV events, with the `[kv]` extra; 0.19) | lane processes' memory, beside the routing process | `inference/serving/prompts/` |
 | Metrics (rendered at `/metrics`) | gateway memory (0.18: the supervisor merges its workers') | `core/telemetry`, `inference/serving/metrics.py`, `server/services/metrics.py` |
 | Engine logs | `<home>/state/logs/` (one per worker) | `core/process/output.py` |
 | The gateway's own log and access lines | stderr, text or JSON lines | `core/telemetry/log_format.py`, `server/api/telemetry.py` |
@@ -873,6 +874,24 @@ after the drain began is told to drain as it connects. On `SIGTERM` the
 supervisor drains the workers first (each stops accepting, finishes what it holds, says `Bye`),
 then stops its own server and the replicas.
 
+**Since 0.19 (D31–D34).** The process that routes (the gateway in one process, the supervisor
+with workers) tokenises prompts itself for a pool whose engines stream KV events, with the
+model's own tokenizer and chat template (`inference/serving/prompts/`, the `[kv]` extra), in
+tokenizer lanes of its own (section 6.6); the engine's `/tokenize` is the fallback (D26) for a
+request the lanes cannot render, files not on this machine, or the extra not installed, and the
+reference of a shadow check that turns local tokenising off for a model at its first difference.
+`WorkerPool.keyed` is the one place a request is keyed, in both shapes: a gateway worker no
+longer tokenises but sends the request itself with its `Admit` (`prompt`), and the supervisor
+keys it before admitting it, so a node-proxied replica routes precisely too (0.18's departure
+lifted). A request's keys may be partial (an exact leading prefix, its prompt's tokens
+estimated): `RouteRequest.total_blocks` (`max(len(blocks), prompt_tokens // block_tokens)`,
+at most 2048) is what `prefix` divides by, which for a full keying is `len(blocks)` as before.
+A new scorer, `kv_overlap` (D34), costs each candidate of a precise route Dynamo's way, `load
++ overlap_credit · (1 − held / total)`, the lowest scoring 1, and abstains on every other
+route; `[routing] overlap_credit` (in (0, 1], 1 by default) travels in the route table.
+Scorers are built by `Scorer.of(settings)` and asked `abstains(request, candidates, memory)`.
+<!-- DEFAULTS -->
+
 ### 6.3 Coordinator: scheduling and placement across nodes
 
 **Responsibilities**
@@ -1220,6 +1239,29 @@ engine options for vLLM; placement counting host RAM and disk used by KV tiers.
 - **llama.cpp and MLX** publish no events; their pools keep the approximate scorer and session
   affinity.
 
+*As built in 0.19 (D31–D33):*
+
+- **The files.** A pool whose engines stream KV events finds its model's tokenizer on the routing
+  process's machine (`TokenizerFiles`): the weights directory a catalog pick is served from, else
+  the Hugging Face cache's snapshot at `refs/main` for a hand config's repo id. They are
+  fingerprinted by each file's path, size and modification time (nothing hashed on the loop), so
+  a changed tokenizer is a new namespace at the next pool build. Not used: a launch with
+  `--chat-template`, `--tokenizer`, `--tokenizer-mode`, `--revision` or `--tokenizer-revision`,
+  a processor's files (a multimodal model), or `[engines.vllm] local_tokenizer = false`.
+- **The render** (`ChatTemplate`, D32): the request's `/tokenize` body (the same `TokenizeCall`
+  the engine would be asked) rendered as vLLM 0.16 renders it through transformers 4.57.
+  Verified by template vectors from vLLM's own code (four public families, CI), tokenizer
+  vectors recorded live (three families), and the shadow check at run time.
+- **The PrefixStore** (D33): each lane's exact cache of encoded prompt segments, a segment
+  ending right after a special token; a rest over 4096 characters that the store could cache is
+  answered *partial* (the cached prefix's full blocks, its tokens estimated) and encoded in the
+  background for the requests that follow. Bounds: 2²² tokens and 2¹⁶ segments a lane.
+- **The lanes** (`TokenizerPool`, D31): `max(1, min(4, cpus // 8))` `spawn` processes, started at
+  the first pool that keys (a desktop never starts one), each dialing the routing process back on
+  loopback; a request's lane is its first prompt chunk's, at most 8 jobs a lane, at most 100 ms a
+  request (else approximate), a dead lane restarted after 1 s, doubling to 30 s. Each keeps its
+  two latest tokenizers.
+
 ### 6.7 Model registry and artifact store
 
 **Responsibilities.** Know what can be served (catalog plus hand entries), what is installed
@@ -1363,6 +1405,16 @@ A restarted worker's counters start again from 0 inside the sum, so across a wor
 `rate()` can miss that worker's increments for one scrape interval (a reset-aware merge that
 keeps each worker's past is a follow-up).
 
+*As built in 0.19:* `omnia_infer_router_tokenize_total{model,outcome}` gains the tokenizer
+lanes' outcomes: `local_ok`, `local_partial` (the cached prefix keyed, the rest encoded in the
+background), `local_unsupported` (the engine is asked instead), `local_busy`, `local_timeout`
+and `local_error` (a lane full, too slow, or restarting: the route stays approximate) and
+`local_mismatch` (a shadow check differed: local tokenising is off for the model);
+`omnia_infer_router_tokenize_seconds` times a lane's answer as it times an engine's. A new
+family, made at first use, `omnia_infer_tokenizer_tokens_total{model,source}` (`cached`,
+`encoded`), says how much of the prompts the lanes took from their PrefixStore. A desktop, a
+llama.cpp pool or a pool without KV events renders none of them.
+
 **Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
 crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans
 (admission, routing decision with its scores, queue wait, load wait, upstream time to first
@@ -1475,7 +1527,7 @@ Target, in order of need:
 | Shape | Processes | Discovery | Install |
 |---|---|---|---|
 | **Single desktop** (Omnia runs it) | one: gateway + coordinator + in-process agent | none | Omnia installs and starts it; zero config |
-| **Single server** | one process (default) or `--agents per-gpu` | localhost | `scripts/` + systemd unit (today), optional tunnel |
+| **Single server** | one process (default) or `--agents per-gpu` | localhost | `scripts/` + systemd unit (today), optional tunnel; `omnia-infer[kv]` (0.19) where vLLM serves a model on more than one copy, so the routing process tokenises prompts itself |
 | **Single server with gateway workers** (0.18) | a supervisor (coordinator + central admission) and `[gateway] workers` = N `omnia-infer gateway` processes on one shared socket; with or without `--agents per-gpu` | the supervisor starts its workers; each dials it back on loopback with the run's secret | the same package; one setting (`serve --workers N` for a run). For many short concurrent requests, where one process's CPU is the limit; a desktop keeps 1 |
 | **Small cluster** (a few hosts; 0.14) | coordinator + gateway on one host (`[nodes]`, `--agents per-gpu` or `none`); `omnia-infer agent --coordinator https://... --data-listen ...` on others, under a service manager | agents dial in over TLS with a node token; the gateway reaches each node's proxy (LAN or VPN) | same package and version on every host, one OS and accelerator family; models prepared on each node |
 | **Kubernetes** | gateway/coordinator Deployment; agents as a DaemonSet (one per GPU node) or engine pods managed by Kubernetes directly | Kubernetes API | a Helm chart |
@@ -1575,7 +1627,11 @@ section is omnia-infer's version of that rule; the evidence is in the research's
 3. **CPU-bound Python work goes to processes.** Today that is image and audio decoding (already
    inside worker processes) and installs. If prompt rendering or tokenisation for precise prefix
    routing ever costs enough to show in `bench`, it moves to a `ProcessPoolExecutor` started with
-   `spawn` (safe on Windows); until then the engine renders (D15).
+   `spawn` (safe on Windows); until then the engine renders (D15). *As built in 0.19 (D31):* it
+   did show (0.17's 21 ms engine call), and the routing process's tokenizer lanes are `spawn`
+   processes of their own that dial it back on loopback (a `ProcessPoolExecutor`'s queue and
+   management thread cost more per call than the socket's two writes); `prompts/pool.py` is C1's
+   one allow-listed module.
 4. **Free-threaded Python is watched, not relied on.** It is supported from Python 3.14 (PEP
    779), but the engines' wheels, uvicorn and httpx would all have to be free-thread clean first.
    Revisited at 1.x.
@@ -2123,6 +2179,9 @@ cross-replica sharing; the precise index comes when vLLM/SGLang replicas exist i
 *0.17:* the precise variant is built (D25) for vLLM pools; the approximate memory stays the
 fallback whenever precise evidence is missing, and for llama.cpp and MLX.
 
+*0.19:* the precise variant no longer costs an engine round trip (D31); the approximate one stays
+the fallback, and every non-precise route decides exactly as before (`kv_overlap` abstains).
+
 **D8. Installs stay explicit.** *For:* no surprise multi-gigabyte downloads, predictable disk
 use, matches 0.8's model. *Against:* a new node cannot serve a model until someone fetches it;
 `auto_fetch` is an opt-in.
@@ -2185,6 +2244,9 @@ the prompt's tokens; until it does, the router hashes text blocks (approximate) 
 
 *0.17:* still in the engines (D26): the router asks the engine's own `/tokenize`, which also
 renders the chat template; the gateway carries no tokenizer.
+
+*0.19:* superseded by D31 for routing: the routing process tokenises with the model's own
+tokenizer and template (the `[kv]` extra); the engines still render for generation (Q11).
 
 **D16. Every seam is a schema plus conformance vectors.** A seam between components is the data
 that crosses a process boundary, described by a schema in `contracts/` (D10) and proven by
@@ -2260,7 +2322,8 @@ measured in section 6.13) and, while gauges move, its version grows about once p
 fair without reading `config.toml`. *0.18:* gateway workers are the table's first readers in
 production (`WatchedRouteTable`); they use it to resolve a model and to reach and tokenise on a
 replica (`RouteReplica` gains `kv_block_tokens` and `tokenize_path`, additive), never to choose:
-the choice stays the supervisor's (D29).
+the choice stays the supervisor's (D29). *0.19:* `RouteProfile` gains `overlap_credit` (field 6,
+additive; the default written as 0, so a default profile reads on the wire as before).
 
 **D21. Routing decisions are a contract (0.15).** A request reads as the canonical prompt text
 (Python's `json.dumps(sort_keys=True)` for tools and non-text parts: ASCII only, `", "` and
@@ -2278,6 +2341,10 @@ oracle test passes with no flow, and a fair room's answer reaches the router onl
 *0.17:* with no live KV stream and no engine KV gauge every decision is 0.16's (the oracle
 test, every earlier vector); `kv_room.jsonl` and `kv_prefix.jsonl` pin the precise mode, a
 request's `blocks` and a step's engine state (`kv`).
+
+*0.19:* every earlier vector replays unchanged; `kv_overlap.jsonl` pins D34's cost and its
+abstaining, and `kv_partial.jsonl` a partial keying (a request's `prompt_tokens` beyond its
+`blocks`, read through `total_blocks`). A profile's `overlap_credit` travels in the table.
 
 **D22. Tenants are token groups (0.16).** A tenant is a token's `tenant` field, else its name:
 every token is its own tenant unless the operator groups some. Terms live in `[tenants]` (every
@@ -2352,6 +2419,9 @@ replica (one more supervised process, for about 250 lines of ZMTP).
 *0.18:* the index stays one, in the supervisor; a worker sends the keys it computed with its
 `Admit`, and the supervisor's pool scores and speculates on them exactly as in one process.
 
+*0.19:* the keys and the index are unchanged; a request's keys may now be *partial* (D33): an
+exact leading prefix of its blocks, its prompt's tokens estimated, never a wrong key.
+
 **D26. The engine tokenises for the router (0.17).** Before routing, the pool asks one
 replica's `/tokenize` for the prompt's tokens, rendered by the engine's own template, only for
 a prompt with a full 512-character chunk and within 100 ms; anything else stays approximate.
@@ -2360,6 +2430,10 @@ tokens are exactly the engine's (the live check found every predicted key stored
 predicted cached tokens equal to the reported ones). *Against:* one more request to an engine
 per routed request, measured against section 6.13's trigger; the next step if it is met is HF
 `tokenizers` in a process pool.
+
+*0.19:* the trigger was met (0.17's 21 ms a call); the engine's `/tokenize` is now the fallback
+of D31's local tokenizer (a request the lanes cannot render, files not on this machine, or the
+`[kv]` extra not installed), and its shadow check's reference.
 
 **D27. Gateway shapes; request state is composed, not inherited (0.18).** The data plane has
 one interface, `Gateway`, with two shapes chosen once by `ServerRunner`: `SingleProcessGateway`
@@ -2398,6 +2472,11 @@ gone); the router and the rooms keep one copy. *Against:* an admit's round trip 
 bounds the whole: the measured ceiling and the trigger for a credit fast path (workers admitting
 locally from leased slots) are in section 6.13 and Q14.
 
+*0.19:* a worker no longer tokenises: where a row's replicas stream KV events, its `Admit` carries
+the request itself (`prompt`, a `PromptInput`: path and body), and the supervisor keys it with
+the same `WorkerPool.keyed` one process runs, so both shapes share one decision path and a
+node-proxied replica routes precisely too. A worker that sends `digest.blocks` is still believed.
+
 **D30. `omnia.gateway.v1` is a stream (0.18).** One loopback TCP connection per worker carries
 every message both ways as Connect envelopes (a flag byte, a 4-byte big-endian length, at most
 4 MiB, then the proto3 JSON of one `Frame` whose `oneof` is the message): `Hello`/`Welcome`
@@ -2410,6 +2489,67 @@ as D10 (descriptor in `contracts/`, conformance vectors, a swap test of a script
 JSON keeps it debuggable. *Against:* a stream needs its own framing, ordering and lifecycle
 (`PROCESS.md` pins them); binary frames are left for when the measured cost calls for them
 (Q14).
+
+*0.19:* the per-request frames (`Admit`, `Admitted`, `Release`, `StreamEnded`) are written and
+read by hand (`HotFrames`), byte for byte the JSON `ProtoJson` writes (golden files and a property
+test hold them equal); anything else, or any other form of them, goes through `ProtoJson`. The
+wire is unchanged; `Admit` gains field 8, `prompt`.
+
+**D31. The routing process tokenises, in lanes of its own (0.19).** The process that routes (the
+gateway in one process, the supervisor with workers) tokenises a prompt itself, with the model's
+own tokenizer (HF `tokenizers`) and chat template, in *lanes*: `spawn` processes that dial it
+back on loopback and answer jobs in order over that one connection (length-prefixed pickles), as
+llm-d's tokenizer pool does beside its scheduler. The request is still forwarded as text; the
+engine's `/tokenize` is the fallback (D26). A request goes to the lane its first prompt chunk
+names, so prompts sharing a start meet one PrefixStore (D33); a lane holds at most 8 jobs and a
+request waits at most 100 ms (else the route is approximate: `local_busy`, `local_timeout`,
+`local_error`); a lane whose process dies starts again after 1 s, doubling to 30 s. The files are
+found on this machine (a weights directory, else the Hugging Face cache's `refs/main` of the repo
+id), fingerprinted by path, size and mtime, and not used when the launch overrides the tokenizer,
+template or revision, or `[engines.vllm] local_tokenizer = false`. *For:* no engine round trip
+before a routed request (0.17's 21 ms), node-proxied replicas route precisely, and rendering, the
+one CPU-bound Python step, runs in processes of its own (§6.13 rule 3, C1's one exception), never
+on the loop and never in a thread. *Against:* compiled wheels, so an extra for servers (`[kv]`),
+never on a desktop; up to 4 lane processes of about 50 MB each; and a renderer that must match
+vLLM's (D32). *Rejected:* a thread (`run_in_executor`): rendering holds the GIL against the
+routing loop, which is the measured bottleneck (Q14); and a `ProcessPoolExecutor`: its queue and
+management thread added 0.1–0.3 ms a call on a busy loop, against a socket's two writes.
+
+**D32. Local rendering, verified rather than trusted (0.19).** `ChatTemplate` renders the
+request's `/tokenize` body as vLLM 0.16 does through transformers 4.57: the template file or the
+config's `chat_template` (`default`, or `tool_use` with tools), transformers' sandboxed
+environment and filters, the special tokens as variables, the request's `chat_template_kwargs`
+over them (`None` and `"auto"` left out), vLLM's content-format detection, its tool dump and
+`continue_final_message`'s cut. What it cannot reproduce exactly (a request's own template,
+content parts, message fields vLLM rewrites, keyword arguments transformers consumes) goes to
+the engine. Three checks: template vectors recorded with vLLM's own code (CI, every leg),
+tokenizer vectors recorded live (replayed where the files are), and a run-time shadow check: the
+first 32 local results per model, then one in 1024, are compared off the request's path with the
+engine's own `/tokenize`; one difference turns local tokenising off for the model (the engine's
+path takes over, 0.18's behaviour) and is counted (`local_mismatch`). *Rejected:* `transformers`
+in the extra (exact by construction, but about five compiled dependencies).
+
+**D33. The PrefixStore: exact segments, partial keys (0.19).** Each lane caches the tokens of the
+prompt segments it encoded, a segment ending right after a special token (`<|im_end|>` …), where
+HF `tokenizers` itself splits its input, so cached and fresh tokens join exactly; segments chain
+over the text before them (`blake2b-64(parent ‖ fingerprint ‖ text)`), bounded at 2²² tokens and
+2¹⁶ segments a lane (LRU). A rest longer than 4096 characters is not encoded on the request's
+path: the answer is *partial*, the keys of the cached prefix's full blocks and an estimated token
+count (`RouteRequest.total_blocks`), and a background job encodes and stores the rest. The first
+16 splices of each tokenizer are compared with a whole encode; one difference (Metaspace with
+`prepend_scheme = "first"`) turns splicing off for it. *For:* llm-d's asynchronous tokenisation
+with D25's exact chain (llm-d's character chunks could shift a token at a chunk edge, which
+would break every later key). *Against:* a prompt with no special token past what is cached is
+encoded whole.
+
+**D34. `kv_overlap`: Dynamo's KV-aware cost (0.19).** For a precise route, each candidate costs
+`load + overlap_credit · (1 − held / total)` (its gateway-counted load, plus the share of the
+prompt it would prefill), scored min-max with the lowest cost first; it abstains (its weight left
+out) whenever the route is not precise. `[routing] overlap_credit` is in (0, 1], 1 by default
+(a full hit worth one request of load), and travels in `routing.v1` (`RouteProfile` field 6, 0
+read as 1). *For:* Dynamo's `w · prefill blocks + active blocks` with requests alike, with no
+hidden state, so its decisions replay as vectors. *Against:* load is counted in requests, not
+tokens.
 
 ---
 
@@ -2443,7 +2583,9 @@ JSON keeps it debuggable. *Against:* a stream needs its own framing, ordering an
     token ids to engines that accept them, as SGLang's gateway does), which makes precise prefix
     routing and tool-call parsing engine-independent, at the cost of carrying tokenizers and
     templates per model in the gateway? *0.17:* the interim answer is the engine's own
-    `/tokenize` (D26).
+    `/tokenize` (D26). *0.19:* answered for routing: the routing process renders and tokenises
+    (D31, D32), and the engine's `/tokenize` is the fallback. Still open: forwarding the tokens
+    to the engine (the request still travels as text, and the engine renders it again).
 12. **Capacity measurements.** Who produces the per-device `bench` tables a planner needs on a
     cluster with mixed hardware, and how stale may they be before they mislead?
 13. **Cost-weighted fair share.** 0.16 counts a request as one unit of a tenant's share. Should

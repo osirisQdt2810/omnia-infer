@@ -31,6 +31,9 @@ from omnia_infer.inference.serving.prompts.files import TokenizerFiles
 from omnia_infer.inference.serving.prompts.render import ChatTemplate, Unsupported
 from omnia_infer.inference.serving.prompts.segments import PrefixStore, SpecialSplit
 
+#: transformers' tokenizer classes whose post-processor follows ``add_bos_token``.
+_LLAMA = frozenset({"LlamaTokenizer", "LlamaTokenizerFast", "CodeLlamaTokenizer",
+                    "CodeLlamaTokenizerFast"})
 #: Characters a token stands for when nothing better is known (a partial's estimate).
 _CHARS_PER_TOKEN = 4.0
 
@@ -93,10 +96,38 @@ class LocalTokenizer:
                     and t.get("special") and not t.get("normalized")
                     and not (t.get("lstrip") or t.get("rstrip") or t.get("single_word"))]
         self.store = PrefixStore(files.fingerprint, SpecialSplit(specials))
+        self._llama_special_tokens()
         self._templates: dict[bool, Optional[ChatTemplate]] = {}
         #: Whether encoding with the special tokens adds any (a BOS): then such a prompt is
         #: encoded whole, never spliced.
         self._adds = bool(self._tokenizer.encode("", add_special_tokens=True).ids)
+
+    def _llama_special_tokens(self) -> None:
+        """transformers' Llama tokenizers (``LlamaTokenizerFast``) rewrite the post-processor
+        from ``add_bos_token`` (true unless said) and ``add_eos_token``: so is it here."""
+        if not self.files.config:
+            return
+        with open(self.files.config, encoding="utf-8") as handle:
+            config = json.load(handle)
+        if not isinstance(config, dict) or config.get("tokenizer_class") not in _LLAMA:
+            return
+        from tokenizers import processors
+
+        def text(key: str) -> Optional[str]:
+            value = config.get(key)
+            return value.get("content") if isinstance(value, dict) else value
+
+        bos, eos = text("bos_token"), text("eos_token")
+        add_bos, add_eos = config.get("add_bos_token", True), config.get("add_eos_token", False)
+        if (add_bos and bos is None) or (add_eos and eos is None):
+            return
+        single = f"{bos + ':0 ' if add_bos else ''}$A:0{' ' + eos + ':0' if add_eos else ''}"
+        pair = (f"{single}{' ' + bos + ':1' if add_bos else ''} $B:1"
+                f"{' ' + eos + ':1' if add_eos else ''}")
+        tokens = [(t, self._tokenizer.token_to_id(t)) for t, on in ((bos, add_bos),
+                                                                    (eos, add_eos)) if on]
+        self._tokenizer.post_processor = processors.TemplateProcessing(
+            single=single, pair=pair, special_tokens=tokens)
 
     def template(self, tools: bool) -> Optional[ChatTemplate]:
         if tools not in self._templates:
