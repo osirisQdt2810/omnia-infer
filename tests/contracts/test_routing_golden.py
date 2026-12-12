@@ -115,3 +115,16 @@ def test_fair_queuing_has_its_own_golden_and_leaves_the_others_unchanged():
     assert path.read_text(encoding="utf-8") == encoded
     assert ROUTING_WIRE.decode(AdmissionLimits, json.loads(encoded)) == fair
     assert "fair_queuing" not in ROUTING_WIRE.encode(LIMITS)
+
+
+def test_overlap_credit_has_its_own_golden_and_leaves_the_others_unchanged():
+    """0.19 (D34): ``RouteProfile.overlap_credit`` travels in the table; the default (1, written
+    as 0) is not written, so every older golden still reads the same."""
+    half = RouteProfile.of(RoutingSettings(overlap_credit=0.5))
+    path = VECTORS / "messages" / "RouteProfile.overlap_credit.json"
+    encoded = _text(ROUTING_WIRE.encode(half))
+    if UPDATE:
+        path.write_text(encoded, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == encoded
+    assert ROUTING_WIRE.decode(RouteProfile, json.loads(encoded)) == half
+    assert "overlap_credit" not in ROUTING_WIRE.encode(PROFILE)

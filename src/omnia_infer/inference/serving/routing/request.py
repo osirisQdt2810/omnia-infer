@@ -28,17 +28,29 @@ class RouteRequest:
     #: A digest of the session; "" for none.
     session: str = dataclasses.field(default="", repr=False)
     #: The prompt's block keys (``kv.v1``, D25), from the engine's own tokens; empty unless
-    #: the pool tokenised it (never set by :meth:`of`).
+    #: the pool tokenised it (never set by :meth:`of`). Since 0.19 (D33) they may be a
+    #: *partial* keying: an exact leading prefix, :attr:`prompt_tokens` then an estimate.
     blocks: tuple[int, ...] = dataclasses.field(default=(), repr=False)
     #: The tokens a block of :attr:`blocks` holds, and the prompt's tokens in all.
     block_tokens: int = 0
     prompt_tokens: int = 0
 
     CHUNK_CHARS: ClassVar[int] = 512
+    #: The most blocks a prompt is keyed by (``kv.v1``'s own bound).
+    MAX_BLOCKS: ClassVar[int] = 2048
     #: At most this many chunks are hashed: 32k characters.
     MAX_CHUNKS: ClassVar[int] = 64
     #: A larger body is not parsed: no chunks (the session header is still read).
     MAX_BODY_BYTES: ClassVar[int] = 1 << 20
+
+    @property
+    def total_blocks(self) -> int:
+        """The prompt's full blocks in all: :attr:`blocks` for a full keying, more for a
+        partial one (its estimated tokens), at most :attr:`MAX_BLOCKS`."""
+        if not self.block_tokens:
+            return len(self.blocks)
+        return max(len(self.blocks),
+                   min(self.prompt_tokens // self.block_tokens, self.MAX_BLOCKS))
 
     @classmethod
     def of(cls, body: bytes, headers: Mapping[str, str]) -> RouteRequest:

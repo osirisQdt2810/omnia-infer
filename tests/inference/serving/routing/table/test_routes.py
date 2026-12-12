@@ -39,6 +39,16 @@ class TestProfile:
         assert settings.picker == "max_score"
         assert settings.saturation == "shadow"
         assert settings.saturation_waiting == 8
+        assert settings.overlap_credit == 1.0
+
+    def test_the_overlap_credit_travels_and_the_default_stays_off_the_wire(self):
+        assert "overlap_credit" not in ROUTING_WIRE.encode(RouteProfile.of(RoutingSettings()))
+        half = RoutingSettings(overlap_credit=0.5)
+        profile = RouteProfile.of(half)
+        assert ROUTING_WIRE.encode(profile)["overlap_credit"] == 0.5
+        assert ROUTING_WIRE.decode(RouteProfile, ROUTING_WIRE.encode(profile)).settings() == half
+        for wrong in (-1.0, 2.0):
+            assert RouteProfile(overlap_credit=wrong).settings().overlap_credit == 1.0
 
 
 class TestWire:

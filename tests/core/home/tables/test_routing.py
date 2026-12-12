@@ -81,3 +81,14 @@ def test_check_reads_every_table(tmp_path):
         _store(tmp_path, '[routing."a"]\npicker = "x"\n[routing."b"]\nfilters = 1\n').check()
     with pytest.raises(ConfigError, match=r"\[routing\] saturation"):
         _store(tmp_path, '[routing]\nsaturation = "loud"\n').check()
+
+
+def test_overlap_credit_is_read_laid_over_and_checked(tmp_path):
+    store = _store(tmp_path, '[routing]\noverlap_credit = 0.5\n[routing."m"]\noverlap_credit = 1\n')
+    assert store.settings("").overlap_credit == 0.5
+    assert store.settings("other").overlap_credit == 0.5
+    assert store.settings("m").overlap_credit == 1.0
+    assert RoutingStore(tmp_path / "none.toml").settings("m").overlap_credit == 1.0
+    for wrong in ("0", "-0.5", "1.5", "true", '"high"', "nan"):
+        with pytest.raises(ConfigError, match="overlap_credit"):
+            _store(tmp_path, f"[routing]\noverlap_credit = {wrong}\n").settings("m")

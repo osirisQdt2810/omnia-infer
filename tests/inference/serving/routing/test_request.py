@@ -105,3 +105,12 @@ def test_the_session_is_only_a_digest_and_never_shown():
     assert request.session and "learner-secret" not in request.session
     assert len(request.session) == 16
     assert "learner-secret" not in repr(request) and request.session not in repr(request)
+
+
+def test_total_blocks_is_the_keyed_blocks_or_the_estimated_whole():
+    assert RouteRequest().total_blocks == 0
+    assert RouteRequest(blocks=(1, 2), block_tokens=16, prompt_tokens=40).total_blocks == 2
+    assert RouteRequest(blocks=(1, 2), block_tokens=16, prompt_tokens=160).total_blocks == 10
+    huge = RouteRequest(blocks=tuple(range(2048)), block_tokens=16, prompt_tokens=16 * 5000)
+    assert huge.total_blocks == 2048  # a full keying's own bound: 0.18's share, unchanged
+    assert RouteRequest(blocks=(1,), prompt_tokens=99).total_blocks == 1

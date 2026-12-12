@@ -22,14 +22,15 @@ if TYPE_CHECKING:
 class PrefixScorer(Scorer):
     """Precise (D25) when the request has block keys and every candidate's engine streams its
     KV events, at that block size: the tier-weighted share of the prompt's blocks each one
-    holds as a leading run. Else approximate: the share of its chunks each was sent before as
-    a leading run. :data:`NEUTRAL` for a prompt with neither."""
+    holds as a leading run (of :attr:`RouteRequest.total_blocks`: a partial keying's known
+    blocks over its estimated whole). Else approximate: the share of its chunks each was sent
+    before as a leading run. :data:`NEUTRAL` for a prompt with neither."""
 
     def score(self, request: "RouteRequest", candidates: Sequence[Candidate],
               memory: "AffinityMemory") -> list[float]:
         if self.precise(request, candidates, memory):
-            blocks = request.blocks
-            return [memory.kv.run(c.key, blocks)[1] / len(blocks) for c in candidates]
+            blocks, total = request.blocks, request.total_blocks
+            return [memory.kv.run(c.key, blocks)[1] / total for c in candidates]
         if not request.chunks:
             return [NEUTRAL] * len(candidates)
         return [memory.prefixes.run(c.key, request.chunks) / len(request.chunks)

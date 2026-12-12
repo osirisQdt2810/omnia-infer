@@ -33,6 +33,9 @@ class RoutingSettings:
     saturation: str = "shadow"
     #: Requests waiting for a slot on EVERY replica at which the pool is saturated.
     saturation_waiting: int = 8
+    #: ``kv_overlap``'s weight of the prefill a replica would save, in (0, 1]: at 1 a full
+    #: hit is worth one request of load (D34).
+    overlap_credit: float = 1.0
 
 
 class RoutingStore:
@@ -41,7 +44,7 @@ class RoutingStore:
     replaced whole). Read again each time a model's pool is built."""
 
     KEYS: ClassVar[tuple[str, ...]] = ("filters", "scorers", "picker", "saturation",
-                                       "saturation_waiting")
+                                       "saturation_waiting", "overlap_credit")
 
     def __init__(self, config_file: Path) -> None:
         self._table = TomlTable(config_file, "routing")
@@ -59,7 +62,8 @@ class RoutingStore:
             ConfigError: an unknown key, a model entry that is not a table, ``filters`` not a
                 list of strings, a weight that is not a number of 0 or more, ``picker`` not a
                 name, ``saturation`` not one of :data:`SATURATION_MODES`, or
-                ``saturation_waiting`` not a whole number of 1 or more.
+                ``saturation_waiting`` not a whole number of 1 or more, or
+                ``overlap_credit`` not a number above 0 and at most 1.
         """
         table = self._table.read()
         fields = self._fields({k: v for k, v in table.items() if k in self.KEYS}, "[routing]")
@@ -121,4 +125,11 @@ class RoutingStore:
         if "saturation_waiting" in raw:
             fields["saturation_waiting"] = _whole(raw["saturation_waiting"],
                                                   f"{where} saturation_waiting")
+        if "overlap_credit" in raw:
+            credit = raw["overlap_credit"]
+            if isinstance(credit, bool) or not isinstance(credit, (int, float)) \
+                    or not 0 < credit <= 1:
+                raise ConfigError(f"{where} overlap_credit must be a number above 0 and at "
+                                  f"most 1, not {credit!r}")
+            fields["overlap_credit"] = float(credit)
         return fields

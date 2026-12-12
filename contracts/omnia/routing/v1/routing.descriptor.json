@@ -176,6 +176,13 @@
               "name": "saturation_waiting",
               "number": 5,
               "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "overlapCredit",
+              "label": "LABEL_OPTIONAL",
+              "name": "overlap_credit",
+              "number": 6,
+              "type": "TYPE_DOUBLE"
             }
           ],
           "name": "RouteProfile"

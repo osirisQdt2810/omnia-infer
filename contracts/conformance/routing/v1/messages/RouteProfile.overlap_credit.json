@@ -1,0 +1,24 @@
+{
+  "filters": [
+    "free_slot",
+    "balanced"
+  ],
+  "overlap_credit": 0.5,
+  "picker": "max_score",
+  "saturation": "SATURATION_MODE_SHADOW",
+  "saturation_waiting": 8,
+  "scorers": [
+    {
+      "name": "prefix",
+      "weight": 2.0
+    },
+    {
+      "name": "session",
+      "weight": 1.0
+    },
+    {
+      "name": "load",
+      "weight": 1.0
+    }
+  ]
+}

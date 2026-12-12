@@ -24,7 +24,8 @@ class KvRoomScorer(Scorer):
     said (a replica just started). When none has said (llama.cpp, MLX, a fake engine) it
     abstains: the choice is exactly the one made without it."""
 
-    def abstains(self, candidates: Sequence[Candidate]) -> bool:
+    def abstains(self, request: "RouteRequest", candidates: Sequence[Candidate],
+                 memory: "AffinityMemory") -> bool:
         return all(c.kv_usage is None for c in candidates)
 
     def score(self, request: "RouteRequest", candidates: Sequence[Candidate],

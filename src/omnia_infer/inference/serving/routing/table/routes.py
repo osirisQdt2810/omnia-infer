@@ -68,13 +68,18 @@ class RouteProfile:
     saturation: str = ""
     #: 0 reads as :class:`RoutingSettings`'s default (8).
     saturation_waiting: int = 0
+    #: ``kv_overlap``'s credit (0.19, D34); 0 reads as the default, 1.0.
+    overlap_credit: float = 0.0
 
     @classmethod
     def of(cls, settings: RoutingSettings) -> RouteProfile:
-        """``settings`` as written into the table."""
+        """``settings`` as written into the table (the default credit as 0, so a profile
+        reads on the wire exactly as before 0.19)."""
+        credit = settings.overlap_credit
         return cls(tuple(settings.filters),
                    tuple(ScorerWeight(name, float(weight)) for name, weight in settings.scorers),
-                   settings.picker, settings.saturation, settings.saturation_waiting)
+                   settings.picker, settings.saturation, settings.saturation_waiting,
+                   0.0 if credit == RoutingSettings.overlap_credit else credit)
 
     def settings(self) -> RoutingSettings:
         """The profile as settings; a zero value reads as the default."""
@@ -84,7 +89,9 @@ class RouteProfile:
             scorers=tuple((s.name, s.weight) for s in self.scorers),
             picker=self.picker or default.picker,
             saturation=self.saturation or SaturationMode.SHADOW.value,
-            saturation_waiting=self.saturation_waiting or default.saturation_waiting)
+            saturation_waiting=self.saturation_waiting or default.saturation_waiting,
+            overlap_credit=(self.overlap_credit if 0 < self.overlap_credit <= 1
+                            else default.overlap_credit))
 
 
 @dataclasses.dataclass(frozen=True)
