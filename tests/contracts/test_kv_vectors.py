@@ -54,11 +54,15 @@ def test_each_recorded_tokenize_answer_keys_as_its_vector(path):
     tokens = TokenizeCall.tokens(json.dumps({"tokens": vector["tokens"]}).encode())
     keys = BlockKeys.of(vector["model"], vector["block_tokens"], tokens)
     assert [BlockKeys.hex(k) for k in keys] == vector["keys"]
-    assert vector["tokenize"]["add_generation_prompt"] is True
+    assert vector["tokenize"]["model"] == vector["model"]
 
 
-def test_there_are_six_recorded_tokenizer_vectors():
-    assert len(TOKENIZER) == 6
+def test_there_are_recorded_tokenizer_vectors_of_three_families():
+    """0.17's six (Qwen2.5), and 0.19's twelve bodies per model (Qwen2.5, Qwen3, Phi-3.5)."""
+    vectors = [json.loads(p.read_text(encoding="utf-8")) for p in TOKENIZER]
+    models = {v["model"] for v in vectors}
+    assert len(models) >= 3 and all(sum(v["model"] == m for v in vectors) >= 12
+                                    for m in models)
 
 
 STREAMS = sorted((VECTORS / "streams").glob("*.jsonl"))

@@ -1,0 +1,70 @@
+{
+  "comment": "Recorded live: vLLM 0.16.0's /tokenize answer for this body (Qwen/Qwen2.5-14B-Instruct-AWQ).",
+  "model": "qwen2.5-14b-instruct",
+  "block_tokens": 16,
+  "tokenize": {
+    "model": "qwen2.5-14b-instruct",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What does tide mean?"
+      },
+      {
+        "role": "assistant",
+        "content": "The rise"
+      }
+    ],
+    "add_generation_prompt": false,
+    "add_special_tokens": false,
+    "continue_final_message": true
+  },
+  "tokens": [
+    151644,
+    8948,
+    198,
+    2610,
+    525,
+    1207,
+    16948,
+    11,
+    3465,
+    553,
+    54364,
+    14817,
+    13,
+    1446,
+    525,
+    264,
+    10950,
+    17847,
+    13,
+    151645,
+    198,
+    151644,
+    872,
+    198,
+    3838,
+    1558,
+    41938,
+    3076,
+    30,
+    151645,
+    198,
+    151644,
+    77091,
+    198,
+    785,
+    10000
+  ],
+  "tokenizer": {
+    "repo": "Qwen/Qwen2.5-14B-Instruct-AWQ",
+    "files": {
+      "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+      "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583"
+    }
+  },
+  "keys": [
+    "0ec55fe0d2c23f38",
+    "c7c9414c50050f90"
+  ]
+}

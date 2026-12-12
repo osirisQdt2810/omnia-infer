@@ -244,9 +244,11 @@ class ChatTemplate:
                     or not message.keys() <= _MESSAGE_KEYS:
                 raise Unsupported("a message field the engine rewrites")
             content = message.get("content")
+            role = message["role"]
             if content is not None and not isinstance(content, str):
                 raise Unsupported("content that is not a string")
-            role = message["role"]
+            if content is None and role != "assistant":
+                raise Unsupported("no content outside an assistant message (vLLM refuses it)")
             texts = [] if content is None else [content]
             out: dict[str, Any] = {"role": role, "content": (
                 [{"type": "text", "text": t} for t in texts] if wrap else "\n".join(texts))}

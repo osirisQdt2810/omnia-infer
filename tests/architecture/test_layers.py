@@ -1,4 +1,4 @@
-"""Layer rules (L1-L16): a higher layer may import a lower one, never the other way. A cycle, or
+"""Layer rules (L1-L17): a higher layer may import a lower one, never the other way. A cycle, or
 a low-level package reaching up, is how "the engine knows about the API" slips in a line at a
 time; these checks fail the build the day it does.
 
@@ -70,6 +70,10 @@ THIRD_PARTY = {
     "starlette": ("server.api", "server.bootstrap"),
     "httpx": ("inference.serving", "inference.agents", "inference.install.fetch",
               "server.api.routes.openai.stream_relay"),
+    # 0.19 (D31, D32): the [kv] extra, in a tokenizer lane only (an embeddings worker runs in
+    # its engine's own venv, its own tokenizer beside it).
+    "tokenizers": ("inference.serving.prompts.local", "workers.embeddings"),
+    "jinja2": ("inference.serving.prompts.render",),
 }
 #: L12: the only places that may name ``LocalAgent``: its own unit, the coordinator, which
 #: builds the in-process agent in one place, and the agent process's composition root.
@@ -97,6 +101,12 @@ COORDINATOR = ("inference.serving.model_manager", "inference.serving.publisher",
 #: the stdlib (wherever the import sits).
 PURE = {"inference/serving/quota/": ("core", "client", "inference.serving.quota"),
         "inference/serving/replicas/fairness.py": ()}
+#: L17 (0.19): a prompt's tokens: what the prompts package may reach besides the stdlib and its
+#: two extras (L9), wherever the import sits (it never names the coordinator, L15).
+PROMPTS = "inference/serving/prompts/"
+PROMPTS_REACH = ("core", "client", "inference.engines.kv", "inference.serving.routing",
+                 "inference.serving.prompts")
+PROMPTS_EXTRAS = frozenset({"tokenizers", "jinja2"})
 #: ... nor this package's root, which re-exports the coordinator.
 SERVING_ROOT = "inference.serving"
 GROUPING_INITS = ("inference/__init__.py", "server/__init__.py",
@@ -290,11 +300,34 @@ def quota_and_fairness_purity(tree: SourceTree) -> list[str]:
     return bad
 
 
+# --- L17 ---------------------------------------------------------------------------------------
+def prompts_reach(tree: SourceTree) -> list[str]:
+    """The prompts package (0.19, D31) reaches only the stdlib, its two extras, ``core``,
+    ``client``, the KV keys, the router and itself, wherever an import sits: a tokenizer lane
+    imports it in a process of its own, and the gateway's side never meets the coordinator."""
+    root = root_name()
+    allowed = tuple(f"{root}.{unit}" for unit in PROMPTS_REACH)
+    bad = []
+    for module in tree.modules:
+        rel = module.rel.as_posix()
+        if not rel.startswith(PROMPTS):
+            continue
+        for imp in module.imports:
+            target = imp.targets[0]
+            if imp.top == root:
+                if not any(target == a or target.startswith(a + ".") for a in allowed):
+                    bad.append(f"{rel}: imports {target}; it reaches only "
+                               f"{', '.join(PROMPTS_REACH)}")
+            elif not stdlib(imp.top) and imp.top not in PROMPTS_EXTRAS:
+                bad.append(f"{rel}: imports {imp.top}; it is stdlib and its extras only")
+    return bad
+
+
 CHECKS = {"L1": upward_imports, "L2-L7": strict_unit_rules, "L8": api_reaching_inference,
           "L9": third_party_out_of_place, "L10": grouping_imports, "L11": serving_installing,
           "L12": local_agent_outside_the_coordinator, "L13": routing_purity,
           "L14": agent_sides_apart, "L15": gateway_apart_from_the_coordinator,
-          "L16": quota_and_fairness_purity}
+          "L16": quota_and_fairness_purity, "L17": prompts_reach}
 
 
 def test_every_unit_has_a_layer():
@@ -390,9 +423,15 @@ _VIOLATIONS = {
             "inference/serving/replicas/fairness.py":
                 "import heapq\nfrom omnia_infer.core.errors import ConfigError\n",
             "inference/serving/replicas/pool.py": "import httpx\n"},
+    "L17": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
+            "inference/serving/prompts/__init__.py": "",
+            "inference/serving/prompts/x.py":
+                "import httpx\nimport json\nfrom omnia_infer.core.wire import ProtoJson\n"
+                "def f():\n    import tokenizers\n"
+                "    from omnia_infer.inference.serving.model_manager import ModelManager\n"},
 }
 _EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2,
-                  "L13": 2, "L14": 2, "L15": 4, "L16": 3}
+                  "L13": 2, "L14": 2, "L15": 4, "L16": 3, "L17": 2}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

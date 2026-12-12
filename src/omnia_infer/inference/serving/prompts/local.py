@@ -1,13 +1,13 @@
 """A prompt tokenised in the routing process's own lanes (D31): the request's ``/tokenize`` body
-(``TokenizeCall.asked``, what the engine would be asked, read here from the request as it came,
-so the routing process parses nothing) rendered with the model's template, its
-cached leading segments taken from the lane's PrefixStore, the rest encoded with HF
-``tokenizers`` (imported here only, in a lane), and the tokens keyed into blocks (D25).
+(``TokenizeCall.asked``, what the engine would be asked, read here from the request as it came, so
+the routing process parses nothing) rendered with the model's template, its cached leading segments
+taken from the lane's PrefixStore, the rest encoded with HF ``tokenizers`` (imported here only, in a
+lane), and the tokens keyed into blocks (D25).
 
-A rest longer than ``inline_chars`` is not encoded on the request's path: the answer is
-``partial``, the keys of the cached prefix's full blocks and an estimated token count, and the
-caller queues a ``populate`` job that encodes and stores it for the requests that follow, as
-llm-d's asynchronous tokenisation does.
+A rest longer than ``inline_chars`` that the store could cache (it holds a special token) is not
+encoded on the request's path: the answer is ``partial``, the keys of the cached prefix's full
+blocks and an estimated token count, and the caller queues a ``populate`` job that encodes and
+stores it for the requests that follow, as llm-d's asynchronous tokenisation does.
 
 Holds: ``TokenizeJob``, ``TokenizeResult``, ``LocalTokenizer``, ``encode()`` (a lane's entry
 point, keeping two ``LocalTokenizer``s) and ``serve()`` (a lane process's loop: it dials the
@@ -147,7 +147,8 @@ class LocalTokenizer:
             return self._ok(job, ids, 0, len(ids))
         cached, covered = self.store.lookup(text)
         rest = text[covered:]
-        if len(rest) > job.inline_chars and not job.populate:
+        if len(rest) > job.inline_chars and not job.populate \
+                and any(b > covered for b in self.store.split.boundaries(text)):
             estimate = len(cached) + math.ceil(
                 len(rest) / (covered / len(cached) if cached else _CHARS_PER_TOKEN))
             keys = BlockKeys.of(job.model, job.block_tokens, cached)  # an array('I')
