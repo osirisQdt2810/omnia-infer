@@ -91,6 +91,16 @@ message Admit {
   // How long the supervisor may keep trying a request whose replica was lost before it was
   // sent; 0: the pool's own load wait.
   double wait_seconds = 7;
+  // The request itself, for the supervisor to key (0.19, D31): set only when the row's
+  // replicas stream KV events and the digest carries no blocks. Absent: route on the digest.
+  PromptInput prompt = 8;
+}
+
+// A request as the supervisor's tokenizer reads it: its route and its body (UTF-8, at most
+// 1 MiB), exactly as the worker received it.
+message PromptInput {
+  string path = 1;
+  string body = 2;
 }
 
 // Supervisor -> worker: send it to this replica, then Release the ticket.

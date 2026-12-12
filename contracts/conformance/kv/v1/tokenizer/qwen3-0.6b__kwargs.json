@@ -1,0 +1,48 @@
+{
+  "comment": "Recorded live: vLLM 0.16.0's /tokenize answer for this body (Qwen/Qwen3-0.6B).",
+  "model": "qwen3-0.6b",
+  "block_tokens": 16,
+  "tokenize": {
+    "model": "qwen3-0.6b",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What does tide mean?"
+      }
+    ],
+    "add_generation_prompt": true,
+    "add_special_tokens": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "tokens": [
+    151644,
+    872,
+    198,
+    3838,
+    1558,
+    41938,
+    3076,
+    30,
+    151645,
+    198,
+    151644,
+    77091,
+    198,
+    151667,
+    271,
+    151668,
+    271
+  ],
+  "tokenizer": {
+    "repo": "Qwen/Qwen3-0.6B",
+    "files": {
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101"
+    }
+  },
+  "keys": [
+    "53bca10230d1cf45"
+  ]
+}

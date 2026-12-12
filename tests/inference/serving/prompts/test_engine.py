@@ -1,4 +1,4 @@
-"""``TokenizeCall`` and ``PromptTokenizer``: what an engine's ``/tokenize`` answer reads as, a
+"""``TokenizeCall`` and ``EngineTokenizer``: what an engine's ``/tokenize`` answer reads as, a
 completion's own token ids, and the call within its bound, every outcome counted (the request
 bodies themselves are the render vectors, ``tests/contracts/test_kv_vectors.py``)."""
 
@@ -11,7 +11,7 @@ import pytest
 
 from omnia_infer.inference.engines.kv import BlockKeys, EngineKvEvents
 from omnia_infer.inference.serving.metrics import RefMeter
-from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
+from omnia_infer.inference.serving.prompts.engine import EngineTokenizer, TokenizeCall
 
 SOURCE = EngineKvEvents("tcp://127.0.0.1:9", "vllm", "", "/tokenize")
 CHAT = json.dumps({"messages": [{"role": "user", "content": "hi"}]}).encode()
@@ -60,7 +60,7 @@ def _outcomes(meter: RefMeter) -> str:
 async def test_the_engines_tokens_become_block_keys():
     meter = RefMeter.detached("m")
     worker = Worker(Response(200, json.dumps({"tokens": list(range(40))}).encode()))
-    found = await PromptTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", CHAT,
+    found = await EngineTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", CHAT,
                                            "m", 16, meter)
     assert found == (BlockKeys.of("m", 16, list(range(40))), 40)
     assert worker.sent[0][:2] == ("POST", "/tokenize")
@@ -74,9 +74,9 @@ async def test_the_engines_tokens_become_block_keys():
     (Worker(Response(200, b'{"no": "tokens"}')), "unread"),
 ], ids=["timeout", "error", "status", "unread"])
 async def test_a_bad_answer_leaves_the_route_approximate(worker, outcome, monkeypatch):
-    monkeypatch.setattr(PromptTokenizer, "timeout_seconds", 0.05)
+    monkeypatch.setattr(EngineTokenizer, "timeout_seconds", 0.05)
     meter = RefMeter.detached("m")
-    assert await PromptTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", CHAT, "m",
+    assert await EngineTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", CHAT, "m",
                                           16, meter) is None
     assert f'outcome="{outcome}"' in _outcomes(meter)
 
@@ -85,12 +85,12 @@ async def test_nothing_to_ask_makes_no_call_and_counts_nothing():
     meter, worker = RefMeter.detached("m"), Worker()
     image = json.dumps({"messages": [{"role": "user", "content": [
         {"type": "image_url", "image_url": {"url": "x"}}]}]}).encode()
-    assert await PromptTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", image, "m",
+    assert await EngineTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", image, "m",
                                           16, meter) is None
     no_path = EngineKvEvents("tcp://127.0.0.1:9", "vllm")
-    assert await PromptTokenizer().blocks(worker, no_path, "/v1/chat/completions", CHAT, "m",
+    assert await EngineTokenizer().blocks(worker, no_path, "/v1/chat/completions", CHAT, "m",
                                           16, meter) is None
     given = json.dumps({"prompt": list(range(20))}).encode()
-    assert await PromptTokenizer().blocks(worker, SOURCE, "/v1/completions", given, "m", 16,
+    assert await EngineTokenizer().blocks(worker, SOURCE, "/v1/completions", given, "m", 16,
                                           meter) == (BlockKeys.of("m", 16, range(20)), 20)
     assert worker.sent == [] and "omnia_infer_router_tokenize" not in _outcomes(meter)

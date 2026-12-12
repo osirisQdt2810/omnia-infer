@@ -48,6 +48,17 @@ live at that size, the step's `expect` carries `predicted_blocks` (its leading r
 request's blocks) and the request's blocks are added to it as speculative entries, for 10 s
 (`kv_prefix.jsonl`).
 
+**0.19 (D33, D34).** A profile may carry `overlap_credit` (a double; 0, or anything outside
+(0, 1], reads as 1). A request may carry `prompt_tokens`: its blocks are then possibly a
+*partial* keying, an exact leading prefix of the prompt, and the prompt's blocks in all are
+`max(len(blocks), min(prompt_tokens // block_tokens, 2048))`; a precise `prefix` divides the
+held value by that total (for a full keying it is `len(blocks)`, so every earlier vector replays
+unchanged). `kv_overlap`, when the route is precise, costs each candidate `load + credit · (1 −
+held value / total)` and scores `(max − cost) / (max − min)`, 1 for all when the costs are
+equal; when the route is not precise it is left out of the totals, its weight too
+(`kv_overlap.jsonl`, `kv_partial.jsonl`). Only the request's known blocks are predicted and
+speculated on.
+
 **A reader in another process** (the swap test, `tests/contracts/test_routing_swap.py`) is
 started as `<prefix> --url U`: the prefix is `OMNIA_INFER_ROUTE_READER_COMMAND` (a JSON argv list;
 hidden, test only), `python -m tests.fakes.route_reader` by default, and the run's secret is in

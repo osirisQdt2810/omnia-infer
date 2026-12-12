@@ -28,6 +28,11 @@ dependencies = [
 # install omnia-infer` is now just the gateway.
 # trustme: a throwaway CA for the TLS tests (nodes, their proxies); never at run time.
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "trustme>=1.1"]
+# A server's precise routing (D31): the routing process tokenises prompts itself, with the
+# model's own tokenizer and template. tokenizers has compiled wheels, so it is an extra for
+# servers only, never installed on a desktop (Omnia installs no extra); its minor is the vLLM
+# lock's own (inference/engines/locks/vllm/), checked by tests/architecture.
+kv = ["tokenizers>=0.22,<0.23", "jinja2>=3.1"]
 
 [project.scripts]
 omnia-infer = "omnia_infer.cli:main"

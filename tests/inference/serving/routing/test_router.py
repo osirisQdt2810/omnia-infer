@@ -53,7 +53,8 @@ class TestFromSettings:
     @pytest.mark.parametrize("settings, said", [
         (RoutingSettings(filters=("nope",)), "unknown router filter 'nope'; known: balanced, "
                                              "free_slot"),
-        (RoutingSettings(scorers=(("nope", 1.0),)), "known: kv_room, load, prefix, session"),
+        (RoutingSettings(scorers=(("nope", 1.0),)),
+         "known: kv_overlap, kv_room, load, prefix, session"),
         (RoutingSettings(picker="nope"), "known: max_score, round_robin"),
         (RoutingSettings(scorers=(("load", 0.0),)), "needs a scorer with a weight above 0"),
         (RoutingSettings(scorers=()), "needs a scorer"),
@@ -309,3 +310,39 @@ def test_oracle_with_no_engine_gauges_or_events_kv_room_changes_nothing():
             a, b = SpyMeter(), SpyMeter()
             assert new.route(request, candidates, a) == old.route(request, candidates, b)
             assert a.calls == b.calls
+
+
+class TestScorersBuiltForTheProfile:
+    """0.19: each scorer is built by ``Scorer.of(settings)`` (``kv_overlap`` takes the
+    profile's credit), and asked whether it abstains with the request and the memory."""
+
+    def test_a_scorer_takes_the_profiles_settings(self):
+        settings = RoutingSettings(scorers=(("kv_overlap", 1.0), ("load", 1.0)),
+                                   overlap_credit=0.5)
+        router = Router.from_settings(settings)
+        assert router._scorers[0][0].credit == 0.5
+
+    def test_abstains_sees_the_request_and_the_memory(self):
+        from omnia_infer.inference.serving.routing.base import Scorer
+
+        seen = []
+
+        class Watching(Scorer):
+            registry_name = "watching"
+
+            def abstains(self, request, candidates, memory):
+                seen.append((request, len(candidates), memory))
+                return True
+
+            def score(self, request, candidates, memory):
+                raise AssertionError("an abstaining scorer is never asked")
+
+        from omnia_infer.inference.serving.routing.base import PICKERS
+        from omnia_infer.inference.serving.routing.saturation import SaturationDetector
+
+        router = Router([], [(Watching(), 1.0)], PICKERS.get("max_score")(),
+                        SaturationDetector("off", 8))
+        request = RouteRequest(chunks=(1,))
+        router.route(request, [Candidate("a/1", 0, 0, 4), Candidate("b/1", 0, 0, 4)],
+                     SpyMeter())
+        assert seen == [(request, 2, router.memory)]

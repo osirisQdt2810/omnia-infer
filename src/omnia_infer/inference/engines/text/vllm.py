@@ -99,6 +99,10 @@ class VllmOptions:
     #: GiB of system RAM for a CPU tier of its KV cache (vLLM's native offloading,
     #: ``--kv-offloading-size``); 0: none. The launch says it as ``host_mib``.
     kv_cpu_gib: float = 0.0
+    #: With ``kv_events``: the routing process tokenises this model's prompts itself, with its
+    #: own tokenizer and template (D31; the ``[kv]`` extra); False leaves it to the engine's
+    #: ``/tokenize`` (0.18's way). The launch is the same either way.
+    local_tokenizer: bool = True
 
     def __post_init__(self) -> None:
         if self.kv_cpu_gib < 0:

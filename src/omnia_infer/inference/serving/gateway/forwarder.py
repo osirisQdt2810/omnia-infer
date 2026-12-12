@@ -2,9 +2,10 @@
 0.18): admitted at the supervisor, sent to the engine by the worker itself (D29).
 
 It reads what the router reads of a request only where one process would: when the table's row
-has a routing profile and lists a replica; and where the row's replicas stream KV events and
-tokenise (D26), all with one block size, it asks the least loaded of them (as this worker
-counts) for the prompt's tokens first, as the pool does in one process. The supervisor's broker
+has a routing profile and lists a replica. It never tokenises (0.19, D31): where the row's
+replicas stream KV events and the request has a full chunk (or token ids), its body goes with
+the ``Admit`` (``PromptInput``; not over 1 MiB, UTF-8) and the supervisor keys it exactly as one
+process does, in its own tokenizer lanes. The supervisor's broker
 then admits it (``Admit``, with the request's digest and its tenant's flow); the grant's replica
 gets the request; the ticket is released with the send's outcome (``DONE``, ``STREAMING``, or
 ``UNSENT`` / ``UNREACHABLE`` when nothing reached the engine, ``FAILED`` otherwise). A request
@@ -19,10 +20,9 @@ and ``BrokeredForwarder``.
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import logging
 import time
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Mapping, Optional
+from typing import TYPE_CHECKING, Callable, ClassVar, Mapping, Optional
 
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.inference.serving.gateway.channel import NotRegistered, RemoteFailure
@@ -31,14 +31,13 @@ from omnia_infer.inference.serving.gateway.messages import (
     Admitted,
     FlowTerms,
     Outcome,
+    PromptInput,
     RouteDigest,
 )
 from omnia_infer.inference.serving.gateway.sender import NotDelivered
+from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
-from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
 from omnia_infer.inference.serving.routing.chooser import RouteChooser
-from omnia_infer.inference.serving.routing.request import RouteRequest
-from omnia_infer.inference.serving.routing.table.routes import ModelRoutes, RouteState
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
@@ -46,6 +45,7 @@ if TYPE_CHECKING:
     from omnia_infer.inference.serving.gateway.sender import ReplicaSender
     from omnia_infer.inference.serving.metrics import RefMeter, ServingMetrics
     from omnia_infer.inference.serving.replicas.fairness import Flow
+    from omnia_infer.inference.serving.routing.table.routes import ModelRoutes
     from omnia_infer.inference.serving.routing.table.source import RouteTableSource
 
 _LOG = logging.getLogger(__name__)
@@ -74,18 +74,6 @@ class GrantHandle:
         self._channel.stream_ended(self._ticket)
 
 
-@dataclasses.dataclass(frozen=True)
-class _Tokenizes:
-    """A replica's engine, as the tokenizer asks it: its address, through the sender."""
-
-    sender: "ReplicaSender"
-    base_url: str
-    tokenize_path: str
-
-    async def send(self, method: str, path: str, body: bytes, headers: dict) -> Any:
-        return await self.sender.post(self.base_url, path, body, headers)
-
-
 class BrokeredForwarder:
     """Forwards a worker's requests: admitted at the supervisor, sent from here."""
 
@@ -105,10 +93,6 @@ class BrokeredForwarder:
         self._metrics = metrics
         self._load_wait = load_wait_seconds
         self._on_admit = on_admit
-        self._tokenizer = PromptTokenizer()
-        #: This worker's own count of what it has in flight on each replica run (the least
-        #: loaded tokenises, D26).
-        self._loads: dict[str, int] = {}
 
     async def forward(self, ref: "ModelRef", method: str, path: str, body: bytes,
                       headers: dict, *, flow: Optional["Flow"] = None) -> tuple:
@@ -122,12 +106,9 @@ class BrokeredForwarder:
             httpx.HTTPError: the send failed once it may have reached the engine.
         """
         row = self._routes.routes(ref)
-        request = None
-        if row is not None and row.profile is not None and row.replicas:
-            request = RouteChooser.read(body, headers)
-            if any(r.kv_block_tokens for r in row.replicas) and (
-                    request.chunks or TokenizeCall.given_tokens(path, body) is not None):
-                request = await self._tokenised(row, request, ref, path, body)
+        request = RouteChooser.read(body, headers) if self._routed(row) else None
+        prompt = (PromptInput.of(path, body) if request is not None and self._keyed(row) and (
+            request.chunks or TokenizeCall.given_tokens(path, body) is not None) else None)
         context = RequestContext.current()
         digest = RouteDigest.of(request) if request is not None else None
         terms = FlowTerms.of(flow) if flow is not None else None
@@ -138,7 +119,7 @@ class BrokeredForwarder:
         while True:
             admit = Admit(0, ref.id, ref.mode.value,
                           context.request_id if context is not None else "", digest, terms,
-                          0.0 if first else max(0.001, deadline - loop.time()))
+                          0.0 if first else max(0.001, deadline - loop.time()), prompt)
             first = False
             began = time.perf_counter()
             try:
@@ -164,36 +145,32 @@ class BrokeredForwarder:
                 _LOG.info("[%s] a request that was not sent is sent again: %s", ref.id, exc)
                 await asyncio.sleep(self.resend_pause_seconds)
 
+    @staticmethod
+    def _routed(row: Optional["ModelRoutes"]) -> bool:
+        """Whether the router reads the request: its row has a profile and lists a replica."""
+        return row is not None and row.profile is not None and bool(row.replicas)
+
+    @staticmethod
+    def _keyed(row: "ModelRoutes") -> bool:
+        """Whether the supervisor may key it: a replica of the row streams KV events."""
+        return any(r.kv_block_tokens for r in row.replicas)
+
     async def _sent(self, ref: "ModelRef", grant: Admitted, method: str, path: str,
                     body: bytes, headers: Mapping[str, str]) -> tuple:
         """Send to ``grant``'s replica and release its ticket with the outcome."""
-        self._loads[grant.key] = self._loads.get(grant.key, 0) + 1
-        streamed = False
         try:
-            try:
-                response = await self._sender.send(grant, ref.id, method, path, body, headers)
-            except NotDelivered as exc:
-                self._channel.release(grant.ticket, Outcome.UNREACHABLE if exc.unreachable
-                                      else Outcome.UNSENT)
-                raise
-            except BaseException:
-                self._channel.release(grant.ticket, Outcome.FAILED)
-                raise
-            streamed = "text/event-stream" in response.headers.get("content-type", "")
-            self._channel.release(grant.ticket, Outcome.STREAMING if streamed else Outcome.DONE)
-            handle = GrantHandle(self._channel, grant.ticket if streamed else 0,
-                                 self._metrics.for_ref(ref), lambda: self._done(grant.key))
-            return response, handle
-        finally:
-            if not streamed:
-                self._done(grant.key)
-
-    def _done(self, key: str) -> None:
-        left = self._loads.get(key, 0) - 1
-        if left > 0:
-            self._loads[key] = left
-        else:
-            self._loads.pop(key, None)
+            response = await self._sender.send(grant, ref.id, method, path, body, headers)
+        except NotDelivered as exc:
+            self._channel.release(grant.ticket, Outcome.UNREACHABLE if exc.unreachable
+                                  else Outcome.UNSENT)
+            raise
+        except BaseException:
+            self._channel.release(grant.ticket, Outcome.FAILED)
+            raise
+        streamed = "text/event-stream" in response.headers.get("content-type", "")
+        self._channel.release(grant.ticket, Outcome.STREAMING if streamed else Outcome.DONE)
+        return response, GrantHandle(self._channel, grant.ticket if streamed else 0,
+                                     self._metrics.for_ref(ref))
 
     async def _ensure(self, ref: "ModelRef") -> None:
         """Ask the supervisor to register ``ref``'s pool.
@@ -203,23 +180,3 @@ class BrokeredForwarder:
         """
         ensured = await self._channel.ensure(ref.id, ref.mode.value)
         RemoteFailure.check(ensured.error)
-
-    async def _tokenised(self, row: ModelRoutes, request: RouteRequest, ref: "ModelRef",
-                         path: str, body: bytes) -> RouteRequest:
-        """``request`` with its block keys (D26), from the least loaded READY replica on this
-        machine that tokenises, while every one of them streams with one block size; else as
-        it was."""
-        candidates = [r for r in row.replicas if r.state is RouteState.READY
-                      and not r.proxied and r.tokenize_path]
-        sizes = {r.kv_block_tokens for r in candidates}
-        if not candidates or len(sizes) != 1 or 0 in sizes:
-            return request
-        size = sizes.pop()
-        chosen = min(candidates, key=lambda r: self._loads.get(r.key, 0))
-        found = await self._tokenizer.blocks(
-            _Tokenizes(self._sender, chosen.base_url, chosen.tokenize_path), chosen, path, body,
-            ref.id, size, self._metrics.for_ref(ref))
-        if found is None or not found[0]:
-            return request
-        return dataclasses.replace(request, blocks=found[0], block_tokens=size,
-                                   prompt_tokens=found[1])

@@ -1,0 +1,333 @@
+{
+  "comment": "Recorded with vLLM 0.16.0 and transformers 4.57.6 from mistral-7b-instruct-v0.2's own tokenizer files: each case's /tokenize body rendered by vLLM's code.",
+  "model": "mistral-7b-instruct-v0.2",
+  "template": "{{ bos_token }}{% for message in messages %}{% if (message['role'] == 'user') != (loop.index0 % 2 == 0) %}{{ raise_exception('Conversation roles must alternate user/assistant/user/assistant/...') }}{% endif %}{% if message['role'] == 'user' %}{{ '[INST] ' + message['content'] + ' [/INST]' }}{% elif message['role'] == 'assistant' %}{{ message['content'] + eos_token}}{% else %}{{ raise_exception('Only user and assistant roles are supported!') }}{% endif %}{% endfor %}",
+  "special": {
+    "bos_token": "<s>",
+    "eos_token": "</s>",
+    "unk_token": "<unk>"
+  },
+  "content_format": "string",
+  "cases": [
+    {
+      "name": "one_user_turn",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "rendered": "<s>[INST] What does the word \"tide\" mean? Answer briefly. [/INST]"
+    },
+    {
+      "name": "system_and_user",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "four_turns",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          },
+          {
+            "role": "user",
+            "content": "And \"lantern\"? Café, naïve, 日本語."
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "no_generation_prompt",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": false,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "continue_final_message",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": false,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and"
+          }
+        ],
+        "continue_final_message": true
+      },
+      "rendered": "<s>[INST] What does the word \"tide\" mean? Answer briefly. [/INST]The rise and"
+    },
+    {
+      "name": "tools",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_card",
+              "description": "Find a flash card by its front text.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "front": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "front"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "tool_call_and_result",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "lookup_card",
+                  "arguments": "{\"front\": \"tide\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "{\"back\": \"rise and fall\"}",
+            "tool_call_id": "call_1"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_card",
+              "description": "Find a flash card by its front text.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "front": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "front"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "kwargs",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "chat_template_kwargs": {
+          "enable_thinking": false,
+          "date_string": "02 Jan 2026",
+          "unused": 1
+        }
+      },
+      "rendered": "<s>[INST] What does the word \"tide\" mean? Answer briefly. [/INST]"
+    },
+    {
+      "name": "kwargs_unset",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "chat_template_kwargs": {
+          "enable_thinking": null,
+          "reasoning_effort": "auto"
+        }
+      },
+      "rendered": "<s>[INST] What does the word \"tide\" mean? Answer briefly. [/INST]"
+    },
+    {
+      "name": "empty_content",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": null
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "named_user",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello.",
+            "name": "learner"
+          }
+        ]
+      },
+      "rendered": "<s>[INST] Hello. [/INST]"
+    },
+    {
+      "name": "assistant_first",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "two_users",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "user",
+            "content": "And \"lantern\"? Café, naïve, 日本語."
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "system_only",
+      "tokenize": {
+        "model": "mistral-7b-instruct-v0.2",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          }
+        ]
+      },
+      "error": true
+    }
+  ]
+}

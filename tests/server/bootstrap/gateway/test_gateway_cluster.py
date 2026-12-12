@@ -230,3 +230,59 @@ async def test_a_shared_prefix_workload_hits_the_caches_as_in_one_process(cluste
         measured = await _hit_rate(gateway.url, token, engines)
     assert expected > 0.5 and abs(measured - expected) <= 0.02, (measured, expected)
 
+
+
+async def _keyed_hit_rate(app_or_url, token: str, engines: list[ClusterEngine]):
+    rate = await _hit_rate(app_or_url, token, engines)
+    return rate, sum(e.tokenize_calls for e in engines)
+
+
+async def test_the_supervisor_keys_prompts_as_one_process_does(cluster, tmp_path):
+    """0.19 (D31): with the routing process's tokenizer, one process routes precisely with no
+    ``/tokenize`` call but its shadow checks (at most 32), hitting the caches as the engine's own
+    ``/tokenize`` would; three workers send their prompts to the supervisor, which keys them in
+    real tokenizer lanes and hits the caches as one process does; no shadow check differs."""
+    pytest.importorskip("tokenizers")
+    pytest.importorskip("jinja2")
+    from omnia_infer.inference.serving.prompts import TokenizerFiles, TokenizerPool
+    from tests.fakes.gateway_cluster import key_locally
+    from tests.fakes.tokenizer_files import InlineLanes, build
+
+    files = TokenizerFiles.of(build("byte_level", tmp_path / "tokenizer"))
+    single_rates = {}
+    for name in ("engine", "local"):
+        single = Container(tmp_path / f"single-{name}")
+        engines = [ClusterEngine(tokens=1, kv_blocks=512, tokenizer=files.directory)
+                   for _ in range(2)]
+        pool = await seed_pool(single, "fake", engines)
+        key_locally(pool, files, InlineLanes())
+        if name == "engine":
+            pool.prompts = None  # the engine's /tokenize alone: 0.18's keying
+        token = single.tokens.issue("t")
+        try:
+            app = SingleProcessGateway(single, host="127.0.0.1", port=0).app()
+            single_rates[name] = await _keyed_hit_rate(app, token, engines)
+            assert name == "engine" or pool.prompts.local  # no shadow check differed
+        finally:
+            for engine in engines:
+                engine.task.cancel()
+            await asyncio.gather(*(e.task for e in engines), return_exceptions=True)
+    (engine_rate, engine_calls), (local_rate, local_calls) = (single_rates["engine"],
+                                                             single_rates["local"])
+    assert engine_calls == len(_workload()) and local_calls <= 32
+    assert engine_rate > 0.5 and abs(local_rate - engine_rate) <= 0.01, single_rates
+    gateway = cluster()
+    engines = [ClusterEngine(tokens=1, kv_blocks=512, tokenizer=files.directory)
+               for _ in range(2)]
+    pool = await seed_pool(gateway.container, "fake", engines)
+    lanes = TokenizerPool(1)
+    lanes.timeout_seconds = 60.0  # a slow runner's first lane start: keyed, never skipped
+    key_locally(pool, files, lanes)
+    token = gateway.container.tokens.issue("t")
+    try:
+        async with _running(gateway, engines):
+            measured, calls = await _keyed_hit_rate(gateway.url, token, engines)
+    finally:
+        await lanes.aclose()
+    assert pool.prompts.local and calls <= 32
+    assert abs(measured - local_rate) <= 0.02, (measured, local_rate)

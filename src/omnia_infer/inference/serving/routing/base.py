@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, ClassVar, Optional, Protocol, Sequence
 from omnia_infer.core.registry import Registry
 
 if TYPE_CHECKING:
+    from omnia_infer.core.home.tables import RoutingSettings
     from omnia_infer.inference.serving.routing.affinity import AffinityMemory
     from omnia_infer.inference.serving.routing.request import RouteRequest
 
@@ -76,16 +77,23 @@ class Scorer(abc.ABC):
 
     registry_name: ClassVar[str]
 
+    @classmethod
+    def of(cls, settings: "RoutingSettings") -> "Scorer":
+        """One built for a profile's ``settings`` (most scorers take none of them)."""
+        return cls()
+
     @abc.abstractmethod
     def score(self, request: "RouteRequest", candidates: Sequence[Candidate],
               memory: "AffinityMemory") -> list[float]:
         """One value in 0..1 per candidate, in order; :data:`NEUTRAL` for all with no
         evidence."""
 
-    def abstains(self, candidates: Sequence[Candidate]) -> bool:
+    def abstains(self, request: "RouteRequest", candidates: Sequence[Candidate],
+                 memory: "AffinityMemory") -> bool:
         """Whether it is left out of this choice altogether, its weight too: a signal no
-        candidate has (so a pool whose engines report no gauges totals exactly as before the
-        scorer existed, to the last bit). False: it answers :data:`NEUTRAL` instead."""
+        candidate has (so a pool whose engines report no gauges, or a route that is not
+        precise, totals exactly as before the scorer existed, to the last bit). False: it
+        answers :data:`NEUTRAL` instead."""
         return False
 
 

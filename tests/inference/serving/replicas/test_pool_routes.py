@@ -143,6 +143,14 @@ class FakeTokenizer:
         return self.found
 
 
+def _engine_only(pool, tokenizer):
+    """``pool`` keyed by ``tokenizer`` as its engine's ``/tokenize`` (0.18's path)."""
+    from omnia_infer.inference.serving.prompts.keyer import PromptKeyer
+
+    pool.prompts = PromptKeyer("m", None, None, tokenizer, local=False)
+    return tokenizer
+
+
 def _kv_pool(tmp_path):
     from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
 
@@ -162,7 +170,7 @@ async def test_a_long_prompt_is_tokenised_once_the_engines_stream(tmp_path, monk
     FakeWorkers(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
-    pool._tokenizer = tokenizer = FakeTokenizer()
+    tokenizer = _engine_only(pool, FakeTokenizer())
     await pool.forward(CountingPlace(), "POST", "/v1/completions", LONG, {})
     assert tokenizer.calls == []  # nothing live yet: approximate, no call
     kv = pool.chooser.memory.kv
@@ -188,7 +196,7 @@ async def test_a_short_prompt_or_no_answer_routes_as_before(tmp_path, monkeypatc
     await _running(pool)
     for worker in pool.workers:
         pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
-    pool._tokenizer = tokenizer = FakeTokenizer(found=None)
+    tokenizer = _engine_only(pool, FakeTokenizer(found=None))
     await pool.forward(CountingPlace(), "POST", "/v1/completions", b'{"prompt": "hi"}', {})
     assert tokenizer.calls == []
     context, token = RequestContext.begin(None)
@@ -210,13 +218,19 @@ async def test_the_index_keeps_only_the_pools_runs(tmp_path, monkeypatch):
 
 
 async def test_a_completion_of_token_ids_is_keyed_too(tmp_path, monkeypatch):
-    """Its prompt reads as no text (no chunk), yet its own ids key it."""
+    """Its prompt reads as no text (no chunk), yet its own ids key it, with no call."""
+    from omnia_infer.core.telemetry import RequestContext
+
     FakeWorkers(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
     for worker in pool.workers:
         pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
-    pool._tokenizer = tokenizer = FakeTokenizer()
-    await pool.forward(CountingPlace(), "POST", "/v1/completions",
-                       b'{"prompt": [1, 2, 3, 4]}', {})
-    assert len(tokenizer.calls) == 1
+    tokenizer = _engine_only(pool, FakeTokenizer())
+    context, token = RequestContext.begin(None)
+    try:
+        await pool.forward(CountingPlace(), "POST", "/v1/completions",
+                           b'{"prompt": [' + b", ".join(b"7" for _ in range(32)) + b"]}", {})
+    finally:
+        RequestContext.end(token)
+    assert tokenizer.calls == [] and context.prefix == (0, 32)

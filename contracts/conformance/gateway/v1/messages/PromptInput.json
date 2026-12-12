@@ -1,0 +1,4 @@
+{
+  "body": "{\"messages\": [{\"role\": \"user\", \"content\": \"Hello, caf\u00e9 \u2615\"}]}",
+  "path": "/v1/chat/completions"
+}

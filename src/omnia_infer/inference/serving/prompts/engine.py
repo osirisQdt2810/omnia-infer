@@ -1,11 +1,12 @@
-"""The engine tokenises for the router (D26): before a route, the pool asks one replica's own
-``/tokenize``, which renders the chat template exactly as the request will be, and keys the
-tokens it answers with omnia's block keys (D25). The gateway carries no tokenizer (D15).
+"""The engine tokenises for the router (D26), the fallback since 0.19 (D31): the pool asks one
+replica's own ``/tokenize``, which renders the chat template exactly as the request will be, and
+keys the tokens it answers with omnia's block keys (D25).
 
 Holds: ``TokenizeCall`` (pure: what a request asks the engine to tokenise, and what its answer
-reads as; pinned by ``contracts/conformance/kv/v1/render/`` and ``tokenizer/``), ``Engine`` (what
-is asked: a replica, or a gateway worker's way to one, 0.18) and ``PromptTokenizer`` (the call
-itself, within :attr:`PromptTokenizer.timeout_seconds`).
+reads as; pinned by ``contracts/conformance/kv/v1/render/`` and ``tokenizer/``; the local
+tokenizer renders the same body), ``Engine`` (what is asked: a replica), ``TokenizeMeter``
+(what a call records; ``RefMeter`` satisfies it) and ``EngineTokenizer`` (the call itself,
+within :attr:`EngineTokenizer.timeout_seconds`).
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ from omnia_infer.inference.engines.kv import BlockKeys
 
 if TYPE_CHECKING:
     from omnia_infer.inference.engines.kv import EngineKvEvents
-    from omnia_infer.inference.serving.metrics import RefMeter
 
 _UINT32 = 2 ** 32
 #: A chat request's fields that change what its template renders, forwarded as they are.
@@ -41,6 +41,12 @@ class TokenizeCall:
         false unless it says otherwise, as a chat request is rendered), or a completion's
         prompt string; None for anything else (a non-text part, a list of prompts, another
         route, a body over 1 MiB or not JSON)."""
+        asked = cls.asked(path, request, model)
+        return json.dumps(asked).encode() if asked is not None else None
+
+    @classmethod
+    def asked(cls, path: str, request: bytes, model: str) -> Optional[dict[str, Any]]:
+        """:meth:`body`, as the object it writes (what a tokenizer lane renders, 0.19)."""
         payload = cls._payload(request)
         if payload is None:
             return None
@@ -55,11 +61,10 @@ class TokenizeCall:
                                    "add_special_tokens": payload.get("add_special_tokens",
                                                                      False)}
             out.update({f: payload[f] for f in _CHAT_FIELDS if payload.get(f) is not None})
-            return json.dumps(out).encode()
+            return out
         if path.endswith("/completions") and isinstance(payload.get("prompt"), str):
-            return json.dumps({"model": model, "prompt": payload["prompt"],
-                               "add_special_tokens": payload.get("add_special_tokens", True)
-                               }).encode()
+            return {"model": model, "prompt": payload["prompt"],
+                    "add_special_tokens": payload.get("add_special_tokens", True)}
         return None
 
     @classmethod
@@ -112,15 +117,20 @@ class TokenizeCall:
 
 
 class Engine(Protocol):
-    """Where a prompt is sent to be tokenised: a replica (``Worker.send``), or a gateway
-    worker's way to one."""
+    """Where a prompt is sent to be tokenised: a replica (``Worker.send``)."""
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> Any:
         """The engine's reply, read whole."""
         ...
 
 
-class PromptTokenizer:
+class TokenizeMeter(Protocol):
+    """What a tokenize records; the prompts package never imports the serving metrics."""
+
+    def tokenized(self, outcome: str, seconds: float) -> None: ...
+
+
+class EngineTokenizer:
     """Asks a replica's engine for a prompt's tokens and keys them, within
     :attr:`timeout_seconds`; every call counted by its outcome."""
 
@@ -128,7 +138,7 @@ class PromptTokenizer:
 
     async def blocks(self, worker: Engine, source: "EngineKvEvents", path: str, body: bytes,
                      model: str, block_tokens: int,
-                     meter: "RefMeter") -> Optional[tuple[tuple[int, ...], int]]:
+                     meter: "TokenizeMeter") -> Optional[tuple[tuple[int, ...], int]]:
         """``(the prompt's block keys, its tokens)``; None when there is nothing to ask, or the
         engine did not answer well in time (``timeout``, ``error``, ``unread``)."""
         tokens = TokenizeCall.given_tokens(path, body)
@@ -143,12 +153,14 @@ class PromptTokenizer:
                 return None
         return BlockKeys.of(model, block_tokens, tokens), len(tokens)
 
-    async def _ask(self, worker: Engine, tokenize_path: str,
-                   request: bytes) -> tuple[Optional[list[int]], str]:
+    async def _ask(self, worker: Engine, tokenize_path: str, request: bytes,
+                   timeout: Optional[float] = None) -> tuple[Optional[list[int]], str]:
+        """``request``'s tokens from ``worker`` (None when it failed), and the outcome."""
         try:
             response = await asyncio.wait_for(
                 worker.send("POST", tokenize_path, request,
-                            {"Content-Type": "application/json"}), self.timeout_seconds)
+                            {"Content-Type": "application/json"}),
+                self.timeout_seconds if timeout is None else timeout)
         except asyncio.TimeoutError:
             return None, "timeout"
         except Exception:  # noqa: BLE001 - any failure leaves the route approximate
@@ -157,3 +169,9 @@ class PromptTokenizer:
             return None, "error"
         tokens = TokenizeCall.tokens(response.content)
         return (tokens, "ok") if tokens is not None else (None, "unread")
+
+    async def tokens(self, worker: Engine, tokenize_path: str, request: bytes, *,
+                     timeout: float) -> Optional[list[int]]:
+        """The engine's tokens for a ``/tokenize`` ``request``, uncounted (a shadow check's
+        call, off the request's path); None when it did not answer well within ``timeout``."""
+        return (await self._ask(worker, tokenize_path, request, timeout))[0]

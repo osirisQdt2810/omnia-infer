@@ -4,12 +4,13 @@ code a single process runs: one router, one waiting room per replica, one KV ind
 speculation per pool, so D17, D23 and the saturation verdict hold across every worker exactly as
 in one process.
 
-A worker's ``Admit`` spawns a hold: ``ModelManager.admitted`` chooses the replica and takes a
-slot; the worker is answered ``Admitted`` (the replica, and a ticket) and sends the request
-itself, then releases the ticket with the send's outcome, which settles what the single process
-settles after its own send: a stream keeps its slot in a fair room, counts on its replica until
-``StreamEnded``, and the idle clock restarts. A refusal is answered ``Refused``, in the serving
-layer's own words, so the worker answers byte for byte what one process would.
+A worker's ``Admit`` spawns a hold: its prompt, when it carries one, is keyed by the pool
+(``WorkerPool.keyed``: this process's tokenizer lanes, 0.19, D31); ``ModelManager.admitted`` chooses
+the replica and takes a slot; the worker is answered ``Admitted`` (the replica, and a ticket) and
+sends the request itself, then releases the ticket with the send's outcome, which settles what the
+single process settles after its own send: a stream keeps its slot in a fair room, counts on its
+replica until ``StreamEnded``, and the idle clock restarts. A refusal is answered ``Refused``, in
+the serving layer's own words, so the worker answers byte for byte what one process would.
 
 With ``resend_unsent`` (agent processes) a replica lost before the request could be sent is
 admitted again, until the request's wait is over, exactly as ``WorkerPool.forward`` resends; a
@@ -119,6 +120,10 @@ class AdmissionBroker:
         loop = asyncio.get_running_loop()
         began = loop.time()
         pool = self._manager.pool(ref)
+        if admit.prompt is not None and request is not None and not request.blocks:
+            # Keyed here, as one process keys it (D31): a worker sends its prompt, never keys.
+            request = await pool.keyed(request, admit.prompt.path,
+                                       admit.prompt.body.encode("utf-8", "surrogatepass"))
         deadline = began + (admit.wait_seconds or pool.load_wait_seconds)
         while True:
             try:

@@ -1,0 +1,334 @@
+{
+  "comment": "Recorded with vLLM 0.16.0 and transformers 4.57.6 from phi-3.5-mini-instruct's own tokenizer files: each case's /tokenize body rendered by vLLM's code.",
+  "model": "phi-3.5-mini-instruct",
+  "template": "{% for message in messages %}{% if message['role'] == 'system' and message['content'] %}{{'<|system|>\n' + message['content'] + '<|end|>\n'}}{% elif message['role'] == 'user' %}{{'<|user|>\n' + message['content'] + '<|end|>\n'}}{% elif message['role'] == 'assistant' %}{{'<|assistant|>\n' + message['content'] + '<|end|>\n'}}{% endif %}{% endfor %}{% if add_generation_prompt %}{{ '<|assistant|>\n' }}{% else %}{{ eos_token }}{% endif %}",
+  "special": {
+    "bos_token": "<s>",
+    "eos_token": "<|endoftext|>",
+    "unk_token": "<unk>",
+    "pad_token": "<|endoftext|>"
+  },
+  "content_format": "string",
+  "cases": [
+    {
+      "name": "one_user_turn",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "rendered": "<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "system_and_user",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "rendered": "<|system|>\nYou are a helpful assistant for a flash-card app.<|end|>\n<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "four_turns",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          },
+          {
+            "role": "user",
+            "content": "And \"lantern\"? Café, naïve, 日本語."
+          }
+        ]
+      },
+      "rendered": "<|system|>\nYou are a helpful assistant for a flash-card app.<|end|>\n<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\nThe rise and fall of the sea.<|end|>\n<|user|>\nAnd \"lantern\"? Café, naïve, 日本語.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "no_generation_prompt",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": false,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          }
+        ]
+      },
+      "rendered": "<|system|>\nYou are a helpful assistant for a flash-card app.<|end|>\n<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\nThe rise and fall of the sea.<|end|>\n<|endoftext|>"
+    },
+    {
+      "name": "continue_final_message",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": false,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and"
+          }
+        ],
+        "continue_final_message": true
+      },
+      "rendered": "<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\nThe rise and"
+    },
+    {
+      "name": "tools",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_card",
+              "description": "Find a flash card by its front text.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "front": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "front"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "rendered": "<|system|>\nYou are a helpful assistant for a flash-card app.<|end|>\n<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "tool_call_and_result",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "lookup_card",
+                  "arguments": "{\"front\": \"tide\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "{\"back\": \"rise and fall\"}",
+            "tool_call_id": "call_1"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_card",
+              "description": "Find a flash card by its front text.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "front": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "front"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "rendered": "<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\n<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "kwargs",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "chat_template_kwargs": {
+          "enable_thinking": false,
+          "date_string": "02 Jan 2026",
+          "unused": 1
+        }
+      },
+      "rendered": "<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "kwargs_unset",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "chat_template_kwargs": {
+          "enable_thinking": null,
+          "reasoning_effort": "auto"
+        }
+      },
+      "rendered": "<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "empty_content",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": null
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "named_user",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello.",
+            "name": "learner"
+          }
+        ]
+      },
+      "rendered": "<|user|>\nHello.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "assistant_first",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "rendered": "<|assistant|>\nThe rise and fall of the sea.<|end|>\n<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "two_users",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "user",
+            "content": "And \"lantern\"? Café, naïve, 日本語."
+          }
+        ]
+      },
+      "rendered": "<|user|>\nWhat does the word \"tide\" mean? Answer briefly.<|end|>\n<|user|>\nAnd \"lantern\"? Café, naïve, 日本語.<|end|>\n<|assistant|>\n"
+    },
+    {
+      "name": "system_only",
+      "tokenize": {
+        "model": "phi-3.5-mini-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          }
+        ]
+      },
+      "rendered": "<|system|>\nYou are a helpful assistant for a flash-card app.<|end|>\n<|assistant|>\n"
+    }
+  ]
+}

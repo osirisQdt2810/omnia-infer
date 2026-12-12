@@ -60,13 +60,16 @@ message ScorerWeight {
 }
 
 // A pool's routing profile, resolved: an empty filters list means no filter; an empty picker
-// reads as max_score; saturation_waiting 0 reads as 8.
+// reads as max_score; saturation_waiting 0 reads as 8; overlap_credit 0 (or anything outside
+// (0, 1]) reads as 1.
 message RouteProfile {
   repeated string filters = 1;
   repeated ScorerWeight scorers = 2;
   string picker = 3;
   SaturationMode saturation = 4;
   uint32 saturation_waiting = 5;
+  // The kv_overlap scorer's credit for the prefill a replica would save (0.19, D34).
+  double overlap_credit = 6;
 }
 
 message AdmissionLimits {

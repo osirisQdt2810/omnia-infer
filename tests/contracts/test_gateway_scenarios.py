@@ -77,11 +77,34 @@ class Replay:
                 queue.depth = spec["depth"]
                 worker.begin(manager._place_for(manager._entries[ref]), 60.0)
                 await worker.started()
+            if spec.get("kv_block_tokens"):
+                self._keyed(pool, spec["kv_block_tokens"])
             self.pools[str(ref)] = pool
             refs.append(ref)
         self.channel = GatewayChannel(AdmissionBroker(manager), Resolver(refs), SECRET,
                                       version=VERSION, welcome=lambda pid: WELCOME)
         self.port = await self.channel.start()
+
+    def _keyed(self, pool: WorkerPool, block_tokens: int) -> None:
+        """0.19 (D31): its replicas stream KV events at ``block_tokens``, and the supervisor
+        keys a worker's prompt with the synthetic byte-level tokenizer, in process."""
+        pytest.importorskip("tokenizers")
+        pytest.importorskip("jinja2")
+        from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+        from omnia_infer.inference.serving.prompts import (
+            EngineTokenizer,
+            PromptKeyer,
+            TokenizerFiles,
+        )
+        from tests.fakes.tokenizer_files import InlineLanes, build
+
+        files = TokenizerFiles.of(build("byte_level", self.tmp_path / "tokenizer"))
+        pool.prompts = PromptKeyer(pool.model_id, files, InlineLanes(), EngineTokenizer())
+        for worker in pool.workers:
+            worker.launch_spec = WorkerLaunch(("fake",), kv_events=EngineKvEvents(
+                "tcp://127.0.0.1:9", "vllm", "", "/tokenize"))
+            pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}",
+                                         block_tokens)
 
     async def connect(self, worker: str, secret: str = SECRET) -> None:
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)

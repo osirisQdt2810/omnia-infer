@@ -11,7 +11,7 @@ from omnia_infer.inference.serving.routing.base import Candidate, Filter, regist
 
 def test_the_registries_hold_the_plugins_shipped():
     assert FILTERS.names() == ["balanced", "free_slot"]
-    assert SCORERS.names() == ["kv_room", "load", "prefix", "session"]
+    assert SCORERS.names() == ["kv_overlap", "kv_room", "load", "prefix", "session"]
     assert PICKERS.names() == ["max_score", "round_robin"]
 
 

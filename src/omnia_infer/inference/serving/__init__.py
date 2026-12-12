@@ -20,6 +20,8 @@
                       its affinity memory, Saturated; RouteChooser over the route table's row
     scheduling/       where and when models run: Placement, IdleReaper; SliceView,
                       ReplicaView, PoolDrain (placement over a NodeAgent)
+    prompts/          a prompt's tokens for precise routing (D31): EngineTokenizer (the
+                      engine's /tokenize)
     gateway/          a gateway worker process's side (0.18): the omnia.gateway.v1 messages,
                       its links to the supervisor (never the coordinator itself, L15)
 """

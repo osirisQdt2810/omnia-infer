@@ -73,7 +73,7 @@ class Router:
                 picker that uses scores with no scorer weighted above 0.
         """
         built_filters = [cls._plugin(FILTERS, name, model) for name in settings.filters]
-        built_scorers = [(cls._plugin(SCORERS, name, model), weight)
+        built_scorers = [(cls._plugin(SCORERS, name, model, settings), weight)
                          for name, weight in settings.scorers]
         picker = cls._plugin(PICKERS, settings.picker, model)
         detector = SaturationDetector(settings.saturation, settings.saturation_waiting,
@@ -81,12 +81,14 @@ class Router:
         return cls(built_filters, built_scorers, picker, detector, model=model)
 
     @staticmethod
-    def _plugin(registry: Registry, name: str, model: str):
+    def _plugin(registry: Registry, name: str, model: str,
+                settings: Optional["RoutingSettings"] = None):
+        """A fresh ``name`` plugin; a scorer built for ``settings`` (``Scorer.of``)."""
         try:
             plugin = registry.get(name)
         except KeyError as exc:
             raise ConfigError(f"routing for {model!r}: {exc.args[0]}") from None
-        return plugin()
+        return plugin.of(settings) if settings is not None else plugin()
 
     @staticmethod
     def read(body: bytes, headers: Mapping[str, str]) -> RouteRequest:
@@ -119,7 +121,7 @@ class Router:
             meter.prefix_chunks(matched, len(request.chunks) - matched)
         if PrefixScorer.precise(request, [chosen], self.memory):
             held, _value = self.memory.kv.run(chosen.key, request.blocks)
-            meter.prefix_blocks(held, len(request.blocks) - held)
+            meter.prefix_blocks(held, request.total_blocks - held)
             self.last_predicted_tokens = held * request.block_tokens
             self.memory.kv.speculate(chosen.key, request.blocks)
         meter.routed(reason)
@@ -152,7 +154,7 @@ class Router:
             return candidates[index], self._picker.registry_name, []
         columns: list[_Column] = [(scorer, weight, scorer.score(request, candidates, self.memory))
                                   for scorer, weight in self._scorers
-                                  if not scorer.abstains(candidates)]
+                                  if not scorer.abstains(request, candidates, self.memory)]
         weights = sum(weight for _scorer, weight, _scores in columns)
         totals = [sum(weight * scores[i] for _scorer, weight, scores in columns) / weights
                   if columns else 0.0 for i in range(len(candidates))]

@@ -99,7 +99,7 @@ def _replay(path: Path) -> list[tuple[dict, dict]]:
         asked = step["request"]
         request = RouteRequest(tuple(int(h, 16) for h in asked["chunks"]), asked["session"],
                                tuple(int(h, 16) for h in asked.get("blocks", [])),
-                               asked.get("block_tokens", 0))
+                               asked.get("block_tokens", 0), asked.get("prompt_tokens", 0))
         meter = Meter()
         try:
             key = chooser.choose(routes, counts, request, meter)
@@ -126,5 +126,6 @@ def test_the_vectors_cover_every_reason_and_outcome():
                                            "no_profile", "fallback", "draining",
                                            "starting_skipped", "zero_weights",
                                            "margin_tie_written_order", "table_replaced",
-                                           "kv_room", "kv_prefix"}
+                                           "kv_room", "kv_prefix", "kv_overlap",
+                                           "kv_partial"}
     assert any("predicted_blocks" in e for e in expects)

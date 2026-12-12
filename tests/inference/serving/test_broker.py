@@ -277,3 +277,82 @@ async def test_a_precise_route_says_its_predicted_tokens(tmp_path, fakes, monkey
     monkeypatch.setattr(pool, "_choose", predicted)
     answer = await AdmissionBroker(manager).admit("gw-0", _admit(1))
     assert answer.predicted_tokens == 32
+
+
+# --- 0.19: the supervisor keys a worker's prompt (D31) ------------------------------------------
+class Keying:
+    """``WorkerPool.keyed``'s stand-in: records each call, answers block keys, and may wait."""
+
+    def __init__(self, blocks=(1, 2, 3)) -> None:
+        self.calls, self.blocks = [], blocks
+        self.gate = asyncio.Event()
+        self.gate.set()
+
+    async def __call__(self, request, path, body):
+        import dataclasses
+
+        self.calls.append((path, body))
+        await self.gate.wait()
+        return dataclasses.replace(request, blocks=self.blocks, block_tokens=16,
+                                   prompt_tokens=48)
+
+
+def _prompted(call: int, body: bytes, **kwargs) -> Admit:
+    from omnia_infer.inference.serving.gateway.messages import PromptInput
+
+    return _admit(call, body, prompt=PromptInput("/v1/chat/completions", body.decode()),
+                  **kwargs)
+
+
+BODY = json.dumps({"messages": [{"role": "user", "content": "k" * 1100}]}).encode()
+
+
+async def test_a_prompt_is_keyed_by_the_pool_before_it_is_admitted(tmp_path, fakes, monkeypatch):
+    manager, pool = _manager(tmp_path)
+    await _running(manager, pool, 1)
+    keying = Keying()
+    monkeypatch.setattr(pool, "keyed", keying)
+    seen = []
+    admitted = manager.admitted
+    monkeypatch.setattr(manager, "admitted",
+                        lambda ref, request, flow: (seen.append(request), admitted(
+                            ref, request, flow))[1])
+    broker = AdmissionBroker(manager)
+    answer = await broker.admit("gw-0", _prompted(1, BODY))
+    broker.release("gw-0", answer.ticket, Outcome.DONE)
+    assert keying.calls == [("/v1/chat/completions", BODY)]
+    assert seen[0].blocks == (1, 2, 3) and seen[0].chunks
+
+
+async def test_blocks_a_worker_sent_are_used_as_given(tmp_path, fakes, monkeypatch):
+    import dataclasses
+
+    from omnia_infer.inference.serving.gateway.messages import PromptInput
+
+    manager, pool = _manager(tmp_path)
+    await _running(manager, pool, 1)
+    keying = Keying()
+    monkeypatch.setattr(pool, "keyed", keying)
+    digest = dataclasses.replace(RouteDigest.of(RouteChooser.read(BODY, {})),
+                                 blocks=("00000000000000ff",), block_tokens=16)
+    admit = Admit(1, "m", "gpu", "r", digest, None, 0.0,
+                  PromptInput("/v1/chat/completions", BODY.decode()))
+    broker = AdmissionBroker(manager)
+    answer = await broker.admit("gw-0", admit)
+    broker.release("gw-0", answer.ticket, Outcome.DONE)
+    assert keying.calls == []
+
+
+async def test_a_cancel_while_keying_withdraws_the_admit(tmp_path, fakes, monkeypatch):
+    manager, pool = _manager(tmp_path)
+    await _running(manager, pool, 1)
+    keying = Keying()
+    keying.gate.clear()
+    monkeypatch.setattr(pool, "keyed", keying)
+    broker = AdmissionBroker(manager)
+    waiting = asyncio.ensure_future(broker.admit("gw-0", _prompted(1, BODY)))
+    await until(lambda: keying.calls)
+    broker.cancel("gw-0", 1)
+    answer = await waiting
+    assert isinstance(answer, Refused) and answer.reason is RefusalReason.UNAVAILABLE
+    assert broker.held() == 0 and pool.in_flight() == 0

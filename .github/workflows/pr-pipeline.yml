@@ -58,8 +58,15 @@ jobs:
       - name: Install
         # One package; its client (omnia_infer.client) ships inside it. No GPU stack and no
         # weights: the engines are exercised through fake probes and fake processes, so this
-        # needs no hardware.
-        run: pip install -e ".[dev]" "ruff==0.15.20"
+        # needs no hardware. Every leg but one installs the [kv] extra (the routing process's
+        # tokenizer); Ubuntu on 3.10 does not, proving the suite (and a desktop) runs without it.
+        shell: bash
+        run: |
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ] && [ "${{ matrix.python-version }}" = "3.10" ]; then
+            pip install -e ".[dev]" "ruff==0.15.20"
+          else
+            pip install -e ".[dev,kv]" "ruff==0.15.20"
+          fi
       - name: Lint
         # One lint leg is enough; the rules live in pyproject.toml.
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'

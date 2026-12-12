@@ -79,6 +79,14 @@ class TestPrefixPrecise:
         memory.kv.stored("r1/1", self.BLOCKS[:1], 1)  # and on the GPU too: the fastest counts
         assert PrefixScorer().score(request, _candidates(0, 0), memory) == [0.5, 0.625]
 
+    def test_a_partial_keying_is_a_share_of_its_estimated_whole(self):
+        memory = self._memory()
+        memory.kv.stored("r0/1", self.BLOCKS, 1)
+        partial = RouteRequest((9,), blocks=self.BLOCKS, block_tokens=16, prompt_tokens=16 * 8)
+        assert PrefixScorer().score(partial, _candidates(0, 0), memory) == [0.5, 0.0]
+        whole = RouteRequest((9,), blocks=self.BLOCKS, block_tokens=16, prompt_tokens=16 * 4 + 7)
+        assert PrefixScorer().score(whole, _candidates(0, 0), memory) == [1.0, 0.0]
+
     def test_approximate_when_one_candidate_is_not_live_or_a_size_differs(self):
         request = RouteRequest((9,), blocks=self.BLOCKS, block_tokens=16)
         memory = self._memory()
@@ -96,8 +104,8 @@ class TestKvRoom:
                       for i, u in enumerate((0.25, 1.5, -0.5, None))]
         assert KvRoomScorer().score(RouteRequest(), candidates, AffinityMemory()) == [
             0.75, 0.0, 1.0, NEUTRAL]
-        assert not KvRoomScorer().abstains(candidates)
+        assert not KvRoomScorer().abstains(RouteRequest(), candidates, AffinityMemory())
 
     def test_it_abstains_when_no_engine_says(self):
-        assert KvRoomScorer().abstains(_candidates(1, 2))
-        assert not LoadScorer().abstains(_candidates(1, 2))
+        assert KvRoomScorer().abstains(RouteRequest(), _candidates(1, 2), AffinityMemory())
+        assert not LoadScorer().abstains(RouteRequest(), _candidates(1, 2), AffinityMemory())

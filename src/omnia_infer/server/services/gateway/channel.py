@@ -27,6 +27,7 @@ from omnia_infer.core.envelope import Envelope, EnvelopeError, FrameTooLarge
 from omnia_infer.core.errors import InferFailure, retry_after_of
 from omnia_infer.core.telemetry.merge import Label, MetricFamilies
 from omnia_infer.core.wire import UINT32_MAX, WireError
+from omnia_infer.inference.serving.gateway.frames import HotFrames
 from omnia_infer.inference.serving.gateway.messages import (
     GATEWAY_PROTOCOL,
     Admit,
@@ -82,7 +83,7 @@ class WorkerSession:
         if self.closed:
             return
         try:
-            Envelope.write(self.writer, Frame.of(message).dumps())
+            Envelope.write(self.writer, HotFrames.dumps(message))
         except (ConnectionError, RuntimeError, FrameTooLarge) as exc:
             _LOG.warning("gateway worker %s: a frame could not be sent: %s", self.worker_id, exc)
 
@@ -208,7 +209,7 @@ class GatewayChannel:
             pinging = asyncio.ensure_future(self._pinging(session))
             try:
                 while (payload := await Envelope.read(reader)) is not None:
-                    self._dispatch(session, Frame.loads(payload).body)
+                    self._dispatch(session, HotFrames.body(payload))
             finally:
                 pinging.cancel()
         except (asyncio.TimeoutError, EnvelopeError, WireError, ConnectionError) as exc:

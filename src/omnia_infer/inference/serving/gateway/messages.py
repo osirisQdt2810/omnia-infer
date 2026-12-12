@@ -12,8 +12,8 @@ worker's route table cannot answer. The supervisor pulls metrics (``MetricsPull`
 ``MetricsSnapshot``), pings (``Ping`` / ``Pong``) and drains (``Drain`` / ``Bye``).
 
 Holds: ``GATEWAY_PROTOCOL``, ``RefusalReason``, ``Outcome``, ``RouteDigest``, ``FlowTerms``,
-``Admit``, ``Admitted``, ``Refused``, ``Release``, ``StreamEnded``, ``Cancel``, ``Resolve``,
-``Failure``, ``Resolved``, ``Ensure``, ``Ensured``, ``Hello``, ``Welcome``, ``Ready``,
+``PromptInput``, ``Admit``, ``Admitted``, ``Refused``, ``Release``, ``StreamEnded``, ``Cancel``,
+``Resolve``, ``Failure``, ``Resolved``, ``Ensure``, ``Ensured``, ``Hello``, ``Welcome``, ``Ready``,
 ``MetricsPull``, ``MetricsSnapshot``, ``Drain``, ``Bye``, ``Ping``, ``Pong``, ``Frame``,
 ``GATEWAY_WIRE``.
 """
@@ -110,6 +110,34 @@ class FlowTerms:
 
 
 @dataclasses.dataclass(frozen=True)
+class PromptInput:
+    """A request as the supervisor's tokenizer reads it (0.19, D31): its route and its body."""
+
+    path: str = ""
+    #: The body, UTF-8 (at most 1 MiB).
+    body: str = ""
+
+    #: The largest body sent, and the largest encoding of one (an envelope holds 4 MiB).
+    MAX_BODY_BYTES: ClassVar[int] = 1 << 20
+    MAX_ENCODED_BYTES: ClassVar[int] = 3 << 20
+
+    @classmethod
+    def of(cls, path: str, body: bytes) -> Optional[PromptInput]:
+        """``body`` posted to ``path``, or None when it is not sent: over 1 MiB, not UTF-8, or
+        written as JSON over 3 MiB (the route is then approximate)."""
+        if len(body) > cls.MAX_BODY_BYTES:
+            return None
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+        if len(body) * 6 > cls.MAX_ENCODED_BYTES and \
+                len(json.dumps(text)) > cls.MAX_ENCODED_BYTES:
+            return None
+        return cls(path, text)
+
+
+@dataclasses.dataclass(frozen=True)
 class Admit:
     """Worker -> supervisor: admit one request for ``model`` in ``mode``."""
 
@@ -125,6 +153,9 @@ class Admit:
     #: How long the supervisor may keep trying a request whose replica was lost before it was
     #: sent (agent processes only); 0: the pool's own load wait.
     wait_seconds: float = 0.0
+    #: The request, for the supervisor to key (its replicas stream KV events, D31); None: the
+    #: digest is all the router reads.
+    prompt: Optional[PromptInput] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -391,7 +422,8 @@ _CAMEL = {name: name.split("_")[0] + "".join(w.title() for w in name.split("_")[
 #: How ``gateway.v1``'s values are written.
 GATEWAY_WIRE = ProtoJson(WireSchema(
     messages={
-        "RouteDigest": RouteDigest, "FlowTerms": FlowTerms, "Admit": Admit,
+        "RouteDigest": RouteDigest, "FlowTerms": FlowTerms, "PromptInput": PromptInput,
+        "Admit": Admit,
         "Admitted": Admitted, "Refused": Refused, "Release": Release,
         "StreamEnded": StreamEnded, "Cancel": Cancel, "Resolve": Resolve, "Label": Label,
         "Failure": Failure, "Resolved": Resolved, "Ensure": Ensure, "Ensured": Ensured,

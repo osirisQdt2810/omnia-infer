@@ -3,12 +3,14 @@
 ## Running the checks
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ".[dev]" ruff
+python -m venv .venv && .venv/bin/pip install -e ".[dev,kv]" ruff
 .venv/bin/python -m pytest -q
 .venv/bin/ruff check .
 ```
 
-The tests need no GPU and no model: engines run against fake probes and fake processes
+The `[kv]` extra (`tokenizers`, `jinja2`: the routing process's tokenizer, 0.19) is a server's
+only; the suite passes without it too (its tests are skipped), as one CI leg proves. The tests
+need no GPU and no model: engines run against fake probes and fake processes
 (`tests/fakes/` holds a fake engine server, run as a real process too, a fake node agent, a
 fake cluster of real agent processes over fake GPUs, and a cluster of "machines": node agent
 processes over TLS from a throwaway CA, `trustme`, a dev dependency only), and the Windows-only tests run real
@@ -70,8 +72,9 @@ src/omnia_infer/
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
 │   ├── wire.py            ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON (D10)
 │   ├── envelope.py        Envelope, EnvelopeError: Connect envelopes on a stream (D30)
-│   ├── home/              resolver, layout, lock, tables ([devices]/[queue]/[logging]), hand_models,
-│   │                      tenants ([tenants]: who shares the server, on what terms)
+│   ├── home/              resolver, layout, lock, tables/ (document, devices, models, routing,
+│   │                      cluster: one store per [table]), hand_models, tenants ([tenants]: who
+│   │                      shares the server, on what terms)
 │   ├── process/           tree, posix_group, windows_job, loopback_port, library_path, output
 │   └── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
 │                          request_context (X-Request-Id), log_format (text / JSON lines),
@@ -105,7 +108,9 @@ src/omnia_infer/
 │   │                      channel (its supervisor stream), links (the watched route table,
 │   │                      leased quotas), sender, forwarder, relay); replicas/ (worker, pool,
 │   │                      forwarding, request_queue, fairness: fair
-│   │                      admission across tenants, tokens: a prompt tokenised by its engine);
+│   │                      admission across tenants); prompts/ (0.19: a prompt's tokens for
+│   │                      precise routing: files, render, segments (the PrefixStore), local,
+│   │                      pool (the tokenizer lanes), keyer, engine (its /tokenize));
 │   │                      scheduling/ (placement, agent_views, idle_reaper); routing/ (base,
 │   │                      request, affinity, kv_index, saturation, router, chooser; filters/
 │   │                      scorers/ pickers/,
@@ -203,8 +208,9 @@ tree, that it reports a planted violation):
   (`inference/serving/replicas/fairness.py`) only the stdlib (L16).
 - **Concurrency** (`test_concurrency.py`, C1). The API, the services, serving, the agents, the
   gateway's bootstrap (`server/bootstrap/gateway/`) and a gateway worker's root import no
-  thread or process pool (`threading`, `concurrent`, `multiprocessing`): see
-  [Concurrency](#concurrency).
+  thread or process pool (`threading`, `concurrent`, `multiprocessing`), with one allow-listed
+  exception, named with its reason in the check: `inference/serving/prompts/pool.py`, the
+  tokenizer lanes (0.19): see [Concurrency](#concurrency).
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
   copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and
   `client/`: so a worker imports from `omnia_infer` only `omnia_infer.workers.*`,
@@ -228,8 +234,8 @@ subcommand (`server/bootstrap/commands/COMMANDS`).
 
 What never moves without a release note: the commands and their flags, JSON lines and exit
 codes; the HTTP routes, scopes, bodies and error codes; config keys (`[tenants]` and its
-`[tenants."<name>"]` keys among them, `[engines.vllm] kv_events` and `kv_cpu_gib`, `[gateway]
-workers`); environment variables (`OMNIA_INFER_GATEWAY_SECRET`, `OMNIA_INFER_GATEWAY_COMMAND`
+`[tenants."<name>"]` keys among them, `[engines.vllm] kv_events`, `kv_cpu_gib` and
+`local_tokenizer`, `[routing] overlap_credit`, `[gateway] workers`); the `[kv]` extra's name; environment variables (`OMNIA_INFER_GATEWAY_SECRET`, `OMNIA_INFER_GATEWAY_COMMAND`
 among them); `serve --workers` and the `gateway` command with its `PROCESS.md`; the
 `omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the agent protocol and the
 agent process contract (`contracts/`, below); the client's module paths
@@ -248,14 +254,17 @@ The policy is architecture §6.13's; in short:
 - **Threads only for blocking native or OS calls, off the hot path:** a device probe
   (`nvidia-smi`), file I/O, a weight file's sha256, through `asyncio.to_thread`. A thread never
   runs CPU-bound Python.
-- **CPU-bound Python goes to processes** (a worker's own, an installer's; a `spawn` process pool
-  if a gateway step ever costs enough to show in `bench`).
+- **CPU-bound Python goes to processes** (a worker's own, an installer's; and since 0.19 the
+  routing process's tokenizer lanes: rendering a chat template is CPU-bound Python, so it runs
+  in `spawn` processes that dial the routing process back on loopback, never in a thread).
 - More cores mean more processes, never more threads; free-threaded Python is watched, not
   relied on.
 
 C1 checks the first two where a check can: no thread or process pool is imported on the hot
 path, in the control loops, or in `bench` (a load generator). Workers (their own processes) and
-the metric registry's lock (for a value recorded from a thread) are outside it.
+the metric registry's lock (for a value recorded from a thread) are outside it, and so is the
+one exception it names: `inference/serving/prompts/pool.py` (§6.13 rule 3, D31), which starts
+the tokenizer lanes' processes (`multiprocessing`, imported at the first lane only).
 
 ## Contracts
 
@@ -310,8 +319,15 @@ repository root:
   contracts/omnia/kv/v1/kv.proto --exclude-source-info --as-file-descriptor-set -o
   contracts/omnia/kv/v1/kv.descriptor.json`. `contracts/conformance/kv/v1/` adds `keys/` (a
   prompt's tokens to its keys), `render/` (what a request asks the engine's `/tokenize`),
-  `tokenizer/` (recorded live) and `streams/` (batches to what the index holds). The routing
-  decision vectors gain `kv_room.jsonl` and `kv_prefix.jsonl`.
+  `tokenizer/` (recorded live; since 0.19 each names its tokenizer files by sha256, and
+  `tests/contracts/test_kv_local_tokenizer.py` replays them through the routing process's own
+  tokenizer where the files are found under the hidden `OMNIA_INFER_TOKENIZER_FILES`),
+  `templates/` (0.19: public models' chat templates and generic `/tokenize` bodies rendered by
+  vLLM's own code, `scripts/record_templates.py`; replayed in CI by the local renderer) and
+  `streams/` (batches to what the index holds). The routing decision vectors gain
+  `kv_room.jsonl` and `kv_prefix.jsonl`, and in 0.19 `kv_overlap.jsonl` and `kv_partial.jsonl`
+  (a profile's `overlap_credit`, `routing.v1` field 6; a request's `prompt_tokens` beyond its
+  blocks).
 
 - `contracts/omnia/gateway/v1/gateway.proto` is the stream between a gateway worker and its
   supervisor (D30): one `Frame` per Connect envelope (a flag byte, a 4-byte big-endian length,
@@ -326,7 +342,8 @@ repository root:
   `python -m omnia_infer` (the swap test does), the run's secret in
   `OMNIA_INFER_GATEWAY_SECRET`. `contracts/conformance/gateway/v1/` holds `messages/`,
   `tolerant/`, `invalid/`, `envelope/` (frames as bytes) and `scenarios/` (a request's frames,
-  in order, recorded from the real supervisor); `tests/contracts/test_gateway_swap.py` runs a
+  in order, recorded from the real supervisor; 0.19's `admit_with_prompt.jsonl`: `Admit.prompt`,
+  a `PromptInput`, the request the supervisor keys itself); `tests/contracts/test_gateway_swap.py` runs a
   scripted worker against a real supervisor.
 
 v1 changes only additively (new fields, new enum values, new oneof members); anything else is a

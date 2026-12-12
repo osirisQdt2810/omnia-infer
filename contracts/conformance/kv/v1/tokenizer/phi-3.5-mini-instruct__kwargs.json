@@ -1,0 +1,38 @@
+{
+  "comment": "Recorded live: vLLM 0.16.0's /tokenize answer for this body (microsoft/Phi-3.5-mini-instruct).",
+  "model": "phi-3.5-mini-instruct",
+  "block_tokens": 16,
+  "tokenize": {
+    "model": "phi-3.5-mini-instruct",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What does tide mean?"
+      }
+    ],
+    "add_generation_prompt": true,
+    "add_special_tokens": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    }
+  },
+  "tokens": [
+    32010,
+    1724,
+    947,
+    260,
+    680,
+    2099,
+    29973,
+    32007,
+    32001
+  ],
+  "tokenizer": {
+    "repo": "microsoft/Phi-3.5-mini-instruct",
+    "files": {
+      "tokenizer.json": "9e2ae3d66819f163cdcfedba5078f3a3af8118c2712491ed60912f77886bda6f",
+      "tokenizer_config.json": "92a6e3f894075fda19f47d8755c6ce65b2a974716307d13ae5d79196011ebb44"
+    }
+  },
+  "keys": []
+}

@@ -191,13 +191,33 @@ A setting omnia-infer cannot run (an unknown name, a negative weight, a misspelt
 it at start with a message that names it.
 
 For a vLLM model with more than one copy, omnia-infer can ask the copies what their caches hold
-instead of remembering where each start was sent. It is off unless you turn it on: it helps
-most when many long prompts share their starts and the copies' memory is too small to keep them
-all, and each request then waits a little (about 20 ms) while a copy measures its prompt.
+instead of remembering where each start was sent. It helps most when many long prompts share
+their starts and the copies' memory is too small to keep them all. It is off unless you turn it on:
 
 ```toml
 [engines.vllm]
 kv_events = true
+```
+
+To know which blocks of a prompt a copy holds, omnia-infer needs the prompt's tokens. It reads
+them itself, with the model's own tokenizer and chat template, when it is installed with its
+tokenizer extra: `scripts/install.sh` does that; an older install takes it with `.venv/bin/pip
+install -e ".[kv]"` in the omnia-infer folder. Then it finds the tokenizer next to the model's
+weights (or in the Hugging Face cache for a model you named by its repository) and measures each
+prompt in a few processes of its own, in well under a millisecond for a prompt it has seen the start
+of. Without the extra, or when the files are not on the server, each copy measures its prompts
+instead, which adds about 20 ms to every request; the log says which way each model is measured when
+it starts. To measure with the copies anyway, set `local_tokenizer = false` in the same
+`[engines.vllm]` table.
+
+`overlap_credit` (in `[routing]`, from more than 0 up to 1, 1 unless set) is how much a copy
+that already holds the whole prompt is worth, counted in requests under way; it is used only
+when you give the `kv_overlap` scorer a weight:
+
+```toml
+[routing]
+scorers = { prefix = 2.0, session = 1.0, load = 1.0, kv_overlap = 2.0 }
+overlap_credit = 1.0
 ```
 
 A vLLM model can also keep part of its cache in the server's memory instead of dropping it,
@@ -206,7 +226,14 @@ copy) in the same table. A copy does not start when the server has less memory f
 
 **Watch out:** the cache is shared by everyone who uses the server: one client's long prompt
 can make another client's identical start answer faster. Nothing of the text is shown to
-anyone, but the speed-up itself can be noticed.
+anyone, but the speed-up itself can be noticed. The same holds for omnia-infer's own memory of
+prompt starts: it is kept per model, not per client.
+
+**Watch out:** the tokenizer files must be on the machine omnia-infer itself runs on. A model
+served only by another machine's process (see [A second GPU machine](#a-second-gpu-machine)) is
+measured by its copies unless the same files are there too. If omnia-infer ever finds its own
+measurement differs from a copy's, it says so once in its log and lets the copies measure that
+model from then on.
 
 **Watch out:** turn `enforce` on only after watching the `shadow` counts on real traffic. With
 it on, a client gets `429` (try again after the `Retry-After` seconds) while every copy is busy;

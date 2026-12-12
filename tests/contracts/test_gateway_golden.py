@@ -33,6 +33,7 @@ from omnia_infer.inference.serving.gateway.messages import (
     Outcome,
     Ping,
     Pong,
+    PromptInput,
     Ready,
     RefusalReason,
     Refused,
@@ -60,10 +61,14 @@ ADMITTED = Admitted(7, 41, "qwen3-4b#1/3", "https://gpu-b.example:8724", True,
                     512, True, 0.25)
 
 #: One canonical instance of each message: what ``messages/<Message>.json`` encodes.
+PROMPT = PromptInput("/v1/chat/completions",
+                     '{"messages": [{"role": "user", "content": "Hello, café ☕"}]}')
+
 CANONICAL = {
     "RouteDigest": DIGEST,
     "FlowTerms": FLOW,
     "Admit": Admit(7, "qwen3-4b", "gpu", "req-1", DIGEST, FLOW, 120.0),
+    "PromptInput": PROMPT,
     "Admitted": ADMITTED,
     "Refused": Refused(8, RefusalReason.INSUFFICIENT_MEMORY, "nvidia:0 has 3000 MiB free", 120,
                        "insufficient_memory"),
@@ -151,3 +156,17 @@ def test_each_invalid_input_is_refused(path):
     vector = json.loads(path.read_text(encoding="utf-8"))
     with pytest.raises(WireError):
         GATEWAY_WIRE.decode(GATEWAY_WIRE.schema.messages[vector["message"]], vector["input"])
+
+
+def test_an_admit_with_its_prompt_has_its_own_golden_and_leaves_the_others_unchanged():
+    """0.19 (D31): ``Admit.prompt`` (field 8) carries the request to key; absent (every golden
+    above), nothing is written, so every older golden still reads the same."""
+    admit = Admit(7, "qwen3-4b", "gpu", "req-1", DIGEST, FLOW, 0.0, PROMPT)
+    path = VECTORS / "messages" / "Admit.prompt.json"
+    encoded = _text(GATEWAY_WIRE.encode(admit))
+    if UPDATE:
+        path.write_text(encoded, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == encoded
+    assert GATEWAY_WIRE.decode(Admit, json.loads(encoded)) == admit
+    assert "prompt" not in GATEWAY_WIRE.encode(CANONICAL["Admit"])
+    assert Frame.loads(Frame.of(admit).dumps()).admit == admit

@@ -1,0 +1,347 @@
+{
+  "comment": "Recorded with vLLM 0.16.0 and transformers 4.57.6 from qwen2.5-14b-instruct's own tokenizer files: each case's /tokenize body rendered by vLLM's code.",
+  "model": "qwen2.5-14b-instruct",
+  "template": "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- messages[0]['content'] }}\n    {%- else %}\n        {{- 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.' }}\n    {%- endif %}\n    {{- \"\\n\\n# Tools\\n\\nYou may call one or more functions to assist with the user query.\\n\\nYou are provided with function signatures within <tools></tools> XML tags:\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\\n\\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\\n<tool_call>\\n{\\\"name\\\": <function-name>, \\\"arguments\\\": <args-json-object>}\\n</tool_call><|im_end|>\\n\" }}\n{%- else %}\n    {%- if messages[0]['role'] == 'system' %}\n        {{- '<|im_start|>system\\n' + messages[0]['content'] + '<|im_end|>\\n' }}\n    {%- else %}\n        {{- '<|im_start|>system\\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- for message in messages %}\n    {%- if (message.role == \"user\") or (message.role == \"system\" and not loop.first) or (message.role == \"assistant\" and not message.tool_calls) %}\n        {{- '<|im_start|>' + message.role + '\\n' + message.content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {{- '<|im_start|>' + message.role }}\n        {%- if message.content %}\n            {{- '\\n' + message.content }}\n        {%- endif %}\n        {%- for tool_call in message.tool_calls %}\n            {%- if tool_call.function is defined %}\n                {%- set tool_call = tool_call.function %}\n            {%- endif %}\n            {{- '\\n<tool_call>\\n{\"name\": \"' }}\n            {{- tool_call.name }}\n            {{- '\", \"arguments\": ' }}\n            {{- tool_call.arguments | tojson }}\n            {{- '}\\n</tool_call>' }}\n        {%- endfor %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if (loop.index0 == 0) or (messages[loop.index0 - 1].role != \"tool\") %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- message.content }}\n        {{- '\\n</tool_response>' }}\n        {%- if loop.last or (messages[loop.index0 + 1].role != \"tool\") %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n{%- endif %}\n",
+  "special": {
+    "eos_token": "<|im_end|>",
+    "pad_token": "<|endoftext|>",
+    "additional_special_tokens": [
+      "<|im_start|>",
+      "<|im_end|>",
+      "<|object_ref_start|>",
+      "<|object_ref_end|>",
+      "<|box_start|>",
+      "<|box_end|>",
+      "<|quad_start|>",
+      "<|quad_end|>",
+      "<|vision_start|>",
+      "<|vision_end|>",
+      "<|vision_pad|>",
+      "<|image_pad|>",
+      "<|video_pad|>"
+    ]
+  },
+  "content_format": "string",
+  "cases": [
+    {
+      "name": "one_user_turn",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "system_and_user",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are a helpful assistant for a flash-card app.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "four_turns",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          },
+          {
+            "role": "user",
+            "content": "And \"lantern\"? Café, naïve, 日本語."
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are a helpful assistant for a flash-card app.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\nThe rise and fall of the sea.<|im_end|>\n<|im_start|>user\nAnd \"lantern\"? Café, naïve, 日本語.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "no_generation_prompt",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": false,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are a helpful assistant for a flash-card app.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\nThe rise and fall of the sea.<|im_end|>\n"
+    },
+    {
+      "name": "continue_final_message",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": false,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "The rise and"
+          }
+        ],
+        "continue_final_message": true
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\nThe rise and"
+    },
+    {
+      "name": "tools",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_card",
+              "description": "Find a flash card by its front text.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "front": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "front"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are a helpful assistant for a flash-card app.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"lookup_card\", \"description\": \"Find a flash card by its front text.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"front\": {\"type\": \"string\"}}, \"required\": [\"front\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "tool_call_and_result",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "lookup_card",
+                  "arguments": "{\"front\": \"tide\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "{\"back\": \"rise and fall\"}",
+            "tool_call_id": "call_1"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_card",
+              "description": "Find a flash card by its front text.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "front": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "front"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"lookup_card\", \"description\": \"Find a flash card by its front text.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"front\": {\"type\": \"string\"}}, \"required\": [\"front\"]}}}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"lookup_card\", \"arguments\": {\"front\": \"tide\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n{\"back\": \"rise and fall\"}\n</tool_response><|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "kwargs",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "chat_template_kwargs": {
+          "enable_thinking": false,
+          "date_string": "02 Jan 2026",
+          "unused": 1
+        }
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "kwargs_unset",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ],
+        "chat_template_kwargs": {
+          "enable_thinking": null,
+          "reasoning_effort": "auto"
+        }
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "empty_content",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": null
+          }
+        ]
+      },
+      "error": true
+    },
+    {
+      "name": "named_user",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello.",
+            "name": "learner"
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "assistant_first",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": "The rise and fall of the sea."
+          },
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>assistant\nThe rise and fall of the sea.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "two_users",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "user",
+            "content": "What does the word \"tide\" mean? Answer briefly."
+          },
+          {
+            "role": "user",
+            "content": "And \"lantern\"? Café, naïve, 日本語."
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat does the word \"tide\" mean? Answer briefly.<|im_end|>\n<|im_start|>user\nAnd \"lantern\"? Café, naïve, 日本語.<|im_end|>\n<|im_start|>assistant\n"
+    },
+    {
+      "name": "system_only",
+      "tokenize": {
+        "model": "qwen2.5-14b-instruct",
+        "add_generation_prompt": true,
+        "add_special_tokens": false,
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a helpful assistant for a flash-card app."
+          }
+        ]
+      },
+      "rendered": "<|im_start|>system\nYou are a helpful assistant for a flash-card app.<|im_end|>\n<|im_start|>assistant\n"
+    }
+  ]
+}
