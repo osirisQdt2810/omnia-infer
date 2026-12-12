@@ -13,14 +13,21 @@ spread over N tenants, round robin, each admitted through the in-process quota g
 waiting rooms. With ``--kv`` (0.17) the fake engines keep a prefix cache that publishes vLLM's
 KV events, relayed in process into the router's index, so every request with a full chunk of
 prompt (``--prompt-chars``) is tokenised by an engine first: the line adds that call's p50 and
-p99, and the rate at which KV events are keyed and applied to an index.
+p99, and the rate at which KV events are keyed and applied to an index. With ``--kv-local``
+(0.19, D31) the gateway tokenises the prompts itself, in its tokenizer lanes, with the files in
+``--tokenizer-dir`` (else a synthetic byte-level tokenizer built for the run), and the engines
+tokenise with the same files: the line adds each lane round trip's p50 and p99, for a prompt
+found in the lane's PrefixStore (``hit``) and for one encoded (``miss``), and the lanes'
+answers by status. ``--bench-args`` passes more arguments to bench (its shared-prefix workload).
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import collections
 import json
+import shlex
 import socket
 import sys
 import tempfile
@@ -112,13 +119,16 @@ async def run(args: argparse.Namespace) -> dict:
     model = "fake"
     ports = [_free_port() for _ in range(args.replicas)]
     kv_ports = [_free_port() for _ in ports] if args.kv else []
-    kv_flags = [("--kv-blocks", "100000", "--kv-events", f"tcp://127.0.0.1:{p}")
-                for p in kv_ports] or [()] * len(ports)
+    local = _tokenizer_dir(args) if args.kv_local else ""
+    kv_flags = [("--kv-blocks", "100000", "--kv-events", f"tcp://127.0.0.1:{p}",
+                 *(("--tokenizer", local) if local else ())) for p in kv_ports] \
+        or [()] * len(ports)
     engines = [await asyncio.create_subprocess_exec(
         sys.executable, "-m", "omnia_infer", "fake-engine", "--port", str(port), "--model",
         model, "--tokens", str(args.max_tokens), *flags, stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL) for port, flags in zip(ports, kv_flags, strict=True)]
     tokenize: list[float] = []
+    lanes, laned = None, collections.defaultdict(list)
     listener = None
     try:
         for port in ports:
@@ -141,6 +151,8 @@ async def run(args: argparse.Namespace) -> dict:
         if args.kv:
             _kv(pool, kv_ports, tokenize)
             manager.start_kv()
+        if local:
+            lanes = _local(pool, model, local, laned)
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "overhead")
         tenancy, telemetry = {}, {}
         if args.tenants:
@@ -165,6 +177,7 @@ async def run(args: argparse.Namespace) -> dict:
         bench = [args.bench_python, "-m", "omnia_infer", "bench", "--model", model, "--quiet",
                  "--requests", str(args.requests), "--concurrency", str(args.concurrency),
                  "--max-tokens", str(args.max_tokens), "--warmup", "8"]
+        bench += shlex.split(args.bench_args)
         if args.prompt_chars:
             bench += ["--prompt", ("A lighthouse keeper finds a message in a bottle. "
                                    * (args.prompt_chars // 50 + 1))[:args.prompt_chars]]
@@ -197,6 +210,8 @@ async def run(args: argparse.Namespace) -> dict:
                      "tokenize_ms_p99": round(ordered[int(len(ordered) * 0.99)] * 1000, 3)
                      if ordered else None,
                      "kv_ingest_blocks_per_s": _ingest_rate()}
+        if local:
+            extra["local"] = _lane_summary(laned)
         return {**extra, "version": omnia_infer.__version__, "replicas": args.replicas,
                 "tenants": args.tenants,
                 "requests": args.requests, "concurrency": args.concurrency,
@@ -207,6 +222,8 @@ async def run(args: argparse.Namespace) -> dict:
     finally:
         if listener is not None:
             await listener.stop()
+        if lanes is not None:
+            await lanes.aclose()
         for engine in engines:
             engine.terminate()
             await engine.wait()
@@ -244,6 +261,52 @@ def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
     EngineTokenizer._ask = timed
 
 
+def _tokenizer_dir(args: argparse.Namespace) -> str:
+    """``--tokenizer-dir``, else a synthetic byte-level tokenizer built for this run."""
+    if args.tokenizer_dir:
+        return args.tokenizer_dir
+    from tests.fakes.tokenizer_files import build
+
+    return str(build("byte_level", Path(tempfile.mkdtemp(prefix="overhead-tok-")) / "t"))
+
+
+def _local(pool, model: str, directory: str, laned: dict):
+    """0.19: ``pool``'s prompts keyed in this process's tokenizer lanes, each lane round trip
+    timed into ``laned[status]`` (``ok`` split into ``hit`` and ``miss``)."""
+    from omnia_infer.inference.serving.prompts import (
+        EngineTokenizer,
+        PromptKeyer,
+        TokenizerFiles,
+        TokenizerPool,
+    )
+
+    files = TokenizerFiles.of(Path(directory))
+    lanes = TokenizerPool()
+    submit = lanes.submit
+
+    async def timed(job, lane_key):
+        began = time.perf_counter()
+        result = await submit(job, lane_key)
+        status = ("hit" if result.cached_tokens else "miss") if result.status == "ok" \
+            else result.status
+        laned[status].append(time.perf_counter() - began)
+        return result
+
+    lanes.submit = timed
+    pool.prompts = PromptKeyer(model, files, lanes, EngineTokenizer())
+    return lanes
+
+
+def _lane_summary(laned: dict) -> dict:
+    out = {}
+    for status, seconds in sorted(laned.items()):
+        ordered = sorted(seconds)
+        out[status] = {"count": len(ordered),
+                       "ms_p50": round(ordered[len(ordered) // 2] * 1000, 3),
+                       "ms_p99": round(ordered[int(len(ordered) * 0.99)] * 1000, 3)}
+    return out
+
+
 def _ingest_rate(blocks: int = 50_000) -> float:
     """KV events keyed by the agent and applied to a router's index, in blocks a second: one
     run's stored blocks in batches of 64, then removed (§6.13's trigger: 50 000 a second)."""
@@ -276,12 +339,19 @@ def main(argv=None) -> int:
                         help="0.16: tenancy on, requests spread over this many tenants")
     parser.add_argument("--kv", action="store_true",
                         help="0.17: KV events and engine tokenising (needs --replicas 2+)")
+    parser.add_argument("--kv-local", action="store_true",
+                        help="0.19: KV events, the prompts tokenised in the gateway's lanes")
+    parser.add_argument("--tokenizer-dir", default="",
+                        help="the tokenizer files for --kv-local (else a synthetic one)")
+    parser.add_argument("--bench-args", default="", help="more arguments for bench")
     parser.add_argument("--prompt-chars", type=int, default=0,
                         help="send a prompt of this many characters (0: bench's own)")
     parser.add_argument("--bench-python", default=sys.executable,
                         help="the interpreter whose omnia-infer runs bench (one with "
                              "--baseline-url, so 0.14's gateway is measured by the same bench)")
-    print(json.dumps(asyncio.run(run(parser.parse_args(argv))), sort_keys=True))
+    args = parser.parse_args(argv)
+    args.kv = args.kv or args.kv_local
+    print(json.dumps(asyncio.run(run(args)), sort_keys=True))
     return 0
 
 

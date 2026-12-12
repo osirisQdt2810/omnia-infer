@@ -41,6 +41,12 @@ class TokenizeCall:
         false unless it says otherwise, as a chat request is rendered), or a completion's
         prompt string; None for anything else (a non-text part, a list of prompts, another
         route, a body over 1 MiB or not JSON)."""
+        asked = cls.asked(path, request, model)
+        return json.dumps(asked).encode() if asked is not None else None
+
+    @classmethod
+    def asked(cls, path: str, request: bytes, model: str) -> Optional[dict[str, Any]]:
+        """:meth:`body`, as the object it writes (what a tokenizer lane renders, 0.19)."""
         payload = cls._payload(request)
         if payload is None:
             return None
@@ -55,11 +61,10 @@ class TokenizeCall:
                                    "add_special_tokens": payload.get("add_special_tokens",
                                                                      False)}
             out.update({f: payload[f] for f in _CHAT_FIELDS if payload.get(f) is not None})
-            return json.dumps(out).encode()
+            return out
         if path.endswith("/completions") and isinstance(payload.get("prompt"), str):
-            return json.dumps({"model": model, "prompt": payload["prompt"],
-                               "add_special_tokens": payload.get("add_special_tokens", True)
-                               }).encode()
+            return {"model": model, "prompt": payload["prompt"],
+                    "add_special_tokens": payload.get("add_special_tokens", True)}
         return None
 
     @classmethod

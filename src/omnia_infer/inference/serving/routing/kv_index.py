@@ -36,6 +36,11 @@ class ReplicaBlocks:
     block_tokens: int = 0
 
 
+#: A held block's media bitmask -> what it saves: its fastest medium's weight (0 for none known).
+_WORTH = tuple(max((w for m, w in ((GPU, 1.0), (CPU, 0.5), (DISK, 0.25)) if mask & (1 << m)),
+                   default=0.0) for mask in range(16))
+
+
 class KvBlockIndex:
     """One pool's runs (``<replica id>/<generation>``). Synchronous and lock-free: it changes
     only on the event loop, between a route's reads."""
@@ -155,12 +160,12 @@ class KvBlockIndex:
             return 0, 0.0
         now = self._clock()
         count, value = 0, 0.0
+        held, speculative, worth = run.held.get, run.speculative.get, _WORTH
         for block in blocks:
-            media = run.held.get(block)
+            media = held(block)
             if media:
-                value += max((self.TIER_WEIGHTS[m] for m in (GPU, CPU, DISK)
-                              if media & (1 << m)), default=0.0)
-            elif run.speculative.get(block, 0.0) > now:
+                value += worth[media & 0b1110]
+            elif speculative(block, 0.0) > now:
                 value += 1.0
             else:
                 break

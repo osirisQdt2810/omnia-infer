@@ -10,9 +10,11 @@ blocks. A token id outside ``[0, 2**32)`` ends the chain; a partial last block h
 
 from __future__ import annotations
 
+import array
 import hashlib
 import re
 import struct
+import sys
 from typing import ClassVar, Sequence
 
 _UINT32 = 2 ** 32
@@ -52,6 +54,8 @@ class BlockKeys:
         ends before a block holding an id that is not a uint32 (or a bool)."""
         if block_tokens <= 0:
             return ()
+        if type(tokens) is array.array and tokens.typecode == "I" and tokens.itemsize == 4:
+            return cls._of_packed(cls.seed(model, block_tokens), block_tokens, tokens)
         keys: list[int] = []
         parent = cls.seed(model, block_tokens)
         for index in range(min(len(tokens) // block_tokens, cls.MAX_BLOCKS)):
@@ -60,6 +64,23 @@ class BlockKeys:
                    for t in block):
                 break
             parent = cls.chain(parent, block)
+            keys.append(parent)
+        return tuple(keys)
+
+    @classmethod
+    def _of_packed(cls, parent: int, block_tokens: int, tokens: array.array) -> tuple[int, ...]:
+        """:meth:`of` for ids already uint32 (an ``array('I')``): packed once, the same
+        keys."""
+        count = min(len(tokens) // block_tokens, cls.MAX_BLOCKS)
+        packed = tokens[:count * block_tokens]
+        if sys.byteorder == "big":
+            packed.byteswap()
+        data, width = packed.tobytes(), block_tokens * 4
+        keys = []
+        blake2b, from_bytes = hashlib.blake2b, int.from_bytes
+        for start in range(0, count * width, width):
+            parent = from_bytes(blake2b(parent.to_bytes(8, "big") + data[start:start + width],
+                                        digest_size=8).digest(), "big")
             keys.append(parent)
         return tuple(keys)
 

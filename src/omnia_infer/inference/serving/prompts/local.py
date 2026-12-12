@@ -1,5 +1,6 @@
 """A prompt tokenised in the routing process's own lanes (D31): the request's ``/tokenize`` body
-(``TokenizeCall.body``, what the engine would be asked) rendered with the model's template, its
+(``TokenizeCall.asked``, what the engine would be asked, read here from the request as it came,
+so the routing process parses nothing) rendered with the model's template, its
 cached leading segments taken from the lane's PrefixStore, the rest encoded with HF
 ``tokenizers`` (imported here only, in a lane), and the tokens keyed into blocks (D25).
 
@@ -8,8 +9,9 @@ A rest longer than ``inline_chars`` is not encoded on the request's path: the an
 caller queues a ``populate`` job that encodes and stores it for the requests that follow, as
 llm-d's asynchronous tokenisation does.
 
-Holds: ``TokenizeJob``, ``TokenizeResult``, ``LocalTokenizer`` and ``encode()`` (a lane's entry
-point, keeping two ``LocalTokenizer``s).
+Holds: ``TokenizeJob``, ``TokenizeResult``, ``LocalTokenizer``, ``encode()`` (a lane's entry
+point, keeping two ``LocalTokenizer``s) and ``serve()`` (a lane process's loop: it dials the
+routing process back on loopback and answers each job it is sent, in order).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import sys
 from typing import Any, ClassVar, Optional, Sequence
 
 from omnia_infer.inference.engines.kv import BlockKeys
+from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 from omnia_infer.inference.serving.prompts.files import TokenizerFiles
 from omnia_infer.inference.serving.prompts.render import ChatTemplate, Unsupported
 from omnia_infer.inference.serving.prompts.segments import PrefixStore, SpecialSplit
@@ -34,8 +37,9 @@ _CHARS_PER_TOKEN = 4.0
 
 @dataclasses.dataclass(frozen=True)
 class TokenizeJob:
-    """One prompt to tokenise: whose files, the model its keys are seeded with, the request's
-    route and its ``/tokenize`` body, and the block size."""
+    """One prompt to tokenise: whose files, the model its keys are seeded with (and its
+    ``/tokenize`` body names), the request's route and its body as it came, and the block
+    size."""
 
     files: TokenizerFiles
     model: str
@@ -51,7 +55,9 @@ class TokenizeJob:
 @dataclasses.dataclass(frozen=True)
 class TokenizeResult:
     """What a lane answers. ``ok``: every token, keyed; ``partial``: the cached prefix's full
-    blocks and an estimate of the tokens; ``unsupported``: the engine must render it;
+    blocks and an estimate of the tokens; ``none``: there is nothing to tokenise (a non-text
+    part, another route: the engine would be asked nothing either); ``unsupported``: the
+    engine must render it;
     ``error``: it failed here (the engine is asked instead); and, from the pool, ``busy``,
     ``timeout`` or ``broken`` (the route stays approximate)."""
 
@@ -67,7 +73,7 @@ class TokenizeResult:
 
     @staticmethod
     def digest_of(ids: Sequence[int]) -> str:
-        packed = array.array("I", ids)
+        packed = array.array("I", ids)  # a copy: never the caller's swapped
         if sys.byteorder == "big":
             packed.byteswap()
         return hashlib.blake2b(packed.tobytes(), digest_size=8).hexdigest()
@@ -116,6 +122,15 @@ class LocalTokenizer:
             raise Unsupported("no prompt string")
         return prompt, special
 
+    def ids(self, body: dict) -> list[int]:
+        """``body``'s tokens, encoded whole (as the engine itself would: no store).
+
+        Raises:
+            Unsupported: the engine must render it.
+        """
+        text, special = self.text(body)
+        return self._tokenizer.encode(text, add_special_tokens=special).ids
+
     def result(self, job: TokenizeJob) -> TokenizeResult:
         """``job``'s tokens and keys.
 
@@ -123,9 +138,9 @@ class LocalTokenizer:
             Unsupported: the engine must render it.
             Exception: the template or the tokenizer failed (an ``error``).
         """
-        body = json.loads(job.body)
-        if not isinstance(body, dict):
-            raise Unsupported("the body is no object")
+        body = TokenizeCall.asked(job.path, job.body, job.model)
+        if body is None:
+            return TokenizeResult("none")
         text, special = self.text(body)
         if (special and self._adds) or not self.store.splicing:
             ids = self._tokenizer.encode(text, add_special_tokens=special).ids
@@ -135,24 +150,27 @@ class LocalTokenizer:
         if len(rest) > job.inline_chars and not job.populate:
             estimate = len(cached) + math.ceil(
                 len(rest) / (covered / len(cached) if cached else _CHARS_PER_TOKEN))
-            keys = BlockKeys.of(job.model, job.block_tokens, cached)
+            keys = BlockKeys.of(job.model, job.block_tokens, cached)  # an array('I')
             return TokenizeResult("partial", keys, estimate, len(cached), 0)
         encoding = self._tokenizer.encode(rest, add_special_tokens=False)
         fresh = encoding.ids
         self.store.store(text, covered, fresh, encoding.offsets)
-        ids = list(cached) + list(fresh)
+        reused = len(cached)
+        ids = cached  # the lookup's own array: the fresh tokens joined to it
+        ids.extend(fresh)
         if covered and self.store.needs_check():
-            whole = self._tokenizer.encode(text, add_special_tokens=False).ids
+            whole = array.array("I", self._tokenizer.encode(text, add_special_tokens=False).ids)
             self.store.checked(whole == ids)
             if whole != ids:
                 return self._ok(job, whole, 0, len(whole))
-        return self._ok(job, ids, len(cached), len(fresh))
+        return self._ok(job, ids, reused, len(fresh))
 
     @staticmethod
     def _ok(job: TokenizeJob, ids: Sequence[int], cached: int,
             encoded: int) -> TokenizeResult:
-        return TokenizeResult("ok", BlockKeys.of(job.model, job.block_tokens, ids), len(ids),
-                              cached, encoded, TokenizeResult.digest_of(ids))
+        packed = ids if isinstance(ids, array.array) else array.array("I", ids)
+        return TokenizeResult("ok", BlockKeys.of(job.model, job.block_tokens, packed),
+                              len(packed), cached, encoded, TokenizeResult.digest_of(packed))
 
 
 class _Lane:
@@ -188,3 +206,31 @@ def warm(files: TokenizerFiles) -> Any:
     """Load ``files`` in a lane ahead of its first request."""
     _Lane.tokenizer(files)
     return None
+
+
+def serve(port: int, secret: str, entry: str = "") -> None:
+    """A lane process: dial ``127.0.0.1:port``, say ``secret``, then answer each job sent (a
+    4-byte big-endian length, then a pickle) with ``entry(job)`` (``module:name``; ``encode``
+    unless said), a ``TokenizerFiles`` with ``warm``, until the routing process hangs up."""
+    import importlib
+    import pickle
+    import socket
+    import struct
+
+    handler: Any = encode
+    if entry:
+        module, _, name = entry.partition(":")
+        handler = getattr(importlib.import_module(module), name)
+    sock = socket.create_connection(("127.0.0.1", port))
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    sock.sendall(secret.encode("ascii") + b"\n")
+    incoming = sock.makefile("rb")
+    while True:
+        head = incoming.read(4)
+        if len(head) < 4:
+            return
+        job = pickle.loads(incoming.read(struct.unpack(">I", head)[0]))
+        answer = warm(job) if isinstance(job, TokenizerFiles) else handler(job)
+        data = pickle.dumps(answer, protocol=pickle.HIGHEST_PROTOCOL)
+        sock.sendall(struct.pack(">I", len(data)) + data)
+

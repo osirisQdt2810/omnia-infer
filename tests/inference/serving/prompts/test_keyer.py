@@ -89,7 +89,7 @@ async def test_ok_keys_the_request_and_warms_the_lanes():
     assert meter.outcomes == ["local_ok"] and meter.counted == [(8, 32)]
     job, lane = pool.jobs[0]
     assert lane == 9 and job.model == "m" and job.inline_chars == 4096
-    assert json.loads(job.body)["add_generation_prompt"] is True  # the /tokenize body
+    assert job.body == BODY  # as it came: the lane reads its /tokenize body
 
 
 @pytest.mark.parametrize("status, outcome", [("busy", "local_busy"),
@@ -156,10 +156,11 @@ async def test_token_ids_are_keyed_as_given():
 
 
 async def test_a_body_with_nothing_to_tokenise_is_left_alone():
-    pool = Pool(_ok())
-    out, _ = await _keyed(PromptKeyer("m", FILES, pool, EngineTokenizer()),
-                          body=b'{"input": "x"}', path="/v1/embeddings", engine=Engine())
-    assert out is REQUEST and pool.jobs == []
+    engine = Engine()
+    out, meter = await _keyed(PromptKeyer("m", FILES, Pool(TokenizeResult("none")),
+                                          EngineTokenizer()),
+                              body=b'{"input": "x"}', path="/v1/embeddings", engine=engine)
+    assert out is REQUEST and meter.outcomes == [] and engine.calls == 0
 
 
 async def test_the_shadow_samples_the_first_32_then_one_in_1024():

@@ -2,14 +2,17 @@
 rule 3): rendering a template is CPU-bound Python, so it runs in processes of its own, never on
 the loop and never in a thread.
 
-A lane is a ``ProcessPoolExecutor`` of one ``spawn`` process (safe on Windows and macOS),
-started at its first job or warm-up, alive for the server's life. A request goes to the lane
-its first prompt chunk names, so prompts that share a start (a system prompt, a history) meet
-the same PrefixStore. A lane holds at most :attr:`TokenizerPool.lane_depth` jobs; a request
-waits at most :attr:`TokenizerPool.timeout_seconds` for its answer (the job runs on and fills
-the store); a lane whose process died is started again after a pause that doubles from
+A lane is one ``spawn`` process (safe on Windows and macOS), started at its first job or
+warm-up and alive for the server's life. It dials the routing process back on a loopback port
+the pool listens on (with the pool's secret), and jobs and answers travel that one connection
+as length-prefixed pickles, answered in order: no thread, no queue but the socket, so a job's
+round trip is two socket writes and the lane's own work. A request goes to the lane its first
+prompt chunk names, so prompts that share a start (a system prompt, a history) meet the same
+PrefixStore. A lane holds at most :attr:`TokenizerPool.lane_depth` jobs; a request waits at
+most :attr:`TokenizerPool.timeout_seconds` for its answer (the job runs on and fills the
+store); a lane whose process died is started again after a pause that doubles from
 :attr:`TokenizerPool.restart_seconds` to :attr:`TokenizerPool.max_restart_seconds`. Nothing
-here is imported on a desktop: ``concurrent`` and ``multiprocessing`` load at the first lane.
+here is imported on a desktop: ``multiprocessing`` loads at the first lane.
 
 Holds: ``TokenizerPool`` (and its ``_Lane``).
 """
@@ -17,96 +20,150 @@ Holds: ``TokenizerPool`` (and its ``_Lane``).
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import importlib.util
 import logging
 import os
+import pickle
+import secrets
+import struct
 import time
 from typing import Any, Callable, ClassVar, Optional
 
 from omnia_infer.inference.serving.prompts.files import TokenizerFiles
-from omnia_infer.inference.serving.prompts.local import TokenizeJob, TokenizeResult, encode, warm
+from omnia_infer.inference.serving.prompts.local import TokenizeJob, TokenizeResult, encode
 
 _LOG = logging.getLogger(__name__)
+#: How long a lane's process may take to dial back before it is taken as broken.
+_START_SECONDS = 120.0
+
+
+class _LaneLost(Exception):
+    """A lane's process or its connection is gone."""
 
 
 class _Lane:
-    """One process, and what the loop knows of it: jobs pending, and whether it is broken."""
+    """One process, and what the loop knows of it: its connection, the jobs it holds, and
+    whether it is broken."""
 
     def __init__(self, index: int, pool: "TokenizerPool") -> None:
         self.index = index
         self._pool = pool
-        self._executor: Any = None
-        self.pending = 0
+        self.process: Any = None
+        self._writer: Optional[asyncio.StreamWriter] = None
+        self.starting: Optional[asyncio.Task] = None
+        self._reading: Optional[asyncio.Task] = None
+        #: The answers awaited, in the order the jobs were sent.
+        self._answers: collections.deque[asyncio.Future] = collections.deque()
         #: ``time.monotonic()`` before which a broken lane is not started again.
         self.broken_until = 0.0
         self._pause = pool.restart_seconds
 
-    def executor(self) -> Any:
-        if self._executor is None:
-            import multiprocessing
-            from concurrent.futures import ProcessPoolExecutor
-
-            self._executor = ProcessPoolExecutor(
-                max_workers=1, mp_context=multiprocessing.get_context("spawn"))
-        return self._executor
+    @property
+    def pending(self) -> int:
+        return len(self._answers)
 
     @property
     def broken(self) -> bool:
         return time.monotonic() < self.broken_until
 
-    def submit(self, entry: Callable[..., Any], argument: Any) -> "asyncio.Future[Any]":
-        """``entry(argument)`` in the lane's process, as an asyncio future counted pending
-        until it ends (whoever stopped waiting for it)."""
-        future = asyncio.wrap_future(self.executor().submit(entry, argument))
-        self.pending += 1
-        future.add_done_callback(self._ended)
-        return future
+    @property
+    def ready(self) -> bool:
+        return self._writer is not None
 
-    def _ended(self, future: "asyncio.Future[Any]") -> None:
-        self.pending -= 1
-        error = None if future.cancelled() else future.exception()
-        if error is None:
-            self._pause = self._pool.restart_seconds
-        elif self._dead(error):
-            self.broke(error)
+    def start(self) -> "asyncio.Task":
+        """Its process begun, in the background, unless it runs or is starting."""
+        if self.starting is None or (self.starting.done() and self._writer is None):
+            self.starting = asyncio.ensure_future(self._start())
+        return self.starting
 
-    @staticmethod
-    def _dead(error: BaseException) -> bool:
-        from concurrent.futures.process import BrokenProcessPool
+    async def _start(self) -> None:
+        import multiprocessing
 
-        return isinstance(error, BrokenProcessPool)
+        from omnia_infer.inference.serving.prompts.local import serve
+
+        port, secret = await self._pool.listening()
+        dialed = self._pool.expect(f"{secret}:{self.index}")
+        process = multiprocessing.get_context("spawn").Process(
+            target=serve, args=(port, f"{secret}:{self.index}", self._pool.entry_name),
+            name=f"omnia-infer tokenizer lane {self.index}", daemon=True)
+        process.start()
+        self.process = process
+        try:
+            reader, writer = await asyncio.wait_for(dialed, _START_SECONDS)
+        except BaseException:
+            self._end(process)
+            self.process = None
+            raise
+        self._writer = writer
+        self._reading = asyncio.ensure_future(self._read(reader))
+
+    def send(self, job: Any) -> "asyncio.Future[Any]":
+        """``job`` sent; its answer's future, in this lane's order.
+
+        Raises:
+            _LaneLost: its connection is gone.
+        """
+        if self._writer is None or self._writer.is_closing():
+            raise _LaneLost("not connected")
+        data = pickle.dumps(job, protocol=pickle.HIGHEST_PROTOCOL)
+        self._writer.write(struct.pack(">I", len(data)) + data)
+        answer: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._answers.append(answer)
+        return answer
+
+    async def _read(self, reader: asyncio.StreamReader) -> None:
+        try:
+            while True:
+                head = await reader.readexactly(4)
+                answer = pickle.loads(await reader.readexactly(struct.unpack(">I", head)[0]))
+                future = self._answers.popleft()
+                if not future.done():
+                    future.set_result(answer)
+                self._pause = self._pool.restart_seconds
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - any end of the stream: the lane is lost
+            self.broke(_LaneLost(f"its process ended ({type(exc).__name__})"))
 
     def broke(self, error: BaseException) -> None:
-        """Its process is gone: dropped, and not started again for a pause that doubles."""
-        if self._executor is None:
+        """Its process is gone: every awaited answer fails, and it is not started again for a
+        pause that doubles."""
+        if self._pool.closed:
             return
-        executor, self._executor = self._executor, None
-        executor.shutdown(wait=False, cancel_futures=True)
+        self._drop(error)
         self.broken_until = time.monotonic() + self._pause
-        _LOG.warning("tokenizer lane %d stopped (%s); starting it again in %.0f s", self.index,
-                     type(error).__name__, self._pause)
+        _LOG.warning("tokenizer lane %d stopped (%s); starting it again in %.1f s", self.index,
+                     error, self._pause)
         self._pause = min(self._pause * 2, self._pool.max_restart_seconds)
 
-    def warm(self, files: TokenizerFiles) -> None:
-        """Start the process and load ``files`` there, answering nothing."""
-        with contextlib.suppress(RuntimeError):  # shutting down, or broken: started later
-            self.executor().submit(warm, files).add_done_callback(_retrieved)
+    def _drop(self, error: BaseException) -> None:
+        writer, self._writer = self._writer, None
+        if writer is not None:
+            writer.close()
+        while self._answers:
+            future = self._answers.popleft()
+            if not future.done():
+                future.set_exception(_LaneLost(str(error)))
+                future.exception()  # read: a timed-out job's loss is nobody's error
+        if self.process is not None:
+            self._end(self.process)
+            self.process = None
 
-    def close(self) -> None:
-        """Stop its process now (a job still running is dropped) and reap it."""
-        if self._executor is None:
-            return
-        executor, self._executor = self._executor, None
-        for process in list(getattr(executor, "_processes", {}).values()):
-            process.terminate()
-        executor.shutdown(wait=True, cancel_futures=True)
+    @staticmethod
+    def _end(process: Any) -> None:
+        """Stop ``process`` and reap it (a lane's work never needs finishing)."""
+        if process.is_alive():
+            process.kill()
+        process.join(5.0)
 
-
-def _retrieved(future: Any) -> None:
-    """Reads a fire-and-forget job's outcome, so a failure is never reported as unread."""
-    if not future.cancelled():
-        future.exception()
+    async def close(self) -> None:
+        for task in (self.starting, self._reading):
+            if task is not None and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        self._drop(_LaneLost("closed"))
 
 
 class TokenizerPool:
@@ -123,8 +180,12 @@ class TokenizerPool:
         lane runs (a module-level function; the tests' own stand-ins)."""
         count = lanes if lanes is not None else max(1, min(4, (os.cpu_count() or 1) // 8))
         self._lanes = [_Lane(i, self) for i in range(max(1, count))]
-        self._entry = entry
-        self._closed = False
+        self.entry_name = "" if entry is encode else f"{entry.__module__}:{entry.__qualname__}"
+        self.closed = False
+        self._secret = secrets.token_hex(16)
+        self._server: Optional[asyncio.AbstractServer] = None
+        self._port = 0
+        self._dialing: dict[str, asyncio.Future] = {}
 
     @property
     def lanes(self) -> int:
@@ -139,47 +200,106 @@ class TokenizerPool:
     def lane(self, lane_key: int) -> _Lane:
         return self._lanes[lane_key % len(self._lanes)]
 
+    # --- the lanes' dial-back listener -----------------------------------------------------------
+    async def listening(self) -> tuple[int, str]:
+        """The loopback port the lanes dial, and the pool's secret (listening from the first
+        lane on)."""
+        if self._server is None:
+            self._server = await asyncio.start_server(self._dialed, "127.0.0.1", 0)
+            self._port = self._server.sockets[0].getsockname()[1]
+        return self._port, self._secret
+
+    def expect(self, said: str) -> "asyncio.Future":
+        """The connection of the lane that will say ``said``."""
+        future = asyncio.get_running_loop().create_future()
+        self._dialing[said] = future
+        return future
+
+    async def _dialed(self, reader: asyncio.StreamReader,
+                      writer: asyncio.StreamWriter) -> None:
+        """A lane's process dialing back: taken when it says what this pool awaits."""
+        try:
+            said = (await asyncio.wait_for(reader.readline(), 10.0)).decode("ascii").strip()
+        except (asyncio.TimeoutError, ValueError, ConnectionError):
+            said = ""
+        future = self._dialing.pop(said, None)
+        if future is None or future.done():
+            writer.close()
+            return
+        sock = writer.get_extra_info("socket")
+        if sock is not None:
+            import socket
+
+            with contextlib.suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        future.set_result((reader, writer))
+
+    # --- jobs ------------------------------------------------------------------------------------
     def warm(self, files: TokenizerFiles) -> None:
-        """Start every lane and load ``files`` in it, ahead of the first request."""
-        if not self._closed:
-            for lane in self._lanes:
-                lane.warm(files)
+        """Start every lane and load ``files`` there, ahead of the first request (in the
+        background; nothing without a running loop: the first job starts it then)."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        for lane in self._lanes:
+            asyncio.ensure_future(self._warm(lane, files))
+
+    async def _warm(self, lane: _Lane, files: TokenizerFiles) -> None:
+        if self.closed or lane.broken:
+            return
+        with contextlib.suppress(Exception):
+            await asyncio.shield(lane.start())
+        if lane.ready and not self.closed:
+            with contextlib.suppress(_LaneLost):
+                lane.send(files)
 
     async def submit(self, job: TokenizeJob, lane_key: int) -> TokenizeResult:
         """``job``'s answer from lane ``lane_key``, within :attr:`timeout_seconds`; else a
-        result of ``busy`` (the lane holds :attr:`lane_depth` jobs), ``timeout`` or
-        ``broken`` (its process is gone or restarting), and the route stays approximate."""
+        result of ``busy`` (the lane holds :attr:`lane_depth` jobs, or is still starting),
+        ``timeout`` or ``broken`` (its process is gone or restarting), and the route stays
+        approximate."""
         lane = self.lane(lane_key)
-        if self._closed or lane.broken:
+        if self.closed or lane.broken:
             return TokenizeResult("broken", detail="lane restarting")
+        if not lane.ready:
+            try:
+                await asyncio.wait_for(asyncio.shield(lane.start()), self.timeout_seconds)
+            except asyncio.TimeoutError:
+                return TokenizeResult("busy", detail="lane starting")
+            except Exception as exc:  # noqa: BLE001 - it did not start: broken
+                lane.broke(_LaneLost(type(exc).__name__))
+                return TokenizeResult("broken", detail="lane did not start")
         if lane.pending >= self.lane_depth:
             return TokenizeResult("busy", detail="lane full")
         try:
-            future = lane.submit(self._entry, job)
-        except RuntimeError as exc:  # its executor broke since: dropped, started again later
+            answer = lane.send(job)
+        except _LaneLost as exc:
             lane.broke(exc)
-            return TokenizeResult("broken", detail=type(exc).__name__)
+            return TokenizeResult("broken", detail="lane lost")
         try:
-            return await asyncio.wait_for(asyncio.shield(future), self.timeout_seconds)
+            return await asyncio.wait_for(asyncio.shield(answer), self.timeout_seconds)
         except asyncio.TimeoutError:
             return TokenizeResult("timeout", detail="no answer in time")
-        except Exception as exc:  # noqa: BLE001 - a lane's failure is never the request's
-            return TokenizeResult("broken", detail=type(exc).__name__)
+        except _LaneLost:
+            return TokenizeResult("broken", detail="lane lost")
 
     def populate(self, job: TokenizeJob, lane_key: int) -> None:
         """Encode and store ``job`` in the background (a partial's follow-up); dropped when
-        the lane is busy or broken."""
+        the lane is busy, broken or not running."""
         lane = self.lane(lane_key)
-        if self._closed or lane.broken or lane.pending >= self.lane_depth:
+        if self.closed or lane.broken or not lane.ready or lane.pending >= self.lane_depth:
             return
         try:
-            lane.submit(self._entry, job)
-        except RuntimeError as exc:
+            lane.send(job)
+        except _LaneLost as exc:
             lane.broke(exc)
 
     async def aclose(self) -> None:
-        """Stop every lane; their jobs are dropped."""
-        self._closed = True
+        """Stop every lane and reap its process; their jobs are dropped."""
+        self.closed = True
         for lane in self._lanes:
-            lane.close()
-        await asyncio.sleep(0)
+            await lane.close()
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()

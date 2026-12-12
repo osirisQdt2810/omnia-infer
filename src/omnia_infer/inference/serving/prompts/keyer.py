@@ -105,11 +105,8 @@ class PromptKeyer:
             return self._with(request, BlockKeys.of(self.model_id, block_tokens, given),
                               block_tokens, len(given))
         if self._local:
-            asked = TokenizeCall.body(path, body, self.model_id)
-            if asked is None:
-                return request
-            keyed = await self._locally(request, path, asked, block_tokens, meter,
-                                        engine, source)
+            keyed = await self._locally(request, path, body, block_tokens, meter, engine,
+                                        source)
             if keyed is not None:
                 return keyed
         if engine is None or source is None:
@@ -120,18 +117,20 @@ class PromptKeyer:
             return request
         return self._with(request, found[0], block_tokens, found[1])
 
-    async def _locally(self, request: "RouteRequest", path: str, asked: bytes,
+    async def _locally(self, request: "RouteRequest", path: str, body: bytes,
                        block_tokens: int, meter: KeyerMeter, engine: Optional["Engine"],
                        source: Optional["EngineKvEvents"]) -> Optional["RouteRequest"]:
-        """The lane's answer: the request keyed, or as it was (approximate); None when the
-        engine is to be asked instead."""
+        """The lane's answer: the request keyed, or as it was (approximate, or nothing to
+        tokenise); None when the engine is to be asked instead."""
         assert self._pool is not None and self.files is not None
-        job = TokenizeJob(self.files, self.model_id, path, asked, block_tokens,
+        job = TokenizeJob(self.files, self.model_id, path, body, block_tokens,
                           self.inline_chars)
         lane = request.chunks[0] if request.chunks else 0
         began = time.perf_counter()
         result = await self._pool.submit(job, lane)
         seconds = time.perf_counter() - began
+        if result.status == "none":
+            return request
         if result.status in _APPROXIMATE:
             meter.tokenized(_APPROXIMATE[result.status], seconds)
             return request
@@ -146,7 +145,9 @@ class PromptKeyer:
                 return request
         elif engine is not None and source is not None and source.tokenize_path \
                 and self._sample():
-            self._shadow(engine, source.tokenize_path, asked, result, block_tokens, meter)
+            asked = TokenizeCall.body(path, body, self.model_id)
+            if asked is not None:
+                self._shadow(engine, source.tokenize_path, asked, result, block_tokens, meter)
         return self._with(request, result.keys, block_tokens, result.prompt_tokens)
 
     @staticmethod

@@ -12,8 +12,9 @@ asked) and ``POST /tokenize`` (a deterministic fake tokenizer), over HTTP/1.1 wi
 With ``--kv-blocks`` it keeps a prefix cache (``FakePrefixCache``): each reply's usage says its
 cached tokens, ``/metrics`` carries vLLM's prefix-cache counters, a prompt's uncached tokens cost
 ``--prefill-ms-per-token`` each, and with ``--kv-events`` every change is published as vLLM
-publishes it. It is never in the catalog and never listed by
-``/admin/engines``: an agent runs it only when a launch names it.
+publishes it. With ``--tokenizer DIR`` (0.19, the ``[kv]`` extra) its ``/tokenize`` and its prefix
+cache read a real tokenizer and chat template from ``DIR``, as vLLM does. It is never in the catalog
+and never listed by ``/admin/engines``: an agent runs it only when a launch names it.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ class FakeEngineServer:
     def __init__(self, *, model: str = "fake", host: str = "127.0.0.1", port: int = 0,
                  load_seconds: float = 0.0, tokens: int = 8, tokens_per_s: float = 0.0,
                  kv_events: str = "", kv_blocks: int = 0, block_tokens: int = 16,
-                 prefill_ms_per_token: float = 0.0) -> None:
+                 prefill_ms_per_token: float = 0.0, tokenizer: str = "") -> None:
         """``kv_events``: the endpoint its prefix cache's KV events are published to ("":
         none); ``kv_blocks``: that cache's size in blocks (0: no prefix cache, nothing
         cached); ``prefill_ms_per_token``: what each uncached prompt token costs before the
@@ -62,6 +63,8 @@ class FakeEngineServer:
         self.cache = FakePrefixCache(kv_blocks, block_tokens) if kv_blocks > 0 else None
         #: Prompt tokens asked for, and of those found cached (vLLM's two counters).
         self.queries = self.hits = 0
+        #: ``--tokenizer``'s files read (None: the deterministic fake tokenizer).
+        self._tokenizer = self._local(tokenizer) if tokenizer else None
         #: Its open connections, closed when it stops (a client's keep-alive one among them).
         self._writers: set[asyncio.StreamWriter] = set()
 
@@ -136,11 +139,32 @@ class FakeEngineServer:
         elif method == "POST" and path == "/v1/chat/completions":
             await self._chat(writer, json.loads(body or b"{}"))
         elif method == "POST" and path == "/tokenize":
-            tokens = self.tokens_of(json.loads(body or b"{}"))
+            tokens = self.tokenized(json.loads(body or b"{}"))
             await self._send(writer, 200, {"count": len(tokens), "max_model_len": 1 << 20,
                                            "tokens": tokens})
         else:
             await self._send(writer, 404, {"error": {"message": "not found"}})
+
+    @staticmethod
+    def _local(directory: str):
+        from pathlib import Path
+
+        from omnia_infer.inference.serving.prompts.files import TokenizerFiles
+        from omnia_infer.inference.serving.prompts.local import LocalTokenizer
+
+        files = TokenizerFiles.of(Path(directory))
+        if files is None:
+            raise SystemExit(f"fake-engine: no tokenizer.json in {directory}")
+        return LocalTokenizer(files)
+
+    def tokenized(self, request: dict) -> list[int]:
+        """``request``'s tokens: ``--tokenizer``'s, else the fake tokenizer's."""
+        if self._tokenizer is None:
+            return self.tokens_of(request)
+        body = {k: v for k, v in request.items() if k not in ("stream", "max_tokens")}
+        if "messages" in body:
+            body.setdefault("add_special_tokens", False)
+        return self._tokenizer.ids(body)
 
     @staticmethod
     def tokens_of(request: dict) -> list[int]:
@@ -179,7 +203,7 @@ class FakeEngineServer:
         usage's prompt figures."""
         if self.cache is None:  # no prefix cache: no tokenizer either, as before 0.17
             return {"prompt_tokens": 1}
-        tokens = self.tokens_of(request)
+        tokens = self.tokenized(request)
         cached = self.cache.serve(tokens)
         self.queries += len(tokens)
         self.hits += cached
@@ -267,13 +291,17 @@ class FakeEngineCommand(Command):
         parser.add_argument("--block-tokens", type=int, default=16)
         parser.add_argument("--prefill-ms-per-token", type=float, default=0.0,
                             help="what each uncached prompt token costs before the first one")
+        parser.add_argument("--tokenizer", default="", metavar="DIR",
+                            help="tokenise with the tokenizer.json and chat template in DIR "
+                                 "(the [kv] extra)")
 
     def run(self, args: argparse.Namespace) -> int:
         server = FakeEngineServer(model=args.model, host=args.host, port=args.port,
                                   load_seconds=args.load_seconds, tokens=args.tokens,
                                   tokens_per_s=args.tokens_per_s, kv_events=args.kv_events,
                                   kv_blocks=args.kv_blocks, block_tokens=args.block_tokens,
-                                  prefill_ms_per_token=args.prefill_ms_per_token)
+                                  prefill_ms_per_token=args.prefill_ms_per_token,
+                                  tokenizer=args.tokenizer)
         with contextlib.suppress(KeyboardInterrupt):
             asyncio.run(server.serve())
         return 0

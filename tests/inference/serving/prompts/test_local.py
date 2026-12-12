@@ -107,16 +107,26 @@ def test_a_completion_is_its_prompt(byte_level, metaspace):
     assert with_bos.prompt_tokens == len(_whole(metaspace, body))
 
 
-@pytest.mark.parametrize("body, status", [
-    (b'{"messages": [{"role": "user", "content": [{"type": "text", "text": "x"}]}]}',
+@pytest.mark.parametrize("path, body, status", [
+    (CHAT, b'{"messages": [{"role": "user", "content": [{"type": "text", "text": "x"}]}]}',
      "unsupported"),
-    (b'{"prompt": ["a"]}', "unsupported"), (b"[1]", "unsupported"),
-    (b'{"prompt": "x", "add_special_tokens": "no"}', "unsupported"),
-    (b"not json", "error"),
+    ("/v1/completions", b'{"prompt": "x", "add_special_tokens": "no"}', "unsupported"),
+    ("/v1/completions", b'{"prompt": ["a"]}', "none"), (CHAT, b"[1]", "none"),
+    (CHAT, b"not json", "none"), ("/v1/embeddings", b'{"input": "x"}', "none"),
 ])
-def test_what_it_cannot_do_is_answered_never_raised(byte_level, body, status):
-    result = encode(TokenizeJob(byte_level, "m", CHAT, body, 16))
-    assert result.status == status and result.detail and "x" not in result.detail.split()
+def test_what_it_cannot_do_is_answered_never_raised(byte_level, path, body, status):
+    result = encode(TokenizeJob(byte_level, "m", path, body, 16))
+    assert result.status == status and "x" not in result.detail.split()
+    assert result.detail or status == "none"
+
+
+def test_a_failure_is_an_error_naming_no_text(byte_level, monkeypatch):
+    def broken(self, body):
+        raise RuntimeError("secret prompt text")
+
+    monkeypatch.setattr(LocalTokenizer, "text", broken)
+    result = encode(TokenizeJob(byte_level, "m", CHAT, _body("q"), 16))
+    assert result.status == "error" and result.detail == "RuntimeError"
 
 
 def test_a_template_that_raises_is_an_error(metaspace):

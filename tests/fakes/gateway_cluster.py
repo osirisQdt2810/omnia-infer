@@ -7,9 +7,11 @@ a real shared socket. Nothing waits on time: it is ready once every worker says 
 ``ClusterEngine`` is a replica's engine in the same loop (no model): it counts what it holds at
 once (in all, and per ``user``, the tenant's marker the tests put in each body), keeps the order
 requests reached it in, and can hold each one until the test lets it go (``step``).
-``seed_pool`` registers a pool of such replicas on the supervisor.
+``seed_pool`` registers a pool of such replicas on the supervisor; ``key_locally`` (0.19) makes
+its replicas stream KV events (as their index sees it) and its prompts keyed by the routing
+process's own tokenizer.
 
-Holds: ``ClusterEngine``, ``FakeGatewayCluster``, ``seed_pool``.
+Holds: ``ClusterEngine``, ``FakeGatewayCluster``, ``seed_pool``, ``key_locally``.
 """
 
 from __future__ import annotations
@@ -43,6 +45,13 @@ class ClusterEngine(FakeEngineServer):
         #: Each chat's ``user``, in the order it reached the engine.
         self.arrived: list[str] = []
         self.served = 0
+        #: ``/tokenize`` calls it was asked (0.19: only the routing process's shadow checks).
+        self.tokenize_calls = 0
+
+    async def _answer(self, writer, method: str, path: str, body: bytes) -> None:
+        if path == "/tokenize":
+            self.tokenize_calls += 1
+        await super()._answer(writer, method, path, body)
 
     async def _chat(self, writer: asyncio.StreamWriter, request: dict) -> None:
         user = str(request.get("user", ""))
@@ -113,6 +122,21 @@ async def seed_pool(container: Container, model: str, engines: list[ClusterEngin
         lambda kind, model_id, mode=None: ref if model_id == model
         else resolve(kind, model_id, mode))
     return pool
+
+
+def key_locally(pool: Any, files: Any, lanes: Any, block_tokens: int = 16) -> None:
+    """``pool``'s replicas stream KV events at ``block_tokens`` (their runs live in its index;
+    the engines' caches publish nothing, so the index learns by speculation) and its prompts
+    are keyed by ``lanes`` with ``files`` (D31); the engines' ``/tokenize`` is the fallback."""
+    from omnia_infer.core.process.loopback_port import LoopbackPort
+    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+    from omnia_infer.inference.serving.prompts import EngineTokenizer, PromptKeyer
+
+    pool.prompts = PromptKeyer(pool.model_id, files, lanes, EngineTokenizer())
+    for worker in pool.workers:  # where an in-process relay listens: nothing publishes there
+        worker.launch_spec = WorkerLaunch(("fake",), kv_events=EngineKvEvents(
+            f"tcp://127.0.0.1:{LoopbackPort.any_free()}", "vllm", "", "/tokenize"))
+        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", block_tokens)
 
 
 class FakeGatewayCluster:

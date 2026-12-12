@@ -61,3 +61,19 @@ def test_a_key_is_written_as_16_hex_digits_and_read_back():
     for bad in ("ff", "0x000000000000ff", "+000000000000000", "0000_00000000000", 5):
         with pytest.raises(ValueError):
             BlockKeys.parse(bad)
+
+
+def test_packed_ids_key_exactly_as_a_list():
+    """0.19: an ``array('I')`` (a tokenizer lane's ids) is packed once; the keys are the
+    same, a partial last block and the 2048-block bound included."""
+    import array
+    import random
+
+    rng = random.Random("packed-keys")
+    for _ in range(200):
+        size = rng.choice([1, 4, 16])
+        tokens = [rng.randrange(1 << 32) for _ in range(rng.randrange(0, 200))]
+        assert BlockKeys.of("m", size, array.array("I", tokens)) == BlockKeys.of("m", size,
+                                                                                 tokens)
+    long = list(range(16 * 2050))
+    assert BlockKeys.of("m", 16, array.array("I", long)) == BlockKeys.of("m", 16, long)

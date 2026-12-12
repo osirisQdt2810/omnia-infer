@@ -1,8 +1,8 @@
-"""``TokenizerPool`` over real ``spawn`` lanes: a job answered, sticky lanes, busy at the lane's
-depth, the timeout (the job runs on), a dead or killed lane process restarting after its pause,
-populate, and ``aclose`` reaping every process. Every pool is closed, its processes reaped,
-whatever a test asserts; waits are bounded by events (a job's answer), never by wall-clock
-throughput."""
+"""``TokenizerPool`` over real ``spawn`` lanes: a job answered, sticky lanes, busy while a lane
+starts and at its depth, the timeout (the job runs on), a dead or killed lane process restarting
+after its pause, a stranger dialing in refused, populate, and ``aclose`` reaping every process.
+Every pool is closed, its processes reaped, whatever a test asserts; waits are bounded by events (a
+job's answer), never by wall-clock throughput."""
 
 from __future__ import annotations
 
@@ -40,8 +40,7 @@ async def pools():
 
 
 def _processes(pool: TokenizerPool) -> list:
-    return [p for lane in pool._lanes if lane._executor is not None
-            for p in lane._executor._processes.values()]
+    return [lane.process for lane in pool._lanes if lane.process is not None]
 
 
 def test_available_needs_both_packages(monkeypatch):
@@ -87,7 +86,9 @@ async def test_a_job_answers_and_the_same_key_meets_the_same_process(pools, byte
 
 
 async def test_a_full_lane_is_busy_and_a_slow_job_times_out_but_runs_on(pools, byte_level):
-    pool = pools(lane_depth=1, timeout_seconds=0.05)
+    pool = pools(lane_depth=1, timeout_seconds=START)
+    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "ok"  # started
+    pool.timeout_seconds = 0.05
     slow = await pool.submit(_job(byte_level, millis=1500), lane_key=0)
     assert slow.status == "timeout"
     assert pool.lane(0).pending == 1
@@ -105,30 +106,48 @@ async def test_a_lane_whose_process_dies_restarts_after_its_pause(pools, byte_le
                  max_restart_seconds=0.4)
     assert (await pool.submit(_job(byte_level), lane_key=0)).status == "broken"
     lane = pool.lane(0)
-    assert lane.broken and lane._executor is None
+    assert lane.broken and lane.process is None
     assert (await pool.submit(_job(byte_level), lane_key=0)).status == "broken"
     while lane.broken:
         await asyncio.sleep(0.05)
-    pool._entry = slow_entry
+    pool.entry_name = f"{slow_entry.__module__}:{slow_entry.__qualname__}"
     assert (await pool.submit(_job(byte_level), lane_key=0)).status == "ok"
 
 
 async def test_a_killed_lane_process_is_started_again(pools, byte_level):
     pool = pools(timeout_seconds=START, restart_seconds=0.1)
     first = await pool.submit(_job(byte_level), lane_key=0)
+    lane = pool.lane(0)
     (process,) = _processes(pool)
     process.kill()
     process.join(START)
-    second = await pool.submit(_job(byte_level), lane_key=0)
-    lane = pool.lane(0)
-    if second.status == "ok":  # the pool noticed only at this submit's end
-        assert second.detail != first.detail
-    else:
-        assert second.status == "broken"
-        while lane.broken:
-            await asyncio.sleep(0.05)
-        third = await pool.submit(_job(byte_level), lane_key=0)
-        assert third.status == "ok" and third.detail != first.detail
+    while lane.ready:  # its connection's end is read on the loop
+        await asyncio.sleep(0.02)
+    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "broken"
+    while lane.broken:
+        await asyncio.sleep(0.02)
+    again = await pool.submit(_job(byte_level), lane_key=0)
+    assert again.status == "ok" and again.detail != first.detail
+    assert not process.is_alive()
+
+
+async def test_a_lane_still_starting_is_busy(pools, byte_level):
+    pool = pools(timeout_seconds=0.0001)
+    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "busy"
+    await pool.lane(0).starting
+    pool.timeout_seconds = START
+    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "ok"
+
+
+async def test_a_stranger_dialing_in_is_refused(pools, byte_level):
+    pool = pools(timeout_seconds=START)
+    await pool.submit(_job(byte_level), lane_key=0)
+    port, _secret = await pool.listening()
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(b"wrong:0\n")
+    assert await reader.read() == b""  # closed
+    writer.close()
+    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "ok"
 
 
 async def test_populate_runs_in_the_background(pools, byte_level):
@@ -155,8 +174,16 @@ async def test_aclose_reaps_every_process(byte_level):
 async def test_warm_starts_every_lane(pools, byte_level):
     pool = pools(2, timeout_seconds=START)
     pool.warm(byte_level)
-    assert len(_processes(pool)) in (0, 1, 2)  # started as the executors spawn
-    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "ok"
+    await asyncio.sleep(0)
+    await asyncio.gather(*(lane.starting for lane in pool._lanes))
+    assert len(_processes(pool)) == 2 and all(lane.ready for lane in pool._lanes)
+    assert (await pool.submit(_job(byte_level), lane_key=1)).status == "ok"
+
+
+def test_warm_without_a_loop_waits_for_the_first_job(byte_level):
+    pool = TokenizerPool(1)
+    pool.warm(byte_level)
+    assert pool.lane(0).starting is None
 
 
 def test_nothing_of_it_is_imported_until_a_lane_starts():

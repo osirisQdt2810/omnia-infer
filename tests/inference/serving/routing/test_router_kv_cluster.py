@@ -57,6 +57,13 @@ class Meter:
     def saturated(self, action): ...
 
 
+class _Keying:
+    def tokenized(self, outcome, seconds):
+        assert outcome == "local_ok", outcome
+
+    def tokens(self, cached, encoded): ...
+
+
 class Publisher:
     """The engine's PUB socket, as the agent hears it: every batch in order."""
 
@@ -88,7 +95,10 @@ def _bodies(seed: int) -> list[bytes]:
 class Cluster:
     """Two replicas' caches, their events relayed into one chooser's index as each is served."""
 
-    def __init__(self, blocks: int, precise: bool) -> None:
+    def __init__(self, blocks: int, precise: bool, local=None) -> None:
+        """``local``: ``(engine tokenizer, keyer)``: the engines tokenise with a real tokenizer
+        and the router keys prompts in its own lanes (0.19); else the fake tokenizer, keyed
+        from the engine's tokens."""
         self.routes = ModelRoutes(MODEL, "gpu", "text", "vllm", 2,
                                   RouteProfile.of(RoutingSettings()),
                                   AdmissionLimits(SLOTS, 16, 30.0, 300.0),
@@ -97,6 +107,7 @@ class Cluster:
         self.chooser = RouteChooser(model=MODEL)
         self.feed = KvFeed(lambda: ())
         self.precise = precise
+        self.local = local
         self.publishers = [Publisher() for _ in KEYS]
         self.caches = [FakePrefixCache(blocks, BLOCK, p) for p in self.publishers]
         self.streams = [KvStream(KvRun(k.split("/")[0], 1, MODEL,
@@ -123,11 +134,18 @@ class Cluster:
         as given."""
         counts = {k: ReplicaCount(loads[i], max(0, loads[i] - SLOTS))
                   for i, k in enumerate(KEYS)}
-        tokens = FakeEngineServer.tokens_of(json.loads(body))
         request = RouteRequest.of(body, {})
-        if self.precise:
-            request = RouteRequest(request.chunks, request.session,
-                                   BlockKeys.of(MODEL, BLOCK, tokens), BLOCK, len(tokens))
+        if self.local is not None:
+            engine, keyer = self.local
+            tokens = engine.ids({**json.loads(body), "add_special_tokens": False})
+            request = await keyer.keyed(request, "/v1/chat/completions", body, engine=None,
+                                        source=None, block_tokens=BLOCK, meter=_Keying())
+            assert request.blocks == BlockKeys.of(MODEL, BLOCK, tokens)  # exact, every time
+        else:
+            tokens = FakeEngineServer.tokens_of(json.loads(body))
+            if self.precise:
+                request = RouteRequest(request.chunks, request.session,
+                                       BlockKeys.of(MODEL, BLOCK, tokens), BLOCK, len(tokens))
         index = KEYS.index(self.chooser.choose(self.routes, counts, request, Meter()))
         cached = self.caches[index].serve(tokens)
         if self.precise:
@@ -195,3 +213,54 @@ async def test_over_a_seeded_workload_precise_routing_is_never_worse():
 async def test_the_same_seed_gives_the_same_numbers():
     assert _bodies(3) == _bodies(3) and _bodies(3) != _bodies(4)
     assert await _run(1, TIGHT, precise=True) == await _run(1, TIGHT, precise=True)
+
+
+async def test_keyed_in_the_routing_process_it_routes_as_keyed_from_the_engines_tokens(
+        tmp_path):
+    """0.19 (D31): the same workload, the engines tokenising with a real tokenizer; keyed in
+    the routing process's own lane (the real local pipeline, in process), every request's keys
+    are exactly the engine's, so every choice, hit and prefill is the same as keyed from the
+    engine's own tokens, on every seed."""
+    import pytest
+
+    pytest.importorskip("tokenizers")
+    from omnia_infer.inference.serving.prompts import (
+        EngineTokenizer,
+        LocalTokenizer,
+        PromptKeyer,
+        TokenizerFiles,
+    )
+    from tests.fakes.tokenizer_files import InlineLanes, build
+
+    files = TokenizerFiles.of(build("byte_level", tmp_path / "tokenizer"))
+    engine = LocalTokenizer(files)
+
+    class EngineTokens(Cluster):
+        async def send(self, body, loads=(0, 0)):
+            counts = {k: ReplicaCount(loads[i], max(0, loads[i] - SLOTS))
+                      for i, k in enumerate(KEYS)}
+            tokens = engine.ids({**json.loads(body), "add_special_tokens": False})
+            base = RouteRequest.of(body, {})
+            request = RouteRequest(base.chunks, base.session, BlockKeys.of(MODEL, BLOCK, tokens),
+                                   BLOCK, len(tokens))
+            index = KEYS.index(self.chooser.choose(self.routes, counts, request, Meter()))
+            cached = self.caches[index].serve(tokens)
+            await self.apply(index)
+            return index, len(tokens), cached
+
+    for seed in SEEDS:
+        runs = []
+        for cluster in (EngineTokens(TIGHT, True),
+                        Cluster(TIGHT, True, (engine, PromptKeyer(
+                            MODEL, files, InlineLanes(), EngineTokenizer())))):
+            await cluster.start()
+            in_flight: collections.deque[int] = collections.deque()
+            out = []
+            for body in _bodies(seed)[:200]:
+                if len(in_flight) >= IN_FLIGHT:
+                    in_flight.popleft()
+                loads = collections.Counter(in_flight)
+                out.append(await cluster.send(body, (loads[0], loads[1])))
+                in_flight.append(out[-1][0])
+            runs.append(out)
+        assert runs[0] == runs[1]
