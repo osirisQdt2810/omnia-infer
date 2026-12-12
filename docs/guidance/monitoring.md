@@ -33,9 +33,16 @@ enough; it never needs an admin one). It counts:
   copies say their caches hold: the changes
   they reported (`omnia_infer_kv_events_total`) and how much omnia-infer knows of now
   (`omnia_infer_kv_index_blocks`); the prompt blocks the chosen copy held, or not
-  (`omnia_infer_router_prefix_blocks_total`); the times a prompt was measured by a copy before
-  choosing, and how long that took (`omnia_infer_router_tokenize_total`, `ok` or why not, and
-  `omnia_infer_router_tokenize_seconds`); and, for each answer that says it, the prompt tokens
+  (`omnia_infer_router_prefix_blocks_total`); the times a prompt was measured before choosing,
+  and how long that took (`omnia_infer_router_tokenize_total` and
+  `omnia_infer_router_tokenize_seconds`): by a copy (`ok`, or why not), or, with the tokenizer
+  extra, by omnia-infer itself (`local_ok`; `local_partial`: only the start it had seen before
+  was measured at once, the rest just after; `local_unsupported`: a request it leaves to the
+  copy; `local_busy`, `local_timeout`, `local_error`: it was too busy or restarting, and the
+  request was spread without its tokens; `local_mismatch`: its measurement differed from a
+  copy's, and the copies measure that model from then on); how much of each prompt it had seen
+  before (`omnia_infer_tokenizer_tokens_total`, `cached` and `encoded`: the share it could skip
+  is cached / (cached + encoded)); and, for each answer that says it, the prompt tokens
   omnia-infer expected cached beside those the copy really had cached
   (`omnia_infer_router_cached_tokens_total`, `predicted` and `reported`, with
   `omnia_infer_router_prompt_tokens_total`: the cache hit rate is reported / prompt). These

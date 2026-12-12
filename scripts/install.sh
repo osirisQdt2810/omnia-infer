@@ -7,6 +7,9 @@
 # no platform-specific extra to choose here any more, and no separate `apple`/`nvidia`/`stt`
 # install step.
 #
+# The [kv] extra (tokenizers, jinja2) is a server's: with it the gateway tokenises prompts itself for
+# cache-aware routing (0.19). Omnia's own desktop install never takes it.
+#
 # Environment: PYTHON (default python3), VENV (default .venv).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,7 +18,7 @@ VENV="${VENV:-.venv}"
 
 [ -d "$VENV" ] || "$PYTHON" -m venv "$VENV"
 "$VENV/bin/pip" install -q --upgrade pip wheel
-"$VENV/bin/pip" install -q -e ".[dev]"
+"$VENV/bin/pip" install -q -e ".[dev,kv]"
 
 echo "installed into $VENV — next: $VENV/bin/omnia-infer serve, then prepare and choose a"
 echo "model through the admin API (an admin token's own GET/POST/PUT /admin/... routes)"
