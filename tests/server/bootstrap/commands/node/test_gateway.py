@@ -20,6 +20,7 @@ from omnia_infer.server.api.agent_app import AgentApp
 from omnia_infer.server.bootstrap.commands.node.gateway import (
     COMMAND_ENV,
     SECRET_ENV,
+    AcceptWatch,
     GatewayCommand,
     GatewayWorkerProcess,
 )
@@ -192,23 +193,23 @@ async def test_a_worker_run_in_process_serves_health_relays_the_rest_and_drains(
         await supervisor.stop()
 
 
-def test_on_windows_a_worker_runs_a_selector_loop_never_the_proactor(tmp_path, monkeypatch):
+async def test_a_listening_socket_the_loop_gave_up_is_seen_and_still_logged(caplog):
     """Found on CI's Windows leg: the proactor closed the shared socket for good on a queued
-    connection reset (``WinError 64``) when a sibling was killed, and its worker accepted
-    nothing more. A selector loop logs it and accepts on."""
-    assert GatewayWorkerProcess.loop_factory("nt") is asyncio.SelectorEventLoop
-    assert GatewayWorkerProcess.loop_factory("posix") is None
-    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
-    seen = []
-
-    async def run():
-        seen.append(type(asyncio.get_running_loop()))
-        return 7
-
-    monkeypatch.setattr(worker, "_run", run)
-    monkeypatch.setattr(GatewayWorkerProcess, "loop_factory",
-                        staticmethod(lambda os_name=os.name: asyncio.SelectorEventLoop))
-    assert worker.run() == 7 and issubclass(seen[0], asyncio.SelectorEventLoop)
+    connection reset (``WinError 64``) when a sibling was killed. The worker sees it (and
+    exits, to be started again); any other loop error is only passed on."""
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    watch = AcceptWatch()
+    watch.install(loop)
+    try:
+        loop.call_exception_handler({"message": "something else", "exception": OSError()})
+        assert not watch.lost.is_set()
+        loop.call_exception_handler({"message": AcceptWatch.MESSAGE,
+                                     "exception": OSError(64, "netname deleted")})
+        assert watch.lost.is_set()
+        assert sum("Accept failed" in r.getMessage() for r in caplog.records) == 1
+    finally:
+        loop.set_exception_handler(previous)
 
 
 async def test_a_worker_going_reports_what_its_last_requests_spent(monkeypatch, caplog):

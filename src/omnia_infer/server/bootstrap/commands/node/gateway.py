@@ -2,14 +2,15 @@
 when ``[gateway] workers`` is above 1; its contract is
 ``contracts/omnia/gateway/v1/PROCESS.md``.
 
-Holds: ``GatewayCommand`` (the command, and the argv ``serve`` starts it with) and
-``GatewayWorkerProcess`` (the worker's composition root: its channel to the supervisor, the
-route table it watches, its quota gate, its ``InferenceService`` over a ``BrokeredForwarder``
+Holds: ``GatewayCommand`` (the command, and the argv ``serve`` starts it with),
+``AcceptWatch`` (whether the loop gave up the listening socket) and ``GatewayWorkerProcess``
+(the worker's composition root: its channel to the supervisor, the route table it watches, its
+quota gate, its ``InferenceService`` over a ``BrokeredForwarder``
 and a ``TableResolver``, its hot app beside the relay, and uvicorn on the shared socket).
 
 The run's secret comes in ``OMNIA_INFER_GATEWAY_SECRET``, never in argv, and is removed from the
 environment once read. It takes no home lock: the supervisor holds it. Exit codes: 0 drained (or
-its supervisor gone), 2 refused, 1 failed.
+its supervisor gone), 2 refused, 1 failed (its listening socket lost among them).
 """
 
 from __future__ import annotations
@@ -40,6 +41,32 @@ _LOG = logging.getLogger(__name__)
 SECRET_ENV = "OMNIA_INFER_GATEWAY_SECRET"
 #: A JSON argv prefix a supervisor starts workers with instead of its own Python (test only).
 COMMAND_ENV = "OMNIA_INFER_GATEWAY_COMMAND"
+
+
+class AcceptWatch:
+    """Whether the event loop gave up the listening socket. Windows' proactor loop closes a
+    listening socket for good on any accept error, and on the shared socket a connection reset
+    while queued (a sibling killed with it half accepted: ``WinError 64``) is one: the worker
+    would live on accepting nothing. Seen, it finishes what it holds and exits non-zero, and
+    its supervisor starts it again."""
+
+    MESSAGE = "Accept failed on a socket"
+
+    def __init__(self) -> None:
+        self.lost = asyncio.Event()
+        self._previous: Optional[Callable[[asyncio.AbstractEventLoop, dict], object]] = None
+
+    def install(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._previous = loop.get_exception_handler()
+        loop.set_exception_handler(self._handle)
+
+    def _handle(self, loop: asyncio.AbstractEventLoop, context: dict) -> None:
+        if context.get("message") == self.MESSAGE:
+            self.lost.set()
+        if self._previous is not None:
+            self._previous(loop, context)
+        else:
+            loop.default_exception_handler(context)
 
 
 class GatewayCommand(Command):
@@ -109,26 +136,7 @@ class GatewayWorkerProcess:
 
     def run(self) -> int:
         """Until drained, or its supervisor is gone; the exit code."""
-        factory = self.loop_factory()
-        if factory is None:
-            return asyncio.run(self._run())
-        loop = factory()
-        try:
-            asyncio.set_event_loop(loop)
-            return loop.run_until_complete(self._run())
-        finally:
-            loop.run_until_complete(loop.shutdown_asyncgens())
-            asyncio.set_event_loop(None)
-            loop.close()
-
-    @staticmethod
-    def loop_factory(os_name: str = os.name) -> Optional[Callable[[], asyncio.AbstractEventLoop]]:
-        """Its event loop's class: on Windows a selector loop, never the proactor (None: the
-        default). The proactor closes a listening socket for good on any accept error, and on
-        the shared socket a connection reset while queued (a sibling killed with it half
-        accepted: ``WinError 64``) is one, so the worker would live on accepting nothing. A
-        selector loop logs it and accepts on."""
-        return asyncio.SelectorEventLoop if os_name == "nt" else None
+        return asyncio.run(self._run())
 
     async def _run(self) -> int:
         import omnia_infer
@@ -214,8 +222,11 @@ class GatewayWorkerProcess:
             PathSplit.of(hot, relay, process.took), lifespan="off", log_config=None,
             access_log=False, timeout_graceful_shutdown=None))
         channel.on_drain(lambda: setattr(server, "should_exit", True))
+        accepting = AcceptWatch()
+        accepting.install(asyncio.get_running_loop())
         serving = asyncio.ensure_future(server.serve(sockets=[listening]))
-        waits = {serving, asyncio.ensure_future(channel.closed()), watching}
+        waits = {serving, asyncio.ensure_future(channel.closed()), watching,
+                 asyncio.ensure_future(accepting.lost.wait())}
         if leases is not None:
             waits.add(asyncio.ensure_future(leases.refused.wait()))
         try:
@@ -226,6 +237,9 @@ class GatewayWorkerProcess:
             await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
             server.should_exit = True  # drained, the supervisor gone, or refused: finish
             await serving
+            if accepting.lost.is_set():  # started again by the supervisor, on a fresh socket
+                return Failure(f"gateway {self.worker_id}: its listening socket failed",
+                               code="gateway_listener_lost").report()
             channel.bye(0)
             ended = self._ended(watching)
             if isinstance(ended, PermissionError) or (leases is not None
