@@ -72,6 +72,16 @@ hold across all workers exactly as in one process. It is off until `[gateway] wo
 - **Chaos:** one of four workers killed under 64 clients: 3 requests failed (its own), it was
   back in 2.3 s, and every later request succeeded.
 
+### Known issue
+
+- **Windows, with workers:** a worker that crashes (or is ended from Task Manager) while it
+  waits on the shared socket can leave that socket refusing every process's accept, fresh
+  workers included, until omnia-infer is restarted: Python's Windows event loop gives up a
+  listening socket on an accept error (`WinError 64`), which a killed sibling (and, more
+  rarely, a client resetting a connection being accepted) causes. Reproduced on a Windows
+  machine; a selector loop avoided it but stalled other connections. `serve` warns when workers are set on Windows; Linux and macOS are not
+  affected. A per-connection handoff from the supervisor on Windows is the follow-up.
+
 ### Not in this release
 
 - Late binding (one waiting room per model in front of the router): it would change what the

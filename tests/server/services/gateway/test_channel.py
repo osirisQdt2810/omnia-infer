@@ -261,6 +261,16 @@ async def test_a_scrape_with_no_ready_worker_pulls_nothing(channel):
     assert await channel.families() == []
 
 
+async def test_a_worker_connecting_after_drain_is_told_to_drain_at_once(channel):
+    """Found on Windows: a worker started again just before the shutdown connected after the
+    drain and was never told, so the supervisor waited for it for good."""
+    channel.drain_all()
+    worker = await Worker.connect(channel.port)
+    assert isinstance(await worker.read(), Welcome)
+    assert await worker.next(Drain) == Drain()
+    worker.close()
+
+
 async def test_drain_is_told_to_every_worker_and_bye_is_heard(channel):
     worker = await Worker.connect(channel.port)
     await worker.read()

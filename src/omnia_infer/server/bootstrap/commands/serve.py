@@ -76,8 +76,9 @@ class ServeCommand(Command):
         return enforced
 
     @staticmethod
-    def workers(flag, config_file) -> int:
-        """``--workers``, else ``[gateway] workers``; a warning above the CPU count less one.
+    def workers(flag, config_file, *, os_name: str = os.name) -> int:
+        """``--workers``, else ``[gateway] workers``; a warning above the CPU count less one,
+        and on Windows (a worker that crashes there can leave the others unable to accept).
 
         Raises:
             ConfigError: it is not a whole number from 1 to 32.
@@ -90,6 +91,9 @@ class ServeCommand(Command):
         if workers > 1 and workers > cpus - 1:
             _LOG.warning("%d gateway workers on %d CPUs: leave one for the supervisor (at most "
                          "%d)", workers, cpus, max(1, cpus - 1))
+        if workers > 1 and os_name == "nt":
+            _LOG.warning("gateway workers on Windows: if one crashes, the others may stop "
+                         "accepting connections until omnia-infer is restarted")
         return workers
 
     def run(self, args: argparse.Namespace) -> int:

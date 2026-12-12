@@ -299,6 +299,10 @@ there.
   (after 1 second, then longer if it keeps crashing, up to 30 seconds).
 - **A client that keeps one connection stays on one worker.** A few heavy clients that each hold
   a single connection can leave the workers uneven; many clients spread out evenly.
+- **On Windows, a crashed worker can stop the others.** There, if one worker crashes or is
+  stopped from Task Manager, the other workers may stop taking new connections until you
+  restart omnia-infer (omnia-infer warns about it at start). On a Windows server that must stay
+  up unattended, leave it at 1.
 - **Leave it at 1 on a desktop.** Omnia on your own computer sends a few requests at a time: one
   process is the fastest there, and it is what Omnia starts.
 

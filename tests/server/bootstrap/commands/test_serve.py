@@ -75,3 +75,16 @@ def test_workers_come_from_the_flag_else_the_config_else_one(tmp_path, caplog):
     assert ServeCommand.workers(min(32, cpus + 1), home / "config.toml") == min(32, cpus + 1)
     assert any("leave one for the supervisor" in r.getMessage() for r in caplog.records) \
         or cpus + 1 > 32
+
+
+def test_workers_on_windows_warn_that_a_crash_can_stop_the_others(tmp_path, caplog):
+    from omnia_infer.server.bootstrap.commands.serve import ServeCommand
+
+    config = tmp_path / "config.toml"
+    config.write_text("[gateway]\nworkers = 2\n", encoding="utf-8")
+    assert ServeCommand.workers(None, config, os_name="nt") == 2
+    assert any("on Windows" in r.getMessage() for r in caplog.records)
+    caplog.clear()
+    ServeCommand.workers(None, config, os_name="posix")
+    ServeCommand.workers(1, config, os_name="nt")
+    assert not any("on Windows" in r.getMessage() for r in caplog.records)

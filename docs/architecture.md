@@ -865,7 +865,11 @@ them; a client's keep-alive connection stays on its worker).
 *A worker's loss.* A worker that exits, or misses the supervisor's 1 s pings for 5 s (fenced,
 killed), is started again after 1 s, doubling to 30 s while it keeps failing. The supervisor
 releases every ticket it held at once (`AdmissionBroker.forget`), so the rooms and slots never
-leak; its own clients' connections drop, and every other worker serves on. On `SIGTERM` the
+leak; its own clients' connections drop, and every other worker serves on (on Linux and macOS:
+on Windows a worker killed while its overlapped accept is pending leaves the shared socket
+refusing every process's accept until a restart, a known issue of 0.18 that `serve` warns about;
+the follow-up is a per-connection handoff from the supervisor there). A worker that connects
+after the drain began is told to drain as it connects. On `SIGTERM` the
 supervisor drains the workers first (each stops accepting, finishes what it holds, says `Bye`),
 then stops its own server and the replicas.
 

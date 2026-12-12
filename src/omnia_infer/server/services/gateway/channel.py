@@ -123,6 +123,8 @@ class GatewayChannel:
         self._metrics = metrics
         self._clock = clock
         self._sessions: dict[str, WorkerSession] = {}
+        #: Drain was told: a worker that connects from now on is told it at once.
+        self._draining = False
         self._server: Optional[asyncio.Server] = None
         self._pull = 0
         self._ping = 0
@@ -154,7 +156,9 @@ class GatewayChannel:
         return {worker_id for worker_id, s in self._sessions.items() if s.ready}
 
     def drain_all(self) -> None:
-        """Tell every worker to drain: stop accepting, finish, say ``Bye``, exit."""
+        """Tell every worker to drain: stop accepting, finish, say ``Bye``, exit; one that
+        connects later (started just before) is told as it connects."""
+        self._draining = True
         for session in self._sessions.values():
             session.draining = True
             session.send(Drain())
@@ -240,6 +244,9 @@ class GatewayChannel:
         self._sessions[hello.worker_id] = session
         session.send(self._welcome(hello.pid))
         _LOG.info("gateway worker %s connected (pid %d)", hello.worker_id, hello.pid)
+        if self._draining:
+            session.draining = True
+            session.send(Drain())
         return session
 
     async def _pinging(self, session: WorkerSession) -> None:
