@@ -3,8 +3,9 @@ TTFT past its SLO (D23). One replica of two slots on an ``omnia-infer fake-engin
 (about 100 ms a request); a ``noisy`` tenant runs 40 closed-loop clients (whole replies: the
 fake engine runs any number at once, so the pool's two slots stand for the engine's own
 limit), a ``quiet`` one 30 streamed requests in a row (each holding its slot to its end).
-With ``[tenants]`` quiet is never refused and its p99 TTFT stays within 3 service times; with
-tenancy off (the control) it is refused or waits more than 5 (so
+With ``[tenants]`` quiet is never refused and at most 4 noisy replies finish while any quiet
+request waits for its first chunk (an order, not a wall-clock time: a busy runner once pushed a
+p99 bound over); with tenancy off (the control) it is refused or waits behind 8 or more (so
 the test is not vacuous); noisy is still served meanwhile; and the fair room ends with every slot
 back (none lost to a stream). That no slot idles while a request waits is the fair rooms'
 property test (``replicas/test_fairness_properties.py``), not a throughput measured here, which
@@ -16,7 +17,6 @@ import asyncio
 import json
 import socket
 import sys
-import time
 
 import pytest
 
@@ -120,12 +120,14 @@ async def _run(service: InferenceService) -> dict:
             except QueueFullFailure:
                 await asyncio.sleep(0.05)  # a refused client waits a little, then asks again
 
-    async def quiet() -> tuple[list[float], int]:
-        ttfts, refused = [], 0
+    async def quiet() -> tuple[list[int], int]:
+        # How many noisy replies finished while each quiet request waited for its first chunk:
+        # an order, not a time, so a slow or busy runner cannot change it.
+        overtaken, refused = [], 0
         stream = json.dumps({"model": "fake", "stream": True,
                              "messages": [{"role": "user", "content": "q"}]}).encode()
         for _ in range(QUIET_REQUESTS):
-            began = time.monotonic()
+            began = noisy_done
             try:
                 forwarded = await _as("quiet", lambda: service.call(
                     "text", UpstreamCall("POST", CHAT, stream, streaming=True)))
@@ -135,20 +137,19 @@ async def _run(service: InferenceService) -> dict:
                 continue
             first = None
             async for _chunk in StreamRelay.chunks(forwarded):
-                first = first or time.monotonic()
-            ttfts.append(first - began)
-        return ttfts, refused
+                first = noisy_done if first is None else first
+            overtaken.append(first - began)
+        return overtaken, refused
 
     clients = [asyncio.create_task(noisy()) for _ in range(NOISY_CLIENTS)]
     await asyncio.sleep(0.5)  # the room fills first
     before = noisy_done
-    ttfts, refused = await quiet()
+    overtaken, refused = await quiet()
     done = noisy_done - before
     stop.set()
     await asyncio.gather(*clients)
-    ttfts.sort()
-    return {"p99": ttfts[min(len(ttfts) - 1, int(0.99 * len(ttfts)))] if ttfts else None,
-            "served": len(ttfts), "refused": refused, "noisy_done": done}
+    return {"overtaken": max(overtaken, default=None), "served": len(overtaken),
+            "refused": refused, "noisy_done": done}
 
 
 @pytest.mark.timeout(120)
@@ -156,9 +157,11 @@ async def test_a_noisy_tenant_cannot_push_a_quiet_one_past_its_slo(engine, tmp_p
     service, pool = _service(engine, tmp_path, tenancy=True)
     fair = await _run(service)
     control = await _run(_service(engine, tmp_path, tenancy=False)[0])
+    # Fair: never refused, and served within the slots' next turns (2 slots: at most a few noisy
+    # replies finish first). Without fairness it waits behind the 16-deep room, or is refused.
     assert fair["refused"] == 0 and fair["served"] == QUIET_REQUESTS, fair
-    assert fair["p99"] <= 3 * SERVICE_SECONDS, fair
+    assert fair["overtaken"] <= 4, fair
     assert fair["noisy_done"] > 0, fair
-    assert control["refused"] > 0 or control["p99"] > 5 * SERVICE_SECONDS, control
+    assert control["refused"] > 0 or control["overtaken"] >= 8, control
     [queue] = pool._queues
     assert (queue.in_flight, queue.waiting, queue._streams, queue._free) == (0, 0, 0, 2)
