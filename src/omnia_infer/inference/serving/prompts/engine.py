@@ -1,11 +1,12 @@
-"""The engine tokenises for the router (D26): before a route, the pool asks one replica's own
-``/tokenize``, which renders the chat template exactly as the request will be, and keys the
-tokens it answers with omnia's block keys (D25). The gateway carries no tokenizer (D15).
+"""The engine tokenises for the router (D26), the fallback since 0.19 (D31): the pool asks one
+replica's own ``/tokenize``, which renders the chat template exactly as the request will be, and
+keys the tokens it answers with omnia's block keys (D25).
 
 Holds: ``TokenizeCall`` (pure: what a request asks the engine to tokenise, and what its answer
-reads as; pinned by ``contracts/conformance/kv/v1/render/`` and ``tokenizer/``), ``Engine`` (what
-is asked: a replica, or a gateway worker's way to one, 0.18) and ``PromptTokenizer`` (the call
-itself, within :attr:`PromptTokenizer.timeout_seconds`).
+reads as; pinned by ``contracts/conformance/kv/v1/render/`` and ``tokenizer/``; the local
+tokenizer renders the same body), ``Engine`` (what is asked: a replica), ``TokenizeMeter``
+(what a call records; ``RefMeter`` satisfies it) and ``EngineTokenizer`` (the call itself,
+within :attr:`EngineTokenizer.timeout_seconds`).
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ from omnia_infer.inference.engines.kv import BlockKeys
 
 if TYPE_CHECKING:
     from omnia_infer.inference.engines.kv import EngineKvEvents
-    from omnia_infer.inference.serving.metrics import RefMeter
 
 _UINT32 = 2 ** 32
 #: A chat request's fields that change what its template renders, forwarded as they are.
@@ -112,15 +112,20 @@ class TokenizeCall:
 
 
 class Engine(Protocol):
-    """Where a prompt is sent to be tokenised: a replica (``Worker.send``), or a gateway
-    worker's way to one."""
+    """Where a prompt is sent to be tokenised: a replica (``Worker.send``)."""
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> Any:
         """The engine's reply, read whole."""
         ...
 
 
-class PromptTokenizer:
+class TokenizeMeter(Protocol):
+    """What a tokenize records; the prompts package never imports the serving metrics."""
+
+    def tokenized(self, outcome: str, seconds: float) -> None: ...
+
+
+class EngineTokenizer:
     """Asks a replica's engine for a prompt's tokens and keys them, within
     :attr:`timeout_seconds`; every call counted by its outcome."""
 
@@ -128,7 +133,7 @@ class PromptTokenizer:
 
     async def blocks(self, worker: Engine, source: "EngineKvEvents", path: str, body: bytes,
                      model: str, block_tokens: int,
-                     meter: "RefMeter") -> Optional[tuple[tuple[int, ...], int]]:
+                     meter: "TokenizeMeter") -> Optional[tuple[tuple[int, ...], int]]:
         """``(the prompt's block keys, its tokens)``; None when there is nothing to ask, or the
         engine did not answer well in time (``timeout``, ``error``, ``unread``)."""
         tokens = TokenizeCall.given_tokens(path, body)

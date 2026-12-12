@@ -226,13 +226,13 @@ def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
     every tokenize call of the pool is timed into ``tokenize``."""
     from omnia_infer.devices import Device
     from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
-    from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer
+    from omnia_infer.inference.serving.prompts.engine import EngineTokenizer
 
     for index, (worker, port) in enumerate(zip(pool.workers, kv_ports, strict=True)):
         worker.launch_spec = WorkerLaunch(("fake-engine",), kv_events=EngineKvEvents(
             f"tcp://127.0.0.1:{port}", "vllm", "", "/tokenize"))
         worker._device = Device(backend="cpu", index=index, name="cpu", memory_total_mib=0)
-    asked = PromptTokenizer._ask
+    asked = EngineTokenizer._ask
 
     async def timed(self, *args):
         began = time.perf_counter()
@@ -241,7 +241,7 @@ def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
         finally:
             tokenize.append(time.perf_counter() - began)
 
-    PromptTokenizer._ask = timed
+    EngineTokenizer._ask = timed
 
 
 def _ingest_rate(blocks: int = 50_000) -> float:

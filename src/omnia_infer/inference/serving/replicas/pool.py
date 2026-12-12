@@ -68,9 +68,9 @@ from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.inference.agents import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
+from omnia_infer.inference.serving.prompts.engine import EngineTokenizer, TokenizeCall
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue, Slot
-from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
 from omnia_infer.inference.serving.routing.request import RouteRequest
@@ -154,7 +154,7 @@ class WorkerPool:
         self.ref: Optional[ModelRef] = None
         self.route_source: Optional["RouteTableSource"] = None
         self.chooser = RouteChooser(model=model_id)
-        self._tokenizer = PromptTokenizer()
+        self._tokenizer = EngineTokenizer()
         self.resend_unsent = resend_unsent
         self.fair_queues = fair_queues
         self._workers: list[Worker] = []

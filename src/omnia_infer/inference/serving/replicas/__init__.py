@@ -9,8 +9,6 @@
                       load; fair across tenants under tenancy
     fairness.py       Flow, FairOrder, FairShare (+ Ticket, Place): fair admission within a
                       waiting room (SFQ over tenants, strict priority, displacement); stdlib only
-    tokens.py         TokenizeCall, PromptTokenizer: a prompt tokenised by its engine for the
-                      router (D26)
     forwarding.py     ForwardedRequest: what of a request reaches an engine (its headers, its
                       body with the replica's model id), wherever it is sent from; pure
 """
@@ -31,7 +29,6 @@ from omnia_infer.inference.serving.replicas.request_queue import (
     RequestQueue,
     Slot,
 )
-from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
 from omnia_infer.inference.serving.replicas.worker import (
     LocalProcessLauncher,
     Worker,
@@ -41,6 +38,6 @@ from omnia_infer.inference.serving.replicas.worker import (
 
 __all__ = ["Admission", "Displaced", "FairOrder", "FairShare", "Flow", "ForwardedRequest",
            "LoadTimeout",
-           "LocalProcessLauncher", "Place", "PromptTokenizer", "QueueFull", "RequestQueue",
-           "Slot", "Ticket", "TokenizeCall", "Unsent", "Worker", "WorkerLauncher", "WorkerPool",
+           "LocalProcessLauncher", "Place", "QueueFull", "RequestQueue",
+           "Slot", "Ticket", "Unsent", "Worker", "WorkerLauncher", "WorkerPool",
            "WorkerStartFailed"]

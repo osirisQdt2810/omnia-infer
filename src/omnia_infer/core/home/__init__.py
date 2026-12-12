@@ -5,7 +5,7 @@
     models_dir.py   ModelsDirResolver, MODELS_DIR_ENV: where the weights live (--models-dir,
                     OMNIA_INFER_MODELS_DIR, [paths] models, <home>/models)
     lock.py         HomeLock, HomeInUse: one gateway per home (an OS lock on state/gateway.lock)
-    tables.py       TomlTable, DevicesStore, QueueStore, LoggingStore, ContextStore (+
+    tables/         TomlTable, DevicesStore, QueueStore, LoggingStore, ContextStore (+
                     ContextSettings), ReplicaStore, RoutingStore (+ RoutingSettings),
                     NodesStore (+ NodeSettings), GatewayStore (+ GatewaySettings): one [table]
                     of config.toml each; MAX_GPUS_ENV, MAX_OFFLOAD_ENV, CTX_SIZE_ENV,

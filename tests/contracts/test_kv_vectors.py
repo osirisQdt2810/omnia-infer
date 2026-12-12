@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.inference.engines.kv import BlockKeys
-from omnia_infer.inference.serving.replicas.tokens import TokenizeCall
+from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "kv" / "v1"
 KEYS = sorted((VECTORS / "keys").glob("*.json"))

@@ -34,8 +34,8 @@ from omnia_infer.inference.serving.gateway.messages import (
     RouteDigest,
 )
 from omnia_infer.inference.serving.gateway.sender import NotDelivered
+from omnia_infer.inference.serving.prompts.engine import EngineTokenizer, TokenizeCall
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
-from omnia_infer.inference.serving.replicas.tokens import PromptTokenizer, TokenizeCall
 from omnia_infer.inference.serving.routing.chooser import RouteChooser
 from omnia_infer.inference.serving.routing.request import RouteRequest
 from omnia_infer.inference.serving.routing.table.routes import ModelRoutes, RouteState
@@ -105,7 +105,7 @@ class BrokeredForwarder:
         self._metrics = metrics
         self._load_wait = load_wait_seconds
         self._on_admit = on_admit
-        self._tokenizer = PromptTokenizer()
+        self._tokenizer = EngineTokenizer()
         #: This worker's own count of what it has in flight on each replica run (the least
         #: loaded tokenises, D26).
         self._loads: dict[str, int] = {}
