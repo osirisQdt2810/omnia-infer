@@ -257,6 +257,55 @@ to omnia-infer's (`state/logs/agent-<gpu>.log` in the server's home).
 - Stopping omnia-infer stops every GPU's process and its models. On Windows a forced stop (from
   Task Manager) ends them at once as well.
 
+### Use more CPU cores
+
+omnia-infer answers every request in one process by default, and one process uses one processor
+core. When many clients send many short requests at once (a class, a script, a busy shared
+server), that core can become the limit before the GPUs do: requests start to wait in
+omnia-infer itself, and its process sits at 100% of one core while the GPUs have room. Then let
+it answer requests in several processes at once, its **gateway workers**:
+
+```
+.venv/bin/omnia-infer serve --port 8721 --workers 4
+```
+
+or, to keep it, in `config.toml` in the server's home:
+
+```
+[gateway]
+workers = 4
+```
+
+Nothing else changes for Omnia or any other client: the same address, the same tokens, the same
+models, the same answers and errors. The main omnia-infer process still decides which copy of a
+model takes each request, who waits and who is refused, so tenants' fair shares and quotas
+hold across all the workers exactly as in one process. It works with `--agents per-gpu` and on
+a second GPU machine too. Pick at most one worker per spare core: omnia-infer warns at start
+when you ask for more workers than the machine has cores less one. Long generations on a few
+clients gain nothing: there the GPU is the limit, and one process is enough.
+
+What to watch: `GET /metrics` (see [Watching and measuring it](monitoring.md)) shows how many
+workers are ready, how often one was started again, the CPU each process used and how many
+requests each one took; if one worker takes far more than the others, see the imbalance check
+there.
+
+**Watch out:**
+
+- **The wrong-token lockout counts per worker.** A client that keeps sending a wrong token is
+  locked out by the worker it reaches; a client that opens new connections may reach another
+  worker and get a few more tries before that one locks it out too.
+- **A worker that crashes drops only its own connections.** Requests it was answering fail for
+  their clients; every other worker keeps serving, and omnia-infer starts the crashed one again
+  (after 1 second, then longer if it keeps crashing, up to 30 seconds).
+- **A client that keeps one connection stays on one worker.** A few heavy clients that each hold
+  a single connection can leave the workers uneven; many clients spread out evenly.
+- **On Windows, a crashed worker can stop the others.** There, if one worker crashes or is
+  stopped from Task Manager, the other workers may stop taking new connections until you
+  restart omnia-infer (omnia-infer warns about it at start). On a Windows server that must stay
+  up unattended, leave it at 1.
+- **Leave it at 1 on a desktop.** Omnia on your own computer sends a few requests at a time: one
+  process is the fastest there, and it is what Omnia starts.
+
 ### A second GPU machine
 
 omnia-infer can run models on the GPUs of other machines too. The server you set up (the

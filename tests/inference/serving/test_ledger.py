@@ -192,3 +192,14 @@ def test_an_exhausted_day_reads_as_zero_left_before_any_lease_too():
     assert ledger.view("a")["tokens_left_today"] == 0
     _lease(ledger)
     assert ledger.view("a")["tokens_left_today"] == 0
+
+
+def test_a_gateway_forgotten_drops_what_it_held_at_once():
+    """A worker that exited (0.18): its slots come back and its allowances are forfeited now,
+    not when its lease would lapse."""
+    ledger, _clock, _wall = _ledger(TenantPolicy(concurrent=2, requests_per_minute=60))
+    assert _lease(ledger, gateway="gw-0", exact=False, want_slots=2, want_requests=1).slots == 2
+    assert _lease(ledger, gateway="gw-1", exact=False, want_slots=1).slots == 0
+    assert ledger.forget("gw-0") == 1 and ledger.forget("gw-0") == 0
+    assert _lease(ledger, gateway="gw-1", exact=False, want_slots=1).slots == 1
+    assert ledger.view("a")["slots_held"] == 1

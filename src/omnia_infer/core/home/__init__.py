@@ -7,7 +7,7 @@
     lock.py         HomeLock, HomeInUse: one gateway per home (an OS lock on state/gateway.lock)
     tables.py       TomlTable, DevicesStore, QueueStore, LoggingStore, ContextStore (+
                     ContextSettings), ReplicaStore, RoutingStore (+ RoutingSettings),
-                    NodesStore (+ NodeSettings): one [table]
+                    NodesStore (+ NodeSettings), GatewayStore (+ GatewaySettings): one [table]
                     of config.toml each; MAX_GPUS_ENV, MAX_OFFLOAD_ENV, CTX_SIZE_ENV,
                     LOG_FORMAT_ENV, KV_CACHE_TYPES, SATURATION_MODES
     hand_models.py  ModelSpec, CpuBusyOverride, KINDS, SectionReader: the hand [[models]] table
@@ -36,6 +36,8 @@ from omnia_infer.core.home.tables import (
     ContextSettings,
     ContextStore,
     DevicesStore,
+    GatewaySettings,
+    GatewayStore,
     LoggingStore,
     NodeSettings,
     NodesStore,
@@ -50,7 +52,8 @@ from omnia_infer.core.home.tenants import PRIORITIES, TenancySettings, TenantPol
 __all__ = ["CTX_SIZE_ENV", "HOME_ENV", "INSTALLED_HOME", "KINDS", "KV_CACHE_TYPES",
            "LOG_FORMAT_ENV", "MAX_GPUS_ENV", "MAX_OFFLOAD_ENV", "MODELS_DIR_ENV", "PRIORITIES",
            "ROOT", "SATURATION_MODES", "ContextSettings", "ContextStore", "CpuBusyOverride",
-           "DevicesStore", "HomeInUse", "HomeLayout", "HomeLock", "HomeResolver", "LoggingStore",
-           "ModelSpec", "ModelsDirResolver", "NodeSettings", "NodesStore", "QueueStore",
-           "ReplicaStore", "RoutingSettings", "RoutingStore", "SectionReader", "TenancySettings",
-           "TenantPolicy", "TenantStore", "TomlTable", "resolve_home"]
+           "DevicesStore", "GatewaySettings", "GatewayStore", "HomeInUse", "HomeLayout",
+           "HomeLock", "HomeResolver", "LoggingStore", "ModelSpec", "ModelsDirResolver",
+           "NodeSettings", "NodesStore", "QueueStore", "ReplicaStore", "RoutingSettings",
+           "RoutingStore", "SectionReader", "TenancySettings", "TenantPolicy", "TenantStore",
+           "TomlTable", "resolve_home"]

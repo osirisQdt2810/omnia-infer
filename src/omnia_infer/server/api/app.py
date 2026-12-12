@@ -3,7 +3,7 @@ middleware outside it, ``/health``, ``/metrics`` and OpenAPI (§2.8)."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
@@ -35,6 +35,7 @@ from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 
 if TYPE_CHECKING:
     from omnia_infer.server.bootstrap.container import Container
+    from omnia_infer.server.services.inference import InferenceService, VoiceDirectory
 
 
 #: What every route that reaches a model may answer while it cannot serve yet: documented once,
@@ -72,15 +73,7 @@ class ApiApp:
             ModelsRouter(c.installed_models),
         ):
             app.include_router(routes.router())
-        for routes in (
-            ChatRouter(c.inference_service),
-            CompletionsRouter(c.inference_service),
-            EmbeddingsRouter(c.inference_service),
-            AudioRouter(c.inference_service, c.voice_directory),
-            ImagesRouter(c.inference_service),
-        ):
-            app.include_router(routes.router(), responses=_RETRYABLE,
-                               dependencies=[ApiDependencies.mode_header()])
+        self.inference_routes(app, c.inference_service, c.voice_directory)
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         app.add_api_route("/metrics", self.metrics, methods=["GET"],
                           response_class=PlainTextResponse,
@@ -103,6 +96,22 @@ class ApiApp:
         app.router.on_shutdown.append(c.model_manager_shutdown)
         return app
 
+    @staticmethod
+    def inference_routes(app: FastAPI, inference: "InferenceService",
+                         voices: Optional["VoiceDirectory"]) -> None:
+        """The ``/v1`` routes that reach a model, on ``app``: what every gateway process
+        serves (``voices``: where ``GET /v1/audio/voices`` reads, None where no GET is
+        served)."""
+        for routes in (
+            ChatRouter(inference),
+            CompletionsRouter(inference),
+            EmbeddingsRouter(inference),
+            AudioRouter(inference, voices),
+            ImagesRouter(inference),
+        ):
+            app.include_router(routes.router(), responses=_RETRYABLE,
+                               dependencies=[ApiDependencies.mode_header()])
+
     async def _register_hand_models(self) -> None:
         self.container.register_hand_models()
 
@@ -114,4 +123,4 @@ class ApiApp:
         """Any valid token: the gateway's metrics, as Prometheus text. Requests, their waits
         and durations, loads, placements and refusals, by route, model and mode; and the load
         the gateway counts right now."""
-        return PlainTextResponse(self.container.metrics.render(), media_type=CONTENT_TYPE)
+        return PlainTextResponse(await self.container.render_metrics(), media_type=CONTENT_TYPE)

@@ -128,6 +128,12 @@ class KvBlockIndex:
     def any_live(self) -> bool:
         return any(run.live for run in self._runs.values())
 
+    def stream(self, key: str) -> Optional[int]:
+        """The tokens a block of ``key``'s run holds while its stream is live; None when it is
+        not, or the size is not known yet (what the route table tells gateway workers)."""
+        run = self._live_run(key)
+        return run.block_tokens if run is not None and run.block_tokens else None
+
     def block_tokens(self, keys: Collection[str]) -> Optional[int]:
         """The tokens a block holds on every run of ``keys``; None when one is unknown or two
         differ (said once in the log: the index is then not read)."""

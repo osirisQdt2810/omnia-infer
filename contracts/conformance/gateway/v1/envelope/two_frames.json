@@ -1,0 +1,9 @@
+{
+  "comment": "Two frames back to back, then a clean end.",
+  "error": false,
+  "hex": "00000000127b2270696e67223a7b22736571223a317d7d00000000127b22706f6e67223a7b22736571223a317d7d",
+  "payloads": [
+    "{\"ping\":{\"seq\":1}}",
+    "{\"pong\":{\"seq\":1}}"
+  ]
+}

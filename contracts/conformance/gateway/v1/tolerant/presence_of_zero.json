@@ -1,0 +1,12 @@
+{
+  "comment": "An optional field set to zero is present and written; an absent one stays absent.",
+  "expected": {
+    "code": "queue_full",
+    "retry_after": 0
+  },
+  "input": {
+    "code": "queue_full",
+    "retry_after": 0
+  },
+  "message": "Failure"
+}

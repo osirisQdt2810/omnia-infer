@@ -19,7 +19,7 @@ from omnia_infer.inference.catalog.offer import (
     ModelFilter,
     ModelOffer,
 )
-from omnia_infer.inference.serving import ModelManager, PendingRegistration, WorkerPool
+from omnia_infer.inference.serving import ModelManager, WorkerPool
 from omnia_infer.server.services.failures import (
     ModelNotInstalled,
     ModelNotOffered,
@@ -27,6 +27,7 @@ from omnia_infer.server.services.failures import (
     UnknownModel,
 )
 from omnia_infer.server.services.installed_models import InstalledModels
+from omnia_infer.server.services.pool_factory import PendingRegistration
 from tests.helpers import FakeWorkers, fake_probe, gpu
 
 QWEN = "qwen3-1.7b-q4_k_m"

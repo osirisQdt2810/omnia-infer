@@ -1,11 +1,16 @@
 """The ``/v1`` surface's application layer: no FastAPI, no httpx in its own signatures.
 
     UpstreamCall      method, path, body, headers, streaming (a value)
-    ModelResolver     a request -> the model and mode it runs on (its ``model``, its mode header)
+    RequestResolver   where a request's model and mode are resolved, and its pool made sure of
+                      (in process the installed models; in a gateway worker the route table,
+                      else the coordinator)
+    ModelResolver     a request -> the model and mode it runs on (its ``model``, its mode
+                      header), over this server's installed models
     VoiceDirectory    voices of a TTS model, from the catalog
     Forwarder         what a request is forwarded through (the coordinator's ModelManager in
                       process): the gateway never names the coordinator (L15)
-    Forwarded         what a forwarded request came back with: the reply, its worker, and
+    ReplicaHandle     the replica a reply came from, as the relay tells it its stream ended
+    Forwarded         what a forwarded request came back with: the reply, its replica, and
                       (under tenancy, or after a precise route, for a stream) the tap that
                       charges what it used and pairs the predicted cached tokens with it
     InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a worker, with
@@ -48,8 +53,8 @@ from omnia_infer.server.services.failures import (
 if TYPE_CHECKING:
     from omnia_infer.core.errors import InferFailure
     from omnia_infer.inference.catalog import ModelCatalog
+    from omnia_infer.inference.serving.metrics import RefMeter
     from omnia_infer.inference.serving.quota import QuotaGate
-    from omnia_infer.inference.serving.replicas.worker import Worker
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.metrics import GatewayMetrics
     from omnia_infer.server.services.tenancy.metrics import TenantMetrics
@@ -73,14 +78,35 @@ class UpstreamCall:
     streaming: bool = False
 
 
+class RequestResolver(Protocol):
+    """Where a request's model and mode are resolved, and its pool made sure of."""
+
+    async def resolve(self, kind: str, call: UpstreamCall) -> ModelRef:
+        """The model and mode ``call`` runs on.
+
+        Raises:
+            ~omnia_infer.core.errors.InferFailure: it names none this server can run.
+        """
+        ...
+
+    async def ensure(self, ref: ModelRef) -> None:
+        """``ref``'s pool registered (built once; its replica starts when a request needs it).
+
+        Raises:
+            ~omnia_infer.core.errors.InferFailure: it cannot run as configured.
+        """
+        ...
+
+
 class ModelResolver:
     """The one place a request's model and mode are read: the body's ``model`` (a bare id) and
-    the ``X-Omnia-Mode`` header, which never reaches an engine."""
+    the ``X-Omnia-Mode`` header, which never reaches an engine. Its coroutines never await:
+    resolving stays one synchronous step of the request, as before they were coroutines."""
 
     def __init__(self, installed_models: "InstalledModels") -> None:
         self.installed_models = installed_models
 
-    def resolve(self, kind: str, call: UpstreamCall) -> ModelRef:
+    async def resolve(self, kind: str, call: UpstreamCall) -> ModelRef:
         """The model and mode ``call`` runs on.
 
         Raises:
@@ -90,7 +116,20 @@ class ModelResolver:
         """
         headers = {k.lower(): v for k, v in call.headers.items()}
         model_id = self.requested_model(call.body, headers.get("content-type", ""))
-        return self.installed_models.resolve(kind, model_id, self.requested_mode(headers))
+        return self.named(kind, model_id, self.requested_mode(headers))
+
+    def named(self, kind: str, model_id: str, mode: Optional[Mode]) -> ModelRef:
+        """The model and mode a request for ``kind`` naming ``model_id`` (and ``mode``) runs on.
+
+        Raises:
+            ~omnia_infer.core.errors.InferFailure: whatever
+                :meth:`InstalledModels.resolve` refuses it with.
+        """
+        return self.installed_models.resolve(kind, model_id, mode)
+
+    async def ensure(self, ref: ModelRef) -> None:
+        """``ref``'s pool registered (:meth:`InstalledModels.ensure`)."""
+        self.installed_models.ensure(ref)
 
     @staticmethod
     def requested_model(body: bytes, content_type: str = "") -> str:
@@ -150,31 +189,43 @@ class Forwarder(Protocol):
 
     async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
                       headers: dict, *, flow: Optional[Flow] = None) -> tuple:
-        """``(response, worker)``; ``flow``: who it is for (tenancy only)."""
+        """``(response, replica)``: the replica a :class:`ReplicaHandle`; ``flow``: who it is
+        for (tenancy only)."""
+        ...
+
+
+class ReplicaHandle(Protocol):
+    """The replica a reply came from: what its cached tokens are recorded into, and how it is
+    told a streamed reply has ended."""
+
+    meter: "RefMeter"
+
+    def finish_stream(self) -> None:
+        """A streamed reply from it has ended."""
         ...
 
 
 @dataclasses.dataclass(frozen=True)
 class Forwarded:
-    """A forwarded request's reply and the worker it ran on (told once a streamed reply ends);
+    """A forwarded request's reply and the replica it ran on (told once a streamed reply ends);
     under tenancy or after a precise route (D25), a streamed reply's :class:`UsageTap`, fed and
     closed by the relay."""
 
     response: Any
-    worker: "Worker"
+    worker: ReplicaHandle
     usage: Optional[UsageTap] = None
 
 
 class InferenceService:
-    def __init__(self, model_manager: Forwarder, resolver: ModelResolver,
-                installed_models: "InstalledModels", metrics: "GatewayMetrics", *,
-                quota: Optional["QuotaGate"] = None,
+    def __init__(self, model_manager: Forwarder, resolver: RequestResolver,
+                metrics: "GatewayMetrics", *, quota: Optional["QuotaGate"] = None,
                 tenant_metrics: Optional["TenantMetrics"] = None) -> None:
-        """``quota``: tenancy's gate (``[tenants]``); None, every request goes straight on,
-        as before tenancy."""
+        """``model_manager``: what requests are forwarded through (the coordinator in process,
+        or a gateway worker's broker link); ``resolver``: where their models are resolved.
+        ``quota``: tenancy's gate (``[tenants]``); None, every request goes straight on, as
+        before tenancy."""
         self.model_manager = model_manager
         self.resolver = resolver
-        self.installed_models = installed_models
         self.metrics = metrics
         self.quota = quota
         self.tenant_metrics = tenant_metrics
@@ -216,11 +267,11 @@ class InferenceService:
             DisplacedFailure: (tenancy) its place in a full waiting room went to a tenant
                 under its share (429 ``queue_full``, ``reason`` ``fair_share``).
         """
-        ref = self.resolver.resolve(kind, call)
+        ref = await self.resolver.resolve(kind, call)
         context = RequestContext.current()
         if context is not None:
             context.label(ref.id, ref.mode.value)
-        self.installed_models.ensure(ref)
+        await self.resolver.ensure(ref)
         if self.quota is not None:
             return await self._admitted(kind, ref, call, context)
         try:
@@ -241,7 +292,7 @@ class InferenceService:
         return Forwarded(response, worker)
 
     @staticmethod
-    def _pairs(kind: str, worker: "Worker",
+    def _pairs(kind: str, worker: ReplicaHandle,
                context: Optional[RequestContext]) -> list[Callable[[Usage], None]]:
         """What a precise route's prediction (D25) is paired with the reply's usage by: the
         predicted and the reported cached tokens counted together, when the engine reports

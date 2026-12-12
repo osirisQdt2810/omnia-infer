@@ -1,0 +1,16 @@
+{
+  "comment": "null reads as absent: a member of the frame's oneof that is null is no member.",
+  "expected": {
+    "ping": {
+      "seq": 4
+    }
+  },
+  "input": {
+    "admit": null,
+    "ping": {
+      "seq": 4
+    },
+    "pong": null
+  },
+  "message": "Frame"
+}

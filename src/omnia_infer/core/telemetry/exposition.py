@@ -12,12 +12,14 @@ import math
 import threading
 from typing import Callable, Iterable, Mapping, Union
 
-from omnia_infer.core.telemetry.instruments import CallbackGauge, Counter, Histogram
+from omnia_infer.core.telemetry.instruments import CallbackGauge, Counter, Histogram, Sample
 
 #: The ``Content-Type`` of :meth:`MetricRegistry.render`'s text.
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 _Instrument = Union[Counter, Histogram, CallbackGauge]
+#: One metric as rendered: its name, help, kind, and samples.
+Family = tuple[str, str, str, list[Sample]]
 
 
 class MetricRegistry:
@@ -64,14 +66,23 @@ class MetricRegistry:
 
     def render(self) -> str:
         """Every metric: ``# HELP``, ``# TYPE``, then its samples, label sets sorted."""
+        return self.text(self.families())
+
+    def families(self) -> list[Family]:
+        """Every metric as ``(name, help, kind, samples)``, in the order they were made."""
         with self._lock:
             metrics = list(self._metrics.values())
+        return [(metric.name, metric.help, metric.kind, metric.series()) for metric in metrics]
+
+    @classmethod
+    def text(cls, families: Iterable[Family]) -> str:
+        """``families`` as Prometheus text: ``# HELP``, ``# TYPE``, then each sample."""
         lines: list[str] = []
-        for metric in metrics:
-            lines.append(f"# HELP {metric.name} {self._escape(metric.help, quote=False)}")
-            lines.append(f"# TYPE {metric.name} {metric.kind}")
-            for name, labels, value in metric.series():
-                lines.append(f"{name}{self._labels(labels)} {self._number(value)}")
+        for family, help_text, kind, samples in families:
+            lines.append(f"# HELP {family} {cls._escape(help_text, quote=False)}")
+            lines.append(f"# TYPE {family} {kind}")
+            for name, labels, value in samples:
+                lines.append(f"{name}{cls._labels(labels)} {cls._number(value)}")
         return "\n".join(lines) + "\n" if lines else ""
 
     @classmethod

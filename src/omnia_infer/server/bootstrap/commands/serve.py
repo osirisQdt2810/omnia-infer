@@ -2,13 +2,16 @@
 served, loaded when a request first names it. ``--agents per-gpu`` runs the models through an
 agent process per GPU and one for the CPU (§5.5 phase 2); ``--gpus`` names the GPUs it uses.
 ``--agents none`` runs no agent of this machine's own: only other machines' agents, which join
-through ``[nodes]`` (phase 3). With ``[tenants]`` it warns once when a model's saturation
-detector is set to ``enforce``: the detector sheds load whatever the tenant (D23)."""
+through ``[nodes]`` (phase 3). ``--workers N`` (else ``[gateway] workers``, 1) runs N gateway
+worker processes on the public socket, this one their supervisor (0.18, D27-D30); it warns
+when N is above the CPU count less one. With ``[tenants]`` it warns once when a model's
+saturation detector is set to ``enforce``: the detector sheds load whatever the tenant (D23)."""
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 
 from omnia_infer.server.bootstrap.commands.base import Command, Failure
 
@@ -37,6 +40,9 @@ class ServeCommand(Command):
                                  "none: only other machines' agents ([nodes] listen)")
         parser.add_argument("--gpus", type=self._indices, metavar="I[,J...]",
                             help="only these GPU indices (default: every one)")
+        parser.add_argument("--workers", type=int, metavar="N",
+                            help="gateway worker processes on the public socket, 1 to 32 "
+                                 "(default: [gateway] workers, else 1: this one process)")
         self.add_models_dir(parser)
 
     @staticmethod
@@ -69,6 +75,27 @@ class ServeCommand(Command):
                          "tenant-blind); \"shadow\" keeps fair admission in charge")
         return enforced
 
+    @staticmethod
+    def workers(flag, config_file, *, os_name: str = os.name) -> int:
+        """``--workers``, else ``[gateway] workers``; a warning above the CPU count less one,
+        and on Windows (a worker that crashes there can leave the others unable to accept).
+
+        Raises:
+            ConfigError: it is not a whole number from 1 to 32.
+        """
+        from omnia_infer.core.home import GatewayStore
+
+        workers = (GatewayStore.workers(flag, "--workers") if flag is not None
+                   else GatewayStore(config_file).settings().workers)
+        cpus = os.cpu_count() or 1
+        if workers > 1 and workers > cpus - 1:
+            _LOG.warning("%d gateway workers on %d CPUs: leave one for the supervisor (at most "
+                         "%d)", workers, cpus, max(1, cpus - 1))
+        if workers > 1 and os_name == "nt":
+            _LOG.warning("gateway workers on Windows: if one crashes, the others may stop "
+                         "accepting connections until omnia-infer is restarted")
+        return workers
+
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.errors import ConfigError
         from omnia_infer.core.home import HomeLayout, NodesStore, resolve_home
@@ -78,8 +105,10 @@ class ServeCommand(Command):
         home = resolve_home(args.home)
         if args.agents == "local" and NodesStore(HomeLayout(home).config_file).settings():
             raise ConfigError("remote nodes ([nodes] listen) need --agents per-gpu or none")
+        workers = self.workers(getattr(args, "workers", None), HomeLayout(home).config_file)
         container = Container(home, public_docs=not args.no_docs,
-                              models_dir=args.models_dir, agents=args.agents, gpus=args.gpus)
+                              models_dir=args.models_dir, agents=args.agents, gpus=args.gpus,
+                              workers=workers)
         if container.tenancy:
             self.warn_if_enforced(container.home.config_file)
         runner = ServerRunner(container, host=args.host, port=args.port,

@@ -9,7 +9,8 @@ grants: in process exactly what was wanted, to a remote gateway at least a twent
 minute's allowance at once. What a remote gateway holds lapses after
 :attr:`QuotaLedger.lease_ttl_seconds` without a call (its slots come back, its unspent allowances
 are forfeited: an under-admission, never an over-admission); a gateway's new epoch drops what
-its last run held. Usage is booked per tenant per UTC day, the last 31 days kept.
+its last run held, and a gateway known to be gone is forgotten at once. Usage is booked per
+tenant per UTC day, the last 31 days kept.
 
 Holds: ``TenantUsage`` (one tenant's day) and ``QuotaLedger``.
 """
@@ -310,6 +311,16 @@ class QuotaLedger(ImmediateQuotaSource):
                 del account.holdings[gateway]
             for holding in account.holdings.values():
                 self._next_lapse = min(self._next_lapse, holding.expires)
+
+    def forget(self, gateway_id: str) -> int:
+        """A gateway that is gone (a worker that exited, 0.18): whatever it held of every tenant
+        is dropped now, as a lapsed lease is (its slots back, its unspent allowances
+        forfeited), rather than at its lease's end. How many tenants it held anything of."""
+        dropped = 0
+        for account in self._accounts.values():
+            if account.holdings.pop(gateway_id, None) is not None:
+                dropped += 1
+        return dropped
 
     # --- tenants -----------------------------------------------------------------------------
     def _account(self, tenant: str) -> _Account:

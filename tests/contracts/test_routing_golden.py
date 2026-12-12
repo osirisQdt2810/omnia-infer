@@ -37,7 +37,7 @@ LIMITS = AdmissionLimits(4, 16, 30.0, 300.0)
 READY = RouteReplica("qwen3-4b#1/3", RouteState.READY, "gpu-b", "nvidia:1", "nvidia",
                      "https://gpu-b.example:8724", True, GAUGES)
 STARTING = RouteReplica("qwen3-4b#2/1", RouteState.STARTING, "local", "nvidia:0", "nvidia",
-                        "http://127.0.0.1:41873")
+                        "http://127.0.0.1:41873", kv_block_tokens=16, tokenize_path="/tokenize")
 ROUTES = ModelRoutes("qwen3-4b", "gpu", "text", "vllm", 2, PROFILE, LIMITS, False,
                      (READY, STARTING))
 

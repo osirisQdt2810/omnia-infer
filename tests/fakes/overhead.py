@@ -153,8 +153,9 @@ async def run(args: argparse.Namespace) -> dict:
             tenancy = {"quota": gate, "tenant_metrics": TenantMetrics(registry, gate)}
             telemetry = {"tenants": tenancy["tenant_metrics"]}
         app = FastAPI()
-        app.include_router(ChatRouter(InferenceService(
-            manager, ModelResolver(installed), installed, gateway, **tenancy)).router())
+        app.include_router(ChatRouter(_inference(InferenceService, manager,
+                                                 ModelResolver(installed), installed, gateway,
+                                                 tenancy)).router())
         if args.tenants:
             app.add_middleware(_Tenants, count=args.tenants)
         app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app),
@@ -209,6 +210,15 @@ async def run(args: argparse.Namespace) -> dict:
         for engine in engines:
             engine.terminate()
             await engine.wait()
+
+
+def _inference(service, manager, resolver, installed, gateway, tenancy: dict):
+    """The inference service, built as this version's takes it: 0.18 resolves and ensures
+    through its resolver alone; up to 0.17 it took the installed models too."""
+    try:
+        return service(manager, resolver, gateway, **tenancy)
+    except TypeError:
+        return service(manager, resolver, installed, gateway, **tenancy)
 
 
 def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:

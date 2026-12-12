@@ -1,0 +1,6 @@
+{
+  "call": 10,
+  "kind": "text",
+  "mode": "gpu",
+  "model": "qwen3-4b"
+}

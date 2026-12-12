@@ -19,9 +19,9 @@ import os
 import signal
 import subprocess
 import time
-from typing import IO, Any, Optional, Sequence
+from typing import Any, Optional, Sequence
 
-from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.core.process.tree import Output, ProcessTree
 
 #: The process gets no console window of its own (it has none to share).
 CREATE_NO_WINDOW = 0x08000000
@@ -176,9 +176,10 @@ class WindowsJob(ProcessTree):
         return WindowsJob.api
 
     @classmethod
-    def launch(cls, argv: Sequence[str], *, env: dict[str, str], stdout: IO[bytes],
-               stderr: IO[bytes]) -> WindowsJob:
-        """Create the job, start the leader, and put it in the job.
+    def launch(cls, argv: Sequence[str], *, env: dict[str, str], stdout: Output,
+               stderr: Output, pass_fds: Sequence[int] = ()) -> WindowsJob:
+        """Create the job, start the leader, and put it in the job. ``pass_fds`` is POSIX's
+        alone: a socket reaches a Windows process shared for its pid instead.
 
         The leader runs a moment before it joins: what it starts in that moment escapes the job.
         A model server loads its weights before it starts any worker, so nothing does.

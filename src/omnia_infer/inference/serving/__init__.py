@@ -12,12 +12,16 @@
     ledger.py         QuotaLedger, TenantUsage: every tenant's allowances, leased to the
                       gateways (D24), and their usage per UTC day
     publisher.py      RoutePublisher: the route table (D20), built live from the pools
+    broker.py         AdmissionBroker, Ticket: gateway workers' requests admitted through the
+                      pools, centrally (0.18, D29)
     quota/            tenants' quotas on the gateway's side: QuotaGate, the quota.v1 messages
     replicas/         one model's running copies: Worker, WorkerPool, RequestQueue
     routing/          choosing a replica per request: Router (filters, scorers, a picker),
                       its affinity memory, Saturated; RouteChooser over the route table's row
     scheduling/       where and when models run: Placement, IdleReaper; SliceView,
                       ReplicaView, PoolDrain (placement over a NodeAgent)
+    gateway/          a gateway worker process's side (0.18): the omnia.gateway.v1 messages,
+                      its links to the supervisor (never the coordinator itself, L15)
 """
 
 from omnia_infer.inference.serving.kv_feed import KvFeed
@@ -33,7 +37,6 @@ from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.replicas import (
     LoadTimeout,
     LocalProcessLauncher,
-    PendingRegistration,
     QueueFull,
     RequestQueue,
     Worker,
@@ -52,7 +55,7 @@ from omnia_infer.inference.serving.scheduling import (
 )
 
 __all__ = ["Drainable", "EngineBusy", "IdleReaper", "KvFeed", "KvMetrics", "LoadTimeout",
-           "LocalProcessLauncher", "ModelManager", "PendingRegistration", "Placement",
+           "LocalProcessLauncher", "ModelManager", "Placement",
            "QueueFull", "QuotaLeaseMetrics", "QuotaLedger", "RequestQueue", "Resident",
            "RoutePublisher", "RouteTableMetrics", "Router", "Saturated", "Seat",
            "ServingMetrics", "TenantUsage", "Worker", "WorkerLauncher", "WorkerPool",

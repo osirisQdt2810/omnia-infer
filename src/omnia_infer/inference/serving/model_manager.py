@@ -21,9 +21,10 @@ Holds: ``Occupancy`` (one pool's load, as the gateway counts it), ``ModelManager
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import logging
-from typing import TYPE_CHECKING, Callable, Iterator, Mapping, Optional
+from typing import TYPE_CHECKING, AsyncIterator, Callable, Iterator, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
@@ -41,8 +42,9 @@ from omnia_infer.inference.serving.scheduling.placement import Placement, Reside
 if TYPE_CHECKING:
     from omnia_infer.devices import Device, DeviceProbe
     from omnia_infer.inference.serving.replicas.fairness import Flow
-    from omnia_infer.inference.serving.replicas.pool import Place, WorkerPool
+    from omnia_infer.inference.serving.replicas.pool import Admission, Place, WorkerPool
     from omnia_infer.inference.serving.replicas.worker import Worker
+    from omnia_infer.inference.serving.routing.request import RouteRequest
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
 _LOG = logging.getLogger(__name__)
@@ -211,6 +213,33 @@ class ModelManager:
         entry = self._entries[ref]
         return await entry.pool.forward(self._place_for(entry), method, path, body, headers,
                                         spare=self._spare_for(entry), flow=flow)
+
+    @contextlib.asynccontextmanager
+    async def admitted(self, ref: ModelRef, request: Optional["RouteRequest"],
+                       flow: Optional["Flow"]) -> AsyncIterator["Admission"]:
+        """One request for ``ref`` admitted to a replica (started first if none runs), its
+        slot held while the context lasts; the pool told it may be idle once it ends. What a
+        gateway worker process's request is admitted through (0.18): it sends the request
+        itself.
+
+        Raises:
+            KeyError: ``ref`` is not registered.
+        """
+        entry = self._entries[ref]
+        try:
+            async with entry.pool.admitted(self._place_for(entry), self._spare_for(entry),
+                                           request, flow) as admission:
+                yield admission
+        finally:
+            entry.pool.changed()
+
+    def pool(self, ref: ModelRef) -> "WorkerPool":
+        """``ref``'s pool.
+
+        Raises:
+            KeyError: ``ref`` is not registered.
+        """
+        return self._entries[ref].pool
 
     def _place_for(self, entry: _Entry) -> "Place":
         placement = self._placements[entry.probe_name]

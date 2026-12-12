@@ -122,6 +122,10 @@ class RouteReplica:
     #: Reached through its node's data port, not on this machine's loopback.
     proxied: bool = False
     gauges: Optional[ReplicaGauges] = None
+    #: The tokens a KV block holds while its engine's KV event stream is live (D25); 0: none.
+    kv_block_tokens: int = 0
+    #: Where its engine tokenises a prompt for the router (D26); "": it does not.
+    tokenize_path: str = ""
 
 
 @dataclasses.dataclass(frozen=True)

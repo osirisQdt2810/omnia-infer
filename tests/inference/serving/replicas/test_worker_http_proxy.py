@@ -84,7 +84,7 @@ def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: st
 
 def _app(model_manager: ModelManager, ref: ModelRef) -> FastAPI:
     installed = _OneModel(ref)
-    inference = InferenceService(model_manager, ModelResolver(installed), installed,
+    inference = InferenceService(model_manager, ModelResolver(installed),
                                  GatewayMetrics(MetricRegistry(), "test"))
     app = FastAPI()
     app.include_router(ChatRouter(inference).router())
@@ -177,7 +177,7 @@ def test_a_streamed_chat_carries_its_request_id_to_the_engine_and_into_the_metri
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "test")
         app = FastAPI()
         app.include_router(ChatRouter(InferenceService(
-            model_manager, ModelResolver(installed), installed, gateway)).router())
+            model_manager, ModelResolver(installed), gateway)).router())
         app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app))
         with TestClient(app) as client:
             response = client.post("/v1/chat/completions",

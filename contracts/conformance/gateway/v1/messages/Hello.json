@@ -1,0 +1,7 @@
+{
+  "pid": 4242,
+  "protocol": 1,
+  "secret": "run-secret",
+  "version": "0.18.0",
+  "worker_id": "gw-1"
+}

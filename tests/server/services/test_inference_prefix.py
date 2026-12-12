@@ -40,7 +40,7 @@ class Predicting:
 
 
 def _service(forwarder, quota=None):
-    return InferenceService(forwarder, ModelResolver(OneModel(REF)), OneModel(REF),
+    return InferenceService(forwarder, ModelResolver(OneModel(REF)),
                             GatewayMetrics(MetricRegistry(), "test"), quota=quota)
 
 

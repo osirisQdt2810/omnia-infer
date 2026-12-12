@@ -1,5 +1,117 @@
 # Changelog
 
+## 0.18.0 (2026-12-12)
+
+Gateway workers: omnia-infer can answer requests in several processes at once, so a server whose
+one gateway process is the limit (many short concurrent requests) uses more of its cores. The
+main process still decides every admission, so fair shares, quotas and the cache-aware routing
+hold across all workers exactly as in one process. It is off until `[gateway] workers` (or
+`serve --workers`) is above 1; with 1, the default, everything is byte for byte 0.17.0.
+
+### Added
+
+- **`[gateway] workers = N`** in `config.toml` (1 to 32, default 1) and **`serve --workers N`**
+  (for one run; it wins over the file): above 1, `serve` becomes a supervisor that binds the
+  public socket once and starts N `omnia-infer gateway` processes on it (POSIX: the socket
+  inherited; Windows: `socket.share`). Each worker serves the `/v1` routes that reach a model
+  and `/health` itself (auth, the tenant's quota door, parsing, tokenising, the send and the
+  stream relay) and relays every other route to the supervisor unchanged. `serve` warns when N
+  is above the CPU count less one.
+- **Central admission** (D29): before each send a worker asks the supervisor (`Admit`), which
+  runs one process's admission (resolve, start a replica, the router, the fair rooms, the
+  saturation detector, the KV index); the worker then sends to the engine itself and releases
+  the slot with the outcome. Refusals keep their status, body and `Retry-After`.
+- **A worker's loss:** one that exits, or stops answering the supervisor's pings for 5 seconds,
+  is started again after 1 second (doubling to 30 while it keeps failing); everything it held
+  is released at once; only its own connections drop.
+- **Metrics** (only with workers; the supervisor's `/metrics` sums every process's):
+  `omnia_infer_gateway_workers{state}`, `omnia_infer_gateway_worker_restarts_total{reason}`,
+  `omnia_infer_gateway_worker_requests_total{process}`, `omnia_infer_gateway_cpu_seconds{process}`,
+  `omnia_infer_gateway_admit_seconds` and `omnia_infer_gateway_scrape_misses_total`.
+- **The `gateway` command** (`omnia-infer gateway --worker-id … --channel …`), started by
+  `serve` only; its contract is `contracts/omnia/gateway/v1/PROCESS.md`.
+
+### Fixed
+
+- **A burst of requests on free slots was refused** (`queue_full`) on Python 3.10 and 3.11
+  (the deployment's): every request of the burst counted itself as waiting until the event
+  loop ran it, so 17 requests arriving together filled a 16-deep room with every slot free
+  (40 at once on 256 free slots refused 24; found by the live check, where 64 clients starting
+  together met 7 or 8 refusals on 0.17.0 too). A free slot is now taken at once; on Python
+  3.12 and later nothing changes.
+- **A quota gate leasing from a ledger in another process** (the remote mode of D24, first used
+  in production by gateway workers) sends one ledger call at a time and takes what it reports
+  as spent before the call goes: two concurrent calls could report the same spending twice, or
+  act on a slot count the other had changed, so a concurrency limit of 2 could admit 6. A single
+  process (its in-process ledger) was never affected.
+
+### Unchanged
+
+- With `workers = 1`: every answer, header and `/metrics` line, byte for byte (a recorded 0.17.0
+  session replayed as a golden), and the desktop.
+- The client Omnia vendors, and the OpenAPI document (its version aside).
+
+### Visible
+
+- With `[engines.vllm] kv_events = true`, `GET /admin/routes` shows each replica's
+  `kv_block_tokens` and `tokenize_path` (additive `routing.v1` fields a worker tokenises with).
+
+### Measured
+
+- **CPU ceiling** (a fake-engine rig on a shared Linux server, architecture §6.13): one process
+  peaks at 216 req/s; 4 workers at 656 (3.0×), imbalance at most 1.16. The supervisor spends
+  0.65–0.79 ms of CPU a request there (about 190 µs on a quiet laptop): over its 150 µs bar,
+  the trigger for a credit fast path. An admit's round trip adds about 1.1 ms to TTFT p50 at 8
+  clients (bar 0.5 ms, missed).
+- **`workers = 1` against 0.17.0:** the same overhead on the fake-engine rig (TTFT added
+  −0.02 ms at p50 on a laptop, −0.07 ms on the server; CPU within ±1.1%).
+- **Two RTX A5000, Qwen2.5-14B-Instruct-AWQ, two replicas** (the median of three interleaved
+  runs): `workers = 1` matches 0.17.0 (throughput within 2%, hit rate within 0.01); `workers =
+  4` with 64 clients serves 1.33× the tokens a second with TTFT p50 102 ms against 346 ms, and
+  is never slower on W0 or the cache-pressure run.
+- **Chaos:** one of four workers killed under 64 clients: 3 requests failed (its own), it was
+  back in 2.3 s, and every later request succeeded.
+
+### Known issue
+
+- **Windows, with workers:** a worker that crashes (or is ended from Task Manager) while it
+  waits on the shared socket can leave that socket refusing every process's accept, fresh
+  workers included, until omnia-infer is restarted: Python's Windows event loop gives up a
+  listening socket on an accept error (`WinError 64`), which a killed sibling (and, more
+  rarely, a client resetting a connection being accepted) causes. Reproduced on a Windows
+  machine; a selector loop avoided it but stalled other connections. `serve` warns when workers are set on Windows; Linux and macOS are not
+  affected. A per-connection handoff from the supervisor on Windows is the follow-up.
+
+### Not in this release
+
+- Late binding (one waiting room per model in front of the router): it would change what the
+  saturation detector counts and so `workers = 1`'s answers.
+- A lockout shared by the workers (each counts the wrong tokens it sees), gateways on other
+  hosts, and rolling restarts of the workers.
+- A credit fast path (workers admitting from slots the supervisor leases them) or binary
+  frames: the measured supervisor cost meets their trigger (Q14).
+
+### For contributors
+
+- `omnia.gateway.v1` (`contracts/omnia/gateway/v1/gateway.proto`, its descriptor and
+  `PROCESS.md`): one Connect-envelope stream per worker; `contracts/conformance/gateway/v1/`
+  (messages, tolerant, invalid, envelope, scenarios recorded from the real supervisor);
+  `tests/contracts/test_gateway_swap.py` runs a scripted worker (`OMNIA_INFER_GATEWAY_COMMAND`,
+  a JSON argv prefix) against a real supervisor.
+- `routing.v1`: `RouteReplica.kv_block_tokens` (9) and `tokenize_path` (10), additive.
+- `server/bootstrap/gateway/` (`Gateway`, `SingleProcessGateway`, `MultiProcessGateway`,
+  `GatewayWorkers`, `SharedListener`), `inference/serving/broker.py` (`AdmissionBroker`),
+  `inference/serving/gateway/` (a worker's side), `server/services/gateway/`,
+  `server/api/gateway_worker.py`, `core/envelope.py`, `core/telemetry/merge.py`;
+  `ModelManager.admitted` / `WorkerPool.admitted` split admission from the send;
+  `InferenceService` takes a `RequestResolver` and a `Forwarder`. L15 covers a worker's whole
+  side; C1 the gateway's bootstrap.
+- Tests: the byte-identity golden (`tests/fakes/identity.py`), a 500-case property test of the
+  broker against the one-process oracle, a multi-process cluster test (slots, room refusals,
+  fairness, quotas and cache hits across workers), chaos (a worker killed or fenced, a stream
+  whose worker dies, the supervisor stopped or killed), the CPU-ceiling rig `tests/fakes/ceiling.py`; the suite now runs on Python 3.10
+  without `asyncio.timeout`.
+
 ## 0.17.0 (2026-12-11)
 
 Cache-aware routing, opt-in: for a vLLM model with several copies, omnia-infer can ask the copies

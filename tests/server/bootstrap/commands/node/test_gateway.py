@@ -1,0 +1,217 @@
+"""``omnia-infer gateway``: one gateway worker process (0.18), run for real against a supervisor's
+channel and control listener in this loop: its argv, its secret taken from the environment, and
+its exit codes (2 refused, 0 drained, 0 once its supervisor is gone)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+import omnia_infer
+from omnia_infer.inference.serving.gateway.messages import Welcome
+from omnia_infer.inference.serving.publisher import RoutePublisher
+from omnia_infer.server.api.agent_app import AgentApp
+from omnia_infer.server.bootstrap.commands.node.gateway import (
+    COMMAND_ENV,
+    SECRET_ENV,
+    GatewayCommand,
+    GatewayWorkerProcess,
+)
+from omnia_infer.server.bootstrap.gateway import GatewayWorkerSpec, SharedListener
+from omnia_infer.server.bootstrap.listener import SideListener
+from omnia_infer.server.services.agent_control import AgentControl, RunSecret
+from omnia_infer.server.services.gateway import GatewayChannel
+
+pytestmark = [pytest.mark.timeout(120),
+              pytest.mark.skipif(os.name == "nt", reason="the descriptor handoff is POSIX's; "
+                                 "the Windows leg shares the socket through the fleet")]
+SECRET = "run-secret"
+
+
+class Broker:
+    def forget(self, worker_id):
+        return 0
+
+
+class Supervisor:
+    """A supervisor's two listeners, in this loop: the channel and the control app."""
+
+    def __init__(self, home: Path, secret: str = SECRET) -> None:
+        self.home = home
+        control = AgentControl(None, RunSecret(SECRET))
+        self.routes = RoutePublisher({}, epoch=3)
+        control.serve_routes(self.routes)
+        self.control = SideListener(AgentApp(control).build(), host="127.0.0.1", port=0)
+        self.channel = GatewayChannel(Broker(), None, secret, version=omnia_infer.__version__,
+                                      welcome=self._welcome)
+        self.listener = SharedListener.bind("127.0.0.1", 0)
+        self.control_url = ""
+        self.process = None
+
+    def _welcome(self, pid: int) -> Welcome:
+        return Welcome(3, False, "", self.control_url, "http://127.0.0.1:9", "")
+
+    async def start(self, *, secret: str = SECRET) -> None:
+        self.control_url = f"http://127.0.0.1:{await self.control.start()}"
+        port = await self.channel.start()
+        argv = GatewayCommand.command_line(
+            GatewayWorkerSpec("gw-0"), channel=f"127.0.0.1:{port}", control=self.control_url,
+            admin="http://127.0.0.1:9", home=self.home, fd=self.listener.inherit_fd())
+        env = {**os.environ, SECRET_ENV: secret}
+        self.process = await asyncio.create_subprocess_exec(
+            *argv, env=env, pass_fds=(self.listener.inherit_fd(),),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+
+    async def exit_code(self) -> int:
+        return await asyncio.wait_for(self.process.wait(), 60)
+
+    async def stop(self) -> None:
+        if self.process is not None and self.process.returncode is None:
+            self.process.kill()
+            await self.process.wait()
+        await self.channel.stop()
+        self.routes.close()  # a watch still waiting is answered now
+        await self.control.stop()
+        self.listener.close()
+
+
+async def _until(done) -> None:
+    deadline = time.monotonic() + 60
+    while not done():
+        assert time.monotonic() < deadline, "timed out waiting"
+        await asyncio.sleep(0.02)
+
+
+def test_its_argv_names_its_supervisor_and_never_the_secret(tmp_path, monkeypatch):
+    monkeypatch.delenv(COMMAND_ENV, raising=False)
+    argv = GatewayCommand.command_line(GatewayWorkerSpec("gw-2"), channel="127.0.0.1:1",
+                                       control="http://c", admin="http://a", home=tmp_path,
+                                       fd=7)
+    assert argv[:3] == [sys.executable, "-m", "omnia_infer"]
+    assert argv[3:] == ["gateway", "--worker-id", "gw-2", "--channel", "127.0.0.1:1",
+                        "--control", "http://c", "--admin", "http://a", "--home",
+                        str(tmp_path), "--listen-fd", "7"]
+    monkeypatch.setenv(COMMAND_ENV, json.dumps(["/opt/gateway"]))
+    assert GatewayCommand.command_line(GatewayWorkerSpec("gw-0"), channel="c", control="c",
+                                       admin="a", home=tmp_path, fd=None)[:2] == [
+        "/opt/gateway", "gateway"]
+
+
+async def test_a_worker_with_no_secret_is_refused(tmp_path, monkeypatch):
+    monkeypatch.delenv(SECRET_ENV, raising=False)
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, "-m", "omnia_infer", "gateway", "--worker-id", "gw-0", "--channel",
+        "127.0.0.1:1", "--control", "http://c", "--admin", "http://a", "--home", str(tmp_path),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _err = await process.communicate()
+    assert process.returncode == 2 and json.loads(out)["code"] == "gateway_secret"
+
+
+async def test_a_worker_the_supervisor_refuses_exits_2(tmp_path):
+    supervisor = Supervisor(tmp_path, secret="another")
+    try:
+        await supervisor.start()
+        assert await supervisor.exit_code() == 2
+        out = await supervisor.process.stdout.read()
+        assert json.loads(out)["code"] == "gateway_refused"
+    finally:
+        await supervisor.stop()
+
+
+async def test_a_drained_worker_says_bye_and_exits_0(tmp_path):
+    supervisor = Supervisor(tmp_path)
+    try:
+        await supervisor.start()
+        await _until(lambda: supervisor.channel.ready() == {"gw-0"})
+        session = supervisor.channel._sessions["gw-0"]
+        supervisor.channel.drain_all()
+        assert await supervisor.exit_code() == 0
+        assert session.said_bye
+    finally:
+        await supervisor.stop()
+
+
+async def test_a_worker_whose_supervisor_is_gone_exits_0(tmp_path):
+    supervisor = Supervisor(tmp_path)
+    try:
+        await supervisor.start()
+        await _until(lambda: supervisor.channel.ready() == {"gw-0"})
+        await supervisor.channel.stop()
+        assert await supervisor.exit_code() == 0
+    finally:
+        await supervisor.stop()
+
+
+async def test_a_worker_run_in_process_serves_health_relays_the_rest_and_drains(tmp_path):
+    """The worker's composition root in this loop: ``/health`` served by its own app, any
+    other request relayed to the admin URL its welcome names, then drained: 0."""
+    from fastapi import FastAPI
+
+    from omnia_infer.core.home import HomeLayout
+    from omnia_infer.server.bootstrap.commands.node.gateway import GatewayWorkerProcess
+
+    admin_app = FastAPI()
+    admin_app.add_api_route("/v1/models", lambda: {"data": [], "object": "list"},
+                            methods=["GET"])
+    admin = SideListener(admin_app, host="127.0.0.1", port=0)
+    supervisor = Supervisor(tmp_path)
+    supervisor.control_url = f"http://127.0.0.1:{await supervisor.control.start()}"
+    admin_url = f"http://127.0.0.1:{await admin.start()}"
+    supervisor._welcome = lambda pid: Welcome(3, True, "", supervisor.control_url, admin_url,
+                                              "")
+    supervisor.channel._welcome = supervisor._welcome
+    port = await supervisor.channel.start()
+    process = GatewayWorkerProcess(worker_id="gw-0", channel=f"127.0.0.1:{port}",
+                                   control="http://unused", admin="http://unused",
+                                   home=HomeLayout(tmp_path), secret=SECRET,
+                                   listen_fd=os.dup(supervisor.listener.inherit_fd()))
+    running = asyncio.ensure_future(process._run())
+    try:
+        await _until(lambda: supervisor.channel.ready() == {"gw-0"})
+        import httpx
+
+        url = f"http://127.0.0.1:{supervisor.listener.port}"
+        async with httpx.AsyncClient(base_url=url, timeout=30) as client:
+            health = await client.get("/health")
+            assert health.status_code == 200 and health.json()["status"] == "ok"
+            assert (await client.get("/v1/models")).json() == {"data": [], "object": "list"}
+        families = await supervisor.channel.families()
+        assert any(f.name == "omnia_infer_gateway_worker_requests_total"
+                   for f in families[0].families)
+        supervisor.channel.drain_all()
+        assert await asyncio.wait_for(running, 60) == 0
+    finally:
+        running.cancel()
+        await admin.stop()
+        await supervisor.stop()
+
+
+async def test_a_worker_going_reports_what_its_last_requests_spent(monkeypatch, caplog):
+    """Review: a request ended after the last periodic flush is reported before the worker
+    goes; a report that fails, or hangs, is bounded and said."""
+    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+    worker.worker_id = "gw-1"
+    monkeypatch.setattr(GatewayWorkerProcess, "last_report_seconds", 0.2)
+
+    class Quota:
+        def __init__(self, behaviour) -> None:
+            self.behaviour, self.flushed = behaviour, 0
+
+        async def flush(self) -> None:
+            self.flushed += 1
+            if self.behaviour == "fail":
+                raise ConnectionError("the ledger is gone")
+            if self.behaviour == "hang":
+                await asyncio.sleep(60)
+
+    for behaviour in ("ok", "fail", "hang"):
+        quota = Quota(behaviour)
+        await asyncio.wait_for(worker._last_report(quota), 5)
+        assert quota.flushed == 1
+    assert sum("last usage report failed" in r.message for r in caplog.records) == 2

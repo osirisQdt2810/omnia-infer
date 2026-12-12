@@ -6,9 +6,11 @@ outside ``core`` (strict), and never fastapi, uvicorn or httpx.
     multipart_form.py  MultipartForm, FormError: the one body format the workers share
     wire.py            ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON (D10), the
                        wire of every contract between processes (agent.v1, routing.v1)
+    envelope.py        Envelope, EnvelopeError: one frame of a message stream (gateway.v1's)
     home/              the home folder: where it is, its layout, its lock, its config.toml tables
     process/           child processes: trees, loopback ports, library paths, output
-    telemetry/         metrics (Prometheus text), the request id, the gateway's log lines
+    telemetry/         metrics (Prometheus text, merged across processes), the request id, the
+                       gateway's log lines
 
 This file imports nothing: it is copied into every engine environment (``WorkerPackage``).
 """

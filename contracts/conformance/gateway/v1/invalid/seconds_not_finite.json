@@ -1,0 +1,7 @@
+{
+  "input": {
+    "waited_seconds": "Infinity"
+  },
+  "message": "Admitted",
+  "reason": "every float is finite"
+}

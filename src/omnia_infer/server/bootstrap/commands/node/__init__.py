@@ -6,6 +6,8 @@
                     model behind it, for tests and conformance runs
     fake_cache.py   FakePrefixCache: the fake engine's prefix cache, publishing vLLM's KV
                     events
+    gateway.py      GatewayCommand, GatewayWorkerProcess: ``gateway``, one gateway worker
+                    process (``serve`` starts them when ``[gateway] workers`` > 1)
 """
 
 from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand, AgentProcess
@@ -14,6 +16,10 @@ from omnia_infer.server.bootstrap.commands.node.fake_engine import (
     FakeEngineCommand,
     FakeEngineServer,
 )
+from omnia_infer.server.bootstrap.commands.node.gateway import (
+    GatewayCommand,
+    GatewayWorkerProcess,
+)
 
 __all__ = ["AgentCommand", "AgentProcess", "FakeEngineCommand", "FakeEngineServer",
-           "FakePrefixCache"]
+           "FakePrefixCache", "GatewayCommand", "GatewayWorkerProcess"]

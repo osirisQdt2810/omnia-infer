@@ -1,0 +1,10 @@
+{
+  "comment": "An integer may be written as a decimal string, as proto3 JSON allows.",
+  "expected": {
+    "in_flight": 3
+  },
+  "input": {
+    "in_flight": "3"
+  },
+  "message": "Bye"
+}

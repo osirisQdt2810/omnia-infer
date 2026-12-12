@@ -322,6 +322,20 @@
               "number": 8,
               "type": "TYPE_MESSAGE",
               "typeName": ".omnia.routing.v1.ReplicaGauges"
+            },
+            {
+              "jsonName": "kvBlockTokens",
+              "label": "LABEL_OPTIONAL",
+              "name": "kv_block_tokens",
+              "number": 9,
+              "type": "TYPE_UINT32"
+            },
+            {
+              "jsonName": "tokenizePath",
+              "label": "LABEL_OPTIONAL",
+              "name": "tokenize_path",
+              "number": 10,
+              "type": "TYPE_STRING"
             }
           ],
           "name": "RouteReplica"

@@ -64,7 +64,25 @@ enough; it never needs an admin one). It counts:
   requests running now (`omnia_infer_tenant_requests_in_flight`); with one process per GPU,
   also the allowances handed out (`omnia_infer_quota_leases_total`) and the requests at once
   they hold (`omnia_infer_quota_slots_held`). These appear only with `[tenants]`;
+- with gateway workers (`[gateway] workers` above 1, see [Use more CPU cores](managed-server.md#use-more-cpu-cores)):
+  the workers by state, `ready`, `starting` or `draining` (`omnia_infer_gateway_workers`); each
+  time one was started again, `exited` (it ended) or `fenced` (it stopped answering and was
+  stopped) (`omnia_infer_gateway_worker_restarts_total`); the requests each worker took
+  (`omnia_infer_gateway_worker_requests_total`, by worker: `gw-0`, `gw-1`, …); the CPU seconds
+  each process used, the main one as `supervisor` (`omnia_infer_gateway_cpu_seconds`); how long
+  a worker waited for the main process to admit a request, not counting the wait for a free
+  slot (`omnia_infer_gateway_admit_seconds`); and the times a worker did not answer in time for
+  one read of `/metrics` (`omnia_infer_gateway_scrape_misses_total`: that read left its counts
+  out). These appear only with workers. Every other count above is the sum of all the workers,
+  so a dashboard reads the same whatever their number;
 - the server's version (`omnia_infer_build_info`).
+
+**Are the workers evenly used?** Read `omnia_infer_gateway_worker_requests_total` twice, a few
+minutes apart, and take each worker's increase: the largest over the average should stay
+under about 1.25. Higher means a few clients each keep one connection and send most of the
+requests (each connection stays on the worker that accepted it); more clients, or clients that
+open a few connections each, even it out. A worker whose count does not grow at all is stuck or
+starting again: `omnia_infer_gateway_worker_restarts_total` says which.
 
 No metric carries an address, a prompt or a request's text, nor a token's name, except with
 `[tenants]`, where each tenant is named, and a tenant is by default named after its token.

@@ -1,0 +1,97 @@
+"""One ``/metrics`` over several processes (0.18): each gateway worker's registry travels to the
+supervisor as plain data (:class:`MetricFamilies`, ``omnia.gateway.v1``'s ``MetricsSnapshot``),
+and the supervisor renders its own registry with every worker's samples summed in
+(:class:`MergedExposition`): a counter, a histogram's buckets, sum and count, and a gauge all
+add up across processes, so a scrape reads as one gateway's.
+
+Holds: ``Label``, ``MetricSample``, ``MetricFamily`` (the wire values), ``MetricFamilies`` (a
+registry's families) and ``MergedExposition``.
+
+A sample that is not a finite number is left out of what travels (proto3 JSON has no NaN).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+from typing import TYPE_CHECKING, Sequence
+
+from omnia_infer.core.telemetry.exposition import Family, MetricRegistry
+
+if TYPE_CHECKING:
+    from omnia_infer.core.telemetry.instruments import Sample
+
+
+@dataclasses.dataclass(frozen=True)
+class Label:
+    """One label of a sample, in the order its family declares them."""
+
+    name: str = ""
+    value: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class MetricSample:
+    """One sample: its full name (a histogram's ``_bucket``, ``_sum`` or ``_count``), its labels
+    and its value."""
+
+    name: str = ""
+    labels: tuple[Label, ...] = ()
+    value: float = 0.0
+
+
+@dataclasses.dataclass(frozen=True)
+class MetricFamily:
+    """One metric: its name, help, kind (``counter``, ``gauge``, ``histogram``) and samples."""
+
+    name: str = ""
+    help: str = ""  # noqa: A003 - the field is the proto's
+    kind: str = ""
+    samples: tuple[MetricSample, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class MetricFamilies:
+    """Every metric of one registry, as plain data."""
+
+    families: tuple[MetricFamily, ...] = ()
+
+    @classmethod
+    def of(cls, registry: MetricRegistry) -> MetricFamilies:
+        """``registry`` now; its non-finite samples left out."""
+        return cls(tuple(
+            MetricFamily(name, help_text, kind, tuple(
+                MetricSample(sample, tuple(Label(k, v) for k, v in labels), float(value))
+                for sample, labels, value in samples if math.isfinite(value)))
+            for name, help_text, kind, samples in registry.families()))
+
+
+class MergedExposition:
+    """The supervisor's ``/metrics``: its own registry, every worker's summed in."""
+
+    @staticmethod
+    def render(own: MetricRegistry, others: Sequence[MetricFamilies]) -> str:
+        """``own``'s families in their order, each sample summed with the others' of the same
+        name and labels (and their samples ``own`` has not, after its own); then the families
+        only the others have, in the order first seen. With no others, ``own.render()``."""
+        merged: dict[str, tuple[str, str, dict[tuple, float]]] = {}
+        for name, help_text, kind, samples in own.families():
+            merged[name] = (help_text, kind, MergedExposition._keyed(samples))
+        for registry in others:
+            for family in registry.families:
+                if family.name not in merged:
+                    merged[family.name] = (family.help, family.kind, {})
+                into = merged[family.name][2]
+                for sample in family.samples:
+                    key = (sample.name, tuple((label.name, label.value)
+                                              for label in sample.labels))
+                    into[key] = into.get(key, 0.0) + sample.value
+        families: list[Family] = [
+            (name, help_text, kind, [(sample, labels, value)
+                                     for (sample, labels), value in samples.items()])
+            for name, (help_text, kind, samples) in merged.items()]
+        return MetricRegistry.text(families)
+
+    @staticmethod
+    def _keyed(samples: Sequence["Sample"]) -> dict[tuple, float]:
+        return {(name, labels): value for name, labels, value in samples}

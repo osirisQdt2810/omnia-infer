@@ -3,8 +3,9 @@
 tokens it answers with omnia's block keys (D25). The gateway carries no tokenizer (D15).
 
 Holds: ``TokenizeCall`` (pure: what a request asks the engine to tokenise, and what its answer
-reads as; pinned by ``contracts/conformance/kv/v1/render/`` and ``tokenizer/``) and
-``PromptTokenizer`` (the call itself, within :attr:`PromptTokenizer.timeout_seconds`).
+reads as; pinned by ``contracts/conformance/kv/v1/render/`` and ``tokenizer/``), ``Engine`` (what
+is asked: a replica, or a gateway worker's way to one, 0.18) and ``PromptTokenizer`` (the call
+itself, within :attr:`PromptTokenizer.timeout_seconds`).
 """
 
 from __future__ import annotations
@@ -12,14 +13,13 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from typing import TYPE_CHECKING, Any, ClassVar, Optional
+from typing import TYPE_CHECKING, Any, ClassVar, Optional, Protocol
 
 from omnia_infer.inference.engines.kv import BlockKeys
 
 if TYPE_CHECKING:
     from omnia_infer.inference.engines.kv import EngineKvEvents
     from omnia_infer.inference.serving.metrics import RefMeter
-    from omnia_infer.inference.serving.replicas.worker import Worker
 
 _UINT32 = 2 ** 32
 #: A chat request's fields that change what its template renders, forwarded as they are.
@@ -111,13 +111,22 @@ class TokenizeCall:
             and isinstance(part.get("text"), str) for part in content)
 
 
+class Engine(Protocol):
+    """Where a prompt is sent to be tokenised: a replica (``Worker.send``), or a gateway
+    worker's way to one."""
+
+    async def send(self, method: str, path: str, body: bytes, headers: dict) -> Any:
+        """The engine's reply, read whole."""
+        ...
+
+
 class PromptTokenizer:
     """Asks a replica's engine for a prompt's tokens and keys them, within
     :attr:`timeout_seconds`; every call counted by its outcome."""
 
     timeout_seconds: ClassVar[float] = 0.1
 
-    async def blocks(self, worker: "Worker", source: "EngineKvEvents", path: str, body: bytes,
+    async def blocks(self, worker: Engine, source: "EngineKvEvents", path: str, body: bytes,
                      model: str, block_tokens: int,
                      meter: "RefMeter") -> Optional[tuple[tuple[int, ...], int]]:
         """``(the prompt's block keys, its tokens)``; None when there is nothing to ask, or the
@@ -134,7 +143,7 @@ class PromptTokenizer:
                 return None
         return BlockKeys.of(model, block_tokens, tokens), len(tokens)
 
-    async def _ask(self, worker: "Worker", tokenize_path: str,
+    async def _ask(self, worker: Engine, tokenize_path: str,
                    request: bytes) -> tuple[Optional[list[int]], str]:
         try:
             response = await asyncio.wait_for(

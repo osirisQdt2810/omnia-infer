@@ -1,0 +1,9 @@
+{
+  "input": {
+    "extra": {
+      "model": "m"
+    }
+  },
+  "message": "Failure",
+  "reason": "a repeated field is a list"
+}

@@ -1,0 +1,273 @@
+// The gateway channel, version 1: what a gateway worker process and its supervisor say to each
+// other when `[gateway] workers` runs more than one (docs/architecture.md D27-D30).
+//
+// The supervisor keeps admission, the fair rooms, the replica choice and the KV index (D29); a
+// worker serves the /v1 requests it accepts on the shared socket, asks the supervisor to admit
+// each one, sends it to the engine itself, and releases it.
+//
+// The wire is a stream, not unary calls (D30, D10's exception for message rates): one loopback
+// TCP connection per worker carries Connect-envelope frames, each a flag byte (0x00; any other
+// value is reserved and closes the stream), a big-endian uint32 length (at most 4 MiB), then the
+// proto3 JSON of one Frame. Writers emit proto field names and leave zero values out; readers
+// accept lowerCamelCase, read null as absent, and ignore unknown fields and enum names (an
+// unknown Frame member is ignored). Every integer is 32-bit, every float finite. The
+// conformance vectors beside this file pin these rules and scripted exchanges
+// (contracts/conformance/gateway/v1/). PROCESS.md is the worker process's contract.
+syntax = "proto3";
+
+package omnia.gateway.v1;
+
+service GatewayChannel {
+  // The worker's whole life on one stream. It opens with Hello, answered with Welcome, or the
+  // stream closes (refused). Call ids are the worker's and unique among its pending calls;
+  // tickets are the supervisor's. EOF from either side ends the session: the supervisor
+  // releases every ticket of the worker at once.
+  rpc Connect(stream Frame) returns (stream Frame);
+}
+
+// Why the supervisor would not admit a request: each the serving layer's "not now".
+enum RefusalReason {
+  REFUSAL_REASON_UNSPECIFIED = 0;
+  // Its waiting room is full, or its wait for a slot timed out (503 queue_full).
+  REFUSAL_REASON_QUEUE_FULL = 1;
+  // Its place in a full fair room went to another tenant (429 queue_full, fair_share).
+  REFUSAL_REASON_DISPLACED = 2;
+  // Its replica did not start, or could not take it, in time (503 model_not_ready).
+  REFUSAL_REASON_LOAD_TIMEOUT = 3;
+  // Every replica is saturated and saturation is enforced (429 queue_full, saturated).
+  REFUSAL_REASON_SATURATED = 4;
+  // No device can take it now (503 engine_busy).
+  REFUSAL_REASON_ENGINE_BUSY = 5;
+  REFUSAL_REASON_INSUFFICIENT_MEMORY = 6;
+  REFUSAL_REASON_IN_USE_BY_ANOTHER_USER = 7;
+  // Its pool is not registered: the worker ensures it, then asks once more.
+  REFUSAL_REASON_NOT_REGISTERED = 8;
+  // The supervisor failed on it (the worker answers 500).
+  REFUSAL_REASON_UNAVAILABLE = 9;
+}
+
+// How an admitted request's send ended.
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  // A whole reply was read.
+  OUTCOME_DONE = 1;
+  // A streamed reply began; its end is told with StreamEnded.
+  OUTCOME_STREAMING = 2;
+  // Nothing reached the engine (a refused connection, or a node proxy's unsent marker).
+  OUTCOME_UNSENT = 3;
+  // A node's proxy could not be reached.
+  OUTCOME_UNREACHABLE = 4;
+  // The send failed after the engine may have had the request.
+  OUTCOME_FAILED = 5;
+}
+
+// What the router reads of a request (D21): its chained prompt hashes and block keys as 16 hex
+// digits each, its session's digest, and its tokens.
+message RouteDigest {
+  repeated string chunks = 1;
+  string session = 2;
+  repeated string blocks = 3;
+  uint32 block_tokens = 4;
+  uint32 prompt_tokens = 5;
+}
+
+// Who a request is for (tenancy, D23).
+message FlowTerms {
+  string tenant = 1;
+  double weight = 2;
+  uint32 rank = 3;
+}
+
+// Worker -> supervisor: admit one request.
+message Admit {
+  uint32 call = 1;
+  string model = 2;
+  string mode = 3;
+  string request_id = 4;
+  // Absent: the router reads nothing of it.
+  RouteDigest digest = 5;
+  // Absent: no tenancy.
+  FlowTerms flow = 6;
+  // How long the supervisor may keep trying a request whose replica was lost before it was
+  // sent; 0: the pool's own load wait.
+  double wait_seconds = 7;
+}
+
+// Supervisor -> worker: send it to this replica, then Release the ticket.
+message Admitted {
+  uint32 call = 1;
+  uint32 ticket = 2;
+  // The replica run: "<replica id>/<generation>".
+  string key = 3;
+  string base_url = 4;
+  // Reached through its node agent's proxy, with headers.
+  bool proxied = 5;
+  map<string, string> headers = 6;
+  // The cached prompt tokens a precise route predicted (D25).
+  optional uint32 predicted_tokens = 7;
+  // A send that never reaches the engine may be tried again.
+  bool resend_unsent = 8;
+  // Seconds it waited at the supervisor (a replica's start, a slot).
+  double waited_seconds = 9;
+}
+
+// Supervisor -> worker: not admitted; message is the serving layer's own words.
+message Refused {
+  uint32 call = 1;
+  RefusalReason reason = 2;
+  string message = 3;
+  uint32 retry_after = 4;
+  string reason_code = 5;
+}
+
+// Worker -> supervisor, one-way: the ticket's send is over.
+message Release {
+  uint32 ticket = 1;
+  Outcome outcome = 2;
+}
+
+// Worker -> supervisor, one-way: the ticket's streamed reply has ended.
+message StreamEnded {
+  uint32 ticket = 1;
+}
+
+// Worker -> supervisor, one-way: the client is gone; stop admitting the call.
+message Cancel {
+  uint32 call = 1;
+}
+
+// Worker -> supervisor: the model and mode a request runs on.
+message Resolve {
+  uint32 call = 1;
+  string kind = 2;
+  string model = 3;
+  // "": the request named no mode.
+  string mode = 4;
+}
+
+// One name and value, in order.
+message Label {
+  string name = 1;
+  string value = 2;
+}
+
+// A refusal as the worker answers it: the error body's code, message, HTTP status and extra
+// fields, in their order. code "" is a failure no error code names (500).
+message Failure {
+  string code = 1;
+  string message = 2;
+  uint32 status = 3;
+  repeated Label extra = 4;
+  optional uint32 retry_after = 5;
+}
+
+message Resolved {
+  uint32 call = 1;
+  string model = 2;
+  string mode = 3;
+  Failure error = 4;
+}
+
+// Worker -> supervisor: register the model's pool in the mode (the table has no row of it).
+message Ensure {
+  uint32 call = 1;
+  string model = 2;
+  string mode = 3;
+}
+
+message Ensured {
+  uint32 call = 1;
+  Failure error = 2;
+}
+
+// Worker -> supervisor, first: who it is, with the run's secret.
+message Hello {
+  string worker_id = 1;
+  uint32 pid = 2;
+  string version = 3;
+  uint32 protocol = 4;
+  string secret = 5;
+}
+
+// Supervisor -> worker: taken; where it reads the route table and leases quotas
+// (control_url), where every other request goes (admin_url), the CA a node proxy is checked
+// against (PEM), and on Windows its copy of the listening socket (socket.share, base64).
+message Welcome {
+  uint32 epoch = 1;
+  bool tenancy = 2;
+  string nodes_ca = 3;
+  string control_url = 4;
+  string admin_url = 5;
+  string listen_share = 6;
+}
+
+// Worker -> supervisor: it accepts on the shared socket.
+message Ready {}
+
+// Supervisor -> worker: its metrics, for a scrape.
+message MetricsPull {
+  uint32 call = 1;
+}
+
+// One sample: its full name, labels in order, and value.
+message MetricSample {
+  string name = 1;
+  repeated Label labels = 2;
+  double value = 3;
+}
+
+// One metric of a registry.
+message MetricFamily {
+  string name = 1;
+  string help = 2;
+  // counter, gauge or histogram.
+  string kind = 3;
+  repeated MetricSample samples = 4;
+}
+
+message MetricsSnapshot {
+  uint32 call = 1;
+  repeated MetricFamily families = 2;
+}
+
+// Supervisor -> worker: stop accepting, finish what is in flight, then Bye.
+message Drain {}
+
+// Worker -> supervisor, last.
+message Bye {
+  uint32 in_flight = 1;
+}
+
+// Supervisor -> worker every second; no Pong for 5 s fences the worker.
+message Ping {
+  uint32 seq = 1;
+}
+
+message Pong {
+  uint32 seq = 1;
+}
+
+// One message of the stream.
+message Frame {
+  oneof body {
+    Hello hello = 1;
+    Welcome welcome = 2;
+    Ready ready = 3;
+    Admit admit = 4;
+    Admitted admitted = 5;
+    Refused refused = 6;
+    Release release = 7;
+    StreamEnded stream_ended = 8;
+    Cancel cancel = 9;
+    Resolve resolve = 10;
+    Resolved resolved = 11;
+    Ensure ensure = 12;
+    Ensured ensured = 13;
+    MetricsPull metrics_pull = 14;
+    MetricsSnapshot metrics = 15;
+    Drain drain = 16;
+    Bye bye = 17;
+    Ping ping = 18;
+    Pong pong = 19;
+  }
+}

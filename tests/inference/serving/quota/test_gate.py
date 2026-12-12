@@ -250,3 +250,91 @@ async def test_an_attempt_another_limit_refuses_gives_its_grant_back():
     assert ledger.view("a")["tokens_left_today"] == 2
     (await gate.admit("a", "m")).end(Usage(1, 0))
     assert ledger.view("a")["tokens_left_today"] == 1
+
+
+async def test_leases_in_flight_at_once_report_what_was_spent_once():
+    """Two of a tenant's requests leasing at once from a ledger elsewhere (a gateway worker,
+    0.18): what was spent is reported by one of them, never by both, and never goes below zero;
+    a call that fails leaves it to the next."""
+    import asyncio
+
+    clock = Clock()
+    ledger = _ledger(clock, requests_per_minute=600)
+    reported = []
+
+    class Slow(Remote):
+        async def lease(self, request):
+            await asyncio.sleep(0)
+            reply = await super().lease(request)  # a call the ledger never took reports nothing
+            for lease in request.tenants:
+                assert lease.spent.requests >= 0
+                reported.append(lease.spent.requests)
+            return reply
+
+    remote = Slow(ledger)
+    gate = QuotaGate(remote, gateway_id="gw-0", clock=clock)
+    first = await gate.admit("a", "m")
+    first.end(None)
+    admitted = await asyncio.gather(*(gate.admit("a", "m") for _ in range(40)))
+    for admission in admitted:
+        admission.end(None)
+    remote.down = True
+    with pytest.raises(ConnectionError):
+        await gate.flush()
+    remote.down = False
+    await gate.flush()
+    assert sum(reported) == 41
+    assert ledger.books()["a"]  # booked: 41 requests, each once
+    [day] = ledger.books()["a"].values()
+    assert day.requests == 41
+
+
+async def test_concurrent_admits_never_hold_more_slots_than_the_limit():
+    """Six requests of a tenant limited to two at once, all leasing at once from a ledger
+    elsewhere (a gateway worker, 0.18): two are let in, four refused; a lease never carries a
+    count another one changed (the ledger would forget a slot it granted)."""
+    import asyncio
+
+    clock = Clock()
+    ledger = _ledger(clock, concurrent=2)
+
+    class Slow(Remote):
+        async def lease(self, request):
+            await asyncio.sleep(0)
+            return await super().lease(request)
+
+    gate = QuotaGate(Slow(ledger), gateway_id="gw-0", clock=clock)
+    tries = await asyncio.gather(*(gate.admit("a", "m") for _ in range(6)),
+                                 return_exceptions=True)
+    admitted = [t for t in tries if not isinstance(t, BaseException)]
+    refused = [t for t in tries if isinstance(t, OverQuota)]
+    assert len(admitted) == 2 and len(refused) == 4
+    assert {r.limit for r in refused} == {Limit.CONCURRENT}
+    assert ledger.view("a")["slots_held"] == 2
+    admitted[0].end(None)
+    await gate.flush()
+    assert ledger.view("a")["slots_held"] == 1
+    assert not isinstance(await gate.admit("a", "m"), BaseException)
+
+
+async def test_remote_new_terms_a_lease_brings_apply_to_the_request_that_asked_for_it():
+    """Review: the model is checked against the terms the lease returned, not those held
+    before it: a model the new terms forbid is never admitted, even once."""
+    clock = Clock()
+    ledger = _ledger(clock, requests_per_minute=100)
+    remote = Remote(ledger)
+    gate = QuotaGate(remote, gateway_id="gw-1", clock=clock)
+    first = await gate.admit("a", "m")
+    first.end(Usage(1, 1))
+    ledger.update(TenancySettings(TenantPolicy(), {"a": TenantPolicy(
+        requests_per_minute=100, models=("other",))}))
+    leases = len(remote.calls)
+    for _ in range(10):  # what it held runs out: the next lease brings the new terms
+        try:
+            (await gate.admit("a", "m")).end(Usage(1, 1))
+        except ModelNotAllowed:
+            break
+        assert len(remote.calls) == leases  # only from what it held before
+    assert len(remote.calls) == leases + 1  # the request that leased was refused
+    with pytest.raises(ModelNotAllowed):
+        await gate.admit("a", "m")

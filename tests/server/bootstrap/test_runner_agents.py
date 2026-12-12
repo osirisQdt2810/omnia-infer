@@ -10,6 +10,7 @@ from omnia_infer.core.home import LOG_FORMAT_ENV
 from omnia_infer.core.telemetry import LogSetup
 from omnia_infer.server.api.agent_app import ListenerSplit
 from omnia_infer.server.bootstrap.container import Container
+from omnia_infer.server.bootstrap.gateway import SingleProcessGateway
 from omnia_infer.server.bootstrap.runner import ServerRunner
 from tests.helpers import free_port
 
@@ -37,7 +38,7 @@ def served(monkeypatch):
 
 
 def test_the_control_socket_is_on_loopback_only():
-    control = ServerRunner._control_socket()
+    control = SingleProcessGateway._control_socket()
     try:
         assert control.getsockname()[0] == "127.0.0.1" and control.getsockname()[1] > 0
     finally:

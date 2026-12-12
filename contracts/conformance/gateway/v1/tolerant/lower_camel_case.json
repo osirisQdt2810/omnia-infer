@@ -1,0 +1,20 @@
+{
+  "comment": "lowerCamelCase field names are read as their proto names.",
+  "expected": {
+    "base_url": "http://127.0.0.1:9",
+    "call": 3,
+    "predicted_tokens": 0,
+    "resend_unsent": true,
+    "ticket": 5,
+    "waited_seconds": 0.5
+  },
+  "input": {
+    "baseUrl": "http://127.0.0.1:9",
+    "call": 3,
+    "predictedTokens": 0,
+    "resendUnsent": true,
+    "ticket": 5,
+    "waitedSeconds": 0.5
+  },
+  "message": "Admitted"
+}

@@ -1,0 +1,6 @@
+{
+  "comment": "A frame longer than 4 MiB is refused from its head alone.",
+  "error": true,
+  "hex": "0000400001",
+  "payloads": []
+}

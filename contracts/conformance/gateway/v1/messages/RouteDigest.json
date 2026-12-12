@@ -1,0 +1,12 @@
+{
+  "block_tokens": 16,
+  "blocks": [
+    "0123456789abcdef"
+  ],
+  "chunks": [
+    "8a1f00c3d2e4b5a6",
+    "00000000000000ff"
+  ],
+  "prompt_tokens": 1200,
+  "session": "5d41402abc4b2a76"
+}
