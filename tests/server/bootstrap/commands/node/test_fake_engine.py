@@ -126,3 +126,34 @@ async def test_a_prefix_cache_reports_cached_tokens_counts_and_tokenises():
     assert again["prompt_tokens_details"]["cached_tokens"] == len(tokens) // 4 * 4
     assert json.loads(lines[-2][6:])["usage"]["prompt_tokens"] == len(tokens)
     assert f"vllm:prefix_cache_queries_total{{model_name=\"m\"}} {3.0 * len(tokens)}" in metrics
+
+
+async def test_with_a_tokenizer_it_tokenises_as_the_routing_process_does(tmp_path):
+    """0.19: ``--tokenizer DIR``: its ``/tokenize`` and its prefix cache read the real tokenizer
+    and template, so the routing process's own keys match what it caches."""
+    pytest.importorskip("tokenizers")
+    from omnia_infer.inference.serving.prompts import LocalTokenizer, TokenizerFiles
+    from tests.fakes.tokenizer_files import build
+
+    directory = build("byte_level", tmp_path / "t")
+    server = FakeEngineServer(model="m", tokens=1, kv_blocks=64, tokenizer=str(directory))
+    started = asyncio.Event()
+    task = asyncio.ensure_future(server.serve(started))
+    await started.wait()
+    chat = {"messages": [{"role": "user", "content": "the tide " * 40}]}
+    asked = {"model": "m", **chat, "add_generation_prompt": True, "add_special_tokens": False}
+    try:
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{server.port}") as client:
+            tokens = (await client.post("/tokenize", json=asked)).json()["tokens"]
+            first = (await client.post("/v1/chat/completions", json=chat)).json()
+            again = (await client.post("/v1/chat/completions", json=chat)).json()
+    finally:
+        task.cancel()
+    assert tokens == LocalTokenizer(TokenizerFiles.of(directory)).ids(asked)
+    assert first["usage"]["prompt_tokens"] == len(tokens)
+    assert again["usage"]["prompt_tokens_details"]["cached_tokens"] >= len(tokens) - 16
+
+
+def test_a_tokenizer_directory_without_files_stops_it(tmp_path):
+    with pytest.raises(SystemExit, match="no tokenizer.json"):
+        FakeEngineServer(model="m", tokenizer=str(tmp_path))
