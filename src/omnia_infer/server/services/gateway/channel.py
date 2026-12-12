@@ -23,7 +23,7 @@ import time
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.envelope import Envelope, EnvelopeError
+from omnia_infer.core.envelope import Envelope, EnvelopeError, FrameTooLarge
 from omnia_infer.core.errors import InferFailure, retry_after_of
 from omnia_infer.core.telemetry.merge import Label, MetricFamilies
 from omnia_infer.core.wire import UINT32_MAX, WireError
@@ -83,7 +83,7 @@ class WorkerSession:
             return
         try:
             Envelope.write(self.writer, Frame.of(message).dumps())
-        except (ConnectionError, RuntimeError, EnvelopeError) as exc:
+        except (ConnectionError, RuntimeError, FrameTooLarge) as exc:
             _LOG.warning("gateway worker %s: a frame could not be sent: %s", self.worker_id, exc)
 
     def close(self) -> None:

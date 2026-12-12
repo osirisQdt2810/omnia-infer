@@ -63,6 +63,10 @@ class Ticket:
     key: str
     release: "asyncio.Future[Outcome]"
     task: "asyncio.Task[None]"
+    #: Its stream already ended (or its worker is gone) before its release was settled: a
+    #: ``StreamEnded`` read in the same buffer as its ``Release`` arrives before the hold
+    #: resumes. Settled as a reply, never as a stream left holding its slot.
+    ended: bool = False
 
 
 class AdmissionBroker:
@@ -147,8 +151,8 @@ class AdmissionBroker:
         release: asyncio.Future = asyncio.get_running_loop().create_future()
         task = asyncio.current_task()
         assert task is not None
-        self._tickets[(worker_id, number)] = Ticket(number, worker_id, admission.key, release,
-                                                    task)
+        ticket = Ticket(number, worker_id, admission.key, release, task)
+        self._tickets[(worker_id, number)] = ticket
         self._calls.pop((worker_id, admit.call), None)
         worker = admission.worker
         worker.touch()
@@ -158,7 +162,10 @@ class AdmissionBroker:
             worker.route_headers() if proxied else {}, admission.predicted,
             admission.resend_unsent, waited))
         try:
-            return number, await release
+            outcome = await release
+            if outcome is Outcome.STREAMING and ticket.ended:
+                outcome = Outcome.DONE  # its stream ended before this settled: no stream to keep
+            return number, outcome
         finally:
             self._tickets.pop((worker_id, number), None)
             self._numbers.discard(number)
@@ -194,6 +201,10 @@ class AdmissionBroker:
         if worker is not None:
             self._numbers.discard(ticket)
             worker.finish_stream()
+            return
+        held = self._tickets.get((worker_id, ticket))
+        if held is not None:  # released, not yet settled: settled as ended
+            held.ended = True
 
     def cancel(self, worker_id: str, call: int) -> None:
         """``call``'s client is gone before it was admitted: it leaves its room. A call already
@@ -210,6 +221,7 @@ class AdmissionBroker:
             self._calls.pop(key).cancel()
         released = 0
         for held in [t for k, t in self._tickets.items() if k[0] == worker_id]:
+            held.ended = True  # a stream it released but not yet settled is never kept
             if not held.release.done():
                 held.release.set_result(Outcome.FAILED)
             released += 1

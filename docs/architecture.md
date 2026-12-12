@@ -1355,6 +1355,9 @@ a room: what central admission costs), `omnia_infer_gateway_worker_requests_tota
 `omnia_infer_gateway_cpu_seconds{process}` (`supervisor`, `gw-0` …) and
 `omnia_infer_gateway_scrape_misses_total` (a worker that did not answer a pull in time; its
 families are left out of that scrape, not zeroed). `process` is bounded by N (at most 32).
+A restarted worker's counters start again from 0 inside the sum, so across a worker's crash
+`rate()` can miss that worker's increments for one scrape interval (a reset-aware merge that
+keeps each worker's past is a follow-up).
 
 **Traces.** A request id (`X-Request-Id`, generated if absent) is the **one join key**: it
 crosses gateway → agent → engine and appears in every log line and span. OpenTelemetry spans

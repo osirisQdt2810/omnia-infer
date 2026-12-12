@@ -209,3 +209,28 @@ def test_on_windows_a_worker_runs_a_selector_loop_never_the_proactor(tmp_path, m
     monkeypatch.setattr(GatewayWorkerProcess, "loop_factory",
                         staticmethod(lambda os_name=os.name: asyncio.SelectorEventLoop))
     assert worker.run() == 7 and issubclass(seen[0], asyncio.SelectorEventLoop)
+
+
+async def test_a_worker_going_reports_what_its_last_requests_spent(monkeypatch, caplog):
+    """Review: a request ended after the last periodic flush is reported before the worker
+    goes; a report that fails, or hangs, is bounded and said."""
+    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+    worker.worker_id = "gw-1"
+    monkeypatch.setattr(GatewayWorkerProcess, "last_report_seconds", 0.2)
+
+    class Quota:
+        def __init__(self, behaviour) -> None:
+            self.behaviour, self.flushed = behaviour, 0
+
+        async def flush(self) -> None:
+            self.flushed += 1
+            if self.behaviour == "fail":
+                raise ConnectionError("the ledger is gone")
+            if self.behaviour == "hang":
+                await asyncio.sleep(60)
+
+    for behaviour in ("ok", "fail", "hang"):
+        quota = Quota(behaviour)
+        await asyncio.wait_for(worker._last_report(quota), 5)
+        assert quota.flushed == 1
+    assert sum("last usage report failed" in r.message for r in caplog.records) == 2

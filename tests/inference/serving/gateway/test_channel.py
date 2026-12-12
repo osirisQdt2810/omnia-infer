@@ -239,3 +239,37 @@ def test_a_remote_failure_is_raised_as_the_supervisor_raised_it():
         RemoteFailure.check(Failure("", "a bug", 500))
     RemoteFailure.check(None)
     assert Ensured(1).error is None
+
+
+async def test_metrics_too_large_for_a_frame_go_unanswered_and_the_stream_lives_on(monkeypatch):
+    """Review: an oversized snapshot (many tenants) must not read as a broken stream: the pull
+    goes unanswered (the supervisor counts a miss) and calls keep working."""
+    supervisor = FakeSupervisor(lambda m: Resolved(m.call, m.model, "gpu")
+                                if isinstance(m, Resolve) else None)
+    channel = await _connected(supervisor)
+    monkeypatch.setattr(Envelope, "MAX_BYTES", 2000)
+    channel.on_metrics(lambda: MetricFamilies(tuple(
+        MetricFamily(f"x{i}_total", "x" * 200, "counter") for i in range(20))))
+    supervisor.send(MetricsPull(9))
+    supervisor.send(Ping(3))
+    await _until(lambda: Pong(3) in supervisor.seen)
+    assert not channel.is_closed
+    assert not any(isinstance(m, MetricsSnapshot) for m in supervisor.seen)
+    assert (await channel.resolve("text", "m", "")).model == "m"
+    await channel.aclose()
+    await supervisor.close()
+
+
+async def test_a_drain_said_before_its_callback_is_registered_is_not_lost():
+    """Review: a ``Drain`` while the worker still waits for its first route table reaches the
+    callback registered after it."""
+    supervisor = FakeSupervisor()
+    channel = await _connected(supervisor)
+    supervisor.send(Drain())
+    supervisor.send(Ping(5))
+    await _until(lambda: Pong(5) in supervisor.seen)
+    drained = []
+    channel.on_drain(lambda: drained.append(True))
+    assert drained == [True]
+    await channel.aclose()
+    await supervisor.close()

@@ -6,6 +6,8 @@ on a fake clock here; the cluster and chaos tests run real ones."""
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from omnia_infer.core.home.tables import LOG_FORMAT_ENV
@@ -33,6 +35,7 @@ class FakeTree:
         self.pid = 100 + len(FakeTree.launched)
         self.code = None
         self.killed = False
+        self.reaped = False
 
     @classmethod
     def launch(cls, argv, *, env, stdout, stderr, pass_fds=()):
@@ -48,6 +51,7 @@ class FakeTree:
         self.code = -9
 
     async def gone(self, within):
+        self.reaped = True
         return True
 
 
@@ -146,6 +150,20 @@ async def test_an_exit_is_forgotten_and_started_again_after_a_doubling_backoff()
     fleet.check()
     assert len(FakeTree.launched) == 4
     assert metrics._restarts.samples() == [({"reason": "exited"}, 3.0)]
+    await _end(fleet)
+
+
+async def test_an_exited_worker_is_reaped_at_once_not_at_shutdown():
+    """Review: on Windows an exited tree keeps a job handle until ``gone()``: reaped as it
+    exits, restarts never pile them up."""
+    fleet, _channel, _clock, _metrics = _fleet(1)
+    await fleet.start()
+    first = FakeTree.launched[0]
+    first.code = 1
+    fleet.check()
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert first.reaped and not fleet._reaping
     await _end(fleet)
 
 

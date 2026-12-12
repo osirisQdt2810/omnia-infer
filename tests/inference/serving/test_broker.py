@@ -157,6 +157,34 @@ async def test_a_cancelled_admit_leaves_its_room(tmp_path, fakes):
     broker.release("gw-0", first.ticket, Outcome.DONE)
 
 
+async def test_a_stream_ended_in_the_same_read_as_its_release_frees_its_slot(tmp_path, fakes):
+    """Review: ``Release(STREAMING)`` and ``StreamEnded`` read in one buffer both reach the
+    broker before the hold resumes; the end must not be lost (a fair room's slot kept)."""
+    manager, pool = _manager(tmp_path, concurrency=1, fair_queues=True)
+    broker = AdmissionBroker(manager)
+    flow = FlowTerms("t", 1.0, 1)
+    first = await broker.admit("gw-0", _admit(1, flow=flow))
+    broker.release("gw-0", first.ticket, Outcome.STREAMING)
+    broker.stream_ended("gw-0", first.ticket)  # same tick: not yet settled
+    await until(lambda: broker.held() == 0 and pool.in_flight() == 0)
+    room = pool._queues[0]
+    assert (room._streams, pool.workers[0].streams) == (0, 0)
+    second = await asyncio.wait_for(broker.admit("gw-0", _admit(2, flow=flow)), 5)
+    assert isinstance(second, Admitted)  # the one slot is free
+    broker.release("gw-0", second.ticket, Outcome.DONE)
+
+
+async def test_a_worker_forgotten_before_its_stream_settled_leaves_no_stream(tmp_path, fakes):
+    manager, pool = _manager(tmp_path, concurrency=1, fair_queues=True)
+    broker = AdmissionBroker(manager)
+    flow = FlowTerms("t", 1.0, 1)
+    first = await broker.admit("gw-0", _admit(1, flow=flow))
+    broker.release("gw-0", first.ticket, Outcome.STREAMING)
+    broker.forget("gw-0")  # its stream's EOF read with the release
+    await until(lambda: broker.held() == 0 and pool.in_flight() == 0)
+    assert (pool._queues[0]._streams, pool.workers[0].streams) == (0, 0)
+
+
 async def test_forget_releases_everything_a_worker_held(tmp_path, fakes):
     manager, pool = _manager(tmp_path, concurrency=2, fair_queues=True)
     broker = AdmissionBroker(manager)

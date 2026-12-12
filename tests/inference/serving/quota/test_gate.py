@@ -315,3 +315,26 @@ async def test_concurrent_admits_never_hold_more_slots_than_the_limit():
     await gate.flush()
     assert ledger.view("a")["slots_held"] == 1
     assert not isinstance(await gate.admit("a", "m"), BaseException)
+
+
+async def test_remote_new_terms_a_lease_brings_apply_to_the_request_that_asked_for_it():
+    """Review: the model is checked against the terms the lease returned, not those held
+    before it: a model the new terms forbid is never admitted, even once."""
+    clock = Clock()
+    ledger = _ledger(clock, requests_per_minute=100)
+    remote = Remote(ledger)
+    gate = QuotaGate(remote, gateway_id="gw-1", clock=clock)
+    first = await gate.admit("a", "m")
+    first.end(Usage(1, 1))
+    ledger.update(TenancySettings(TenantPolicy(), {"a": TenantPolicy(
+        requests_per_minute=100, models=("other",))}))
+    leases = len(remote.calls)
+    for _ in range(10):  # what it held runs out: the next lease brings the new terms
+        try:
+            (await gate.admit("a", "m")).end(Usage(1, 1))
+        except ModelNotAllowed:
+            break
+        assert len(remote.calls) == leases  # only from what it held before
+    assert len(remote.calls) == leases + 1  # the request that leased was refused
+    with pytest.raises(ModelNotAllowed):
+        await gate.admit("a", "m")

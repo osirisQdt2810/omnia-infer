@@ -24,7 +24,7 @@ import logging
 import os
 from typing import Any, Callable, ClassVar, Optional
 
-from omnia_infer.core.envelope import Envelope, EnvelopeError
+from omnia_infer.core.envelope import Envelope, EnvelopeError, FrameTooLarge
 from omnia_infer.core.errors import InferFailure
 from omnia_infer.core.telemetry.merge import MetricFamilies
 from omnia_infer.core.wire import UINT32_MAX, WireError
@@ -126,6 +126,8 @@ class AdmissionChannel:
         self._pending: dict[int, asyncio.Future] = {}
         self._closed = asyncio.Event()
         self._on_drain: list[Callable[[], None]] = []
+        #: The supervisor said ``Drain`` (kept for a callback registered after it).
+        self._drained = False
         self._metrics: Callable[[], MetricFamilies] = MetricFamilies
         self._reading: Optional[asyncio.Task] = None
 
@@ -213,7 +215,11 @@ class AdmissionChannel:
             future.set_exception(ChannelLost("the supervisor is gone"))
             return future
         self._pending[call] = future
-        self._send(message)
+        try:
+            self._send(message)
+        except FrameTooLarge:
+            del self._pending[call]
+            raise
         return future
 
     def _next_call(self) -> int:
@@ -240,8 +246,11 @@ class AdmissionChannel:
         self._send(Bye(in_flight))
 
     def on_drain(self, callback: Callable[[], None]) -> None:
-        """Call ``callback()`` when the supervisor says ``Drain``."""
+        """Call ``callback()`` when the supervisor says ``Drain``: at once if it has said so
+        already (a drain while the worker still waited for its first route table)."""
         self._on_drain.append(callback)
+        if self._drained:
+            callback()
 
     def on_metrics(self, render: Callable[[], MetricFamilies]) -> None:
         """Answer the supervisor's metrics pulls with ``render()``."""
@@ -267,6 +276,7 @@ class AdmissionChannel:
 
     # --- the stream ----------------------------------------------------------------------------
     def _send(self, message: Any) -> None:
+        """Raises: FrameTooLarge: ``message`` is over a frame's size (the stream is intact)."""
         if self._closed.is_set():
             return
         try:
@@ -304,8 +314,13 @@ class AdmissionChannel:
         elif isinstance(message, Ping):
             self._send(Pong(message.seq))
         elif isinstance(message, MetricsPull):
-            self._send(MetricsSnapshot(message.call, self._metrics().families))
+            try:
+                self._send(MetricsSnapshot(message.call, self._metrics().families))
+            except FrameTooLarge as exc:
+                # Not answered: that scrape counts it a miss and leaves its families out.
+                _LOG.warning("this worker's metrics are too large for one frame: %s", exc)
         elif isinstance(message, Drain):
+            self._drained = True
             for callback in self._on_drain:
                 callback()
 

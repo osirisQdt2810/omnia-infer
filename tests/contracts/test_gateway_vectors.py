@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.envelope import Envelope, EnvelopeError
+from omnia_infer.core.envelope import Envelope, EnvelopeError, FrameTooLarge
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1"
 ENVELOPES = sorted((VECTORS / "envelope").glob("*.json"))
@@ -56,5 +56,5 @@ def test_each_whole_stream_is_written_byte_for_byte(path):
 
 
 def test_a_payload_over_four_mib_is_never_written():
-    with pytest.raises(EnvelopeError):
+    with pytest.raises(FrameTooLarge):
         Envelope.frame(b" " * (Envelope.MAX_BYTES + 1))

@@ -184,6 +184,7 @@ class QuotaGate:
             wanted = self._wanted(held, terms)
             if wanted:
                 grant = await self._lease(self._asking(tenant, held, wanted))
+                terms = self._allowed(tenant, model, held)  # the lease may bring new terms
                 short = list(self._wanted(held, terms))
                 if short:
                     self._refuse(tenant, grant, short)

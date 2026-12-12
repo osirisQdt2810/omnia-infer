@@ -105,7 +105,8 @@ class GatewayWorkers:
         self._draining = False
         self._watch: Optional[asyncio.Task] = None
         #: Trees that have exited, to let go of (a Windows job's handle) once drained.
-        self._ended: list[ProcessTree] = []
+        #: Exited workers' trees being reaped (their members, a Windows job's handle).
+        self._reaping: set[asyncio.Task] = set()
 
     @property
     def specs(self) -> tuple[GatewayWorkerSpec, ...]:
@@ -201,7 +202,7 @@ class GatewayWorkers:
         """``member`` exited with ``code``: forget it, and start it again after its backoff."""
         self._channel.forget(member.spec.worker_id)
         reason = "fenced" if member.fenced else "exited"
-        self._ended.append(member.tree)
+        self._reap(member.tree)
         member.tree = None
         if self._draining:
             return
@@ -236,8 +237,14 @@ class GatewayWorkers:
             if all(member.tree is None for member in self._members):
                 break
             await asyncio.sleep(self.watch_seconds)
-        ended, self._ended = self._ended, []
-        await asyncio.gather(*(tree.gone(within=5.0) for tree in ended))
+        await asyncio.gather(*list(self._reaping))
+
+    def _reap(self, tree: "ProcessTree") -> None:
+        """Release an exited worker's tree now, not at shutdown: on Windows each holds a job
+        handle until ``gone()`` closes it, so restarts would pile them up."""
+        task = asyncio.ensure_future(tree.gone(within=5.0))
+        self._reaping.add(task)
+        task.add_done_callback(self._reaping.discard)
 
     def kill(self) -> None:
         """End every worker now (a second signal while draining)."""

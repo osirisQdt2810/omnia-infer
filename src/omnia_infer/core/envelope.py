@@ -2,7 +2,8 @@
 streaming messages: a flag byte (``0x00``; every other value is reserved), a big-endian uint32
 length, then that many bytes of payload (``omnia.gateway.v1``'s proto3 JSON, D30). Stdlib only.
 
-Holds: ``EnvelopeError`` (a stream that breaks the framing) and ``Envelope``.
+Holds: ``EnvelopeError`` (a stream that breaks the framing), ``FrameTooLarge`` (a payload this
+side may not send) and ``Envelope``.
 """
 
 from __future__ import annotations
@@ -14,6 +15,12 @@ from typing import ClassVar, Optional
 class EnvelopeError(ConnectionError):
     """The stream broke the framing: a reserved flag, a frame over :attr:`Envelope.MAX_BYTES`, or
     its end inside a frame. The connection cannot be read any further."""
+
+
+class FrameTooLarge(ValueError):
+    """A payload over :attr:`Envelope.MAX_BYTES` that this side was asked to write: nothing was
+    written, and the stream is intact (never a ``ConnectionError``: the sender's own message, not
+    a broken connection)."""
 
 
 class Envelope:
@@ -52,7 +59,7 @@ class Envelope:
         """Queue ``payload`` as one frame (the caller drains when it must).
 
         Raises:
-            EnvelopeError: ``payload`` is over :attr:`MAX_BYTES`.
+            FrameTooLarge: ``payload`` is over :attr:`MAX_BYTES`.
         """
         writer.write(Envelope.frame(payload))
 
@@ -61,9 +68,9 @@ class Envelope:
         """``payload`` framed.
 
         Raises:
-            EnvelopeError: it is over :attr:`MAX_BYTES`.
+            FrameTooLarge: it is over :attr:`MAX_BYTES`.
         """
         if len(payload) > Envelope.MAX_BYTES:
-            raise EnvelopeError(f"a frame of {len(payload)} bytes (at most "
+            raise FrameTooLarge(f"a frame of {len(payload)} bytes (at most "
                                 f"{Envelope.MAX_BYTES})")
         return b"\x00" + len(payload).to_bytes(4, "big") + payload

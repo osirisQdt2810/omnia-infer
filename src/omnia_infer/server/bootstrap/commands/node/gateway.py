@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.inference.serving.gateway.messages import Welcome
+    from omnia_infer.inference.serving.quota import QuotaGate
     from omnia_infer.inference.serving.routing.table.source import RouteTableSource
     from omnia_infer.server.bootstrap.gateway.fleet import GatewayWorkerSpec
 
@@ -93,6 +94,8 @@ class GatewayWorkerProcess:
 
     #: How long it waits for its first route table.
     first_table_seconds = 5.0
+    #: How long its last usage report may take as it goes.
+    last_report_seconds = 5.0
 
     def __init__(self, *, worker_id: str, channel: str, control: str, admin: str,
                  home: "HomeLayout", secret: str, listen_fd: Optional[int]) -> None:
@@ -239,12 +242,25 @@ class GatewayWorkerProcess:
                 task.cancel()
             if flushing is not None:
                 flushing.cancel()
+                with contextlib.suppress(BaseException):
+                    await flushing
             with contextlib.suppress(Exception):
                 listening.close()
             await relay.aclose()
             await sender.aclose()
+            if quota is not None:
+                await self._last_report(quota)
             if leases is not None:
                 await leases.aclose()
+
+    async def _last_report(self, quota: "QuotaGate") -> None:
+        """What its last requests spent, reported before it goes (bounded): the periodic
+        flush may not have run since, and the supervisor's usage book would miss it."""
+        try:
+            await asyncio.wait_for(quota.flush(), self.last_report_seconds)
+        except Exception as exc:  # the ledger unreachable: its leases still bound the limits
+            _LOG.warning("gateway %s: its last usage report failed; what it spent since the "
+                         "last one is not booked: %s", self.worker_id, exc)
 
     @staticmethod
     def _ended(task: asyncio.Task) -> Optional[BaseException]:
