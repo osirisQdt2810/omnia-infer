@@ -30,6 +30,7 @@ from omnia_infer.core.telemetry.merge import MetricFamilies
 from omnia_infer.core.wire import UINT32_MAX, WireError
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
+from omnia_infer.inference.serving.gateway.frames import HotFrames
 from omnia_infer.inference.serving.gateway.messages import (
     GATEWAY_PROTOCOL,
     Admit,
@@ -280,7 +281,7 @@ class AdmissionChannel:
         if self._closed.is_set():
             return
         try:
-            Envelope.write(self._writer, Frame.of(message).dumps())
+            Envelope.write(self._writer, HotFrames.dumps(message))
         except (ConnectionError, RuntimeError) as exc:
             _LOG.warning("the gateway channel is broken: %s", exc)
             self._lost()
@@ -288,7 +289,7 @@ class AdmissionChannel:
     async def _read(self) -> None:
         try:
             while (payload := await Envelope.read(self._reader)) is not None:
-                self._dispatch(Frame.loads(payload).body)
+                self._dispatch(HotFrames.body(payload))
         except (EnvelopeError, WireError, ConnectionError) as exc:
             _LOG.warning("the gateway channel broke: %s", exc)
         finally:
