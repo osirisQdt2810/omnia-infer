@@ -93,6 +93,11 @@ def test_a_failure_reports_the_lines_of_its_own_run(tmp_path):
     "utilization (0.9, 21.2 GiB).",
     "ValueError: No available memory for the cache blocks. Try increasing "
     "`gpu_memory_utilization` when initializing the engine.",
+    "libc++abi: terminating due to uncaught exception of type std::runtime_error: [METAL] "
+    "Command buffer execution failed: Insufficient Memory "
+    "(00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)",
+    "RuntimeError: [metal::malloc] Attempting to allocate 21474836480 bytes which is greater "
+    "than the maximum allowed buffer size of 17179869184 bytes.",
 ])
 def test_running_out_of_gpu_memory_is_recognised(said):
     assert FailureOutput(f"INFO loading\n{said}\n", home="").out_of_device_memory

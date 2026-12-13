@@ -40,9 +40,12 @@ to the other mode on its own.
   ([using your own llama-server](managed-server.md#using-your-own-llama-server)).
 - **Speech recognition:** the Whisper sizes are `tiny`, `base`, `small`, `medium` (each also as
   `.en`, English only and better at it), `large-v3` and `large-v3-turbo`. On an NVIDIA GPU they
-  run through CUDA (the first one also downloads NVIDIA's cuBLAS libraries, once); on a Mac, an
-  AMD or an Intel GPU they run on the processor. Plan on about 1.5 GB of GPU memory for
-  `small.en`, 3 GB for `medium` and 5 GB for `large-v3`.
+  run through CUDA (the first one also downloads NVIDIA's cuBLAS libraries, once); plan on about
+  1.5 GB of GPU memory for `small.en`, 3 GB for `medium` and 5 GB for `large-v3`. On a Mac with
+  Apple Silicon they run on the Mac's GPU in GPU mode: about 1.8 GB for `small.en`, 3.1 GB for
+  `medium`, 2.9 GB for `large-v3-turbo` and 3.3 GB for `large-v3` (which and how fast:
+  [Mac with Apple Silicon](apple.md#which-speech-model)). On an AMD or an Intel GPU they run on
+  the processor.
 
 ## A model of your own
 

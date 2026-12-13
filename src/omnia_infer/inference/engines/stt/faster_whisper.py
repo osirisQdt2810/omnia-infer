@@ -102,12 +102,7 @@ class FasterWhisperEngine(SpeechToTextEngine):
         compute = options.compute_type
         if compute == "auto":
             compute = "float16" if cuda else "int8"
-        from pathlib import Path
-
-        given = Path(options.model).expanduser()
-        # "stt": the same kind-named folder every other engine's own cache sits under
-        # (env.model_cache / <kind> / ...), and ``HomeLayout.model_dir("stt", id)`` fetches into.
-        model_dir = given if given.is_absolute() else env.model_cache / "stt" / given
+        model_dir = self.model_dir(options.model, env)
         argv = (str(env.python), "-m", "omnia_infer.workers.stt", "--model-dir",
                str(model_dir), "--model-id", model.id, "--device", "cuda" if cuda else "cpu",
                "--compute-type", compute, "--host", "127.0.0.1", "--port", str(port),

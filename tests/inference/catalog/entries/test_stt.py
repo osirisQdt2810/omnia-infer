@@ -1,0 +1,60 @@
+"""The Whisper entries (0.20, D35): every id keeps its faster-whisper variant first and
+unchanged, and gets a pinned MLX variant for Apple silicon's GPU within the size cap."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from omnia_infer.client.schemas.values import Mode
+from omnia_infer.devices.machine import PlatformPattern
+from omnia_infer.inference.catalog.entries.stt import SPEECH_MODELS
+
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+_REVISION = re.compile(r"/resolve/[0-9a-f]{40}/")
+#: The cap (D35): speech beside a 4B chat model (3900 MiB) on a 16 GB Mac declares at most this,
+#: both within Metal's default working set there (about 10.7 GiB); large-v3 (8-bit) measured it.
+_CAP_MIB = 3300
+MLX_IDS = {"whisper-tiny", "whisper-tiny.en", "whisper-base", "whisper-base.en",
+           "whisper-small", "whisper-small.en", "whisper-medium", "whisper-medium.en",
+           "whisper-large-v3", "whisper-large-v3-turbo"}
+
+
+def _mlx(spec):
+    return next((v for v in spec.variants if v.engine == "mlx_whisper"), None)
+
+
+@pytest.mark.parametrize("spec", SPEECH_MODELS, ids=lambda s: s.id)
+def test_faster_whisper_stays_first_and_serves_both_modes_everywhere(spec):
+    first = spec.variants[0]
+    assert first.engine == "faster_whisper"
+    assert first.modes == (Mode.CPU, Mode.GPU)
+    assert first.platforms == (PlatformPattern.ANY,)
+    assert all("/" not in asset.path for asset in first.assets)
+
+
+def test_the_ids_with_an_mlx_variant_are_the_decided_set():
+    assert {spec.id for spec in SPEECH_MODELS if _mlx(spec)} == MLX_IDS
+
+
+@pytest.mark.parametrize("spec", [s for s in SPEECH_MODELS if s.id in MLX_IDS],
+                         ids=lambda s: s.id)
+def test_each_mlx_variant_is_apple_gpu_only_pinned_and_apart(spec):
+    variant = _mlx(spec)
+    assert variant.modes == (Mode.GPU,)
+    assert variant.platforms == (PlatformPattern("macos", "arm64", "metal"),)
+    assert sorted(a.name for a in variant.assets)[0] == "config.json"
+    assert len(variant.assets) == 2
+    for asset in variant.assets:
+        assert _REVISION.search(asset.url), asset.url
+        assert asset.url.startswith("https://huggingface.co/mlx-community/")
+        assert asset.size > 0
+        assert _SHA256.fullmatch(asset.sha256)
+        assert asset.path == f"mlx/{asset.name}"
+    assert 0 < variant.fit[Mode.GPU].needs_mib <= _CAP_MIB
+
+
+def test_large_v3_runs_eight_bit_on_the_mac():
+    large = next(s for s in SPEECH_MODELS if s.id == "whisper-large-v3")
+    assert all("/mlx-community/whisper-large-v3-mlx-8bit/" in a.url for a in _mlx(large).assets)

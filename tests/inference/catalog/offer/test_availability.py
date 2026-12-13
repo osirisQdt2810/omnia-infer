@@ -36,13 +36,17 @@ def _resolve(model_id, mode, env):
 
 
 @pytest.mark.parametrize("env_factory, model_id, mode, expected", [
-    # Mac M4 16 GB: qwen3 both ✓; gemma blocked both modes; whisper small/medium ✓ CPU, no GPU
-    # build; large-v3-turbo blocked on CPU, no GPU build; kokoro ✓ CPU, GPU blocked (not viable).
+    # Mac M4 16 GB: qwen3 both ✓; gemma blocked both modes; whisper ✓ on the GPU (its MLX
+    # variant, 0.20), small/medium ✓ CPU, large-v3-turbo blocked on CPU; kokoro ✓ CPU, GPU
+    # blocked (not viable).
     (mac_m4_16gb, "qwen3-1.7b-q4_k_m", Mode.CPU, Availability.AVAILABLE),
     (mac_m4_16gb, "qwen3-4b-instruct-2507-q4_k_m", Mode.GPU, Availability.AVAILABLE),
     (mac_m4_16gb, "gemma-4-26b-a4b-it", Mode.CPU, Availability.BLOCKED),
     (mac_m4_16gb, "gemma-4-26b-a4b-it", Mode.GPU, Availability.BLOCKED),
-    (mac_m4_16gb, "whisper-small.en", Mode.GPU, Availability.NO_BUILD),
+    (mac_m4_16gb, "whisper-small.en", Mode.GPU, Availability.AVAILABLE),
+    (mac_m4_16gb, "whisper-medium", Mode.GPU, Availability.AVAILABLE),
+    (mac_m4_16gb, "whisper-large-v3-turbo", Mode.GPU, Availability.AVAILABLE),
+    (mac_m4_16gb, "whisper-large-v3", Mode.GPU, Availability.AVAILABLE),
     (mac_m4_16gb, "whisper-large-v3-turbo", Mode.CPU, Availability.BLOCKED),
     (mac_m4_16gb, "kokoro-82m", Mode.CPU, Availability.AVAILABLE),
     (mac_m4_16gb, "kokoro-82m", Mode.GPU, Availability.BLOCKED),

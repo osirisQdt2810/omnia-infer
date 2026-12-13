@@ -107,7 +107,9 @@ class ModelLibraryService:
             if not modes_out:
                 continue
             voices = tuple(v.id for v in spec.voices)
-            size_mib = round(sum(a.size for v in spec.variants for a in v.assets) / 1_000_000)
+            # The largest variant: one machine fetches one per mode, never the sum of them all.
+            size_mib = round(max((sum(a.size for a in v.assets) for v in spec.variants),
+                                 default=0) / 1_000_000)
             installed_mib = round(DiskSpace.used(
                 self.home.model_dir(spec.kind.value, spec.id)) / 1_000_000)
             models.append(LibraryModel(id=spec.id, kind=spec.kind.value, name=spec.name,

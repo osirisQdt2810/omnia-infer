@@ -156,7 +156,7 @@ tree, that it reports a planted violation):
 - **Size** (`test_package_size.py`, `test_module_length.py`). At most 7 modules per package
   (`__main__.py` counts, `__init__.py` does not) and 6 subpackages; at most 4 package levels
   below `omnia_infer/`; at most 600 lines per module; a leaf package holds a single module only
-  as one of a family mirroring a fixed axis (`inference/engines/{stt,embeddings,image}`); the
+  as one of a family mirroring a fixed axis (`inference/engines/{embeddings,image}`); the
   grouping packages (`inference/`, `server/`, `server/api/routes/`) hold only subpackages; every
   `__init__.py` has a docstring listing its modules and re-exports its public names in
   `__all__` — except the root, `core/`, `server/bootstrap/`, `server/services/`, `workers/` and

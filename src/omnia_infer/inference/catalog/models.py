@@ -30,9 +30,12 @@ class PinnedAsset:
     path: str = ""
 
     @classmethod
-    def huggingface(cls, repo: str, revision: str, path: str, size: int,
-                    sha256: str) -> "PinnedAsset":
-        return cls(f"https://huggingface.co/{repo}/resolve/{revision}/{path}", size, sha256, path)
+    def huggingface(cls, repo: str, revision: str, path: str, size: int, sha256: str, *,
+                    folder: str = "") -> "PinnedAsset":
+        """``repo``'s ``path`` at ``revision``, written to ``<folder>/<path>`` in its model's
+        folder (``folder`` keeps one variant's files apart from another's)."""
+        return cls(f"https://huggingface.co/{repo}/resolve/{revision}/{path}", size, sha256,
+                   f"{folder}/{path}" if folder else path)
 
     @property
     def name(self) -> str:

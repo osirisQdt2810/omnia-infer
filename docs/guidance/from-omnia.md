@@ -20,7 +20,9 @@ recognition): **CPU** or **GPU**, and a list of the models this computer can run
 Each says **Installed** or **Download**, with its size. Choosing one that is not installed and
 saving downloads it, with progress and a Cancel button; once installed, it can be picked
 anywhere in Omnia. Every installed model stays usable: the text model can use the GPU while
-speech recognition runs on the processor, and two features may use two different models.
+speech recognition runs on the processor, and two features may use two different models. A
+model installed for the processor is downloaded again for the GPU: the two modes are separate
+downloads.
 omnia-infer tells Omnia which models suit this computer in each mode and lists those first; the
 others still run, but slowly or with little memory to spare. The 🗑 on an installed model's row
 removes it (for both modes) and says how much disk it frees.
@@ -28,8 +30,10 @@ removes it (for both modes) and says how much disk it frees.
 - **CPU** works on every computer it supports: Windows, macOS and Linux on 64-bit Intel or AMD
   processors, and Macs with Apple Silicon.
 - **GPU** uses Metal on a Mac with Apple Silicon, CUDA with an NVIDIA GPU on Windows and Linux,
-  and Vulkan for other GPUs. Speech recognition uses the GPU through CUDA only: on a Mac, an AMD
-  or an Intel GPU it runs on the processor in GPU mode too.
+  and Vulkan for other GPUs. Speech recognition uses the GPU on a Mac with Apple Silicon and on an
+  NVIDIA GPU; on an AMD or an Intel GPU it has no GPU mode and runs on the processor. On a Mac,
+  `whisper-large-v3-turbo` in GPU mode answers about three times faster than on the processor
+  ([which to pick](apple.md#which-speech-model)).
 - The first speech model picked in GPU mode on an NVIDIA GPU also downloads NVIDIA's cuBLAS
   libraries (about 600 MB), once.
 - A text model's first download in a mode also downloads llama.cpp for that mode. Installing it

@@ -55,8 +55,9 @@ Omnia's default.
 
 Every installed model can be used, and they do not have to share a mode. On a GPU server, a large
 text model on the GPU and speech recognition on the processor run side by side: the speech model
-then takes none of the GPU's memory and never waits for its turn there. Several models also share
-the GPU while they fit; how they take turns when they do not is in
+then takes none of the GPU's memory and never waits for its turn there (on a Mac, speech
+recognition in GPU mode runs on the Mac's GPU and takes its share of the memory). Several models
+also share the GPU while they fit; how they take turns when they do not is in
 [how models share the GPUs](models.md#how-models-share-the-gpus). The first request for a model
 is slower while it loads. **Stop GPU now** and the auto-stop time on the card act on the models on
 the GPU only; a model on the processor keeps running.

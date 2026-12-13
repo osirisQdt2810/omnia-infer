@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.inference.catalog.offer.backend_resolver import BackendResolver
 
@@ -44,3 +45,20 @@ def test_a_mode_the_variant_does_not_serve_is_skipped():
                       variants=(ModelVariant("vllm", (Mode.GPU,),
                                              fit={Mode.GPU: ModeFit(1)}),))
     assert BackendResolver().variant(model, Mode.CPU, _linux_cuda()) is None
+
+
+def _mac():
+    return Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
+
+
+def test_whisper_on_the_mac_gpu_resolves_to_mlx_whisper_and_its_cpu_to_faster_whisper():
+    medium = ModelCatalog().get("whisper-medium")
+    assert BackendResolver().variant(medium, Mode.GPU, _mac()).engine == "mlx_whisper"
+    assert BackendResolver().variant(medium, Mode.CPU, _mac()).engine == "faster_whisper"
+
+
+def test_whisper_on_cuda_stays_faster_whisper_even_when_mlx_whisper_is_asked_first():
+    medium = ModelCatalog().get("whisper-medium")
+    resolver = BackendResolver({"stt.gpu": ("mlx_whisper", "faster_whisper")})
+    assert BackendResolver().variant(medium, Mode.GPU, _linux_cuda()).engine == "faster_whisper"
+    assert resolver.variant(medium, Mode.GPU, _linux_cuda()).engine == "faster_whisper"

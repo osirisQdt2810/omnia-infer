@@ -2,7 +2,8 @@
 per kind; read by ``ModelCatalog`` through a deferred import.
 
     text.py        TEXT_MODELS: GGUF via llama.cpp (and vLLM's AWQ variant, D6)
-    stt.py         SPEECH_MODELS: Whisper, converted for faster-whisper
+    stt.py         SPEECH_MODELS: Whisper for faster-whisper (and MLX's variant on Apple
+                   silicon's GPU, 0.20)
     tts.py         TTS_MODELS: piper voices, kokoro-82m, viet-tts
     embeddings.py  EMBEDDING_MODELS: all-MiniLM-L6-v2
     image.py       IMAGE_MODELS: SDXL-Turbo
