@@ -11,7 +11,7 @@ from pathlib import Path
 from omnia_infer.client.schemas.admin.settings import IdlePolicy, QueuePolicy, ServerSettings
 from omnia_infer.core.errors import BadRequest
 
-#: ``PUT /admin/settings`` (and its 0.5 alias, ``PUT /settings``) is reachable with any token
+#: ``PUT /admin/settings`` is reachable with any token
 #: (0.5's own rule); an idle timeout outside this range is a real hazard, not a preference — 0
 #: stops every model at the next idle check (a use-only key's own denial of service), and the
 #: reaper only ever runs once a minute anyway.
