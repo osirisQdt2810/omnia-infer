@@ -320,3 +320,18 @@ async def test_a_missed_pull_shows_the_last_answer_and_a_gone_workers_counters_s
     worker.close()
     await _until(lambda: channel.forgotten == ["gw-0"])
     assert [f.families for f in await channel.families()] == [(counter,)]
+
+
+async def test_a_workers_last_metrics_sent_before_bye_are_kept_once_it_is_gone(channel):
+    """1.0: a worker sends its metrics unasked (call 0) just before ``Bye``: what it counted
+    since the last scrape is kept in the sums once it is forgotten."""
+    worker = await Worker.connect(channel.port)
+    await worker.read()
+    worker.send(Ready())
+    await _until(lambda: channel.ready() == {"gw-0"})
+    counter = MetricFamily("x_total", "x", "counter", (MetricSample("x_total", (), 9.0),))
+    worker.send(MetricsSnapshot(0, (counter,)))
+    worker.send(Bye(0))
+    worker.close()
+    await _until(lambda: channel.forgotten == ["gw-0"])
+    assert [f.families for f in await channel.families()] == [(counter,)]

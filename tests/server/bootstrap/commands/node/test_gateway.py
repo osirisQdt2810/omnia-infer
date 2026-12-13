@@ -256,3 +256,13 @@ def test_any_other_loop_error_goes_to_the_default_handler():
 
     worker.loop_failed(Loop(), {"message": "Task exception was never retrieved"})
     assert seen == ["Task exception was never retrieved"] and not worker.listener_lost
+
+
+def test_an_accept_failing_once_it_drains_is_expected_not_a_lost_listener():
+    """It closed its own copy (Windows then reports the accept it had pending): it finishes and
+    exits 0, not 4."""
+    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+    worker.worker_id, worker.listener_lost, worker._server = "gw-0", False, None
+    worker._draining = True
+    worker.loop_failed(None, {"message": "Accept failed on a socket"})
+    assert not worker.listener_lost

@@ -12,8 +12,9 @@ upgraded one at a time with no failed request. A desktop is unchanged.
 ### Added
 
 - **`POST /admin/gateway/recycle`** (admin token): replaces the gateway workers one at a time,
-  each replacement ready before the worker it replaces stops taking connections; `409 busy`
-  while one runs, `501 not_configured` with one process.
+  each replacement ready before the worker it replaces stops taking connections (on Windows all
+  at once on a newly opened port, as after a crash, below); `409 busy` while one runs, `501
+  not_configured` with one process.
 - **Agent drain:** a node agent told to stop (`SIGTERM`; `CTRL_BREAK` on Windows) drains first:
   nothing new is placed on it, its models' requests go to copies elsewhere (one is started on a
   free GPU when there is one), each of its copies is unloaded once idle, and it exits once it
@@ -33,9 +34,10 @@ upgraded one at a time with no failed request. A desktop is unchanged.
 - **`serve` starts its own agents with `--drain-seconds 0`:** a server's shutdown is unchanged.
 - **A gateway worker's drain** stops accepting at once, then lets the connections it already
   accepted send their requests (up to 5 s) before it shuts down.
-- **Merged `/metrics` with workers:** a worker's counters outlive it (what it last showed is kept
-  in the sums), and a worker that misses a scrape shows its last answer, so no counter goes down
-  when a worker is killed or recycled.
+- **Merged `/metrics` with workers:** a worker's counters outlive it (a draining worker sends its
+  metrics one last time before `Bye`, an unasked `MetricsSnapshot` with call 0; what a gone worker
+  last showed is kept in the sums), and a worker that misses a scrape shows its last answer, so
+  no counter goes down when a worker is killed or recycled.
 
 ### Deprecated
 
@@ -88,8 +90,10 @@ upgraded one at a time with no failed request. A desktop is unchanged.
   laptop, TTFT added p50 −0.06 ms and gateway CPU −0.9%; on a loaded server, −0.3 ms and −3.8%.
   A desktop's answers are unchanged, byte for byte (the recorded session).
 - **CI:** a recycle under 64 clients and a rolling upgrade of two node agents over fake engines
-  fail no request; a killed worker is recovered on every OS (Windows: by binding the socket
-  again; whether the 0.18 poisoning reproduces on CI's Windows runner is shown by that leg).
+  fail no request (POSIX); a killed worker is recovered on every OS (Windows: by binding the
+  socket again). CI's Windows runner reproduced the poisoning's mechanism: one worker closing its
+  copy of the shared socket made the others' pending accepts fail, which is why a recycle there
+  is a rebind.
 
 ### Not in this release
 

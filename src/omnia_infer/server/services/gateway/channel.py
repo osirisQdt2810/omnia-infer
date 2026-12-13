@@ -301,6 +301,9 @@ class GatewayChannel:
         elif isinstance(message, Pong):
             session.last_pong = self._clock()
         elif isinstance(message, MetricsSnapshot):
+            if message.call == 0:  # unasked: its metrics as it ends (1.0), kept once it is gone
+                session.last_metrics = MetricFamilies(message.families)
+                return
             pull = session.pulls.pop(message.call, None)
             if pull is not None and not pull.done():
                 pull.set_result(MetricFamilies(message.families))

@@ -17,9 +17,20 @@ from tests.fakes.nodes import NodeCluster
 LEASE = 1.0
 WAIT = 120.0
 
+def _can_ask_to_stop() -> bool:
+    """A graceful stop is SIGTERM on POSIX; on Windows a CTRL_BREAK, which needs a console
+    (without one the agent's job is ended, and nothing drains): as the swap test's drain leg."""
+    if sys.platform != "win32":
+        return True
+    from omnia_infer.core.process.windows_job import WindowsJob
+
+    return WindowsJob._shared_api().has_console()
+
+
 pytestmark = [
     pytest.mark.skipif(sys.platform == "darwin" and os.environ.get("CI") == "true",
                        reason="CI's macOS time budget (as the other node clusters)"),
+    pytest.mark.skipif(not _can_ask_to_stop(), reason="no console to send CTRL_BREAK through"),
     pytest.mark.timeout(int(4 * WAIT + 60)),
 ]
 

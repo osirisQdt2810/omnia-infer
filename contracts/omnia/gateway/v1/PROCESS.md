@@ -66,11 +66,14 @@ everything else.
 
 On `Drain` the worker stops accepting at once, waits (up to 5 s) for every connection it has
 accepted to send its request, answers every request (streams to their end, with no time limit),
-says `Bye` and exits 0. The supervisor drains every worker first when it is told to stop
+sends its metrics one last time (an unasked `MetricsSnapshot`, call 0, 1.0), says `Bye` and
+exits 0. The supervisor drains every worker first when it is told to stop
 (SIGTERM, SIGHUP, `--exit-with-stdin`), waits for each to exit, and only then stops its agents
 and models. A second signal to the supervisor kills the workers.
 
-**Recycle (1.0).** `POST /admin/gateway/recycle` replaces the workers one at a time: slot `i`'s
+**Recycle (1.0).** `POST /admin/gateway/recycle` replaces the workers one at a time (on Windows,
+all at once by a rebind, below: there one worker closing its copy of the shared socket breaks the
+others' pending accepts): slot `i`'s
 replacement is started under the slot's other id, and only once it says `Ready` is the old one
 sent `Drain` (one not ready within 60 s ends the recycle, the old worker kept). No request fails:
 the old worker finishes what it accepted, the new one accepts on the same socket.

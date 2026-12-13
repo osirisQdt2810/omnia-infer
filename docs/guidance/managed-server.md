@@ -327,7 +327,8 @@ there.
   (after 1 second, then longer if it keeps crashing, up to 30 seconds).
 - **To replace the workers without a restart,** send `POST /admin/gateway/recycle` with an admin
   token: they are replaced one at a time, each new one taking connections before the one it
-  replaces stops, so no request fails ([upgrading](upgrading.md#a-server-with-gateway-workers)).
+  replaces stops, so no request fails (on Windows all at once, as after a crash, below)
+  ([upgrading](upgrading.md#a-server-with-gateway-workers)).
 - **A client that keeps one connection stays on one worker.** A few heavy clients that each hold
   a single connection can leave the workers uneven; many clients spread out evenly.
 - **On Windows, a crashed worker replaces them all.** There, when one worker crashes or is

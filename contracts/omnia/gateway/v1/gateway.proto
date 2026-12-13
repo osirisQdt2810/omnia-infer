@@ -235,6 +235,8 @@ message MetricFamily {
   repeated MetricSample samples = 4;
 }
 
+// Worker -> supervisor: the answer to the pull of the same call; or, with call 0 (1.0), unasked,
+// its metrics as it ends, sent just before Bye (a supervisor keeps them once the worker is gone).
 message MetricsSnapshot {
   uint32 call = 1;
   repeated MetricFamily families = 2;

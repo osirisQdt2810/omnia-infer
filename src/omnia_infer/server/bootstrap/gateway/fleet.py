@@ -20,7 +20,9 @@ to drain only once the new one says ``Ready``; one that is not ready within
 :attr:`GatewayWorkers.ready_seconds` aborts the recycle, the old worker kept. On Windows a
 socket shared with a process that dies with an accept pending may stop accepting in the others,
 so there any worker's exit (or exit 4, "its listener is lost") rebinds: every worker told to
-drain, the socket closed and bound again on the same address, N new workers started on it.
+drain, the socket closed and bound again on the same address, N new workers started on it;
+for the same reason (one worker closing its copy breaks the others' pending accepts) a recycle
+there is such a rebind, not one worker at a time.
 
 Holds: ``GatewayWorkerSpec`` (one worker to run) and ``GatewayWorkers``.
 """
@@ -117,8 +119,6 @@ class GatewayWorkers:
         #: Workers told to drain by a recycle, until they exit; never started again.
         self._retiring: list[_Member] = []
         self._recycling: Optional[asyncio.Task] = None
-        #: The recycle under way is a rebind.
-        self._rebinding = False
         self._rebind_on_exit = rebind_on_exit
         #: Called when a rebind could not bind the address again (the server must exit).
         self.on_socket_lost: Callable[[BaseException], None] = lambda _exc: None
@@ -289,12 +289,14 @@ class GatewayWorkers:
         """
         if self._draining or self.recycling:
             raise RuntimeError("busy")
-        return self._begin(rebind)
+        # On Windows a worker closing its copy of the shared socket breaks the others' pending
+        # accepts: a recycle there is a rebind (every worker at once, on a new socket).
+        return self._begin(rebind or self._rebind_on_exit)
 
     def _begin(self, rebind: bool, *, delay: float = 0.0,
                backoff: Optional[float] = None) -> "asyncio.Task[int]":
         task = asyncio.ensure_future(self._rebind(delay, backoff) if rebind else self._roll())
-        self._recycling, self._rebinding = task, rebind
+        self._recycling = task
         task.add_done_callback(self._recycled)
         return task
 
@@ -380,11 +382,9 @@ class GatewayWorkers:
 
     def _rebind_after(self, member: _Member, code: int) -> None:
         """A worker's exit where the shared socket may be poisoned: one rebind, however many
-        exit (a rolling recycle under way gives way to it)."""
+        exit (where exits rebind, a recycle is a rebind too: never a rolling one to cut)."""
         if self._recycling is not None and not self._recycling.done():
-            if self._rebinding:
-                return  # one rebind at a time: it replaces this worker too
-            self._recycling.cancel()
+            return  # one rebind at a time: it replaces this worker too
         # One that never said Ready backs off as a restart does: a worker that cannot start must
         # not make the supervisor bind and spawn in a loop.
         delay = 0.0 if member.was_ready else member.backoff

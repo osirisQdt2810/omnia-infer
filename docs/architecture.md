@@ -937,10 +937,13 @@ Windows any worker's exit (or the new exit 4, "an accept failed on the shared so
 every worker, closes the supervisor's copy, binds the same address again (every 50 ms, up to
 30 s, while the old workers close theirs) and starts N workers on the new socket; old workers are
 never started again. A bind that fails for 30 s drains and exits 3 (`PORT_IN_USE`) for the service
-manager. POSIX keeps one restart per exit. *Merged metrics.* A worker's counters and histograms
-survive its end: what it last showed is kept and summed in (`RetiredSums`), and a worker that
-misses a scrape shows its last answer, so no merged counter goes down across a kill or a
-recycle. *Draining nodes.* A replica whose agent drains is never chosen (`WorkerPool.retire`,
+manager. POSIX keeps one restart per exit. CI's Windows runner showed why a rolling recycle
+cannot work there: one worker closing its copy of the shared socket (its drain) made the others'
+pending accepts fail (`WinError 87`), so on Windows a recycle is the rebind. *Merged metrics.* A
+worker's counters and histograms survive its end: a draining worker sends its metrics unasked
+just before `Bye` (`MetricsSnapshot`, call 0), what a gone worker last showed is kept and summed
+in (`RetiredSums`), and a worker that misses a scrape shows its last answer, so no merged counter
+goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`WorkerPool.retire`,
 section 5.2).
 
 ### 6.3 Coordinator: scheduling and placement across nodes
@@ -2701,13 +2704,16 @@ accepts, so there any worker's exit, or exit 4 (asyncio's "Accept failed on a so
 closes that worker's copy), drains every worker, closes the supervisor's copy, binds the same
 address again (`SharedListener.renew`: every 50 ms for 30 s while the old copies close) and
 starts N workers on it; old workers are never started again, a second exit during the rebind
-adds nothing, and an address lost for 30 s drains and exits 3 for the service manager. A worker's
-counters outlive it (`RetiredSums`). *For:* the recycle code every leg tests carries the Windows
+adds nothing, a worker that never became ready backs off between rebinds, and an address lost
+for 30 s drains and exits 3 for the service manager. A recycle on Windows is that rebind too: CI
+showed one worker closing its copy (its drain) failing the others' pending accepts (`WinError
+87`). A worker's counters outlive it (a last unasked `MetricsSnapshot` before `Bye`, call 0;
+`RetiredSums`). *For:* the recycle code every leg tests carries the Windows
 fix; no uvicorn internals beyond reading whether a connection has begun a request; no supervisor
 CPU per connection (a per-connection handoff would add it, and the supervisor bounds the whole,
-Q14); no new `gateway.v1` frame. *Against:* on Windows one crash replaces every worker, the old
-socket's backlog is reset (those clients see a connection reset), and new connections wait in
-the new backlog while the workers start (about 1-2 s).
+Q14); no new `gateway.v1` frame. *Against:* on Windows one crash, or a recycle, replaces every worker at
+once, the old socket's backlog is reset (those clients see a connection reset), and new
+connections wait in the new backlog while the workers start (about 1-2 s).
 
 **D37. An agent told to stop drains (1.0).** `Snapshot.draining` (agent.v1 field 5) and
 `ROUTE_STATE_DRAINING` (routing.v1, 3), both additive. An agent with `--drain-seconds` above 0

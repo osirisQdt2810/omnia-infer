@@ -116,6 +116,8 @@ class GatewayWorkerProcess:
         self.listener_lost = False
         self._server: Any = None
         self._settling: list[asyncio.Task] = []
+        #: Told to drain: it closed its listener itself, so an accept failing now is expected.
+        self._draining = False
 
     def run(self) -> int:
         """Until drained, or its supervisor is gone; the exit code."""
@@ -255,6 +257,7 @@ class GatewayWorkerProcess:
         """Drained: accept nothing more at once, let the connections already accepted send
         their request (within :attr:`settle_seconds`), then stop: uvicorn finishes every
         request begun, and closes only connections idle between requests."""
+        self._draining = True
         for listening in server.servers:
             listening.close()
         loop = asyncio.get_running_loop()
@@ -277,6 +280,8 @@ class GatewayWorkerProcess:
         has closed this process's copy, so it takes no more connections) ends the worker with
         exit 4, after its requests; anything else as the loop's default handles it."""
         if str(context.get("message", "")).startswith("Accept failed on a socket"):
+            if self._draining:  # it closed its own copy (Windows reports the pending accept)
+                return
             if not self.listener_lost:
                 _LOG.error("gateway %s: an accept failed on the shared socket (%s); finishing, "
                            "then exiting %d", self.worker_id, context.get("exception"),

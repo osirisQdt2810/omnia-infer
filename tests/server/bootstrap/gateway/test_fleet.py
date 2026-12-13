@@ -373,23 +373,6 @@ async def test_a_rebind_that_cannot_bind_again_reports_the_lost_socket(monkeypat
     await _end(fleet)
 
 
-async def test_a_rebind_cuts_short_a_rolling_recycle(monkeypatch):
-    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
-    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_exit=True)
-    await fleet.start()
-    for worker_id in ("gw-0", "gw-1"):
-        channel.hello(worker_id)
-    fleet.begin_recycle()
-    await _turns()
-    unready = FakeTree.launched[2]
-    FakeTree.launched[1].code = 1
-    fleet.check()
-    await _turns(6)
-    assert unready.killed
-    assert _ids(FakeTree.launched[3:]) == ["gw-2", "gw-3"]
-    await _end(fleet)
-
-
 async def test_posix_keeps_one_restart_per_exit():
     fleet, _channel, clock, _metrics = _fleet(2, rebind_on_exit=False)
     await fleet.start()
@@ -421,4 +404,20 @@ async def test_on_windows_a_worker_that_never_starts_backs_off_between_rebinds(m
     await _turns(5)
     assert slept[:1] == [GatewayWorkers.restart_seconds]
     assert fleet._members[0].backoff == 2 * GatewayWorkers.restart_seconds
+    await _end(fleet)
+
+
+async def test_on_windows_a_recycle_is_a_rebind(monkeypatch):
+    """There one worker closing its copy of the shared socket breaks the others' pending
+    accepts: the recycle replaces every worker at once on a new socket."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    first_socket = Listener()
+    fleet, channel, _clock, metrics = _fleet(2, rebind_on_exit=True, listener=first_socket)
+    await fleet.start()
+    for worker_id in ("gw-0", "gw-1"):
+        channel.hello(worker_id)
+    assert await fleet.recycle() == 2
+    assert first_socket.closed and channel.told == ["gw-0", "gw-1"]
+    assert _ids(FakeTree.launched[2:]) == ["gw-2", "gw-3"]
+    assert metrics._restarts.samples() == [({"reason": "rebound"}, 2.0)]
     await _end(fleet)
