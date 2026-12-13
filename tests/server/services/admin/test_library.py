@@ -91,6 +91,22 @@ def test_list_carries_each_models_family_and_size(tmp_path):
                                                                   ("Whisper", "base")]
 
 
+def test_a_models_size_is_its_largest_variant_not_their_sum(tmp_path):
+    def asset(name, size):
+        return PinnedAsset(f"https://example.invalid/{name}", size, "0" * 64, name)
+
+    model = ModelSpec(id="whisper-medium", kind=Kind.STT, name="m", licence="MIT", variants=(
+        ModelVariant("faster_whisper", (Mode.CPU,), assets=(asset("model.bin", 1_500_000_000),
+                                                            asset("config.json", 2_000_000)),
+                     fit={Mode.CPU: ModeFit(1)}),
+        ModelVariant("mlx_whisper", (Mode.GPU,), assets=(asset("mlx/weights.npz",
+                                                               1_400_000_000),),
+                     fit={Mode.GPU: ModeFit(1)})))
+    listing = _service(tmp_path, FakeEngineInstaller(), catalog=ModelCatalog([model])).list(
+        _env(), show_all=True)
+    assert listing.models[0].size_mib == 1502
+
+
 def test_each_mode_says_the_context_one_request_holds(tmp_path):
     gguf = PinnedAsset("https://example.invalid/m.gguf", 1, "0" * 64)
     model = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
