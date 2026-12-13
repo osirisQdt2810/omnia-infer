@@ -20,7 +20,8 @@ if TYPE_CHECKING:
 
 @dataclasses.dataclass(frozen=True)
 class ModeBudget:
-    #: ``cpu`` or ``gpu``: a speech model in GPU mode runs on the CPU off CUDA.
+    #: ``cpu`` or ``gpu``: where the mode computes (a speech model's GPU mode is a real GPU:
+    #: CUDA's, or Apple silicon's since 0.20).
     runs_on: str
     #: None when it cannot be known (a Vulkan GPU says nothing about its memory).
     mib: Optional[int]
