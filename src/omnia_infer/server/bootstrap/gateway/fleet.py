@@ -368,8 +368,8 @@ class GatewayWorkers:
                 self._abandon(new)
                 if code == LISTENER_LOST and self._rebind_on_lost:
                     # Its listener is lost before it served: the socket may need renewing, which
-                    # a rebind does once this recycle has ended.
-                    asyncio.get_running_loop().call_soon(self._begin, True)
+                    # a rebind does once this recycle has ended (through the one owner).
+                    asyncio.get_running_loop().call_soon(self._request_rebind)
                 break
             new.was_ready = True
             self._members[index] = new
@@ -417,17 +417,24 @@ class GatewayWorkers:
     def _rebind_after(self, member: _Member, code: int) -> None:
         """A worker whose listener is lost, where the shared socket may be poisoned: one rebind,
         however many follow (a rolling recycle under way gives way to it)."""
-        if self._recycling is not None and not self._recycling.done():
-            if self._rebinding:
-                return  # one rebind at a time: it replaces this worker too
-            self._recycling.cancel()
+        if self._recycling is not None and not self._recycling.done() and self._rebinding:
+            return  # one rebind at a time: it replaces this worker too
         # One that never said Ready backs off as a restart does: a worker that cannot start must
         # not make the supervisor bind and spawn in a loop.
         delay = 0.0 if member.was_ready else member.backoff
         _LOG.warning("gateway worker %s exited (code %s): the shared socket is bound again and "
                      "every worker replaced in %.1fs", member.spec.worker_id, code, delay)
-        self._begin(True, delay=delay, backoff=min(member.backoff * 2, self.max_restart_seconds)
-                    if not member.was_ready else self.restart_seconds)
+        self._request_rebind(delay, min(member.backoff * 2, self.max_restart_seconds)
+                             if not member.was_ready else self.restart_seconds)
+
+    def _request_rebind(self, delay: float = 0.0, backoff: Optional[float] = None) -> None:
+        """The one owner of the socket's renewal: a rebind under way already answers every
+        request; a rolling recycle under way gives way to it."""
+        if self._recycling is not None and not self._recycling.done():
+            if self._rebinding:
+                return
+            self._recycling.cancel()
+        self._begin(True, delay=delay, backoff=backoff)
 
     async def _rebind(self, delay: float = 0.0, backoff: Optional[float] = None) -> int:
         """Every worker told to drain, the socket closed and bound again on its address, then

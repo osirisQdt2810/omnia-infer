@@ -590,3 +590,29 @@ async def test_a_replacement_that_loses_its_listener_before_the_handoff_rebinds(
     assert first_socket.closed and channel.told == ["gw-0"]
     assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-1"]
     await _end(fleet)
+
+
+async def test_a_staged_and_an_installed_lost_listener_renew_the_socket_once(monkeypatch):
+    """Review: the watch's rebind for a serving worker's exit 4, then the deferred one of a
+    replacement that lost its listener before the handoff, go through one owner: one renewal."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    renewals: list[int] = []
+
+    class Counted(Listener):
+        async def renew(self, *, within):
+            renewals.append(1)
+            await asyncio.sleep(0)
+            return await super().renew(within=within)
+
+    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_lost=True, listener=Counted())
+    await fleet.start()
+    for worker_id in ("gw-0", "gw-1"):
+        channel.hello(worker_id)
+    fleet.check()
+    member = fleet._members[1]
+    member.tree.code = 4
+    fleet.check()  # the watch: gw-1 lost its listener, a rebind begins
+    fleet._request_rebind()  # the staged replacement's deferred request, a moment later
+    await _turns(8)
+    assert len(renewals) == 1
+    await _end(fleet)
