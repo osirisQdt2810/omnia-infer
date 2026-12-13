@@ -238,3 +238,19 @@ async def test_one_shadow_check_at_a_time():
     assert engine.calls == 1 and keyer._sampled == 1
     engine.gate.set()
     await asyncio.gather(*keyer._tasks)
+
+
+async def test_keys_from_a_tokenizer_turned_off_while_the_job_waited_are_dropped():
+    """A shadow check that finds a mismatch while another request's job is in its lane: that
+    request's local keys are not used (the engine is asked instead)."""
+    engine = Engine()
+
+    class Turning(Pool):
+        async def submit(self, job, lane_key):
+            keyer._local = False  # an earlier shadow check's verdict, met mid-wait
+            return await super().submit(job, lane_key)
+
+    keyer = PromptKeyer("m", FILES, Turning(_ok(tokens=[7] * 40)), EngineTokenizer())
+    out, meter = await _keyed(keyer, engine=engine)
+    assert meter.outcomes == ["ok"] and engine.calls == 1
+    assert out.blocks == BlockKeys.of("m", 16, TOKENS)

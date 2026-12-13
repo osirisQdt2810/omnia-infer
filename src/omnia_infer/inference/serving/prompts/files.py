@@ -28,9 +28,12 @@ class TokenizerFiles:
     #: blake2b-64 over each file's path, size and mtime_ns (hex).
     fingerprint: str = ""
 
-    #: Launch arguments that make the engine tokenise or render other than these files say.
-    OVERRIDES: ClassVar[tuple[str, ...]] = ("--chat-template", "--tokenizer", "--tokenizer-mode",
-                                            "--revision", "--tokenizer-revision")
+    #: Launch arguments that make the engine tokenise or render other than these files say
+    #: (``--chat-template-content-format``: the content's form, which the local renderer
+    #: otherwise detects from the template).
+    OVERRIDES: ClassVar[tuple[str, ...]] = ("--chat-template", "--chat-template-content-format",
+                                            "--tokenizer", "--tokenizer-mode", "--revision",
+                                            "--tokenizer-revision")
     #: Files that mean a processor's template (a multimodal model): the engine renders.
     PROCESSOR_FILES: ClassVar[tuple[str, ...]] = ("chat_template.json", "processor_config.json",
                                                   "preprocessor_config.json")
@@ -42,8 +45,7 @@ class TokenizerFiles:
         else the snapshot ``refs/main`` names in ``hub_cache`` for the repo id ``model``. None
         when they are not there, when the launch ``args`` override the tokenizer, template or
         revision, or when a processor's files say the engine renders another template."""
-        if any(arg == flag or arg.startswith(flag + "=") for arg in args
-               for flag in cls.OVERRIDES):
+        if any(cls._overrides(arg) for arg in args):
             return None
         directory = Path(model)
         if not (directory / "tokenizer.json").is_file():
@@ -54,6 +56,15 @@ class TokenizerFiles:
         if any((directory / name).exists() for name in cls.PROCESSOR_FILES):
             return None
         return cls.of(directory)
+
+    @classmethod
+    def _overrides(cls, arg: str) -> bool:
+        """Whether ``arg`` is an override, as ``--flag value`` or ``--flag=value``, with dashes
+        or underscores (vLLM reads both)."""
+        flag = arg.partition("=")[0]
+        if flag.startswith("--"):
+            flag = "--" + flag[2:].replace("_", "-")
+        return flag in cls.OVERRIDES
 
     @classmethod
     def of(cls, directory: Path) -> Optional["TokenizerFiles"]:
