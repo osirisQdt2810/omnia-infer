@@ -116,6 +116,17 @@ jobs:
           if [ -z "$TAG" ]; then echo "no v1.* release tag yet"; exit 0; fi
           echo "against $TAG"
           buf breaking contracts --against ".git#tag=$TAG,subdir=contracts"
+      - name: The HTTP baseline is the released one
+        # tests/contracts/test_http_compat.py compares the surface with contracts/http/v1/, read
+        # from this checkout: a 1.x change may not edit that baseline to pass (only a major
+        # version replaces it, D38), so it must stay byte for byte the newest v1.* tag's.
+        run: |
+          TAG=$(git tag -l 'v1.*' --sort=-v:refname | head -n 1)
+          if [ -z "$TAG" ]; then echo "no v1.* release tag yet"; exit 0; fi
+          if ! git cat-file -e "$TAG:contracts/http/v1/openapi.json" 2>/dev/null; then
+            echo "$TAG has no HTTP baseline"; exit 0
+          fi
+          git diff --exit-code "$TAG" -- contracts/http/v1/
       - name: The descriptor set is up to date
         run: |
           if [ ! -f contracts/buf.yaml ]; then echo "no contracts/ here"; exit 0; fi

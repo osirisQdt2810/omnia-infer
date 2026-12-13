@@ -142,3 +142,54 @@ async def test_a_stand_in_that_finds_no_seat_leaves_its_waiters_to_a_plain_place
     worker, _queue = await pool.pick(CountingPlace(index=6), None, RouteRequest())
     assert worker.device.id == "nvidia:6" and worker is pool.workers[1]
     assert fakes.launched[-1][1] == "nvidia:6"
+
+
+async def test_every_waiter_on_a_stand_in_with_no_seat_joins_the_one_plain_placement(
+        tmp_path, monkeypatch):
+    """Review: two requests joined the stand-in; when its seat fails, both are placed plainly
+    on one start (the second joins the first's), neither refused."""
+    from omnia_infer.core.errors import Busy
+
+    fakes = FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, replicas=1)
+    await _running(pool, 0)
+    pool.workers[0].streams = 1
+    hold = asyncio.Event()
+
+    class HeldBusy(CountingPlace):
+        async def __call__(self):
+            await hold.wait()
+            return await super().__call__()
+
+    pool.retire(frozenset({"nvidia:0"}), HeldBusy(error=Busy("no free GPU")))
+    first = asyncio.ensure_future(pool.pick(CountingPlace(index=6), None, RouteRequest()))
+    second = asyncio.ensure_future(pool.pick(CountingPlace(index=7), None, RouteRequest()))
+    await until(lambda: pool._queues[1].awaiting_start == 2)
+    hold.set()
+    (one, _q1), (two, _q2) = await asyncio.gather(first, second)
+    assert one is two is pool.workers[1] and one.device.id == "nvidia:6"
+    assert [device for _model, device, *_rest in fakes.launched[1:]] == ["nvidia:6"]
+
+
+async def test_a_waiter_placed_plainly_keeps_its_first_deadline(tmp_path, monkeypatch):
+    """Review: the plain placement after a stand-in's failed seat waits only what is left of
+    the request's own wait, never a fresh one."""
+    from omnia_infer.core.errors import Busy
+
+    FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, replicas=1)
+    await _running(pool, 0)
+    pool.workers[0].streams = 1
+    pool.retire(frozenset({"nvidia:0"}), CountingPlace(error=Busy("no free GPU")))
+    waits: list[float] = []
+    real = pool._queues[1].wait_for_start
+
+    async def wait_for_start(started, timeout, **kwargs):
+        waits.append(timeout)
+        return await real(started, timeout, **kwargs)
+
+    monkeypatch.setattr(pool._queues[1], "wait_for_start", wait_for_start)
+    loop = asyncio.get_running_loop()
+    await pool._choose(CountingPlace(index=6), None, RouteRequest(), None,
+                       loop.time() + 7.0)
+    assert len(waits) == 2 and all(wait <= 7.0 for wait in waits) and waits[1] <= waits[0]

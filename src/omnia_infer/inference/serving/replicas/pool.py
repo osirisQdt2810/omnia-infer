@@ -149,7 +149,7 @@ class WorkerPool:
         self._spare: Optional[tuple[Worker, "asyncio.Future[None]"]] = None
         #: Retired replicas being unloaded (:meth:`retire`), and the last stand-in begun.
         self._unloading: dict[Worker, "asyncio.Future[None]"] = {}
-        self._stand_in: Optional[Worker] = None
+        self._stand_in: Optional["asyncio.Future[None]"] = None  # its start
         #: What its waits and its replicas' loads are recorded into (``ModelManager.register``
         #: sets its own before the first replica starts).
         self.meter = RefMeter.detached(model_id)
@@ -296,12 +296,12 @@ class WorkerPool:
         worker, queue, _predicted = await self._choose(place, spare, request, flow)
         return worker, queue
 
-    async def _choose(self, place: Place, spare: Optional[Place],
-                      request: Optional[RouteRequest],
-                      flow: Optional[Flow]) -> tuple[Worker, RequestQueue, Optional[int]]:
+    async def _choose(self, place: Place, spare: Optional[Place], request: Optional[RouteRequest],
+                      flow: Optional[Flow], deadline: Optional[float] = None,
+                      ) -> tuple[Worker, RequestQueue, Optional[int]]:
         """:meth:`pick`, with the cached tokens its route predicted (None for none)."""
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.load_wait_seconds
+        deadline = loop.time() + self.load_wait_seconds if deadline is None else deadline
         if self.draining and self._queues:
             began = time.perf_counter()
             await self._queues[0].wait_for_start(self._door.wait(), self.load_wait_seconds,
@@ -331,16 +331,16 @@ class WorkerPool:
         worker, queue = (next((p for p in pairs if p[0].starting and not p[0].retiring), None)
                          or next((p for p in pairs if not p[0].running), None)
                          or self._new_replica())
-        if not worker.starting:
-            worker.begin(place, self.load_wait_seconds)
+        start = worker.begin(place, self.load_wait_seconds) if not worker.starting \
+            else worker.start
         began = time.perf_counter()
         try:
             await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
         except Exception:
-            if worker is not self._stand_in or worker.starting or worker.running:
+            if start is None or start is not self._stand_in or worker.running:
                 raise
-            self._stand_in = None  # a retiring one's stand-in found no seat: place it plainly
-            return await self._choose(place, spare, request, flow)
+            # A stand-in with no seat: each waiter placed plainly (one start), in its deadline.
+            return await self._choose(place, spare, request, flow, deadline)
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue, None
 
@@ -525,10 +525,10 @@ class WorkerPool:
                 _LOG.info("[%s] %s retires: its agent drains", self.model_id, worker.replica_id)
         others = sum(1 for w in self._workers if (w.running or w.starting) and not w.retiring)
         if retired and spare is not None and others < self.max_replicas:
-            self._stand_in = next((w for w, _q in pairs if not w.running and not w.starting),
-                                  None) or self._new_replica()[0]
-            self._stand_in.begin(spare, self.load_wait_seconds).add_done_callback(
-                self._spare_ended)
+            stand_in = next((w for w, _q in pairs if not w.running and not w.starting),
+                            None) or self._new_replica()[0]
+            self._stand_in = stand_in.begin(spare, self.load_wait_seconds)
+            self._stand_in.add_done_callback(self._spare_ended)
         for worker, queue in pairs:
             if worker.retiring and worker.running and not worker.starting \
                     and worker not in self._unloading and not queue.awaiting_start \

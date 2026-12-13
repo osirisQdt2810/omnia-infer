@@ -190,6 +190,11 @@ class Worker:
         self._start.add_done_callback(lambda done: done.cancelled() or done.exception())
         return self._start
 
+    @property
+    def start(self) -> Optional["asyncio.Future[None]"]:
+        """The last start :meth:`begin` began (None before any)."""
+        return self._start
+
     async def started(self) -> None:
         """Once the start under way (if any) has ended; re-raises its failure."""
         if self._start is not None:

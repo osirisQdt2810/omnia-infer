@@ -417,7 +417,8 @@ the contract did not say enough about: fix the contract (or the Go agent), in th
 4. Contracts: `buf lint`, `buf breaking` against the base and the newest `v1.*` tag, the
    descriptor sets rebuilt (`buf build ...`, below), every changed golden reviewed in the diff.
 5. HTTP: `tests/contracts/test_http_compat.py` green; a major alone may replace
-   `contracts/http/v1/` (a 2.0 starts `contracts/http/v2/`).
+   `contracts/http/v1/` (a 2.0 starts `contracts/http/v2/`): CI fails a PR whose
+   `contracts/http/v1/` differs from the newest `v1.*` tag's.
 6. The single-process identity golden (`test_single_identity.py`) unchanged unless a visible
    change says so, and the N = 1 overhead bound (§6.13) met.
 7. The live check when serving or routing changed (the release plan says which rows).

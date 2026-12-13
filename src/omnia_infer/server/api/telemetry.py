@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 from fastapi import Request
 from starlette.routing import compile_path
 
-from omnia_infer.client.errors import ErrorCode
+from omnia_infer.client.errors import STATUS_OF, ErrorCode
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.server.api.policy.access import ClientAddress
 from omnia_infer.server.api.policy.errors import ErrorResponse
@@ -154,8 +154,9 @@ class TelemetryMiddleware:
             if exchange.headers_at is not None or exchange.gone_at is not None:
                 raise
             _LOG.exception("%s failed", route)
-            await ErrorResponse(500, f"the server failed on this request; its log has the "
-                                f"details under request id {context.request_id}",
+            await ErrorResponse(STATUS_OF[ErrorCode.INTERNAL_ERROR],
+                                f"the server failed on this request; its log has the details "
+                                f"under request id {context.request_id}",
                                 ErrorCode.INTERNAL_ERROR)(scope, receiving, sending)
         finally:
             try:

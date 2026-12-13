@@ -14,7 +14,7 @@
   "GET /admin/status": "models.read",
   "GET /admin/tenants": "cluster.admin",
   "GET /admin/tenants/{name}": "cluster.admin",
-  "GET /health": "cluster.admin",
+  "GET /health": "public",
   "GET /metrics": "models.read",
   "GET /v1/audio/voices": "models.read",
   "GET /v1/models": "models.read",

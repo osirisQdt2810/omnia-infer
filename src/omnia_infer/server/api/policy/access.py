@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from omnia_infer.client.errors import ErrorCode
+from omnia_infer.client.errors import STATUS_OF, ErrorCode
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.server.api.policy.scopes import ScopePolicy
 from omnia_infer.server.services.tenancy.tokens import GRANTS, Permission
@@ -53,7 +53,8 @@ class AccessGuard:
         client = ClientAddress.of(request)
         left = self.lockout.blocked(client)
         if left:
-            return ErrorResponse(429, "too many wrong tokens; try again later", ErrorCode.LOCKED,
+            return ErrorResponse(STATUS_OF[ErrorCode.LOCKED],
+                                 "too many wrong tokens; try again later", ErrorCode.LOCKED,
                                  {"Retry-After": str(int(left) + 1)})
         if request.url.path in self.OPEN_PATHS:
             return await call_next(request)
@@ -62,13 +63,14 @@ class AccessGuard:
         holder = self.tokens.verify(presented)
         if holder is None:
             self.lockout.failed(client)
-            return ErrorResponse(401, "invalid or missing API key", ErrorCode.UNAUTHORIZED,
-                                 {"WWW-Authenticate": "Bearer"})
+            return ErrorResponse(STATUS_OF[ErrorCode.UNAUTHORIZED], "invalid or missing API key",
+                                 ErrorCode.UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
         self.lockout.succeeded(client)
         request.state.holder = holder
         needed = ScopePolicy.scope_for(request.method, request.url.path)
         if not holder.permits(needed):
-            return ErrorResponse(403, self.refusal(holder.name, needed), ErrorCode.FORBIDDEN)
+            return ErrorResponse(STATUS_OF[ErrorCode.FORBIDDEN], self.refusal(holder.name, needed),
+                                 ErrorCode.FORBIDDEN)
         if self.tenancy:
             context = RequestContext.current()
             if context is not None:
