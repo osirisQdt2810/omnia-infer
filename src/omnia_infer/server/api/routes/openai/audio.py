@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from typing import ClassVar
 
 from fastapi import APIRouter, Request, Response
 
@@ -15,14 +16,25 @@ from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 
 
 class AudioRouter:
+    #: What OpenAPI says of the two bodies FastAPI cannot see (1.0): a transcription is sent as
+    #: a multipart form; speech answers in audio.
+    TRANSCRIPTION_BODY: ClassVar[dict] = {"requestBody": {"required": True, "content": {
+        "multipart/form-data": {"schema": {"type": "object", "required": ["file"], "properties": {
+            "file": {"type": "string", "format": "binary"}, "model": {"type": "string"},
+            "language": {"type": "string"}, "response_format": {"type": "string"}}}}}}}
+    SPEECH_REPLY: ClassVar[dict] = {200: {"description": "The spoken audio", "content": {
+        "audio/*": {"schema": {"type": "string", "format": "binary"}}}}}
+
     def __init__(self, inference: InferenceService, voices: VoiceDirectory) -> None:
         self.inference = inference
         self.voices_directory = voices
 
     def router(self) -> APIRouter:
         router = APIRouter()
-        router.add_api_route("/v1/audio/transcriptions", self.transcribe, methods=["POST"])
-        router.add_api_route("/v1/audio/speech", self.speak, methods=["POST"])
+        router.add_api_route("/v1/audio/transcriptions", self.transcribe, methods=["POST"],
+                             openapi_extra=self.TRANSCRIPTION_BODY)
+        router.add_api_route("/v1/audio/speech", self.speak, methods=["POST"],
+                             response_class=Response, responses=self.SPEECH_REPLY)
         router.add_api_route("/v1/audio/voices", self.voices, methods=["GET"],
                              response_model=VoiceList)
         return router

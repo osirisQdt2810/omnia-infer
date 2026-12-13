@@ -19,7 +19,7 @@ class ChatRouter:
     def router(self) -> APIRouter:
         router = APIRouter()
         router.add_api_route("/v1/chat/completions", self.chat, methods=["POST"],
-                             response_model=ChatCompletion)
+                             response_model=ChatCompletion, responses=StreamRelay.OPENAPI)
         return router
 
     async def chat(self, request: Request, body: ChatCompletionRequest) -> Response:

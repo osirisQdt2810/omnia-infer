@@ -17,7 +17,7 @@ class CompletionsRouter:
     def router(self) -> APIRouter:
         router = APIRouter()
         router.add_api_route("/v1/completions", self.complete, methods=["POST"],
-                             response_model=Completion)
+                             response_model=Completion, responses=StreamRelay.OPENAPI)
         return router
 
     async def complete(self, request: Request, body: CompletionRequest) -> Response:

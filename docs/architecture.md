@@ -2704,7 +2704,8 @@ accepts, so there any worker's exit, or exit 4 (asyncio's "Accept failed on a so
 closes that worker's copy), drains every worker, closes the supervisor's copy, binds the same
 address again (`SharedListener.renew`: every 50 ms for 30 s while the old copies close) and
 starts N workers on it; old workers are never started again, a second exit during the rebind
-adds nothing, a worker that never became ready backs off between rebinds, and an address lost
+adds nothing, a replacement whose id an older worker still drains under waits for it (never
+ending what it answers), a worker that never became ready backs off between rebinds, and an address lost
 for 30 s drains and exits 3 for the service manager. A recycle on Windows is that rebind too: CI
 showed one worker closing its copy (its drain) failing the others' pending accepts (`WinError
 87`). A worker's counters outlive it (a last unasked `MetricsSnapshot` before `Bye`, call 0;

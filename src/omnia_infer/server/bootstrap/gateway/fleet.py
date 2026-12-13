@@ -225,7 +225,7 @@ class GatewayWorkers:
             worker_id = member.spec.worker_id
             if member.tree is None:
                 if member.restart_at is not None and now >= member.restart_at \
-                        and not self._draining:
+                        and not self._draining and not self._held(worker_id):
                     self._spawn(member)
                 continue
             code = member.tree.poll()
@@ -402,10 +402,6 @@ class GatewayWorkers:
         old = self._members
         self._members = [_Member(m.spec.alternate(self._count), backoff or self.restart_seconds)
                          for m in old]
-        taken = {m.spec.worker_id for m in self._members}
-        for stale in [m for m in self._retiring if m.spec.worker_id in taken]:
-            self._retiring.remove(stale)  # two recycles back, still draining: its id is wanted
-            self._abandon(stale)
         for member in old:
             self._retire(member)
         try:
@@ -418,10 +414,18 @@ class GatewayWorkers:
         for member in self._members:
             if self._draining:
                 break
+            if self._held(member.spec.worker_id):
+                member.restart_at = self._clock()  # once the one draining under its id is gone
+                continue
             self._spawn(member)
             if self._metrics is not None:
                 self._metrics.restarted("rebound")
         return len(self._members)
+
+    def _held(self, worker_id: str) -> bool:
+        """Whether a worker told to drain still runs under ``worker_id`` (two rebinds back):
+        its replacement waits for it rather than end what it still answers."""
+        return any(m.spec.worker_id == worker_id and m.tree is not None for m in self._retiring)
 
     # --- stopping ------------------------------------------------------------------------------
     def begin_drain(self) -> None:

@@ -33,6 +33,10 @@ class ControlRouter:
                              response_model=dict, summary="The route table (admin)")
         router.add_api_route("/admin/gateway/recycle", self.recycle, methods=["POST"],
                              status_code=202, response_model=dict,
+                             responses={202: {"description": "Begun", "content": {
+                                 "application/json": {"schema": {
+                                     "type": "object", "required": ["recycling"],
+                                     "properties": {"recycling": {"type": "integer"}}}}}}},
                              summary="Replace the gateway workers one at a time (admin)")
         return router
 

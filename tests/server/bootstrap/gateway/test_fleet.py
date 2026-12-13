@@ -438,3 +438,28 @@ async def test_a_replacement_that_cannot_launch_stops_the_recycle_not_the_server
     assert lost == [] and [s.worker_id for s in fleet.specs] == ["gw-0"]
     assert not FakeTree.launched[0].killed and channel.told == []
     await _end(fleet)
+
+
+async def test_a_second_rebind_waits_for_a_worker_still_draining_under_the_id_it_needs(
+        monkeypatch):
+    """Review: a worker told to drain by the first rebind, still answering a long stream, keeps
+    its id: the second rebind's replacement under that id starts once it is gone, not by
+    killing it."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(1, rebind_on_exit=True)
+    await fleet.start()
+    channel.hello("gw-0")
+    fleet.check()
+    assert await fleet.recycle() == 1  # gw-0 drains (a long stream), gw-1 takes over
+    channel.hello("gw-1")
+    fleet.check()
+    gw0, gw1 = FakeTree.launched
+    gw1.code = 1  # gw-1 crashes: a rebind wants the id gw-0, which still drains
+    fleet.check()
+    await _turns(5)
+    assert not gw0.killed and len(FakeTree.launched) == 2
+    gw0.code = 0  # its stream ended
+    fleet.check()
+    fleet.check()
+    assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-0"] and not gw0.killed
+    await _end(fleet)

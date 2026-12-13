@@ -1575,12 +1575,20 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
+                  "properties": {
+                    "recycling": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "recycling"
+                  ],
                   "title": "Response Recycle Admin Gateway Recycle Post",
                   "type": "object"
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Begun"
           }
         },
         "summary": "Replace the gateway workers one at a time (admin)"
@@ -2439,11 +2447,14 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "audio/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "The spoken audio"
           },
           "404": {
             "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
@@ -2488,6 +2499,34 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "response_format": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -2621,6 +2660,12 @@
                 "schema": {
                   "$ref": "#/components/schemas/ChatCompletion"
                 }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "description": "Server-sent events, one chunk each, then \"data: [DONE]\" (with \"stream\": true)",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -2684,6 +2729,12 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Completion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "description": "Server-sent events, one chunk each, then \"data: [DONE]\" (with \"stream\": true)",
+                  "type": "string"
                 }
               }
             },

@@ -2,12 +2,13 @@
 surface now) is a superset of ``contracts/http/v1/openapi.json`` (the 1.0.0 baseline). Every
 path and method stays, and each operation keeps its contract: it requires no body it did not,
 keeps every request and response media type with the same schema shape, and every response
-status. Every schema stays, none loses a property or changes one's type or loses an enum value;
-a schema a request sends never requires more, and one a response returns never guarantees less.
-Every route keeps its scope (``contracts/http/v1/scopes.json``), and every error code keeps
-every HTTP status it is answered with (``contracts/http/v1/error_codes.json``). New paths,
-operations, schemas, optional fields, media types, codes and enum values are allowed. Each
-rule also proves, on a planted change, that it reports it."""
+status (FastAPI's generic 422 aside: the server answers 400). Every schema stays, none loses a
+property, changes one's type or loses an enum value; a schema a request sends never requires
+more, and one a response returns never guarantees less. Every route keeps its scope
+(``contracts/http/v1/scopes.json``), and every error code keeps every HTTP status it is
+answered with (``contracts/http/v1/error_codes.json``). New paths, operations, schemas,
+optional fields, media types, codes and enum values are allowed. Each rule also proves, on a
+planted change, that it reports it."""
 
 from __future__ import annotations
 
@@ -26,6 +27,9 @@ CODES = json.loads((HTTP / "error_codes.json").read_text("utf-8"))
 SCOPES = json.loads((HTTP / "scopes.json").read_text("utf-8"))
 #: Words, not shapes: free to change.
 PROSE = frozenset({"title", "description", "summary", "examples", "example", "operationId"})
+#: A status FastAPI documents for every route with a body, which the server never sends (it
+#: answers a request it cannot read with 400 ``bad_request``): free to go from the document.
+GENERIC = frozenset({"422"})
 #: Where the failures a route may answer with are defined.
 FAILURE_MODULES = ("omnia_infer.core.errors", "omnia_infer.server.services.failures",
                    "omnia_infer.server.services.jobs.board")
@@ -84,6 +88,8 @@ def _broken_operation(where: str, old: dict, new: dict) -> list[str]:
         elif _shape(kept) != _shape(content):
             found.append(f"{where} changed its {media} body")
     for status, response in old.get("responses", {}).items():
+        if status in GENERIC:
+            continue
         now = new.get("responses", {}).get(status)
         if now is None:
             found.append(f"{where} no longer answers {status}")

@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import weakref
-from typing import TYPE_CHECKING, AsyncIterator
+from typing import TYPE_CHECKING, AsyncIterator, ClassVar
 
 import httpx
 
@@ -47,6 +47,12 @@ class _Ending:
 
 
 class StreamRelay:
+    #: How a route that streams with ``"stream": true`` documents it (OpenAPI, 1.0): server-sent
+    #: events beside its JSON reply.
+    OPENAPI: ClassVar[dict] = {200: {"content": {"text/event-stream": {"schema": {
+        "type": "string", "description": "Server-sent events, one chunk each, then "
+                                         "\"data: [DONE]\" (with \"stream\": true)"}}}}}
+
     @staticmethod
     def chunks(forwarded: "Forwarded") -> AsyncIterator[bytes]:
         """The reply's body, chunk by chunk as it arrives; the reply counts in flight, and the
