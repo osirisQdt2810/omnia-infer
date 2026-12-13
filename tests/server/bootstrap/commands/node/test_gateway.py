@@ -280,10 +280,15 @@ async def test_a_drain_told_before_uvicorn_started_stops_it_still():
     assert server.should_exit and worker._draining
 
 
-def test_on_windows_an_accept_that_fails_is_expected_never_an_exit(monkeypatch):
-    """There asyncio ties the shared socket to the first worker that accepts: every other
-    worker's first accept fails ("WinError 87"); it serves on what it holds and never exits for
-    it (the supervisor rebinds when any worker exits there)."""
+class _WindowsError(OSError):
+    """An ``OSError`` as Windows raises it, ``winerror`` set (absent elsewhere)."""
+
+    def __init__(self, winerror):
+        super().__init__(22, "accept failed")
+        self.winerror = winerror
+
+
+def _windows_worker(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
     worker.worker_id, worker.listener_lost, worker._draining = "gw-1", False, False
@@ -292,6 +297,23 @@ def test_on_windows_an_accept_that_fails_is_expected_never_an_exit(monkeypatch):
         should_exit = False
 
     worker._server = Server()
+    return worker
+
+
+def test_on_windows_the_expected_accept_failure_is_never_an_exit(monkeypatch):
+    """There asyncio ties the shared socket to the first worker that accepts: every other
+    worker's first accept fails ("WinError 87"); it serves on what it holds and never exits for
+    it (the supervisor rebinds when any worker exits there)."""
+    worker = _windows_worker(monkeypatch)
     worker.loop_failed(None, {"message": "Accept failed on a socket",
-                              "exception": OSError(87, "The parameter is incorrect")})
-    assert worker.listener_lost and not worker._server.should_exit
+                              "exception": _WindowsError(87)})
+    assert not worker.listener_lost and not worker._server.should_exit
+
+
+def test_on_windows_any_other_accept_failure_exits_4(monkeypatch):
+    """Review: the accepting worker's socket closed by another failure takes no more
+    connections and still answers pings, so it must exit (the supervisor then rebinds)."""
+    worker = _windows_worker(monkeypatch)
+    worker.loop_failed(None, {"message": "Accept failed on a socket",
+                              "exception": _WindowsError(10054)})
+    assert worker.listener_lost and worker._server.should_exit

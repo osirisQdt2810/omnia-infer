@@ -60,7 +60,7 @@ everything else.
 | 0 | Drained: told to (`Drain`), or the supervisor is gone (the channel's end). Every request it had accepted was answered first. |
 | 2 | Refused: no secret; the channel closed before `Welcome` (a wrong secret, protocol or version); 401 or 404 from `Watch` or `Lease`. Starting it again cannot help. |
 | 1 | Anything else that ended it: no route table within 5 s of `Welcome`, a socket it cannot adopt. |
-| 4 | Its listener is lost (POSIX): an accept failed on the shared socket ("Accept failed on a socket", which closes the worker's copy). Every request it had accepted was answered first; it is started again (1.0). On Windows a worker never exits for it (above). |
+| 4 | Its listener is lost (POSIX): an accept failed on the shared socket ("Accept failed on a socket", which closes the worker's copy). Every request it had accepted was answered first; it is started again (1.0). On Windows a worker never exits for the expected `WinError 87` (above); any other accept failure exits 4 there too, and the supervisor rebinds. |
 
 ## Drain
 

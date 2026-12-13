@@ -43,6 +43,9 @@ SECRET_ENV = "OMNIA_INFER_GATEWAY_SECRET"
 COMMAND_ENV = "OMNIA_INFER_GATEWAY_COMMAND"
 #: The exit code of a worker whose listener is lost.
 LISTENER_LOST = 4
+#: The accept failure of a Windows worker whose shared socket another worker's completion port
+#: holds (``ERROR_INVALID_PARAMETER``): expected there, never an exit.
+WINDOWS_NOT_HELD = 87
 
 
 class GatewayCommand(Command):
@@ -223,7 +226,7 @@ class GatewayWorkerProcess:
             server.should_exit = True  # drained, the supervisor gone, or refused: finish
             await serving
             channel.bye(0)
-            if self.listener_lost and sys.platform != "win32":
+            if self.listener_lost:
                 return Failure(f"gateway {self.worker_id}: an accept failed on the shared "
                                "socket; it is bound again by the supervisor",
                                code="gateway_listener_lost", exit_code=LISTENER_LOST).report()
@@ -281,16 +284,15 @@ class GatewayWorkerProcess:
         exit 4, after its requests; anything else as the loop's default handles it. Not on
         Windows: there asyncio ties the socket to the completion port of the first worker that
         accepts, so every other worker's first accept fails ("WinError 87") and it serves on
-        what it holds, idle: expected, never an exit (the supervisor rebinds the socket when
-        any worker exits there)."""
+        what it holds, idle: expected, never an exit. Any other accept failure there exits 4
+        too (the supervisor then rebinds the socket, as at any worker's exit there)."""
         if str(context.get("message", "")).startswith("Accept failed on a socket"):
             if self._draining:  # it closed its own copy (Windows reports the pending accept)
                 return
-            if sys.platform == "win32":
-                if not self.listener_lost:
-                    _LOG.info("gateway %s does not accept here: another worker holds the "
-                              "shared socket (Windows)", self.worker_id)
-                self.listener_lost = True  # remembered, never an exit
+            if sys.platform == "win32" and getattr(context.get("exception"), "winerror",
+                                                   None) == WINDOWS_NOT_HELD:
+                _LOG.info("gateway %s does not accept here: another worker holds the shared "
+                          "socket (Windows)", self.worker_id)
                 return
             if not self.listener_lost:
                 _LOG.error("gateway %s: an accept failed on the shared socket (%s); finishing, "
