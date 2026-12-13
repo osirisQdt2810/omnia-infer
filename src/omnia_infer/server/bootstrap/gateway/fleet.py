@@ -228,7 +228,7 @@ class GatewayWorkers:
             if member.tree is None:
                 if member.restart_at is not None and now >= member.restart_at \
                         and not self._draining and not self._held(worker_id):
-                    self._spawn(member)
+                    self._launch(member, now)
                 continue
             code = member.tree.poll()
             if code is not None:
@@ -246,6 +246,19 @@ class GatewayWorkers:
                              worker_id, now - (last if last is not None else member.started_at))
                 member.tree.kill()
                 self._channel.forget(worker_id)
+
+    def _launch(self, member: _Member, now: float) -> bool:
+        """Start ``member``; a launch that fails is tried again after its backoff (doubling),
+        never ending the watch."""
+        try:
+            self._spawn(member)
+        except OSError as exc:
+            member.restart_at = now + member.backoff
+            _LOG.error("gateway worker %s could not be started (%s); trying again in %.1fs",
+                       member.spec.worker_id, exc, member.backoff)
+            member.backoff = min(member.backoff * 2, self.max_restart_seconds)
+            return False
+        return True
 
     def _check_retiring(self, connected: dict[str, float], now: float, *,
                         fence: bool = True) -> None:
@@ -419,8 +432,9 @@ class GatewayWorkers:
             if self._held(member.spec.worker_id):
                 member.restart_at = self._clock()  # once the one draining under its id is gone
                 continue
-            self._spawn(member)
-            if self._metrics is not None:
+            # The old workers are draining already: a launch that fails is tried again by the
+            # watch after its backoff, so the gateway gets its workers back.
+            if self._launch(member, self._clock()) and self._metrics is not None:
                 self._metrics.restarted("rebound")
         return len(self._members)
 

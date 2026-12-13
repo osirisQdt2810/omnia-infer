@@ -490,3 +490,34 @@ async def test_a_second_rebind_waits_for_a_worker_still_draining_under_the_id_it
     fleet.check()
     assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-0"] and not gw0.killed
     await _end(fleet)
+
+
+async def test_a_launch_that_fails_after_a_rebind_is_tried_again_by_the_watch(monkeypatch):
+    """Review: the old workers drain already, so a replacement that cannot launch is retried
+    after its backoff (never left unstarted, never ending the watch)."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, clock, _metrics = _fleet(1, rebind_on_lost=True)
+    await fleet.start()
+    channel.hello("gw-0")
+    fleet.check()
+    real = FakeTree.launch.__func__
+    failing = [True]
+
+    def launch(cls, *args, **kwargs):
+        if failing[0]:
+            raise OSError("the executable is gone")
+        return real(cls, *args, **kwargs)
+
+    monkeypatch.setattr(FakeTree, "launch", classmethod(launch))
+    FakeTree.launched[0].code = 4
+    fleet.check()
+    await _turns(5)
+    assert len(FakeTree.launched) == 1 and fleet._members[0].restart_at is not None
+    clock.now += GatewayWorkers.restart_seconds
+    fleet.check()  # still failing: tried again later, the watch goes on
+    assert fleet._members[0].tree is None
+    failing[0] = False
+    clock.now += 2 * GatewayWorkers.restart_seconds
+    fleet.check()
+    assert _ids(FakeTree.launched) == ["gw-0", "gw-1"]
+    await _end(fleet)
