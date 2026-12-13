@@ -1,26 +1,75 @@
 {
-  "bad_request": 400,
-  "busy": 409,
-  "disk_full": 507,
-  "engine_busy": 503,
-  "engine_error": 502,
-  "engine_unusable": 400,
-  "exceed_context_size_error": 400,
-  "fetch_failed": 502,
-  "forbidden": 403,
-  "gpu_unavailable": 503,
-  "internal_error": 500,
-  "locked": 429,
-  "mode_unsupported": 400,
-  "model_not_installed": 404,
-  "model_not_offered": 400,
-  "model_not_prepared": 409,
-  "model_not_ready": 503,
-  "not_configured": 501,
-  "not_found": 404,
-  "queue_full": 503,
-  "rate_limited": 429,
-  "too_large": 413,
-  "unauthorized": 401,
-  "unknown_model": 400
+  "bad_request": [
+    400
+  ],
+  "busy": [
+    409
+  ],
+  "disk_full": [
+    507
+  ],
+  "engine_busy": [
+    503
+  ],
+  "engine_error": [
+    502
+  ],
+  "engine_unusable": [
+    400
+  ],
+  "exceed_context_size_error": [
+    400
+  ],
+  "fetch_failed": [
+    502
+  ],
+  "forbidden": [
+    403
+  ],
+  "gpu_unavailable": [
+    503
+  ],
+  "internal_error": [
+    500
+  ],
+  "locked": [
+    429
+  ],
+  "mode_unsupported": [
+    400
+  ],
+  "model_not_installed": [
+    404
+  ],
+  "model_not_offered": [
+    400
+  ],
+  "model_not_prepared": [
+    409
+  ],
+  "model_not_ready": [
+    503
+  ],
+  "not_configured": [
+    501
+  ],
+  "not_found": [
+    404
+  ],
+  "queue_full": [
+    429,
+    503
+  ],
+  "rate_limited": [
+    429
+  ],
+  "too_large": [
+    413
+  ],
+  "unauthorized": [
+    401
+  ],
+  "unknown_model": [
+    400
+  ]
 }
