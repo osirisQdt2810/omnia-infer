@@ -106,6 +106,16 @@ jobs:
             exit 0
           fi
           buf breaking contracts --against ".git#ref=$BASE,subdir=contracts"
+      - name: No breaking change against the latest 1.x release (WIRE_JSON)
+        # 1.0's compatibility promise (docs/architecture.md D38): every v1 contract is compared
+        # with the newest v1.* tag too, so changes that each pass against their base cannot
+        # add up to a break. Before the first v1.* tag there is nothing to compare against.
+        run: |
+          if [ ! -f contracts/buf.yaml ]; then echo "no contracts/ here"; exit 0; fi
+          TAG=$(git tag -l 'v1.*' --sort=-v:refname | head -n 1)
+          if [ -z "$TAG" ]; then echo "no v1.* release tag yet"; exit 0; fi
+          echo "against $TAG"
+          buf breaking contracts --against ".git#tag=$TAG,subdir=contracts"
       - name: The descriptor set is up to date
         run: |
           if [ ! -f contracts/buf.yaml ]; then echo "no contracts/ here"; exit 0; fi
@@ -124,14 +134,47 @@ jobs:
               kept.update(files(descriptor))
           if built != kept:
               print("A checked-in descriptor set is stale: rebuild each one with")
-              for name in ("agent", "routing"):
-                  proto = f"contracts/omnia/{name}/v1/{name}"
-                  print(f"  buf build contracts --path {proto}.proto --exclude-source-info "
-                        f"--as-file-descriptor-set -o {proto}.descriptor.json")
+              for proto in sorted(Path("contracts/omnia").rglob("*.proto")):
+                  stem = proto.with_suffix("")
+                  print(f"  buf build contracts --path {proto} --exclude-source-info "
+                        f"--as-file-descriptor-set -o {stem}.descriptor.json")
               print(json.dumps({"built": built}, indent=1, sort_keys=True)[:20000])
               sys.exit(1)
           print(f"{len(built)} file(s) up to date")
           PY
+
+  go-agent:
+    name: Go reference agent
+    # 1.0's exit criterion (docs/architecture.md D38): a second implementation of the agent,
+    # written from the contract alone in Go's standard library (contracts/reference/go-agent/,
+    # never shipped), passes the whole agent swap suite. Linux only; go vet must be clean.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: false
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Vet and build
+        working-directory: contracts/reference/go-agent
+        run: |
+          go vet ./...
+          VERSION=$(python -c 'import omnia_infer; print(omnia_infer.__version__)')
+          go build -ldflags "-X main.Version=$VERSION" -o "$RUNNER_TEMP/omnia-agent" .
+      - name: The agent swap suite against it
+        run: |
+          export OMNIA_INFER_AGENT_COMMAND="[\"$RUNNER_TEMP/omnia-agent\"]"
+          python -m pytest -q tests/contracts/test_agent_swap.py tests/contracts/test_agent_swap_node.py
 
   # The shared PR review: the PR description, the Claude review (only when REVIEW_CHAIN names
   # claude) and the review gate, in parallel with the tests. Auto-merge reads its `verdict`.
@@ -181,13 +224,14 @@ jobs:
 
   merge:
     name: Auto-merge
-    needs: [test, contracts, review]
+    needs: [test, contracts, go-agent, review]
     # Explicit results, not the implicit success(): a skipped job inside the review (the Claude
     # review when the chain does not name it) must not skip this one.
     if: >-
       ${{ !cancelled()
           && needs.test.result == 'success'
           && needs.contracts.result == 'success'
+          && needs.go-agent.result == 'success'
           && needs.review.outputs.verdict == 'APPROVE'
           && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
