@@ -280,36 +280,18 @@ async def test_a_drain_told_before_uvicorn_started_stops_it_still():
     assert server.should_exit and worker._draining
 
 
-def test_on_windows_a_worker_runs_on_the_selector_loop(monkeypatch):
-    """The proactor loop would tie the shared socket to one worker's completion port (only one
-    could accept; a killed one broke the socket): on Windows a worker runs on the selector
-    loop. Elsewhere asyncio's default."""
-    made: list[object] = []
-
-    class Loop(asyncio.SelectorEventLoop):
-        def __init__(self) -> None:
-            super().__init__()
-            made.append(self)
-
+def test_on_windows_an_accept_that_fails_is_expected_never_an_exit(monkeypatch):
+    """There asyncio ties the shared socket to the first worker that accepts: every other
+    worker's first accept fails ("WinError 87"); it serves on what it holds and never exits for
+    it (the supervisor rebinds when any worker exits there)."""
+    monkeypatch.setattr(sys, "platform", "win32")
     worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+    worker.worker_id, worker.listener_lost, worker._draining = "gw-1", False, False
 
-    async def ran() -> int:
-        return 7 if made and asyncio.get_running_loop() is made[0] else 1
+    class Server:
+        should_exit = False
 
-    monkeypatch.setattr(worker, "_run", ran)
-    monkeypatch.setattr(asyncio, "SelectorEventLoop", Loop)
-    monkeypatch.setattr(sys, "platform", "win32")
-    assert worker.run() == 7 and made[0].is_closed()
-    monkeypatch.setattr(sys, "platform", "linux")
-    made.clear()
-    assert worker.run() == 1 and made == []
-
-
-def test_on_windows_a_worker_takes_at_most_its_budget_of_requests(monkeypatch):
-    """Review: the selector loop watches at most 512 sockets there; a worker answers 503 beyond
-    its budget rather than crash. No limit elsewhere."""
-    monkeypatch.setattr(sys, "platform", "win32")
-    assert GatewayWorkerProcess.concurrency_limit() == GatewayWorkerProcess.windows_concurrency
-    assert 2 * GatewayWorkerProcess.windows_concurrency + 64 < 512
-    monkeypatch.setattr(sys, "platform", "linux")
-    assert GatewayWorkerProcess.concurrency_limit() is None
+    worker._server = Server()
+    worker.loop_failed(None, {"message": "Accept failed on a socket",
+                              "exception": OSError(87, "The parameter is incorrect")})
+    assert worker.listener_lost and not worker._server.should_exit

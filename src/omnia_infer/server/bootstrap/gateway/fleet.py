@@ -18,12 +18,12 @@ A recycle (1.0, D36) replaces the workers one at a time with no request failed: 
 replacement is started under the slot's other id (``gw-i`` and ``gw-(i+N)`` alternate, so a
 replacement never shares a stream id with the worker it replaces), and the old worker is told
 to drain only once the new one says ``Ready``; one that is not ready within
-:attr:`GatewayWorkers.ready_seconds` aborts the recycle, the old worker kept. A worker that
-exits 4 ("its listener is lost": an accept failed on the shared socket and asyncio closed its
-copy) makes the supervisor rebind on Windows: every worker told to drain, the socket closed and
-bound again on the same address, N new workers started on it. (Windows workers run on the
-selector loop, so none ties the socket to its own completion port: 0.18's "a killed worker
-breaks the socket" cannot happen; the rebind is the guard for a worker that still loses it.)
+:attr:`GatewayWorkers.ready_seconds` aborts the recycle, the old worker kept. On Windows asyncio
+ties the shared socket to the completion port of the first worker that accepts on it: only that
+worker accepts, and once it is gone no other process can, 0.18's "a killed worker breaks the
+socket". So there any worker's exit rebinds: every worker told to drain, the socket closed and
+bound again on the same address, N new workers started on it; and a recycle is such a rebind
+(the old acceptor's drain would leave the socket to nobody).
 
 Holds: ``GatewayWorkerSpec`` (one worker to run) and ``GatewayWorkers``.
 """
@@ -42,7 +42,7 @@ from typing import IO, TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.core.home.tables import LOG_FORMAT_ENV
 from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.server.bootstrap.commands.node.gateway import LISTENER_LOST, SECRET_ENV
+from omnia_infer.server.bootstrap.commands.node.gateway import SECRET_ENV
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -99,9 +99,8 @@ class GatewayWorkers:
     max_restart_seconds: ClassVar[float] = 30.0
     #: How often the processes are looked at.
     watch_seconds: ClassVar[float] = 0.25
-    #: How long a ready worker may leave pings unanswered before it is fenced: longer on
-    #: Windows, where every worker accepts (1.0) and a busy one on a small machine was seen 5 s
-    #: behind on its pongs while healthy.
+    #: How long a ready worker may leave pings unanswered before it is fenced (longer on
+    #: Windows, whose small machines were seen leaving a healthy worker 5 s behind).
     fence_seconds: ClassVar[float] = 15.0 if os.name == "nt" else 5.0
     #: How long a started worker may take to connect at all before it is fenced.
     connect_seconds: ClassVar[float] = 60.0
@@ -116,10 +115,11 @@ class GatewayWorkers:
                  metrics: Optional["GatewayProcessMetrics"] = None,
                  process_tree: Optional[type[ProcessTree]] = None,
                  clock: Callable[[], float] = time.monotonic,
-                 rebind_on_lost: bool = os.name == "nt") -> None:
+                 rebind_on_exit: bool = os.name == "nt") -> None:
         """``process_tree``: how each worker's process is held (this platform's by default);
-        ``clock``: the channel's, the one its pongs are timed by; ``rebind_on_lost``: a worker
-        exiting 4 (its listener lost) rebinds the socket and replaces every worker (Windows')."""
+        ``clock``: the channel's, the one its pongs are timed by; ``rebind_on_exit``: any worker's
+        exit rebinds the socket and replaces every worker, and a recycle is a rebind
+        (Windows')."""
         self._count = count
         self._members = [_Member(GatewayWorkerSpec(f"gw-{n}"), self.restart_seconds)
                          for n in range(count)]
@@ -131,7 +131,7 @@ class GatewayWorkers:
         self._resumed_at = float("-inf")
         #: The recycle under way is a rebind.
         self._rebinding = False
-        self._rebind_on_lost = rebind_on_lost
+        self._rebind_on_exit = rebind_on_exit
         #: Called when a rebind could not bind the address again (the server must exit).
         self.on_socket_lost: Callable[[BaseException], None] = lambda _exc: None
         self._command_line = command_line
@@ -306,7 +306,7 @@ class GatewayWorkers:
         member.tree = None
         if self._draining:
             return
-        if self._rebind_on_lost and code == LISTENER_LOST:
+        if self._rebind_on_exit:
             self._rebind_after(member, code)
             return
         member.restart_at = now + member.backoff
@@ -325,7 +325,7 @@ class GatewayWorkers:
         """
         if self._draining or self.recycling:
             raise RuntimeError("busy")
-        return self._begin(rebind)
+        return self._begin(rebind or self._rebind_on_exit)
 
     def _begin(self, rebind: bool, *, delay: float = 0.0,
                backoff: Optional[float] = None) -> "asyncio.Task[int]":
@@ -368,10 +368,6 @@ class GatewayWorkers:
                 _LOG.warning("gateway worker %s did not become ready (code %s): the recycle "
                              "stops, %s kept", new.spec.worker_id, code, old.spec.worker_id)
                 self._abandon(new)
-                if code == LISTENER_LOST and self._rebind_on_lost:
-                    # Its listener is lost before it served: the socket may need renewing, which
-                    # a rebind does once this recycle has ended (through the one owner).
-                    asyncio.get_running_loop().call_soon(self._request_rebind)
                 break
             new.was_ready = True
             self._members[index] = new
@@ -417,8 +413,8 @@ class GatewayWorkers:
             member.tree.kill()
 
     def _rebind_after(self, member: _Member, code: int) -> None:
-        """A worker whose listener is lost, where the shared socket may be poisoned: one rebind,
-        however many follow (a rolling recycle under way gives way to it)."""
+        """A worker's exit where the shared socket may be lost with it: one rebind, however many
+        follow."""
         if self._recycling is not None and not self._recycling.done() and self._rebinding:
             return  # one rebind at a time: it replaces this worker too
         # One that never said Ready backs off as a restart does: a worker that cannot start must
@@ -431,7 +427,7 @@ class GatewayWorkers:
 
     def _request_rebind(self, delay: float = 0.0, backoff: Optional[float] = None) -> None:
         """The one owner of the socket's renewal: a rebind under way already answers every
-        request; a rolling recycle under way gives way to it."""
+        request; anything else under way gives way to it."""
         if self._recycling is not None and not self._recycling.done():
             if self._rebinding:
                 return

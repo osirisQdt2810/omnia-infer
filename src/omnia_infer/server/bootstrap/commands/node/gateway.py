@@ -9,8 +9,8 @@ and a ``TableResolver``, its hot app beside the relay, and uvicorn on the shared
 
 The run's secret comes in ``OMNIA_INFER_GATEWAY_SECRET``, never in argv, and is removed from the
 environment once read. It takes no home lock: the supervisor holds it. Exit codes: 0 drained (or
-its supervisor gone), 2 refused, 1 failed, 4 its listener lost (an accept failed on the shared
-socket, which this process then closed: the supervisor binds the socket again, 1.0).
+its supervisor gone), 2 refused, 1 failed, 4 its listener lost (POSIX: an accept failed on the
+shared socket, which asyncio then closed; it is started again, 1.0).
 """
 
 from __future__ import annotations
@@ -102,10 +102,6 @@ class GatewayWorkerProcess:
     #: How long a drain waits, accepting nothing more, for connections already accepted to
     #: send their request (uvicorn's shutdown closes a connection that has sent none yet).
     settle_seconds = 5.0
-    #: Windows: the requests (connections) a worker takes at once before it answers 503. Its
-    #: selector loop watches at most 512 sockets: a request holds a client and an engine one,
-    #: and the idle kept-alive and the links to the supervisor take the rest.
-    windows_concurrency = 200
 
     def __init__(self, *, worker_id: str, channel: str, control: str, admin: str,
                  home: "HomeLayout", secret: str, listen_fd: Optional[int]) -> None:
@@ -124,20 +120,8 @@ class GatewayWorkerProcess:
         self._draining = False
 
     def run(self) -> int:
-        """Until drained, or its supervisor is gone; the exit code. On Windows on the selector
-        loop: the default proactor ties the shared socket to one process's completion port, so
-        only one worker could accept on it (the others' first accept fails, "WinError 87"), and
-        a worker killed with an overlapped accept pending broke the socket for the rest."""
-        if sys.platform != "win32":
-            return asyncio.run(self._run())
-        loop = asyncio.SelectorEventLoop()
-        asyncio.set_event_loop(loop)
-        try:
-            return loop.run_until_complete(self._run())
-        finally:
-            loop.run_until_complete(loop.shutdown_asyncgens())
-            asyncio.set_event_loop(None)
-            loop.close()
+        """Until drained, or its supervisor is gone; the exit code."""
+        return asyncio.run(self._run())
 
     async def _run(self) -> int:
         import omnia_infer
@@ -221,8 +205,7 @@ class GatewayWorkerProcess:
         listening = SharedListener.adopt(self.listen_fd, welcome.listen_share)
         server = uvicorn.Server(uvicorn.Config(
             PathSplit.of(hot, relay, process.took), lifespan="off", log_config=None,
-            access_log=False, timeout_graceful_shutdown=None,
-            limit_concurrency=self.concurrency_limit()))
+            access_log=False, timeout_graceful_shutdown=None))
         channel.on_drain(lambda: self._settling.append(asyncio.ensure_future(
             self._settle(server))))
         self._server = server
@@ -240,7 +223,7 @@ class GatewayWorkerProcess:
             server.should_exit = True  # drained, the supervisor gone, or refused: finish
             await serving
             channel.bye(0)
-            if self.listener_lost:
+            if self.listener_lost and sys.platform != "win32":
                 return Failure(f"gateway {self.worker_id}: an accept failed on the shared "
                                "socket; it is bound again by the supervisor",
                                code="gateway_listener_lost", exit_code=LISTENER_LOST).report()
@@ -270,12 +253,6 @@ class GatewayWorkerProcess:
             if leases is not None:
                 await leases.aclose()
 
-    @classmethod
-    def concurrency_limit(cls) -> Optional[int]:
-        """uvicorn's ``limit_concurrency``: :attr:`windows_concurrency` on Windows (beyond it a
-        request is answered 503 at once, never a crash of ``select``); no limit elsewhere."""
-        return cls.windows_concurrency if sys.platform == "win32" else None
-
     async def _settle(self, server: Any) -> None:
         """Drained: accept nothing more at once, let the connections already accepted send
         their request (within :attr:`settle_seconds`), then stop: uvicorn finishes every
@@ -301,9 +278,19 @@ class GatewayWorkerProcess:
     def loop_failed(self, loop: asyncio.AbstractEventLoop, context: dict) -> None:
         """The loop's exception handler: an accept that failed on the shared socket (asyncio
         has closed this process's copy, so it takes no more connections) ends the worker with
-        exit 4, after its requests; anything else as the loop's default handles it."""
+        exit 4, after its requests; anything else as the loop's default handles it. Not on
+        Windows: there asyncio ties the socket to the completion port of the first worker that
+        accepts, so every other worker's first accept fails ("WinError 87") and it serves on
+        what it holds, idle: expected, never an exit (the supervisor rebinds the socket when
+        any worker exits there)."""
         if str(context.get("message", "")).startswith("Accept failed on a socket"):
             if self._draining:  # it closed its own copy (Windows reports the pending accept)
+                return
+            if sys.platform == "win32":
+                if not self.listener_lost:
+                    _LOG.info("gateway %s does not accept here: another worker holds the "
+                              "shared socket (Windows)", self.worker_id)
+                self.listener_lost = True  # remembered, never an exit
                 return
             if not self.listener_lost:
                 _LOG.error("gateway %s: an accept failed on the shared socket (%s); finishing, "

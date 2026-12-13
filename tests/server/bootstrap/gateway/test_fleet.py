@@ -3,8 +3,8 @@
 started again after a backoff that doubles and resets once the worker is ready; a silent worker
 fenced; a drain told and waited for, a kill when a second signal comes; a recycle (ids that
 alternate, each replacement ready before the old worker drains, an abort when one never is) and
-the Windows rule (a worker whose listener is lost, exit 4, rebinds the socket and replaces every
-worker, once; any other exit restarts that worker alone). Processes are
+the Windows rule (any exit rebinds the socket and replaces every worker, once; a recycle is a
+rebind). Processes are
 stand-ins on a fake clock here; the cluster and chaos tests run real ones."""
 
 from __future__ import annotations
@@ -116,14 +116,14 @@ async def _end(fleet: GatewayWorkers) -> None:
     await fleet.drain()
 
 
-def _fleet(count: int = 2, *, rebind_on_lost: bool = False, listener=None):
+def _fleet(count: int = 2, *, rebind_on_exit: bool = False, listener=None):
     clock = Clock()
     channel = Channel(clock)
     metrics = GatewayProcessMetrics(MetricRegistry(), "supervisor", supervisor=True)
     fleet = GatewayWorkers(count, lambda spec: ["gateway", "--worker-id", spec.worker_id],
                            channel, listener or Listener(), secret=SECRET, log_format="json",
                            metrics=metrics, process_tree=FakeTree, clock=clock,
-                           rebind_on_lost=rebind_on_lost)
+                           rebind_on_exit=rebind_on_exit)
     return fleet, channel, clock, metrics
 
 
@@ -335,17 +335,17 @@ async def test_a_drain_during_a_recycle_stops_it_and_waits_for_every_worker(monk
         fleet.begin_recycle()
 
 
-async def test_on_windows_a_lost_listener_rebinds_once_and_replaces_every_worker(monkeypatch):
+async def test_on_windows_any_exit_rebinds_once_and_replaces_every_worker(monkeypatch):
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
     first_socket = Listener()
-    fleet, channel, _clock, metrics = _fleet(3, rebind_on_lost=True, listener=first_socket)
+    fleet, channel, _clock, metrics = _fleet(3, rebind_on_exit=True, listener=first_socket)
     await fleet.start()
     for worker_id in ("gw-0", "gw-1", "gw-2"):
         channel.hello(worker_id)
     fleet.check()  # each said Ready: a crash of one rebinds at once
-    FakeTree.launched[1].code = 4  # its listener lost
+    FakeTree.launched[1].code = 1  # a crash
     fleet.check()
-    FakeTree.launched[2].code = 4  # another, while the rebind runs: ignored
+    FakeTree.launched[2].code = 1  # another, while the rebind runs: ignored
     fleet.check()
     await _turns(5)
     assert first_socket.closed and fleet.listener is not first_socket
@@ -361,7 +361,7 @@ async def test_on_windows_a_lost_listener_rebinds_once_and_replaces_every_worker
 
 async def test_a_rebind_that_cannot_bind_again_reports_the_lost_socket(monkeypatch):
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
-    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_lost=True,
+    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_exit=True,
                                               listener=Listener(fail=True))
     lost: list[BaseException] = []
     fleet.on_socket_lost = lost.append
@@ -375,7 +375,7 @@ async def test_a_rebind_that_cannot_bind_again_reports_the_lost_socket(monkeypat
 
 
 async def test_posix_keeps_one_restart_per_exit():
-    fleet, _channel, clock, _metrics = _fleet(2, rebind_on_lost=False)
+    fleet, _channel, clock, _metrics = _fleet(2, rebind_on_exit=False)
     await fleet.start()
     FakeTree.launched[0].code = 4  # its listener lost: on POSIX the descriptor is still good
     fleet.check()
@@ -389,7 +389,7 @@ async def test_on_windows_a_worker_that_never_starts_backs_off_between_rebinds(m
     """A worker that exits before it is ever ready rebinds only after its backoff, which
     doubles for the next ones: never a bind-and-spawn loop."""
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
-    fleet, _channel, _clock, _metrics = _fleet(1, rebind_on_lost=True)
+    fleet, _channel, _clock, _metrics = _fleet(1, rebind_on_exit=True)
     slept: list[float] = []
     real_sleep = asyncio.sleep
 
@@ -408,45 +408,19 @@ async def test_on_windows_a_worker_that_never_starts_backs_off_between_rebinds(m
     await _end(fleet)
 
 
-async def test_on_windows_another_exit_restarts_that_worker_alone_and_a_recycle_rolls(
-        monkeypatch):
-    """Windows workers run on the selector loop: a crash (not a lost listener) poisons nothing,
-    so it restarts the one worker, and a recycle is one at a time, as on POSIX."""
+async def test_on_windows_a_recycle_is_a_rebind(monkeypatch):
+    """There the old acceptor's drain would leave the socket to nobody (only the first worker
+    that accepts holds it): the recycle replaces every worker at once on a new socket."""
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
     first_socket = Listener()
-    fleet, channel, clock, metrics = _fleet(2, rebind_on_lost=True, listener=first_socket)
+    fleet, channel, _clock, metrics = _fleet(2, rebind_on_exit=True, listener=first_socket)
     await fleet.start()
     for worker_id in ("gw-0", "gw-1"):
         channel.hello(worker_id)
-    FakeTree.launched[1].code = 1  # a crash
-    fleet.check()
-    clock.now += GatewayWorkers.restart_seconds
-    fleet.check()
-    assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-1"] and not first_socket.closed
-    channel.hello("gw-1")
-    task = fleet.begin_recycle()
-    await _ready_when_started(fleet, channel, "gw-2")
-    await _ready_when_started(fleet, channel, "gw-3")
-    assert await task == 2 and not first_socket.closed
-    assert metrics._restarts.samples() == [({"reason": "exited"}, 1.0),
-                                           ({"reason": "recycled"}, 2.0)]
-    await _end(fleet)
-
-
-async def test_a_lost_listener_cuts_short_a_rolling_recycle(monkeypatch):
-    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
-    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_lost=True)
-    await fleet.start()
-    for worker_id in ("gw-0", "gw-1"):
-        channel.hello(worker_id)
-    fleet.begin_recycle()
-    await _turns()
-    unready = FakeTree.launched[2]
-    FakeTree.launched[1].code = 4
-    fleet.check()
-    await _turns(6)
-    assert unready.killed
-    assert _ids(FakeTree.launched[3:]) == ["gw-2", "gw-3"]
+    assert await fleet.recycle() == 2
+    assert first_socket.closed and channel.told == ["gw-0", "gw-1"]
+    assert _ids(FakeTree.launched[2:]) == ["gw-2", "gw-3"]
+    assert metrics._restarts.samples() == [({"reason": "rebound"}, 2.0)]
     await _end(fleet)
 
 
@@ -473,7 +447,7 @@ async def test_a_second_rebind_waits_for_a_worker_still_draining_under_the_id_it
     its id: the second rebind's replacement under that id starts once it is gone, not by
     killing it."""
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
-    fleet, channel, _clock, _metrics = _fleet(1, rebind_on_lost=True)
+    fleet, channel, _clock, _metrics = _fleet(1, rebind_on_exit=True)
     await fleet.start()
     channel.hello("gw-0")
     fleet.check()
@@ -496,7 +470,7 @@ async def test_a_launch_that_fails_after_a_rebind_is_tried_again_by_the_watch(mo
     """Review: the old workers drain already, so a replacement that cannot launch is retried
     after its backoff (never left unstarted, never ending the watch)."""
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
-    fleet, channel, clock, _metrics = _fleet(1, rebind_on_lost=True)
+    fleet, channel, clock, _metrics = _fleet(1, rebind_on_exit=True)
     await fleet.start()
     channel.hello("gw-0")
     fleet.check()
@@ -574,27 +548,9 @@ async def test_a_stall_of_the_supervisor_itself_fences_nobody(monkeypatch):
     await _end(fleet)
 
 
-async def test_a_replacement_that_loses_its_listener_before_the_handoff_rebinds(monkeypatch):
-    """Review: the recycle keeps the old worker, and on Windows starts the rebind its exit 4
-    asks for once the recycle has ended."""
-    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
-    first_socket = Listener()
-    fleet, channel, _clock, _metrics = _fleet(1, rebind_on_lost=True, listener=first_socket)
-    await fleet.start()
-    channel.hello("gw-0")
-    task = fleet.begin_recycle()
-    await _turns()
-    FakeTree.launched[1].code = 4
-    assert await task == 0
-    await _turns(5)
-    assert first_socket.closed and channel.told == ["gw-0"]
-    assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-1"]
-    await _end(fleet)
-
-
 async def test_a_staged_and_an_installed_lost_listener_renew_the_socket_once(monkeypatch):
-    """Review: the watch's rebind for a serving worker's exit 4, then the deferred one of a
-    replacement that lost its listener before the handoff, go through one owner: one renewal."""
+    """Review: the watch's rebind for a worker's exit, then a second request a moment later (a
+    second exit), go through one owner: one renewal."""
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
     renewals: list[int] = []
 
@@ -604,7 +560,7 @@ async def test_a_staged_and_an_installed_lost_listener_renew_the_socket_once(mon
             await asyncio.sleep(0)
             return await super().renew(within=within)
 
-    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_lost=True, listener=Counted())
+    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_exit=True, listener=Counted())
     await fleet.start()
     for worker_id in ("gw-0", "gw-1"):
         channel.hello(worker_id)
@@ -612,7 +568,7 @@ async def test_a_staged_and_an_installed_lost_listener_renew_the_socket_once(mon
     member = fleet._members[1]
     member.tree.code = 4
     fleet.check()  # the watch: gw-1 lost its listener, a rebind begins
-    fleet._request_rebind()  # the staged replacement's deferred request, a moment later
+    fleet._request_rebind()  # a second request, a moment later
     await _turns(8)
     assert len(renewals) == 1
     await _end(fleet)
