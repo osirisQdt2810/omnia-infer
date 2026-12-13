@@ -51,7 +51,8 @@ upgraded one at a time with no failed request. A desktop is unchanged.
   that still loses its listener exits 4, and the server then opens its port again and starts every
   worker anew. `serve` no longer warns about workers on Windows. A Windows worker takes at most
   200 requests at once (its loop watches at most 512 sockets) and answers `503` beyond: use more
-  workers for more.
+  workers for more. A worker is fenced only once it is ready, after 5 s without an answer to the
+  supervisor's pings (15 s on Windows), and never while the supervisor's own loop stalled.
 - **The tokenizer lanes** (0.19's review): a `--chat-template-content-format` launch argument
   leaves tokenising to the engine; keys from a tokenizer turned off while a job waited are not
   used; lanes starting together share one listener; a warm-up obeys the lane depth and a failed

@@ -90,9 +90,10 @@ every OS.
 ## Liveness
 
 - The supervisor pings every second; a worker answers each `Ping` with a `Pong` of the same
-  `seq`. One that has said `Ready` and not answered for 5 s since (stopped, or its loop stalled),
-  or one not ready within 60 s of its start, is killed and started again: fenced. (1.0: a worker
-  still starting is not held to the 5 s.)
+  `seq`. One that has said `Ready` and not answered for 5 s since (15 s on Windows; stopped, or
+  its loop stalled), or one not ready within 60 s of its start, is killed and started again:
+  fenced. (1.0: a worker still starting is not held to it, nor is any worker while the
+  supervisor's own loop stalled.)
 - A worker that exits, or whose stream ends, is forgotten at once: every ticket it held is
   released, every stream it relayed is ended, and its quota holdings are dropped. Only the
   connections it had accepted fail. It is started again after 1 s, doubling to 30 s while it

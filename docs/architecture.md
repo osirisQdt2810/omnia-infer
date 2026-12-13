@@ -939,8 +939,10 @@ ever accepted (the others' first accept failed, `WinError 87`, and asyncio close
 and once that worker died no other process could accept: the "killed worker breaks the socket".
 Since 1.0 a gateway worker runs on the selector loop on Windows: no completion port, every
 worker accepts, and a killed worker is one restart, as on POSIX; a recycle is one at a time on
-every OS. A worker that still loses its listener exits 4 ("an accept failed on the shared
-socket"); on Windows the supervisor then rebinds: drains every worker, closes its copy, binds the
+every OS. Fencing counts pongs only once a worker is ready, never while the supervisor's own
+loop stalled, and after 15 s on Windows (5 s elsewhere): with every worker accepting, a busy one
+on a two-core Windows runner was seen 5 s behind while healthy. A worker that still loses its
+listener exits 4 ("an accept failed on the shared socket"); on Windows the supervisor then rebinds: drains every worker, closes its copy, binds the
 same address again (every 50 ms, up to 30 s) and starts N workers on the new socket (a bind that
 fails for 30 s drains and exits 3, `PORT_IN_USE`, for the service manager). *Merged metrics.* A
 worker's counters and histograms survive its end: a draining worker sends its metrics unasked

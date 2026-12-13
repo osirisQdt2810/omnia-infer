@@ -99,8 +99,10 @@ class GatewayWorkers:
     max_restart_seconds: ClassVar[float] = 30.0
     #: How often the processes are looked at.
     watch_seconds: ClassVar[float] = 0.25
-    #: How long a connected worker may leave pings unanswered before it is fenced.
-    fence_seconds: ClassVar[float] = 5.0
+    #: How long a ready worker may leave pings unanswered before it is fenced: longer on
+    #: Windows, where every worker accepts (1.0) and a busy one on a small machine was seen 5 s
+    #: behind on its pongs while healthy.
+    fence_seconds: ClassVar[float] = 15.0 if os.name == "nt" else 5.0
     #: How long a started worker may take to connect at all before it is fenced.
     connect_seconds: ClassVar[float] = 60.0
     #: How long a recycle waits for a replacement's ``Ready`` before it gives up.
