@@ -368,10 +368,10 @@ class GatewayWorkers:
         """Whether ``member`` says ``Ready`` within :attr:`ready_seconds` (not when it exits
         or the fleet drains first)."""
         while not self._draining:
+            if member.tree is None or member.tree.poll() is not None:
+                return False  # looked at first: a Ready the channel still holds may be a dead one's
             if member.spec.worker_id in self._channel.ready():
                 return True
-            if member.tree is None or member.tree.poll() is not None:
-                return False
             if self._clock() - member.started_at > self.ready_seconds:
                 return False
             await asyncio.sleep(self.watch_seconds)

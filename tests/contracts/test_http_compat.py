@@ -2,7 +2,8 @@
 surface now) is a superset of ``contracts/http/v1/openapi.json`` (the 1.0.0 baseline). Every
 path and method stays, and each operation keeps its contract: it requires no body it did not,
 keeps every request and response media type with the same schema shape, and every response
-status (FastAPI's generic 422 aside: the server answers 400). Every schema stays, none loses a
+status (FastAPI's generic 422 aside: the server answers 400), and every parameter (none newly
+required). Every schema stays, none loses a
 property, changes one's type or loses an enum value; a schema a request sends never requires
 more, and one a response returns never guarantees less. Every route keeps its scope
 (``contracts/http/v1/scopes.json``), and every error code keeps every HTTP status it is
@@ -78,6 +79,19 @@ def _reachable(spec: dict, side: str) -> set[str]:
 
 def _broken_operation(where: str, old: dict, new: dict) -> list[str]:
     found = []
+    old_params = {(p.get("in"), p.get("name")): p for p in old.get("parameters", [])}
+    new_params = {(p.get("in"), p.get("name")): p for p in new.get("parameters", [])}
+    for key, param in old_params.items():
+        kept = new_params.get(key)
+        if kept is None:
+            found.append(f"{where} no longer takes the {key[0]} parameter {key[1]}")
+        elif _shape(kept.get("schema", {})) != _shape(param.get("schema", {})):
+            found.append(f"{where} changed its {key[0]} parameter {key[1]}")
+        elif kept.get("required") and not param.get("required"):
+            found.append(f"{where} now requires its {key[0]} parameter {key[1]}")
+    for key, param in new_params.items():
+        if key not in old_params and param.get("required"):
+            found.append(f"{where} now requires a new {key[0]} parameter {key[1]}")
     old_body, new_body = old.get("requestBody"), new.get("requestBody")
     if new_body and new_body.get("required") and not (old_body and old_body.get("required")):
         found.append(f"{where} now requires a body")
@@ -232,6 +246,12 @@ def test_each_break_is_reported():
         "content"].clear())
     assert planted(lambda c: c["paths"][path][next(iter(c["paths"][path]))][
         "responses"].clear())
+    assert planted(lambda c: c["paths"][path][next(iter(c["paths"][path]))].setdefault(
+        "parameters", []).append({"in": "query", "name": "new", "required": True,
+                                  "schema": {"type": "string"}}))
+    with_param = next((p, m) for p, ms in BASELINE["paths"].items() for m, o in ms.items()
+                      if o.get("parameters"))
+    assert planted(lambda c: c["paths"][with_param[0]][with_param[1]]["parameters"].clear())
 
     def allowed(c):
         c["paths"]["/v1/new"] = {"get": {}}

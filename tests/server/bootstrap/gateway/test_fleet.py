@@ -536,3 +536,19 @@ async def test_a_worker_still_starting_is_not_fenced_for_its_pings(monkeypatch):
     fleet.check()
     assert FakeTree.launched[0].killed
     await _end(fleet)
+
+
+async def test_a_replacement_that_said_ready_then_exited_is_not_handed_over_to(monkeypatch):
+    """Review: the channel may still hold the Ready of a replacement that has exited: the
+    recycle looks at the process first, and keeps the worker it would have replaced."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(1)
+    await fleet.start()
+    channel.hello("gw-0")
+    task = fleet.begin_recycle()
+    await _turns()
+    channel.hello("gw-1")  # Ready, then gone before the recycle looked
+    FakeTree.launched[1].code = 1
+    assert await task == 0 and channel.told == []
+    assert [s.worker_id for s in fleet.specs] == ["gw-0"]
+    await _end(fleet)
