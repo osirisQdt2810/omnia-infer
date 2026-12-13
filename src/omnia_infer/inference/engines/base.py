@@ -253,6 +253,16 @@ class SpeechToTextEngine(Engine):
     transcription_path: ClassVar[str] = "/v1/audio/transcriptions"
     word_timestamps: ClassVar[bool] = True
 
+    @staticmethod
+    def model_dir(model: str, env: "EngineEnv") -> "Path":
+        """``model`` if absolute, else ``env.model_cache / "stt" / model``: the kind-named
+        folder every engine's cache sits under, where ``HomeLayout.model_dir("stt", id)``
+        fetches into."""
+        from pathlib import Path
+
+        given = Path(model).expanduser()
+        return given if given.is_absolute() else env.model_cache / "stt" / given
+
 
 class TextToSpeechEngine(Engine):
     kind: ClassVar[Kind] = Kind.TTS

@@ -23,8 +23,7 @@ MAX_SUBPACKAGES = 6
 #: S3: the most package levels below ``omnia_infer/``.
 MAX_DEPTH = 4
 #: S5: leaf packages that may hold one module, as one member of a family mirroring a fixed axis.
-LONE_MODULE_PACKAGES = frozenset({("inference", "engines", "stt"),
-                                  ("inference", "engines", "embeddings"),
+LONE_MODULE_PACKAGES = frozenset({("inference", "engines", "embeddings"),
                                   ("inference", "engines", "image")})
 #: S6: packages that only group subpackages.
 GROUPING_PACKAGES = frozenset({("inference",), ("server",), ("server", "api", "routes")})

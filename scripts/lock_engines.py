@@ -85,6 +85,9 @@ MANIFEST: dict[str, EngineLocks] = {
         # with no matching wheel at all, which --generate-hashes then refuses outright).
         ("macos-arm64-metal", _PY313, ("mlx-lm",), None),
     )),
+    "mlx_whisper": EngineLocks((
+        ("macos-arm64-metal", _PY313, ("mlx-whisper", "av"), None),
+    )),
     "vllm": EngineLocks((
         ("linux-x86_64-cuda", _PY312, (_TORCH_CUDA_PIN, "vllm==0.16.0"), _CUDA_INDEX),
     )),
@@ -120,6 +123,15 @@ MANIFEST: dict[str, EngineLocks] = {
 }
 
 
+#: Packages a lock leaves out (``--no-emit-package``): a dependency the engine's code never
+#: imports at run time. mlx-whisper names torch only for its weight converter, never on the
+#: transcription path (0.20); the rest are torch's own, needed by nothing else in that lock.
+NO_EMIT: dict[str, tuple[str, ...]] = {
+    "mlx_whisper": ("torch", "jinja2", "markupsafe", "networkx", "sympy", "mpmath",
+                    "setuptools"),
+}
+
+
 def _run(args: list[str], **kwargs) -> subprocess.CompletedProcess:
     print("+ " + " ".join(args))
     return subprocess.run(args, check=True, **kwargs)
@@ -136,6 +148,8 @@ def lock_one(engine: str, key: str, python_version: str, requirements: tuple[str
     args = ["uv", "pip", "compile", "--generate-hashes", "--custom-compile-command",
            f"python scripts/lock_engines.py {engine}", "--python-version", python_version,
            "--python-platform", target.uv_platform, "-o", str(dest), "-"]
+    for package in NO_EMIT.get(engine, ()):
+        args[-3:-3] = ["--no-emit-package", package]
     if extra_index:
         # Several packages (e.g. "packaging") exist on PyTorch's own index too, at a version
         # older than PyPI's; without this, uv's dependency-confusion guard picks the first
