@@ -9,6 +9,12 @@
 > grow into: a multi-model, multi-node LLM and multimodal serving system in miniature. Nothing
 > here is a committed API until a release's CHANGELOG says so. Names of new components are
 > working names.
+>
+> **Since 1.0.0** the surfaces D38 lists are a promise, not a design: the HTTP routes, scopes,
+> bodies and error codes, the metric names and labels, the client, the CLI and its exit codes,
+> the config keys and public environment variables, the five v1 contracts with both
+> `PROCESS.md` files, and their vectors change only additively until a 2.0 (CONTRIBUTING.md,
+> "Compatibility promise"). The rest of this document stays a design.
 
 **Contents**
 
@@ -466,6 +472,20 @@ change an additive proto3 field or enum value (`buf breaking` stays green):
   them. A node ends what its last run left behind at its next start (Linux: an orphan ledger,
   and only engines carrying its mark).
 
+**As built in 1.0 (drain, D37).** The `drain(deadline)` above is the agent's, not a command: an
+agent told to stop (`SIGTERM`; `CTRL_BREAK` on Windows) with `--drain-seconds` above 0 (120 by
+default; `serve`'s own agents are started with 0) keeps reporting and polling, says
+`Snapshot.draining = true` (field 5, in a registration made meanwhile too) and refuses any
+`place` (`FAILED`, `START_FAILED`). The coordinator then places nothing on its devices
+(`RemoteAgent.accepts`), and the model manager's retire watch (every 0.5 s) retires each replica
+there: listed `ROUTE_STATE_DRAINING` (routing.v1, 3) and never chosen, one more started on
+another GPU when one is free (`place_spare`: nothing is unloaded for it, whatever
+`max_replicas`), and each unloaded once its load is 0. The agent exits 0 once it runs nothing,
+once its deadline passes (it unloads what is left; nothing in flight is cut before), or once the
+coordinator has not answered for a lease; a second signal stops it at once. Upgrading the nodes
+is restarting each node's service in turn: no admin call. The coordinator takes a node of its
+own `major.minor` only, so rolling upgrades hold within a minor (Q16).
+
 ### 5.3 Data path: proxy through the agent, or route directly
 
 Two ways for a request to reach a replica once the router has picked it:
@@ -663,6 +683,10 @@ processes on the coordinator's host; the coordinator's process becomes their **s
 keeps the one copy of the rooms, the router and the KV index. A worker reads the table through
 `Watch` (a `WatchedRouteTable`) to resolve models and find a replica's address and tokenizer,
 and asks the supervisor for every admission (section 6.2).
+
+*Since 1.0* (D37). A replica on a draining agent's device is in the table as
+`ROUTE_STATE_DRAINING`: still running, finishing what it holds, never chosen (a reader that does
+not know the value reads it as unspecified, which is never chosen either).
 
 **Evolution.** Today's `server.api` + `server.services.inference` become the gateway. Today's
 `ModelManager` + `Placement` + `IdleReaper` become the coordinator. Today's `Worker` +
@@ -872,9 +896,9 @@ them; a client's keep-alive connection stays on its worker).
 killed), is started again after 1 s, doubling to 30 s while it keeps failing. The supervisor
 releases every ticket it held at once (`AdmissionBroker.forget`), so the rooms and slots never
 leak; its own clients' connections drop, and every other worker serves on (on Linux and macOS:
-on Windows a worker killed while its overlapped accept is pending leaves the shared socket
-refusing every process's accept until a restart, a known issue of 0.18 that `serve` warns about;
-the follow-up is a per-connection handoff from the supervisor there). A worker that connects
+on Windows a worker killed while its overlapped accept is pending left the shared socket
+refusing every process's accept until a restart, 0.18's known issue, fixed in 1.0 by binding the
+socket again, below). A worker that connects
 after the drain began is told to drain as it connects. On `SIGTERM` the
 supervisor drains the workers first (each stops accepting, finishes what it holds, says `Bye`),
 then stops its own server and the replicas.
@@ -900,6 +924,32 @@ not all met (section 6.13: precise routing with the local tokenizer raised W1b�
 0.064 and its throughput by 8% over 0.18's approximate routing, but not its TTFT p50, 0.99×
 against a 0.85× bar), and `kv_overlap` is registered at weight 0 (it won W2 by 23% on TTFT p50
 but lost W1b′).
+
+**Since 1.0 (D36, D37).** *Rolling recycle.* `POST /admin/gateway/recycle` (admin scope; `409
+busy` while one runs or the server stops, `501 not_configured` with one process) replaces the
+gateway workers one at a time with no request failed: slot `i`'s replacement starts under the
+slot's other id (`gw-i` and `gw-(i+N)` take turns, so a replacement never shares a stream id
+with the worker it replaces), and only once it says `Ready` (within 60 s, else the recycle stops
+and the old worker stays) is the old one sent `Drain`. A draining worker stops accepting at once,
+then waits (up to 5 s) for every connection it accepted to send its request before uvicorn's
+shutdown, which would otherwise close a connection that had sent none yet. *Windows.* 0.18's
+known issue had one cause: asyncio's Windows loop (the proactor) ties a socket to the completion
+port of the first process that accepts on it, so on a shared socket only one worker ever accepts
+(every other worker's first accept fails, `WinError 87`; it serves on what it holds, idle, and
+never exits for it), and once that worker died no other process could accept. Since 1.0 the
+supervisor rebinds there when any worker exits: it drains every worker, closes its copy, binds the
+same address again (every 50 ms, up to 30 s) and starts N workers on the new socket (a bind that
+fails for 30 s drains and exits 3, `PORT_IN_USE`, for the service manager); and a recycle there is
+that rebind, as the acceptor's drain would leave the socket to nobody. More workers add no
+throughput on Windows: they stand by (Q17). Fencing counts pongs only once a worker is ready,
+never while the supervisor's own loop stalled, and after 15 s on Windows (5 s elsewhere). POSIX
+keeps one restart per exit, and a worker that loses its listener there exits 4 and is started
+again. *Merged metrics.* A
+worker's counters and histograms survive its end: a draining worker sends its metrics unasked
+just before `Bye` (`MetricsSnapshot`, call 0), what a gone worker last showed is kept and summed
+in (`RetiredSums`), and a worker that misses a scrape shows its last answer, so no merged counter
+goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`WorkerPool.retire`,
+section 5.2).
 
 ### 6.3 Coordinator: scheduling and placement across nodes
 
@@ -1412,7 +1462,13 @@ a room: what central admission costs), `omnia_infer_gateway_worker_requests_tota
 families are left out of that scrape, not zeroed). `process` is bounded by N (at most 32).
 A restarted worker's counters start again from 0 inside the sum, so across a worker's crash
 `rate()` can miss that worker's increments for one scrape interval (a reset-aware merge that
-keeps each worker's past is a follow-up).
+keeps each worker's past is a follow-up). *1.0 built it:* a gone worker's last counters and
+histograms are kept and summed in (`RetiredSums`, bounded by the label sets), and a worker that
+misses a pull shows its last answer instead of nothing, so a merged counter never goes down
+(only what a worker counted since its last scrape is lost when it dies). The restart reasons gain
+`recycled` (a rolling recycle, D36) and `rebound` (Windows: the socket bound again after a
+worker lost its listener), and with
+nodes `omnia_infer_node_draining{node}` is 1 while a node drains (D37).
 
 *As built in 0.19:* `omnia_infer_router_tokenize_total{model,outcome}` gains the tokenizer
 lanes' outcomes: `local_ok`, `local_partial` (the cached prefix keyed, the rest encoded in the
@@ -1537,8 +1593,8 @@ Target, in order of need:
 |---|---|---|---|
 | **Single desktop** (Omnia runs it) | one: gateway + coordinator + in-process agent | none | Omnia installs and starts it; zero config |
 | **Single server** | one process (default) or `--agents per-gpu` | localhost | `scripts/` + systemd unit (today), optional tunnel; `omnia-infer[kv]` (0.19) where vLLM serves a model on more than one copy, so the routing process tokenises prompts itself |
-| **Single server with gateway workers** (0.18) | a supervisor (coordinator + central admission) and `[gateway] workers` = N `omnia-infer gateway` processes on one shared socket; with or without `--agents per-gpu` | the supervisor starts its workers; each dials it back on loopback with the run's secret | the same package; one setting (`serve --workers N` for a run). For many short concurrent requests, where one process's CPU is the limit; a desktop keeps 1 |
-| **Small cluster** (a few hosts; 0.14) | coordinator + gateway on one host (`[nodes]`, `--agents per-gpu` or `none`); `omnia-infer agent --coordinator https://... --data-listen ...` on others, under a service manager | agents dial in over TLS with a node token; the gateway reaches each node's proxy (LAN or VPN) | same package and version on every host, one OS and accelerator family; models prepared on each node |
+| **Single server with gateway workers** (0.18) | a supervisor (coordinator + central admission) and `[gateway] workers` = N `omnia-infer gateway` processes on one shared socket; with or without `--agents per-gpu` | the supervisor starts its workers; each dials it back on loopback with the run's secret | the same package; one setting (`serve --workers N` for a run). For many short concurrent requests, where one process's CPU is the limit; a desktop keeps 1. Since 1.0 the workers are replaced one at a time with no failed request (`POST /admin/gateway/recycle`) |
+| **Small cluster** (a few hosts; 0.14) | coordinator + gateway on one host (`[nodes]`, `--agents per-gpu` or `none`); `omnia-infer agent --coordinator https://... --data-listen ...` on others, under a service manager | agents dial in over TLS with a node token; the gateway reaches each node's proxy (LAN or VPN) | same package and `major.minor` on every host (patches may differ), one OS and accelerator family; models prepared on each node. Since 1.0 a node's service stop drains it (`--drain-seconds`), so nodes upgrade one at a time with no failed request |
 | **Kubernetes** | gateway/coordinator Deployment; agents as a DaemonSet (one per GPU node) or engine pods managed by Kubernetes directly | Kubernetes API | a Helm chart |
 
 **On Kubernetes, two integration levels:**
@@ -1865,6 +1921,13 @@ that needs Python for vLLM anyway, so the only Go agent is the CI-only one that 
 contract (1.0). Engine adapters, the installer and the stdlib workers stay Python behind their
 HTTP contracts; any of them can be replaced by a binary that passes its conformance suite (D16).
 
+
+*1.0, measured.* N = 1 against 0.19.0 on the overhead rig (median of 3 interleaved runs): TTFT
+added p50 −0.06 ms and gateway CPU −0.9% on a quiet laptop, −0.3 ms and −3.8% on a loaded server
+(load average 22): within the bound (≤ 0.2 ms, ±3%; the server's CPU moved in the cheaper
+direction, within its noise). Live on two RTX A5000, a rolling upgrade of two node agents (16
+clients, 6 minutes) failed none of 4,124 requests, and a recycle of four gateway workers under
+64 clients took 5.4 s and failed none of 5,549.
 ---
 
 ## 7. Roadmap: from 0.8 to a cluster
@@ -1886,7 +1949,7 @@ contract. Version numbers are indicative.
 | **0.17 Cache-aware** (shipped in 0.17.0, precise routing opt-in: on two replicas under real cache pressure it raised the hit rate by 0.042 and throughput by 5% but cut TTFT p50 only 2%, short of its bar, the engine's `/tokenize` round trip costing most of the saved prefill (section 6.13); three departures: only the CPU tier, through vLLM's own offloading (the disk tier needs LMCache, compiled and not in the engine lock); no tenant salts (vLLM's events cannot be told apart by salt, and question 8 is open); llama.cpp keeps the approximate scorer and session affinity, as it publishes no events; `kv_room` is built and weighs 0 by default) | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
-| **1.0 Cluster** | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
+| **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2313,7 +2376,9 @@ drift between two implementations that live in different repositories, which no 
 guards for its internal IPC; the same vectors serve as regression tests for the Python side.
 *Against:* about 400 lines of schema and vectors and a CI job before the first agent runs out of
 process; each seam's vectors must be kept current with the code, which golden files regenerated
-on request (and reviewed in the diff) make cheap.
+on request (and reviewed in the diff) make cheap. *1.0:* met (D38): a Go agent passes the agent
+suite in CI, and conformance is the compatibility contract; the swap tests are test modules
+driven by `OMNIA_INFER_*_COMMAND`, not an `omnia-infer conformance` command.
 
 **D17. Per-replica waiting rooms; the router passes over a full one (0.13.1).** A request is
 refused only when the model's total capacity is full. The route is synchronous and admission
@@ -2510,7 +2575,8 @@ process); a worker restart never closes the port; the kernel spreads connections
 hop. *Against:* the spread is per connection, not per request: a client that keeps one
 keep-alive connection stays on one worker, so a few heavy clients can leave the workers uneven
 (`omnia_infer_gateway_worker_requests_total{process}` shows it; `reuseport` is the trigger if
-it matters).
+it matters). *1.0:* amended by D36: on Windows only the first worker that accepts holds the socket
+(asyncio's proactor), and any worker's exit rebinds it.
 
 **D29. Admission and the choice stay central (0.18).** A worker sends `Admit` before every
 send; the supervisor's `AdmissionBroker` runs the one-process path (`ModelManager.admitted` →
@@ -2633,6 +2699,71 @@ binary (we would build and publish one), its server decodes WAV only and its JSO
 reply's confidence and duration; revisit it if speech on Vulkan GPUs becomes a goal, where one
 ggml engine would cover both.
 
+**D36. Gateway workers are recycled one at a time; on Windows any exit rebinds the socket (1.0;
+amends D28).** `GatewayWorkers.recycle()` replaces each slot in turn: the replacement starts
+under the slot's other id (`gw-i`/`gw-(i+N)`), and the old worker is sent `Drain` only once the
+new one says `Ready` (60 s, else the recycle stops and the old one stays); `POST
+/admin/gateway/recycle` starts it. A draining worker stops accepting first and waits up to 5 s
+for every connection it accepted to send its request, so uvicorn's shutdown closes none that a
+client was about to use: a recycle under 64 clients failed none. On Windows, 0.18's "a killed
+worker breaks the shared socket" is asyncio's proactor loop tying the socket to the completion
+port of the first worker that accepts: only that worker accepts (the others' first accept fails,
+`WinError 87`, reproduced on a Windows machine on 0.20.0 too), and once it died no process
+could. So there any worker's exit drains every worker, binds the same address again
+(`SharedListener.renew`: every 50 ms for 30 s while the old copies close) and starts N workers on
+it, and a recycle is that rebind; a worker never exits for the expected accept failure (the plan's
+"exit 4 on a lost listener" made every new worker but the first exit and rebind again, in a loop,
+on CI). One owner renews the socket at a time (`_request_rebind`), a replacement whose id an older
+worker still drains under waits for it, a worker that never became ready backs off, a launch that
+fails is retried, and an address lost for 30 s drains and exits 3. POSIX keeps one restart per
+exit (exit 4 too). A worker's counters outlive it (a last unasked `MetricsSnapshot` before `Bye`,
+call 0; `RetiredSums`). *For:* the recycle code every leg tests carries the Windows recovery; no
+uvicorn internals beyond reading whether a connection has begun a request; no supervisor CPU per
+connection; no new `gateway.v1` frame. *Against:* on Windows one worker serves (the others stand
+by), and one exit or a recycle replaces every worker, resetting the old socket's backlog (those
+clients see a connection reset) while new connections wait for the new workers (about 1-2 s).
+asyncio's selector loop would let every Windows worker accept; tried, it left workers' loops
+stalled for 10 s and more on CI's two-core Windows runner, for a cause not found, so it is not
+shipped (Q17).
+
+**D37. An agent told to stop drains (1.0).** `Snapshot.draining` (agent.v1 field 5) and
+`ROUTE_STATE_DRAINING` (routing.v1, 3), both additive. An agent with `--drain-seconds` above 0
+(120 by default; `serve`'s own agents 0, so a server's shutdown is unchanged) keeps its session
+when told to stop, says it drains, and refuses places; the coordinator places nothing on its
+devices; each pool retires its replicas there (`WorkerPool.retire`: never chosen, one more started
+on a free GPU elsewhere, never by unloading anything, each unloaded at load 0), and the agent
+exits once it runs nothing, at its deadline (then unloading what is left), or cut off for a lease.
+A coordinator restarted meanwhile hears `draining` in the registration, so the node stays
+drained. *For:* an upgrade is restarting each node's service in turn, with no admin call and no
+failed request while another GPU has room; the deadline bounds a drain that cannot finish.
+*Against:* where no other GPU has room, requests for its models wait for a start
+(`load_wait_seconds`) instead of being served by the draining replica, which is never chosen; a
+replica's stand-in starts only once its node drains, so a model's first requests after the drain
+began wait for that start.
+
+**D38. The 1.0 compatibility promise (1.0; amends D16).** From 1.0.0 the frozen surfaces are the
+HTTP routes, scopes, bodies and error codes; metric names and labels (new families and label
+values allowed); the client; the CLI, its flags, exit codes and JSON lines; config keys; public
+environment variables; the five v1 contracts (`agent`, `routing`, `kv`, `quota`, `gateway`) with
+both `PROCESS.md` files; and their existing vectors. Each changes only additively until 2.0.
+Versions follow SemVer: a node must share the coordinator's `major.minor` (patches may differ
+either way), a gateway worker its supervisor's exact version. A deprecation is announced in a
+minor's `Deprecated` section, warned at use, and removed only in the next major (1.0.0 deprecates
+nothing: no pre-1.0 alias or fallback was left to drop; the engine-env re-point stays, as the
+migration of omnia-infer's own state). Conformance is the contract: the suites in
+`tests/contracts/` and the vectors in `contracts/conformance/` are normative, and any
+implementation must pass them (CONTRIBUTING.md lists how to run each against another one).
+CI enforces it: `buf breaking` against the base and the newest `v1.*` tag, the descriptor sets
+rebuilt and compared, `docs/openapi.json` checked to be a superset of
+`contracts/http/v1/openapi.json` (no path, schema or property lost, no type changed, no new
+required field, no enum value or error code dropped), and the Go reference agent
+(`contracts/reference/go-agent/`, CI only, never shipped) passing the whole agent swap suite.
+Not frozen: internal Python, log text, `HELP` text, engine locks, and the on-disk state (migrated
+forward, never back). *For:* an operator and a second implementation can rely on what a minor
+release does not break, proven rather than promised (D16's exit criterion met). *Against:*
+every wire or HTTP change now needs a field it can add, and a mistake in a frozen surface waits
+for 2.0.
+
 ---
 
 ## 10. Open questions
@@ -2686,6 +2817,17 @@ ggml engine would cover both.
     on loopback. Gateways behind a load balancer on other hosts need the stream over TLS with
     a credential of their own, a shared lockout and a story for the KV index's keys: which
     first, and is the stream the right transport across a network?
+16. **A minor-version skew window.** 1.0 guarantees rolling upgrades within a minor only: a node
+    must share the coordinator's `major.minor` (D37, D38), so a minor upgrade stops the cluster's
+    nodes together. Should a coordinator take nodes one minor older (N−1) for the length of an
+    upgrade, which needs every additive field of the newer minor to be optional on both sides
+    and tested across the pair, and is that worth more than a planned window?
+17. **Every Windows gateway worker accepting.** asyncio's proactor ties a shared socket to one
+    worker's completion port, so on Windows one worker serves and the rest stand by (D36). The
+    selector loop lets them all accept (at most 512 sockets each), but on CI's two-core Windows
+    runner it left workers' loops stalled for 10 s and more, for a cause not found. Is it a
+    runner artefact, select's fairness under a shared listener, or something in the worker; and
+    is a per-worker port behind the supervisor (one hop) worth more on Windows?
 
 ---
 

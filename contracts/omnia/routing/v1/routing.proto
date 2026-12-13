@@ -44,6 +44,8 @@ enum RouteState {
   ROUTE_STATE_UNSPECIFIED = 0;
   ROUTE_STATE_STARTING = 1;
   ROUTE_STATE_READY = 2;
+  // 1.0: its node is draining: finishing what it holds, never chosen.
+  ROUTE_STATE_DRAINING = 3;
 }
 
 // What a saturated pool does; unspecified reads as shadow.

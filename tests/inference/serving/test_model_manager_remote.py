@@ -55,3 +55,26 @@ async def test_revive_starts_every_pools_ended_replicas_again(tmp_path, monkeypa
     await until(lambda: all(pools[n].running() for n in ("a", "b")))
     assert sorted(fakes.models_launched()) == ["a", "a", "b", "b"]
     assert not pools["c"].running(), "a pool with nothing ended is left alone"
+
+
+
+async def test_a_draining_agents_devices_reach_every_pool_on_the_watch(tmp_path, monkeypatch):
+    """1.0: each look hands every pool the devices its agent names as draining, with a spare
+    seat that unloads nothing (whatever ``max_replicas``); one process never watches."""
+    local = ModelManager({"nvidia": fake_probe([gpu(0)])})
+    local.start_retiring()
+    assert local._retiring is None and local.retire() == 0
+    agent = FakeAgent({"nvidia": [gpu(0), gpu(1)]})
+    agent.draining = lambda: frozenset({"nvidia:0"})
+    manager = ModelManager({}, agent_factory=lambda _workers: agent)
+    monkeypatch.setattr(ModelManager, "retire_seconds", 0.01)
+    pool = _pool(tmp_path, "a")
+    manager.register(ModelRef("a", Mode.GPU), "text", pool, "nvidia", "vllm")
+    seen = []
+    monkeypatch.setattr(pool, "retire", lambda devices, spare: seen.append((devices, spare)) or 1)
+    manager.start_retiring()
+    await until(lambda: len(seen) >= 2)
+    devices, spare = seen[0]
+    assert devices == frozenset({"nvidia:0"}) and spare is not None
+    await manager.shutdown()
+    assert manager._retiring is None

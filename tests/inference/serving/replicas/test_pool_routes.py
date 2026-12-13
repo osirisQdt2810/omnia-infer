@@ -234,3 +234,18 @@ async def test_a_completion_of_token_ids_is_keyed_too(tmp_path, monkeypatch):
     finally:
         RequestContext.end(token)
     assert tokenizer.calls == [] and context.prefix == (0, 32)
+
+
+async def test_a_retiring_replicas_engine_is_never_asked_to_tokenise(tmp_path, monkeypatch):
+    """1.0 (review): a replica whose agent drains takes no prompt traffic, its /tokenize
+    included: the other replica's engine is asked."""
+    FakeWorkers(monkeypatch)
+    pool = _kv_pool(tmp_path)
+    await _running(pool)
+    for worker in pool.workers:
+        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    tokenizer = _engine_only(pool, FakeTokenizer())
+    pool.workers[1].streams = 2  # busier: the least loaded would be the first, which retires
+    pool.workers[0].retiring = True
+    await pool.keyed(RouteRequest(chunks=(1,)), "/v1/completions", LONG)
+    assert [replica for replica, *_rest in tokenizer.calls] == [pool.workers[1].replica_id]

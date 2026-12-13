@@ -129,6 +129,8 @@ class PromptKeyer:
         began = time.perf_counter()
         result = await self._pool.submit(job, lane)
         seconds = time.perf_counter() - began
+        if not self._local:  # a shadow check turned it off while this job waited: not trusted
+            return None
         if result.status == "none":
             return request
         if result.status in _APPROXIMATE:

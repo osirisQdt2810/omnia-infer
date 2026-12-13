@@ -232,10 +232,12 @@ not switches**: an engine (`@register_engine`), a device probe (`@register_devic
 router filter, scorer or picker (`@register_filter`, `@register_scorer`, `@register_picker`), a
 subcommand (`server/bootstrap/commands/COMMANDS`).
 
-What never moves without a release note: the commands and their flags, JSON lines and exit
+What never moves without a release note (and, since 1.0, only additively: see
+[Compatibility promise](#compatibility-promise)): the commands and their flags, JSON lines and exit
 codes; the HTTP routes, scopes, bodies and error codes; config keys (`[tenants]` and its
 `[tenants."<name>"]` keys among them, `[engines.vllm] kv_events`, `kv_cpu_gib` and
-`local_tokenizer`, `[routing] overlap_credit`, `[gateway] workers`); the `[kv]` extra's name; environment variables (`OMNIA_INFER_GATEWAY_SECRET`, `OMNIA_INFER_GATEWAY_COMMAND`
+`local_tokenizer`, `[routing] overlap_credit`, `[gateway] workers`); the `[kv]` extra's name;
+`agent --drain-seconds`, the gateway worker's exit 4 and `POST /admin/gateway/recycle` (1.0); environment variables (`OMNIA_INFER_GATEWAY_SECRET`, `OMNIA_INFER_GATEWAY_COMMAND`
 among them); `serve --workers` and the `gateway` command with its `PROCESS.md`; the
 `omnia_infer.cli:main` entry point (and `python -m omnia_infer`); the agent protocol and the
 agent process contract (`contracts/`, below); the client's module paths
@@ -346,5 +348,81 @@ repository root:
   a `PromptInput`, the request the supervisor keys itself); `tests/contracts/test_gateway_swap.py` runs a
   scripted worker against a real supervisor.
 
+- 1.0 adds `agent.v1`'s `Snapshot.draining` (field 5, D37) and `routing.v1`'s
+  `ROUTE_STATE_DRAINING` (3), each with vectors (`messages/Snapshot.draining.json`,
+  `decisions/draining_replica.jsonl`), and `contracts/http/v1/` (the 1.0.0 HTTP baseline, D38).
+- `contracts/reference/go-agent/` is the Go reference agent (CI only, below).
+
 v1 changes only additively (new fields, new enum values, new oneof members); anything else is a
 v2, served beside v1 at its own paths for a release.
+
+## Compatibility promise
+
+From 1.0.0 (architecture D38) these surfaces change only additively until a 2.0:
+
+- the HTTP routes, their scopes, bodies and error codes (`contracts/http/v1/`: the 1.0.0
+  OpenAPI document and the error codes with their statuses);
+- metric names and labels (new families and new label values are allowed);
+- the client (`omnia_infer.client`, and the files Omnia vendors);
+- the CLI: its commands and flags, exit codes and JSON lines;
+- config keys, and the public environment variables;
+- the five v1 contracts (`agent`, `routing`, `kv`, `quota`, `gateway`) and both `PROCESS.md`
+  files (the agent's and the gateway worker's);
+- the existing conformance vectors (new ones may be added; an old one replays unchanged).
+
+Not frozen: internal Python (module paths and classes behind the client), log text, metrics'
+`HELP` text, the engine locks, and the on-disk state of a home (migrated forward at start, never
+back).
+
+**Versioning.** SemVer. A patch fixes; a minor adds; only a major removes or changes. A node
+agent must share its coordinator's `major.minor` (patches may differ either way), so nodes are
+upgraded one at a time within a minor and together across one; a gateway worker must be its
+supervisor's exact version (they ship as one install).
+
+**Deprecations.** Announced in a minor's `### Deprecated` section of the CHANGELOG, warned about
+at use (one log line, or a response header for an HTTP route), and removed only in the next
+major.
+
+## Conformance as the contract
+
+The suites below are the compatibility contract: any implementation of a seam must pass them,
+as the Python one does on every CI leg. The vectors under `contracts/conformance/` are
+normative; the test modules are how to replay them.
+
+| Seam | Suite | Against another implementation |
+|---|---|---|
+| Agent (`agent.v1` + `PROCESS.md`) | `tests/contracts/test_agent_swap.py`, `test_agent_swap_node.py` (vectors: `contracts/conformance/agent/v1/`) | `OMNIA_INFER_AGENT_COMMAND='["/path/to/agent"]'` |
+| Route table (`routing.v1`) | `tests/contracts/test_routing_swap.py`, `test_routing_vectors.py` (`requests/`, `decisions/`) | `OMNIA_INFER_ROUTE_READER_COMMAND` |
+| Quota leases (`quota.v1`) | `tests/contracts/test_quota_swap.py` (`scenarios/`) | `OMNIA_INFER_QUOTA_GATEWAY_COMMAND` |
+| Gateway worker (`gateway.v1` + `PROCESS.md`) | `tests/contracts/test_gateway_swap.py` (`messages/`, `envelope/`, `scenarios/`) | `OMNIA_INFER_GATEWAY_COMMAND` |
+| KV events (`kv.v1`) | the `kv/v1` vector tests (`keys/`, `streams/`, `render/`, `templates/`, `tokenizer/`) | replay the JSON vectors |
+| HTTP | `tests/contracts/test_http_compat.py` (`contracts/http/v1/`) | compare a server's `/openapi.json` with the baseline |
+
+Each variable is a JSON argv prefix, read by the tests only (never by a user's server), and
+never named in the user guides.
+
+**The Go reference agent** (`contracts/reference/go-agent/`, its README) is a second agent
+written from `agent.proto` and `PROCESS.md` alone, in Go's standard library. CI's `go-agent` job
+vets it, builds it at this version and runs both agent swap suites against it; it gates the
+merge. It is never shipped. A change to the agent contract that it cannot follow is a change
+the contract did not say enough about: fix the contract (or the Go agent), in the same PR.
+
+## Releasing
+
+1. The version in `src/omnia_infer/__init__.py`; `omnia-infer openapi > docs/openapi.json`.
+2. The CHANGELOG's section (Added, Changed, Deprecated, Fixed, Unchanged, Measured); for a
+   minor, what it adds to the frozen surfaces.
+3. `docs/architecture.md`: §7's row marked shipped with its departures, the new D-numbers (§9),
+   the open questions answered or re-opened (§10).
+4. Contracts: `buf lint`, `buf breaking` against the base and the newest `v1.*` tag, the
+   descriptor sets rebuilt (`buf build ...`, below), every changed golden reviewed in the diff.
+5. HTTP: `tests/contracts/test_http_compat.py` green; a major alone may replace
+   `contracts/http/v1/` (a 2.0 starts `contracts/http/v2/`): CI fails a PR whose
+   `contracts/http/v1/` differs from the newest `v1.*` tag's.
+6. The single-process identity golden (`test_single_identity.py`) unchanged unless a visible
+   change says so, and the N = 1 overhead bound (§6.13) met.
+7. The live check when serving or routing changed (the release plan says which rows).
+8. The privacy check: the diff, the PR body and the release notes hold no host, address, path
+   or name.
+9. Tag (`vX.Y.Z`), deploy, bump Omnia's pin, and update `archive/infer-progress.md` (the
+   maintainer's).

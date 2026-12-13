@@ -165,3 +165,22 @@ def test_kv_events_have_their_own_golden_and_leave_the_others_unchanged():
     assert path.read_text(encoding="utf-8") == encoded
     assert AGENT_WIRE.decode(WorkerLaunch, json.loads(encoded)) == launch
     assert "kv_events" not in AGENT_WIRE.encode(LAUNCH)
+    nested = CommandBatch((Command(1, place=PlaceCommand(ORDER, launch)),))
+    read = AGENT_WIRE.decode(CommandBatch, json.loads(_text(AGENT_WIRE.encode(nested))))
+    assert read == nested and read.commands[0].place.launch.kv_events == KV_EVENTS
+    assert read.commands[0].place.launch.host_mib == 4096
+
+
+def test_a_draining_snapshot_has_its_own_golden_and_leaves_the_others_unchanged():
+    """1.0 (D37): ``Snapshot.draining`` (field 5) travels in a report and a registration;
+    false (every golden above) it is not written, so every older golden reads the same."""
+    draining = dataclasses.replace(SNAPSHOT, draining=True)
+    path = VECTORS / "messages" / "Snapshot.draining.json"
+    encoded = _text(AGENT_WIRE.encode(draining))
+    if UPDATE:
+        path.write_text(encoded, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == encoded
+    assert AGENT_WIRE.decode(Snapshot, json.loads(encoded)) == draining
+    assert "draining" not in AGENT_WIRE.encode(SNAPSHOT)
+    report = Report("node-b", 7, (), draining)
+    assert AGENT_WIRE.decode(Report, AGENT_WIRE.encode(report)) == report

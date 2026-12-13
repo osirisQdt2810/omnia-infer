@@ -135,6 +135,8 @@ class Worker:
         self.streams = 0
         #: Called when a streamed reply ends (the pool's own change signal).
         self.on_release: Callable[[], None] = lambda: None
+        #: Its agent drains (1.0): never chosen, unloaded once idle; cleared when it stops.
+        self.retiring = False
         self._start: Optional[asyncio.Future] = None
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
 
@@ -186,6 +188,11 @@ class Worker:
         self._start = asyncio.ensure_future(self._run_start(place, wait_seconds))
         # A start every waiter gave up on still ends somewhere: never an unretrieved exception.
         self._start.add_done_callback(lambda done: done.cancelled() or done.exception())
+        return self._start
+
+    @property
+    def start(self) -> Optional["asyncio.Future[None]"]:
+        """The last start :meth:`begin` began (None before any)."""
         return self._start
 
     async def started(self) -> None:
@@ -360,6 +367,7 @@ class Worker:
         """End the process tree; returns once nothing of it is left."""
         group, self._group = self._group, None
         device, self._device = self._device, None
+        self.retiring = False
         if group is not None:
             self._stopping = asyncio.ensure_future(self._end(group, device, reason))
         if self._stopping is not None:
@@ -391,7 +399,11 @@ class Worker:
         Raises:
             NotForwarded: its node's proxy could not be reached, or says nothing reached the
                 engine (a run on another machine only).
+            httpx.ConnectError: it has no run now (unloaded meanwhile, by a drain or the idle
+                reaper): never its old loopback port, which another listener may own by now.
         """
+        if self._group is None:
+            raise httpx.ConnectError(f"{self.replica_id} is not running")
         self._last_used = time.monotonic()
         try:
             forwarded = httpx.Headers(ForwardedRequest.headers(headers))

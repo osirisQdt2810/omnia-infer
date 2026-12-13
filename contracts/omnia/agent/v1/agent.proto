@@ -122,6 +122,9 @@ message Snapshot {
   repeated ReplicaReport replicas = 2;
   repeated ReplicaLoad loads = 3;
   Installed installed = 4;
+  // 1.0: the agent was told to stop and is draining: place nothing new on it; it exits once
+  // it runs no replica (or its drain deadline passes).
+  bool draining = 5;
 }
 
 // No protocol field: the path is the version.

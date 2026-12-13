@@ -41,9 +41,9 @@ if TYPE_CHECKING:
     from omnia_infer.inference.engines.launch import HostPaths
 
 _LOG = logging.getLogger(__name__)
-#: One remote node as ``/metrics`` shows it: its name, live, seconds since its last report, and
-#: its running replicas.
-NodeRow = tuple[str, bool, float, int]
+#: One remote node as ``/metrics`` shows it: its name, live, seconds since its last report, its
+#: running replicas, and whether it drains.
+NodeRow = tuple[str, bool, float, int, bool]
 
 
 class AgentRefused(PermissionError):
@@ -110,6 +110,9 @@ class AgentMetrics:
             registry.gauge("omnia_infer_node_replicas",
                            "Replicas a remote node runs, as it last reported.", ("node",),
                            lambda: self._rows(3))
+            registry.gauge("omnia_infer_node_draining",
+                           "A remote node: 1 while it drains (told to stop), else 0.",
+                           ("node",), lambda: self._rows(4))
 
     def _read(self) -> list[tuple[Mapping[str, str], float]]:
         live, lost = self._view()
@@ -266,8 +269,13 @@ class AgentDirectory:
     def node_rows(self) -> list[NodeRow]:
         """Every remote node as ``/metrics`` shows it."""
         now = self._clock()
-        return [(s.node, not s.lost, max(0.0, now - s.reported_at), len(s.running()))
-                for s in self.nodes()]
+        return [(s.node, not s.lost, max(0.0, now - s.reported_at), len(s.running()),
+                 s.draining) for s in self.nodes()]
+
+    def draining(self) -> frozenset[str]:
+        """The ids of every device a draining agent holds (1.0)."""
+        return frozenset(d.device.id for s in self.sessions() if s.draining
+                         for slice_report in s.snapshot.slices for d in slice_report.devices)
 
     def host_of(self, device_id: str) -> Optional[AgentSession]:
         """The live session whose agent holds ``device_id``."""

@@ -547,6 +547,13 @@
               "number": 4,
               "type": "TYPE_MESSAGE",
               "typeName": ".omnia.agent.v1.Installed"
+            },
+            {
+              "jsonName": "draining",
+              "label": "LABEL_OPTIONAL",
+              "name": "draining",
+              "number": 5,
+              "type": "TYPE_BOOL"
             }
           ],
           "name": "Snapshot"

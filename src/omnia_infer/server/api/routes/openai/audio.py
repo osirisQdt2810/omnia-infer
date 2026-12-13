@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from typing import ClassVar
 
 from fastapi import APIRouter, Request, Response
 
@@ -15,14 +16,37 @@ from omnia_infer.server.services.inference import InferenceService, UpstreamCall
 
 
 class AudioRouter:
+    #: What OpenAPI says of the bodies FastAPI cannot see (1.0): a transcription is sent as a
+    #: multipart form and answers JSON (``text`` always; ``segments`` and ``words`` for
+    #: ``verbose_json``) or plain text (``response_format=text``); speech answers in audio.
+    TRANSCRIPTION_BODY: ClassVar[dict] = {"requestBody": {"required": True, "content": {
+        "multipart/form-data": {"schema": {"type": "object", "required": ["file"], "properties": {
+            "file": {"type": "string", "format": "binary"}, "model": {"type": "string"},
+            "language": {"type": "string"}, "response_format": {"type": "string"}}}}}}}
+    TRANSCRIPTION_REPLY: ClassVar[dict] = {200: {"description": "The transcript", "content": {
+        "application/json": {"schema": {"type": "object", "required": ["text"], "properties": {
+            "text": {"type": "string"}, "language": {"type": "string"},
+            "confidence": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "model": {"type": "string"},
+            "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "task": {"type": "string"},
+            "segments": {"type": "array", "items": {"type": "object"}},
+            "words": {"type": "array", "items": {"type": "object"}}}}},
+        "text/plain": {"schema": {"type": "string"}}}}}
+    SPEECH_REPLY: ClassVar[dict] = {200: {"description": "The spoken audio", "content": {
+        "audio/*": {"schema": {"type": "string", "format": "binary"}}}}}
+
     def __init__(self, inference: InferenceService, voices: VoiceDirectory) -> None:
         self.inference = inference
         self.voices_directory = voices
 
     def router(self) -> APIRouter:
         router = APIRouter()
-        router.add_api_route("/v1/audio/transcriptions", self.transcribe, methods=["POST"])
-        router.add_api_route("/v1/audio/speech", self.speak, methods=["POST"])
+        router.add_api_route("/v1/audio/transcriptions", self.transcribe, methods=["POST"],
+                             openapi_extra=self.TRANSCRIPTION_BODY,
+                             responses=self.TRANSCRIPTION_REPLY)
+        router.add_api_route("/v1/audio/speech", self.speak, methods=["POST"],
+                             response_class=Response, responses=self.SPEECH_REPLY)
         router.add_api_route("/v1/audio/voices", self.voices, methods=["GET"],
                              response_model=VoiceList)
         return router

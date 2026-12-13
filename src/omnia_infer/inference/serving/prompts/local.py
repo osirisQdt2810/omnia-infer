@@ -236,8 +236,13 @@ def encode(job: TokenizeJob) -> TokenizeResult:
 
 
 def warm(files: TokenizerFiles) -> Any:
-    """Load ``files`` in a lane ahead of its first request."""
-    _Lane.tokenizer(files)
+    """Load ``files`` in a lane ahead of its first request; one answer either way (files that
+    do not load are an ``error``, and the lane serves on: a request for them later is answered
+    ``error`` and goes to the engine)."""
+    try:
+        _Lane.tokenizer(files)
+    except Exception as exc:  # noqa: BLE001 - a bad tokenizer never ends a shared lane
+        return TokenizeResult("error", detail=type(exc).__name__)
     return None
 
 

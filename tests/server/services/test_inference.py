@@ -226,6 +226,7 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
     class RunningWorker:
         running = True
         starting = False
+        retiring = False
         streams = 0
         replica_id = "qwen#1"
         generation = 1

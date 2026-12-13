@@ -45,3 +45,35 @@ def test_merging_k_registries_equals_one_that_recorded_the_union():
             _record(rng, counter, histogram, union_counter, union_histogram)
             others.append(MetricFamilies.of(registry))
         assert _samples(MergedExposition.render(own, others)) == _samples(union.render())
+
+
+def test_merged_counters_never_go_down_across_kills_and_recycles():
+    """Workers count, are scraped, and are killed or recycled at random (500 cases): what a
+    gone worker last showed stays in (``RetiredSums``), so no merged sample ever decreases."""
+    from omnia_infer.core.telemetry.merge import RetiredSums
+
+    rng = random.Random(11)
+    for _case in range(CASES):
+        own, own_counter, own_histogram = _registry()
+        retired = RetiredSums()
+        workers: list[list] = []  # [registry, counter, histogram, last scrape]
+        seen: dict[str, float] = {}
+        for _step in range(rng.randint(1, 12)):
+            if not workers or rng.random() < 0.3:
+                workers.append([*_registry(), None])
+            for worker in workers:
+                _record(rng, worker[1], worker[2], own_counter, own_histogram)
+            if rng.random() < 0.6:  # a scrape: each worker answers, or misses and shows its last
+                for worker in workers:
+                    if rng.random() < 0.85 or worker[3] is None:
+                        worker[3] = MetricFamilies.of(worker[0])
+                live = [w[3] for w in workers if w[3] is not None]
+                extra = retired.families()
+                text = MergedExposition.render(own, live + ([extra] if extra.families else []))
+                for key, value in _samples(text).items():
+                    assert float(value) >= seen.get(key, 0.0), key
+                    seen[key] = float(value)
+            if workers and rng.random() < 0.3:  # killed, or recycled: gone either way
+                gone = workers.pop(rng.randrange(len(workers)))
+                if gone[3] is not None:
+                    retired.add(gone[3])

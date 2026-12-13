@@ -10,6 +10,7 @@ same suite against whatever `OMNIA_INFER_AGENT_COMMAND` names).
 ```
 <agent executable> agent --coordinator URL --agent-id ID --slice NAME [--slice NAME]...
                          [--device N]... [--home DIR] [--models-dir DIR] [--fake-devices FILE]
+                         [--drain-seconds S]
                          [--data-listen HOST:PORT [--data-url URL] [--tls-cert PEM --tls-key PEM]
                           [--ca PEM] [--token-file FILE]]
 ```
@@ -25,6 +26,8 @@ same suite against whatever `OMNIA_INFER_AGENT_COMMAND` names).
 - `--home DIR`: where its logs and the engines' run logs go, and whose `[devices] exclusive` it
   reads. It takes no lock on it: the gateway holds the home.
 - `--models-dir DIR`: where its weights live (default `<home>/models`).
+- `--drain-seconds S` (1.0; default 120): how long being told to stop drains first (below);
+  0 stops at once. `serve` starts its own agents (`--agents per-gpu`) with 0.
 - `--fake-devices FILE` (test mode): report the devices FILE lists, a JSON list of `Device` in
   proto3 JSON, read again at each look, instead of probing the hardware (with several slices,
   each lists the devices of its own backend).
@@ -68,11 +71,24 @@ that address (its data port).
 
 ## Signals
 
-- POSIX: `SIGTERM` (and `SIGINT`, `SIGHUP`) means unload every replica, then exit 0.
+- POSIX: `SIGTERM` (and `SIGINT`, `SIGHUP`) means stop: drain (1.0), then unload every replica
+  and exit 0.
 - Windows: `CTRL_BREAK_EVENT` (and `CTRL_C_EVENT`) means the same. The coordinator starts each
   agent in a process group of its own, so the break reaches it alone. A coordinator with no
   console cannot send a break: it ends the agent's job object instead, and the agent's engines,
   in jobs nested in it, end with it (nothing is unloaded gracefully then).
+
+**Drain (1.0).** With `--drain-seconds` above 0, the first stop signal drains: the agent keeps
+reporting and polling, every snapshot carries `draining = true` (`Snapshot` field 5, also in a
+registration made meanwhile), and it refuses any `place` with a `FAILED` event
+(`REASON_CODE_START_FAILED`). The coordinator places nothing more on it, moves its replicas'
+traffic elsewhere (starting a replica elsewhere when it can, never unloading anything for it)
+and unloads each of its replicas once idle. The agent exits 0 once it runs no replica, or once
+`--drain-seconds` have passed (it then unloads what is left), or once the coordinator has not
+answered for a lease. Nothing is interrupted before that deadline. A second stop signal stops it
+at once. Upgrading the nodes one at a time is then: stop a node's agent, wait for it to exit,
+upgrade, start it; a coordinator and its nodes share a `major.minor` version (patches may
+differ either way).
 
 ## Liveness
 
@@ -147,5 +163,7 @@ touches anything. It writes down the process group leader of each engine it star
 it ends the groups still written down, on Linux only and only a group one of whose processes
 carries its `OMNIA_INFER_AGENT_RUN` mark; then it clears the file. On Windows the engines' jobs,
 nested in the agent's own, already ended with it. On macOS nothing is swept (a known gap): a
-service manager that ends the agent's whole control group (systemd's `KillMode=control-group`)
-is the recommended way to run a node agent anywhere.
+service manager that ends the agent's whole control group once the agent has stopped is the
+recommended way to run a node agent anywhere: systemd's `KillMode=mixed`, which signals the
+agent alone first so its engines answer while it drains (1.0; `control-group` would signal the
+engines at once too), then ends whatever of the unit is left.

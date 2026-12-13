@@ -190,6 +190,11 @@ class AgentSession:
     def holds(self, device_id: str) -> bool:
         return any(d.device.id == device_id for s in self.snapshot.slices for d in s.devices)
 
+    @property
+    def draining(self) -> bool:
+        """It said it is draining (told to stop, 1.0): nothing new is placed on it."""
+        return not self.lost and self.snapshot.draining
+
     def running(self) -> tuple["ReplicaReport", ...]:
         """Every replica it reported running."""
         return tuple(r for r in self.snapshot.replicas if r.running)

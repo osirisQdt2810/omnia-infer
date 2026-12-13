@@ -243,7 +243,13 @@ class AdmissionChannel:
         self._send(Ready())
 
     def bye(self, in_flight: int = 0) -> None:
-        """Drained: its last word."""
+        """Drained: its last words, its metrics as they end (an unasked ``MetricsSnapshot``,
+        call 0, so the supervisor keeps what it counted since the last scrape), then ``Bye``."""
+        if self._metrics is not None:
+            try:
+                self._send(MetricsSnapshot(0, self._metrics().families))
+            except FrameTooLarge as exc:
+                _LOG.warning("this worker's last metrics are too large for one frame: %s", exc)
         self._send(Bye(in_flight))
 
     def on_drain(self, callback: Callable[[], None]) -> None:

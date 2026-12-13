@@ -11,7 +11,7 @@ from typing import Optional
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from omnia_infer.client.errors import ErrorBody, ErrorCode, ErrorDetail
+from omnia_infer.client.errors import STATUS_OF, ErrorBody, ErrorCode, ErrorDetail
 from omnia_infer.core.errors import InferFailure, retry_after_of
 
 
@@ -38,4 +38,4 @@ class ErrorHandlers:
 
     @staticmethod
     async def validation_error(_request, exc: RequestValidationError) -> ErrorResponse:
-        return ErrorResponse(400, str(exc), ErrorCode.BAD_REQUEST)
+        return ErrorResponse(STATUS_OF[ErrorCode.BAD_REQUEST], str(exc), ErrorCode.BAD_REQUEST)

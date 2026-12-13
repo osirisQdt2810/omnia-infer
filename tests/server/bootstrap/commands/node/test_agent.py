@@ -69,7 +69,7 @@ def test_the_command_line_serve_starts_it_with_holds_no_secret(monkeypatch, tmp_
                                      home=tmp_path)
     assert argv == [sys.executable, "-m", "omnia_infer", "agent", "--coordinator", "http://h:1",
                     "--agent-id", "nvidia-1", "--slice", "nvidia", "--home", str(tmp_path),
-                    "--device", "1"]
+                    "--drain-seconds", "0", "--device", "1"]  # serve's own stop at once
     assert all("s3cret" not in arg for arg in argv)
 
 

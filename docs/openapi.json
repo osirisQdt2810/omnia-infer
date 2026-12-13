@@ -1539,7 +1539,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "0.20.0"
+    "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1563,6 +1563,35 @@
           }
         },
         "summary": "List Engines"
+      }
+    },
+    "/admin/gateway/recycle": {
+      "post": {
+        "description": "Begin replacing every gateway worker. Linux and macOS: one at a time, each\nreplacement started and ready before the worker it replaces is told to drain, so no\nrequest fails. Windows: all at once on a newly opened port (only one worker accepts\nthere): the requests being answered finish, connections waiting are reset, and if the\nnew workers fail to start they are retried with backoff. ``409 busy`` while one runs or\nthe server stops; ``501 not_configured`` with one process.",
+        "operationId": "recycle_admin_gateway_recycle_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "recycling": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "recycling"
+                  ],
+                  "title": "Response Recycle Admin Gateway Recycle Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Begun"
+          }
+        },
+        "summary": "Replace the gateway workers (Windows: all at once) (admin)"
       }
     },
     "/admin/jobs": {
@@ -2418,11 +2447,14 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
+              "audio/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "The spoken audio"
           },
           "404": {
             "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
@@ -2467,14 +2499,98 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "response_format": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "properties": {
+                    "confidence": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "duration": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "language": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "segments": {
+                      "items": {
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "task": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "words": {
+                      "items": {
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ],
+                  "type": "object"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "The transcript"
           },
           "404": {
             "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
@@ -2600,6 +2716,12 @@
                 "schema": {
                   "$ref": "#/components/schemas/ChatCompletion"
                 }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "description": "Server-sent events, one chunk each, then \"data: [DONE]\" (with \"stream\": true)",
+                  "type": "string"
+                }
               }
             },
             "description": "Successful Response"
@@ -2663,6 +2785,12 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Completion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "description": "Server-sent events, one chunk each, then \"data: [DONE]\" (with \"stream\": true)",
+                  "type": "string"
                 }
               }
             },

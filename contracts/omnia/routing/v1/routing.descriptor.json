@@ -33,6 +33,10 @@
             {
               "name": "ROUTE_STATE_READY",
               "number": 2
+            },
+            {
+              "name": "ROUTE_STATE_DRAINING",
+              "number": 3
             }
           ]
         },

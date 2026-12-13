@@ -201,6 +201,8 @@ async def test_pings_metrics_pulls_drain_and_the_one_way_messages():
     channel.bye(0)
     await _until(lambda: Bye(0) in supervisor.seen and drained)
     assert Pong(7) in supervisor.seen and MetricsSnapshot(4, (family,)) in supervisor.seen
+    # 1.0: its last words are its metrics as it ends (unasked, call 0), then Bye
+    assert supervisor.seen.index(MetricsSnapshot(0, (family,))) < supervisor.seen.index(Bye(0))
     assert [m for m in supervisor.seen if isinstance(m, (Ready, Release, StreamEnded))] == [
         Ready(), Release(3, Outcome.STREAMING), StreamEnded(3)]
     await channel.aclose()

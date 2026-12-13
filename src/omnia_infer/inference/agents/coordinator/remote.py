@@ -3,6 +3,7 @@ coordinator's one ``NodeAgent`` (§5.5, phases 2 and 3). Its devices are the uni
 agents' last snapshots, this host's first, then each node's by name; a replica runs on the agent
 that holds its seat's device. A node's device takes a model only if that node holds its engine
 for the mode and its weights (:meth:`RemoteAgent.accepts`); this host's take anything (one home).
+No device of a draining agent (told to stop, 1.0) takes anything.
 ``ModelManager``, ``Placement`` and their views are the same as over ``LocalAgent``."""
 
 from __future__ import annotations
@@ -78,6 +79,8 @@ class RemoteAgent(SupervisingAgent):
         here = self._local_holds(engine, mode, model)
 
         def accepted(device: "Device") -> bool:
+            if device.id in self.directory.draining():  # now: a placement may wait its turn
+                return False
             if not device.node:
                 return here
             if local_only:
@@ -87,6 +90,10 @@ class RemoteAgent(SupervisingAgent):
                 and self._held(session, engine, mode, model)
 
         return accepted
+
+    def draining(self) -> frozenset[str]:
+        """The ids of the devices whose agent drains (told to stop): their replicas retire."""
+        return self.directory.draining()
 
     def holds(self, engine: str, mode: str, model: str) -> bool:
         """Whether one live node holds both ``engine`` prepared for ``mode`` and ``model``'s

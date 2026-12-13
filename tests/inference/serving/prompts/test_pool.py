@@ -218,3 +218,94 @@ async def test_a_lane_that_never_dials_back_is_broken_and_its_process_reaped(poo
     lane = pool.lane(0)
     await asyncio.sleep(0)
     assert lane.broken and lane.process is None and not lane.ready
+
+
+async def test_lanes_starting_together_share_one_listener(pools, monkeypatch):
+    pool = pools(4)
+    loop = asyncio.get_running_loop()
+    real, made = loop.create_server, []
+
+    async def counted(*args, **kwargs):
+        made.append(1)
+        await asyncio.sleep(0)  # the yield where a second start used to slip in
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(loop, "create_server", counted)
+    ports = await asyncio.gather(*(pool.listening() for _ in range(4)))
+    assert len(made) == 1 and len({port for port, _secret in ports}) == 1
+
+
+async def test_a_warm_up_respects_the_lanes_depth(pools, byte_level):
+    pool = pools(lane_depth=1, timeout_seconds=START)
+    assert (await pool.submit(_job(byte_level), lane_key=0)).status == "ok"  # started
+    pool.timeout_seconds = 0.05
+    assert (await pool.submit(_job(byte_level, millis=1500), lane_key=0)).status == "timeout"
+    pool.warm(byte_level)
+    for _ in range(3):
+        await asyncio.sleep(0)
+    assert pool.lane(0).pending == 1  # skipped: a later request loads the tokenizer
+
+
+async def test_a_warm_up_that_fails_leaves_the_shared_lane_serving(pools, byte_level, tmp_path):
+    from omnia_infer.inference.serving.prompts.files import TokenizerFiles
+
+    (tmp_path / "tokenizer.json").write_text("not a tokenizer", encoding="utf-8")
+    broken = TokenizerFiles.of(tmp_path)
+    pool = pools(timeout_seconds=START)
+    first = await pool.submit(_job(byte_level), lane_key=0)
+    pool.warm(broken)
+    for _ in range(3):
+        await asyncio.sleep(0)
+    again = await pool.submit(_job(byte_level), lane_key=0)  # answered after the warm-up's
+    assert again.status == "ok" and again.detail == first.detail  # the same process
+    assert not pool.lane(0).broken
+
+
+async def test_a_cold_start_and_its_answer_share_one_timeout(monkeypatch):
+    """The lane's start spends 70 of the 100 ms: the answer gets the 30 left (a fake clock)."""
+    from omnia_infer.inference.serving.prompts import pool as lanes
+
+    now = [100.0]
+    monkeypatch.setattr(lanes, "time", type("Clock", (), {"monotonic": lambda: now[0]}))
+
+    class Lane:
+        ready = broken = False
+        pending = 0
+
+        def start(self):
+            now[0] += 0.07
+            self.ready = True
+            done = asyncio.get_running_loop().create_future()
+            done.set_result(None)
+            return done
+
+        def send(self, job):
+            return asyncio.get_running_loop().create_future()  # never answered
+
+    pool = TokenizerPool(1)
+    pool._lanes = [Lane()]
+    real, given = asyncio.wait_for, []
+
+    async def wait_for(future, timeout):
+        given.append(timeout)
+        if len(given) == 1:
+            return await real(future, timeout)
+        future.cancel()
+        raise asyncio.TimeoutError
+
+    monkeypatch.setattr(asyncio, "wait_for", wait_for)
+    result = await pool.submit(object(), lane_key=0)
+    assert result.status == "timeout"
+    assert given[0] == pytest.approx(0.1) and given[1] == pytest.approx(0.03)
+
+
+async def test_aclose_does_not_wait_on_a_connection_that_never_said_who_it_is(pools, byte_level):
+    pool = pools(timeout_seconds=START)
+    await pool.submit(_job(byte_level), lane_key=0)
+    port, _secret = await pool.listening()
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    for _ in range(3):
+        await asyncio.sleep(0)
+    await asyncio.wait_for(pool.aclose(), START)  # a guard against a hang, not a bound
+    assert await reader.read() == b""  # the pool hung up on it
+    writer.close()

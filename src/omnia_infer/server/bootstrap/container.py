@@ -525,6 +525,7 @@ class Container:
         if self.agent_directory is None:
             return
         self.agent_directory.start()
+        self.model_manager.start_retiring()
         if self.agent_fleet is not None:
             await self.agent_fleet.start(self.agents_url)
         if self.node_listener is not None:

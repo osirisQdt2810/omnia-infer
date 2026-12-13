@@ -43,7 +43,10 @@ def test_a_repo_id_is_found_in_the_hub_cache_at_main(tmp_path):
 
 @pytest.mark.parametrize("args", [("--chat-template", "x.jinja"), ("--tokenizer=other",),
                                   ("--tokenizer-mode", "mistral"), ("--revision", "v2"),
-                                  ("--tokenizer-revision=v2",)])
+                                  ("--tokenizer-revision=v2",),
+                                  ("--chat-template-content-format", "openai"),
+                                  ("--chat-template-content-format=openai",),
+                                  ("--chat_template_content_format", "openai")])
 def test_an_override_leaves_it_to_the_engine(tmp_path, args):
     assert TokenizerFiles.locate(str(_directory(tmp_path)), args=args, hub_cache=None) is None
 

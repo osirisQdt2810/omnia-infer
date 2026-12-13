@@ -279,3 +279,73 @@ async def test_drain_is_told_to_every_worker_and_bye_is_heard(channel):
     worker.send(Bye(0))
     worker.close()
     await _until(lambda: channel.forgotten == ["gw-0"])
+
+
+async def test_one_worker_is_told_to_drain_alone(channel):
+    """A recycle drains the worker it replaced, and no other."""
+    kept = await Worker.connect(channel.port, worker_id="gw-0")
+    replaced = await Worker.connect(channel.port, worker_id="gw-1")
+    for worker in (kept, replaced):
+        await worker.read()
+    channel.drain("gw-1")
+    channel.drain("gw-1")  # told once
+    channel.drain("gw-9")  # not connected: nothing
+    assert await replaced.next(Drain) == Drain()
+    kept.send(Ready())
+    await _until(lambda: channel.ready() == {"gw-0"})  # gw-0 was never told
+    for worker in (kept, replaced):
+        worker.close()
+
+
+async def test_a_missed_pull_shows_the_last_answer_and_a_gone_workers_counters_stay(
+        channel, monkeypatch):
+    """A merged counter never goes down: a worker that misses a pull shows what it last
+    answered, and once it is gone its counters (not its gauges) are kept."""
+    monkeypatch.setattr(GatewayChannel, "pull_seconds", 0.2)
+    worker = await Worker.connect(channel.port)
+    await worker.read()
+    worker.send(Ready())
+    await _until(lambda: channel.ready() == {"gw-0"})
+    counter = MetricFamily("x_total", "x", "counter", (MetricSample("x_total", (), 5.0),))
+    gauge = MetricFamily("y", "y", "gauge", (MetricSample("y", (), 3.0),))
+
+    async def answer() -> None:
+        pull = await worker.next(MetricsPull)
+        worker.send(MetricsSnapshot(pull.call, (counter, gauge)))
+
+    answered = asyncio.ensure_future(answer())
+    assert [f.families for f in await channel.families()] == [(counter, gauge)]
+    await answered
+    assert [f.families for f in await channel.families()] == [(counter, gauge)]  # missed
+    worker.close()
+    await _until(lambda: channel.forgotten == ["gw-0"])
+    assert [f.families for f in await channel.families()] == [(counter,)]
+
+
+async def test_a_workers_last_metrics_sent_before_bye_are_kept_once_it_is_gone(channel):
+    """1.0: a worker sends its metrics unasked (call 0) just before ``Bye``: what it counted
+    since the last scrape is kept in the sums once it is forgotten."""
+    worker = await Worker.connect(channel.port)
+    await worker.read()
+    worker.send(Ready())
+    await _until(lambda: channel.ready() == {"gw-0"})
+    counter = MetricFamily("x_total", "x", "counter", (MetricSample("x_total", (), 9.0),))
+    worker.send(MetricsSnapshot(0, (counter,)))
+    worker.send(Bye(0))
+    worker.close()
+    await _until(lambda: channel.forgotten == ["gw-0"])
+    assert [f.families for f in await channel.families()] == [(counter,)]
+
+
+async def test_a_snapshot_is_kept_as_it_arrives_even_if_the_worker_goes_at_once(channel):
+    """Review: what a worker answered is its last metrics from the moment it arrives, so a
+    worker that goes right after answering keeps its newest counts."""
+    worker = await Worker.connect(channel.port)
+    await worker.read()
+    worker.send(Ready())
+    await _until(lambda: channel.ready() == {"gw-0"})
+    counter = MetricFamily("x_total", "x", "counter", (MetricSample("x_total", (), 7.0),))
+    worker.send(MetricsSnapshot(41, (counter,)))  # a pull's answer, the scrape not yet back
+    worker.close()
+    await _until(lambda: channel.forgotten == ["gw-0"])
+    assert [f.families for f in await channel.families()] == [(counter,)]

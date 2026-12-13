@@ -182,6 +182,7 @@ class _LaneLink(asyncio.Protocol):
 
     def connection_made(self, transport: Any) -> None:
         self._transport = transport
+        self._pool.unsaid.add(self)
         sock = transport.get_extra_info("socket")
         if sock is not None:
             import socket
@@ -208,6 +209,7 @@ class _LaneLink(asyncio.Protocol):
             said = bytes(self._buffer[:end]).decode("ascii", "replace")
             del self._buffer[:end + 1]
             self._said = True
+            self._pool.unsaid.discard(self)
             if not self._pool.dialed(said, self):
                 self.close()
                 return
@@ -221,6 +223,7 @@ class _LaneLink(asyncio.Protocol):
 
     def connection_lost(self, exc: Optional[BaseException]) -> None:
         self._transport = None
+        self._pool.unsaid.discard(self)
         if self.lane is not None and self.lane._link is self:
             why = type(exc).__name__ if exc is not None else "EOF"
             self.lane.broke(_LaneLost(f"its process ended ({why})"))
@@ -244,8 +247,13 @@ class TokenizerPool:
         self.closed = False
         self._secret = secrets.token_hex(16)
         self._server: Optional[asyncio.AbstractServer] = None
+        #: The listener's one start, shared by lanes starting together (and closed by aclose).
+        self._listen: Optional[asyncio.Task] = None
         self._port = 0
         self._dialing: dict[str, asyncio.Future] = {}
+        #: Connections accepted that have not yet said who they are (closed at aclose, which
+        #: would otherwise wait for them on Python 3.12.1+).
+        self.unsaid: set[_LaneLink] = set()
 
     @property
     def lanes(self) -> int:
@@ -263,12 +271,16 @@ class TokenizerPool:
     # --- the lanes' dial-back listener -----------------------------------------------------------
     async def listening(self) -> tuple[int, str]:
         """The loopback port the lanes dial, and the pool's secret (listening from the first
-        lane on)."""
-        if self._server is None:
-            loop = asyncio.get_running_loop()
-            self._server = await loop.create_server(lambda: _LaneLink(self), "127.0.0.1", 0)
-            self._port = self._server.sockets[0].getsockname()[1]
+        lane on; lanes starting together share its one start)."""
+        if self._listen is None or (self._listen.done() and self._server is None):
+            self._listen = asyncio.ensure_future(self._listening())
+        await asyncio.shield(self._listen)
         return self._port, self._secret
+
+    async def _listening(self) -> None:
+        loop = asyncio.get_running_loop()
+        self._server = await loop.create_server(lambda: _LaneLink(self), "127.0.0.1", 0)
+        self._port = self._server.sockets[0].getsockname()[1]
 
     def expect(self, said: str) -> "asyncio.Future":
         """The connection of the lane that will say ``said``."""
@@ -300,7 +312,7 @@ class TokenizerPool:
             return
         with contextlib.suppress(Exception):
             await asyncio.shield(lane.start())
-        if lane.ready and not self.closed:
+        if lane.ready and not self.closed and lane.pending < self.lane_depth:
             with contextlib.suppress(_LaneLost):
                 lane.send(files)
 
@@ -312,6 +324,7 @@ class TokenizerPool:
         lane = self.lane(lane_key)
         if self.closed or lane.broken:
             return TokenizeResult("broken", detail="lane restarting")
+        deadline = time.monotonic() + self.timeout_seconds  # one budget: a start, the answer
         if not lane.ready:
             try:
                 await asyncio.wait_for(asyncio.shield(lane.start()), self.timeout_seconds)
@@ -327,7 +340,8 @@ class TokenizerPool:
             lane.broke(exc)
             return TokenizeResult("broken", detail="lane lost")
         try:
-            return await asyncio.wait_for(asyncio.shield(answer), self.timeout_seconds)
+            return await asyncio.wait_for(asyncio.shield(answer),
+                                          max(0.0, deadline - time.monotonic()))
         except asyncio.TimeoutError:
             return TokenizeResult("timeout", detail="no answer in time")
         except _LaneLost:
@@ -349,6 +363,11 @@ class TokenizerPool:
         self.closed = True
         for lane in self._lanes:
             await lane.close()
+        if self._listen is not None and not self._listen.done():
+            self._listen.cancel()
+            await asyncio.gather(self._listen, return_exceptions=True)
         if self._server is not None:
             self._server.close()
+            for link in list(self.unsaid):
+                link.close()
             await self._server.wait_closed()

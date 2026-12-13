@@ -1,7 +1,10 @@
 """A multi-process gateway when its processes die (0.18): a worker killed mid-load loses only the
 connections it had accepted, a stopped one is fenced and replaced, a stream it relayed ends and
 frees its slot; the supervisor stopped with streams in flight lets them finish first, and killed
-outright takes its workers with it. Real worker processes; the waits are on state, never on
+outright takes its workers with it. Since 1.0: a recycle under 64 clients fails no request
+(POSIX: one worker at a time; Windows: a rebind, whose reset backlog is counted), and a worker
+killed while the others wait on accept is recovered on every OS (Windows: by binding the socket
+again). Real worker processes; the waits are on state, never on
 time, with generous bounds for a slow runner. POSIX signals are skipped on Windows; the kill
 and drain paths run everywhere.
 """
@@ -25,11 +28,11 @@ from tests.fakes.gateway_cluster import ClusterEngine, FakeGatewayCluster, seed_
 
 pytestmark = pytest.mark.timeout(300)
 POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="a POSIX signal")
-#: Windows: a worker killed while its overlapped accept is pending leaves the shared socket
-#: refusing every process's accept, fresh ones too (reproduced on a Windows machine): a known
-#: limitation of 0.18's shared socket there (CHANGELOG, the guide), not of these tests.
+#: Windows: a worker's exit there binds the socket again and replaces every worker (1.0, D36),
+#: so these tests' one-worker-restarted assertions are POSIX's;
+#: ``test_a_killed_worker_is_recovered_on_every_os`` is the Windows leg's.
 WINDOWS_KILL = pytest.mark.xfail(os.name == "nt", strict=False,
-                                 reason="Windows: a killed worker breaks the shared socket")
+                                 reason="Windows replaces every worker after an exit")
 TENANTS = "[tenants]\n"
 
 
@@ -83,8 +86,9 @@ async def _running(cluster: FakeGatewayCluster, engines: list[ClusterEngine]):
 def quick_fleet(monkeypatch):
     monkeypatch.setattr(GatewayWorkers, "restart_seconds", 0.2)
     # Not shorter: starting a worker on Windows can hold the supervisor's loop for a moment,
-    # and a fence at 1.5 s killed healthy workers there.
-    monkeypatch.setattr(GatewayWorkers, "fence_seconds", 4.0)
+    # and a fence at 1.5 s killed healthy workers there (a two-core runner was also seen
+    # leaving one 4.2 s behind on its pongs): 10 s there.
+    monkeypatch.setattr(GatewayWorkers, "fence_seconds", 10.0 if os.name == "nt" else 4.0)
 
 
 @WINDOWS_KILL
@@ -166,6 +170,84 @@ async def test_a_stream_whose_worker_dies_ends_and_frees_its_slot(tmp_path, quic
         await _until(lambda: room._streams == 0 and pool.workers[0].streams == 0)
         later = await _chat(cluster.url, token)
         assert later.status_code == 200  # the one slot is free again
+
+
+async def test_a_recycle_under_64_clients(tmp_path, quick_fleet):
+    """POSIX: the workers are replaced one at a time and no request fails. Windows: a recycle
+    is a rebind (only one worker accepts there), so the connections queued on the old socket
+    at that moment are reset: counted and printed, and serving resumes. The 64 clients are
+    ``omnia-infer bench`` in a process of its own, as real clients are: in the supervisor's
+    loop they would starve it on a slow runner."""
+    cluster = FakeGatewayCluster(tmp_path / "home", workers=3)
+    engines = [ClusterEngine(tokens=1), ClusterEngine(tokens=1)]
+    await seed_pool(cluster.container, "fake", engines, sequence_limit=64)
+    token = cluster.container.tokens.issue("t")
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__))))))
+    env = {**os.environ, "OMNIA_INFER_API_KEY": token, "PYTHONPATH": os.pathsep.join(
+        [os.path.join(root, "src"), root, os.environ.get("PYTHONPATH", "")])}
+    lines: list[dict] = []
+
+    async def read(stream) -> None:
+        while line := await stream.readline():
+            with contextlib.suppress(ValueError):
+                lines.append(json.loads(line))
+
+    def served() -> list[dict]:
+        return [line for line in lines if line.get("event") == "request"]
+
+    async with _running(cluster, engines):
+        before = {s.worker_id for s in cluster.fleet.specs}
+        bench = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "omnia_infer", "bench", "--url", cluster.url, "--model",
+            "fake", "--concurrency", "64", "--duration", "600", "--warmup", "0",
+            "--max-tokens", "1", "--per-request", "--quiet", env=env,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        reading = asyncio.ensure_future(read(bench.stdout))
+        try:
+            await _until(lambda: len(served()) >= 64, 120)
+            assert await cluster.fleet.recycle() == 3
+            await _until(lambda: not cluster.fleet.recycling, 120)
+            after = len(served())
+            await _until(lambda: len(served()) >= after + 64, 120)  # the new workers too
+        finally:
+            bench.kill()
+            await bench.wait()
+            await reading
+        assert {s.worker_id for s in cluster.fleet.specs}.isdisjoint(before)
+    failed = [line for line in served() if not line.get("ok")]
+    print(f"{len(failed)} of {len(served())} failed across the recycle")  # noqa: T201
+    assert len(served()) >= 128
+    if os.name != "nt":
+        assert failed == []
+
+
+async def test_a_killed_worker_is_recovered_on_every_os(tmp_path, quick_fleet):
+    """A worker killed while the others wait on accept (Windows: the case that poisoned the
+    shared socket in 0.18): new requests are answered again, by a restart on POSIX and by a
+    rebind on Windows. How long recovery took is printed, never bounded here."""
+    import time
+
+    cluster = FakeGatewayCluster(tmp_path / "home", workers=3)
+    engines = [ClusterEngine(tokens=1)]
+    await seed_pool(cluster.container, "fake", engines)
+    token = cluster.container.tokens.issue("t")
+    async with _running(cluster, engines):
+        assert (await _chat(cluster.url, token)).status_code == 200
+        victim = cluster.fleet.specs[0].worker_id
+        _member(cluster, victim).tree.kill()
+        killed = time.monotonic()
+        streak = 0
+        for _ in range(3000):
+            answer = await _chat(cluster.url, token)
+            ok = isinstance(answer, httpx.Response) and answer.status_code == 200
+            streak = streak + 1 if ok else 0
+            if streak == 6:
+                break
+            await asyncio.sleep(0.02)
+        assert streak == 6
+        print(f"recovered {time.monotonic() - killed:.2f}s after the kill")  # noqa: T201
+        await _until(lambda: len(cluster.channel.ready()) == 3, 120)
 
 
 class Rig:
