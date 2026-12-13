@@ -81,8 +81,9 @@ async def _running(cluster: FakeGatewayCluster, engines: list[ClusterEngine]):
 def quick_fleet(monkeypatch):
     monkeypatch.setattr(GatewayWorkers, "restart_seconds", 0.2)
     # Not shorter: starting a worker on Windows can hold the supervisor's loop for a moment,
-    # and a fence at 1.5 s killed healthy workers there.
-    monkeypatch.setattr(GatewayWorkers, "fence_seconds", 4.0)
+    # and a fence at 1.5 s killed healthy workers there; since every Windows worker accepts
+    # (1.0), a two-core runner left a busy one 4.2 s behind on its pongs: 10 s there.
+    monkeypatch.setattr(GatewayWorkers, "fence_seconds", 10.0 if os.name == "nt" else 4.0)
 
 
 async def test_a_worker_killed_mid_load_loses_only_its_own_connections(tmp_path, quick_fleet):
