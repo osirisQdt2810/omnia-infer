@@ -194,3 +194,16 @@ async def test_a_second_taken_port_fails_the_start(tmp_path):
 
 def test_a_local_taken_port_is_both_a_start_failure_and_port_taken():
     assert issubclass(PortInUse, WorkerStartFailed) and issubclass(PortInUse, PortTaken)
+
+
+async def test_a_worker_whose_run_ended_refuses_to_send(tmp_path):
+    """1.0 (review): a send that comes after the run ended (unloaded by a drain or the idle
+    reaper while a prompt was being keyed) is refused, never sent to the old loopback port,
+    which another listener may own by now; its callers take it as not sent."""
+    sent: list[str] = []
+    worker = _worker(tmp_path, Target(lambda request: sent.append(str(request.url))
+                                      or httpx.Response(200)))
+    worker._group = None
+    with pytest.raises(httpx.ConnectError):
+        await worker.send("POST", "/tokenize", b"{}", {})
+    assert sent == []

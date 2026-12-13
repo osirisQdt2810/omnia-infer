@@ -77,6 +77,28 @@ def _reachable(spec: dict, side: str) -> set[str]:
     return seen
 
 
+def _content_broken(where: str, old: dict, new: dict, response: bool) -> list[str]:
+    """How ``new`` (a media type's content) breaks ``old``'s: a referenced schema must stay the
+    same one; an inline object keeps each property (same shape) and, for a response, every
+    guarantee (for a request, requires nothing more); anything else is compared whole."""
+    old_schema, new_schema = old.get("schema", {}), new.get("schema", {})
+    if "properties" not in old_schema or "properties" not in new_schema:
+        return [] if _shape(new_schema) == _shape(old_schema) else [f"{where} changed"]
+    found = []
+    for prop, shape in old_schema["properties"].items():
+        if prop not in new_schema["properties"]:
+            found.append(f"{where} lost {prop}")
+        elif _shape(new_schema["properties"][prop]) != _shape(shape):
+            found.append(f"{where} changed {prop}")
+    old_required, new_required = set(old_schema.get("required", [])), set(
+        new_schema.get("required", []))
+    if response and old_required - new_required:
+        found.append(f"{where} no longer guarantees {sorted(old_required - new_required)}")
+    if not response and new_required - old_required:
+        found.append(f"{where} now requires {sorted(new_required - old_required)}")
+    return found
+
+
 def _broken_operation(where: str, old: dict, new: dict) -> list[str]:
     found = []
     old_params = {(p.get("in"), p.get("name")): p for p in old.get("parameters", [])}
@@ -99,8 +121,8 @@ def _broken_operation(where: str, old: dict, new: dict) -> list[str]:
         kept = ((new_body or {}).get("content") or {}).get(media)
         if kept is None:
             found.append(f"{where} no longer takes {media}")
-        elif _shape(kept) != _shape(content):
-            found.append(f"{where} changed its {media} body")
+        else:
+            found += _content_broken(f"{where}'s {media} body", content, kept, response=False)
     for status, response in old.get("responses", {}).items():
         if status in GENERIC:
             continue
@@ -112,8 +134,9 @@ def _broken_operation(where: str, old: dict, new: dict) -> list[str]:
             kept = (now.get("content") or {}).get(media)
             if kept is None:
                 found.append(f"{where} {status} no longer answers {media}")
-            elif _shape(kept) != _shape(content):
-                found.append(f"{where} {status} changed its {media} body")
+            else:
+                found += _content_broken(f"{where} {status}'s {media} body", content, kept,
+                                         response=True)
     return found
 
 
@@ -252,6 +275,18 @@ def test_each_break_is_reported():
     with_param = next((p, m) for p, ms in BASELINE["paths"].items() for m, o in ms.items()
                       if o.get("parameters"))
     assert planted(lambda c: c["paths"][with_param[0]][with_param[1]]["parameters"].clear())
+
+    def grown(c):
+        body = c["paths"]["/admin/gateway/recycle"]["post"]["responses"]["202"]["content"][
+            "application/json"]["schema"]
+        body["properties"]["more"] = {"type": "string"}
+    assert planted(grown) == []
+
+    def shrunk(c):
+        body = c["paths"]["/admin/gateway/recycle"]["post"]["responses"]["202"]["content"][
+            "application/json"]["schema"]
+        body["required"] = []
+    assert planted(shrunk)
 
     def allowed(c):
         c["paths"]["/v1/new"] = {"get": {}}

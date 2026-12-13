@@ -394,7 +394,11 @@ class Worker:
         Raises:
             NotForwarded: its node's proxy could not be reached, or says nothing reached the
                 engine (a run on another machine only).
+            httpx.ConnectError: it has no run now (unloaded meanwhile, by a drain or the idle
+                reaper): never its old loopback port, which another listener may own by now.
         """
+        if self._group is None:
+            raise httpx.ConnectError(f"{self.replica_id} is not running")
         self._last_used = time.monotonic()
         try:
             forwarded = httpx.Headers(ForwardedRequest.headers(headers))
