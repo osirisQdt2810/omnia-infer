@@ -7,6 +7,8 @@ per kind; read by ``ModelCatalog`` through a deferred import.
     tts.py         TTS_MODELS: piper voices, kokoro-82m, viet-tts
     embeddings.py  EMBEDDING_MODELS: all-MiniLM-L6-v2
     image.py       IMAGE_MODELS: SDXL-Turbo
+    weights.py     WEIGHTS: every variant's pinned files, generated from
+                   ``deploy/deps/manifest.toml`` (D39)
 """
 
 from omnia_infer.inference.catalog.entries.embeddings import EMBEDDING_MODELS

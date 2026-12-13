@@ -1,28 +1,24 @@
-"""Kokoro-82M's pin tables: the repo, the one revision, and every file's exact size and SHA-256.
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). Kokoro-82M's pin tables, from the ``kokoro-82m/model`` and
+``kokoro-82m/voices`` weights rows: the gateway's catalog fetches the files (``install/fetch``);
+the worker verifies what is on disk.
 
-Data only, copied byte for byte from Omnia's ``kokoro_server.py``. The gateway's catalog reads
-them to fetch the files (``install/fetch``); the worker reads them to verify what is on disk.
-
-    REPO_ID, REVISION, SAMPLE_RATE   where the files come from, and the rate Kokoro speaks at
-    MODEL_FILES                      ``filename -> (bytes, sha256)`` for the model itself
-    VOICE_FILES                      ``voice -> (bytes, sha256)`` for every English voice
+    REPO_ID, REVISION   where the files come from
+    MODEL_FILES         ``filename -> (bytes, sha256)`` for the model itself
+    VOICE_FILES         ``voice -> (bytes, sha256)`` for every English voice
 """
 
 from __future__ import annotations
 
 REPO_ID = "hexgrad/Kokoro-82M"
-#: The one revision every file is fetched at.
 REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
-SAMPLE_RATE = 24000
 
-#: ``filename -> (bytes, sha256)`` for the model itself.
 MODEL_FILES: dict[str, tuple[int, str]] = {
     "config.json": (2351, "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f"),
     "kokoro-v1_0.pth": (327212226,
-                       "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4"),
+                        "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4"),
 }
 
-#: ``voice -> (bytes, sha256)`` for every English voice at :data:`REVISION` (~0.5 MB each).
 VOICE_FILES: dict[str, tuple[int, str]] = {
     "af_alloy": (523425, "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3"),
     "af_aoede": (523425, "c03bd1a4c3716c2d8eaa3d50022f62d5c31cfbd6e15933a00b17fefe13841cc4"),

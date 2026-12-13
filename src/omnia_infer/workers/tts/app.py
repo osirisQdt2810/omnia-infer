@@ -83,11 +83,11 @@ def _build(engine: str, model_dir: str) -> tuple[Synthesizer, int, tuple[str, ..
         worker = PiperWorker(model_dir)
         return worker, 22050, (), {}
     if engine == "kokoro":
-        from omnia_infer.workers.tts.pins import SAMPLE_RATE, VOICE_FILES
+        from omnia_infer.workers.tts.pins import VOICE_FILES
         from omnia_infer.workers.tts.synthesizers import KokoroWorker
 
         worker = KokoroWorker(model_dir)
-        return worker, SAMPLE_RATE, tuple(sorted(VOICE_FILES)), {"device": "auto"}
+        return worker, worker.sample_rate, tuple(sorted(VOICE_FILES)), {"device": "auto"}
     if engine == "viet_tts":
         from omnia_infer.workers.tts.synthesizers import VietTtsWorker
 

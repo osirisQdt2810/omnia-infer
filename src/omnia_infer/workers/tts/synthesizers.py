@@ -91,6 +91,9 @@ class EspeakDataPath:
 class KokoroWorker:
     """One Kokoro model, loaded once; ``speak`` returns raw 16-bit PCM samples."""
 
+    #: The rate Kokoro speaks at.
+    sample_rate = 24000
+
     def __init__(self, model_dir: str) -> None:
         self.model_dir = Path(model_dir)
         self._models: dict[str, Any] = {}       # device -> KModel

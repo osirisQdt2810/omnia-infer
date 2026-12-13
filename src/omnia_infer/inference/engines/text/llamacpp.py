@@ -3,8 +3,8 @@
     LlamaCppEngine   the engine, ``"llamacpp"``
     ContextOverflow  its context-overflow 400, said plainly
 
-Pinned builds and the shared CUDA runtime (§2.4 "Download economy"), moved byte for byte from
-0.5's ``managed/pins/builds.py`` (release ``b12977``) and ``managed/pins/gpu_libs.py``.
+Pinned builds and the shared CUDA runtime (§2.4 "Download economy"): ``engines/pins.py``,
+generated from ``deploy/deps/manifest.toml`` (D39).
 
 Its context: ``-c`` tokens for the whole process, shared out over ``-np`` slots (one request to a
 slot), the KV cache stored as ``-ctk``/``-ctv`` say; what that cache takes is read from the GGUF's
@@ -27,12 +27,9 @@ from omnia_infer.devices.machine import GlibcAtLeast, PlatformPattern
 from omnia_infer.inference.engines.base import Batching, TextEngine, register_engine
 from omnia_infer.inference.engines.gauges import EngineGauges
 from omnia_infer.inference.engines.launch import WorkerLaunch
+from omnia_infer.inference.engines.pins import BINARIES, GPU_LIBS
 from omnia_infer.inference.engines.platform_build import PlatformBuild
-from omnia_infer.inference.engines.requirements import (
-    BinaryRequirement,
-    GpuLibsRequirement,
-    InstallPlan,
-)
+from omnia_infer.inference.engines.requirements import BinaryRequirement, InstallPlan
 from omnia_infer.inference.engines.text.gguf_header import GgufError, GgufHeader
 from omnia_infer.inference.engines.text.kv_cache import KvCacheLayout
 
@@ -42,53 +39,19 @@ if TYPE_CHECKING:
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 
-_RELEASE = "https://github.com/ggml-org/llama.cpp/releases/download/b12977"
-#: Where each archive keeps ``llama-server``: the macOS and Linux tarballs under a release
-#: folder, the Windows zips at their root, beside the DLLs it loads.
-_IN_FOLDER = "llama-b12977/llama-server"
-_AT_ROOT_EXE = "llama-server.exe"
 _MIB = 1024 * 1024
 
+# The pinned builds and cuBLAS (§2.4 "Download economy"), generated from the manifest (D39).
+_MAC_ARM_CPU = BINARIES["llamacpp-macos-arm64"]
+_WIN_CPU = BINARIES["llamacpp-windows-x86_64"]
+_LINUX_CPU = BINARIES["llamacpp-linux-x86_64"]
+_WIN_VULKAN = BINARIES["llamacpp-windows-x86_64-vulkan"]
+_LINUX_VULKAN = BINARIES["llamacpp-linux-x86_64-vulkan"]
+_WIN_CUDA = BINARIES["llamacpp-windows-x86_64-cuda"]
+_LINUX_CUDA = BINARIES["llamacpp-linux-x86_64-cuda"]
 # cuBLAS 12.8 (CTranslate2 and llama.cpp both load it; shared, §2.4).
-_CUBLAS = {
-    ("linux", "x86_64"): GpuLibsRequirement(
-        "12.8",
-        "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e"
-        "5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
-        "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142", 594346921),
-    ("windows", "x86_64"): GpuLibsRequirement(
-        "12.8",
-        "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd5"
-        "8f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl",
-        "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af", 567544208),
-}
-
-
-def _binary(name: str, archive_bytes: int, sha256: str, binary_path: str) -> BinaryRequirement:
-    return BinaryRequirement(f"{_RELEASE}/{name}", sha256, archive_bytes, binary_path)
-
-
-_MAC_ARM_CPU = _binary("llama-b12977-bin-macos-arm64.tar.gz", 17066377,
-                      "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
-                      _IN_FOLDER)
-_WIN_CPU = _binary("llama-b12977-bin-win-cpu-x64.zip", 25598865,
-                   "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8",
-                   _AT_ROOT_EXE)
-_LINUX_CPU = _binary("llama-b12977-bin-ubuntu-x64.tar.gz", 23770604,
-                     "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
-                     _IN_FOLDER)
-_WIN_VULKAN = _binary("llama-b12977-bin-win-vulkan-x64.zip", 38599391,
-                      "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f",
-                      _AT_ROOT_EXE)
-_LINUX_VULKAN = _binary("llama-b12977-bin-ubuntu-vulkan-x64.tar.gz", 36505403,
-                        "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a",
-                        _IN_FOLDER)
-_WIN_CUDA = _binary("llama-b12977-bin-win-cuda-12.4-x64.zip", 375547503,
-                    "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591",
-                    _AT_ROOT_EXE)
-_LINUX_CUDA = _binary("llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz", 229754183,
-                      "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9",
-                      _IN_FOLDER)
+_CUBLAS = {("linux", "x86_64"): GPU_LIBS["cublas-linux-x86_64"],
+           ("windows", "x86_64"): GPU_LIBS["cublas-windows-x86_64"]}
 
 
 def _plan(archive: BinaryRequirement, cuda_key: tuple[str, str] | None = None):
