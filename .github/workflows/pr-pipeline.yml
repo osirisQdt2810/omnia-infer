@@ -1,6 +1,6 @@
 # PR pipeline: tests + lint, contracts (buf) beside the shared PR review -> gated auto-merge.
 #
-# The review is the shared workflow osirisQdt2810/omnia .github/workflows/pr-review.yml (the
+# The review is the shared workflow osirisQdt2810/omnia .github/workflows/reusable-pr-review.yml (the
 # PR-description check, the Claude review when REVIEW_CHAIN names claude, and the review gate;
 # its header has the rules and the caller contract). It runs in parallel with the tests and
 # returns ONE verdict. A PR auto-merges ONLY when ALL of these hold:
@@ -137,7 +137,7 @@ jobs:
   # claude) and the review gate, in parallel with the tests. Auto-merge reads its `verdict`.
   review:
     name: Review
-    uses: osirisQdt2810/omnia/.github/workflows/pr-review.yml@67729d3c0ccf9a4039f3868c8df85ef92ea9b437
+    uses: osirisQdt2810/omnia/.github/workflows/reusable-pr-review.yml@df5b74aac5943fcacd9de654e3c6b013a52f9be1
     permissions:
       contents: read
       pull-requests: write
@@ -154,7 +154,7 @@ jobs:
         ### Test Details
         ### Test Output / Feature Demonstration
         ## omnia-infer checklist
-      tools-ref: 67729d3c0ccf9a4039f3868c8df85ef92ea9b437
+      tools-ref: df5b74aac5943fcacd9de654e3c6b013a52f9be1
       shards: '{"inference-engines":["src/omnia_infer/inference/engines/","tests/inference/engines/"],"inference":["src/omnia_infer/inference/","tests/inference/"],"server-api":["src/omnia_infer/server/api/","tests/server/api/"],"server":["src/omnia_infer/server/","tests/server/"],"workers-client":["src/omnia_infer/workers/","src/omnia_infer/client/","tests/workers/","tests/client/"],"core-devices":["src/omnia_infer/core/","src/omnia_infer/devices/","src/omnia_infer/","tests/core/","tests/devices/"]}'
       house-rules: |
         A self-hosted model gateway for the Omnia Anki add-on, in a PUBLIC repository:
@@ -195,8 +195,11 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
     steps:
       - name: Merge when the automerge label is present
+        id: merge
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -209,7 +212,33 @@ jobs:
           labels=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name')
           if printf '%s\n' "$labels" | grep -qx automerge; then
             gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD_SHA"
+            echo "merged=true" >> "$GITHUB_OUTPUT"
             echo "PR #$PR merged at $HEAD_SHA."
           else
             echo "No automerge label — review approved but merging is left to a human."
           fi
+
+  # The merged PR's non-blocking findings into the "Tech debt" issue (omnia's shared composite
+  # action .github/actions/tech-debt). Run from here because a merge by this run's GITHUB_TOKEN
+  # fires no `closed` event; tech-debt-caller.yml covers a merge by a person.
+  tech-debt:
+    name: Tech debt
+    needs: merge
+    if: ${{ !cancelled() && needs.merge.outputs.merged == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    # One update of the issue at a time: two merges must not overwrite each other.
+    concurrency:
+      group: tech-debt
+      cancel-in-progress: false
+    steps:
+      - name: Update the Tech debt issue
+        # Never fails the pipeline (the collector also exits 0 on any error).
+        continue-on-error: true
+        uses: osirisQdt2810/omnia/.github/actions/tech-debt@df5b74aac5943fcacd9de654e3c6b013a52f9be1
+        with:
+          github-token: ${{ github.token }}
