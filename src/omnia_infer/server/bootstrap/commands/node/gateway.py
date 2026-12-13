@@ -9,7 +9,8 @@ and a ``TableResolver``, its hot app beside the relay, and uvicorn on the shared
 
 The run's secret comes in ``OMNIA_INFER_GATEWAY_SECRET``, never in argv, and is removed from the
 environment once read. It takes no home lock: the supervisor holds it. Exit codes: 0 drained (or
-its supervisor gone), 2 refused, 1 failed.
+its supervisor gone), 2 refused, 1 failed, 4 its listener lost (an accept failed on the shared
+socket, which this process then closed: the supervisor binds the socket again, 1.0).
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ _LOG = logging.getLogger(__name__)
 SECRET_ENV = "OMNIA_INFER_GATEWAY_SECRET"
 #: A JSON argv prefix a supervisor starts workers with instead of its own Python (test only).
 COMMAND_ENV = "OMNIA_INFER_GATEWAY_COMMAND"
+#: The exit code of a worker whose listener is lost.
+LISTENER_LOST = 4
 
 
 class GatewayCommand(Command):
@@ -96,6 +99,9 @@ class GatewayWorkerProcess:
     first_table_seconds = 5.0
     #: How long its last usage report may take as it goes.
     last_report_seconds = 5.0
+    #: How long a drain waits, accepting nothing more, for connections already accepted to
+    #: send their request (uvicorn's shutdown closes a connection that has sent none yet).
+    settle_seconds = 5.0
 
     def __init__(self, *, worker_id: str, channel: str, control: str, admin: str,
                  home: "HomeLayout", secret: str, listen_fd: Optional[int]) -> None:
@@ -106,6 +112,10 @@ class GatewayWorkerProcess:
         self.home = home
         self._secret = secret
         self.listen_fd = listen_fd
+        #: An accept failed on the shared socket (asyncio closes it then): it exits 4.
+        self.listener_lost = False
+        self._server: Any = None
+        self._settling: list[asyncio.Task] = []
 
     def run(self) -> int:
         """Until drained, or its supervisor is gone; the exit code."""
@@ -194,7 +204,10 @@ class GatewayWorkerProcess:
         server = uvicorn.Server(uvicorn.Config(
             PathSplit.of(hot, relay, process.took), lifespan="off", log_config=None,
             access_log=False, timeout_graceful_shutdown=None))
-        channel.on_drain(lambda: setattr(server, "should_exit", True))
+        channel.on_drain(lambda: self._settling.append(asyncio.ensure_future(
+            self._settle(server))))
+        self._server = server
+        asyncio.get_running_loop().set_exception_handler(self.loop_failed)
         serving = asyncio.ensure_future(server.serve(sockets=[listening]))
         waits = {serving, asyncio.ensure_future(channel.closed()), watching}
         if leases is not None:
@@ -208,6 +221,10 @@ class GatewayWorkerProcess:
             server.should_exit = True  # drained, the supervisor gone, or refused: finish
             await serving
             channel.bye(0)
+            if self.listener_lost:
+                return Failure(f"gateway {self.worker_id}: an accept failed on the shared "
+                               "socket; it is bound again by the supervisor",
+                               code="gateway_listener_lost", exit_code=LISTENER_LOST).report()
             ended = self._ended(watching)
             if isinstance(ended, PermissionError) or (leases is not None
                                                       and leases.refused.is_set()):
@@ -219,7 +236,7 @@ class GatewayWorkerProcess:
                                code="gateway_failed").report()
             return 0
         finally:
-            for task in waits - {serving, watching}:
+            for task in [*(waits - {serving, watching}), *self._settling]:
                 task.cancel()
             if flushing is not None:
                 flushing.cancel()
@@ -233,6 +250,42 @@ class GatewayWorkerProcess:
                 await self._last_report(quota)
             if leases is not None:
                 await leases.aclose()
+
+    async def _settle(self, server: Any) -> None:
+        """Drained: accept nothing more at once, let the connections already accepted send
+        their request (within :attr:`settle_seconds`), then stop: uvicorn finishes every
+        request begun, and closes only connections idle between requests."""
+        for listening in server.servers:
+            listening.close()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.settle_seconds
+        while self._unsaid(server) and loop.time() < deadline:
+            await asyncio.sleep(0.01)
+        server.should_exit = True
+
+    @staticmethod
+    def _unsaid(server: Any) -> bool:
+        """Whether a connection is open that has not begun a request yet (uvicorn's HTTP
+        protocols hold no ``cycle`` until their first request's headers are read)."""
+        return any(getattr(connection, "cycle", True) is None
+                   and getattr(connection, "transport", None) is not None
+                   and not connection.transport.is_closing()
+                   for connection in server.server_state.connections)
+
+    def loop_failed(self, loop: asyncio.AbstractEventLoop, context: dict) -> None:
+        """The loop's exception handler: an accept that failed on the shared socket (asyncio
+        has closed this process's copy, so it takes no more connections) ends the worker with
+        exit 4, after its requests; anything else as the loop's default handles it."""
+        if str(context.get("message", "")).startswith("Accept failed on a socket"):
+            if not self.listener_lost:
+                _LOG.error("gateway %s: an accept failed on the shared socket (%s); finishing, "
+                           "then exiting %d", self.worker_id, context.get("exception"),
+                           LISTENER_LOST)
+            self.listener_lost = True
+            if self._server is not None:
+                self._server.should_exit = True
+            return
+        loop.default_exception_handler(context)
 
     async def _last_report(self, quota: "QuotaGate") -> None:
         """What its last requests spent, reported before it goes (bounded): the periodic

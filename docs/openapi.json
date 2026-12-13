@@ -1565,6 +1565,27 @@
         "summary": "List Engines"
       }
     },
+    "/admin/gateway/recycle": {
+      "post": {
+        "description": "Begin replacing every gateway worker, one at a time: each replacement started and\nready before the worker it replaces is told to drain, so no request fails. ``409\nbusy`` while one runs or the server stops; ``501 not_configured`` with one process.",
+        "operationId": "recycle_admin_gateway_recycle_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Recycle Admin Gateway Recycle Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Replace the gateway workers one at a time (admin)"
+      }
+    },
     "/admin/jobs": {
       "get": {
         "operationId": "list_jobs_admin_jobs_get",

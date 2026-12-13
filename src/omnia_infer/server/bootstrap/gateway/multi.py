@@ -12,6 +12,11 @@ socket, then waits with no bound for every worker to finish and exit (its own li
 serving them), and only then closes the channel and stops the agents and models (the container's
 shutdown); a second signal kills the workers.
 
+``POST /admin/gateway/recycle`` replaces the workers one at a time (1.0, D36). Where a worker's
+exit rebinds the socket (Windows), the workers are started on whichever socket is current, and a
+rebind that cannot bind the address again ends the server with exit 3 (``PORT_IN_USE``), after
+a drain, so its service manager starts it again.
+
 Holds: ``MultiProcessGateway``.
 """
 
@@ -67,6 +72,9 @@ class MultiProcessGateway(Gateway):
         self._listener = listener
         self._fleet = fleet
         self._channel_address = ""
+        self._server: Optional[uvicorn.Server] = None
+        #: What :meth:`serve` returns: 0, or ``PORT_IN_USE`` once a rebind lost the address.
+        self.exit_code = 0
 
     @property
     def fleet(self) -> GatewayWorkers:
@@ -79,16 +87,23 @@ class MultiProcessGateway(Gateway):
         Raises:
             OSError: the public address could not be bound.
         """
-        listener = self._listener = self._listener or SharedListener.bind(self.host,
-                                                                           self.port)
+        self._listener = self._listener or SharedListener.bind(self.host, self.port)
         server, sockets = self.server()
         try:
             self._watched(server, lambda: server.run(sockets=sockets))
         finally:
             for sock in sockets:
                 sock.close()
-            listener.close()
-        return 0
+            self.listener.close()
+        return self.exit_code
+
+    @property
+    def listener(self) -> SharedListener:
+        """The public socket now (a rebind replaces the one first bound)."""
+        if self._fleet is not None:
+            return self._fleet.listener
+        assert self._listener is not None, "the socket is bound with the server"
+        return self._listener
 
     def server(self) -> tuple[uvicorn.Server, list[socket.socket]]:
         """The supervisor's uvicorn and its two loopback sockets (admin, control): what
@@ -103,16 +118,18 @@ class MultiProcessGateway(Gateway):
         admin, control = self._loopback(), self._loopback()
         container.agents_url = f"http://127.0.0.1:{control.getsockname()[1]}"
         container.admin_url = f"http://127.0.0.1:{admin.getsockname()[1]}"
-        container.listen_share = listener.share_for
+        container.listen_share = lambda pid: self.listener.share_for(pid)
         if self._fleet is None:
-            home, fd = container.home.root, listener.inherit_fd()
+            home = container.home.root
             self._fleet = GatewayWorkers(
                 self.workers, lambda spec: GatewayCommand.command_line(
                     spec, channel=self._channel_address, control=container.agents_url,
-                    admin=container.admin_url, home=home, fd=fd),
+                    admin=container.admin_url, home=home, fd=self.listener.inherit_fd()),
                 container.gateway_channel, listener, secret=container.run_secret,
                 log_format=LoggingStore(container.home.config_file).format(),
                 logs_dir=container.home.logs_dir, metrics=container.process_metrics)
+        self._fleet.on_socket_lost = self._socket_lost
+        container.control_service.recycler = self.recycle
         if container.process_metrics is not None:
             container.process_metrics.states = self._fleet.counts
         app = ApiApp(container).build()
@@ -121,7 +138,8 @@ class MultiProcessGateway(Gateway):
         split = ListenerSplit(app, AgentApp(container.agent_control).build(),
                               control.getsockname()[1])
         config = uvicorn.Config(split, log_level="info", log_config=None, access_log=False)
-        return _SupervisorServer(config, self), [admin, control]
+        self._server = _SupervisorServer(config, self)
+        return self._server, [admin, control]
 
     @staticmethod
     def _loopback() -> socket.socket:
@@ -138,14 +156,33 @@ class MultiProcessGateway(Gateway):
         _LOG.info("gateway workers: %d, on %s:%d", self.workers, self.host,
                   self._listener.port if self._listener is not None else self.port)
 
+    def recycle(self) -> int:
+        """Begin replacing the workers one at a time; how many there are.
+
+        Raises:
+            RuntimeError: ``busy``: shutting down, or a recycle still runs.
+        """
+        self.fleet.begin_recycle()
+        return self.workers
+
+    def _socket_lost(self, exc: BaseException) -> None:
+        """A rebind could not bind the address again: drain and exit 3."""
+        from omnia_infer.server.bootstrap.runner import PORT_IN_USE
+
+        _LOG.error("the public socket %s:%d could not be bound again (%s): stopping, exit %d",
+                   self.host, self.port, exc, PORT_IN_USE)
+        self.exit_code = PORT_IN_USE
+        if self._server is not None:
+            self._server.should_exit = True
+
     def begin_drain(self) -> None:
         """The shutdown begins: every worker told to drain, the route table's watches answered,
         and this process's copy of the public socket closed (the workers close theirs)."""
         if self._fleet is not None:
             self._fleet.begin_drain()
         self.container.model_manager.routes.close()
-        if self._listener is not None:
-            self._listener.close()
+        if self._fleet is not None or self._listener is not None:
+            self.listener.close()
 
     async def drain(self) -> None:
         """Shutdown's first step: every worker told to drain, then waited for until it is gone

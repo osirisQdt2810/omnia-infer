@@ -215,3 +215,44 @@ async def test_a_worker_going_reports_what_its_last_requests_spent(monkeypatch, 
         await asyncio.wait_for(worker._last_report(quota), 5)
         assert quota.flushed == 1
     assert sum("last usage report failed" in r.message for r in caplog.records) == 2
+
+
+async def test_an_accept_that_fails_on_the_shared_socket_ends_the_worker_with_exit_4(tmp_path,
+                                                                                       capsys):
+    """A planted "Accept failed on a socket" (asyncio closes the worker's copy then, so it
+    takes no more connections): the worker finishes and exits 4, for the supervisor to bind
+    the socket again; any other loop error is the default handler's."""
+    from omnia_infer.core.home import HomeLayout
+
+    supervisor = Supervisor(tmp_path)
+    supervisor.control_url = f"http://127.0.0.1:{await supervisor.control.start()}"
+    port = await supervisor.channel.start()
+    process = GatewayWorkerProcess(worker_id="gw-0", channel=f"127.0.0.1:{port}",
+                                   control="http://unused", admin="http://unused",
+                                   home=HomeLayout(tmp_path), secret=SECRET,
+                                   listen_fd=os.dup(supervisor.listener.inherit_fd()))
+    running = asyncio.ensure_future(process._run())
+    try:
+        await _until(lambda: supervisor.channel.ready() == {"gw-0"})
+        loop = asyncio.get_running_loop()
+        loop.call_exception_handler({"message": "Accept failed on a socket",
+                                     "exception": OSError(64, "the network name is gone")})
+        assert await asyncio.wait_for(running, 60) == 4
+        assert json.loads(capsys.readouterr().out)["code"] == "gateway_listener_lost"
+    finally:
+        running.cancel()
+        asyncio.get_running_loop().set_exception_handler(None)
+        await supervisor.stop()
+
+
+def test_any_other_loop_error_goes_to_the_default_handler():
+    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+    worker.worker_id, worker.listener_lost, worker._server = "gw-0", False, None
+    seen = []
+
+    class Loop:
+        def default_exception_handler(self, context):
+            seen.append(context["message"])
+
+    worker.loop_failed(Loop(), {"message": "Task exception was never retrieved"})
+    assert seen == ["Task exception was never retrieved"] and not worker.listener_lost

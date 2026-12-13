@@ -1,6 +1,7 @@
 """``ControlService``: ``GET /admin/status`` (every model and mode: where it runs, its offload),
-``POST /admin/warm``/``/stop`` (per device), and ``GET /admin/routes`` (the route table, D20,
-as ``omnia.routing.v1`` writes it).
+``POST /admin/warm``/``/stop`` (per device), ``GET /admin/routes`` (the route table, D20,
+as ``omnia.routing.v1`` writes it) and ``POST /admin/gateway/recycle`` (the gateway workers
+replaced one at a time, 1.0).
 
 Each replica's ``argv`` is shown to an admin token only: it holds the server's own paths (its
 home, the engine's interpreter, the weights), which a token that may only use the server has no
@@ -11,11 +12,11 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-from typing import TYPE_CHECKING, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Optional, Sequence
 
 from omnia_infer.client.codec import Codec
 from omnia_infer.client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
-from omnia_infer.core.errors import BadRequest
+from omnia_infer.core.errors import BadRequest, Busy, NotConfigured
 from omnia_infer.inference.serving.routing.table.routes import ROUTING_WIRE
 
 if TYPE_CHECKING:
@@ -40,6 +41,9 @@ class ControlService:
         self.job_board = job_board
         self.version = version
         self.model_filter_raw = model_filter_raw
+        #: Begins a recycle of the gateway workers and answers how many there are (raising
+        #: ``RuntimeError`` while one runs); None with one process (``[gateway] workers = 1``).
+        self.recycler: Optional[Callable[[], int]] = None
 
     def status(self, *, admin: bool = False) -> ServerStatus:
         """Every model and mode; ``admin`` False (a ``use`` token): each replica's ``argv``
@@ -76,3 +80,19 @@ class ControlService:
         """The route table now, as proto3 JSON (``omnia.routing.v1.RouteTableSnapshot``)."""
         source = self._routes if self._routes is not None else self.model_manager.routes
         return ROUTING_WIRE.encode(source.current())
+
+    def recycle(self) -> int:
+        """Begin replacing every gateway worker, one at a time; how many there are.
+
+        Raises:
+            NotConfigured: one process serves (``[gateway] workers = 1``): nothing to recycle.
+            Busy: shutting down, or a recycle still runs.
+        """
+        if self.recycler is None:
+            raise NotConfigured("one process serves ([gateway] workers = 1): there are no "
+                                "gateway workers to recycle")
+        try:
+            return self.recycler()
+        except RuntimeError as exc:
+            raise Busy("the gateway workers are being recycled or stopped; try again once "
+                       "they are done") from exc

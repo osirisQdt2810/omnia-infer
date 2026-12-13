@@ -13,6 +13,15 @@ Each worker gets the listening socket (POSIX: its descriptor alone; Windows: in 
 the run's secret and the log format in its environment, and the supervisor's stderr (a file of
 its own under ``logs/`` where there is none, as under ``pythonw``).
 
+A recycle (1.0, D36) replaces the workers one at a time with no request failed: each slot's
+replacement is started under the slot's other id (``gw-i`` and ``gw-(i+N)`` alternate, so a
+replacement never shares a stream id with the worker it replaces), and the old worker is told
+to drain only once the new one says ``Ready``; one that is not ready within
+:attr:`GatewayWorkers.ready_seconds` aborts the recycle, the old worker kept. On Windows a
+socket shared with a process that dies with an accept pending may stop accepting in the others,
+so there any worker's exit (or exit 4, "its listener is lost") rebinds: every worker told to
+drain, the socket closed and bound again on the same address, N new workers started on it.
+
 Holds: ``GatewayWorkerSpec`` (one worker to run) and ``GatewayWorkers``.
 """
 
@@ -52,6 +61,11 @@ class GatewayWorkerSpec:
     def log_name(self) -> str:
         return f"gateway-{self.worker_id}.log"
 
+    def alternate(self, count: int) -> "GatewayWorkerSpec":
+        """The other id of this slot among ``count`` workers: ``gw-i`` <-> ``gw-(i+count)``."""
+        n = int(self.worker_id.rpartition("-")[2])
+        return GatewayWorkerSpec(f"gw-{n + count if n < count else n - count}")
+
 
 @dataclasses.dataclass
 class _Member:
@@ -82,17 +96,32 @@ class GatewayWorkers:
     fence_seconds: ClassVar[float] = 5.0
     #: How long a started worker may take to connect at all before it is fenced.
     connect_seconds: ClassVar[float] = 60.0
+    #: How long a recycle waits for a replacement's ``Ready`` before it gives up.
+    ready_seconds: ClassVar[float] = 60.0
+    #: How long a rebind keeps trying to bind the address again.
+    rebind_seconds: ClassVar[float] = 30.0
 
     def __init__(self, count: int, command_line: Callable[[GatewayWorkerSpec], list[str]],
                  channel: "GatewayChannel", listener: "SharedListener", *, secret: str,
                  log_format: str, logs_dir: Optional["Path"] = None,
                  metrics: Optional["GatewayProcessMetrics"] = None,
                  process_tree: Optional[type[ProcessTree]] = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic,
+                 rebind_on_exit: bool = os.name == "nt") -> None:
         """``process_tree``: how each worker's process is held (this platform's by default);
-        ``clock``: the channel's, the one its pongs are timed by."""
+        ``clock``: the channel's, the one its pongs are timed by; ``rebind_on_exit``: any
+        worker's exit rebinds the socket and replaces every worker (Windows')."""
+        self._count = count
         self._members = [_Member(GatewayWorkerSpec(f"gw-{n}"), self.restart_seconds)
                          for n in range(count)]
+        #: Workers told to drain by a recycle, until they exit; never started again.
+        self._retiring: list[_Member] = []
+        self._recycling: Optional[asyncio.Task] = None
+        #: The recycle under way is a rebind.
+        self._rebinding = False
+        self._rebind_on_exit = rebind_on_exit
+        #: Called when a rebind could not bind the address again (the server must exit).
+        self.on_socket_lost: Callable[[BaseException], None] = lambda _exc: None
         self._command_line = command_line
         self._channel = channel
         self._listener = listener
@@ -112,14 +141,26 @@ class GatewayWorkers:
     def specs(self) -> tuple[GatewayWorkerSpec, ...]:
         return tuple(m.spec for m in self._members)
 
+    @property
+    def listener(self) -> "SharedListener":
+        """The public socket the workers are started on now (a rebind replaces it)."""
+        return self._listener
+
+    @property
+    def recycling(self) -> bool:
+        """A recycle runs, or the workers it told to drain have not all exited."""
+        return (self._recycling is not None and not self._recycling.done()) \
+            or any(m.tree is not None for m in self._retiring)
+
     def pid_of(self, worker_id: str) -> int:
         """The running process of ``worker_id``; 0 when there is none."""
-        member = next((m for m in self._members if m.spec.worker_id == worker_id), None)
+        member = next((m for m in self._members + self._retiring
+                       if m.spec.worker_id == worker_id and m.tree is not None), None)
         return member.tree.pid if member is not None and member.tree is not None else 0
 
     def counts(self) -> dict[str, int]:
         """Workers by state: ``ready``, ``starting`` (not ready yet, or between runs) and
-        ``draining``."""
+        ``draining`` (a recycle's old workers among them)."""
         ready = self._channel.ready()
         counts = {"ready": 0, "starting": 0, "draining": 0}
         for member in self._members:
@@ -130,6 +171,7 @@ class GatewayWorkers:
                 counts["ready"] += 1
             else:
                 counts["starting"] += 1
+        counts["draining"] += sum(1 for m in self._retiring if m.tree is not None)
         return counts
 
     # --- running -------------------------------------------------------------------------------
@@ -174,6 +216,7 @@ class GatewayWorkers:
         that exited, and fence one that has gone silent (or never connected)."""
         now = self._clock()
         connected, ready = self._channel.connected(), self._channel.ready()
+        self._check_retiring(connected, now)
         for member in self._members:
             worker_id = member.spec.worker_id
             if member.tree is None:
@@ -198,13 +241,37 @@ class GatewayWorkers:
                 member.tree.kill()
                 self._channel.forget(worker_id)
 
+    def _check_retiring(self, connected: dict[str, float], now: float, *,
+                        fence: bool = True) -> None:
+        """A recycle's old workers: forgotten as each exits, killed when one goes silent."""
+        for member in list(self._retiring):
+            assert member.tree is not None
+            code = member.tree.poll()
+            if code is not None:
+                self._channel.forget(member.spec.worker_id)
+                self._reap(member.tree)
+                member.tree = None
+                self._retiring.remove(member)
+                continue
+            last = connected.get(member.spec.worker_id)
+            if fence and (last is None or now - last > self.fence_seconds) \
+                    and not member.fenced:
+                member.fenced = True
+                _LOG.warning("gateway worker %s, draining, is silent: killed",
+                             member.spec.worker_id)
+                member.tree.kill()
+
     def _exited(self, member: _Member, code: int, now: float) -> None:
-        """``member`` exited with ``code``: forget it, and start it again after its backoff."""
+        """``member`` exited with ``code``: forget it, and start it again after its backoff
+        (where a worker's exit rebinds the socket, every worker is replaced instead)."""
         self._channel.forget(member.spec.worker_id)
         reason = "fenced" if member.fenced else "exited"
         self._reap(member.tree)
         member.tree = None
         if self._draining:
+            return
+        if self._rebind_on_exit:
+            self._rebind_after(member, code)
             return
         member.restart_at = now + member.backoff
         _LOG.warning("gateway worker %s %s (code %s); starting it again in %.1fs",
@@ -212,6 +279,135 @@ class GatewayWorkers:
         member.backoff = min(member.backoff * 2, self.max_restart_seconds)
         if self._metrics is not None:
             self._metrics.restarted(reason)
+
+    # --- recycling -----------------------------------------------------------------------------
+    def begin_recycle(self, *, rebind: bool = False) -> "asyncio.Task[int]":
+        """Start replacing every worker (in the background); its task answers how many were.
+
+        Raises:
+            RuntimeError: ``busy``: draining, or a recycle still runs.
+        """
+        if self._draining or self.recycling:
+            raise RuntimeError("busy")
+        return self._begin(rebind)
+
+    def _begin(self, rebind: bool) -> "asyncio.Task[int]":
+        task = asyncio.ensure_future(self._rebind() if rebind else self._roll())
+        self._recycling, self._rebinding = task, rebind
+        task.add_done_callback(self._recycled)
+        return task
+
+    async def recycle(self, *, rebind: bool = False) -> int:
+        """Replace every worker; how many were (fewer when a replacement was never ready).
+
+        Raises:
+            RuntimeError: ``busy``: draining, or a recycle still runs.
+            OSError: a rebind could not bind the address again.
+        """
+        return await asyncio.shield(self.begin_recycle(rebind=rebind))
+
+    def _recycled(self, task: "asyncio.Task[int]") -> None:
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if isinstance(exc, OSError):
+            self.on_socket_lost(exc)
+        elif exc is not None:
+            _LOG.error("recycling the gateway workers failed: %r", exc)
+
+    async def _roll(self) -> int:
+        """One slot at a time: its replacement started under the other id, waited for until
+        ``Ready``, then the old worker told to drain."""
+        replaced = 0
+        for index in range(len(self._members)):
+            old = self._members[index]
+            new = _Member(old.spec.alternate(self._count), self.restart_seconds)
+            self._spawn(new)
+            try:
+                ready = await self._until_ready(new)
+            except asyncio.CancelledError:
+                self._abandon(new)
+                raise
+            if not ready:
+                _LOG.warning("gateway worker %s was not ready within %.0fs: the recycle stops, "
+                             "%s kept", new.spec.worker_id, self.ready_seconds,
+                             old.spec.worker_id)
+                self._abandon(new)
+                break
+            new.was_ready = True
+            self._members[index] = new
+            self._retire(old)
+            replaced += 1
+            if self._metrics is not None:
+                self._metrics.restarted("recycled")
+        _LOG.info("gateway workers recycled: %d of %d", replaced, len(self._members))
+        return replaced
+
+    async def _until_ready(self, member: _Member) -> bool:
+        """Whether ``member`` says ``Ready`` within :attr:`ready_seconds` (not when it exits
+        or the fleet drains first)."""
+        while not self._draining:
+            if member.spec.worker_id in self._channel.ready():
+                return True
+            if member.tree is None or member.tree.poll() is not None:
+                return False
+            if self._clock() - member.started_at > self.ready_seconds:
+                return False
+            await asyncio.sleep(self.watch_seconds)
+        return False
+
+    def _abandon(self, member: _Member) -> None:
+        """A replacement not taken: killed, forgotten and reaped."""
+        if member.tree is not None:
+            member.tree.kill()
+            self._channel.forget(member.spec.worker_id)
+            self._reap(member.tree)
+            member.tree = None
+
+    def _retire(self, member: _Member) -> None:
+        """``member`` told to drain (killed when it never connected); watched until it
+        exits, never started again."""
+        member.restart_at = None
+        if member.tree is None:
+            return
+        self._retiring.append(member)
+        if member.spec.worker_id in self._channel.connected():
+            self._channel.drain(member.spec.worker_id)
+        else:
+            member.fenced = True
+            member.tree.kill()
+
+    def _rebind_after(self, member: _Member, code: int) -> None:
+        """A worker's exit where the shared socket may be poisoned: one rebind, however many
+        exit (a rolling recycle under way gives way to it)."""
+        if self._recycling is not None and not self._recycling.done():
+            if self._rebinding:
+                return  # one rebind at a time: it replaces this worker too
+            self._recycling.cancel()
+        _LOG.warning("gateway worker %s exited (code %s): the shared socket is bound again and "
+                     "every worker replaced", member.spec.worker_id, code)
+        self._begin(True)
+
+    async def _rebind(self) -> int:
+        """Every worker told to drain, the socket closed and bound again on its address, then
+        N new workers started on it, each under its slot's other id."""
+        old = self._members
+        self._members = [_Member(m.spec.alternate(self._count), self.restart_seconds)
+                         for m in old]
+        taken = {m.spec.worker_id for m in self._members}
+        for stale in [m for m in self._retiring if m.spec.worker_id in taken]:
+            self._retiring.remove(stale)  # two recycles back, still draining: its id is wanted
+            self._abandon(stale)
+        for member in old:
+            self._retire(member)
+        self._listener = await self._listener.renew(within=self.rebind_seconds)
+        for member in self._members:
+            if self._draining:
+                break
+            self._spawn(member)
+            if self._metrics is not None:
+                self._metrics.restarted("rebound")
+        return len(self._members)
 
     # --- stopping ------------------------------------------------------------------------------
     def begin_drain(self) -> None:
@@ -230,11 +426,16 @@ class GatewayWorkers:
             watch.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await watch
+        recycling, self._recycling = self._recycling, None
+        if recycling is not None and not recycling.done():
+            recycling.cancel()
+            await asyncio.gather(recycling, return_exceptions=True)
         while True:
             for member in self._members:
                 if member.tree is not None and member.tree.poll() is not None:
                     self._exited(member, member.tree.poll() or 0, self._clock())
-            if all(member.tree is None for member in self._members):
+            self._check_retiring({}, self._clock(), fence=False)
+            if all(member.tree is None for member in self._members + self._retiring):
                 break
             await asyncio.sleep(self.watch_seconds)
         await asyncio.gather(*list(self._reaping))
@@ -248,6 +449,6 @@ class GatewayWorkers:
 
     def kill(self) -> None:
         """End every worker now (a second signal while draining)."""
-        for member in self._members:
+        for member in self._members + self._retiring:
             if member.tree is not None:
                 member.tree.kill()

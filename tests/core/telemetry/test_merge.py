@@ -73,3 +73,19 @@ def test_a_non_finite_sample_does_not_travel():
     registry.gauge("g", "g", ("k",), lambda: [({"k": "a"}, math.nan), ({"k": "b"}, 1.0)])
     [family] = MetricFamilies.of(registry).families
     assert [s.labels for s in family.samples] == [(Label("k", "b"),)]
+
+
+def test_retired_sums_keep_counters_and_histograms_but_not_gauges():
+    from omnia_infer.core.telemetry.merge import RetiredSums
+
+    registry = MetricRegistry()
+    registry.counter("c_total", "c", ("route",)).inc(route="/a")
+    registry.histogram("h_seconds", "h", buckets=(1.0,)).observe(0.5)
+    registry.gauge("g", "g", (), lambda: [({}, 7.0)])
+    retired = RetiredSums()
+    assert retired.families().families == ()
+    retired.add(MetricFamilies.of(registry))
+    retired.add(MetricFamilies.of(registry))  # a second worker ended with the same counts
+    text = MergedExposition.render(MetricRegistry(), [retired.families()])
+    assert 'c_total{route="/a"} 2.0' in text and "h_seconds_count 2.0" in text
+    assert "\ng " not in text and not text.startswith("g ")

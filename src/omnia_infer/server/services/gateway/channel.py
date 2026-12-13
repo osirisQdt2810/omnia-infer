@@ -6,9 +6,11 @@ version, or it is closed (the worker exits 2). Each worker's ``Admit`` goes to t
 :class:`~omnia_infer.inference.serving.broker.AdmissionBroker`, ``Resolve`` and ``Ensure`` to the
 model resolver, and the answers come back on the same stream, in the order they are ready.
 Every second each worker is pinged; its last ``Pong`` is what the fleet fences it by. A scrape
-pulls every ready worker's metrics, within a second; a worker that misses it is skipped and
-counted. Once a stream ends (or breaks the framing), its worker is forgotten: the broker releases
-everything it held, and :attr:`GatewayChannel.on_forget` drops its quota holdings.
+pulls every ready worker's metrics, within a second; a worker that misses it is counted, and
+shows what it last showed. Once a stream ends (or breaks the framing), its worker is forgotten:
+the broker releases everything it held, :attr:`GatewayChannel.on_forget` drops its quota
+holdings, and what it last showed of its counters is kept (``RetiredSums``), so a merged counter
+never goes down across a kill or a recycle (1.0).
 
 Holds: ``WorkerSession`` (one worker's stream) and ``GatewayChannel``.
 """
@@ -25,7 +27,7 @@ from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.envelope import Envelope, EnvelopeError, FrameTooLarge
 from omnia_infer.core.errors import InferFailure, retry_after_of
-from omnia_infer.core.telemetry.merge import Label, MetricFamilies
+from omnia_infer.core.telemetry.merge import Label, MetricFamilies, RetiredSums
 from omnia_infer.core.wire import UINT32_MAX, WireError
 from omnia_infer.inference.serving.gateway.frames import HotFrames
 from omnia_infer.inference.serving.gateway.messages import (
@@ -77,6 +79,8 @@ class WorkerSession:
         self.tasks: set[asyncio.Task] = set()
         #: Metrics pulls waiting for its snapshot: call -> future.
         self.pulls: dict[int, asyncio.Future] = {}
+        #: What it answered its last pull (shown for it when it misses one, kept once it ends).
+        self.last_metrics: Optional[MetricFamilies] = None
 
     def send(self, message: Any) -> None:
         """Queue ``message`` as a frame; nothing once the stream is closed."""
@@ -129,6 +133,8 @@ class GatewayChannel:
         self._server: Optional[asyncio.Server] = None
         self._pull = 0
         self._ping = 0
+        #: What forgotten workers last showed of their counters and histograms.
+        self._retired = RetiredSums()
 
     # --- lifecycle -----------------------------------------------------------------------------
     async def start(self) -> int:
@@ -164,6 +170,13 @@ class GatewayChannel:
             session.draining = True
             session.send(Drain())
 
+    def drain(self, worker_id: str) -> None:
+        """Tell ``worker_id`` to drain (a recycle replaced it); nothing for one not connected."""
+        session = self._sessions.get(worker_id)
+        if session is not None and not session.draining:
+            session.draining = True
+            session.send(Drain())
+
     def forget(self, worker_id: str) -> None:
         """``worker_id`` is gone: its stream closed, everything it held released, its quota
         holdings dropped. Nothing for a worker it does not hold."""
@@ -171,14 +184,17 @@ class GatewayChannel:
         if session is None:
             return
         session.close()
+        if session.last_metrics is not None:
+            self._retired.add(session.last_metrics)
         released = self._broker.forget(worker_id)
         self.on_forget(worker_id)
         _LOG.info("gateway worker %s forgotten (%d ticket(s) released)", worker_id, released)
 
     async def families(self) -> list[MetricFamilies]:
-        """Every ready worker's metrics, pulled now; a worker that has not answered within
-        :attr:`pull_seconds` is skipped (and counted)."""
-        pulls = []
+        """Every ready worker's metrics, pulled now (one that has not answered within
+        :attr:`pull_seconds` counted, and shown as it last answered), then what forgotten
+        workers last showed of their counters."""
+        pulls: dict[asyncio.Future, WorkerSession] = {}
         for session in list(self._sessions.values()):
             if not session.ready or session.closed:
                 continue
@@ -186,16 +202,26 @@ class GatewayChannel:
             future = asyncio.get_running_loop().create_future()
             session.pulls[self._pull] = future
             session.send(MetricsPull(self._pull))
-            pulls.append(future)
+            pulls[future] = session
+        retired = self._retired.families()
+        tail = [retired] if retired.families else []
         if not pulls:
-            return []
+            return tail
         done, pending = await asyncio.wait(pulls, timeout=self.pull_seconds)
         for future in pending:
             future.cancel()
-        missed = len(pending) + sum(1 for f in done if f.cancelled())
+        found: list[MetricFamilies] = []
+        missed = 0
+        for future, session in pulls.items():
+            if future in done and not future.cancelled():
+                session.last_metrics = future.result()
+            else:
+                missed += 1
+            if session.last_metrics is not None:
+                found.append(session.last_metrics)
         if missed and self._metrics is not None:
             self._metrics.missed(missed)
-        return [f.result() for f in done if not f.cancelled()]
+        return found + tail
 
     # --- one stream ----------------------------------------------------------------------------
     async def _connection(self, reader: asyncio.StreamReader,

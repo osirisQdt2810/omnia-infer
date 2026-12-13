@@ -1,8 +1,10 @@
 """``GatewayWorkers``: N workers spawned with the secret and the log format in their environment
 (never in argv) and the listening socket's descriptor alone; an exit forgotten at once and
 started again after a backoff that doubles and resets once the worker is ready; a silent worker
-fenced; a drain told and waited for, a kill when a second signal comes. Processes are stand-ins
-on a fake clock here; the cluster and chaos tests run real ones."""
+fenced; a drain told and waited for, a kill when a second signal comes; a recycle (ids that
+alternate, each replacement ready before the old worker drains, an abort when one never is) and
+the Windows rule (any exit rebinds the socket and replaces every worker, once). Processes are
+stand-ins on a fake clock here; the cluster and chaos tests run real ones."""
 
 from __future__ import annotations
 
@@ -64,6 +66,7 @@ class Channel:
         self.ready_ids: set[str] = set()
         self.forgotten: list[str] = []
         self.drained = 0
+        self.told: list[str] = []
 
     def connected(self):
         return dict(self.pongs)
@@ -79,6 +82,9 @@ class Channel:
     def drain_all(self):
         self.drained += 1
 
+    def drain(self, worker_id):
+        self.told.append(worker_id)
+
     def hello(self, worker_id, ready=True):
         self.pongs[worker_id] = self.clock()
         if ready:
@@ -86,8 +92,17 @@ class Channel:
 
 
 class Listener:
+    def __init__(self, fd: int = 17, fail: bool = False) -> None:
+        self.fd, self.fail, self.closed = fd, fail, False
+
     def inherit_fd(self):
-        return 17
+        return self.fd
+
+    async def renew(self, *, within):
+        self.closed = True
+        if self.fail:
+            raise OSError("the port is taken")
+        return Listener(self.fd + 1)
 
 
 @pytest.fixture(autouse=True)
@@ -100,13 +115,14 @@ async def _end(fleet: GatewayWorkers) -> None:
     await fleet.drain()
 
 
-def _fleet(count: int = 2):
+def _fleet(count: int = 2, *, rebind_on_exit: bool = False, listener=None):
     clock = Clock()
     channel = Channel(clock)
     metrics = GatewayProcessMetrics(MetricRegistry(), "supervisor", supervisor=True)
     fleet = GatewayWorkers(count, lambda spec: ["gateway", "--worker-id", spec.worker_id],
-                           channel, Listener(), secret=SECRET, log_format="json",
-                           metrics=metrics, process_tree=FakeTree, clock=clock)
+                           channel, listener or Listener(), secret=SECRET, log_format="json",
+                           metrics=metrics, process_tree=FakeTree, clock=clock,
+                           rebind_on_exit=rebind_on_exit)
     return fleet, channel, clock, metrics
 
 
@@ -217,3 +233,168 @@ async def test_kill_ends_every_worker_at_once():
     fleet.kill()
     assert all(tree.killed for tree in FakeTree.launched)
     await fleet.drain()
+
+
+def _ids(trees) -> list[str]:
+    return [tree.argv[-1] for tree in trees]
+
+
+async def _turns(n: int = 3) -> None:
+    for _ in range(n):
+        await asyncio.sleep(0)
+
+
+async def _ready_when_started(fleet, channel, worker_id):
+    """Wait (loop turns) until ``worker_id`` is started, then say it is ready."""
+    while worker_id not in _ids(FakeTree.launched):
+        await asyncio.sleep(0)
+    channel.hello(worker_id)
+
+
+def test_ids_alternate_within_their_slot():
+    from omnia_infer.server.bootstrap.gateway.fleet import GatewayWorkerSpec
+
+    assert GatewayWorkerSpec("gw-1").alternate(3).worker_id == "gw-4"
+    assert GatewayWorkerSpec("gw-4").alternate(3).worker_id == "gw-1"
+    assert GatewayWorkerSpec("gw-0").alternate(1).worker_id == "gw-1"
+
+
+async def test_a_recycle_starts_each_replacement_and_drains_the_old_one_once_it_is_ready(
+        monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, metrics = _fleet(2)
+    await fleet.start()
+    for worker_id in ("gw-0", "gw-1"):
+        channel.hello(worker_id)
+    task = fleet.begin_recycle()
+    await _turns()
+    assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-2"] and channel.told == []
+    with pytest.raises(RuntimeError, match="busy"):
+        fleet.begin_recycle()
+    channel.hello("gw-2")  # ready: only now is gw-0 told to drain
+    await _ready_when_started(fleet, channel, "gw-3")
+    assert await task == 2
+    assert channel.told == ["gw-0", "gw-1"] and [s.worker_id for s in fleet.specs] == \
+        ["gw-2", "gw-3"]
+    assert fleet.counts() == {"ready": 2, "starting": 0, "draining": 2} and fleet.recycling
+    FakeTree.launched[0].code = FakeTree.launched[1].code = 0
+    fleet.check()  # the old ones exit: forgotten, never started again
+    assert channel.forgotten == ["gw-0", "gw-1"] and not fleet.recycling
+    assert fleet.counts() == {"ready": 2, "starting": 0, "draining": 0}
+    assert metrics._restarts.samples() == [({"reason": "recycled"}, 2.0)]
+    fleet.begin_recycle()  # a second recycle is allowed now (the drain below stops it)
+    await _end(fleet)
+
+
+async def test_a_replacement_never_ready_aborts_the_recycle_and_keeps_the_old_worker(
+        monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, clock, metrics = _fleet(2)
+    await fleet.start()
+    for worker_id in ("gw-0", "gw-1"):
+        channel.hello(worker_id)
+    task = fleet.begin_recycle()
+    await _turns()
+    clock.now += GatewayWorkers.ready_seconds + 1
+    for worker_id in ("gw-0", "gw-1"):
+        channel.hello(worker_id)  # still answering pings
+    assert await task == 0
+    replacement = FakeTree.launched[2]
+    assert replacement.killed and channel.told == []
+    assert [s.worker_id for s in fleet.specs] == ["gw-0", "gw-1"]
+    assert metrics._restarts.samples() == []
+    await _end(fleet)
+
+
+async def test_a_replacement_that_exits_aborts_too(monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(1)
+    await fleet.start()
+    channel.hello("gw-0")
+    task = fleet.begin_recycle()
+    await _turns()
+    FakeTree.launched[1].code = 1
+    assert await task == 0 and [s.worker_id for s in fleet.specs] == ["gw-0"]
+    await _end(fleet)
+
+
+async def test_a_drain_during_a_recycle_stops_it_and_waits_for_every_worker(monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(1)
+    await fleet.start()
+    channel.hello("gw-0")
+    fleet.begin_recycle()
+    await _turns()
+    FakeTree.launched[0].code = 0
+    for tree in FakeTree.launched[1:]:
+        tree.code = 0
+    await fleet.drain()
+    assert FakeTree.launched[1].killed  # the replacement never taken
+    with pytest.raises(RuntimeError, match="busy"):
+        fleet.begin_recycle()
+
+
+async def test_on_windows_any_exit_rebinds_once_and_replaces_every_worker(monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    first_socket = Listener()
+    fleet, channel, _clock, metrics = _fleet(3, rebind_on_exit=True, listener=first_socket)
+    await fleet.start()
+    for worker_id in ("gw-0", "gw-1", "gw-2"):
+        channel.hello(worker_id)
+    FakeTree.launched[1].code = 1  # a crash
+    fleet.check()
+    FakeTree.launched[2].code = 1  # another, while the rebind runs: ignored
+    fleet.check()
+    await _turns(5)
+    assert first_socket.closed and fleet.listener is not first_socket
+    assert _ids(FakeTree.launched[3:]) == ["gw-3", "gw-4", "gw-5"]
+    assert all(tree.pass_fds == (18,) for tree in FakeTree.launched[3:])  # the new socket
+    assert channel.told == ["gw-0"]  # the one still alive drains
+    assert metrics._restarts.samples() == [({"reason": "rebound"}, 3.0)]
+    FakeTree.launched[0].code = 0
+    fleet.check()
+    assert len(FakeTree.launched) == 6  # old workers are never started again
+    await _end(fleet)
+
+
+async def test_a_rebind_that_cannot_bind_again_reports_the_lost_socket(monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_exit=True,
+                                              listener=Listener(fail=True))
+    lost: list[BaseException] = []
+    fleet.on_socket_lost = lost.append
+    await fleet.start()
+    FakeTree.launched[0].code = 1
+    fleet.check()
+    await _turns(5)
+    assert len(lost) == 1 and isinstance(lost[0], OSError)
+    assert len(FakeTree.launched) == 2  # nothing started on no socket
+    await _end(fleet)
+
+
+async def test_a_rebind_cuts_short_a_rolling_recycle(monkeypatch):
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_exit=True)
+    await fleet.start()
+    for worker_id in ("gw-0", "gw-1"):
+        channel.hello(worker_id)
+    fleet.begin_recycle()
+    await _turns()
+    unready = FakeTree.launched[2]
+    FakeTree.launched[1].code = 1
+    fleet.check()
+    await _turns(6)
+    assert unready.killed
+    assert _ids(FakeTree.launched[3:]) == ["gw-2", "gw-3"]
+    await _end(fleet)
+
+
+async def test_posix_keeps_one_restart_per_exit():
+    fleet, _channel, clock, _metrics = _fleet(2, rebind_on_exit=False)
+    await fleet.start()
+    FakeTree.launched[0].code = 4  # its listener lost: on POSIX the descriptor is still good
+    fleet.check()
+    clock.now += GatewayWorkers.restart_seconds
+    fleet.check()
+    assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-0"]
+    await _end(fleet)

@@ -1,7 +1,9 @@
 """The operator's views of the running server.
 
-Holds: ``ControlRouter`` (``GET /admin/status``, ``POST /admin/warm``, ``/admin/stop``, and
-``GET /admin/routes``: admin scope, not in the client, an operator's view of the route table)
+Holds: ``ControlRouter`` (``GET /admin/status``, ``POST /admin/warm``, ``/admin/stop``,
+``GET /admin/routes``: admin scope, not in the client, an operator's view of the route table,
+and ``POST /admin/gateway/recycle``: admin scope, not in the client, the gateway workers
+replaced one at a time)
 and ``NodesRouter`` (``GET /admin/nodes``, admin scope: a cluster's other machines; not in the
 client, its shape free to grow)."""
 
@@ -29,6 +31,9 @@ class ControlRouter:
         router.add_api_route("/admin/stop", self.stop, methods=["POST"])
         router.add_api_route("/admin/routes", self.routes, methods=["GET"],
                              response_model=dict, summary="The route table (admin)")
+        router.add_api_route("/admin/gateway/recycle", self.recycle, methods=["POST"],
+                             status_code=202, response_model=dict,
+                             summary="Replace the gateway workers one at a time (admin)")
         return router
 
     async def status(self, request: Request) -> ServerStatus:
@@ -51,6 +56,12 @@ class ControlRouter:
         """The route table now: every model and mode, its replicas in order (their state, node,
         device and engine gauges), its routing profile and admission limits."""
         return self.control.routes()
+
+    async def recycle(self) -> dict:
+        """Begin replacing every gateway worker, one at a time: each replacement started and
+        ready before the worker it replaces is told to drain, so no request fails. ``409
+        busy`` while one runs or the server stops; ``501 not_configured`` with one process."""
+        return {"recycling": self.control.recycle()}
 
 
 class NodesRouter:

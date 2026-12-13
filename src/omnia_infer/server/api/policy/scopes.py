@@ -24,6 +24,7 @@ _TABLE: tuple[tuple[str, str, Permission], ...] = (
     ("GET", "/admin/*", Permission.MODELS_READ),
     ("GET", "/admin/nodes", Permission.CLUSTER_ADMIN),    # a cluster's machines
     ("GET", "/admin/routes", Permission.CLUSTER_ADMIN),   # the route table
+    ("POST", "/admin/gateway/recycle", Permission.CLUSTER_ADMIN),  # the gateway workers
     ("GET", "/admin/tenants/*", Permission.CLUSTER_ADMIN),  # who shares the server, and usage
     ("PUT", "/admin/tenants/*", Permission.CLUSTER_ADMIN),
     ("DELETE", "/admin/tenants/*", Permission.CLUSTER_ADMIN),
