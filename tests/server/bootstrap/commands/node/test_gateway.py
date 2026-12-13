@@ -278,3 +278,28 @@ async def test_a_drain_told_before_uvicorn_started_stops_it_still():
     server = uvicorn.Server(uvicorn.Config(lambda scope, receive, send: None))
     await worker._settle(server)
     assert server.should_exit and worker._draining
+
+
+def test_on_windows_a_worker_runs_on_the_selector_loop(monkeypatch):
+    """The proactor loop would tie the shared socket to one worker's completion port (only one
+    could accept; a killed one broke the socket): on Windows a worker runs on the selector
+    loop. Elsewhere asyncio's default."""
+    made: list[object] = []
+
+    class Loop(asyncio.SelectorEventLoop):
+        def __init__(self) -> None:
+            super().__init__()
+            made.append(self)
+
+    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+
+    async def ran() -> int:
+        return 7 if made and asyncio.get_running_loop() is made[0] else 1
+
+    monkeypatch.setattr(worker, "_run", ran)
+    monkeypatch.setattr(asyncio, "SelectorEventLoop", Loop)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert worker.run() == 7 and made[0].is_closed()
+    monkeypatch.setattr(sys, "platform", "linux")
+    made.clear()
+    assert worker.run() == 1 and made == []

@@ -12,10 +12,10 @@ socket, then waits with no bound for every worker to finish and exit (its own li
 serving them), and only then closes the channel and stops the agents and models (the container's
 shutdown); a second signal kills the workers.
 
-``POST /admin/gateway/recycle`` replaces the workers one at a time (1.0, D36). Where a worker's
-exit rebinds the socket (Windows), the workers are started on whichever socket is current, and a
-rebind that cannot bind the address again ends the server with exit 3 (``PORT_IN_USE``), after
-a drain, so its service manager starts it again.
+``POST /admin/gateway/recycle`` replaces the workers one at a time (1.0, D36). Where a worker
+that lost its listener rebinds the socket (Windows), the workers are started on whichever socket
+is current, and a rebind that cannot bind the address again ends the server with exit 3
+(``PORT_IN_USE``), after a drain, so its service manager starts it again.
 
 Holds: ``MultiProcessGateway``.
 """

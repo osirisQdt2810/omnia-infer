@@ -327,15 +327,12 @@ there.
   (after 1 second, then longer if it keeps crashing, up to 30 seconds).
 - **To replace the workers without a restart,** send `POST /admin/gateway/recycle` with an admin
   token: they are replaced one at a time, each new one taking connections before the one it
-  replaces stops, so no request fails (on Windows all at once, as after a crash, below)
-  ([upgrading](upgrading.md#a-server-with-gateway-workers)).
+  replaces stops, so no request fails ([upgrading](upgrading.md#a-server-with-gateway-workers)).
 - **A client that keeps one connection stays on one worker.** A few heavy clients that each hold
   a single connection can leave the workers uneven; many clients spread out evenly.
-- **On Windows, a crashed worker replaces them all.** There, when one worker crashes or is
-  stopped from Task Manager, omnia-infer opens its port again and starts every worker anew
-  (since 1.0; before, the other workers could stop taking connections). The requests the workers
-  were answering finish; connections waiting at that moment are reset, and new ones wait a
-  second or two.
+- **On Windows, each worker takes up to about 250 requests at once.** Use more workers for more.
+  Since 1.0 every worker there takes connections and a crashed one is started again like
+  anywhere else (before, only one took connections, and once it crashed the others could not).
 - **Leave it at 1 on a desktop.** Omnia on your own computer sends a few requests at a time: one
   process is the fastest there, and it is what Omnia starts.
 

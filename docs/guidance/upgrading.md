@@ -40,9 +40,7 @@ curl -X POST -H "Authorization: Bearer <admin token>" http://127.0.0.1:8721/admi
 
 It answers `202` at once and replaces one worker after another; each new worker starts taking
 connections before the one it replaces stops, so no request fails. `409` means a replacement is
-already running (or the server is stopping): wait a minute and ask again. On Windows the workers
-are replaced all at once instead, on a newly opened port: requests being answered finish, but
-connections waiting at that moment are reset and new ones wait a second or two.
+already running (or the server is stopping): wait a minute and ask again.
 
 ## A gateway and other GPU machines
 

@@ -120,8 +120,20 @@ class GatewayWorkerProcess:
         self._draining = False
 
     def run(self) -> int:
-        """Until drained, or its supervisor is gone; the exit code."""
-        return asyncio.run(self._run())
+        """Until drained, or its supervisor is gone; the exit code. On Windows on the selector
+        loop: the default proactor ties the shared socket to one process's completion port, so
+        only one worker could accept on it (the others' first accept fails, "WinError 87"), and
+        a worker killed with an overlapped accept pending broke the socket for the rest."""
+        if sys.platform != "win32":
+            return asyncio.run(self._run())
+        loop = asyncio.SelectorEventLoop()
+        asyncio.set_event_loop(loop)
+        try:
+            return loop.run_until_complete(self._run())
+        finally:
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            asyncio.set_event_loop(None)
+            loop.close()
 
     async def _run(self) -> int:
         import omnia_infer

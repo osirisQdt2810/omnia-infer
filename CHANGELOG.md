@@ -12,9 +12,8 @@ upgraded one at a time with no failed request. A desktop is unchanged.
 ### Added
 
 - **`POST /admin/gateway/recycle`** (admin token): replaces the gateway workers one at a time,
-  each replacement ready before the worker it replaces stops taking connections (on Windows all
-  at once on a newly opened port, as after a crash, below); `409 busy` while one runs, `501
-  not_configured` with one process.
+  each replacement ready before the worker it replaces stops taking connections; `409 busy`
+  while one runs, `501 not_configured` with one process.
 - **Agent drain:** a node agent told to stop (`SIGTERM`; `CTRL_BREAK` on Windows) drains first:
   nothing new is placed on it, its models' requests go to copies elsewhere (one is started on a
   free GPU when there is one), each of its copies is unloaded once idle, and it exits once it
@@ -45,11 +44,13 @@ upgraded one at a time with no failed request. A desktop is unchanged.
 
 ### Fixed
 
-- **Windows with gateway workers:** a worker that crashed while waiting for a connection could
-  leave every other worker unable to accept until omnia-infer was restarted. Now any worker's
-  exit makes the supervisor bind the socket again and start every worker on it; connections
-  queued on the old socket are reset, and new ones wait about a second or two. `serve` no longer
-  warns about workers on Windows.
+- **Windows with gateway workers:** only one worker ever took connections there, and once it
+  crashed none could until omnia-infer was restarted (asyncio's default Windows loop ties the
+  shared socket to one process). The workers now run on the selector loop on Windows: every worker
+  takes connections, and a crashed one is simply started again, as on Linux and macOS. A worker
+  that still loses its listener exits 4, and the server then opens its port again and starts every
+  worker anew. `serve` no longer warns about workers on Windows. Each Windows worker watches at
+  most 512 sockets (about 250 requests at once): use more workers for more.
 - **The tokenizer lanes** (0.19's review): a `--chat-template-content-format` launch argument
   leaves tokenising to the engine; keys from a tokenizer turned off while a job waited are not
   used; lanes starting together share one listener; a warm-up obeys the lane depth and a failed
@@ -89,11 +90,10 @@ upgraded one at a time with no failed request. A desktop is unchanged.
 - **N = 1 against 0.19.0** (the overhead rig, the median of 3 interleaved runs each): on a quiet
   laptop, TTFT added p50 −0.06 ms and gateway CPU −0.9%; on a loaded server, −0.3 ms and −3.8%.
   A desktop's answers are unchanged, byte for byte (the recorded session).
-- **CI:** a recycle under 64 clients and a rolling upgrade of two node agents over fake engines
-  fail no request (POSIX); a killed worker is recovered on every OS (Windows: by binding the
-  socket again). CI's Windows runner reproduced the poisoning's mechanism: one worker closing its
-  copy of the shared socket made the others' pending accepts fail, which is why a recycle there
-  is a rebind.
+- **CI and a Windows machine:** a recycle under 64 clients fails no request on every OS, and a
+  rolling upgrade of two node agents over fake engines none (where a stop can be sent); a killed
+  worker is recovered by its restart on every OS (1.75 s on the Windows machine). On 0.20.0 the
+  same Windows machine showed every worker but one failing its first accept (`WinError 87`).
 
 ### Not in this release
 

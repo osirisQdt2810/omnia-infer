@@ -50,11 +50,10 @@ window, or Ctrl+C, stops it and the model with it. `http://127.0.0.1:8741/health
 no token, with `"status": "ok"` and the omnia-infer version.
 
 **More than one gateway process** (`[gateway] workers`, see
-[Use more CPU cores](managed-server.md#use-more-cpu-cores)) works on Windows too. When one of
-them crashes, omnia-infer opens its port again and starts all of them anew (since 1.0): the
-requests they were answering finish, connections waiting at that moment are reset, and new
-ones wait a second or two. Before 1.0 the other workers could stop taking connections until a
-restart.
+[Use more CPU cores](managed-server.md#use-more-cpu-cores)) works on Windows too since 1.0: every
+one of them takes connections, and one that crashes is started again while the others serve on
+(before 1.0 only one took connections, and once it crashed the others could not until a
+restart). Each takes up to about 250 requests at once: use more of them for more.
 
 ## Use it in Omnia
 

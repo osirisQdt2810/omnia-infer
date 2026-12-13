@@ -60,7 +60,7 @@ everything else.
 | 0 | Drained: told to (`Drain`), or the supervisor is gone (the channel's end). Every request it had accepted was answered first. |
 | 2 | Refused: no secret; the channel closed before `Welcome` (a wrong secret, protocol or version); 401 or 404 from `Watch` or `Lease`. Starting it again cannot help. |
 | 1 | Anything else that ended it: no route table within 5 s of `Welcome`, a socket it cannot adopt. |
-| 4 | Its listener is lost: an accept failed on the shared socket ("Accept failed on a socket", which closes the worker's copy). Every request it had accepted was answered first. On Windows the supervisor then binds the socket again and replaces every worker (1.0). |
+| 4 | Its listener is lost: an accept failed on the shared socket ("Accept failed on a socket", which closes the worker's copy). Every request it had accepted was answered first. On Windows the supervisor then binds the socket again and replaces every worker (1.0); elsewhere it is restarted, as for any exit. |
 
 ## Drain
 
@@ -71,20 +71,21 @@ exits 0. The supervisor drains every worker first when it is told to stop
 (SIGTERM, SIGHUP, `--exit-with-stdin`), waits for each to exit, and only then stops its agents
 and models. A second signal to the supervisor kills the workers.
 
-**Recycle (1.0).** `POST /admin/gateway/recycle` replaces the workers one at a time (on Windows,
-all at once by a rebind, below: there one worker closing its copy of the shared socket breaks the
-others' pending accepts): slot `i`'s
+**Recycle (1.0).** `POST /admin/gateway/recycle` replaces the workers one at a time: slot `i`'s
 replacement is started under the slot's other id, and only once it says `Ready` is the old one
 sent `Drain` (one not ready within 60 s ends the recycle, the old worker kept). No request fails:
 the old worker finishes what it accepted, the new one accepts on the same socket.
 
-**Windows rebind (1.0).** A process that dies with an overlapped accept pending can leave a shared
-socket refusing every other process's accepts. So on Windows any worker's exit (or exit 4) makes
-the supervisor send `Drain` to every worker, close its copy of the socket, bind the same address
-again (every 50 ms, for up to 30 s, while the old workers close theirs), and start N new workers
-under their slots' other ids, given the new socket in `Welcome`. Old workers are never started
-again; one that goes silent is killed. If the address cannot be bound again in 30 s the
-supervisor drains and exits 3 (`PORT_IN_USE`). POSIX keeps one restart per exit.
+**Windows (1.0).** A worker must accept on the shared socket by readiness (`select`), never with
+overlapped `AcceptEx` through a completion port: that ties the socket to the first process's
+port, so only one worker could accept, and once it died none could (0.18's broken socket).
+omnia-infer's own worker runs on asyncio's selector loop there. If a worker still loses its
+listener it exits 4, and on Windows the supervisor then sends `Drain` to every worker, closes its
+copy of the socket, binds the same address again (every 50 ms, for up to 30 s, while the old
+workers close theirs) and starts N new workers under their slots' other ids, given the new socket
+in `Welcome`; old workers are never started again. If the address cannot be bound again in 30 s
+the supervisor drains and exits 3 (`PORT_IN_USE`). Any other exit restarts that worker alone, on
+every OS.
 
 ## Liveness
 
@@ -94,7 +95,7 @@ supervisor drains and exits 3 (`PORT_IN_USE`). POSIX keeps one restart per exit.
 - A worker that exits, or whose stream ends, is forgotten at once: every ticket it held is
   released, every stream it relayed is ended, and its quota holdings are dropped. Only the
   connections it had accepted fail. It is started again after 1 s, doubling to 30 s while it
-  keeps failing before it says `Ready` (on Windows every worker is replaced instead: above).
+  keeps failing before it says `Ready` (exit 4 on Windows replaces every worker instead: above).
 - Its version must equal the supervisor's, and its protocol be 1.
 - POSIX: each worker runs in a session of its own (a terminal's SIGINT reaches only the
   supervisor) and is given the listening socket's descriptor alone. Windows: each runs in the
