@@ -552,3 +552,41 @@ async def test_a_replacement_that_said_ready_then_exited_is_not_handed_over_to(m
     assert await task == 0 and channel.told == []
     assert [s.worker_id for s in fleet.specs] == ["gw-0"]
     await _end(fleet)
+
+
+async def test_a_stall_of_the_supervisor_itself_fences_nobody(monkeypatch):
+    """Its own look came late (its loop stalled, as on a starved runner): the pongs it has not
+    read are no worker's fault, so the silence counts from when it resumed."""
+    fleet, channel, clock, _metrics = _fleet(2)
+    await fleet.start()
+    for worker_id in ("gw-0", "gw-1"):
+        channel.hello(worker_id)
+    fleet.check()
+    clock.now += GatewayWorkers.fence_seconds * 2  # stalled
+    fleet.check()
+    clock.now += 1.0
+    fleet.check()
+    assert not any(tree.killed for tree in FakeTree.launched)
+    for _ in range(int(GatewayWorkers.fence_seconds / 0.25) + 1):  # ticking, still silent
+        clock.now += 0.25
+        fleet.check()
+    assert all(tree.killed for tree in FakeTree.launched)
+    await _end(fleet)
+
+
+async def test_a_replacement_that_loses_its_listener_before_the_handoff_rebinds(monkeypatch):
+    """Review: the recycle keeps the old worker, and on Windows starts the rebind its exit 4
+    asks for once the recycle has ended."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    first_socket = Listener()
+    fleet, channel, _clock, _metrics = _fleet(1, rebind_on_lost=True, listener=first_socket)
+    await fleet.start()
+    channel.hello("gw-0")
+    task = fleet.begin_recycle()
+    await _turns()
+    FakeTree.launched[1].code = 4
+    assert await task == 0
+    await _turns(5)
+    assert first_socket.closed and channel.told == ["gw-0"]
+    assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-1"]
+    await _end(fleet)

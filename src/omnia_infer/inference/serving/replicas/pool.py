@@ -435,7 +435,7 @@ class WorkerPool:
                 request.chunks or TokenizeCall.given_tokens(path, body) is not None):
             return request
         pairs = [(w, q) for w, q in zip(self._workers, self._queues, strict=True)
-                 if w.running and not w.starting and w.launch_spec is not None
+                 if w.running and not w.starting and not w.retiring and w.launch_spec is not None
                  and w.launch_spec.kv_events is not None
                  and w.launch_spec.kv_events.tokenize_path]
         size = self.chooser.memory.kv.block_tokens([self._key(w) for w, _q in pairs])

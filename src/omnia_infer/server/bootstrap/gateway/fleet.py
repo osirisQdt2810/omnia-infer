@@ -124,6 +124,9 @@ class GatewayWorkers:
         #: Workers told to drain by a recycle, until they exit; never started again.
         self._retiring: list[_Member] = []
         self._recycling: Optional[asyncio.Task] = None
+        #: When the watch last looked, and when it resumed after this process stalled.
+        self._last_check: Optional[float] = None
+        self._resumed_at = float("-inf")
         #: The recycle under way is a rebind.
         self._rebinding = False
         self._rebind_on_lost = rebind_on_lost
@@ -222,7 +225,16 @@ class GatewayWorkers:
         """Look at every worker once: start one whose restart is due, forget and schedule one
         that exited, and fence one that has gone silent (or never connected)."""
         now = self._clock()
-        connected, ready = self._channel.connected(), self._channel.ready()
+        # This process stalled (its own look came late): the pongs it has not read yet are no
+        # worker's fault, so the silence counts from now on.
+        if self._last_check is not None and now - self._last_check > self.fence_seconds / 2:
+            _LOG.warning("the supervisor's loop stalled %.1fs: fencing counts from now",
+                         now - self._last_check)
+            self._resumed_at = now
+        self._last_check = now
+        connected = {worker_id: max(last, self._resumed_at)
+                     for worker_id, last in self._channel.connected().items()}
+        ready = self._channel.ready()
         self._check_retiring(connected, now)
         for member in self._members:
             worker_id = member.spec.worker_id
@@ -350,10 +362,14 @@ class GatewayWorkers:
                 self._abandon(new)
                 raise
             if not ready:
-                _LOG.warning("gateway worker %s was not ready within %.0fs: the recycle stops, "
-                             "%s kept", new.spec.worker_id, self.ready_seconds,
-                             old.spec.worker_id)
+                code = new.tree.poll() if new.tree is not None else None
+                _LOG.warning("gateway worker %s did not become ready (code %s): the recycle "
+                             "stops, %s kept", new.spec.worker_id, code, old.spec.worker_id)
                 self._abandon(new)
+                if code == LISTENER_LOST and self._rebind_on_lost:
+                    # Its listener is lost before it served: the socket may need renewing, which
+                    # a rebind does once this recycle has ended.
+                    asyncio.get_running_loop().call_soon(self._begin, True)
                 break
             new.was_ready = True
             self._members[index] = new
