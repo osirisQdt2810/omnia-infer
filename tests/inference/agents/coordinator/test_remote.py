@@ -219,10 +219,12 @@ def test_a_draining_agents_devices_take_nothing_and_are_named_as_draining():
     session = directory.session("gpu-b")
     agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
     assert agent.draining() == frozenset() and not session.draining
+    early = agent.accepts("vllm", "m", "gpu")  # a placement waiting its turn: read when it runs
     reports = (SliceReport("nvidia", (DeviceReport(gpu(0), gpu(0).eligibility(True)),)),)
     directory.report(Report("gpu-b", session.epoch, (), Snapshot(
         reports, installed=session.installed(), draining=True)), node="gpu-b")
     assert session.draining and agent.draining() == frozenset({"gpu-b/nvidia:0"})
+    assert [early(d.device) for d in agent.inventory("nvidia").devices] == [True, False]
     accepts = agent.accepts("vllm", "m", "gpu")
     assert [accepts(d.device) for d in agent.inventory("nvidia").devices] == [True, False]
     directory.lose("gpu-b", "exited")

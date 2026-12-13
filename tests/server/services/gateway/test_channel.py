@@ -335,3 +335,17 @@ async def test_a_workers_last_metrics_sent_before_bye_are_kept_once_it_is_gone(c
     worker.close()
     await _until(lambda: channel.forgotten == ["gw-0"])
     assert [f.families for f in await channel.families()] == [(counter,)]
+
+
+async def test_a_snapshot_is_kept_as_it_arrives_even_if_the_worker_goes_at_once(channel):
+    """Review: what a worker answered is its last metrics from the moment it arrives, so a
+    worker that goes right after answering keeps its newest counts."""
+    worker = await Worker.connect(channel.port)
+    await worker.read()
+    worker.send(Ready())
+    await _until(lambda: channel.ready() == {"gw-0"})
+    counter = MetricFamily("x_total", "x", "counter", (MetricSample("x_total", (), 7.0),))
+    worker.send(MetricsSnapshot(41, (counter,)))  # a pull's answer, the scrape not yet back
+    worker.close()
+    await _until(lambda: channel.forgotten == ["gw-0"])
+    assert [f.families for f in await channel.families()] == [(counter,)]

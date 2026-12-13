@@ -77,10 +77,9 @@ class RemoteAgent(SupervisingAgent):
         engine :attr:`local_only`)."""
         local_only = self._local_only(engine)
         here = self._local_holds(engine, mode, model)
-        draining = self.directory.draining()
 
         def accepted(device: "Device") -> bool:
-            if device.id in draining:
+            if device.id in self.directory.draining():  # now: a placement may wait its turn
                 return False
             if not device.node:
                 return here

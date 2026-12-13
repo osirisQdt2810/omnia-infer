@@ -105,3 +105,40 @@ async def test_every_replica_retiring_a_request_waits_for_the_spare(tmp_path, mo
     fakes.ready["m"].set()
     worker, _queue = await picking
     assert worker is pool.workers[1] and worker.device.id == "nvidia:5"
+
+
+async def test_a_replica_still_starting_on_a_draining_device_retires_and_is_not_joined(
+        tmp_path, monkeypatch):
+    """Review: a start accepted before the drain is retired too: a request does not join it
+    (it is started elsewhere), and it is never unloaded while it starts."""
+    fakes = FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path)
+    fakes.hold(fakes.ready, "m")
+    first, _queue = pool._new_replica()
+    first.begin(CountingPlace(index=0), pool.load_wait_seconds)
+    await until(lambda: first.device is not None)
+    assert pool.retire(frozenset({"nvidia:0"}), None) == 1 and first.retiring
+    await asyncio.sleep(0)
+    assert fakes.unloaded == []  # starting: not unloaded
+    picking = asyncio.ensure_future(pool.pick(CountingPlace(index=4), None, RouteRequest()))
+    await until(lambda: len(pool.workers) == 2)
+    fakes.ready["m"].set()
+    worker, _queue = await picking
+    assert worker is pool.workers[1] and worker.device.id == "nvidia:4"
+
+
+async def test_a_stand_in_that_finds_no_seat_leaves_its_waiters_to_a_plain_placement(
+        tmp_path, monkeypatch):
+    """Review: a request that joined a retiring replica's stand-in is placed plainly when the
+    stand-in's best-effort seat fails, not refused."""
+    from omnia_infer.core.errors import Busy
+
+    fakes = FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, replicas=1)
+    await _running(pool, 0)
+    pool.workers[0].streams = 1
+    pool.retire(frozenset({"nvidia:0"}), CountingPlace(error=Busy("no free GPU")))
+    assert pool.workers[1].starting  # the stand-in: a request joins it
+    worker, _queue = await pool.pick(CountingPlace(index=6), None, RouteRequest())
+    assert worker.device.id == "nvidia:6" and worker is pool.workers[1]
+    assert fakes.launched[-1][1] == "nvidia:6"

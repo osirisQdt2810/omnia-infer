@@ -266,3 +266,15 @@ def test_an_accept_failing_once_it_drains_is_expected_not_a_lost_listener():
     worker._draining = True
     worker.loop_failed(None, {"message": "Accept failed on a socket"})
     assert not worker.listener_lost
+
+
+async def test_a_drain_told_before_uvicorn_started_stops_it_still():
+    """Review: a Drain the channel replays while the worker waits for its first table settles
+    before uvicorn has any listener: it must still stop it."""
+    import uvicorn
+
+    worker = GatewayWorkerProcess.__new__(GatewayWorkerProcess)
+    worker._draining = False
+    server = uvicorn.Server(uvicorn.Config(lambda scope, receive, send: None))
+    await worker._settle(server)
+    assert server.should_exit and worker._draining

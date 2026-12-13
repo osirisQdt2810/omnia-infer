@@ -421,3 +421,20 @@ async def test_on_windows_a_recycle_is_a_rebind(monkeypatch):
     assert _ids(FakeTree.launched[2:]) == ["gw-2", "gw-3"]
     assert metrics._restarts.samples() == [({"reason": "rebound"}, 2.0)]
     await _end(fleet)
+
+
+async def test_a_replacement_that_cannot_launch_stops_the_recycle_not_the_server(monkeypatch):
+    """Review: a launch error is not a lost socket: the workers stay, nothing exits 3."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(1)
+    lost: list[BaseException] = []
+    fleet.on_socket_lost = lost.append
+    await fleet.start()
+    channel.hello("gw-0")
+    monkeypatch.setattr(FakeTree, "launch", classmethod(
+        lambda cls, *a, **k: (_ for _ in ()).throw(OSError("no such file"))))
+    with pytest.raises(OSError):
+        await fleet.recycle()
+    assert lost == [] and [s.worker_id for s in fleet.specs] == ["gw-0"]
+    assert not FakeTree.launched[0].killed and channel.told == []
+    await _end(fleet)

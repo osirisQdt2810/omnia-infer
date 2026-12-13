@@ -69,6 +69,10 @@ class GatewayWorkerSpec:
         return GatewayWorkerSpec(f"gw-{n + count if n < count else n - count}")
 
 
+class _SocketLost(OSError):
+    """A rebind could not bind the address again (already told to ``on_socket_lost``)."""
+
+
 @dataclasses.dataclass
 class _Member:
     """One worker as the fleet runs it."""
@@ -313,9 +317,7 @@ class GatewayWorkers:
         if task.cancelled():
             return
         exc = task.exception()
-        if isinstance(exc, OSError):
-            self.on_socket_lost(exc)
-        elif exc is not None:
+        if exc is not None and not isinstance(exc, _SocketLost):
             _LOG.error("recycling the gateway workers failed: %r", exc)
 
     async def _roll(self) -> int:
@@ -325,8 +327,8 @@ class GatewayWorkers:
         for index in range(len(self._members)):
             old = self._members[index]
             new = _Member(old.spec.alternate(self._count), self.restart_seconds)
-            self._spawn(new)
             try:
+                self._spawn(new)  # a launch that fails stops the recycle, the workers kept
                 ready = await self._until_ready(new)
             except asyncio.CancelledError:
                 self._abandon(new)
@@ -406,7 +408,11 @@ class GatewayWorkers:
             self._abandon(stale)
         for member in old:
             self._retire(member)
-        self._listener = await self._listener.renew(within=self.rebind_seconds)
+        try:
+            self._listener = await self._listener.renew(within=self.rebind_seconds)
+        except OSError as exc:
+            self.on_socket_lost(exc)
+            raise _SocketLost(str(exc)) from exc
         if delay > 0:
             await asyncio.sleep(delay)
         for member in self._members:

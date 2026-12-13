@@ -213,9 +213,7 @@ class GatewayChannel:
         found: list[MetricFamilies] = []
         missed = 0
         for future, session in pulls.items():
-            if future in done and not future.cancelled():
-                session.last_metrics = future.result()
-            else:
+            if future not in done or future.cancelled():
                 missed += 1
             if session.last_metrics is not None:
                 found.append(session.last_metrics)
@@ -304,9 +302,11 @@ class GatewayChannel:
             if message.call == 0:  # unasked: its metrics as it ends (1.0), kept once it is gone
                 session.last_metrics = MetricFamilies(message.families)
                 return
+            families = MetricFamilies(message.families)
+            session.last_metrics = families  # before it can be forgotten: kept then
             pull = session.pulls.pop(message.call, None)
             if pull is not None and not pull.done():
-                pull.set_result(MetricFamilies(message.families))
+                pull.set_result(families)
         elif isinstance(message, Ready):
             session.ready = True
             session.last_pong = self._clock()

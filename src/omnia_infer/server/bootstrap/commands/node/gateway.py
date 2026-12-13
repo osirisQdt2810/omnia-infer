@@ -258,7 +258,7 @@ class GatewayWorkerProcess:
         their request (within :attr:`settle_seconds`), then stop: uvicorn finishes every
         request begun, and closes only connections idle between requests."""
         self._draining = True
-        for listening in server.servers:
+        for listening in getattr(server, "servers", ()):  # none before uvicorn's startup
             listening.close()
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.settle_seconds

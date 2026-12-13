@@ -147,8 +147,9 @@ class WorkerPool:
         self._saturated_since: Optional[float] = None
         #: The last spare begun, and its start (:meth:`_scale_out`).
         self._spare: Optional[tuple[Worker, "asyncio.Future[None]"]] = None
-        #: Retired replicas being unloaded (:meth:`retire`), each held to its end.
+        #: Retired replicas being unloaded (:meth:`retire`), and the last stand-in begun.
         self._unloading: dict[Worker, "asyncio.Future[None]"] = {}
+        self._stand_in: Optional[Worker] = None
         #: What its waits and its replicas' loads are recorded into (``ModelManager.register``
         #: sets its own before the first replica starts).
         self.meter = RefMeter.detached(model_id)
@@ -234,8 +235,7 @@ class WorkerPool:
         return ended
 
     def _load(self, worker: Worker, queue: RequestQueue) -> int:
-        """One replica's load as the gateway counts it: requests in flight, waiting for a slot,
-        and streams still being relayed."""
+        """One replica's load as the gateway counts it: in flight, waiting, streaming."""
         return queue.in_flight + queue.waiting + worker.streams
 
     # --- the route table -------------------------------------------------------------------------
@@ -291,10 +291,7 @@ class WorkerPool:
         once the replicas have stayed full; ``flow``: who it is for (tenancy).
 
         Raises:
-            QueueFull: the room it would wait in (a start, a draining pool's door) is full.
-            LoadTimeout: it did not start within :attr:`load_wait_seconds`.
-            Saturated: its profile refuses a saturated pool (``[routing] saturation =
-                "enforce"``).
+            QueueFull, LoadTimeout, Saturated: as :meth:`forward`.
         """
         worker, queue, _predicted = await self._choose(place, spare, request, flow)
         return worker, queue
@@ -331,13 +328,19 @@ class WorkerPool:
             if key is not None:
                 worker, queue = next(pair for pair in running if self._key(pair[0]) == key)
                 return worker, queue, self._predicted(request)
-        worker, queue = (next((p for p in pairs if p[0].starting), None)
+        worker, queue = (next((p for p in pairs if p[0].starting and not p[0].retiring), None)
                          or next((p for p in pairs if not p[0].running), None)
                          or self._new_replica())
         if not worker.starting:
             worker.begin(place, self.load_wait_seconds)
         began = time.perf_counter()
-        await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
+        try:
+            await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
+        except Exception:
+            if worker is not self._stand_in or worker.starting or worker.running:
+                raise
+            self._stand_in = None  # a retiring one's stand-in found no seat: place it plainly
+            return await self._choose(place, spare, request, flow)
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue, None
 
@@ -392,8 +395,7 @@ class WorkerPool:
         return self._new_replica() if len(self._workers) < self.max_replicas else None
 
     def _spare_ended(self, start: "asyncio.Future[None]") -> None:
-        """A spare's start ended; a failure is only logged (no request waits for it). Either
-        way the pool may be idle now: a load waiting for it looks again."""
+        """A spare's start ended (a failure only logged); a load waiting may look again."""
         error = None if start.cancelled() else start.exception()
         if error is not None:
             _LOG.info("[%s] no second replica: %s", self.model_id, error)
@@ -407,11 +409,9 @@ class WorkerPool:
         that never reached an engine is sent again until :attr:`load_wait_seconds`.
 
         Raises:
-            QueueFull: every running replica's waiting room is full, or its wait for a slot
-                timed out (``Displaced``: its place went to another tenant's request).
+            QueueFull: every room is full, or its wait for a slot timed out (``Displaced``).
             LoadTimeout: it did not start, or could not take the request, in time.
-            Saturated: its profile refuses a saturated pool (``[routing] saturation =
-                "enforce"``).
+            Saturated: its profile refuses a saturated pool (``saturation = "enforce"``).
         """
         try:
             routes = self._routes()
@@ -519,17 +519,19 @@ class WorkerPool:
         retired = 0
         for worker, _queue in pairs:
             device = worker.device
-            if not worker.retiring and worker.running and device is not None \
-                    and device.id in devices:
+            if not worker.retiring and (worker.running or worker.starting) \
+                    and device is not None and device.id in devices:
                 worker.retiring, retired = True, retired + 1
                 _LOG.info("[%s] %s retires: its agent drains", self.model_id, worker.replica_id)
         others = sum(1 for w in self._workers if (w.running or w.starting) and not w.retiring)
         if retired and spare is not None and others < self.max_replicas:
-            worker = next((w for w, _q in pairs if not w.running and not w.starting),
-                          None) or self._new_replica()[0]
-            worker.begin(spare, self.load_wait_seconds).add_done_callback(self._spare_ended)
+            self._stand_in = next((w for w, _q in pairs if not w.running and not w.starting),
+                                  None) or self._new_replica()[0]
+            self._stand_in.begin(spare, self.load_wait_seconds).add_done_callback(
+                self._spare_ended)
         for worker, queue in pairs:
-            if worker.retiring and worker.running and worker not in self._unloading \
+            if worker.retiring and worker.running and not worker.starting \
+                    and worker not in self._unloading and not queue.awaiting_start \
                     and self._load(worker, queue) == 0:
                 task = asyncio.ensure_future(worker.unload("its agent drains"))
                 self._unloading[worker] = task  # held to its end; an unload clears retiring
@@ -563,8 +565,7 @@ class WorkerPool:
         return begun
 
     def _revived(self, start: "asyncio.Future[None]") -> None:
-        """A revived start ended; a failure is only logged (the requests waiting for it see it
-        themselves). Either way a load waiting for room looks again."""
+        """A revived start ended (a failure only logged); a load waiting may look again."""
         error = None if start.cancelled() else start.exception()
         if error is not None:
             _LOG.info("[%s] not started again: %s", self.model_id, error)
