@@ -73,7 +73,23 @@ upgraded one at a time with no failed request. A desktop is unchanged.
 
 ### Measured
 
-MEASURED_ROWS
+- **A rolling upgrade, live** (two RTX A5000, Qwen2.5-14B-Instruct-AWQ, two node agents on one
+  host, one GPU each, a copy on each; 16 clients for 6 minutes, each node stopped by `SIGTERM` and
+  started again as soon as it exited, the first at 60 s, the second at 180 s): 4,124 requests,
+  **0 failed**; each node drained in 3 s and 4 s. While the restarted node's copy started again
+  (about 80 s and 70 s), the other copy served alone: throughput fell from about 15 to 8
+  requests a second, and the slowest first token took 1.2 s (69 ms median over the run).
+- **A gateway recycle, live** (the same model on one GPU, `[gateway] workers = 4`, 64 clients of
+  32 tokens for 2 minutes, `POST /admin/gateway/recycle` at 40 s): 5,549 requests, **0 failed**;
+  the four workers were replaced in 5.4 s and the old ones gone at 6.9 s, with no dip in
+  throughput beyond the run's own spread (46 requests a second; the slowest first token 458 ms).
+  `/metrics` kept the replaced workers' counts in its sums.
+- **N = 1 against 0.19.0** (the overhead rig, the median of 3 interleaved runs each): on a quiet
+  laptop, TTFT added p50 −0.06 ms and gateway CPU −0.9%; on a loaded server, −0.3 ms and −3.8%.
+  A desktop's answers are unchanged, byte for byte (the recorded session).
+- **CI:** a recycle under 64 clients and a rolling upgrade of two node agents over fake engines
+  fail no request; a killed worker is recovered on every OS (Windows: by binding the socket
+  again; whether the 0.18 poisoning reproduces on CI's Windows runner is shown by that leg).
 
 ### Not in this release
 
