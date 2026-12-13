@@ -351,13 +351,18 @@ class GatewayWorkers:
             _LOG.error("recycling the gateway workers failed: %r", exc)
 
     async def _roll(self) -> int:
-        """One slot at a time: its replacement started under the other id, waited for until
-        ``Ready``, then the old worker told to drain."""
+        """One slot at a time: its replacement started under the other id (once no worker
+        still drains under it: :meth:`begin_recycle` refuses while one does, and this holds
+        whoever starts a roll), waited for until ``Ready``, then the old worker told to drain."""
         replaced = 0
         for index in range(len(self._members)):
             old = self._members[index]
             new = _Member(old.spec.alternate(self._count), self.restart_seconds)
             try:
+                while self._held(new.spec.worker_id) and not self._draining:
+                    await asyncio.sleep(self.watch_seconds)  # the watch reaps it, or fences it
+                if self._draining:
+                    break
                 self._spawn(new)  # a launch that fails stops the recycle, the workers kept
                 ready = await self._until_ready(new)
             except asyncio.CancelledError:

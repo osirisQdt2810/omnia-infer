@@ -287,6 +287,29 @@ async def test_a_recycle_starts_each_replacement_and_drains_the_old_one_once_it_
     await _end(fleet)
 
 
+async def test_a_roll_waits_for_a_worker_still_draining_under_the_id_it_reuses(monkeypatch):
+    """Review: a second recycle is refused while a first one's workers drain; and a roll,
+    however started, starts no replacement under an id whose old worker still runs (its Ready
+    and its cleanup would be taken for the new one's)."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(1)
+    await fleet.start()
+    channel.hello("gw-0")
+    first = fleet.begin_recycle()
+    await _ready_when_started(fleet, channel, "gw-1")
+    assert await first == 1  # gw-0 drains now
+    with pytest.raises(RuntimeError, match="busy"):
+        fleet.begin_recycle()
+    second = asyncio.ensure_future(fleet._roll())  # back to gw-0, which still runs
+    await _turns(5)
+    assert _ids(FakeTree.launched) == ["gw-0", "gw-1"]
+    FakeTree.launched[0].code = 0
+    fleet.check()  # gw-0 exits: reaped and forgotten
+    await _ready_when_started(fleet, channel, "gw-0")
+    assert await second == 1 and _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-0"]
+    await _end(fleet)
+
+
 async def test_a_replacement_never_ready_aborts_the_recycle_and_keeps_the_old_worker(
         monkeypatch):
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
