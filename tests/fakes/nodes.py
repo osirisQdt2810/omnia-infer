@@ -82,9 +82,12 @@ class Node:
             library.mark_weights(model_id, present=True, weights_dir=folder)
 
     def list_devices(self, used: int = 0, total: int = 24000, count: int = 2) -> None:
-        """Its GPUs, ``used`` of each taken: read again at each look of its agent."""
-        self.devices.write_text(json.dumps(
+        """Its GPUs, ``used`` of each taken: read again at each look of its agent, so written
+        whole and swapped in (an agent reading a half-written file would fail and exit)."""
+        staged = self.devices.with_suffix(".staged")
+        staged.write_text(json.dumps(
             [AGENT_WIRE.encode(gpu(i, used=used, total=total)) for i in range(count)]))
+        os.replace(staged, self.devices)
 
 
 class NodeCluster:
