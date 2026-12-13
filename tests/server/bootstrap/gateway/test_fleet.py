@@ -341,6 +341,7 @@ async def test_on_windows_any_exit_rebinds_once_and_replaces_every_worker(monkey
     await fleet.start()
     for worker_id in ("gw-0", "gw-1", "gw-2"):
         channel.hello(worker_id)
+    fleet.check()  # each said Ready: a crash of one rebinds at once
     FakeTree.launched[1].code = 1  # a crash
     fleet.check()
     FakeTree.launched[2].code = 1  # another, while the rebind runs: ignored
@@ -397,4 +398,27 @@ async def test_posix_keeps_one_restart_per_exit():
     clock.now += GatewayWorkers.restart_seconds
     fleet.check()
     assert _ids(FakeTree.launched) == ["gw-0", "gw-1", "gw-0"]
+    await _end(fleet)
+
+
+async def test_on_windows_a_worker_that_never_starts_backs_off_between_rebinds(monkeypatch):
+    """A worker that exits before it is ever ready rebinds only after its backoff, which
+    doubles for the next ones: never a bind-and-spawn loop."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, _channel, _clock, _metrics = _fleet(1, rebind_on_exit=True)
+    slept: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds, *args):
+        if seconds > 0:
+            slept.append(seconds)
+        await real_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    await fleet.start()
+    FakeTree.launched[0].code = 2  # refused at once
+    fleet.check()
+    await _turns(5)
+    assert slept[:1] == [GatewayWorkers.restart_seconds]
+    assert fleet._members[0].backoff == 2 * GatewayWorkers.restart_seconds
     await _end(fleet)

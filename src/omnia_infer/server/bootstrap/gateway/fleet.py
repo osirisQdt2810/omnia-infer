@@ -291,8 +291,9 @@ class GatewayWorkers:
             raise RuntimeError("busy")
         return self._begin(rebind)
 
-    def _begin(self, rebind: bool) -> "asyncio.Task[int]":
-        task = asyncio.ensure_future(self._rebind() if rebind else self._roll())
+    def _begin(self, rebind: bool, *, delay: float = 0.0,
+               backoff: Optional[float] = None) -> "asyncio.Task[int]":
+        task = asyncio.ensure_future(self._rebind(delay, backoff) if rebind else self._roll())
         self._recycling, self._rebinding = task, rebind
         task.add_done_callback(self._recycled)
         return task
@@ -384,15 +385,20 @@ class GatewayWorkers:
             if self._rebinding:
                 return  # one rebind at a time: it replaces this worker too
             self._recycling.cancel()
+        # One that never said Ready backs off as a restart does: a worker that cannot start must
+        # not make the supervisor bind and spawn in a loop.
+        delay = 0.0 if member.was_ready else member.backoff
         _LOG.warning("gateway worker %s exited (code %s): the shared socket is bound again and "
-                     "every worker replaced", member.spec.worker_id, code)
-        self._begin(True)
+                     "every worker replaced in %.1fs", member.spec.worker_id, code, delay)
+        self._begin(True, delay=delay, backoff=min(member.backoff * 2, self.max_restart_seconds)
+                    if not member.was_ready else self.restart_seconds)
 
-    async def _rebind(self) -> int:
+    async def _rebind(self, delay: float = 0.0, backoff: Optional[float] = None) -> int:
         """Every worker told to drain, the socket closed and bound again on its address, then
-        N new workers started on it, each under its slot's other id."""
+        (after ``delay``) N new workers started on it, each under its slot's other id, with
+        ``backoff`` as their next wait."""
         old = self._members
-        self._members = [_Member(m.spec.alternate(self._count), self.restart_seconds)
+        self._members = [_Member(m.spec.alternate(self._count), backoff or self.restart_seconds)
                          for m in old]
         taken = {m.spec.worker_id for m in self._members}
         for stale in [m for m in self._retiring if m.spec.worker_id in taken]:
@@ -401,6 +407,8 @@ class GatewayWorkers:
         for member in old:
             self._retire(member)
         self._listener = await self._listener.renew(within=self.rebind_seconds)
+        if delay > 0:
+            await asyncio.sleep(delay)
         for member in self._members:
             if self._draining:
                 break
