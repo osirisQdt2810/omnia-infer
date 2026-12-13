@@ -4,7 +4,8 @@ Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) over the stdl
 :class:`~omnia_infer.workers.server.WorkerServer`; ``GET /health`` answers 200 once the model has
 loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn (an
 engine's own venv does not install the gateway's dependencies, §2.2). ``--engine`` picks the
-recogniser (``faster_whisper`` by default) from a builder table.
+recogniser from a builder table: ``faster_whisper`` (the default; CPU, CUDA) or ``mlx_whisper``
+(Apple silicon's GPU, 0.20).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import Callable
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.workers.server import RequestError as WorkerRequestError
 from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
+from omnia_infer.workers.stt.metal import MlxRecogniser
 from omnia_infer.workers.stt.whisper import (
     FasterWhisperRecogniser,
     Recogniser,
@@ -66,9 +68,14 @@ def _faster_whisper(namespace: argparse.Namespace) -> Recogniser:
                                    dll_dirs=tuple(namespace.dll_dir))
 
 
+def _mlx_whisper(namespace: argparse.Namespace) -> Recogniser:
+    return MlxRecogniser(namespace.model_dir, cache_limit_mib=namespace.cache_limit_mib)
+
+
 #: ``--engine`` -> the recogniser it runs: one builder per backend, never a switch.
 _RECOGNISERS: dict[str, Callable[[argparse.Namespace], Recogniser]] = {
     "faster_whisper": _faster_whisper,
+    "mlx_whisper": _mlx_whisper,
 }
 
 
@@ -84,6 +91,8 @@ def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     parser.add_argument("--beam-size", type=int, default=5)
     parser.add_argument("--dll-dir", action="append", default=[],
                         help="a folder of CUDA libraries to load (Windows)")
+    parser.add_argument("--cache-limit-mib", type=int, default=256,
+                        help="mlx_whisper: the most MiB MLX keeps cached beyond what it uses")
     return parser.parse_args(argv)
 
 

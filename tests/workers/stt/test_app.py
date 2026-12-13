@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from omnia_infer.workers.server import RequestError as WorkerRequestError
-from omnia_infer.workers.stt import FasterWhisperRecogniser
+from omnia_infer.workers.stt import FasterWhisperRecogniser, MlxRecogniser
 from omnia_infer.workers.stt import app as app_module
 from omnia_infer.workers.stt.app import WhisperApp
 
@@ -78,3 +78,10 @@ class TestEngineFlag:
     def test_an_unknown_engine_is_refused(self):
         with pytest.raises(SystemExit):
             app_module.parse_args(["--engine", "nope", *self._ARGV])
+
+    def test_mlx_whisper_builds_the_metal_recogniser_with_its_cache_limit(self):
+        recogniser = app_module.recogniser_for(app_module.parse_args(
+            ["--engine", "mlx_whisper", "--cache-limit-mib", "64", *self._ARGV]))
+        assert isinstance(recogniser, MlxRecogniser)
+        assert (recogniser.model_dir, recogniser.cache_limit_mib) == (
+            "/models/stt/whisper-small", 64)

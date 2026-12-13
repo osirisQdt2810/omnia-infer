@@ -9,7 +9,7 @@ gateway, fastapi, uvicorn or httpx. An engine env holds a copy of exactly that m
 
     server.py        WorkerServer, WorkerApp, Activity, RequestError, WorkerArgs, retitle()
     pinned_files.py  PinnedFiles, AssetError: verify one asset by size and SHA-256
-    stt/             faster-whisper (``/v1/audio/transcriptions``)
+    stt/             faster-whisper; mlx-whisper on Apple silicon (``/v1/audio/transcriptions``)
     tts/             Kokoro, Piper, VietTTS (``/v1/audio/speech``)
     embeddings/      sentence-transformers on ONNX (``/v1/embeddings``)
     image/           diffusers (``/v1/images/generations``)
