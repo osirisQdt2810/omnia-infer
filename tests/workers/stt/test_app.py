@@ -10,6 +10,8 @@ import httpx
 import pytest
 
 from omnia_infer.workers.server import RequestError as WorkerRequestError
+from omnia_infer.workers.stt import FasterWhisperRecogniser
+from omnia_infer.workers.stt import app as app_module
 from omnia_infer.workers.stt.app import WhisperApp
 
 
@@ -51,3 +53,28 @@ def test_no_content_type_header_at_all_is_refused_not_misrouted():
 
     with pytest.raises(WorkerRequestError, match="multipart/form-data"):
         app.handle("POST", "/v1/audio/transcriptions", {}, body)
+
+
+class TestEngineFlag:
+    _ARGV = ["--model-dir", "/models/stt/whisper-small", "--model-id", "whisper-small",
+             "--port", "8123"]
+
+    def test_the_default_is_faster_whisper(self):
+        recogniser = app_module.recogniser_for(app_module.parse_args(self._ARGV))
+        assert isinstance(recogniser, FasterWhisperRecogniser)
+        assert (recogniser.model_dir, recogniser.device, recogniser.compute_type) == (
+            "/models/stt/whisper-small", "cpu", "int8")
+
+    def test_the_engine_flag_picks_its_builder(self, monkeypatch):
+        built = []
+        monkeypatch.setitem(app_module._RECOGNISERS, "faster_whisper",
+                            lambda namespace: built.append(namespace.model_dir) or "recogniser")
+
+        recogniser = app_module.recogniser_for(
+            app_module.parse_args(["--engine", "faster_whisper", *self._ARGV]))
+
+        assert (recogniser, built) == ("recogniser", ["/models/stt/whisper-small"])
+
+    def test_an_unknown_engine_is_refused(self):
+        with pytest.raises(SystemExit):
+            app_module.parse_args(["--engine", "nope", *self._ARGV])

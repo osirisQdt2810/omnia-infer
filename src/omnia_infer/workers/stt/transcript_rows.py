@@ -1,13 +1,69 @@
-"""faster-whisper's segments and words as the reply's rows, and their confidence."""
+"""A recogniser's segments and words as the reply's rows, and their confidence.
+
+    RecognisedWord      one word, as faster-whisper's ``Word`` carries it
+    RecognisedSegment   one segment, as faster-whisper's ``Segment`` carries it; built from
+                        openai-whisper's dict (mlx-whisper's) by ``from_dict``
+    RecognisedInfo      the language and duration of one transcription
+    TranscriptRows      segments and words as OpenAI-shaped rows
+"""
 
 from __future__ import annotations
 
+import dataclasses
 import math
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
+
+
+@dataclasses.dataclass(frozen=True)
+class RecognisedWord:
+    word: str
+    start: float
+    end: float
+    probability: float
+
+
+@dataclasses.dataclass(frozen=True)
+class RecognisedSegment:
+    """One segment with faster-whisper's ``Segment`` attributes, whichever backend made it."""
+
+    id: int
+    seek: int
+    start: float
+    end: float
+    text: str
+    tokens: tuple[int, ...]
+    temperature: float
+    avg_logprob: float
+    compression_ratio: float
+    no_speech_prob: float
+    words: tuple[RecognisedWord, ...] = ()
+
+    @classmethod
+    def from_dict(cls, row: Mapping[str, Any]) -> "RecognisedSegment":
+        """One of openai-whisper's segment dicts (mlx-whisper returns the same); ``start``,
+        ``end``, ``text`` and ``avg_logprob`` are required, the rest default to empty."""
+        return cls(
+            id=int(row.get("id", 0)), seek=int(row.get("seek", 0)),
+            start=float(row["start"]), end=float(row["end"]), text=str(row["text"]),
+            tokens=tuple(int(t) for t in row.get("tokens") or ()),
+            temperature=float(row.get("temperature") or 0.0),
+            avg_logprob=float(row["avg_logprob"]),
+            compression_ratio=float(row.get("compression_ratio") or 0.0),
+            no_speech_prob=float(row.get("no_speech_prob") or 0.0),
+            words=tuple(RecognisedWord(str(w["word"]), float(w["start"]), float(w["end"]),
+                                       float(w.get("probability", 0.0)))
+                        for w in row.get("words") or ()))
+
+
+@dataclasses.dataclass(frozen=True)
+class RecognisedInfo:
+    language: str
+    duration: float
 
 
 class TranscriptRows:
-    """Turns faster-whisper's ``Segment`` and ``Word`` objects into OpenAI-shaped rows."""
+    """Turns ``Segment``/``Word``-shaped objects (faster-whisper's, or a
+    :class:`RecognisedSegment`) into OpenAI-shaped rows."""
 
     @staticmethod
     def mean_confidence(logprobs: list[float]) -> Optional[float]:
