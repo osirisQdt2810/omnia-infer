@@ -325,12 +325,16 @@ there.
 - **A worker that crashes drops only its own connections.** Requests it was answering fail for
   their clients; every other worker keeps serving, and omnia-infer starts the crashed one again
   (after 1 second, then longer if it keeps crashing, up to 30 seconds).
+- **To replace the workers without a restart,** send `POST /admin/gateway/recycle` with an admin
+  token: they are replaced one at a time, each new one taking connections before the one it
+  replaces stops, so no request fails ([upgrading](upgrading.md#a-server-with-gateway-workers)).
 - **A client that keeps one connection stays on one worker.** A few heavy clients that each hold
   a single connection can leave the workers uneven; many clients spread out evenly.
-- **On Windows, a crashed worker can stop the others.** There, if one worker crashes or is
-  stopped from Task Manager, the other workers may stop taking new connections until you
-  restart omnia-infer (omnia-infer warns about it at start). On a Windows server that must stay
-  up unattended, leave it at 1.
+- **On Windows, a crashed worker replaces them all.** There, when one worker crashes or is
+  stopped from Task Manager, omnia-infer opens its port again and starts every worker anew
+  (since 1.0; before, the other workers could stop taking connections). The requests the workers
+  were answering finish; connections waiting at that moment are reset, and new ones wait a
+  second or two.
 - **Leave it at 1 on a desktop.** Omnia on your own computer sends a few requests at a time: one
   process is the fastest there, and it is what Omnia starts.
 
@@ -340,7 +344,8 @@ omnia-infer can run models on the GPUs of other machines too. The server you set
 gateway) stays the one address Omnia and every client use; each other machine runs an
 omnia-infer agent that joins it, and the gateway places models on that machine's GPUs as on its
 own. The machines must reach each other on your network (a LAN or a VPN), run the same
-operating system, GPU family and omnia-infer version (the same minor version, `0.14.x`).
+operating system, GPU family and omnia-infer version (the same minor version, `1.0.x`; the
+patch may differ, so the machines can be upgraded one at a time: [upgrading](upgrading.md)).
 
 1. **Make certificates.** The machines talk over TLS. Make a small certificate authority once,
    and a certificate for each machine (the gateway and every other one), named by the address
@@ -387,7 +392,10 @@ operating system, GPU family and omnia-infer version (the same minor version, `0
    `--device 0 --device 1` keeps it to some GPUs. Run it as a service that starts it again and,
    when it stops, stops every model it started: with systemd, `Restart=always` and
    `KillMode=control-group` in its unit, the token in `--token-file` (or in
-   `OMNIA_INFER_AGENT_SECRET` from an `EnvironmentFile`).
+   `OMNIA_INFER_AGENT_SECRET` from an `EnvironmentFile`). Stopping the agent drains the machine
+   first: the gateway sends it nothing new, moves its models' requests to another machine, and
+   the agent stops once they are answered, after at most 2 minutes (`--drain-seconds`; set the
+   unit's `TimeoutStopSec` above it, for example 150).
 5. **Check it.** `GET /admin/nodes` with an admin token lists each machine: `live`, its GPUs,
    the models it runs and the ones it holds. In `/admin/status` a model on that machine shows
    its GPU as `gpu-b/nvidia:0`.

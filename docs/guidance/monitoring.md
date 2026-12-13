@@ -58,8 +58,9 @@ enough; it never needs an admin one). It counts:
   (`omnia_infer_route_table_version`). These appear only in that mode;
 - with other machines joined (`[nodes]`, see [A second GPU machine](managed-server.md#a-second-gpu-machine)):
   each machine, `1` live or `0` lost (`omnia_infer_node_up`), the seconds since it last reported
-  (`omnia_infer_node_report_age_seconds`) and the replicas it runs
-  (`omnia_infer_node_replicas`); `omnia_infer_agent_losses_total` also counts each machine lost,
+  (`omnia_infer_node_report_age_seconds`), the replicas it runs
+  (`omnia_infer_node_replicas`) and `1` while it drains before stopping
+  (`omnia_infer_node_draining`, see [upgrading](upgrading.md)); `omnia_infer_agent_losses_total` also counts each machine lost,
   by its name, with the reasons `unreachable` (its address could not be reached) and `revoked`
   (its token was revoked). These appear only with `[nodes]`;
 - with tenants (`[tenants]`, see [sharing one server fairly](sharing.md)): each tenant's
@@ -73,15 +74,17 @@ enough; it never needs an admin one). It counts:
   they hold (`omnia_infer_quota_slots_held`). These appear only with `[tenants]`;
 - with gateway workers (`[gateway] workers` above 1, see [Use more CPU cores](managed-server.md#use-more-cpu-cores)):
   the workers by state, `ready`, `starting` or `draining` (`omnia_infer_gateway_workers`); each
-  time one was started again, `exited` (it ended) or `fenced` (it stopped answering and was
-  stopped) (`omnia_infer_gateway_worker_restarts_total`); the requests each worker took
+  time one was started again, `exited` (it ended), `fenced` (it stopped answering and was
+  stopped), `recycled` (replaced one at a time on request) or `rebound` (on Windows: every worker
+  started again on a newly opened port after one ended) (`omnia_infer_gateway_worker_restarts_total`); the requests each worker took
   (`omnia_infer_gateway_worker_requests_total`, by worker: `gw-0`, `gw-1`, …); the CPU seconds
   each process used, the main one as `supervisor` (`omnia_infer_gateway_cpu_seconds`); how long
   a worker waited for the main process to admit a request, not counting the wait for a free
   slot (`omnia_infer_gateway_admit_seconds`); and the times a worker did not answer in time for
-  one read of `/metrics` (`omnia_infer_gateway_scrape_misses_total`: that read left its counts
-  out). These appear only with workers. Every other count above is the sum of all the workers,
-  so a dashboard reads the same whatever their number;
+  one read of `/metrics` (`omnia_infer_gateway_scrape_misses_total`: that read shows its
+  previous counts). These appear only with workers. Every other count above is the sum of all
+  the workers, so a dashboard reads the same whatever their number; and no count goes down when
+  a worker crashes or is replaced (since 1.0), so `rate()` and `increase()` stay right;
 - the server's version (`omnia_infer_build_info`).
 
 **Are the workers evenly used?** Read `omnia_infer_gateway_worker_requests_total` twice, a few

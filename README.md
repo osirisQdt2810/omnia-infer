@@ -26,6 +26,10 @@ your notes and recordings only go to machines you chose.
   waits, model loads and refusals for Prometheus; every answer carries an `X-Request-Id` that
   also ends each log line about it; `omnia-infer bench` measures how fast a model answers
   ([watching and measuring it](docs/guidance/monitoring.md)).
+- **Stable since 1.0.** The addresses, answers, error codes, settings, command line and metrics
+  a client or a script relies on change only by additions until a 2.0, and anything a 2.0 will
+  remove is announced before. A server with several gateway processes, or several GPU machines,
+  is upgraded without failing requests ([upgrading](docs/guidance/upgrading.md)).
 
 ## Get started
 

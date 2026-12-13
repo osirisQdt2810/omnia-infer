@@ -49,6 +49,13 @@ up front when the disk does not have room for it.
 window, or Ctrl+C, stops it and the model with it. `http://127.0.0.1:8741/health` answers, with
 no token, with `"status": "ok"` and the omnia-infer version.
 
+**More than one gateway process** (`[gateway] workers`, see
+[Use more CPU cores](managed-server.md#use-more-cpu-cores)) works on Windows too. When one of
+them crashes, omnia-infer opens its port again and starts all of them anew (since 1.0): the
+requests they were answering finish, connections waiting at that moment are reset, and new
+ones wait a second or two. Before 1.0 the other workers could stop taking connections until a
+restart.
+
 ## Use it in Omnia
 
 Add an endpoint in Omnia

@@ -1,5 +1,94 @@
 # Changelog
 
+## 1.0.0 (2026-12-13)
+
+omnia-infer 1.0: what a server, an operator and another implementation rely on is now a promise.
+The HTTP routes and error codes, the metrics, the client, the command line, the config keys and
+the five wire contracts change only additively until a 2.0 (CONTRIBUTING.md, "Compatibility
+promise"). And the cluster can be kept running while it changes: gateway workers are replaced one
+at a time, and a node's agent, stopped by its service, drains before it exits, so nodes are
+upgraded one at a time with no failed request. A desktop is unchanged.
+
+### Added
+
+- **`POST /admin/gateway/recycle`** (admin token): replaces the gateway workers one at a time,
+  each replacement ready before the worker it replaces stops taking connections; `409 busy`
+  while one runs, `501 not_configured` with one process.
+- **Agent drain:** a node agent told to stop (`SIGTERM`; `CTRL_BREAK` on Windows) drains first:
+  nothing new is placed on it, its models' requests go to copies elsewhere (one is started on a
+  free GPU when there is one), each of its copies is unloaded once idle, and it exits once it
+  runs nothing. **`agent --drain-seconds`** (120 unless set; 0 stops at once) bounds it; a second
+  signal stops it at once. `/admin/nodes` shows `draining`.
+- **Metrics:** `omnia_infer_node_draining{node}`; `omnia_infer_gateway_worker_restarts_total`
+  gains the reasons `recycled` and `rebound`.
+- **Contracts:** `agent.v1` `Snapshot.draining` (field 5); `routing.v1` `ROUTE_STATE_DRAINING`
+  (3); vectors `messages/Snapshot.draining.json` and `decisions/draining_replica.jsonl`;
+  `contracts/http/v1/` (the 1.0.0 OpenAPI document and error codes, which a later version may
+  only extend); the gateway worker's exit code 4 (its listener lost).
+- **A reference agent in Go** (`contracts/reference/go-agent/`, CI only, never shipped): written
+  from the contract alone, it passes the whole agent swap suite on every PR.
+
+### Changed
+
+- **`serve` starts its own agents with `--drain-seconds 0`:** a server's shutdown is unchanged.
+- **A gateway worker's drain** stops accepting at once, then lets the connections it already
+  accepted send their requests (up to 5 s) before it shuts down.
+- **Merged `/metrics` with workers:** a worker's counters outlive it (what it last showed is kept
+  in the sums), and a worker that misses a scrape shows its last answer, so no counter goes down
+  when a worker is killed or recycled.
+
+### Deprecated
+
+- Nothing. No route, flag, key or field served before 1.0 was an alias or fallback left to drop.
+
+### Fixed
+
+- **Windows with gateway workers:** a worker that crashed while waiting for a connection could
+  leave every other worker unable to accept until omnia-infer was restarted. Now any worker's
+  exit makes the supervisor bind the socket again and start every worker on it; connections
+  queued on the old socket are reset, and new ones wait about a second or two. `serve` no longer
+  warns about workers on Windows.
+- **The tokenizer lanes** (0.19's review): a `--chat-template-content-format` launch argument
+  leaves tokenising to the engine; keys from a tokenizer turned off while a job waited are not
+  used; lanes starting together share one listener; a warm-up obeys the lane depth and a failed
+  one no longer stops a lane; a lane's start and its answer share one timeout; shutdown no longer
+  waits on a connection that never said who it is.
+
+### Compatibility
+
+- Frozen from here, changed only additively until 2.0: the HTTP surface (checked against
+  `contracts/http/v1/` in CI), metric names and labels, the client, the CLI (flags, exit codes,
+  JSON lines), config keys, public environment variables, `agent.v1`, `routing.v1`, `kv.v1`,
+  `quota.v1`, `gateway.v1`, both `PROCESS.md` files and the conformance vectors.
+- A node agent must share the coordinator's `major.minor` (patches may differ either way): nodes
+  upgrade one at a time within a minor; across a minor, upgrade the gateway and its nodes
+  together.
+- `buf breaking` now also runs against the newest `v1.*` release tag.
+
+### Unchanged
+
+- A desktop and one process: every answer and `/metrics` line, byte for byte (the recorded
+  session); the OpenAPI document gains only the recycle route.
+- The client Omnia vendors.
+
+### Measured
+
+MEASURED_ROWS
+
+### Not in this release
+
+- Capacity planning from `bench`, blue/green profile changes and a Helm chart (1.x).
+- Rolling upgrades across minor versions (Q16).
+
+### For contributors
+
+- CONTRIBUTING gains "Compatibility promise", "Conformance as the contract" (each suite and how
+  to run it against another implementation) and "Releasing" (the checklist).
+- CI's `go-agent` job (go vet, the Go agent built at this version, both agent swap suites) gates
+  the merge; the stale-descriptor hint names every proto.
+- `GatewayWorkers.recycle()`, `SharedListener.renew()`, `RetiredSums`, `WorkerPool.retire()`,
+  `ModelManager.start_retiring()`, `NodeAgent.draining()`.
+
 ## 0.20.0 (2026-12-13)
 
 Speech recognition on a Mac's GPU: every Whisper model now runs on Apple silicon's GPU in GPU
