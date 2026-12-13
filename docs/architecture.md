@@ -124,7 +124,7 @@ flowchart LR
     subgraph workers["engine subprocesses (loopback ports)"]
         w1["llama-server<br/>qwen3 · gpu"]
         w2["vllm serve<br/>model · gpu"]
-        w3["faster-whisper<br/>worker · cpu"]
+        w3["faster-whisper · mlx-whisper<br/>worker · cpu / gpu"]
         w4["piper / kokoro<br/>worker · cpu"]
         w5["diffusers<br/>worker · gpu"]
     end
@@ -200,6 +200,11 @@ Nothing in flight is ever interrupted. A model never spans GPUs. With `[devices]
 by default) a model never starts on a GPU where another OS user computes (process owners are
 read from `nvidia-smi`/`rocm-smi` pids). The `IdleReaper` unloads a replica idle past the
 timeout (30 minutes by default).
+
+On a Mac the Apple probe reports one unified device, and every GPU-mode model counts its
+declared need against it: llama.cpp's text model and, since 0.20, the speech model on the Mac's
+GPU (mlx-whisper, D35) alike. Two such models compute on one GPU and both slow down while they
+overlap; nothing arbitrates between them, as between any two models on one GPU.
 
 ### 3.4 Where things live
 
@@ -1565,7 +1570,7 @@ them**:
 | Kernel library | SGLang (`sgl-kernel`) | same, for SGLang |
 | ggml backends | llama.cpp (CUDA, ROCm/HIP, Metal, Vulkan, CPU SIMD) | quantised matmul and attention for GGUF models; CPU paths for the desktop |
 | Metal | MLX | Apple Silicon kernels |
-| Whisper / ONNX | faster-whisper (CTranslate2), ONNX Runtime execution providers | speech and embedding kernels |
+| Whisper / ONNX | faster-whisper (CTranslate2), mlx-whisper (MLX, Metal; 0.20), ONNX Runtime execution providers | speech and embedding kernels |
 
 **A kernel pack** is a pinned, versioned artifact (a wheel or shared library with a sha256, like
 any engine asset) that an engine env installs and an engine loads as a plugin. Prefer the
@@ -1944,7 +1949,7 @@ flowchart LR
     pool -->|"cold"| pl["placement, at most max_gpus<br/>best fit → new GPU → unload idle<br/>→ partial offload → drain busy"]
     pl --> w["replica: worker subprocess<br/>its own slots + FIFO waiting room<br/>in its engine's own environment"]
     pool -->|"warm"| w
-    w --> e["engine<br/>llama.cpp · vLLM · MLX · faster-whisper<br/>Kokoro · Piper · VietTTS · ONNX embeddings · diffusers"]
+    w --> e["engine<br/>llama.cpp · vLLM · MLX · faster-whisper · mlx-whisper<br/>Kokoro · Piper · VietTTS · ONNX embeddings · diffusers"]
     cat[("pinned catalog + installed weights<br/>sha256 per file and platform")] -.-> pl
     reap["idle reaper"] -.->|"unload"| w
 ```
@@ -2600,6 +2605,33 @@ p50 by 23% against the default profile, with a higher hit rate, but raised W1b�
 lower one (section 6.13), short of the rule that a default must win the cache-pressure run. *For:* Dynamo's `w · prefill blocks + active blocks` with requests alike, with no
 hidden state, so its decisions replay as vectors. *Against:* load is counted in requests, not
 tokens.
+
+**D35. Whisper on Apple silicon runs on MLX (0.20).** faster-whisper's GPU build is CUDA only, so
+a Mac's speech model ran on its processor even in GPU mode. Every Whisper id now has a second
+catalog variant, `mlx_whisper` (GPU mode, macOS/arm64/metal), after its faster-whisper one: the
+`BackendResolver` skips faster-whisper's missing Mac GPU build and lands on it, while CUDA and
+every CPU keep faster-whisper; the ids, `/v1` and the client do not change (Omnia's ADR-076 D6).
+The engine is pip-locked (mlx, mlx-whisper, PyAV, numba on Python 3.13; torch left out, as only
+mlx-whisper's weight converter imports it) and runs inside the same stdlib speech worker, which
+gained `--engine`: a `Recogniser` collaborator does load, decode and recognise, and a
+conformance test holds both backends to one reply, key for key. Its weights are mlx-community's
+conversions, pinned by commit, size and sha256, written under `mlx/` in the model's folder
+(faster-whisper's files hold a `config.json` too). The sizes are capped so speech fits beside a
+4B chat model on a 16 GB Mac, within Metal's default working set there: fp16 up to
+large-v3-turbo, large-v3 as 8-bit only (fp16 would need over 4 GB), no 4-bit (Whisper's decoder
+loses words). Each variant declares the worker's measured peak footprint on an M4 times 1.15:
+medium 3100 MiB, turbo 2900, large-v3 3300 (the planned 2800 cap was an estimate; the process
+around MLX's own 2.1-2.3 GiB peak adds Python, numba and PyAV). On that M4 a 3.4 s answer took
+1.9 s with medium against 7.3 s on the processor, and a 28.6 s clip 3.4 s against 18.8 s, with
+the language detected and word timestamps on (each a further encoder pass in mlx-whisper; a
+known language and no words bring a short answer to 0.8 s). *For:* the closest reuse of the MLX the Mac already runs, the same worker,
+logs and lifecycle, and openai-whisper's own transcript fields, so no adapter loses any.
+*Against:* greedy decoding and no voice-activity detection (no beam search, Silero VAD), so the
+words may differ from faster-whisper's: `condition_on_previous_text` is off and a silence that
+looks hallucinated is skipped. whisper.cpp was rejected: its releases ship no macOS server
+binary (we would build and publish one), its server decodes WAV only and its JSON lacks the
+reply's confidence and duration; revisit it if speech on Vulkan GPUs becomes a goal, where one
+ggml engine would cover both.
 
 ---
 

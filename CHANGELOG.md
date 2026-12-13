@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.20.0 (2026-12-13)
+
+Speech recognition on a Mac's GPU: every Whisper model now runs on Apple silicon's GPU in GPU
+mode (through mlx-whisper, D35), where it ran on the processor before. On an M4, Whisper medium
+answers a 3.4 s recording in 1.9 s instead of 7.3 s, and transcribes 28.6 s in 3.4 s instead of
+18.8 s. The model ids, `/v1` and the client Omnia vendors do not change: Omnia asks for the same
+model in GPU mode, and omnia-infer picks the engine.
+
+### Added
+
+- **The `mlx_whisper` engine** (GPU mode on macOS/arm64/metal only): its own env from a checked-in
+  lock (mlx 0.29.3, mlx-whisper 0.4.3, PyAV, numba; Python 3.13; about 130 MB to download), and
+  a second variant on every Whisper id, pinned by commit, size and sha256 to mlx-community's
+  conversions: fp16, except `whisper-large-v3`, which runs 8-bit. Its files go to `mlx/` in the
+  model's folder, so GPU and CPU are separate downloads.
+- **`[engines.mlx_whisper] cache_limit_mib`** (256 unless set): how much MLX keeps cached beyond
+  what it uses.
+- **Measured needs on an M4** (the worker's peak footprint × 1.15): tiny 800, base 1000, small
+  1800, medium 3100, large-v3-turbo 2900, large-v3 3300 MiB.
+
+| On an M4 (16 GB), median of 5 | processor | Mac GPU |
+|---|---|---|
+| medium, 3.4 s answer | 7.25 s | 1.93 s |
+| medium, 28.6 s clip | 18.79 s | 3.43 s |
+| large-v3-turbo, 3.4 s answer | 10.78 s | 3.01 s |
+| large-v3-turbo, 28.6 s clip | 12.91 s | 3.58 s |
+
+Language detected and word timestamps on, beside Qwen3-4B loaded on the GPU; with `language=en`
+the medium answer takes 1.67 s on the GPU (4.46 s on the processor).
+
+### Changed
+
+- **The speech worker takes `--engine`** (`faster_whisper` unless given, or `mlx_whisper`) and
+  `--cache-limit-mib`; faster-whisper's command line is unchanged.
+- **Metal running out of memory** (`kIOGPUCommandBufferCallbackErrorOutOfMemory`, "Insufficient
+  Memory", `[metal::malloc]`) reads as `insufficient_memory`, as CUDA's does.
+
+### Fixed
+
+- **A model's listed size is its largest variant's**, not the sum of every variant's (Whisper
+  would have read as twice its size once it had two).
+
+### Unchanged
+
+- CUDA and every processor keep faster-whisper, its weights and its replies, byte for byte.
+- The client Omnia vendors, and the OpenAPI document (its version aside).
+
 ## 0.19.0 (2026-12-12)
 
 Cache-aware routing without the engine round trip: for a vLLM model served on more than one copy
