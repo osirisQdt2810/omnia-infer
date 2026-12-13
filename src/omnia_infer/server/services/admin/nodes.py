@@ -1,6 +1,7 @@
 """``NodeService``: the other machines' agents of a cluster, as ``GET /admin/nodes`` shows them
-(admin only, not in the client): each node's state, epoch, version, platform and proxy, its
-devices, its replicas, and what it holds installed. Empty on a server without ``[nodes]``."""
+(admin only, not in the client): each node's state, whether it drains (1.0), epoch, version,
+platform and proxy, its devices, its replicas, and what it holds installed. Empty on a server
+without ``[nodes]``."""
 
 from __future__ import annotations
 
@@ -27,7 +28,8 @@ class NodeService:
         installed = session.installed()
         return {
             "node": session.node, "state": "lost" if session.lost else "live",
-            "lost_reason": session.lost_reason or None, "epoch": session.epoch,
+            "lost_reason": session.lost_reason or None, "draining": session.draining,
+            "epoch": session.epoch,
             "version": registration.agent_version, "platform": registration.platform,
             "data_url": session.data_url, "report_age_seconds": round(age, 1),
             "devices": [{"id": d.device.id, "name": d.device.name,

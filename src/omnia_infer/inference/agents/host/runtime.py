@@ -11,7 +11,14 @@ A node agent (another machine's, ``remote``) never stops for a coordinator out o
 its host would start it again. It unloads everything and keeps registering, with a backoff. Its
 registration says where its proxy is, what it runs on and what it holds installed; its lease
 carries the data token its proxy takes. Its token may be read again (``token``): at each
-registration and once after a refusal, so a rotated token needs no restart."""
+registration and once after a refusal, so a rotated token needs no restart.
+
+With ``drain_seconds`` (1.0, D37), being told to stop drains first: its snapshots say
+``draining``, so the coordinator places nothing more on it and moves its replicas' traffic
+elsewhere, unloading each once idle; it stops once it runs nothing, once the drain's deadline
+passes (then it unloads what is left), or once the coordinator has been out of reach for a
+lease. Told a second time, it stops at once. With none (``serve``'s own agents), it stops at
+once."""
 
 from __future__ import annotations
 
@@ -73,6 +80,8 @@ class AgentRuntime:
     retry_seconds: ClassVar[float] = 0.5
     #: The longest pause between a cut-off node agent's registrations (it doubles up to this).
     max_retry_seconds: ClassVar[float] = 10.0
+    #: How often a drain looks whether it is over.
+    drain_check_seconds: ClassVar[float] = 0.25
     #: A failed start's exception -> its reason code (a table; anything else: START_FAILED).
     REASONS: ClassVar[tuple[tuple[type[BaseException], ReasonCode], ...]] = (
         (InsufficientMemory, ReasonCode.INSUFFICIENT_MEMORY),
@@ -86,10 +95,12 @@ class AgentRuntime:
                  remote: bool = False, data_url: str = "", platform: str = "",
                  holdings: Optional[Callable[[], Installed]] = None,
                  token: Optional[Callable[[], str]] = None,
-                 ledger: Optional["OrphanLedger"] = None) -> None:
+                 ledger: Optional["OrphanLedger"] = None, drain_seconds: float = 0.0) -> None:
         """``remote``: a node agent (another machine's), which never stops when cut off;
         ``data_url``, ``platform`` and ``holdings()`` (read off the loop) are what it registers
-        with; ``token()`` reads its token again; ``ledger`` records its engines' groups."""
+        with; ``token()`` reads its token again; ``ledger`` records its engines' groups;
+        ``drain_seconds``: how long a stop may drain before it unloads what is left (0: it
+        stops at once)."""
         self._agent = agent
         self._book = book
         self._link = link
@@ -115,6 +126,10 @@ class AgentRuntime:
         self._stop = asyncio.Event()
         self._reregister = asyncio.Event()
         self.orphaned = False
+        self.drain_seconds = drain_seconds
+        #: Told to stop, it drains (its snapshots say so) until it runs nothing.
+        self.draining = False
+        self._drain_task: Optional[asyncio.Task] = None
         #: Each place under way, by replica id: an unload of it cancels it first.
         self._starting: dict[str, asyncio.Task] = {}
         self._tasks: set[asyncio.Task] = set()
@@ -145,6 +160,8 @@ class AgentRuntime:
             _LOG.error("the coordinator refused this agent: %s", exc)
             return REFUSED
         finally:
+            if self._drain_task is not None:
+                self._drain_task.cancel()
             await self._unload_all("the agent is stopping")
             await self._link.aclose()
 
@@ -174,7 +191,34 @@ class AgentRuntime:
         return True
 
     def stop(self) -> None:
-        """Unload everything and stop (SIGTERM, CTRL_BREAK)."""
+        """Told to stop (SIGTERM, CTRL_BREAK): drain first when it has ``drain_seconds``,
+        else (or told again) unload everything and stop now."""
+        if self.draining or self.drain_seconds <= 0:
+            self._stop.set()
+            return
+        self.draining = True
+        _LOG.info("draining: nothing new is placed here; stopping once no replica runs, or "
+                  "in %.0fs", self.drain_seconds)
+        self._send_now.set()
+        # Not one of ``_tasks``: unloading everything (cut off) must not end the drain's watch.
+        self._drain_task = asyncio.ensure_future(
+            self._drain(self._clock() + self.drain_seconds))
+
+    async def _drain(self, deadline: float) -> None:
+        """Until no replica runs or starts, ``deadline`` passes, or the coordinator has not
+        answered for a lease (nothing would move its replicas then); then stop."""
+        while not self._stop.is_set():
+            if not self._starting and not any(r.running for r in self._agent.replicas()):
+                _LOG.info("drained: no replica runs here")
+                break
+            if self._clock() >= deadline:
+                _LOG.warning("the drain's %.0fs are over: unloading what is left",
+                             self.drain_seconds)
+                break
+            if self._clock() - self._last_contact > self._lease.lease_seconds:
+                _LOG.warning("the coordinator is out of reach while draining: stopping now")
+                break
+            await self._pause(self.drain_check_seconds)
         self._stop.set()
 
     def _cut_off(self) -> bool:
@@ -269,7 +313,8 @@ class AgentRuntime:
     def _snapshot(self) -> Snapshot:
         """The agent's state now: its devices, engine loads and holdings as last read, its
         replicas live."""
-        return Snapshot(self._slices, self._agent.replicas(), self._loads, self._installed)
+        return Snapshot(self._slices, self._agent.replicas(), self._loads, self._installed,
+                        self.draining)
 
     async def _sending(self, lease: Lease) -> None:
         while True:
@@ -358,6 +403,11 @@ class AgentRuntime:
         order, launch = command.place.order, command.place.launch
         if order is None or launch is None:
             _LOG.warning("command %d places nothing; skipped", command.command_id)
+            return
+        if self.draining:
+            self._emit(EventKind.FAILED, order.replica_id, order.generation,
+                       reason_code=ReasonCode.START_FAILED,
+                       detail=f"agent {self.agent_id} is draining")
             return
         try:
             AGENT_WIRE.validate(launch)

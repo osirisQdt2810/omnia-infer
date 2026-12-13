@@ -208,3 +208,22 @@ def test_a_nodes_slice_outside_its_slices_is_never_offered_but_still_reports_its
     on_b = dataclasses.replace(gpu(0), node="gpu-b")
     assert agent.host_ram_free(on_b) == 1000 and agent.host_ram_free(gpu(3)) == 32000
     assert agent.host_ram_free(dataclasses.replace(gpu(0), node="gpu-c")) is None
+
+
+def test_a_draining_agents_devices_take_nothing_and_are_named_as_draining():
+    """1.0: an agent told to stop says ``draining`` in its snapshot: nothing is placed on its
+    devices (this host's or a node's), and they are named for the pools to retire."""
+    directory = AgentDirectory()
+    _register(directory, "nvidia-0", gpu(0))
+    _node(directory, "gpu-b", gpu(0), engines=("vllm",), models=("m",))
+    session = directory.session("gpu-b")
+    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
+    assert agent.draining() == frozenset() and not session.draining
+    reports = (SliceReport("nvidia", (DeviceReport(gpu(0), gpu(0).eligibility(True)),)),)
+    directory.report(Report("gpu-b", session.epoch, (), Snapshot(
+        reports, installed=session.installed(), draining=True)), node="gpu-b")
+    assert session.draining and agent.draining() == frozenset({"gpu-b/nvidia:0"})
+    accepts = agent.accepts("vllm", "m", "gpu")
+    assert [accepts(d.device) for d in agent.inventory("nvidia").devices] == [True, False]
+    directory.lose("gpu-b", "exited")
+    assert not session.draining and agent.draining() == frozenset()

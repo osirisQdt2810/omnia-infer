@@ -108,6 +108,10 @@ class AgentCommand(Command):
         parser.add_argument("--tls-key", default="", help="the proxy's private key (PEM)")
         parser.add_argument("--ca", default="",
                             help="the CA the gateway's certificate is checked against")
+        parser.add_argument("--drain-seconds", type=float, default=120.0, metavar="SECONDS",
+                            help="told to stop, drain first for up to this long: nothing new "
+                                 "is placed here, and it stops once it runs nothing (0: stop "
+                                 "at once; serve starts its own agents so)")
         parser.add_argument("--token-file", type=Path,
                             help="read the node token from this file (again after a refusal)")
         self.add_models_dir(parser)
@@ -144,7 +148,8 @@ class AgentCommand(Command):
         return AgentProcess(probes, coordinator=args.coordinator, agent_id=args.agent_id,
                             secret=secret, logs_dir=home.logs_dir,
                             user_exclusive=DevicesStore(home.config_file).exclusive(),
-                            role=role, home=home).run()
+                            role=role, home=home,
+                            drain_seconds=max(0.0, args.drain_seconds)).run()
 
     @staticmethod
     def _role(args: argparse.Namespace) -> Optional[NodeRole]:
@@ -183,13 +188,14 @@ class AgentCommand(Command):
     def command_line(spec: "AgentSpec", url: str, *, home: Path) -> list[str]:
         """The argv ``serve`` starts ``spec``'s agent with: this Python's ``-m omnia_infer``,
         or the JSON argv prefix in ``OMNIA_INFER_AGENT_COMMAND`` (a test runs another agent
-        executable that way). No secret: that goes in the environment."""
+        executable that way). No secret: that goes in the environment. ``--drain-seconds 0``:
+        the server stops its own agents at once, as before 1.0."""
         from omnia_infer.inference.agents.protocol import AGENT_COMMAND_ENV
 
         raw = os.environ.get(AGENT_COMMAND_ENV, "")
         prefix = json.loads(raw) if raw else [sys.executable, "-m", "omnia_infer"]
         argv = [*prefix, "agent", "--coordinator", url, "--agent-id", spec.agent_id,
-                "--slice", spec.slice_name, "--home", str(home)]
+                "--slice", spec.slice_name, "--home", str(home), "--drain-seconds", "0"]
         for index in spec.indices:
             argv += ["--device", str(index)]
         return argv
@@ -201,10 +207,11 @@ class AgentProcess:
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, coordinator: str, agent_id: str,
                  secret: str, logs_dir: Path, user_exclusive: bool,
                  exclusive: bool = True, role: Optional[NodeRole] = None,
-                 home: Optional["HomeLayout"] = None) -> None:
+                 home: Optional["HomeLayout"] = None, drain_seconds: float = 0.0) -> None:
         """``probes``: the agent's slices; ``exclusive`` and ``user_exclusive`` set their flags
         as ``Container`` sets the gateway's (``serve``'s defaults, ``[devices] exclusive``).
-        ``role`` (with ``home``, whose folders a launch's tokens name): another machine's."""
+        ``role`` (with ``home``, whose folders a launch's tokens name): another machine's;
+        ``drain_seconds``: how long being told to stop drains first (0: none)."""
         self.probes = dict(probes)
         self.coordinator = coordinator
         self.agent_id = agent_id
@@ -214,6 +221,7 @@ class AgentProcess:
         self.exclusive = exclusive
         self.role = role
         self.home = home
+        self.drain_seconds = drain_seconds
 
     @staticmethod
     def probes(slices: Sequence[str], devices: list[int],
@@ -272,7 +280,8 @@ class AgentProcess:
         if self.role is None:
             runtime = AgentRuntime(self.agent(book), book,
                                    CoordinatorLink(self.coordinator, self._secret),
-                                   agent_id=self.agent_id, version=omnia_infer.__version__)
+                                   agent_id=self.agent_id, version=omnia_infer.__version__,
+                                   drain_seconds=self.drain_seconds)
             self._on_stop_signals(runtime.stop)
             return await runtime.run()
         return await self._run_node(book)
@@ -334,7 +343,7 @@ class AgentProcess:
                 data_url=role.advertised(port),
                 platform=Environment.from_report(report).platform.family,
                 holdings=holdings.read, token=role.token if role.token_file else None,
-                ledger=ledger)
+                ledger=ledger, drain_seconds=self.drain_seconds)
             self._on_stop_signals(runtime.stop)
             return await runtime.run()
         finally:

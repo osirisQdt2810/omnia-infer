@@ -486,3 +486,102 @@ async def test_a_launch_needing_more_host_ram_than_is_free_is_refused(runtime, m
     await _stop(runtime, task)
     [(code, detail)] = link.failures()
     assert code is ReasonCode.INSUFFICIENT_MEMORY and "4096 MiB" in detail
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+async def test_told_to_stop_it_drains_until_it_runs_nothing(monkeypatch, tmp_path):
+    """1.0: its snapshots say ``draining``, a place is refused, and it exits 0 once the
+    coordinator has unloaded its last replica (not before)."""
+    runtime, link, _book, fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                           drain_seconds=60.0, clock=Clock())
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    runtime.stop()
+    await until(lambda: link.reports[-1].snapshot.draining)
+    link.queue.append(_place(2, replica_id="m#2"))
+    await until(lambda: link.failures())
+    assert link.failures() == [(ReasonCode.START_FAILED, "agent nvidia-0 is draining")]
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert not task.done() and len(fakes.launched) == 1
+    link.queue.append(_unload(3))
+    assert await asyncio.wait_for(task, 30) == 0
+    assert (EventKind.STOPPED, "m#1", 1) in link.events()
+
+
+async def test_a_drain_ends_at_its_deadline_and_unloads_what_is_left(monkeypatch, tmp_path):
+    clock = Clock()
+    runtime, link, _book, fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                           drain_seconds=10.0, clock=clock)
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    runtime.stop()
+    await until(lambda: link.reports[-1].snapshot.draining)
+    clock.now += 9.0
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert not task.done()
+    clock.now += 2.0
+    assert await asyncio.wait_for(task, 30) == 0 and fakes.unloaded == ["m"]
+
+
+async def test_a_second_stop_while_draining_stops_at_once(monkeypatch, tmp_path):
+    runtime, link, _book, fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                           drain_seconds=60.0, clock=Clock())
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    runtime.stop()
+    assert runtime.draining and not task.done()
+    runtime.stop()
+    assert await asyncio.wait_for(task, 30) == 0 and fakes.unloaded == ["m"]
+
+
+async def test_a_registration_while_draining_says_so(monkeypatch, tmp_path):
+    """A coordinator restarted during a drain hears of it at once: the node stays drained."""
+    runtime, link, _book, _fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                            drain_seconds=60.0, clock=Clock())
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    runtime.stop()
+    link.queue.clear()
+    link.reregister = True
+    await until(lambda: len(link.registrations) == 2)
+    assert not link.registrations[0].snapshot.draining
+    assert link.registrations[1].snapshot.draining
+    runtime.stop()
+    await asyncio.wait_for(task, 30)
+
+
+async def test_a_drain_cut_off_from_its_coordinator_stops(monkeypatch, tmp_path):
+    clock = Clock()
+    runtime, link, _book, fakes = _runtime(monkeypatch, tmp_path, remote=True,
+                                           drain_seconds=600.0, clock=clock)
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    runtime.stop()
+    link.down = True
+    clock.now += LEASE.lease_seconds + 0.1
+    assert await asyncio.wait_for(task, 30) == 0 and fakes.unloaded == ["m"]
+
+
+async def test_with_no_drain_a_stop_is_at_once(runtime):
+    runtime, link, _book, fakes = runtime
+    task = await _running(runtime)
+    link.queue.append(_place(1))
+    await until(lambda: (EventKind.READY, "m#1", 1) in link.events())
+    runtime.stop()
+    assert not runtime.draining
+    assert await asyncio.wait_for(task, 30) == 0 and fakes.unloaded == ["m"]
+    assert not any(r.snapshot.draining for r in link.reports)

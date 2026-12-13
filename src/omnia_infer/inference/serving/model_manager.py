@@ -10,6 +10,9 @@ agent comes from ``agent_factory`` (a ``RemoteAgent`` over every agent of this h
 one is lost :meth:`ModelManager.revive` starts its replicas again elsewhere at once. Its agent
 says which devices may take each model (``NodeAgent.accepts``: another machine's only when it
 holds the model's engine and weights), and an offload is bounded by its own machine's RAM.
+While an agent drains (told to stop, 1.0) its watch (:meth:`ModelManager.start_retiring`, every
+:attr:`ModelManager.retire_seconds`) retires the replicas on its devices, each pool starting
+one elsewhere and unloading them once idle, so the agent can exit with no request failed.
 
 Registered is not running: a pool starts its replica when a request needs it, and the idle
 reaper (or placement, making room) unloads it again. Its pools' engines' KV events reach their
@@ -80,6 +83,9 @@ class _Entry:
 
 
 class ModelManager:
+    #: How often a draining agent's replicas are looked at (:meth:`start_retiring`).
+    retire_seconds = 0.5
+
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, max_gpus: int = 1,
                 max_offload: float = 0.25, load_wait_seconds: float = 300.0,
                 exclusive: bool = False, user_exclusive: bool = True,
@@ -119,6 +125,7 @@ class ModelManager:
         #: :meth:`start_kv` (this machine's agent), or by the agents' control listeners.
         self.kv_feed = KvFeed(self._pools, self._metrics.kv(self._kv_sizes))
         self._kv_relay: Optional[asyncio.Task] = None
+        self._retiring: Optional[asyncio.Task] = None
 
     def _host_ram_free(self, device: "Device") -> Optional[int]:
         """System RAM free right now on ``device``'s machine, as its agent reports it; None
@@ -144,6 +151,23 @@ class ModelManager:
             self._kv_relay.cancel()
             await asyncio.gather(self._kv_relay, return_exceptions=True)
             self._kv_relay = None
+
+    def start_retiring(self) -> None:
+        """Watch for draining agents (agent processes only; nothing in one process)."""
+        if self._retiring is None and not isinstance(self.agent, LocalAgent):
+            self._retiring = asyncio.ensure_future(self._retire_watch())
+
+    async def _retire_watch(self) -> None:
+        while True:
+            await asyncio.sleep(self.retire_seconds)
+            self.retire()
+
+    def retire(self) -> int:
+        """One look: every pool's replicas on a draining agent's devices retired (one more
+        started elsewhere, best effort; each unloaded once idle). How many were retired."""
+        devices = self.agent.draining()
+        return sum(e.pool.retire(devices, self._spare_for(e, retiring=True))
+                   for e in self._entries.values() if e.probe_name in self._placements)
 
     def _workers(self) -> Iterator["Worker"]:
         """Every worker of every registered pool: the replica processes the agent supervises."""
@@ -253,10 +277,11 @@ class ModelManager:
 
         return place
 
-    def _spare_for(self, entry: _Entry) -> Optional["Place"]:
-        """One more replica beside the running ones (its own GPUs count as held); None for a
-        pool that does not scale out."""
-        if not (entry.on_gpu and entry.pool.max_replicas > 1):
+    def _spare_for(self, entry: _Entry, *, retiring: bool = False) -> Optional["Place"]:
+        """One more replica beside the running ones (its own GPUs count as held, nothing is
+        unloaded for it); None off the GPU, or for a pool that does not scale out unless it
+        stands in for a ``retiring`` one."""
+        if not (entry.on_gpu and (retiring or entry.pool.max_replicas > 1)):
             return None
         placement = self._placements[entry.probe_name]
 
@@ -337,6 +362,10 @@ class ModelManager:
         return stopped
 
     async def shutdown(self, reason: str = "gateway shutting down") -> None:
+        if self._retiring is not None:
+            self._retiring.cancel()
+            await asyncio.gather(self._retiring, return_exceptions=True)
+            self._retiring = None
         await self.stop_kv()
         await self.stop_all(reason)
 

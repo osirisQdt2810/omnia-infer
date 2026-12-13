@@ -129,12 +129,13 @@ async def coordinator():
         await coordinator.stop()
 
 
-def _agent(tmp_path: Path, url: str, secret: str, devices=(CARD, FOREIGN)):
-    """The agent executable under test, started as PROCESS.md says."""
+def _agent(tmp_path: Path, url: str, secret: str, devices=(CARD, FOREIGN), *extra: str):
+    """The agent executable under test, started as PROCESS.md says (``extra`` flags last: a
+    flag given twice takes its last value)."""
     listed = tmp_path / "devices.json"
     listed.write_text(json.dumps([AGENT_WIRE.encode(d) for d in devices]))
     argv = [*AgentCommand.command_line(AgentSpec(AGENT_ID, "nvidia"), url, home=tmp_path),
-            "--fake-devices", str(listed)]
+            "--fake-devices", str(listed), *extra]
     env = {**os.environ, SECRET_ENV: secret}
     with open(tmp_path / "agent.log", "ab") as log:
         return ProcessTree.for_platform().launch(argv, env=env, stdout=log, stderr=log)
@@ -267,6 +268,33 @@ async def test_with_its_coordinator_gone_for_three_leases_it_unloads_and_exits_0
         began = time.monotonic()
         assert await _exits(tree, 3 * LEASE + 30) == 0
         assert time.monotonic() - began >= 3 * LEASE * 0.9
+        assert LoopbackPort(port).is_free()
+    finally:
+        tree.kill()
+
+
+@pytest.mark.skipif(not _can_ask_to_stop(), reason="no console to send CTRL_BREAK through")
+async def test_told_to_stop_with_a_drain_it_drains_then_exits_0(coordinator, tmp_path):
+    """1.0 (PROCESS.md, Drain): its snapshots say ``draining``, a place is refused, and it
+    exits 0 once its last replica is unloaded; its engine runs until then."""
+    coordinator = await coordinator()
+    tree = _agent(tmp_path, coordinator.url, coordinator.secret, (CARD, FOREIGN),
+                  "--drain-seconds", "60")
+    try:
+        directory = coordinator.directory
+        await until(lambda: directory.session(AGENT_ID) is not None, timeout=START)
+        session = directory.session(AGENT_ID)
+        port = free_port()
+        run = session.start(*_engine(port))
+        await asyncio.wait_for(run.ready(), START)
+        tree.terminate()
+        await until(lambda: session.draining, timeout=START)
+        refused = session.start(*_engine(free_port(), "r#2"))
+        with pytest.raises(ReplicaStartFailed):
+            await asyncio.wait_for(refused.ready(), START)
+        assert tree.poll() is None and not LoopbackPort(port).is_free()
+        run.terminate()
+        assert await _exits(tree, START) == 0
         assert LoopbackPort(port).is_free()
     finally:
         tree.kill()

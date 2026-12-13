@@ -79,3 +79,8 @@ adds some to every reply.
 
 Python's runs: `tests/contracts/test_routing_*.py`. The golden files are regenerated with
 `OMNIA_INFER_UPDATE_GOLDEN=1`; their diff is a change of the wire.
+
+**1.0 (D37).** A replica may be `ROUTE_STATE_DRAINING` (3): its node's agent drains, and it
+finishes what it holds. Like a STARTING one it is never chosen, counted or not
+(`draining_replica.jsonl`); a reader that does not know the value reads it as unspecified, which
+is never chosen either.

@@ -155,6 +155,7 @@ def test_the_node_families_render_only_with_nodes():
     assert 'omnia_infer_node_up{node="gpu-b"} 0.0' in text
     assert 'omnia_infer_node_report_age_seconds{node="gpu-b"} 0.5' in text
     assert 'omnia_infer_node_replicas{node="gpu-b"} 1.0' in text
+    assert 'omnia_infer_node_draining{node="gpu-b"} 0.0' in text
     assert 'omnia_infer_agent_losses_total{agent="gpu-b",reason="unreachable"} 1.0' in text
     assert 'omnia_infer_agent_losses_total{agent="other",reason="lease"} 1.0' in text
 

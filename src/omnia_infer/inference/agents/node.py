@@ -81,6 +81,11 @@ class NodeAgent(abc.ABC):
         placement, or None for every one (a machine that holds all it serves)."""
         return None
 
+    def draining(self) -> frozenset[str]:
+        """The ids of its devices whose agent is draining (told to stop, 1.0): their replicas
+        are retired, nothing new is placed there. None in one process."""
+        return frozenset()
+
     def host_ram_free(self, device: "Device") -> Optional[int]:
         """System RAM free now, in MiB, on ``device``'s machine, as its CPU slice reports it;
         None when it cannot be read."""

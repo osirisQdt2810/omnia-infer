@@ -140,13 +140,15 @@ class Installed:
 @dataclasses.dataclass(frozen=True)
 class Snapshot:
     """An agent's whole state: its slices (with eligibility), every replica it runs (with its
-    generation and pid), their engines' last loads, and what it holds installed. It replaces
-    what the coordinator held."""
+    generation and pid), their engines' last loads, what it holds installed, and whether it is
+    draining (1.0: told to stop, it takes nothing new and exits once it runs nothing). It
+    replaces what the coordinator held."""
 
     slices: tuple[SliceReport, ...] = ()
     replicas: tuple[ReplicaReport, ...] = ()
     loads: tuple[ReplicaLoad, ...] = ()
     installed: Installed = Installed()
+    draining: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

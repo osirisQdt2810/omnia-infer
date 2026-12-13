@@ -135,6 +135,8 @@ class Worker:
         self.streams = 0
         #: Called when a streamed reply ends (the pool's own change signal).
         self.on_release: Callable[[], None] = lambda: None
+        #: Its agent drains (1.0): never chosen, unloaded once idle; cleared when it stops.
+        self.retiring = False
         self._start: Optional[asyncio.Future] = None
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
 
@@ -360,6 +362,7 @@ class Worker:
         """End the process tree; returns once nothing of it is left."""
         group, self._group = self._group, None
         device, self._device = self._device, None
+        self.retiring = False
         if group is not None:
             self._stopping = asyncio.ensure_future(self._end(group, device, reason))
         if self._stopping is not None:

@@ -92,10 +92,12 @@ class NodeCluster:
     load_wait_seconds: ClassVar[float] = 120.0
 
     def __init__(self, folder: Path, holdings: dict[str, tuple[str, ...]], *,
-                 lease: float = 1.0, max_gpus: int = 4) -> None:
-        """``holdings``: each node's name -> the models it holds."""
+                 lease: float = 1.0, max_gpus: int = 4, drain_seconds: float = 0.0) -> None:
+        """``holdings``: each node's name -> the models it holds; ``drain_seconds``: what each
+        node agent is started with (a stop drains first, 1.0; 0: at once)."""
         self.folder = folder
         self.lease = lease
+        self.drain_seconds = drain_seconds
         self.certs = Certificates(folder / "certs")
         self.gateway = HomeLayout(folder / "gateway")
         self.gateway.ensure()
@@ -156,6 +158,7 @@ class NodeCluster:
         spec = AgentSpec(name, "nvidia")
         argv = [*AgentCommand.command_line(spec, f"https://127.0.0.1:{node.control.port}",
                                            home=node.home.root),
+                "--drain-seconds", str(self.drain_seconds),
                 "--fake-devices", str(node.devices),
                 "--data-listen", f"127.0.0.1:{node.data_port}",
                 "--data-url", f"https://127.0.0.1:{node.data.port}",
@@ -213,7 +216,7 @@ class NodeCluster:
 
     # --- models and requests --------------------------------------------------------------------
     def model(self, model_id: str, mib: int = 16000, *, max_concurrency: int = 2,
-              tokens: int = 8, delay: float = 0.0) -> WorkerPool:
+              tokens: int = 8, delay: float = 0.0, max_replicas: int = 1) -> WorkerPool:
         """A text model on the nodes' GPUs whose replicas are fake engines answering ``tokens``
         tokens, ``delay`` seconds apart."""
         served = ServedModel(id=model_id, kind="text", mode="gpu", required_mib=mib)
@@ -224,7 +227,8 @@ class NodeCluster:
             return engine.launch(served, device, env, port)
 
         pool = WorkerPool(model_id, mib, self.folder / "logs", launch_factory=launch,
-                          max_concurrency=max_concurrency, resend_unsent=True)
+                          max_concurrency=max_concurrency, max_replicas=max_replicas,
+                          resend_unsent=True)
         pool.resend_pause_seconds = 0.05
         self.manager.register(ModelRef(model_id, Mode.GPU), "text", pool, "nvidia", "fake")
         return pool

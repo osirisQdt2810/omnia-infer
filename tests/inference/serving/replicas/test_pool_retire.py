@@ -1,0 +1,107 @@
+"""``WorkerPool.retire`` (1.0): a replica on a draining agent's device is listed DRAINING and
+never chosen, one more is started on the spare seat while fewer than ``max_replicas`` others
+run, and it is unloaded once its load is 0 (never before)."""
+
+from __future__ import annotations
+
+import asyncio
+
+from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.core.home.tables import RoutingSettings
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.routing import RouteRequest
+from omnia_infer.inference.serving.routing.table import RouteState
+from tests.helpers import FakeWorkers, until
+from tests.inference.serving.replicas.test_pool import CountingPlace
+
+REF = ModelRef("m", Mode.GPU)
+
+
+def _pool(tmp_path, replicas: int = 2) -> WorkerPool:
+    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+                      max_replicas=replicas, max_concurrency=4, routing=RoutingSettings())
+
+
+async def _running(pool: WorkerPool, *indices: int) -> None:
+    for index in indices:
+        worker, _queue = pool._new_replica()
+        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
+        await worker.started()
+
+
+async def test_a_retiring_replica_is_listed_draining_and_never_chosen(tmp_path, monkeypatch):
+    FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path)
+    await _running(pool, 0, 1)
+    first, second = pool.workers
+    first.streams = 1  # busy: kept until its stream ends
+    assert pool.retire(frozenset({"nvidia:0"}), None) == 1
+    assert pool.retire(frozenset({"nvidia:0"}), None) == 0  # once
+    states = [r.state for r in pool.model_routes(REF).replicas]
+    assert states == [RouteState.DRAINING, RouteState.READY]
+    second.streams = 3  # busier than the retiring one: still never chosen
+    for _ in range(3):
+        worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+        assert worker is second
+    assert first.running and first.retiring
+
+
+async def test_it_is_unloaded_once_its_load_is_zero(tmp_path, monkeypatch):
+    fakes = FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path)
+    await _running(pool, 0, 1)
+    first = pool.workers[0]
+    first.streams = 1
+    pool.retire(frozenset({"nvidia:0"}), None)
+    await asyncio.sleep(0)
+    assert fakes.unloaded == [] and first.running
+    first.streams = 0
+    pool.retire(frozenset({"nvidia:0"}), None)
+    await until(lambda: not first.running)
+    assert fakes.unloaded == ["m"] and pool.workers[1].running
+
+
+async def test_one_more_starts_on_the_spare_seat_while_under_max_replicas(tmp_path,
+                                                                          monkeypatch):
+    fakes = FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, replicas=1)
+    await _running(pool, 0)
+    pool.workers[0].streams = 1
+    spare = CountingPlace(index=5)
+    assert pool.retire(frozenset({"nvidia:0"}), spare) == 1
+    await until(lambda: len(pool.workers) == 2 and pool.workers[1].running)
+    assert spare.calls == 1 and fakes.launched[-1][1] == "nvidia:5"
+    worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+    assert worker is pool.workers[1]
+
+
+async def test_no_spare_at_max_replicas_or_off_the_draining_devices(tmp_path, monkeypatch):
+    FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, replicas=2)
+    await _running(pool, 0, 1)
+    spare = CountingPlace(index=5)
+    assert pool.retire(frozenset({"nvidia:7"}), spare) == 0
+    pool.workers[0].streams = pool.workers[1].streams = 1
+    assert pool.retire(frozenset({"nvidia:0"}), spare) == 1  # one other runs: 1 < 2
+    await until(lambda: spare.calls == 1)
+    assert pool.retire(frozenset({"nvidia:0", "nvidia:1"}), spare) == 1
+    await until(lambda: spare.calls == 2)  # only the first spare serves: one more
+    pool.workers[2].streams = pool.workers[3].streams = 1
+    assert pool.retire(frozenset({"nvidia:0", "nvidia:1", "nvidia:9"}), spare) == 0
+    await asyncio.sleep(0)
+    assert spare.calls == 2 and len(pool.workers) == 4  # two serve: at max_replicas
+
+
+async def test_every_replica_retiring_a_request_waits_for_the_spare(tmp_path, monkeypatch):
+    fakes = FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, replicas=1)
+    await _running(pool, 0)
+    fakes.hold(fakes.ready, "m")
+    pool.workers[0].streams = 1
+    pool.retire(frozenset({"nvidia:0"}), CountingPlace(index=5))
+    picking = asyncio.ensure_future(pool.pick(CountingPlace(index=6), None, RouteRequest()))
+    await asyncio.sleep(0.05)
+    assert not picking.done()
+    fakes.ready["m"].set()
+    worker, _queue = await picking
+    assert worker is pool.workers[1] and worker.device.id == "nvidia:5"

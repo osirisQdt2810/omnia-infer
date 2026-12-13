@@ -45,7 +45,7 @@ def test_each_node_is_shown_with_what_it_has():
     clock.now += 0.5
     [node] = NodeService(directory).nodes()
     assert node == {
-        "node": "gpu-b", "state": "live", "lost_reason": None, "epoch": 10,
+        "node": "gpu-b", "state": "live", "lost_reason": None, "draining": False, "epoch": 10,
         "version": "0.14.0", "platform": "linux/cuda", "data_url": "https://gpu-b.example:8724",
         "report_age_seconds": 0.5,
         "devices": [{"id": "gpu-b/nvidia:0", "name": "A5000", "memory_total_mib": 24564,
@@ -56,3 +56,18 @@ def test_each_node_is_shown_with_what_it_has():
     directory.lose("gpu-b", "unreachable")
     [node] = NodeService(directory).nodes()
     assert (node["state"], node["lost_reason"]) == ("lost", "unreachable")
+
+
+def test_a_draining_node_says_so_until_it_is_gone():
+    directory = AgentDirectory()
+    devices = (DeviceReport(gpu(0), gpu(0).eligibility(True)),)
+    lease = directory.register(Registration(
+        "gpu-b", "1.0.0", 1, Snapshot((SliceReport("nvidia", devices),)),
+        "https://gpu-b.example:8724", "linux/cuda"), node="gpu-b")
+    directory.report(Report("gpu-b", lease.epoch, snapshot=Snapshot(
+        (SliceReport("nvidia", devices),), draining=True)), node="gpu-b")
+    [node] = NodeService(directory).nodes()
+    assert node["draining"] is True and directory.node_rows()[0][4] is True
+    directory.lose("gpu-b", "exited")
+    [node] = NodeService(directory).nodes()
+    assert node["draining"] is False

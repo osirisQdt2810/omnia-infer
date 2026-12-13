@@ -24,11 +24,13 @@ from omnia_infer.core.wire import ProtoJson, WireSchema
 
 
 class RouteState(enum.Enum):
-    """A replica's state in the table: only a READY one is chosen."""
+    """A replica's state in the table: only a READY one is chosen (DRAINING, 1.0: its node is
+    draining, and it finishes what it holds)."""
 
     UNSPECIFIED = 0
     STARTING = 1
     READY = 2
+    DRAINING = 3
 
 
 class WireMode(str, enum.Enum):
