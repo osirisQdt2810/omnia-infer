@@ -26,7 +26,8 @@ class AudioRouter:
     TRANSCRIPTION_REPLY: ClassVar[dict] = {200: {"description": "The transcript", "content": {
         "application/json": {"schema": {"type": "object", "required": ["text"], "properties": {
             "text": {"type": "string"}, "language": {"type": "string"},
-            "confidence": {"type": "number"}, "model": {"type": "string"},
+            "confidence": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "model": {"type": "string"},
             "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]},
             "task": {"type": "string"},
             "segments": {"type": "array", "items": {"type": "object"}},

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
@@ -193,3 +195,35 @@ async def test_a_waiter_placed_plainly_keeps_its_first_deadline(tmp_path, monkey
     await pool._choose(CountingPlace(index=6), None, RouteRequest(), None,
                        loop.time() + 7.0)
     assert len(waits) == 2 and all(wait <= 7.0 for wait in waits) and waits[1] <= waits[0]
+
+
+async def test_a_waiter_refused_while_the_stand_in_still_starts_is_refused_not_placed_again(
+        tmp_path, monkeypatch):
+    """Review: a queue refusal (or the waiter's own timeout) while the stand-in's start is
+    still pending is the request's answer: never a plain placement, never a recursion."""
+    from omnia_infer.inference.serving.replicas.request_queue import QueueFull
+
+    FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path, replicas=1)
+    await _running(pool, 0)
+    pool.workers[0].streams = 1
+    hold = asyncio.Event()
+
+    class Held(CountingPlace):
+        async def __call__(self):
+            await hold.wait()
+            return await super().__call__()
+
+    pool.retire(frozenset({"nvidia:0"}), Held(index=5))
+
+    async def full(started, timeout, **kwargs):
+        started.close()  # never awaited: the waiting room is full
+        raise QueueFull("the queue is full")
+
+    monkeypatch.setattr(pool._queues[1], "wait_for_start", full)
+    plain = CountingPlace(index=6)
+    with pytest.raises(QueueFull):
+        await pool.pick(plain, None, RouteRequest())
+    assert plain.calls == 0 and pool.workers[1].starting
+    hold.set()
+    await pool.workers[1].started()

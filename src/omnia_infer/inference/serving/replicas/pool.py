@@ -337,9 +337,9 @@ class WorkerPool:
         try:
             await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
         except Exception:
-            if start is None or start is not self._stand_in or worker.running:
-                raise
-            # A stand-in with no seat: each waiter placed plainly (one start), in its deadline.
+            if start is None or start is not self._stand_in or not start.done() \
+                    or start.cancelled() or start.exception() is None or loop.time() >= deadline:
+                raise  # else the stand-in found no seat: placed plainly (one start), in time
             return await self._choose(place, spare, request, flow, deadline)
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue, None

@@ -2534,7 +2534,14 @@
                 "schema": {
                   "properties": {
                     "confidence": {
-                      "type": "number"
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "duration": {
                       "anyOf": [
