@@ -2720,9 +2720,10 @@ drains and exits 3. A worker's counters outlive it (a last unasked `MetricsSnaps
 `Bye`, call 0; `RetiredSums`). *For:* the cause fixed rather than its effect: every Windows worker
 serves, and no restart costs the others' connections; no uvicorn internals beyond reading whether
 a connection has begun a request; no supervisor CPU per connection; no new `gateway.v1` frame.
-*Against:* the selector loop on Windows watches at most 512 sockets per worker (about 250
-concurrent requests each, client and engine sides together): more workers, not more connections
-per worker; a worker implementation in another language must not accept with overlapped
+*Against:* the selector loop on Windows watches at most 512 sockets per worker, so a Windows
+worker takes at most 200 requests at once (a client and an engine socket each, the rest for idle
+keep-alive and its links; uvicorn's `limit_concurrency`) and answers 503 beyond: more workers,
+not more connections per worker; a worker implementation in another language must not accept with overlapped
 `AcceptEx` on the shared socket (`PROCESS.md`).
 
 **D37. An agent told to stop drains (1.0).** `Snapshot.draining` (agent.v1 field 5) and

@@ -303,3 +303,13 @@ def test_on_windows_a_worker_runs_on_the_selector_loop(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     made.clear()
     assert worker.run() == 1 and made == []
+
+
+def test_on_windows_a_worker_takes_at_most_its_budget_of_requests(monkeypatch):
+    """Review: the selector loop watches at most 512 sockets there; a worker answers 503 beyond
+    its budget rather than crash. No limit elsewhere."""
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert GatewayWorkerProcess.concurrency_limit() == GatewayWorkerProcess.windows_concurrency
+    assert 2 * GatewayWorkerProcess.windows_concurrency + 64 < 512
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert GatewayWorkerProcess.concurrency_limit() is None

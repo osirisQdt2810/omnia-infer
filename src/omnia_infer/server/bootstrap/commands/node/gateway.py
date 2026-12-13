@@ -102,6 +102,10 @@ class GatewayWorkerProcess:
     #: How long a drain waits, accepting nothing more, for connections already accepted to
     #: send their request (uvicorn's shutdown closes a connection that has sent none yet).
     settle_seconds = 5.0
+    #: Windows: the requests (connections) a worker takes at once before it answers 503. Its
+    #: selector loop watches at most 512 sockets: a request holds a client and an engine one,
+    #: and the idle kept-alive and the links to the supervisor take the rest.
+    windows_concurrency = 200
 
     def __init__(self, *, worker_id: str, channel: str, control: str, admin: str,
                  home: "HomeLayout", secret: str, listen_fd: Optional[int]) -> None:
@@ -217,7 +221,8 @@ class GatewayWorkerProcess:
         listening = SharedListener.adopt(self.listen_fd, welcome.listen_share)
         server = uvicorn.Server(uvicorn.Config(
             PathSplit.of(hot, relay, process.took), lifespan="off", log_config=None,
-            access_log=False, timeout_graceful_shutdown=None))
+            access_log=False, timeout_graceful_shutdown=None,
+            limit_concurrency=self.concurrency_limit()))
         channel.on_drain(lambda: self._settling.append(asyncio.ensure_future(
             self._settle(server))))
         self._server = server
@@ -264,6 +269,12 @@ class GatewayWorkerProcess:
                 await self._last_report(quota)
             if leases is not None:
                 await leases.aclose()
+
+    @classmethod
+    def concurrency_limit(cls) -> Optional[int]:
+        """uvicorn's ``limit_concurrency``: :attr:`windows_concurrency` on Windows (beyond it a
+        request is answered 503 at once, never a crash of ``select``); no limit elsewhere."""
+        return cls.windows_concurrency if sys.platform == "win32" else None
 
     async def _settle(self, server: Any) -> None:
         """Drained: accept nothing more at once, let the connections already accepted send

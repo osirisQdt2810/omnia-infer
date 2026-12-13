@@ -53,7 +53,8 @@ no token, with `"status": "ok"` and the omnia-infer version.
 [Use more CPU cores](managed-server.md#use-more-cpu-cores)) works on Windows too since 1.0: every
 one of them takes connections, and one that crashes is started again while the others serve on
 (before 1.0 only one took connections, and once it crashed the others could not until a
-restart). Each takes up to about 250 requests at once: use more of them for more.
+restart). Each takes up to 200 requests at once, and answers `503` beyond that: use more of
+them for more.
 
 ## Use it in Omnia
 

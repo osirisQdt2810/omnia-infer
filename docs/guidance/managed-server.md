@@ -330,7 +330,8 @@ there.
   replaces stops, so no request fails ([upgrading](upgrading.md#a-server-with-gateway-workers)).
 - **A client that keeps one connection stays on one worker.** A few heavy clients that each hold
   a single connection can leave the workers uneven; many clients spread out evenly.
-- **On Windows, each worker takes up to about 250 requests at once.** Use more workers for more.
+- **On Windows, each worker takes up to 200 requests at once.** Beyond that it answers `503`
+  at once: use more workers for more.
   Since 1.0 every worker there takes connections and a crashed one is started again like
   anywhere else (before, only one took connections, and once it crashed the others could not).
 - **Leave it at 1 on a desktop.** Omnia on your own computer sends a few requests at a time: one
