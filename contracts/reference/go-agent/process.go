@@ -21,7 +21,7 @@ const stopGraceSeconds = 10
 type Run struct {
 	Order      LoadOrder
 	Launch     WorkerLaunch
-	Generation uint32
+	Generation U32
 
 	mu        sync.Mutex
 	cmd       *exec.Cmd
@@ -32,6 +32,7 @@ type Run struct {
 	cancel    sync.Once
 	stopOnce  sync.Once
 	stopped   chan struct{}
+	stopping  bool // Stop began: a Spawn not yet made starts nothing
 }
 
 func NewRun(order LoadOrder, launch WorkerLaunch) *Run {
@@ -51,8 +52,14 @@ func (r *Run) Cancelled() bool {
 	}
 }
 
-// Spawn starts its process; its pid.
+// Spawn starts its process; its pid. Under the run's lock, so a Stop either finds the process
+// or makes this start nothing.
 func (r *Run) Spawn() (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.stopping || r.Cancelled() {
+		return 0, fmt.Errorf("%s was stopped while starting", r.Order.ReplicaID)
+	}
 	cmd := exec.Command(r.Launch.Argv[0], r.Launch.Argv[1:]...)
 	cmd.Env = r.environment()
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
@@ -62,10 +69,15 @@ func (r *Run) Spawn() (int, error) {
 	}
 	exited := make(chan struct{})
 	go func() { cmd.Wait(); close(exited) }()
-	r.mu.Lock()
 	r.cmd, r.exited = cmd, exited
-	r.mu.Unlock()
 	return cmd.Process.Pid, nil
+}
+
+// Fail: its start ended before its process did anything: it is not starting any more.
+func (r *Run) Fail() {
+	r.mu.Lock()
+	r.starting = false
+	r.mu.Unlock()
 }
 
 // environment: this agent's (its secret already removed), the launch's on top, its library
@@ -102,9 +114,9 @@ func (r *Run) environment() []string {
 // when it exits first, is cancelled, or the time runs out.
 func (r *Run) AwaitReady() error {
 	defer func() { r.mu.Lock(); r.starting = false; r.mu.Unlock() }()
-	url := fmt.Sprintf("http://127.0.0.1:%d%s", r.Order.Port, r.Launch.HealthPath)
+	url := fmt.Sprintf("http://127.0.0.1:%d%s", uint32(r.Order.Port), r.Launch.HealthPath)
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
-	deadline := time.Now().Add(seconds(r.Launch.ReadyTimeoutSeconds))
+	deadline := time.Now().Add(seconds(float64(r.Launch.ReadyTimeoutSeconds)))
 	for time.Now().Before(deadline) {
 		select {
 		case <-r.exited:
@@ -132,8 +144,9 @@ func (r *Run) Stop(reason string) {
 	r.stopOnce.Do(func() {
 		defer close(r.stopped)
 		r.mu.Lock()
+		r.stopping = true
 		cmd, exited := r.cmd, r.exited
-		r.ready = false
+		r.ready, r.starting = false, false
 		r.mu.Unlock()
 		if cmd == nil {
 			return
@@ -198,7 +211,7 @@ func (r *Run) Report() (ReplicaReport, bool) {
 		Device: r.Order.Device, OffloadFraction: r.Order.OffloadFraction, Port: r.Order.Port,
 		Generation: r.Generation}
 	if cmd != nil && cmd.Process != nil {
-		report.PID = uint32(cmd.Process.Pid)
+		report.PID = U32(cmd.Process.Pid)
 	}
 	return report, true
 }

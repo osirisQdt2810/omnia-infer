@@ -165,10 +165,12 @@ jobs:
           cache: false
       - name: Install
         run: pip install -e ".[dev]"
-      - name: Vet and build
+      - name: Vet, test and build
         working-directory: contracts/reference/go-agent
         run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt the files above"; exit 1; }
           go vet ./...
+          go test ./...
           VERSION=$(python -c 'import omnia_infer; print(omnia_infer.__version__)')
           go build -ldflags "-X main.Version=$VERSION" -o "$RUNNER_TEMP/omnia-agent" .
       - name: The agent swap suite against it

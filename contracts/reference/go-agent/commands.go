@@ -80,20 +80,23 @@ func (a *Agent) start(run *Run, previous *Run) {
 		previous.Stop("replaced by a newer generation")
 	}
 	if code, detail := a.recheck(order, run.Launch); code != "" {
+		run.Fail()
 		failed(code, detail)
 		return
 	}
 	if !a.isCurrent(run) || run.Cancelled() {
+		run.Fail()
 		failed("REASON_CODE_START_FAILED", order.ReplicaID+" was stopped while starting")
 		return
 	}
 	pid, err := run.Spawn()
 	if err != nil {
+		run.Fail()
 		failed("REASON_CODE_START_FAILED", err.Error())
 		return
 	}
 	a.emit(AgentEvent{Kind: "EVENT_KIND_SPAWNED", ReplicaID: order.ReplicaID,
-		Generation: order.Generation, PID: uint32(pid)})
+		Generation: order.Generation, PID: U32(pid)})
 	if err := run.AwaitReady(); err != nil {
 		run.Stop("startup failed")
 		failed("REASON_CODE_START_FAILED", err.Error())
@@ -138,10 +141,10 @@ func (a *Agent) recheck(order LoadOrder, launch WorkerLaunch) (string, string) {
 	free := int64(found.MemoryTotalMiB) - int64(found.MemoryUsedMiB)
 	if launch.DeviceMiB > 0 && found.MemoryTotalMiB > 0 && int64(launch.DeviceMiB) > free {
 		return "REASON_CODE_INSUFFICIENT_MEMORY", fmt.Sprintf(
-			"%s has %d MiB free; %s holds %d MiB", wanted, free, order.Model, launch.DeviceMiB)
+			"%s has %d MiB free; %s holds %d MiB", wanted, free, order.Model, uint32(launch.DeviceMiB))
 	}
 	if order.Port > 0 && !portFree(order.Port) {
-		return "REASON_CODE_PORT_IN_USE", fmt.Sprintf("port %d is taken on this machine", order.Port)
+		return "REASON_CODE_PORT_IN_USE", fmt.Sprintf("port %d is taken on this machine", uint32(order.Port))
 	}
 	return "", ""
 }

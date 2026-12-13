@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -25,14 +25,12 @@ import (
 const orphanLeases = 3
 
 type Agent struct {
-	o       *Options
-	link    *Link
-	secret  string
-	devices []Device // its own, as --fake-devices lists them (read again at each look)
+	o    *Options
+	link *Link
 
 	mu          sync.Mutex
 	lease       Lease
-	acked       uint32
+	acked       U32
 	events      []AgentEvent
 	book        map[string]*Run // replica id -> its current run
 	current     map[string]bool // replica ids placed in this epoch
@@ -50,7 +48,7 @@ func NewAgent(o *Options, secret string) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Agent{o: o, link: link, secret: secret, book: map[string]*Run{},
+	return &Agent{o: o, link: link, book: map[string]*Run{},
 		current: map[string]bool{}, lease: Lease{LeaseSeconds: 5, HeartbeatSeconds: 1, PollSeconds: 2},
 		sendNow: make(chan struct{}, 1), stopping: make(chan struct{})}, nil
 }
@@ -138,7 +136,7 @@ func (a *Agent) drain(deadline time.Time) {
 		for _, run := range a.book {
 			busy = busy || run.Alive()
 		}
-		cutOff := time.Since(a.lastContact) > seconds(a.lease.LeaseSeconds)
+		cutOff := time.Since(a.lastContact) > seconds(float64(a.lease.LeaseSeconds))
 		a.mu.Unlock()
 		if !busy || time.Now().After(deadline) || cutOff {
 			break
@@ -171,20 +169,34 @@ func (a *Agent) contact() {
 func (a *Agent) cutOff() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return time.Since(a.lastContact) > seconds(orphanLeases*a.lease.LeaseSeconds)
+	return time.Since(a.lastContact) > seconds(orphanLeases*float64(a.lease.LeaseSeconds))
 }
 
-// call makes one call; refused, once more with the token read again if it changed.
-func (a *Agent) call(method string, body, out any, timeout time.Duration) error {
-	err := a.link.Call(method, body, out, timeout)
-	if errors.Is(err, errRefused) && a.o.TokenFile != "" {
-		if fresh := readToken(a.o.TokenFile); fresh != "" && fresh != a.secret {
-			a.secret = fresh
-			a.link.Authorise(fresh)
-			return a.link.Call(method, body, out, timeout)
-		}
+// call makes one call; refused, once more with the token read again if it changed (since the
+// call began, too: a concurrent call may have read the new one already).
+func (a *Agent) call(ctx context.Context, method string, body, out any, timeout time.Duration) error {
+	sent := a.link.Secret()
+	err := a.link.Call(ctx, method, body, out, timeout)
+	if !errors.Is(err, errRefused) || a.o.TokenFile == "" {
+		return err
 	}
-	return err
+	if a.link.Secret() == sent && !a.tokenChanged() {
+		return err
+	}
+	return a.link.Call(ctx, method, body, out, timeout)
+}
+
+// tokenChanged reads the token file again; whether it changed (and is sent from now on).
+func (a *Agent) tokenChanged() bool {
+	if a.o.TokenFile == "" {
+		return false
+	}
+	fresh := readToken(a.o.TokenFile)
+	if fresh == "" || fresh == a.link.Secret() {
+		return false
+	}
+	a.link.Authorise(fresh)
+	return true
 }
 
 // register registers with a fresh snapshot, retrying while out of reach; errRefused, or an
@@ -194,19 +206,15 @@ func (a *Agent) register() (Lease, error) {
 		if a.cutOff() {
 			return Lease{}, errDown
 		}
-		if a.o.TokenFile != "" {
-			if fresh := readToken(a.o.TokenFile); fresh != "" && fresh != a.secret {
-				a.secret = fresh
-				a.link.Authorise(fresh)
-			}
-		}
+		a.tokenChanged()
 		registration := Registration{AgentID: a.o.AgentID, AgentVersion: Version,
-			PID: uint32(os.Getpid()), Snapshot: a.snapshot()}
+			PID: U32(os.Getpid()), Snapshot: a.snapshot()}
 		if a.o.Remote() {
 			registration.DataURL, registration.Platform = a.dataURL, platform()
 		}
 		var lease Lease
-		err := a.call("Register", registration, &lease, seconds(a.lease.LeaseSeconds))
+		err := a.call(context.Background(), "Register", registration, &lease,
+			seconds(float64(a.lease.LeaseSeconds)))
 		if errors.Is(err, errRefused) {
 			return Lease{}, err
 		}
@@ -230,20 +238,26 @@ func (a *Agent) register() (Lease, error) {
 	return Lease{}, errDown
 }
 
-// serve reports and polls until told to register again, stopped, cut off or refused.
+// serve reports and polls until told to register again, stopped, cut off or refused; both are
+// ended (their calls cancelled) before it returns, so nothing of this epoch outlives it.
 func (a *Agent) serve(lease Lease) int {
-	done := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 2)
-	go func() { ended <- a.sending(lease, done) }()
-	go func() { ended <- a.polling(lease, done) }()
-	var err error
+	go func() { ended <- a.sending(ctx, lease) }()
+	go func() { ended <- a.polling(ctx, lease) }()
+	var first error
+	waiting := 2
 	select {
 	case <-a.stopping:
-	case err = <-ended:
+	case first = <-ended:
+		waiting--
 	}
-	close(done)
-	if errors.Is(err, errRefused) {
-		log.Printf("agent: refused: %v", err)
+	cancel()
+	for ; waiting > 0; waiting-- {
+		<-ended
+	}
+	if errors.Is(first, errRefused) {
+		log.Printf("agent: refused: %v", first)
 		return exitRefused
 	}
 	return exitStopped
@@ -251,11 +265,11 @@ func (a *Agent) serve(lease Lease) int {
 
 var errReregister = errors.New("told to register again")
 
-func (a *Agent) sending(lease Lease, done chan struct{}) error {
-	beat := seconds(lease.HeartbeatSeconds)
+func (a *Agent) sending(ctx context.Context, lease Lease) error {
+	beat := seconds(float64(lease.HeartbeatSeconds))
 	for {
 		select {
-		case <-done:
+		case <-ctx.Done():
 			return nil
 		case <-a.sendNow:
 		case <-time.After(beat):
@@ -265,9 +279,15 @@ func (a *Agent) sending(lease Lease, done chan struct{}) error {
 		a.events = nil
 		a.mu.Unlock()
 		var answer Beat
-		err := a.call("Report", Report{AgentID: a.o.AgentID, Epoch: lease.Epoch, Events: events,
-			Snapshot: a.snapshot()}, &answer, seconds(lease.LeaseSeconds))
+		err := a.call(ctx, "Report", Report{AgentID: a.o.AgentID, Epoch: lease.Epoch, Events: events,
+			Snapshot: a.snapshot()}, &answer, seconds(float64(lease.LeaseSeconds)))
 		if err != nil {
+			if ctx.Err() != nil {
+				a.mu.Lock()
+				a.events = append(events, a.events...)
+				a.mu.Unlock()
+				return nil
+			}
 			a.mu.Lock()
 			a.events = append(events, a.events...) // sent again first, in order
 			a.mu.Unlock()
@@ -286,18 +306,20 @@ func (a *Agent) sending(lease Lease, done chan struct{}) error {
 	}
 }
 
-func (a *Agent) polling(lease Lease, done chan struct{}) error {
+func (a *Agent) polling(ctx context.Context, lease Lease) error {
 	for {
-		select {
-		case <-done:
+		if ctx.Err() != nil {
 			return nil
-		default:
 		}
 		a.mu.Lock()
 		poll := CommandPoll{AgentID: a.o.AgentID, Epoch: lease.Epoch, Acked: a.acked}
 		a.mu.Unlock()
 		var batch CommandBatch
-		err := a.call("PollCommands", poll, &batch, seconds(lease.PollSeconds+lease.LeaseSeconds))
+		err := a.call(ctx, "PollCommands", poll, &batch,
+			seconds(float64(lease.PollSeconds+lease.LeaseSeconds)))
+		if ctx.Err() != nil {
+			return nil // this epoch is over: its answer is not carried out
+		}
 		if err != nil {
 			if errors.Is(err, errRefused) {
 				return err
@@ -350,7 +372,7 @@ func (a *Agent) readDevices(slice string) []Device {
 		return nil
 	}
 	var listed []Device
-	if json.Unmarshal(data, &listed) != nil {
+	if decodeWire(data, &listed) != nil {
 		return nil
 	}
 	var mine []Device
@@ -358,7 +380,7 @@ func (a *Agent) readDevices(slice string) []Device {
 		if len(a.o.Slices) > 1 && d.Backend != slice {
 			continue
 		}
-		if len(a.o.Devices) > 0 && slice != "cpu" && !contains(a.o.Devices, int(d.Index)) {
+		if len(a.o.Devices) > 0 && slice != "cpu" && !contains(a.o.Devices, int(uint32(d.Index))) {
 			continue
 		}
 		mine = append(mine, d)
@@ -426,8 +448,8 @@ func platform() string {
 }
 
 // portFree: whether 127.0.0.1:port can be listened on now.
-func portFree(port uint32) bool {
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+func portFree(port U32) bool {
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", uint32(port)))
 	if err != nil {
 		return false
 	}

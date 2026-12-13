@@ -23,6 +23,9 @@ const (
 	unsentHeader  = "X-Omnia-Unsent"
 )
 
+// One client to every engine on loopback, its connections kept alive between requests.
+var engineTransport = &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 16}
+
 type Proxy struct {
 	agent    *Agent
 	listener net.Listener
@@ -78,7 +81,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		unsent(w)
 		return
 	}
-	target := &url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", run.Order.Port)}
+	target := &url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", uint32(run.Order.Port))}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
 			out.SetURL(target)
@@ -86,7 +89,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			out.Out.Header.Del(replicaHeader)
 			out.Out.Host = target.Host
 		},
-		Transport:     &http.Transport{Proxy: nil},
+		Transport:     engineTransport,
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			if errors.Is(err, syscall.ECONNREFUSED) {
@@ -108,7 +111,7 @@ func (p *Proxy) run(named string) *Run {
 	p.agent.mu.Lock()
 	run := p.agent.book[id]
 	p.agent.mu.Unlock()
-	if run == nil || fmt.Sprint(run.Generation) != generation {
+	if run == nil || fmt.Sprint(uint32(run.Generation)) != generation {
 		return nil
 	}
 	if report, alive := run.Report(); !alive || report.State != "REPLICA_STATE_READY" {

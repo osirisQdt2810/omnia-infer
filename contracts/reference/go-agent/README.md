@@ -23,13 +23,19 @@ What it does, as `PROCESS.md` says:
   a launch's `${OMNIA_HOME}`/`${OMNIA_MODELS}` made its own folders.
 
 What it leaves out: real device probes, KV event relaying (`omnia.kv.v1`), host RAM checks,
-holdings (it reports none installed) and engine load figures.
+holdings (it reports none installed) and engine load figures. It runs on Linux and macOS: on
+Windows it builds, but holds an engine's processes in a process group, not a job object, so a
+killed agent may leave an engine's children behind (CI runs it on Linux only).
+
+It reads proto3 JSON as `agent.proto` asks of a reader (field names in lowerCamelCase too,
+numbers quoted too, unknown fields ignored), follows no redirect (its bearer token would go with
+it), and ends both of an epoch's loops before it registers again.
 
 ## Build and run the suite
 
 ```bash
 cd contracts/reference/go-agent
-go vet ./...
+go vet ./... && go test ./...
 go build -ldflags "-X main.Version=$(python -c 'import omnia_infer; print(omnia_infer.__version__)')" -o /tmp/omnia-agent .
 cd ../../..
 OMNIA_INFER_AGENT_COMMAND='["/tmp/omnia-agent"]' python -m pytest tests/contracts/test_agent_swap.py tests/contracts/test_agent_swap_node.py
