@@ -163,5 +163,7 @@ touches anything. It writes down the process group leader of each engine it star
 it ends the groups still written down, on Linux only and only a group one of whose processes
 carries its `OMNIA_INFER_AGENT_RUN` mark; then it clears the file. On Windows the engines' jobs,
 nested in the agent's own, already ended with it. On macOS nothing is swept (a known gap): a
-service manager that ends the agent's whole control group (systemd's `KillMode=control-group`)
-is the recommended way to run a node agent anywhere.
+service manager that ends the agent's whole control group once the agent has stopped is the
+recommended way to run a node agent anywhere: systemd's `KillMode=mixed`, which signals the
+agent alone first so its engines answer while it drains (1.0; `control-group` would signal the
+engines at once too), then ends whatever of the unit is left.

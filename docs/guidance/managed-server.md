@@ -392,11 +392,14 @@ patch may differ, so the machines can be upgraded one at a time: [upgrading](upg
 
    `--device 0 --device 1` keeps it to some GPUs. Run it as a service that starts it again and,
    when it stops, stops every model it started: with systemd, `Restart=always` and
-   `KillMode=control-group` in its unit, the token in `--token-file` (or in
-   `OMNIA_INFER_AGENT_SECRET` from an `EnvironmentFile`). Stopping the agent drains the machine
-   first: the gateway sends it nothing new, moves its models' requests to another machine, and
-   the agent stops once they are answered, after at most 2 minutes (`--drain-seconds`; set the
-   unit's `TimeoutStopSec` above it, for example 150).
+   `KillMode=mixed` in its unit, the token in `--token-file` (or in `OMNIA_INFER_AGENT_SECRET`
+   from an `EnvironmentFile`). `mixed` asks only the agent to stop, so its models keep
+   answering while it drains, and still ends anything of the unit left running once it has
+   stopped (or `TimeoutStopSec` has passed). Stopping the agent drains the machine first: the
+   gateway sends it nothing new, moves its models' requests to another machine, and the agent
+   stops its models once they are answered, after at most 2 minutes (`--drain-seconds`; set
+   the unit's `TimeoutStopSec` above it, for example 150). (`KillMode=control-group` would
+   stop the models at once, along with the agent.)
 5. **Check it.** `GET /admin/nodes` with an admin token lists each machine: `live`, its GPUs,
    the models it runs and the ones it holds. In `/admin/status` a model on that machine shows
    its GPU as `gpu-b/nvidia:0`.

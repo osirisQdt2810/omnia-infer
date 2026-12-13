@@ -37,7 +37,7 @@ class ControlRouter:
                                  "application/json": {"schema": {
                                      "type": "object", "required": ["recycling"],
                                      "properties": {"recycling": {"type": "integer"}}}}}}},
-                             summary="Replace the gateway workers one at a time (admin)")
+                             summary="Replace the gateway workers (Windows: all at once) (admin)")
         return router
 
     async def status(self, request: Request) -> ServerStatus:
@@ -62,9 +62,12 @@ class ControlRouter:
         return self.control.routes()
 
     async def recycle(self) -> dict:
-        """Begin replacing every gateway worker, one at a time: each replacement started and
-        ready before the worker it replaces is told to drain, so no request fails. ``409
-        busy`` while one runs or the server stops; ``501 not_configured`` with one process."""
+        """Begin replacing every gateway worker. Linux and macOS: one at a time, each
+        replacement started and ready before the worker it replaces is told to drain, so no
+        request fails. Windows: all at once on a newly opened port (only one worker accepts
+        there): the requests being answered finish, connections waiting are reset, and if the
+        new workers fail to start they are retried with backoff. ``409 busy`` while one runs or
+        the server stops; ``501 not_configured`` with one process."""
         return {"recycling": self.control.recycle()}
 
 
