@@ -521,3 +521,18 @@ async def test_a_launch_that_fails_after_a_rebind_is_tried_again_by_the_watch(mo
     fleet.check()
     assert _ids(FakeTree.launched) == ["gw-0", "gw-1"]
     await _end(fleet)
+
+
+async def test_a_worker_still_starting_is_not_fenced_for_its_pings(monkeypatch):
+    """A worker connected but not yet ready (building its app, which a slow machine spends
+    seconds of its loop on) has the connect window, not the ping one."""
+    fleet, channel, clock, _metrics = _fleet(1)
+    await fleet.start()
+    channel.hello("gw-0", ready=False)
+    clock.now += GatewayWorkers.fence_seconds + 1
+    fleet.check()
+    assert not FakeTree.launched[0].killed
+    clock.now += GatewayWorkers.connect_seconds
+    fleet.check()
+    assert FakeTree.launched[0].killed
+    await _end(fleet)

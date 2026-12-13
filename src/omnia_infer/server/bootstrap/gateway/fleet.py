@@ -4,8 +4,9 @@ watched, fenced, restarted and drained, as ``AgentFleet`` runs the agents.
 A worker that exits is forgotten at once (the channel releases everything it held, and its quota
 holdings go) and started again after a backoff of 1 s that doubles, to 30 s, while it keeps
 failing before it says ``Ready``. A worker that has stopped answering pings for
-:attr:`GatewayWorkers.fence_seconds` (stopped, or its loop stalled), or that never connects, is
-killed, forgotten and started again: fenced. Draining tells every worker to stop accepting and
+:attr:`GatewayWorkers.fence_seconds` once ready (stopped, or its loop stalled), or that is not
+ready within :attr:`GatewayWorkers.connect_seconds`, is killed, forgotten and started again:
+fenced. Draining tells every worker to stop accepting and
 finish, and waits, with no bound, for each to exit; :meth:`GatewayWorkers.kill` ends them at
 once (a second signal).
 
@@ -237,7 +238,9 @@ class GatewayWorkers:
             if worker_id in ready and not member.was_ready:
                 member.was_ready = True
                 member.backoff = self.restart_seconds
-            last = connected.get(worker_id)
+            # Pings count once it is ready: until then (connecting, building its app, which a
+            # slow machine spends seconds of its loop on) it has the whole connect window.
+            last = connected.get(worker_id) if member.was_ready else None
             silent = (now - last > self.fence_seconds if last is not None
                       else now - member.started_at > self.connect_seconds)
             if silent and not member.fenced and not self._draining:
