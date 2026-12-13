@@ -13,8 +13,9 @@ from omnia_infer.inference.catalog.entries.stt import SPEECH_MODELS
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _REVISION = re.compile(r"/resolve/[0-9a-f]{40}/")
-#: The decision: speech beside a 4B chat model on a 16 GB Mac declares at most this.
-_CAP_MIB = 2800
+#: The cap (D35): speech beside a 4B chat model (3900 MiB) on a 16 GB Mac declares at most this,
+#: both within Metal's default working set there (about 10.7 GiB); large-v3 (8-bit) measured it.
+_CAP_MIB = 3300
 MLX_IDS = {"whisper-tiny", "whisper-tiny.en", "whisper-base", "whisper-base.en",
            "whisper-small", "whisper-small.en", "whisper-medium", "whisper-medium.en",
            "whisper-large-v3", "whisper-large-v3-turbo"}

@@ -3,10 +3,12 @@ byte from 0.5's ``managed/pins/models/speech_models.py`` (itself identical to Om
 ``speech_server.py`` pins).
 
 Since 0.20 (D35) every id also has an MLX variant for Apple silicon's GPU (mlx-whisper): fp16
-from ``mlx-community``'s conversions, except large-v3, which runs 8-bit only (fp16 needs about
-4 GB of unified memory, beyond the 2800 MiB cap beside a 4B chat model on a 16 GB Mac). Its
-files go to ``mlx/`` inside the model's folder: both variants write a ``config.json``. Each
-MLX variant's need is its measured peak on an M4 times 1.15.
+from ``mlx-community``'s conversions, except large-v3, which runs 8-bit only (fp16 would need
+over 4 GB of unified memory; every variant stays within 3300 MiB, so it fits beside a 4B chat
+model on a 16 GB Mac). Its files go to ``mlx/`` inside the model's folder: both variants write a
+``config.json``. Each MLX variant's need is the worker's measured peak footprint on an M4
+(Apple's ``phys_footprint_peak``, a 30 s clip with word timestamps) times 1.15, rounded up to
+100 MiB; a ``.en`` model needs what its multilingual twin does.
 """
 
 from __future__ import annotations
@@ -60,7 +62,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 262, "aaff20ce8f69beddee3fe0cc1e08f4e92f58586cb9f12ba00a6f73cbfec1cb1c"),
         ("weights.npz", 74418540,
         "0e03a5993d6eea43b07ee2dcc772b0e4cef5bb227257dacc24bf289387d49186"),
-    ), 400)),
+    ), 800)),
     _whisper("tiny.en", "Systran/faster-whisper-tiny.en",
             "0d3d19a32d3338f10357c0889762bd8d64bbdeba", (
         ("config.json", 2317, "14b1b421a90349bc551b881461426b561a874049cb9e4c4864f2ca384f6a7cc5"),
@@ -75,7 +77,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 262, "452e616242261333a661bc86db762b3720d6cc7e2eccd3d8e19a631871c26dd9"),
         ("weights.npz", 74417804,
         "4627203f0807d6496dda0d200e893b04ff24c98e73aa51c485c06203a0330b17"),
-    ), 400)),
+    ), 800)),
     _whisper("base", "Systran/faster-whisper-base", "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66", (
         ("config.json", 2309, "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a"),
         ("model.bin", 145217532,
@@ -90,7 +92,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 262, "737220a6d958b3ad48e78f840fa991556266983c84ea2ca40e413389c62e4c2f"),
         ("weights.npz", 143724204,
         "2f57d5f3ef473054c638961f90716f4ee415e8108de81313eccb2c5fd62eff0b"),
-    ), 500)),
+    ), 1000)),
     _whisper("base.en", "Systran/faster-whisper-base.en",
             "3d3d5dee26484f91867d81cb899cfcf72b96be6c", (
         ("config.json", 2227, "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb"),
@@ -106,7 +108,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 262, "b0f55e86f8092c1188306dc346742253f759aecea0da7b00ae526e566fd53b14"),
         ("weights.npz", 143723132,
         "b6c8ee500656e04e8e57c2949a5253f0dda002ba36cd1561846574dbcf01132e"),
-    ), 500)),
+    ), 1000)),
     _whisper("small", "Systran/faster-whisper-small",
             "536b0662742c02347bc0e980a01041f333bce120", (
         ("config.json", 2370, "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"),
@@ -122,7 +124,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 266, "e8f58e638208af66d5d5d67801259dc7a12d199e971967a9f9d33a8e3635668e"),
         ("weights.npz", 481307592,
         "55b6674c9b339702d486e2b1573839a66f8ec8f821ed2886993ef717a86b09f5"),
-    ), 1000)),
+    ), 1800)),
     _whisper("small.en", "Systran/faster-whisper-small.en",
             "d1d751a5f8271d482d14ca55d9e2deeebbae577f", (
         ("config.json", 2657, "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae"),
@@ -138,7 +140,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 266, "40028e43687458e79ba89cc16bf14184c5414a5cbc00fd511f8f78d138647afd"),
         ("weights.npz", 481306200,
         "1bb29b030aca711a035f7a084a0eefac6251ecc2bdd356fa748858fbad082f5a"),
-    ), 1000)),
+    ), 1800)),
     _whisper("medium", "Systran/faster-whisper-medium",
             "08e178d48790749d25932bbc082711ddcfdfbc4f", (
         ("config.json", 2257, "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807"),
@@ -154,7 +156,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 268, "3ff0b3f17a5a3a614327ffd835a3c8f6c78f39cbd39e84dbff4b0ae267c4d2e4"),
         ("weights.npz", 1524924912,
         "10b597c2bcb1bcc38b2d3d24cd4f0885f461a7cd70e8444d6ad5a763ece549ea"),
-    ), 2400)),
+    ), 3100)),
     _whisper("medium.en", "Systran/faster-whisper-medium.en",
             "a29b04bd15381511a9af671baec01072039215e3", (
         ("config.json", 2643, "4a1848ebabe7938d9797c15a2e8e4ce1d36e6fd4a43d096ae5955257c67c7962"),
@@ -170,7 +172,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 268, "20f1b6b70cab52e6669c2a095fd3bcc16aa25c7e367d29060f876d4728832b45"),
         ("weights.npz", 1524923056,
         "66cda8c3df03af0b922764620d46734240ab82c54348c5848238c8604bdadbdb"),
-    ), 2400)),
+    ), 3100)),
     _whisper("large-v3", "Systran/faster-whisper-large-v3",
             "edaa852ec7e145841d8ffdb056a99866b5f0a478", (
         ("config.json", 2394, "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9"),
@@ -188,7 +190,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 342, "ac4c54c7011f31fe9d97cea8217b434799f997106c9638d0114f04ebbb65dc08"),
         ("weights.npz", 1707566240,
         "890ee7a120c2cc239b7a17fefed7726df9feaec5488f2e02a0eda909beac5749"),
-    ), 2800)),
+    ), 3300)),
     _whisper("large-v3-turbo", "dropbox-dash/faster-whisper-large-v3-turbo",
             "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf", (
         ("config.json", 2263, "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"),
@@ -206,5 +208,5 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
         ("config.json", 268, "b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379"),
         ("weights.safetensors", 1613977612,
         "951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6"),
-    ), 2500)),
+    ), 2900)),
 )
