@@ -46,3 +46,4 @@
   `state/`, `.model-cache/`, `bin/` or `deploy/*.env`.
 - **Existing deployments**: does an install need a migration step (moved files, new config keys,
   a reinstall)? Say what, and in what order.
+- **Tech debt**: fixed the open items in the files this PR touches (`Fixes td:<id>`).
