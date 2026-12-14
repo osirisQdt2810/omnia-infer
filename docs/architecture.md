@@ -3084,8 +3084,14 @@ wheels need macOS 15: an older Mac gets `unsupported_host` (`MacOsAtLeast`), and
 through. It runs MLX's own 4-bit files, so its variant shares the MLX variant's download. On a
 Mac every model shares one pool of memory, so its KV cache is sized (`kv_cache_gib`, the
 variant's 1.5 GiB, or one whole window when an operator's `ctx_size` asks for more:
-`kv_bytes_per_token` from the catalog) rather than a share of Metal's working set, and its start
-probe is off (it refused one start in three when other programs paged memory meanwhile). It
+`kv_bytes_per_token` from the catalog) rather than a share of Metal's working set. A window is
+counted as vLLM counts it (1.1.1): whole 16-token blocks, plus the null block its pool holds
+back, plus 2%; 1.1.0 passed exactly `kv_bytes_per_token x --max-model-len`, and vLLM refused a
+32768-token window by one block. The memory placement asks for is the catalog's `fit` less its
+own cache plus that one, so placement and the launch agree; where that is beyond the machine's
+budget (half of a Mac's memory), the engine serves the longest window that fits
+(`Engine.fitted`) and `context_tokens` reports it, rather than start a server that cannot. Its
+start probe is off (it refused one start in three when other programs paged memory meanwhile). It
 batches continuously up to 16 requests unless `parallel` says otherwise. The rule, applied to
 §6.5's table: the one-stream winner is the first Mac GPU variant (Omnia's desktop serves one
 learner), and vllm-metal won it in two rounds of three, 1.11x MLX and 1.52x llama.cpp at the

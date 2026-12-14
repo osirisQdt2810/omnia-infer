@@ -12,12 +12,17 @@ It is :class:`~omnia_infer.inference.engines.text.vllm.VllmEngine` minus what on
 KV events (it publishes none in 1.1), no CPU tier of the KV cache, no offloaded weights, no fp8
 KV cache. The Mac has one pool of memory for every model, so its KV cache is sized, not shared
 out: ``--kv-cache-memory-bytes`` is ``kv_cache_gib`` (the catalog variant's own, else
-:data:`KV_CACHE_GIB`), or one whole window when that is more (``kv_bytes_per_token``, the
-variant's, times ``--max-model-len``: vLLM refuses to start a cache smaller than one request's
-window, and an operator's ``[context] ctx_size`` may ask for one). A launch holds the weights
-plus that: what the variant's ``fit`` declares, adjusted by :meth:`VllmMetalEngine.kv_cache_mib`
-for a larger window, and what placement counts (D19). ``--gpu-memory-utilization`` stays
-vllm-metal's own ceiling check over Metal's working set, never a share it preallocates.
+:data:`KV_CACHE_GIB`), or one whole window when that is more (vLLM refuses to start a cache
+smaller than one request's window, and an operator's ``[context] ctx_size`` may ask for one).
+A window is counted as vLLM counts it, in whole blocks of :data:`KV_BLOCK_TOKENS` tokens
+(``kv_bytes_per_token``, the variant's, a token), plus the null block its pool holds back, plus
+:data:`KV_HEADROOM_PCT` percent: a cache of exactly ``kv_bytes_per_token x --max-model-len``
+was refused at 32768 tokens (1.1.0). A launch holds the weights plus that: what the variant's
+``fit`` declares, adjusted by :meth:`VllmMetalEngine.kv_cache_mib` for a larger window, and what
+placement counts (D19); where that is beyond the machine's budget,
+:meth:`VllmMetalEngine.fitted` lowers ``--max-model-len`` to the window that fits rather than
+start a server that cannot. ``--gpu-memory-utilization`` stays vllm-metal's own ceiling check
+over Metal's working set, never a share it preallocates.
 
 Holds: ``VllmMetalOptions``, ``VllmMetalEngine``.
 """
@@ -52,6 +57,11 @@ if TYPE_CHECKING:
 _PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
 #: The KV cache's size unless the model's options say: about 7,300 tokens of Qwen3 4B.
 KV_CACHE_GIB = 1.0
+#: vllm-metal's KV block (``MetalBackend.PREFERRED_BLOCK_SIZE``): vLLM counts a window in these.
+KV_BLOCK_TOKENS = 16
+#: Headroom over one window's blocks and the null block, in percent of them: room for what vLLM
+#: or vllm-metal round up beyond the blocks themselves.
+KV_HEADROOM_PCT = 2
 #: ``--max-num-seqs`` unless ``parallel`` or its arguments say: a Mac serves a few people at
 #: most, and a KV cache of a GiB or two holds no more than this many requests of any length.
 DEFAULT_MAX_NUM_SEQS = 16
@@ -131,7 +141,52 @@ class VllmMetalEngine(VllmEngine):
     def kv_cache_bytes(self, model: "ServedModel") -> int:
         """``--kv-cache-memory-bytes``: ``kv_cache_gib``, or one whole window when larger."""
         options = self.check_options(model)
-        return max(options.kv_cache_bytes, options.kv_bytes_per_token * self.context_tokens(model))
+        return max(options.kv_cache_bytes,
+                   self.window_bytes(options.kv_bytes_per_token, self.context_tokens(model)))
+
+    @staticmethod
+    def window_blocks(tokens: int) -> int:
+        """The KV blocks one ``tokens``-token window needs: its own whole blocks, the null block
+        vLLM holds back, and :data:`KV_HEADROOM_PCT` percent more, rounded up."""
+        blocks = -(-tokens // KV_BLOCK_TOKENS) + 1
+        return -(-blocks * (100 + KV_HEADROOM_PCT) // 100)
+
+    @classmethod
+    def window_bytes(cls, per_token: int, tokens: int) -> int:
+        """What vLLM starts with for one ``tokens``-token window at ``per_token`` bytes a token
+        (0 for an unknown ``per_token``)."""
+        return cls.window_blocks(tokens) * KV_BLOCK_TOKENS * per_token
+
+    @classmethod
+    def window_fitting(cls, per_token: int, room: int) -> int:
+        """The longest window, in whole blocks, whose :meth:`window_bytes` is at most ``room``
+        bytes; 0 when not even one block fits."""
+        if per_token <= 0:
+            return 0
+        blocks = room // (KV_BLOCK_TOKENS * per_token) * 100 // (100 + KV_HEADROOM_PCT)
+        tokens = max(0, blocks - 1) * KV_BLOCK_TOKENS
+        while tokens and cls.window_bytes(per_token, tokens) > room:
+            tokens -= KV_BLOCK_TOKENS
+        return tokens
+
+    def fitted(self, model: "ServedModel", budget_mib: int) -> "ServedModel":
+        """``model`` with ``--max-model-len`` lowered to the longest window whose launch fits in
+        ``budget_mib``, and its ``required_mib`` to match; unchanged where it already fits, or
+        where no window would (the fixed ``kv_cache_gib`` and the weights alone are beyond it,
+        and placement says so)."""
+        kv_mib = self.kv_cache_mib(model)
+        if kv_mib is None or model.required_mib <= budget_mib:
+            return model
+        weights_mib = model.required_mib - kv_mib
+        per_token = self.check_options(model).kv_bytes_per_token
+        tokens = self.window_fitting(per_token, (budget_mib - weights_mib) * 1024 ** 2)
+        if not tokens:
+            return model
+        shrunk = dataclasses.replace(model, ctx_size=tokens)
+        shrunk_kv_mib = self.kv_cache_mib(shrunk) or 0
+        if weights_mib + shrunk_kv_mib > budget_mib:
+            return model
+        return dataclasses.replace(shrunk, required_mib=weights_mib + shrunk_kv_mib)
 
     def kv_cache_mib(self, model: "ServedModel") -> Optional[int]:
         """Its KV cache as it launches; None without ``kv_bytes_per_token`` (placement keeps the

@@ -44,8 +44,9 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
         variants=(
             # vllm-metal on MLX's own files: continuous batching on the Mac. Its KV cache is
             # sized, 1.5 GiB (about 10,900 tokens: one 8,192-token window and more), or one
-            # whole window when an operator's ctx_size asks for more; fit is what it held at 16
-            # streams (4.7 GB, its two processes).
+            # whole window and 2% when an operator's ctx_size asks for more (served shorter
+            # where that is beyond the machine's budget); fit is what it held at 16 streams
+            # (4.7 GB, its two processes).
             ModelVariant(
                 engine="vllm_metal", modes=(Mode.GPU,),
                 platforms=(PlatformPattern("macos", "arm64", "metal"),),

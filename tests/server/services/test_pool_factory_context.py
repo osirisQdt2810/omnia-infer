@@ -147,3 +147,33 @@ class TestTheMemoryPlacementAsksFor:
         launch = server.build(GEMMA).pool._launch_factory(9000, gpu(0))
         argv = list(launch.argv)
         assert argv[argv.index("-ctk") + 1] == "q8_0" and argv[argv.index("-np") + 1] == "2"
+
+
+class TestAMacsVllmMetalWindow:
+    """vllm-metal on a 16 GB Mac (budget: half its memory): the memory placement asks for
+    follows its padded KV cache, and a window beyond the budget is served shorter, not refused
+    at start."""
+
+    MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
+
+    def _factory(self, tmp_path, config: str):
+        home = HomeLayout(tmp_path)
+        home.config_file.parent.mkdir(parents=True, exist_ok=True)
+        home.config_file.write_text(config, encoding="utf-8")
+        factory = WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), self.MAC,
+                                    context_store=ContextStore(home.config_file, environ={}))
+        spec = ModelCatalog().get(QWEN)
+        variant = next(v for v in spec.variants if v.engine == "vllm_metal")
+        return factory, spec, variant
+
+    def test_32k_asks_for_its_padded_cache_and_keeps_its_window(self, tmp_path):
+        factory, spec, variant = self._factory(tmp_path, _table(QWEN, ctx_size=32768))
+        served = factory.served(spec, Mode.GPU, variant)
+        assert served.required_mib == 4800 - 1536 + 4703
+        assert factory.context_tokens(spec, Mode.GPU, variant) == 32768
+
+    def test_a_window_beyond_the_budget_is_served_as_long_as_fits(self, tmp_path):
+        factory, spec, variant = self._factory(tmp_path, _table(QWEN, ctx_size=65536))
+        served = factory.served(spec, Mode.GPU, variant)
+        assert served.required_mib <= 8192
+        assert factory.context_tokens(spec, Mode.GPU, variant) == 34336

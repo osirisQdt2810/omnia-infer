@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,7 @@ from omnia_infer.inference.engines.requirements import PipLockRequirement, Pytho
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 from omnia_infer.inference.engines.text.vllm_metal import (
     DEFAULT_MAX_NUM_SEQS,
+    KV_BLOCK_TOKENS,
     KV_CACHE_GIB,
     VllmMetalEngine,
     VllmMetalOptions,
@@ -141,26 +143,49 @@ class TestLaunch:
 
 class TestKvCacheSize:
     """``--kv-cache-memory-bytes``: ``kv_cache_gib``, or one whole window when larger (vLLM
-    refuses a cache smaller than one request's window)."""
+    refuses a cache smaller than one request's window), counted as vLLM counts it: whole blocks,
+    the null block, and headroom."""
 
-    PER_TOKEN = 36 * 8 * 128 * 4  # Qwen3 4B
+    PER_TOKEN = 36 * 8 * 128 * 4  # Qwen3 4B: 36 layers x 8 KV heads x 128 x K, V x f16
+    BLOCK = KV_BLOCK_TOKENS * PER_TOKEN
 
-    def _model(self, ctx_size=8192, **options):
+    def _model(self, ctx_size=8192, kv_cache_gib=1.5):
         return dataclasses.replace(
-            _model(kv_cache_gib=1.5, kv_bytes_per_token=self.PER_TOKEN, **options),
+            _model(kv_cache_gib=kv_cache_gib, kv_bytes_per_token=self.PER_TOKEN),
             ctx_size=ctx_size)
+
+    def _vllm_starts(self, kv_bytes: int, window: int) -> bool:
+        """vLLM 0.35's own check: the cache less the null block holds the window's blocks."""
+        return kv_bytes - self.BLOCK >= math.ceil(window / KV_BLOCK_TOKENS) * self.BLOCK
 
     def test_the_configured_size_when_a_window_fits_in_it(self, tmp_path):
         assert VllmMetalEngine().kv_cache_bytes(self._model()) == int(1.5 * 1024 ** 3)
         assert VllmMetalEngine().kv_cache_mib(self._model()) == 1536
+        assert self._vllm_starts(VllmMetalEngine().kv_cache_bytes(self._model()), 8192)
 
-    def test_one_whole_window_when_the_operator_asks_for_a_larger_one(self, tmp_path):
+    def test_an_8192_window_alone_is_its_blocks_the_null_block_and_headroom(self):
+        model = self._model(kv_cache_gib=0.25)
+        kv_bytes = VllmMetalEngine().kv_cache_bytes(model)
+        assert kv_bytes == math.ceil((512 + 1) * 1.02) * self.BLOCK
+        assert self._vllm_starts(kv_bytes, 8192)
+
+    def test_a_32768_window_has_headroom_over_the_exact_figure_vllm_refused(self, tmp_path):
+        """1.1.0 passed exactly 32768 x the per-token bytes; vLLM wanted one block more."""
         model = VllmMetalEngine().with_context(self._model(), ContextSettings(ctx_size=32768),
                                                262144)
-        assert VllmMetalEngine().kv_cache_bytes(model) == 32768 * self.PER_TOKEN
-        assert _flag(_launch(tmp_path, model).argv, "--kv-cache-memory-bytes") == str(
-            32768 * self.PER_TOKEN)
-        assert VllmMetalEngine().kv_cache_mib(model) == 4608
+        kv_bytes = VllmMetalEngine().kv_cache_bytes(model)
+        assert not self._vllm_starts(32768 * self.PER_TOKEN, 32768)
+        assert kv_bytes == math.ceil((2048 + 1) * 1.02) * self.BLOCK
+        assert self._vllm_starts(kv_bytes, 32768)
+        assert kv_bytes >= 32768 * self.PER_TOKEN * 1.02
+        assert _flag(_launch(tmp_path, model).argv, "--kv-cache-memory-bytes") == str(kv_bytes)
+        assert VllmMetalEngine().kv_cache_mib(model) == 4703
+
+    @pytest.mark.parametrize("window", [1, 16, 17, 4095, 8192, 32752, 32760, 32768, 40000,
+                                        131072])
+    def test_every_window_starts(self, window):
+        model = self._model(window, kv_cache_gib=0.01)
+        assert self._vllm_starts(VllmMetalEngine().kv_cache_bytes(model), window)
 
     def test_without_a_per_token_figure_placement_keeps_the_catalog_s(self):
         assert VllmMetalEngine().kv_cache_mib(_model()) is None
@@ -168,6 +193,54 @@ class TestKvCacheSize:
     def test_a_negative_per_token_figure_is_a_config_error(self, tmp_path):
         with pytest.raises(ConfigError, match="kv_bytes_per_token"):
             _launch(tmp_path, _model(kv_bytes_per_token=-1))
+
+
+class TestFitted:
+    """A window beyond the machine's budget is lowered to the longest that fits, rather than a
+    server that cannot start; the memory placement asks for follows it."""
+
+    PER_TOKEN = TestKvCacheSize.PER_TOKEN
+    WEIGHTS_MIB = 4800 - 1536  # the catalog's fit, less its 1.5 GiB cache
+    BUDGET_MIB = 8192  # half of a 16 GB Mac's memory
+
+    def _model(self, window):
+        model = dataclasses.replace(
+            _model(kv_cache_gib=1.5, kv_bytes_per_token=self.PER_TOKEN), ctx_size=window)
+        kv_mib = VllmMetalEngine().kv_cache_mib(model)
+        return dataclasses.replace(model, required_mib=self.WEIGHTS_MIB + kv_mib)
+
+    def test_a_window_that_fits_is_kept(self):
+        for window in (8192, 32768):
+            model = self._model(window)
+            assert model.required_mib <= self.BUDGET_MIB
+            assert VllmMetalEngine().fitted(model, self.BUDGET_MIB) == model
+
+    def test_a_window_too_large_for_memory_is_lowered_to_the_longest_that_fits(self, tmp_path):
+        model = self._model(65536)
+        assert model.required_mib > self.BUDGET_MIB
+        fitted = VllmMetalEngine().fitted(model, self.BUDGET_MIB)
+        window = VllmMetalEngine().context_tokens(fitted)
+        assert window == 34336 and window % KV_BLOCK_TOKENS == 0
+        assert fitted.required_mib == self.WEIGHTS_MIB + VllmMetalEngine().kv_cache_mib(fitted)
+        assert fitted.required_mib <= self.BUDGET_MIB
+        longer = self._model(window + KV_BLOCK_TOKENS)
+        assert longer.required_mib > self.BUDGET_MIB  # the longest, not merely one that fits
+        argv = _launch(tmp_path, fitted).argv
+        assert _flag(argv, "--max-model-len") == "34336"
+        assert TestKvCacheSize()._vllm_starts(int(_flag(argv, "--kv-cache-memory-bytes")),
+                                              window)
+
+    def test_nothing_changes_where_no_window_would_fit(self):
+        model = self._model(65536)
+        assert VllmMetalEngine().fitted(model, self.WEIGHTS_MIB + 1000) == model
+
+    def test_nothing_changes_without_a_per_token_figure(self):
+        model = dataclasses.replace(_model(), ctx_size=65536, required_mib=99999)
+        assert VllmMetalEngine().fitted(model, self.BUDGET_MIB) == model
+
+    def test_other_engines_never_change_it(self):
+        model = self._model(65536)
+        assert VllmEngine().fitted(model, self.BUDGET_MIB) == model
 
 
 class TestSequenceLimit:

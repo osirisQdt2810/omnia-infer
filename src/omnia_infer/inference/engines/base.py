@@ -204,6 +204,11 @@ class Engine(abc.ABC):
         the engine cannot tell (placement then keeps the catalog's figure)."""
         return None
 
+    def fitted(self, model: "ServedModel", budget_mib: int) -> "ServedModel":
+        """``model`` as it fits in ``budget_mib`` of the machine's memory: unchanged unless an
+        engine can serve a shorter window instead of failing to start (vllm-metal)."""
+        return model
+
     def adapt_error(self, status: int, body: bytes) -> bytes:
         """A reply's body as the client is to see it; unchanged unless an engine words its own
         errors oddly (llama.cpp's context-overflow message, ``text.llamacpp.ContextOverflow``)."""

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.1 (2026-12-14)
+
+A patch for vllm-metal on the Mac: a 32768-token window failed to start.
+
+### Fixed
+
+- **vllm-metal's KV cache has headroom** (architecture D42): `--kv-cache-memory-bytes` counted
+  one window as exactly `kv_bytes_per_token x --max-model-len`, and vLLM, which counts whole
+  16-token blocks and holds one back, refused a 32768-token window on Qwen3 4B ("4.5 GiB KV
+  cache is needed, which is larger than the available KV cache memory (4.5 GiB)"); the first
+  GPU chat then failed with `internal_error`. A window is now its whole blocks, the null block
+  and 2% more (4703 MiB at 32768 tokens, against 4608), and the memory placement asks for
+  follows the same figure.
+- **A window beyond the machine's budget is served shorter** rather than refused at start:
+  where the weights and one window's cache are more than half of a Mac's memory, vllm-metal
+  gets the longest `--max-model-len` that fits, and the model's reported context says so.
+
+### Compatibility
+
+- No surface changes: HTTP `/v1`, the client, the CLI and config keys are 1.1.0's. A new
+  `Engine.fitted` hook returns the model unchanged for every engine but vllm-metal.
+
 ## 1.1.0 (2026-12-14)
 
 omnia-infer 1.1: pins, speed and native pieces. Every file taken from outside is pinned in one
