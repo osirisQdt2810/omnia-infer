@@ -1,0 +1,22 @@
+# The `omnia-infer-kv` wheel (docs/architecture.md D43): omnia-infer's KV block keys and prefix
+# index in Rust, one abi3 wheel per platform. omnia-infer imports it only when installed (the
+# `[kv]` extra on a server); without it the pure-Python oracle runs, deciding the same.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "omnia-infer-kv"
+version = "0.1.0"
+description = "omnia-infer's kv.v1 block keys and prefix index, in Rust"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[tool.maturin]
+python-source = "python"
+module-name = "omnia_infer_kv._native"
+features = ["python", "pyo3/extension-module"]

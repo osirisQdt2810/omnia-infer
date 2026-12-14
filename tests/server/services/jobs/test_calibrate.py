@@ -164,8 +164,8 @@ def _counted(metrics: GatewayMetrics) -> str:
                      if line.startswith("omnia_infer_calibrations_total{"))
 
 
-async def test_the_measured_rate_is_the_fake_engine_s_within_5_percent(engine, tmp_path,
-                                                                        monkeypatch):
+async def test_the_measured_rate_is_the_fake_engine_s_within_10_percent(engine, tmp_path,
+                                                                         monkeypatch):
     server, client = engine
     monkeypatch.setattr(CalibrateStep, "max_tokens", 16)
     manager = _Manager(server, client)
@@ -174,7 +174,8 @@ async def test_the_measured_rate_is_the_fake_engine_s_within_5_percent(engine, t
     await step.run(MonotonicProgress(), CancelToken())
     assert step.outcome == "measured"
     assert step.timing.chunks == CalibrateStep.max_tokens
-    assert step.timing.tokens_per_second == pytest.approx(10.0, rel=0.05)
+    # 10%: a shared CI runner's timers overshoot (macOS and Windows measured 9.4).
+    assert step.timing.tokens_per_second == pytest.approx(10.0, rel=0.1)
     # The smallest installed model, loaded through the pool path, warmed, timed, unloaded.
     ref = ModelRef(SMALL, Mode.GPU)
     assert installed.ensured == [ref]

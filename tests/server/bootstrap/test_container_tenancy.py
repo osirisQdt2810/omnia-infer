@@ -26,8 +26,10 @@ FAMILIES_0_15 = [
     "omnia_infer_stream_seconds", "omnia_infer_refusals_total",
     "omnia_infer_requests_in_flight", "omnia_infer_requests_waiting", "omnia_infer_replicas",
 ]
-#: And 1.1's, beside the gateway's own: the speed calibrations (D40).
-FAMILIES_1_1 = [*FAMILIES_0_15[:14], "omnia_infer_calibrations_total", *FAMILIES_0_15[14:]]
+#: And 1.1's, beside the gateway's own: which KV implementation runs (D43) and the speed
+#: calibrations (D40).
+FAMILIES_1_1 = [*FAMILIES_0_15[:9], "omnia_infer_kv_implementation_info", *FAMILIES_0_15[9:14],
+                "omnia_infer_calibrations_total", *FAMILIES_0_15[14:]]
 
 
 def _families(container: Container) -> list[str]:

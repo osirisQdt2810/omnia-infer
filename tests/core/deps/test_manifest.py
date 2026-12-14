@@ -31,7 +31,7 @@ def test_the_small_manifest_reads_every_kind():
     manifest = Manifest.parse(manifest_text())
 
     assert [entry.kind for entry in manifest.entries()] == [
-        "tool", "python", "lock", "binary", "wheel", "weights", "weights", "weights"]
+        "tool", "tool", "python", "lock", "binary", "wheel", "weights", "weights", "weights"]
     lock = manifest.locks("mlx")[0]
     assert lock.id == "mlx/macos-arm64-metal"
     assert lock.lock_path == "inference/engines/locks/mlx/macos-arm64-metal.txt"

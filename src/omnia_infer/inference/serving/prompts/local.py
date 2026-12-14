@@ -66,7 +66,9 @@ class TokenizeResult:
     ``timeout`` or ``broken`` (the route stays approximate)."""
 
     status: str
-    keys: tuple[int, ...] = ()
+    #: The block keys packed (``BlockKeys.packed``: 8 big-endian bytes each, D43), so the
+    #: loopback answer carries bytes rather than a pickled tuple of ints.
+    keys: bytes = b""
     prompt_tokens: int = 0
     cached_tokens: int = 0
     encoded_tokens: int = 0
@@ -183,7 +185,7 @@ class LocalTokenizer:
                 and any(b > covered for b in self.store.split.boundaries(text)):
             estimate = len(cached) + math.ceil(
                 len(rest) / (covered / len(cached) if cached else _CHARS_PER_TOKEN))
-            keys = BlockKeys.of(job.model, job.block_tokens, cached)  # an array('I')
+            keys = BlockKeys.packed(job.model, job.block_tokens, cached)  # an array('I')
             return TokenizeResult("partial", keys, estimate, len(cached), 0)
         encoding = self._tokenizer.encode(rest, add_special_tokens=False)
         fresh = encoding.ids
@@ -202,7 +204,7 @@ class LocalTokenizer:
     def _ok(job: TokenizeJob, ids: Sequence[int], cached: int,
             encoded: int) -> TokenizeResult:
         packed = ids if isinstance(ids, array.array) else array.array("I", ids)
-        return TokenizeResult("ok", BlockKeys.of(job.model, job.block_tokens, packed),
+        return TokenizeResult("ok", BlockKeys.packed(job.model, job.block_tokens, packed),
                               len(packed), cached, encoded, TokenizeResult.digest_of(packed))
 
 

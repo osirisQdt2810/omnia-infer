@@ -25,6 +25,20 @@ id = "uv"
 version = "0.12.23"
 used_by = ["ci:locks"]
 
+# The Rust toolchain native/rust/kv-keys builds with (its rust-toolchain.toml is rendered from
+# this row) and the maturin that packs it into the omnia-infer-kv wheel (D43). The wheel's own
+# [[wheel]] rows (origin = "ours", one per platform with its sha256) come with the kv-keys-v*
+# tag that publishes them.
+[[tool]]
+id = "rust"
+version = "1.100.1"
+used_by = ["ci:kv-native"]
+
+[[tool]]
+id = "maturin"
+version = "1.16.0"
+used_by = ["ci:kv-native"]
+
 # ---- python-build-standalone: one build per (minor, target) ----
 # An engine's venv is provisioned from one of these when no host interpreter in its range is
 # found (vllm/kokoro's locks are 3.12, the rest 3.13). Sizes and sha256s are the release's own

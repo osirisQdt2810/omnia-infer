@@ -268,3 +268,38 @@ def write_gguf(path: Path, metadata: dict) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(gguf_bytes(metadata))
     return path
+
+
+#: The KV keys, index and keyer's two implementations (D43): omnia-infer's own Python (the
+#: oracle) and the Rust wheel.
+KV_IMPLEMENTATIONS = ("python", "rust")
+
+
+def kv_keys(implementation: str):
+    """The ``KvKeys`` named ``implementation``; ``rust`` is skipped where the wheel does not
+    import."""
+    from omnia_infer.core.kv_keys import KvKeysSelector, PythonKvKeys, RustKvKeys
+
+    if implementation == "python":
+        return PythonKvKeys()
+    module = KvKeysSelector.wheel()
+    if module is None:
+        pytest.skip("the omnia-infer-kv wheel is not installed")
+    return RustKvKeys(module)
+
+
+def use_kv(implementation: str, monkeypatch):
+    """Run the KV keys, index and keyer as ``implementation`` for one test (through
+    ``OMNIA_INFER_KV_KEYS``); ``rust`` is skipped where the wheel does not import. The
+    implementation."""
+    keys = kv_keys(implementation)
+    monkeypatch.setenv("OMNIA_INFER_KV_KEYS", implementation)
+    return keys
+
+
+def kv_index(implementation: str, monkeypatch, clock, **bounds):
+    """A pool's KV block index on ``implementation`` over ``clock``, its bounds lowered by
+    ``bounds`` (``capacity``, ``speculative_capacity``, ``speculative_seconds``)."""
+    from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
+
+    return KvBlockIndex(clock, keys=use_kv(implementation, monkeypatch), **bounds)

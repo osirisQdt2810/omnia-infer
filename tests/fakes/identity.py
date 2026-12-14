@@ -13,7 +13,8 @@ Every request carries a fixed ``X-Request-Id``. The transcript keeps each answer
 headers (``date`` and ``server`` aside: the socket's server adds them) and its body. What changes
 from run to run in ``/admin/routes`` (the epoch, ports, replica keys) and in ``/metrics`` (every
 timing: a histogram's buckets and sum) is masked, with those answers' lengths; so is the
-version, wherever it shows.
+version, wherever it shows, and which KV implementation runs (1.1, D43: native where its wheel
+imports).
 """
 
 from __future__ import annotations
@@ -319,9 +320,11 @@ class Transcript:
 
     @staticmethod
     def metrics(text: str) -> list[str]:
-        """Every line; a histogram's buckets and sum (timings) masked, its count kept."""
+        """Every line; a histogram's buckets and sum (timings) masked, its count kept, and the
+        KV implementation's name."""
         lines = []
-        for line in text.splitlines():
+        for line in re.sub(r'implementation="(rust|python)"', 'implementation="<kv>"',
+                           text).splitlines():
             match = _SAMPLE.match(line)
             if match is not None and match["name"].endswith(("_bucket", "_sum")):
                 line = f"{match['name']}{match['labels'] or ''} <timing>"

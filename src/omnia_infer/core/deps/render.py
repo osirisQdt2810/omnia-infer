@@ -3,9 +3,10 @@
 Three modules, each the exact text ``omnia-infer deps generate`` writes and ``deps check``
 compares: the engines' upstream pins (``inference/engines/pins.py``), every model's weights
 (``inference/catalog/entries/weights.py``) and Kokoro's pin tables
-(``workers/tts/pins.py``, where a worker can read them). Deterministic: rows are sorted by id,
-so the same manifest gives the same bytes whatever order its rows are written in; a row's own
-files keep their order (a variant's assets are listed in it).
+(``workers/tts/pins.py``, where a worker can read them); and, since 1.1 (D43), the Rust
+toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``). Deterministic: rows are
+sorted by id, so the same manifest gives the same bytes whatever order its rows are written in;
+a row's own files keep their order (a variant's assets are listed in it).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from omnia_infer.core.deps.manifest import (
     Manifest,
     ManifestError,
     PythonBuild,
+    ToolRow,
     WeightsRow,
     WheelFile,
 )
@@ -72,9 +74,10 @@ class PinsRenderer:
     ENGINES: ClassVar[str] = "src/omnia_infer/inference/engines/pins.py"
     WEIGHTS: ClassVar[str] = "src/omnia_infer/inference/catalog/entries/weights.py"
     TTS: ClassVar[str] = "src/omnia_infer/workers/tts/pins.py"
+    RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
     #: Every generated file (repository path) -> what it holds.
     GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines", WEIGHTS: "weights",
-                                              TTS: "tts"}
+                                              TTS: "tts", RUST: "rust"}
     #: The weights rows ``workers/tts/pins.py`` is rendered from.
     KOKORO_MODEL: ClassVar[str] = "kokoro-82m/model"
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
@@ -82,7 +85,8 @@ class PinsRenderer:
     def render(self, manifest: Manifest) -> Mapping[str, str]:
         """Every generated file's exact text, by repository path."""
         sections: dict[str, Callable[[Manifest], str]] = {
-            "engines": self._engines, "weights": self._weights, "tts": self._tts}
+            "engines": self._engines, "weights": self._weights, "tts": self._tts,
+            "rust": self._rust}
         return {path: sections[section](manifest) for path, section in self.GENERATED.items()}
 
     def modules_of(self, entry: Entry) -> tuple[str, ...]:
@@ -97,6 +101,19 @@ class PinsRenderer:
             if entry.id in (self.KOKORO_MODEL, self.KOKORO_VOICES):
                 paths.append(self.TTS)
         return tuple(path[len("src/"):-len(".py")].replace("/", ".") for path in paths)
+
+    # -- native/rust/kv-keys/rust-toolchain.toml -------------------------------------------
+
+    @staticmethod
+    def _rust(manifest: Manifest) -> str:
+        rust = next((row for row in manifest.of_kind(ToolRow) if row.id == "rust"), None)
+        if rust is None:
+            raise ManifestError("no [[tool]] rust: native/rust/kv-keys has no toolchain")
+        return ("# " + _GENERATED.replace("``", "`").replace("\n", " ") + "\n"
+                "[toolchain]\n"
+                f"channel = {_q(rust.version)}\n"
+                'components = ["rustfmt", "clippy"]\n'
+                'profile = "minimal"\n')
 
     # -- inference/engines/pins.py ---------------------------------------------------------
 

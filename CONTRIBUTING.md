@@ -16,6 +16,24 @@ fake cluster of real agent processes over fake GPUs, and a cluster of "machines"
 processes over TLS from a throwaway CA, `trustme`, a dev dependency only), and the Windows-only tests run real
 processes on the Windows CI leg.
 
+`native/rust/kv-keys` (1.1, D43) is the KV keys and index in Rust, the `omnia-infer-kv` wheel.
+In that folder, with the toolchain its `rust-toolchain.toml` names (rendered from the
+manifest): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (and again with
+`--features python`) and `cargo test` (the `kv.v1` vectors, no Python needed); `maturin build
+--release` builds the wheel. Installed, it runs every KV test (their `rust` cases, among them the
+differential tests against the Python oracle). Without it those cases are skipped and the suite
+runs on Python alone, as CI's `test` legs do; CI's `kv-native` job runs both on three OSes.
+
+**Environment knobs** live in `src/omnia_infer/envs.py` (stdlib only, read lazily as
+`envs.NAME` at every access; an unset or malformed value is the default, never an error; where
+a knob overlaps a config field the env wins). A new knob is one entry there, with its values in
+a comment; the older `os.environ` reads move there as their code is touched.
+
+- `OMNIA_INFER_KV_KEYS` = `auto` (default) | `python` | `rust`: which `KvKeys` implementation
+  keys prompts, holds the pools' KV indexes and maps an agent's engine hashes (D43). `auto`
+  takes Rust when the `omnia-infer-kv` wheel imports, else Python; `rust` without the wheel
+  logs a warning and runs Python; `python` forces the oracle (CI's fallback leg).
+
 ## Privacy
 
 This repository is public: its files, commit messages, PR titles, bodies and comments, CI review
@@ -57,6 +75,8 @@ src/omnia_infer/
 │                          and vendored by Omnia with client/)
 ├── __main__.py            python -m omnia_infer → cli.main()
 ├── cli.py                 the omnia-infer command: CommandLine, JsonErrorParser, main()
+├── envs.py                OUTSIDE THE CHAIN · environment knobs read lazily (envs.NAME); stdlib
+│                          only, every layer may import it
 ├── client/                OUTSIDE THE CHAIN · the API contract, stdlib only; every layer may
 │   │                      import it, and it imports nothing of the gateway
 │   ├── api_paths.py       ApiPaths: every HTTP path
@@ -79,6 +99,9 @@ src/omnia_infer/
 │   ├── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
 │   │                      request_context (X-Request-Id), log_format (text / JSON lines),
 │   │                      merge (MergedExposition: several processes' /metrics as one)
+│   ├── kv_keys/           contract (KvKeys, the ABC), chain, index, keyer, pure (PythonKvKeys, the
+│   │                      oracle), rust (RustKvKeys, the wheel), selector (OMNIA_INFER_KV_KEYS;
+│   │                      D43)
 │   └── deps/              manifest, impact, render, checks: deploy/deps/manifest.toml read
 │                          strictly, what a pin reaches, the generated pins modules, the
 │                          offline checks (D39; a repository tool, see Dependencies)
@@ -256,12 +279,12 @@ an older version is re-pointed at the current worker package when `serve` starts
 
 `deploy/deps/manifest.toml` is the one place a pin lives (architecture D39): every file taken
 from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
-says what uses it. The installed gateway never reads it: three modules are generated from it,
-and each lock is compiled from its row.
+says what uses it. The installed gateway never reads it: three modules and the Rust toolchain
+file are generated from it, and each lock is compiled from its row.
 
 | Table | One row is | Generated into |
 |---|---|---|
-| `[[tool]]` | a build-time toolchain and its version (`uv`; CI reads it with `deps show`) | (nothing) |
+| `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/kv-keys/rust-toolchain.toml` (`rust`) |
 | `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
 | `[[lock]]` | one engine x target's pip roots, Python, index, `no_emit`, `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/lock_engines.py` |
 | `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |

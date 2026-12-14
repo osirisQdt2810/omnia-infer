@@ -27,6 +27,8 @@ The layers, lowest first; a layer imports only itself and the layers below it
     workers/             ENGINE-SIDE: the engines' own processes, outside the chain
     client/              the API contract and an HTTP client, stdlib only, outside the chain:
                          every layer may import it, it imports nothing of the gateway
+    envs.py              environment knobs read lazily (``envs.NAME``), stdlib only, outside
+                         the chain: every layer may import it
 
 See CONTRIBUTING.md ("Code layout") for the whole tree. This file imports nothing: it is copied
 into every engine environment, and Omnia vendors it with ``client/``.

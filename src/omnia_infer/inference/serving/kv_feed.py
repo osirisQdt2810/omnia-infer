@@ -78,13 +78,13 @@ class KvFeed:
         try:
             for event in run.events:
                 if event.stored is not None:
-                    blocks = [BlockKeys.parse(k) for k in event.stored.keys]
+                    blocks = BlockKeys.parse_packed(event.stored.keys)
                     index.stored(key, blocks, event.stored.medium.value, run.block_tokens)
-                    self._record(model, "stored", len(blocks))
+                    self._record(model, "stored", len(event.stored.keys))
                 elif event.removed is not None:
-                    blocks = [BlockKeys.parse(k) for k in event.removed.keys]
+                    blocks = BlockKeys.parse_packed(event.removed.keys)
                     index.removed(key, blocks, event.removed.medium.value)
-                    self._record(model, "removed", len(blocks))
+                    self._record(model, "removed", len(event.removed.keys))
                 elif event.cleared is not None:
                     index.cleared(key)
                     self._record(model, "cleared", 1)

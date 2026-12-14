@@ -34,6 +34,10 @@ id = "uv"
 version = "0.12.23"
 used_by = ["ci:locks"]
 
+[[tool]]
+id = "rust"
+version = "1.100.1"
+
 [[python]]
 id = "cpython-3.13-aarch64-apple-darwin"
 release = "20261201"
