@@ -1,14 +1,35 @@
-# (header written by hand)
+# The one place every pin lives (docs/architecture.md D39, §6.7): each file omnia-infer takes
+# from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
+# says what uses it. Nothing reads this file at run time: `omnia-infer deps generate` renders it
+# into inference/engines/pins.py, inference/catalog/entries/weights.py and workers/tts/pins.py,
+# and scripts/lock_engines.py compiles the [[lock]] rows into inference/engines/locks/.
+#
+# Bump a pin: edit its row; for a lock, run `python scripts/lock_engines.py <engine>` (with the
+# [[tool]] uv below); then `omnia-infer deps generate`, and `omnia-infer deps check` must pass.
+# `omnia-infer deps impact <name>` says what the bump touches. CONTRIBUTING "Dependencies" has
+# the schema.
+#
+# used_by: engine:<registry name>, model:<catalog id>, module:<dotted path>, test:<path>,
+# ci:<workflow job>. An engine implies its module, its mirrored tests and every catalog model
+# that names it. Platforms are <os>-<arch>[-<accelerator>] (no accelerator: the CPU).
+#
+# Each kind of pin sits under its own banner; a new kind (our own wheels, built binaries, source
+# tarballs) gets a banner of its own.
 schema = 1
 
-# ---- Part 1 (1.1): toolchains ----
+# ---- toolchains ----
 
+# The uv whose `uv pip compile` output every lock below reproduces byte for byte.
 [[tool]]
 id = "uv"
 version = "0.12.23"
 used_by = ["ci:locks"]
 
-# ---- python-build-standalone ----
+# ---- python-build-standalone: one build per (minor, target) ----
+# An engine's venv is provisioned from one of these when no host interpreter in its range is
+# found (vllm/kokoro's locks are 3.12, the rest 3.13). Sizes and sha256s are the release's own
+# SHA256SUMS (https://github.com/astral-sh/python-build-standalone/releases/download/20261201/
+# SHA256SUMS), never invented.
 
 [[python]]
 id = "cpython-3.12-aarch64-apple-darwin"
@@ -110,7 +131,12 @@ size = 59088217
 sha256 = "2607b2f0e8ba0147d54cd84ae1f046d5acaadf3f0450322fac9e03b35e87d283"
 used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
 
-# ---- engine locks ----
+# ---- engine locks: pip roots per engine x target ----
+# exclude_newer is the time each lock was resolved at (its first commit): with the uv above it
+# makes the regeneration reproduce the file byte for byte. The PyTorch indexes publish no upload
+# times, so their rows rely on exact pins (torch==2.9.1, vllm==0.16.0), as before.
+# viet_tts has no lock: a VCS install has no single resolvable version and hash (its engine env
+# installs it with --no-deps); a hand-written lock would be a row with generated = false.
 
 [[lock]]
 engine = "faster_whisper"
@@ -211,6 +237,9 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "1429819c5bced8acccd311c28f7aee49ff8a2dd7b2be800d11314881d919c488"
 used_by = ["engine:sentence_onnx"]
 
+# Unconstrained: the resolver picks the newest mlx-lm whose own mlx pin has a wheel for this
+# platform and Python (a floor such as ">=0.31" can pick a yanked release with no matching wheel,
+# which --generate-hashes then refuses outright).
 [[lock]]
 engine = "mlx"
 target = "macos-arm64-metal"
@@ -220,6 +249,8 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "facc64bb619811e5a9149b07fb25c22f925bc59f59f68f393af8394d986f3756"
 used_by = ["engine:mlx"]
 
+# mlx-whisper names torch only for its weight converter, never on the transcription path (0.20):
+# no_emit leaves it out, with the packages only torch needs.
 [[lock]]
 engine = "mlx_whisper"
 target = "macos-arm64-metal"
@@ -230,6 +261,8 @@ exclude_newer = "2026-12-13T11:51:12Z"
 lock_sha256 = "c23ed1fb76e39022f63eae1ddd490c9b1302759e54eb62b8cb694b0f392b47dc"
 used_by = ["engine:mlx_whisper"]
 
+# The CUDA wheel index the reference deployment's driver takes (scripts/install.sh has the
+# vLLM/torch/CUDA combination this pins).
 [[lock]]
 engine = "vllm"
 target = "linux-x86_64-cuda"
@@ -240,6 +273,7 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "abe7ffde5f4f477595fd4d7371d45dd3c40cfbe66df182468b529d7719d45e46"
 used_by = ["engine:vllm"]
 
+# Python 3.12: kokoro's own ceiling (< 3.13).
 [[lock]]
 engine = "kokoro"
 target = "macos-arm64"
@@ -327,7 +361,9 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "e2286ea6ee5c4f1739fc2eb4244c00fbd5e0eb1a0cf8f645a4c0d0e10d46fcf7"
 used_by = ["engine:diffusers"]
 
-# ---- llama.cpp builds ----
+# ---- upstream binaries: llama.cpp b12977 ----
+# The macOS and Linux tarballs keep llama-server under a release folder; the Windows zips at
+# their root, beside the DLLs it loads. The macOS arm64 build serves Metal too.
 
 [[binary]]
 id = "llamacpp-macos-arm64"
@@ -392,7 +428,9 @@ member = "llama-b12977/llama-server"
 platforms = ["linux-x86_64-cuda"]
 used_by = ["engine:llamacpp"]
 
-# ---- upstream wheels ----
+# ---- upstream wheels: cuBLAS 12.8 ----
+# CTranslate2 and llama.cpp's CUDA builds both load it (shared, §2.4 "Download economy"); the
+# wheel is unpacked as an archive into bin/cuda/<version>/.
 
 [[wheel]]
 id = "cublas-linux-x86_64"
@@ -414,7 +452,9 @@ sha256 = "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af"
 platforms = ["windows-x86_64-cuda"]
 used_by = ["engine:llamacpp", "engine:faster_whisper"]
 
-# ---- model weights ----
+# ---- model weights: one row per catalog variant, <model id>/<format> ----
+# Every Hugging Face file is pinned at a commit read from the HF API (§7), never a branch; a
+# file with a url of its own (piper's voices) carries it.
 
 [[weights]]
 id = "qwen3-1.7b-q4_k_m/gguf"
@@ -443,6 +483,7 @@ files = [
   { path = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf", size = 16947541728, sha256 = "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f" },
 ]
 
+# The configs, tokenizer files and every safetensors shard vLLM loads.
 [[weights]]
 id = "qwen2.5-14b-instruct/awq"
 repo = "Qwen/Qwen2.5-14B-Instruct-AWQ"
@@ -658,6 +699,7 @@ files = [
   { path = "vocabulary.json", size = 1068114, sha256 = "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1" },
 ]
 
+# 8-bit only: fp16 would need over 4 GB of unified memory.
 [[weights]]
 id = "whisper-large-v3/mlx"
 repo = "mlx-community/whisper-large-v3-mlx-8bit"
@@ -701,6 +743,7 @@ files = [
   { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
 ]
 
+# Kokoro's two rows also render workers/tts/pins.py, which the worker verifies its files with.
 [[weights]]
 id = "kokoro-82m/model"
 repo = "hexgrad/Kokoro-82M"
@@ -747,6 +790,7 @@ files = [
   { path = "voices/bm_lewis.pt", size = 523425, sha256 = "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e" },
 ]
 
+# The six files viettts.tts.TTS requires (its own required_files list).
 [[weights]]
 id = "viet-tts/pt"
 repo = "dangvansam/viet-tts"
@@ -771,6 +815,8 @@ files = [
   { path = "onnx/model.onnx", size = 90405214, sha256 = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452" },
 ]
 
+# The 18 files AutoPipelineForText2Image.from_pretrained(..., variant="fp16") reads: never the
+# fp32 duplicates nor the ONNX pipeline, which model_index.json does not even name.
 [[weights]]
 id = "sdxl-turbo/fp16"
 repo = "stabilityai/sdxl-turbo"
