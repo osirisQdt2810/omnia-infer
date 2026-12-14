@@ -1242,6 +1242,41 @@ engine's automatic prefix caching, reported per request as `usage.prompt_tokens_
 cached_tokens` and in aggregate as `vllm:prefix_cache_{queries,hits}_total`. A port the KV
 endpoint needs is checked like the engine's own (`PORT_IN_USE`).
 
+*Mac engines measured (1.1, D42).* A Mac's GPU has three text engines: llama.cpp (Metal),
+MLX (`mlx_lm.server`) and vllm-metal (vLLM through the vLLM project's Metal plugin, v0.35.0:
+vLLM's API server, scheduler and paged KV over mlx-lm's layers). `scripts/bench_mac_engines.py`
+measured them on Qwen3 4B through the gateway, each engine named alone in `[backends]`: llama.cpp
+on the Q4_K_M GGUF, MLX and vllm-metal on the same MLX 4-bit export (group 64; vllm-metal loads
+it as is), 256 tokens a request with `--ignore-eos`, at 1, 4, 8 and 16 streams, three rounds
+with the engines' order rotated. The M4 16 GB was shared with other work throughout (another
+GPU benchmark among it), so the figures below are medians with their range over the rounds,
+and the comparisons are same-round ratios:
+
+| Engine | Streams | Decode tok/s per stream | Total tok/s | TTFT p50 / p99 ms | Peak memory MiB | Efficiency |
+|---|---|---|---|---|---|---|
+| llama.cpp | 1 | 25.2 (21.6-26.4) | 24.4 | 50 / 59 | 3721 | 0.67 |
+| MLX | 1 | 30.8 (29.8-41.0) | 30.1 | 176 / 365 | 2631 | 0.75 |
+| vllm-metal | 1 | 34.7 (32.9-40.7) | 32.7 | 139 / 443 | 4125 | 0.84 |
+| llama.cpp | 4 | 12.7 | 50.1 (42.6-51.4) | 214 / 1240 | 3729 | 0.34 |
+| MLX | 4 | 13.7 | 51.9 (47.8-63.9) | 777 / 2347 | 4675 | 0.33 |
+| vllm-metal | 4 | 19.0 | 73.5 (65.0-116.9) | 451 / 637 | 4104 | 0.46 |
+| llama.cpp | 8 | 12.9 | 49.6 (48.6-51.7) | 19913 / 23998 | 3690 | 0.34 |
+| MLX | 8 | 5.9 | 44.4 (28.0-57.2) | 1105 / 4990 | 10396 | 0.14 |
+| vllm-metal | 8 | 18.8 | 142.7 (120.8-220.3) | 704 / 1238 | 4490 | 0.46 |
+| llama.cpp | 16 | 13.0 | 48.5 (45.4-51.9) | 57606 / 69749 | 3700 | 0.34 |
+| MLX (48 of 96 failed) | 16 | 6.0 | 37.3 (37.2-42.3) | 5000 / 9968 | 11125 | 0.14 |
+| vllm-metal | 16 | 10.8 | 165.6 (152.9-245.0) | 1213 / 1880 | 4721 | 0.26 |
+
+Efficiency is the per-stream rate over the roofline rate `SpeedEstimator.ideal` gives that
+variant on an M4 (120 GB/s over every weight byte plus the window's KV; a decode reads the
+embedding table one row at a time, so a quiet machine can pass 1.0: a quieter smoke run gave
+0.92, 0.99 and 1.03). Same-round ratios: at one stream vllm-metal decodes 1.11x MLX (1.32, 0.85,
+1.11) and 1.52x llama.cpp (1.38-1.54), MLX 1.38x llama.cpp; at 8 streams vllm-metal serves 2.88x
+llama.cpp's total (2.48-4.26) and 2.72x MLX's, with a TTFT p99 a twentieth of llama.cpp's
+(whose slots leave the rest queued at the gateway). Start to first answer, the wait after an idle
+unload: llama.cpp 5.1 s, MLX 5.6 s, vllm-metal 25.0 s (23.1-34.4: it imports torch and vLLM).
+The catalog order on a Mac's GPU follows (D42): vllm-metal, then llama.cpp, then MLX.
+
 ### 6.6 KV cache management
 
 **Responsibilities.** Make a prompt's already-computed KV reusable: within a replica, across
@@ -2103,7 +2138,7 @@ contract. Version numbers are indicative.
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
 | **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
-| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; `extensions/kernels/` and `extensions/<engine>/` are in, D41; the native KV keys and index are in, D43; the Go gateway worker is in, D44: it serves the hot routes itself and relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, falls back to the Python workers when its binary cannot be had rather than refusing to start, and ships for macOS arm64, Linux and Windows x86-64) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `extensions/kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
+| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; `extensions/kernels/` and `extensions/<engine>/` are in, D41; vllm-metal is a Mac engine, first on a Mac's GPU for Qwen3 4B by measurement, D42; the native KV keys and index are in, D43; the Go gateway worker is in, D44: it serves the hot routes itself and relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, falls back to the Python workers when its binary cannot be had rather than refusing to start, and ships for macOS arm64, Linux and Windows x86-64) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `extensions/kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2140,6 +2175,7 @@ and how the parts run and talk; it is what section 6.13's policy was drawn from.
 | [KServe](https://github.com/kserve/kserve) | A Kubernetes operator: every model is a resource scaled by pods, to zero when idle; omnia-infer scales by loading and unloading processes inside one gateway with no cluster; KServe pulls from storage URIs and covers classic predictors (scikit-learn, XGBoost), omnia-infer installs pinned engines and weights and covers text, speech, TTS, embeddings and images. | Go controller; Python model servers (FastAPI, worker processes); LLM routing by a Go picker | LLM service delegates routing to a GIE or llm-d endpoint picker | yes (Kubernetes) | prefix-aware routing, offload via the picker's stack | yes (separate prefill pool) | classic predictor API covers non-LLM models | storage URIs, local model cache, scale to zero | Kubernetes operator |
 | [Ray Serve LLM](https://docs.ray.io/en/latest/serve/llm/index.html) | Needs a Ray cluster as its runtime, and autoscales replicas across nodes; omnia-infer has no framework dependency and one node; Ray Serve serves multi-LoRA apps, omnia-infer serves no LoRA; both are Python and both run replicas of one model (omnia-infer within one machine's GPUs), but omnia-infer also packs different models onto shared GPUs and swaps them on demand. | Python asyncio actors (controller, proxy, replicas) on Ray's C++ core: gRPC, cloudpickle | Ray Serve router with prefix-aware option | yes (Ray cluster) | engine and connector features | yes (via vLLM connectors) | through vLLM | multi-model and multi-LoRA apps, autoscaling | Python on Ray; KubeRay |
 | [vLLM](https://github.com/vllm-project/vllm) + [production stack](https://github.com/vllm-project/production-stack) | vLLM is an engine serving one model per server, and omnia-infer starts it as one of its engines (since 2026 an opt-in Rust frontend can replace its Python API servers); the production stack routes across many vLLM pods (prefix-, KV- and session-aware) on Kubernetes with Helm, while omnia-infer routes between models and CPU/GPU modes on one machine, packs several models per GPU, and serves kinds vLLM does not (TTS, image generation) with other engines. | Python asyncio API servers (N processes) or an opt-in Rust frontend, over ZMQ + msgpack to a Python engine-core process; stack router Python asyncio | engine: token-budget scheduler with continuous batching and chunked prefill; stack router: round robin, session, load-, prefix- and KV-aware logics; `vllm-project/router` is a Rust fork of SGLang's gateway | Kubernetes; engine-level TP/PP/DP/EP (Ray for multi-node) | automatic prefix caching (chained block hashes), KV events, offloading connector, LMCache | yes, via KV connectors (NIXL, Mooncake, LMCache) | vision LLMs, Whisper; more through companion projects (?) | one model per server; sleep/wake; runtime LoRA | Python engine, opt-in Rust frontend; Helm chart for the stack |
+| [vllm-metal](https://github.com/vllm-project/vllm-metal) | vLLM's community plugin for Apple silicon: upstream vLLM's API server, scheduler and paged block manager over mlx-lm's model layers, with its own paged attention kernels on Metal; like vLLM, one model per server, and since 1.1 one of omnia-infer's Mac engines (D42), which starts it on MLX's own 4-bit weights; omnia-infer adds what it leaves out: several models and kinds on one Mac, lazy load and idle unload, CPU mode, tokens. | Python, vLLM's processes (an API server over ZMQ to an engine-core process); MLX and Metal kernels underneath | vLLM's continuous batching and chunked prefill | no | paged KV in unified memory, sized by `--kv-cache-memory-bytes` or a share of Metal's working set; prefix caching | no | vision and speech models, image generation through vLLM-Omni | one model per server; sleep mode | a pip install (vLLM's macOS wheel plus its own); macOS 15 on Apple silicon |
 | [SGLang](https://github.com/sgl-project/sglang) + its router (`sgl-router`) | Like vLLM, an engine for one model per server, here with a Rust router doing cache-aware routing over a radix tree per worker and HiCache tiers (its larger model gateway left the repository as SMG, the Shepherd Model Gateway); omnia-infer's cache-aware routing is approximate (0.12; precise from engine KV events in 0.17) and it does not ship SGLang as an engine yet; omnia-infer's own job (installing, placing and swapping many models of several kinds) is outside SGLang's scope. | Python processes (tokenizer, scheduler, detokenizer) over ZMQ IPC, pickle by default; Rust router (tokio) | Rust `sgl-router`: cache-aware (radix tree per worker, from KV events or request history), power of two, round robin; falls back to load balancing when imbalanced | yes (data-parallel workers, Kubernetes discovery) | RadixAttention; HiCache GPU → host → shared storage | yes (Mooncake or NIXL transfer) | vision LLMs; diffusion models | one model per server; the router can front several | pip wheel + Rust binary |
 | [Hugging Face TGI](https://github.com/huggingface/text-generation-inference) | One model per server with tensor parallelism only, and archived (its last release was v3.3.7, December 2025); omnia-infer manages many models, their installs and lifecycle, and several kinds; omnia-infer does not use TGI as an engine for that reason. | Rust router (tokio) + Python model shards over gRPC on Unix sockets | single server, continuous batching | tensor parallel only | prefix caching | no | vision LLMs | one model per server | Rust + Python container; archived, users pointed to vLLM/SGLang |
 | [Triton Inference Server](https://github.com/triton-inference-server/server) | The closest datacenter system in spirit (many models, explicit load/unload, several instances per GPU, any framework including ASR and TTS), but: a C++ server with a model repository and a config file per model, backends shipped in containers instead of per-engine environments built from pinned lock files; it batches in the server, omnia-infer leaves batching to the engines; no load on first request or idle unload by default, while omnia-infer loads lazily and reaps idle models; GPU-server oriented, omnia-infer runs zero-config on a desktop (Windows, macOS, Linux). | C++ core with threaded per-model schedulers; Python backends as stub processes over shared memory | dynamic batching, ensembles and scripted pipelines; no cache-aware routing | via backends | through its LLM backends | no (moved to Dynamo) | any framework: vision, ASR, TTS pipelines | model repository; explicit load/unload API; several instances per GPU | C++ server, containers |
@@ -2281,6 +2317,17 @@ flowchart LR
     sch --> kv[("paged KV<br/>automatic prefix cache")]
     kv -.- lm[("LMCache<br/>(optional)")]
     obs["Prometheus · Grafana"] -.-> a & b
+```
+
+#### vllm-metal
+
+```mermaid
+flowchart LR
+    c["client"] --> api["vLLM API server"]
+    api -->|"ZMQ"| core["engine core<br/>continuous batching · chunked prefill"]
+    core --> mlx["mlx-lm layers<br/>(MLX on Metal)"]
+    core --> attn["paged attention<br/>Metal kernels"]
+    attn --> kv[("paged KV<br/>unified memory")]
 ```
 
 #### SGLang + sgl-router
@@ -3026,6 +3073,36 @@ ops. *Rejected:* source patches and `.patch` files (the scope's decision), a sub
 vendored tree, a `sitecustomize` or `.pth` hook (invisible in the argv, against D14), and a
 process-wide switch (`OMNIA_INFER_KERNELS`, `OMNIA_KERNELS_<OP>`): it would apply one model's
 optimisation to every model the engine serves.
+
+**D42. vllm-metal is a Mac engine behind the catalog order, placed by measurement (1.1).**
+`vllm_metal` is `VllmEngine` minus what only CUDA has (KV events, a CPU tier of the KV cache,
+offloaded weights, an fp8 cache), pinned by one lock: vLLM's own macOS wheel and vllm-metal's,
+by URL and hash at the tag vllm-metal pairs them at, with mlx-lm 0.32.2 from PyPI overriding the
+git commit vllm-metal names (no hash pins a VCS install; the 12 commits between touch no Qwen3
+code) and without its torch nightlies (they leave their index; the text path runs on MLX). Its
+wheels need macOS 15: an older Mac gets `unsupported_host` (`MacOsAtLeast`), and the order falls
+through. It runs MLX's own 4-bit files, so its variant shares the MLX variant's download. On a
+Mac every model shares one pool of memory, so its KV cache is sized (`kv_cache_gib`, the
+variant's 1.5 GiB, or one whole window when an operator's `ctx_size` asks for more:
+`kv_bytes_per_token` from the catalog) rather than a share of Metal's working set, and its start
+probe is off (it refused one start in three when other programs paged memory meanwhile). It
+batches continuously up to 16 requests unless `parallel` says otherwise. The rule, applied to
+§6.5's table: the one-stream winner is the first Mac GPU variant (Omnia's desktop serves one
+learner), and vllm-metal won it in two rounds of three, 1.11x MLX and 1.52x llama.cpp at the
+median; it also met the many-user rule (total at 8 streams at least 1.3x the best other engine,
+TTFT p99 at most 1.5x: 2.88x and 0.05x llama.cpp's). The fallback after it is llama.cpp, not
+MLX although MLX decodes one stream faster: llama.cpp also serves the CPU mode, its slots bound
+its memory, and it takes `[context]` settings; MLX batches without a bound (10-11 GB at 8-16
+streams, half of 16 streams failed) and takes none, so it stays last, chosen with `[backends]`.
+`viable` needs no change: every engine is well above 5 tokens a second here (D40); vllm-metal's
+speed prior is MLX's times its one-stream ratio (0.75). *For:* the fastest single answer a Mac
+gives, and three to five times the total for several users, in the engine Linux already runs.
+*Against:* 25 s from start to first answer against 5 s (after every idle unload), 520 MB more to
+download, about 1.5 GB more memory than MLX at one stream, a young project whose quantisations
+and memory behaviour move between tags (one pinned tag; `deps impact vllm_metal` lists its
+tests), and no extensions on it in 1.1 (D41). *Rejected:* MLX first (it won no round against
+vllm-metal's median, and a `[context]` table would stop it starting); building vLLM from source
+in CI (vLLM publishes the macOS wheel); a submodule or a vendored tree.
 
 **D43. The KV keys and index have a native implementation, with a pure-Python oracle and
 fallback (1.1).** `native/rust/kv-keys` is a Rust crate (PyO3, abi3 for CPython 3.10 and up,
