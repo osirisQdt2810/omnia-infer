@@ -46,7 +46,7 @@ def _installed(tmp_path, config: str, *, installed=(QWEN,), catalog=None, **envi
     home.config_file.write_text(config, encoding="utf-8")
     catalog = catalog or ModelCatalog()
     if QWEN in installed:
-        asset = catalog.get(QWEN).variants[0].assets[0]
+        asset = next(v for v in catalog.get(QWEN).variants if v.engine == "llamacpp").assets[0]
         write_gguf(home.model_dir("text", QWEN) / asset.name,
                    {**QWEN3_4B_GGUF, "qwen3.context_length": 40960})
     backends = BackendResolver()

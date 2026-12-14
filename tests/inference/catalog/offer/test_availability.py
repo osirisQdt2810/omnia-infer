@@ -222,3 +222,15 @@ def test_on_a_mac_older_than_macos_15_backends_fall_back_past_vllm_metal():
     assert resolver.variant(CATALOG.get(QWEN3_4B), Mode.GPU, old_mac).engine != "vllm_metal"
     result = AvailabilityResolver(resolver).resolve(CATALOG.get(QWEN3_4B), Mode.GPU, old_mac)
     assert result.availability == Availability.AVAILABLE
+
+
+def test_the_mac_gpu_default_is_vllm_metal_then_llamacpp_and_the_cpu_stays_llamacpp():
+    """D42's measured order: vllm-metal first on a Mac's GPU, llama.cpp the fallback (a Mac
+    before macOS 15), MLX last; the CPU mode is llama.cpp's alone."""
+    spec = CATALOG.get(QWEN3_4B)
+    assert [v.engine for v in spec.variants] == ["vllm_metal", "llamacpp", "mlx"]
+    mac = dataclasses.replace(mac_m4_16gb(), macos="15.6")
+    assert BackendResolver().variant(spec, Mode.GPU, mac).engine == "vllm_metal"
+    assert BackendResolver().variant(spec, Mode.CPU, mac).engine == "llamacpp"
+    older = dataclasses.replace(mac, macos="14.7")
+    assert BackendResolver().variant(spec, Mode.GPU, older).engine == "llamacpp"

@@ -1,4 +1,5 @@
-"""Text engines: llama.cpp, MLX, vLLM, vllm-metal — chosen by omnia-infer, never by the learner (D6).
+"""Text engines: llama.cpp, MLX, vLLM, vllm-metal — chosen by omnia-infer, never by the learner
+(D6).
 
     llamacpp.py     LlamaCppEngine (+ ContextOverflow): portable, every platform and mode
     mlx.py          MlxEngine: Apple Silicon GPU only

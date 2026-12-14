@@ -87,8 +87,6 @@ class Environment:
     cuda_driver: Optional[str] = None
     #: Linux only; None elsewhere or when it could not be read.
     glibc: Optional[str] = None
-    #: macOS only (``"15.6"``); None elsewhere or when it could not be read.
-    macos: Optional[str] = None
     #: The Container's ``shared_gpus``: a shared box, where "one free device" applies (not
     #: ``[devices] exclusive``, which is about whose processes a GPU holds).
     shared_gpus: bool = False
@@ -101,6 +99,8 @@ class Environment:
     #: The processor's name as the OS gives it ("" when unknown; ``arm`` on a Mac, whose chip
     #: name is its GPU's).
     cpu_name: str = ""
+    #: macOS only (``"15.6"``); None elsewhere or when it could not be read.
+    macos: Optional[str] = None
 
     @classmethod
     def from_report(cls, report: "MachineReport", *, shared_gpus: bool = False,
