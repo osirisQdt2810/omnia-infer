@@ -31,11 +31,13 @@ def test_the_small_manifest_reads_every_kind():
     manifest = Manifest.parse(manifest_text())
 
     assert [entry.kind for entry in manifest.entries()] == [
-        "tool", "python", "lock", "binary", "wheel", "weights", "weights", "weights"]
+        "tool", "tool", "python", "lock", "binary", "wheel", "artifact", "weights", "weights",
+        "weights"]
     lock = manifest.locks("mlx")[0]
     assert lock.id == "mlx/macos-arm64-metal"
     assert lock.lock_path == "inference/engines/locks/mlx/macos-arm64-metal.txt"
     assert lock.no_emit == ("torch",)
+    assert manifest.entry("artifact:gateway-worker-1.1.0-darwin-arm64").version == "1.1.0"
     piper = manifest.entry("weights:piper-x/onnx")
     assert isinstance(piper, WeightsRow) and piper.files[0].url.startswith("https://")
 

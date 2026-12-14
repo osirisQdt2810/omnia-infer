@@ -6,6 +6,7 @@ from __future__ import annotations
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.server.services.metrics import GatewayMetrics
+from tests.helpers import use_kv
 
 
 def _metrics():
@@ -16,6 +17,16 @@ def _metrics():
 def test_the_build_info_says_the_version():
     _metrics_, registry = _metrics()
     assert 'omnia_infer_build_info{version="9.9.9"} 1.0' in registry.render()
+
+
+def test_the_kv_implementation_is_said(monkeypatch):
+    _metrics_, registry = _metrics()
+    monkeypatch.setenv("OMNIA_INFER_KV_KEYS", "python")
+    assert 'omnia_infer_kv_implementation_info{implementation="python"} 1.0' \
+        in registry.render()
+    use_kv("rust", monkeypatch)
+    assert 'omnia_infer_kv_implementation_info{implementation="rust"} 1.0' \
+        in registry.render()
 
 
 def test_a_plain_reply_is_counted_and_timed_with_no_stream():
@@ -59,3 +70,16 @@ def test_a_calibration_is_counted_by_engine_mode_and_outcome():
             '2.0') in text
     assert 'omnia_infer_calibrations_total{engine="llamacpp",mode="cpu",outcome="skipped"} 1.0' \
         in text
+
+
+def test_a_worker_says_its_implementation_and_counts_no_unread_prompt():
+    from omnia_infer.server.services.metrics import GatewayProcessMetrics
+
+    registry = MetricRegistry()
+    GatewayProcessMetrics(registry, "gw-0", supervisor=False, version="9.9.9")
+    text = registry.render()
+    assert 'omnia_infer_gateway_worker_info{implementation="python",version="9.9.9"} 1' in text
+    assert "omnia_infer_gateway_unread_prompts_total 0" in text
+    supervisor = MetricRegistry()
+    GatewayProcessMetrics(supervisor, "supervisor", supervisor=True)
+    assert "omnia_infer_gateway_worker_info" not in supervisor.render()

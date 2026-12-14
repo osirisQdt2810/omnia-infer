@@ -18,13 +18,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
-import json
 import logging
 import os
 import ssl
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Optional, Sequence, Union
 
 from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
 
@@ -39,7 +38,8 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 #: The run's secret, in a worker's environment.
 SECRET_ENV = "OMNIA_INFER_GATEWAY_SECRET"
-#: A JSON argv prefix a supervisor starts workers with instead of its own Python (test only).
+#: A JSON argv prefix a supervisor starts workers with instead of its own Python (test only;
+#: read by ``GatewayWorkerSelector``, which decides the workers' implementation).
 COMMAND_ENV = "OMNIA_INFER_GATEWAY_COMMAND"
 #: The exit code of a worker whose listener is lost.
 LISTENER_LOST = 4
@@ -81,13 +81,12 @@ class GatewayCommand(Command):
                                     secret=secret, listen_fd=args.listen_fd).run()
 
     @staticmethod
-    def command_line(spec: "GatewayWorkerSpec", *, channel: str, control: str, admin: str,
-                     home: Path, fd: Optional[int]) -> list[str]:
-        """The argv ``serve`` starts ``spec``'s worker with: this Python's ``-m omnia_infer``,
-        or the JSON argv prefix in ``OMNIA_INFER_GATEWAY_COMMAND``. No secret: that goes in
-        the environment."""
-        raw = os.environ.get(COMMAND_ENV, "")
-        prefix = json.loads(raw) if raw else [sys.executable, "-m", "omnia_infer"]
+    def command_line(spec: "GatewayWorkerSpec", *, prefix: Sequence[str], channel: str,
+                     control: str, admin: str, home: Path, fd: Optional[int]) -> list[str]:
+        """The argv ``serve`` starts ``spec``'s worker with: ``prefix`` (the executable of the
+        workers' ``GatewayWorker``: this Python's ``-m omnia_infer``, the native worker, or
+        ``OMNIA_INFER_GATEWAY_COMMAND``'s), then ``gateway`` and its options. No secret: that goes
+        in the environment."""
         argv = [*prefix, "gateway", "--worker-id", spec.worker_id, "--channel", channel,
                 "--control", control, "--admin", admin, "--home", str(home)]
         if fd is not None:
@@ -180,7 +179,8 @@ class GatewayWorkerProcess:
 
         version = omnia_infer.__version__
         registry = MetricRegistry()
-        process = GatewayProcessMetrics(registry, self.worker_id, supervisor=False)
+        process = GatewayProcessMetrics(registry, self.worker_id, supervisor=False,
+                                        version=version)
         gateway = GatewayMetrics(registry, version, build_info=False)
         quota, leases, tenants, flushing = None, None, None, None
         if welcome.tenancy:

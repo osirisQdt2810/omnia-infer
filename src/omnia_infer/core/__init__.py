@@ -11,6 +11,8 @@ outside ``core`` (strict), and never fastapi, uvicorn or httpx.
     process/           child processes: trees, loopback ports, library paths, output
     telemetry/         metrics (Prometheus text, merged across processes), the request id, the
                        gateway's log lines
+    kv_keys/           the KV block keys, prefix index and engine-hash map behind KvKeys: in
+                       Python (the oracle) or the omnia-infer-kv Rust wheel (D43)
     deps/              the dependency manifest (D39): read, checked, rendered into the pins
                        modules, and what bumping a pin touches (a repository tool)
 

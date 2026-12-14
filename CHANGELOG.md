@@ -28,9 +28,47 @@
   every later estimate. **`omnia-infer models calibrate <model> --mode cpu|gpu`** measures again.
 - **Metrics:** `omnia_infer_calibrations_total{engine,mode,outcome}` (`measured`, `skipped`,
   `failed`, `timeout`).
+- **`native/rust/kv-keys`, the `omnia-infer-kv` wheel** (architecture D43): the KV block keys,
+  each pool's prefix index and the agent's engine-hash map in Rust (PyO3, abi3 wheels for macOS
+  arm64, Linux x86_64 and Windows x86_64), behind one ABC (`core/kv_keys`: `KvKeys`, with
+  `PythonKvKeys`, the original code and the oracle, and `RustKvKeys`). It comes with the `[kv]`
+  extra once `kv-keys-v0.1.0` is on PyPI.
+- **`src/omnia_infer/envs.py`**: environment knobs read lazily (`envs.NAME`), a malformed value
+  falling back to its default. First knob: **`OMNIA_INFER_KV_KEYS=auto|python|rust`** (`auto`:
+  Rust when the wheel imports, else Python; `rust` without it warns and runs Python).
+- **`omnia_infer_kv_implementation_info{implementation}`**: `rust` or `python`, the KV keys and
+  index the process runs.
+- **CI:** a `kv-native` job (the crate's fmt, clippy and tests; the KV tests on the native wheel
+  and on the fallback, on Linux, macOS and Windows); `kv-wheels.yml` publishes the wheels on a
+  `kv-keys-v*` tag.
+- **A native gateway worker** (architecture D44): `[gateway] worker = "go"` (default `"python"`)
+  runs `native/go/gateway-worker`, a gateway worker written from `omnia.gateway.v1` and its
+  `PROCESS.md` in Go's standard library, in place of the Python workers, with no change on the
+  wire or for clients. Its binaries are pinned per platform and release (macOS arm64, Linux and
+  Windows x86-64: `[[artifact]]` rows, built reproducibly with the manifest's new `[[tool]] go`),
+  fetched once into `<home>/bin/gateway-worker/<version>/` and verified, read first from
+  `OMNIA_INFER_ARTIFACTS_DIR` on a host with no network; a native worker that cannot be had
+  falls back to the Python workers with one warning. On Windows every native worker accepts on
+  the shared socket (the Python workers' one-acceptor limit, Q17, does not apply).
+- **HTTP transcript vectors** (`contracts/conformance/gateway/v1/http/`, recorded through the
+  Python worker by `scripts/record_gateway_http.py`) and **metrics parity**: what a client sees,
+  and the families and labels a worker reports, the same from any worker
+  (`tests/contracts/test_gateway_http_swap.py`, `test_gateway_metrics_parity.py`).
+- **`OMNIA_INFER_GATEWAY_WORKER=python|go`**, which wins over `[gateway] worker` for one run
+  (an unset or malformed value leaves it to the config), a knob of `omnia_infer/envs.py`.
+- **Metrics:** `omnia_infer_gateway_worker_info{implementation,version}` (the workers of each
+  kind) and `omnia_infer_gateway_unread_prompts_total` (requests a native worker sent with no
+  routing digest; always 0 for the Python workers), with gateway workers only.
+- **CI:** a `go-gateway` job on Linux, macOS and Windows (gofmt, go vet, the Go tests, the
+  gateway suites against the binary, and on Linux every pinned binary rebuilt and checked), in
+  the merge gate; `release.yml` rebuilds the binaries at a tag and publishes them only when each
+  matches its row (`scripts/build_gateway_worker.py`).
 
 ### Changed
 
+- `serve` warns once when the gateway worker `"go"` meets one gateway process (there is no worker
+  to replace). Internally the multi-process gateway depends only on a `GatewayWorker` ABC
+  (`PythonGatewayWorker`, `GoGatewayWorker`), chosen once by `GatewayWorkerSelector`.
 - The llama.cpp archives, cuBLAS wheels and python-build-standalone builds
   (`inference/engines/pins.py`), the catalog's weights (`inference/catalog/entries/weights.py`)
   and the Kokoro worker's tables (`workers/tts/pins.py`) are generated from the manifest;
@@ -41,6 +79,8 @@
   tokens a second (`not_viable`'s reason names the speed: "too slow here (about N tokens/s)").
   Gemma 4 26B-A4B's CPU mode is no longer marked not viable: it is offered where it fits and is
   fast enough. Other kinds keep their static flag.
+- A tokenizer lane answers its block keys packed (8 bytes each) rather than as a tuple of ints;
+  `KvFeed` parses a batch's keys in one pass. Lane traffic is internal; `kv.v1` is unchanged.
 
 ### Measured
 
@@ -56,11 +96,24 @@
   longer context costs the processor more per token. Repeat runs on the same machine, warm and
   sharing its processor with other work, drifted 20-40% from these, in both columns. The RTX
   3060 and two-RTX-A5000 rows are not measured yet.
+- Native KV (`tests/fakes/kv_bench.py`, same-round ratios on a shared laptop): a precise route's
+  KV work over a 150-block prompt and two candidates at 0.15× Python's time; the agent's ingest
+  at 4.1× 0.17's rig; the supervisor's CPU a request at N = 4 with every prompt keyed 16% lower.
+  0.19's absolute supervisor bar (274 µs) is not shown met.
 
 ### Unchanged
 
 - Every engine lock, byte for byte (all 23 regenerate identically from the manifest with uv
   0.12.23), and the catalog and every install plan (equal to a snapshot taken before the move).
+
+### Measured
+
+- **The Go gateway worker** (architecture §6.13, the ceiling rig, the median of three
+  interleaved rounds): on a shared Linux server, 2278 req/s at N = 2 against 273 for the Python
+  workers (8.3×) and 2488 against 528 at N = 4 (4.7×), at about a tenth of the workers' CPU a
+  request; there the supervisor (about 400 µs a request) bounds the whole. On a 20-core Windows
+  PC, 4752 against 242 req/s at N = 2 (every Go worker accepts). TTFT added at N = 2: 1.46 ms
+  p50 and 5.14 ms p99, against 5.96 and 32.98 ms through the Python workers.
 
 ## 1.0.0 (2026-12-13)
 

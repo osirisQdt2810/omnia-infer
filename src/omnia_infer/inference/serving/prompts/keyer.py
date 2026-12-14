@@ -150,7 +150,8 @@ class PromptKeyer:
             asked = TokenizeCall.body(path, body, self.model_id)
             if asked is not None:
                 self._shadow(engine, source.tokenize_path, asked, result, block_tokens, meter)
-        return self._with(request, result.keys, block_tokens, result.prompt_tokens)
+        return self._with(request, BlockKeys.unpack(result.keys), block_tokens,
+                          result.prompt_tokens)
 
     @staticmethod
     def _with(request: "RouteRequest", keys: tuple[int, ...], block_tokens: int,
@@ -188,10 +189,10 @@ class PromptKeyer:
             return
         self._local = False
         meter.tokenized("local_mismatch", 0.0)
-        theirs = BlockKeys.of(self.model_id, block_tokens, tokens)
-        pairs = zip(theirs, result.keys, strict=False)
-        block = next((i for i, (a, b) in enumerate(pairs) if a != b),
-                     min(len(theirs), len(result.keys)))
+        theirs, ours = BlockKeys.of(self.model_id, block_tokens, tokens), \
+            BlockKeys.unpack(result.keys)
+        pairs = zip(theirs, ours, strict=False)
+        block = next((i for i, (a, b) in enumerate(pairs) if a != b), min(len(theirs), len(ours)))
         _LOG.warning("[%s] the local tokenizer differs from the engine's (%d tokens against "
                      "%d, from block %d): prompts are tokenised by the engine from now on",
                      self.model_id, result.prompt_tokens, len(tokens), block)

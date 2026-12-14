@@ -236,6 +236,9 @@ class ArtifactFile(PinnedFile):
     kind: ClassVar[str] = "artifact"
     #: The folder it is built from.
     source: str = ""
+    #: The omnia-infer release it is built for and published at (the native gateway worker's
+    #: must equal its supervisor's).
+    version: str = ""
 
 
 @dataclasses.dataclass(frozen=True)

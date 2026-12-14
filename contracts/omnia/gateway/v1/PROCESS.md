@@ -5,6 +5,12 @@ how a worker process is started, stopped and kept honest, so that any executable
 can stand in for omnia-infer's own (the swap test, `tests/contracts/test_gateway_swap.py`, runs
 the gateway cluster suite against whatever `OMNIA_INFER_GATEWAY_COMMAND` names).
 
+omnia-infer ships two such executables (1.1, docs/architecture.md D44): its own Python worker
+(`omnia-infer gateway`) and a native one written from this contract in Go
+(`native/go/gateway-worker`), started when the server's `[gateway] worker = "go"`. Each reports
+the supervisor's exact version in `Hello` (the native binary is built for one release, keyed by
+it), so a worker of another version is refused there; nothing on the wire tells them apart.
+
 A worker serves the public `/v1` requests that reach a model; it relays every other request to
 the supervisor unchanged. It holds no configuration and no state of its own beyond its
 connections: what it needs it reads from the supervisor (the route table, quota leases, the

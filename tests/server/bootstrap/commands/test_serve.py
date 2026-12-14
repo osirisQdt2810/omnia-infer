@@ -75,3 +75,28 @@ def test_workers_come_from_the_flag_else_the_config_else_one(tmp_path, caplog):
     assert ServeCommand.workers(min(32, cpus + 1), home / "config.toml") == min(32, cpus + 1)
     assert any("leave one for the supervisor" in r.getMessage() for r in caplog.records) \
         or cpus + 1 > 32
+
+
+def test_a_native_worker_with_one_gateway_process_is_warned_of_once(tmp_path, caplog,
+                                                                    monkeypatch):
+    import logging
+
+    from omnia_infer.server.bootstrap.commands.serve import ServeCommand
+
+    monkeypatch.delenv("OMNIA_INFER_GATEWAY_WORKER", raising=False)
+    config = tmp_path / "config.toml"
+    config.write_text('[gateway]\nworker = "go"\n', encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        assert ServeCommand.workers(None, config) == 1
+    said = [r.getMessage() for r in caplog.records if 'gateway worker "go"' in r.getMessage()]
+    assert len(said) == 1 and "set [gateway] workers above 1" in said[0]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        assert ServeCommand.workers(2, config) == 2
+    assert not any('gateway worker "go"' in r.getMessage() for r in caplog.records)
+    caplog.clear()
+    config.write_text("", encoding="utf-8")
+    monkeypatch.setenv("OMNIA_INFER_GATEWAY_WORKER", "go")   # the knob alone, too
+    with caplog.at_level(logging.WARNING):
+        assert ServeCommand.workers(None, config) == 1
+    assert any('gateway worker "go"' in r.getMessage() for r in caplog.records)

@@ -14,16 +14,17 @@ from pathlib import Path
 import pytest
 
 import omnia_infer
+from omnia_infer.core.home import GatewaySettings, HomeLayout
 from omnia_infer.inference.serving.gateway.messages import Welcome
 from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.server.api.agent_app import AgentApp
 from omnia_infer.server.bootstrap.commands.node.gateway import (
-    COMMAND_ENV,
     SECRET_ENV,
     GatewayCommand,
     GatewayWorkerProcess,
 )
 from omnia_infer.server.bootstrap.gateway import GatewayWorkerSpec, SharedListener
+from omnia_infer.server.bootstrap.gateway.implementations import GatewayWorkerSelector
 from omnia_infer.server.bootstrap.listener import SideListener
 from omnia_infer.server.services.agent_control import AgentControl, RunSecret
 from omnia_infer.server.services.gateway import GatewayChannel
@@ -60,7 +61,9 @@ class Supervisor:
     async def start(self, *, secret: str = SECRET) -> None:
         self.control_url = f"http://127.0.0.1:{await self.control.start()}"
         port = await self.channel.start()
-        argv = GatewayCommand.command_line(
+        worker = GatewayWorkerSelector(HomeLayout(self.home), omnia_infer.__version__).select(
+            GatewaySettings())
+        argv = worker.command_line(
             GatewayWorkerSpec("gw-0"), channel=f"127.0.0.1:{port}", control=self.control_url,
             admin="http://127.0.0.1:9", home=self.home, fd=self.listener.inherit_fd())
         env = {**os.environ, SECRET_ENV: secret}
@@ -88,19 +91,20 @@ async def _until(done) -> None:
         await asyncio.sleep(0.02)
 
 
-def test_its_argv_names_its_supervisor_and_never_the_secret(tmp_path, monkeypatch):
-    monkeypatch.delenv(COMMAND_ENV, raising=False)
-    argv = GatewayCommand.command_line(GatewayWorkerSpec("gw-2"), channel="127.0.0.1:1",
-                                       control="http://c", admin="http://a", home=tmp_path,
-                                       fd=7)
+def test_its_argv_names_its_supervisor_and_never_the_secret(tmp_path):
+    argv = GatewayCommand.command_line(GatewayWorkerSpec("gw-2"),
+                                       prefix=[sys.executable, "-m", "omnia_infer"],
+                                       channel="127.0.0.1:1", control="http://c",
+                                       admin="http://a", home=tmp_path, fd=7)
     assert argv[:3] == [sys.executable, "-m", "omnia_infer"]
     assert argv[3:] == ["gateway", "--worker-id", "gw-2", "--channel", "127.0.0.1:1",
                         "--control", "http://c", "--admin", "http://a", "--home",
                         str(tmp_path), "--listen-fd", "7"]
-    monkeypatch.setenv(COMMAND_ENV, json.dumps(["/opt/gateway"]))
-    assert GatewayCommand.command_line(GatewayWorkerSpec("gw-0"), channel="c", control="c",
-                                       admin="a", home=tmp_path, fd=None)[:2] == [
-        "/opt/gateway", "gateway"]
+    assert GatewayCommand.command_line(GatewayWorkerSpec("gw-0"), prefix=["/opt/gateway"],
+                                       channel="c", control="c", admin="a", home=tmp_path,
+                                       fd=None) == [
+        "/opt/gateway", "gateway", "--worker-id", "gw-0", "--channel", "c", "--control", "c",
+        "--admin", "a", "--home", str(tmp_path)]
 
 
 async def test_a_worker_with_no_secret_is_refused(tmp_path, monkeypatch):

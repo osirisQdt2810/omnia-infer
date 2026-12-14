@@ -75,3 +75,15 @@ class TestGatewayStore:
 
         with pytest.raises(ConfigError, match=r"\[gateway\] workers must be a whole number"):
             self._settings(tmp_path, f"[gateway]\nworkers = {raw}\n")
+
+    def test_the_worker_is_python_unless_go_is_named(self, tmp_path):
+        assert self._settings(tmp_path, "").worker == "python"
+        assert self._settings(tmp_path, '[gateway]\nworker = "go"\n').worker == "go"
+        assert self._settings(tmp_path, '[gateway]\nworker = "python"\n').worker == "python"
+
+    @pytest.mark.parametrize("raw", ['"rust"', '"Go"', "1", "true", '["go"]'])
+    def test_any_other_worker_is_refused(self, tmp_path, raw):
+        from omnia_infer.core.errors import ConfigError
+
+        with pytest.raises(ConfigError, match=r'\[gateway\] worker must be "python" or "go"'):
+            self._settings(tmp_path, f"[gateway]\nworker = {raw}\n")

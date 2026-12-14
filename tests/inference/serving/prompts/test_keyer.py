@@ -26,7 +26,7 @@ REQUEST = RouteRequest(chunks=(9,))
 
 
 def _ok(tokens=TOKENS, cached=8):
-    return TokenizeResult("ok", BlockKeys.of("m", 16, tokens), len(tokens), cached,
+    return TokenizeResult("ok", BlockKeys.packed("m", 16, tokens), len(tokens), cached,
                           len(tokens) - cached, TokenizeResult.digest_of(tokens))
 
 
@@ -120,7 +120,7 @@ async def test_without_an_engine_an_unsupported_prompt_stays_approximate():
 
 async def test_a_partial_keys_its_prefix_and_queues_populate():
     prefix = BlockKeys.of("m", 16, TOKENS[:32])
-    pool = Pool(TokenizeResult("partial", prefix, 900, 32, 0))
+    pool = Pool(TokenizeResult("partial", BlockKeys.packed("m", 16, TOKENS[:32]), 900, 32, 0))
     keyer = PromptKeyer("m", FILES, pool, EngineTokenizer())
     engine = Engine()
     out, meter = await _keyed(keyer, engine=engine)
@@ -131,7 +131,7 @@ async def test_a_partial_keys_its_prefix_and_queues_populate():
 
 
 async def test_a_partial_with_nothing_cached_stays_approximate_but_populates():
-    pool = Pool(TokenizeResult("partial", (), 900, 0, 0))
+    pool = Pool(TokenizeResult("partial", b"", 900, 0, 0))
     out, _meter = await _keyed(PromptKeyer("m", FILES, pool, EngineTokenizer()))
     assert out is REQUEST and len(pool.populated) == 1
 

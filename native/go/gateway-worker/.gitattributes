@@ -1,0 +1,2 @@
+# Go source is LF on every checkout (gofmt, and the same bytes built on every host, D44).
+* text=auto eol=lf

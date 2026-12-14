@@ -44,6 +44,12 @@ already running (or the server is stopping): wait a minute and ask again. On Win
 are replaced all at once instead, on a newly opened port: requests being answered finish, but
 connections waiting at that moment are reset and new ones wait a second or two.
 
+**With the native worker** (`[gateway] worker = "go"`): each release has its own worker, so the
+first start after an upgrade downloads the new one (about 11 MB) before the workers start; until it
+has it (a machine with no internet and no `OMNIA_INFER_ARTIFACTS_DIR` folder holding the new
+file), the server runs the Python workers and says why at start. To go back to the Python
+workers, remove the `worker` line and restart.
+
 ## A gateway and other GPU machines
 
 Every machine must run the same **minor** version as the gateway (`1.0.x` with `1.0.x`); the

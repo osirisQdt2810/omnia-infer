@@ -25,6 +25,27 @@ id = "uv"
 version = "0.12.23"
 used_by = ["ci:locks"]
 
+# The Rust toolchain native/rust/kv-keys builds with (its rust-toolchain.toml is rendered from
+# this row) and the maturin that packs it into the omnia-infer-kv wheel (D43). The wheel's own
+# [[wheel]] rows (origin = "ours", one per platform with its sha256) come with the kv-keys-v*
+# tag that publishes them.
+[[tool]]
+id = "rust"
+version = "1.100.1"
+used_by = ["ci:kv-native"]
+
+[[tool]]
+id = "maturin"
+version = "1.16.0"
+used_by = ["ci:kv-native"]
+
+# The Go that builds the native gateway worker (native/go/gateway-worker, D44) byte for byte:
+# its release binaries' sha256s below hold only for this exact toolchain.
+[[tool]]
+id = "go"
+version = "1.27.5"
+used_by = ["ci:go-gateway"]
+
 # ---- python-build-standalone: one build per (minor, target) ----
 # An engine's venv is provisioned from one of these when no host interpreter in its range is
 # found (vllm/kokoro's locks are 3.12, the rest 3.13). Sizes and sha256s are the release's own
@@ -451,6 +472,44 @@ size = 567544208
 sha256 = "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af"
 platforms = ["windows-x86_64-cuda"]
 used_by = ["engine:llamacpp", "engine:faster_whisper"]
+
+# ---- our own binaries: the native gateway worker (D44), one per platform and release ----
+# Built at the release tag from native/go/gateway-worker with the [[tool]] go above:
+# CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-buildid= -X main.Version=<version>"
+# gives the same bytes on any host, so the sizes and sha256s are known before the release
+# publishes them (scripts/build_gateway_worker.py --print <version> writes these rows; CI's
+# go-gateway job rebuilds and checks them, the release workflow refuses a mismatch). A worker
+# reports its supervisor's exact version: the rows move with every release.
+
+[[artifact]]
+id = "gateway-worker-1.1.0-darwin-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/gateway-worker-1.1.0-darwin-arm64"
+size = 10996130
+sha256 = "693f75b61bc68cb81362837b8b70350979eac7ea3a5cffd3b16389203f5a28db"
+source = "native/go/gateway-worker"
+version = "1.1.0"
+platforms = ["macos-arm64"]
+used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:go-gateway"]
+
+[[artifact]]
+id = "gateway-worker-1.1.0-linux-amd64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/gateway-worker-1.1.0-linux-amd64"
+size = 11501742
+sha256 = "49675ce7684f9fe5985c527995c072154f760a907a5d05b5a90be1756440f443"
+source = "native/go/gateway-worker"
+version = "1.1.0"
+platforms = ["linux-x86_64"]
+used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:go-gateway"]
+
+[[artifact]]
+id = "gateway-worker-1.1.0-windows-amd64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/gateway-worker-1.1.0-windows-amd64.exe"
+size = 11663872
+sha256 = "f673c7ca53c28d1c90e459e981b9c6604bdc3984e20299aa08c85f797a3922f2"
+source = "native/go/gateway-worker"
+version = "1.1.0"
+platforms = ["windows-x86_64"]
+used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:go-gateway"]
 
 # ---- model weights: one row per catalog variant, <model id>/<format> ----
 # Every Hugging Face file is pinned at a commit read from the HF API (§7), never a branch; a

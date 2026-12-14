@@ -42,8 +42,9 @@ LAYERS: tuple[frozenset[str], ...] = (
     frozenset({"cli", "__main__"}),
 )
 LAYER_OF = {unit: index for index, layer in enumerate(LAYERS) for unit in layer}
-#: Units outside the chain that every layer may import: the package root and the API contract.
-SHARED = frozenset({"__init__", "client"})
+#: Units outside the chain that every layer may import: the package root, the API contract and
+#: the env knobs (``envs.py``, stdlib only: ``tests/test_envs.py``).
+SHARED = frozenset({"__init__", "client", "envs"})
 EVERYWHERE = (MODULE, TYPE_CHECKING, DEFERRED)
 #: Strict rules (every import, wherever it sits): unit -> the units it may import (L2-L7).
 ONLY = {
@@ -75,6 +76,8 @@ THIRD_PARTY = {
     # its engine's own venv, its own tokenizer beside it).
     "tokenizers": ("inference.serving.prompts.local", "workers.embeddings"),
     "jinja2": ("inference.serving.prompts.render",),
+    # 1.1 (D43): the Rust KV keys and index, imported in one guarded place.
+    "omnia_infer_kv": ("core.kv_keys",),
 }
 #: L12: the only places that may name ``LocalAgent``: its own unit, the coordinator, which
 #: builds the in-process agent in one place, and the agent process's composition root.

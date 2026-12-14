@@ -48,7 +48,8 @@ def copy(tmp_path: Path) -> Path:
                     tmp_path / "src/omnia_infer/inference/engines/locks")
     shutil.copytree(ROOT / "tests/inference", tmp_path / "tests/inference",
                     ignore=shutil.ignore_patterns("__pycache__"))
-    for rel in ("src/omnia_infer/inference/install/env/python_builds.py",):
+    for rel in ("src/omnia_infer/inference/install/env/python_builds.py",
+                "src/omnia_infer/server/bootstrap/gateway/implementations/go.py"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, tmp_path / rel)
     return tmp_path

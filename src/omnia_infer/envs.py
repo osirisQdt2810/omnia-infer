@@ -1,0 +1,60 @@
+"""Environment-overridable knobs, read lazily (vLLM-style ``envs.NAME``).
+
+Read a knob as ``envs.NAME`` (``from omnia_infer import envs; envs.OMNIA_INFER_KV_KEYS``). Each
+read takes the *current* environment, so a test can ``monkeypatch.setenv`` at run time; an unset
+or malformed value gives the knob's default and never raises.
+
+These are small run-time switches, not the configuration: structured settings live in the
+home's ``config.toml``. Where a knob overlaps a config field, the **env wins**, so a one-off
+override needs no file edit. Add a knob as one entry of :data:`environment_variables`, keyed by
+its variable's name, with a comment saying what it does and its values. Stdlib only: every layer
+may import this module (``tests/architecture/test_layers.py``).
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any, Callable
+
+
+def _str(name: str, default: str = "") -> str:
+    value = os.getenv(name)
+    return value if value is not None else default
+
+
+def _choice(name: str, choices: tuple[str, ...], default: str) -> str:
+    """One of ``choices`` (case and surrounding spaces ignored); ``default`` when unset or not
+    one of them (never raises)."""
+    value = _str(name).strip().lower()
+    return value if value in choices else default
+
+
+environment_variables: dict[str, Callable[[], Any]] = {
+    # ── KV keys and prefix index (D43) ── which implementation computes omnia's KV block keys,
+    # holds each pool's prefix index and maps an agent's engine hashes: "rust" (the
+    # omnia-infer-kv wheel), "python" (omnia-infer's own code, the oracle) or "auto" (the
+    # default: rust when the wheel imports, else python). "rust" without the wheel says so in
+    # the log and runs python.
+    "OMNIA_INFER_KV_KEYS": lambda: _choice("OMNIA_INFER_KV_KEYS", ("auto", "python", "rust"),
+                                           "auto"),
+    # ── gateway workers (1.1, D44) ── which gateway worker a multi-process gateway ([gateway]
+    # workers above 1) runs: "python" (omnia-infer's own) or "go" (the native worker). Wins over
+    # [gateway] worker; "" (unset, or any other value) leaves it to the config. A native worker
+    # that cannot be had here still falls back to the Python workers, with a warning.
+    "OMNIA_INFER_GATEWAY_WORKER": lambda: _choice("OMNIA_INFER_GATEWAY_WORKER",
+                                                  ("python", "go"), ""),
+    # A folder holding released artifacts by file name, read before any download (an offline
+    # host): the native gateway worker's binary, for now. "" (unset): download.
+    "OMNIA_INFER_ARTIFACTS_DIR": lambda: _str("OMNIA_INFER_ARTIFACTS_DIR"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    # PEP 562: read at access time, not at import.
+    if name in environment_variables:
+        return environment_variables[name]()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return list(environment_variables)

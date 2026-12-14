@@ -34,6 +34,10 @@ id = "uv"
 version = "0.12.23"
 used_by = ["ci:locks"]
 
+[[tool]]
+id = "rust"
+version = "1.100.1"
+
 [[python]]
 id = "cpython-3.13-aarch64-apple-darwin"
 release = "20261201"
@@ -71,6 +75,16 @@ size = 30
 sha256 = "{sha('d')}"
 platforms = ["linux-x86_64-cuda"]
 used_by = ["engine:llamacpp", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[artifact]]
+id = "gateway-worker-1.1.0-darwin-arm64"
+url = "https://example.org/v1.1.0/gateway-worker-1.1.0-darwin-arm64"
+size = 9
+sha256 = "{sha('2')}"
+source = "native/go/gateway-worker"
+version = "1.1.0"
+platforms = ["macos-arm64"]
+used_by = ["ci:test"]
 
 [[weights]]
 id = "kokoro-82m/model"

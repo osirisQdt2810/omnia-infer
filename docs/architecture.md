@@ -951,6 +951,43 @@ in (`RetiredSums`), and a worker that misses a scrape shows its last answer, so 
 goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`WorkerPool.retire`,
 section 5.2).
 
+**Since 1.1 (D44).** The gateway worker is replaceable, and replaced: `[gateway] worker = "go"`
+starts N native workers (`native/go/gateway-worker`, Go's standard library only) in place of N
+`omnia-infer gateway` processes, through `PROCESS.md`'s argv, environment and exit codes, with
+no wire change. `MultiProcessGateway` depends only on one abstraction,
+`GatewayWorker` (`server/bootstrap/gateway/implementations/`): start, health, stop and recycle
+are `PROCESS.md`'s, run alike by the fleet over the channel, so an implementation says only what
+runs (its executable) and whether it can run here (`prepare`). `PythonGatewayWorker` is
+omnia-infer's own; `GoGatewayWorker` is the pinned binary of this platform and this exact
+version (an `[[artifact]]` row, fetched once into `<home>/bin/gateway-worker/<version>/`,
+verified by size and sha256, read first from `OMNIA_INFER_ARTIFACTS_DIR` on an offline host);
+`CommandGatewayWorker` is the test command's. `GatewayWorkerSelector` chooses once: the test
+command, else `OMNIA_INFER_GATEWAY_WORKER` (a knob of 1.1's `omnia_infer/envs.py`, read lazily,
+a malformed value ignored), which wins over `[gateway] worker`; a native worker that
+cannot be had falls back to the Python workers with one warning. The Go worker serves itself
+what the Python worker relays as raw bytes (`POST /v1/chat/completions`, `/v1/completions`,
+`/v1/audio/transcriptions`, `GET /health`) and relays everything else, including the routes whose
+replies the Python worker re-encodes through its own schemas (embeddings, speech, images): the
+supervisor's own copy of those routes answers them byte for byte as one process does. It reads
+a body only where it decides exactly as FastAPI would (a JSON object of the strict schema; any
+body FastAPI would coerce or refuse is the supervisor's to answer), parses and writes JSON with
+Python's rules (insertion order and the last of a repeated key, Python's float repr, ASCII
+escapes, lone surrogates as WTF-8: the engine gets the bytes the Python worker sends), keys D21's
+canonical prompt text and the session digest itself (a body it cannot read as Python does goes
+with no digest, counted in `omnia_infer_gateway_unread_prompts_total`), and leases quotas, checks
+tokens, scopes and the lockout as the Python worker does. Two implementations of one request path
+are kept in step by vectors, not by review: the HTTP transcripts of
+`contracts/conformance/gateway/v1/http/` (status, the headers that matter and the body of every
+reply, refusal, guard answer and relayed request, recorded through the Python worker) and metrics
+parity (the same families, kinds, helps and label names after one session). On Windows the
+worker adopts the shared socket with `WSASocketW` and accepts with blocking calls, waiting for
+data with `WSAPoll` (a receive left pending at close is cancelled, and Windows resets such a
+connection), and imports the socket again from its own handle when an import made while other
+workers import theirs sees it unbound, so every worker accepts there: Q17's one-acceptor limit is the proactor's, not the
+socket's. What stays per worker is as before (the lockout, keep-alive connections); a client gone
+mid-admission is cancelled at the supervisor (`Cancel`), where the Python worker sends its
+request anyway.
+
 ### 6.3 Coordinator: scheduling and placement across nodes
 
 **Responsibilities**
@@ -1288,6 +1325,13 @@ engine options for vLLM; placement counting host RAM and disk used by KV tiers.
   credential reaches only its own node's replicas. The pool keeps it to its running or starting
   runs; a restart is a new generation, a new key and a new reset. Bound: `max_replicas ×
   147,456` entries a pool.
+- **Two implementations (1.1, D43).** The keys, the runs inside each pool's `KvBlockIndex` and
+  the agent's `KvKeyer` map sit behind one ABC, `core/kv_keys`'s `KvKeys`: `PythonKvKeys`
+  (omnia-infer's own code, the oracle) and `RustKvKeys` (the `omnia-infer-kv` wheel,
+  `native/rust/kv-keys`, Rust through PyO3), chosen by `KvKeysSelector` from
+  `OMNIA_INFER_KV_KEYS` (`auto`, the default, takes Rust when the wheel imports). They decide
+  the same. A lane answers its keys packed (8 big-endian bytes each), which reach the Rust index
+  unconverted; `omnia_infer_kv_implementation_info` says which implementation a process runs.
 - **Speculation, tiers.** A precise pick adds the request's blocks to the chosen run for 10 s,
   confirmed by its store. A block held on the CPU counts 0.5, on disk 0.25. The CPU tier is
   vLLM's own native offloading (`[engines.vllm] kv_cpu_gib`, `--kv-offloading-size`): the launch
@@ -1622,7 +1666,7 @@ Target, in order of need:
 |---|---|---|---|
 | **Single desktop** (Omnia runs it) | one: gateway + coordinator + in-process agent | none | Omnia installs and starts it; zero config |
 | **Single server** | one process (default) or `--agents per-gpu` | localhost | `scripts/` + systemd unit (today), optional tunnel; `omnia-infer[kv]` (0.19) where vLLM serves a model on more than one copy, so the routing process tokenises prompts itself |
-| **Single server with gateway workers** (0.18) | a supervisor (coordinator + central admission) and `[gateway] workers` = N `omnia-infer gateway` processes on one shared socket; with or without `--agents per-gpu` | the supervisor starts its workers; each dials it back on loopback with the run's secret | the same package; one setting (`serve --workers N` for a run). For many short concurrent requests, where one process's CPU is the limit; a desktop keeps 1. Since 1.0 the workers are replaced one at a time with no failed request (`POST /admin/gateway/recycle`) |
+| **Single server with gateway workers** (0.18) | a supervisor (coordinator + central admission) and `[gateway] workers` = N `omnia-infer gateway` processes on one shared socket; with or without `--agents per-gpu` | the supervisor starts its workers; each dials it back on loopback with the run's secret | the same package; one setting (`serve --workers N` for a run). For many short concurrent requests, where one process's CPU is the limit; a desktop keeps 1. Since 1.0 the workers are replaced one at a time with no failed request (`POST /admin/gateway/recycle`). Since 1.1 `[gateway] worker = "go"` runs the native worker instead, fetched for the platform and version (D44) |
 | **Small cluster** (a few hosts; 0.14) | coordinator + gateway on one host (`[nodes]`, `--agents per-gpu` or `none`); `omnia-infer agent --coordinator https://... --data-listen ...` on others, under a service manager | agents dial in over TLS with a node token; the gateway reaches each node's proxy (LAN or VPN) | same package and `major.minor` on every host (patches may differ), one OS and accelerator family; models prepared on each node. Since 1.0 a node's service stop drains it (`--drain-seconds`), so nodes upgrade one at a time with no failed request |
 | **Kubernetes** | gateway/coordinator Deployment; agents as a DaemonSet (one per GPU node) or engine pods managed by Kubernetes directly | Kubernetes API | a Helm chart |
 
@@ -1748,9 +1792,9 @@ what the gateway adds is counted; `bench` also gains `omnia_infer_process_cpu_se
 
 | Component | Native candidate | Trigger | Then |
 |---|---|---|---|
-| **Gateway data plane** (auth check, admission, router, relay) | Rust (axum/hyper) or Go, behind `routing.v1` | with 0.18's workers at N ≤ 4, the target load is not met, or the gateway adds more than 10 ms or 5% of the model's p99 TTFT, whichever is larger | a 1.x spike that must pass the gateway suite and beat N Python workers on `bench --overhead`; the desktop never needs it |
+| **Gateway data plane** (auth check, admission, router, relay) | Rust (axum/hyper) or Go, behind `routing.v1` | with 0.18's workers at N ≤ 4, the target load is not met, or the gateway adds more than 10 ms or 5% of the model's p99 TTFT, whichever is larger | a 1.x spike that must pass the gateway suite and beat N Python workers on `bench --overhead`; the desktop never needs it. *1.1:* done as a Go gateway worker behind `gateway.v1` (D44, measured below) |
 | **Tokenizer for prefix hashing** (0.17) | only as part of a native gateway | tokenisation above 1 ms p99 per request, or above 20% of gateway CPU | first the engine's render endpoint or HF `tokenizers` (already Rust) in-process, then a process pool |
-| **KV block index** (0.17) | a Go or Rust indexer, as llm-d's | KV event ingest above about 50 000 blocks/s, or index memory over budget | the same `kv.v1` events in front of it |
+| **KV block index** (0.17; **built in 1.1, Rust**, D43) | a Go or Rust indexer, as llm-d's | KV event ingest above about 50 000 blocks/s, or index memory over budget | the same `kv.v1` events in front of it; built ahead of its trigger by the maintainer's decision, as 0.18's workers were, the Python index kept as the oracle and the fallback |
 
 **The recorded baseline (0.15).** `bench --overhead` is `bench --baseline-url`: the same plan
 straight to an engine, then through the gateway, with an `overhead` line (TTFT p50 and p99 and
@@ -1957,6 +2001,49 @@ added p50 −0.06 ms and gateway CPU −0.9% on a quiet laptop, −0.3 ms and �
 direction, within its noise). Live on two RTX A5000, a rolling upgrade of two node agents (16
 clients, 6 minutes) failed none of 4,124 requests, and a recycle of four gateway workers under
 64 clients took 5.4 s and failed none of 5,549.
+
+*1.1 (native KV), measured.* `tests/fakes/kv_bench.py` on the laptop (Apple silicon), the median
+of five interleaved rounds per implementation; the laptop was shared with other work at a load
+average of 3 to 20, so only same-round ratios are given as results. A precise route of a 150-block
+prompt over two candidates (the lane's keys read, two `run`, one `speculate`): native **0.15×**
+Python's time (bar 1/5, met); a lane keying 150 blocks: 0.28×; the agent's keying and the
+index's store: **4.1×** 0.17's own ingest rig run in the same rounds (bar 3× its 735,000
+blocks/s, met), 3.5× the Python path with the one-pass parse both now share. The ceiling rig at
+N = 4 with every prompt keyed locally (a 4,000-character prompt, `kv_bench ceiling`, the median
+of three interleaved rounds): the supervisor's CPU a request falls by 16% (1.60 against
+1.90 ms with four engines and two clients, 1.66 against 1.99 ms with eight and four). The
+absolute bar (274 µs, 0.19's 174 + 100) is **not shown met**: on the shared laptop the rig's
+supervisor spends about five times 0.19's figures with either implementation, and what remains
+beside the index (the `Admit` frames with their prompt, the event loop) is the larger part, so
+§10 Q14 stays open. Every routing and `kv.v1` vector, and the whole suite, passes on both
+implementations; the N = 1 path without KV events differs by one native call a request
+(`any_live`), and the overhead rig's runs on the loaded laptop spread wider than its ±0.2 ms
+bound in both orders, so that bound is to be rerun on a quiet machine before the release.
+
+*1.1, measured: the Go gateway worker (D44).* The ceiling rig (`tests/fakes/ceiling.py`: the
+supervisor and N workers over two `fake-engine` replicas answering one token at once, so the
+gateway is all there is to measure; four `bench` processes, 10 s a point at 4, 32 and 128
+clients, the peak's median over three interleaved rounds). On the shared Linux server
+(2 × 12-core Xeon, no GPU used; the gateway's processes pinned to idle hardware threads, the
+engines and `bench` to others):
+
+| Workers | Python: req/s, workers' CPU s / 1000 req, supervisor µs / req | Go: the same | Go ÷ Python |
+|---|---|---|---|
+| N = 2 | 273, 7.27 s, 1029 µs | 2278, 0.64 s, 412 µs | 8.3× |
+| N = 4 | 528, 7.51 s, 906 µs | 2488, 0.79 s, 400 µs | 4.7× |
+
+A Go worker spends about a tenth of a Python worker's CPU a request, and two of them serve
+4.3 times what four Python workers do; the bar (≥ 2× N Python workers at the same N) is met at
+both. N = 4 adds 9% over N = 2: at about 400 µs a request the supervisor bounds the whole near
+2500 req/s here, as section 6.13 predicted, so further gains are Q14's (the admit round trip and
+the supervisor's CPU), not the workers'. On a desktop-class Windows PC (20 cores): Python's
+workers serve 242 req/s at N = 2 and 4 alike (one accepts, Q17), Go's 4752 and 4710 (19.6×:
+every worker accepts, and the supervisor spends 209 µs a request). On the Apple-silicon laptop,
+quiet: 524 against 4030 req/s at N = 2 (7.7×). Latency, on the server's overhead rig at N = 2
+(2000 streamed requests at concurrency 8, 16 tokens at 200 tokens/s, the median of three
+interleaved runs): TTFT added p50 5.96 ms and p99 32.98 ms through the Python workers, 1.46 ms
+and 5.14 ms through the Go workers, under the trigger's 10 ms floor. N = 1 is untouched (it has
+no workers; the identity golden is unchanged).
 ---
 
 ## 7. Roadmap: from 0.8 to a cluster
@@ -1979,7 +2066,7 @@ contract. Version numbers are indicative.
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
 | **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
-| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s |
+| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; the native KV keys and index are in, D43; the Go gateway worker is in, D44: it serves the hot routes itself and relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, falls back to the Python workers when its binary cannot be had rather than refusing to start, and ships for macOS arm64, Linux and Windows x86-64) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2853,6 +2940,67 @@ estimate before calibration is nearly twice its measured rate), which calibratio
 *Rejected:* a fixed per-token overhead term (it fits Apple's table better, but needs a second
 constant per backend and per layer count, with no data for most engines yet), and measuring
 every model at install (a load per model, where one per engine suffices).
+**D43. The KV keys and index have a native implementation, with a pure-Python oracle and
+fallback (1.1).** `native/rust/kv-keys` is a Rust crate (PyO3, abi3 for CPython 3.10 and up,
+built by maturin) shipped as the `omnia-infer-kv` wheel for macOS arm64, Linux x86_64
+(manylinux 2.28) and Windows x86_64: `kv.v1`'s chained keys (BLAKE2b with an 8-byte output, from
+`blake2b_simd`), the prefix index (the same FIFO bounds, speculation expiring at a `now` the
+caller passes, so the Rust side reads no clock) and the agent's engine-hash map. One ABC,
+`KvKeys` (`core/kv_keys/`), is the contract: `keys_of`, `packed_of`, `index(bounds)` and
+`engine_keyer(model, capacity)`; `PythonKvKeys` is omnia-infer's own code moved there unchanged
+(`KeyChain`, `PythonIndex`, `PythonEngineKeyer`), and `RustKvKeys` the wheel. Callers
+(`BlockKeys`, `KvBlockIndex`, which keeps the clock and the bounds, and `KvKeyer`) reach one only
+through `KvKeysSelector`, which reads `OMNIA_INFER_KV_KEYS` (`envs.py`, at every call; the env
+wins over any config): `auto`, the default, takes Rust when the wheel imports, `python` forces
+the oracle, and `rust` without a working wheel says so in the log and runs Python. The wheel is
+imported once and guarded: a missing or broken one, or a platform without one (an Intel Mac,
+Linux or Windows on ARM, a free-threaded interpreter), reads as absent. A lane answers packed keys (8 big-endian bytes
+each, read back as `PackedKeys`, a tuple that keeps its bytes for the Rust index); that is
+lane traffic, internal and not frozen (D38); the `kv.v1` wire is unchanged. CI's `kv-native` job
+runs every KV test on both implementations on three OSes, among them differential tests over
+10,000 random token arrays, 5,000 random sequences of index operations and 2,000 random runs of
+engine events. The `[kv]` extra names `omnia-infer-kv==0.1.*` once `kv-keys-v0.1.0` has
+published the wheels (`kv-wheels.yml`, trusted publishing), and the manifest takes each file's
+sha256 then; a desktop never installs it (D31). Built ahead of §6.13's trigger, by the
+maintainer's decision. *For:* a route's KV work at 0.15× and the agent's ingest at 4× 0.17's,
+the supervisor 16% cheaper a request with every prompt keyed, the Python oracle kept and every
+decision identical. *Against:* a compiled wheel in an optional extra, three platforms built in
+CI, a second implementation to keep in step (what the differential tests are for); 0.19's
+supervisor bar is still not shown met. *Rejected:* RustCrypto's `blake2` (slower a block here
+than `blake2b_simd`), the buffer protocol for token arrays (not in the limited API before 3.11:
+an `array('I')` is read through `tobytes()`), and moving `KvFeed`'s parsing into Rust (out of
+scope; it parses a batch's keys in one pass instead).
+
+**D44. A Go gateway worker, selected by config, swapped through `PROCESS.md`, versioned with its
+supervisor (1.1).** `native/go/gateway-worker` is a second implementation of one gateway worker
+process, written from `gateway.proto` and `PROCESS.md` alone in Go's standard library, and it
+ships: `[gateway] worker = "go"` (default `"python"`, an additive config key) makes `serve`
+start it in place of `omnia-infer gateway`. The supervisor, the channel and every contract are
+unchanged; the binary reports the supervisor's exact version, so one is pinned per platform and
+release (`[[artifact]] gateway-worker-<version>-<goos>-<goarch>`, built with
+`CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-buildid=
+-X main.Version=<version>"` and the manifest's `[[tool]] go`, the same bytes on any host: CI rebuilds each row and checks its
+sha256, and the release workflow refuses to publish a mismatch). The gateway depends only on
+the `GatewayWorker` ABC, and `GatewayWorkerSelector` is the one place that chooses an
+implementation (`OMNIA_INFER_GATEWAY_WORKER` over the config key); a native worker that cannot be had (no build for this
+platform or version, offline with no artifacts folder, a file that is not the pinned one) falls
+back to Python with one warning rather than failing the start. Its request path matches the
+Python worker's by the vectors that pin a client's view: the gateway.v1 and routing.v1 `requests/`
+vectors (replayed by its own Go tests), the gateway swap, cluster, identity and chaos suites, and
+1.1's HTTP transcripts and metrics parity, on Linux, macOS and Windows CI. Where it cannot decide
+exactly as the Python worker would (a body FastAPI coerces or refuses; a reply Python re-encodes;
+a prompt whose canonical text needs Python's own `repr`), it lets the supervisor answer, or sends
+no digest, rather than guess. *For:* one process replaced, proven by suites; on the fake-engine
+rig N = 2 serves several times the Python workers' peak, so the supervisor, not the workers,
+bounds the whole (section 6.13), and on Windows every worker accepts (Q17). *Against:* two
+implementations of the request path to keep in step (the HTTP transcript and metrics parity
+vectors are how, and any change to the Python worker's answers is re-recorded and replayed
+against both); Windows socket adoption by raw `ws2_32` calls; the relayed routes cost the
+supervisor a hop; and the supervisor still bounds the whole (Q14 stays open). *Rejected:* a
+native supervisor (the coordinator stays Python, section 6.13), cgo or any third-party Go module
+(a static binary on every platform, and nothing to pin but the toolchain), and serving the
+re-encoded routes natively (their bodies are FastAPI's serialisation of Python dataclasses: a
+copy would drift).
 
 ---
 
@@ -2905,6 +3053,10 @@ every model at install (a load per model, where one per engine suffices).
     supervisor's CPU −11% a request on the laptop rig, short of the 20% hoped for); a credit
     fast path and binary frames stay for 1.x, the trigger unchanged (the supervisor's CPU per
     request bounding the whole at N = 8 or more).
+    *1.1:* the trigger is met. With the Go gateway worker (D44) the workers cost about a tenth
+    of what Python's did and the supervisor (about 400 µs a request on the shared server, 200 µs
+    on a desktop) bounds the whole already at N = 4: N = 4 serves 9% more than N = 2. The next
+    step is the supervisor's, not the workers'.
 15. **Gateways on other hosts.** 0.18's workers share one host's socket and dial the supervisor
     on loopback. Gateways behind a load balancer on other hosts need the stream over TLS with
     a credential of their own, a shared lockout and a story for the KV index's keys: which
@@ -2920,6 +3072,9 @@ every model at install (a load per model, where one per engine suffices).
     runner it left workers' loops stalled for 10 s and more, for a cause not found. Is it a
     runner artefact, select's fairness under a shared listener, or something in the worker; and
     is a per-worker port behind the supervisor (one hop) worth more on Windows?
+    *1.1:* answered for the Go gateway worker (D44): it adopts the shared socket with
+    `WSASocketW` and accepts with blocking calls, so every worker accepts (19.6× the Python
+    workers' rate on a 20-core PC at N = 2). The limit stays the Python workers'.
 18. **Per-node speed in a cluster.** 1.1's estimate and calibration judge the coordinator's own
     host (D40). With mixed nodes, should each agent report its devices' names and its own
     calibrations in its snapshot, so the listing says a speed per node, and which node's speed

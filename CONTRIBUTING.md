@@ -16,6 +16,29 @@ fake cluster of real agent processes over fake GPUs, and a cluster of "machines"
 processes over TLS from a throwaway CA, `trustme`, a dev dependency only), and the Windows-only tests run real
 processes on the Windows CI leg.
 
+`native/rust/kv-keys` (1.1, D43) is the KV keys and index in Rust, the `omnia-infer-kv` wheel.
+In that folder, with the toolchain its `rust-toolchain.toml` names (rendered from the
+manifest): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (and again with
+`--features python`) and `cargo test` (the `kv.v1` vectors, no Python needed); `maturin build
+--release` builds the wheel. Installed, it runs every KV test (their `rust` cases, among them the
+differential tests against the Python oracle). Without it those cases are skipped and the suite
+runs on Python alone, as CI's `test` legs do; CI's `kv-native` job runs both on three OSes.
+
+**Environment knobs** live in `src/omnia_infer/envs.py` (stdlib only, read lazily as
+`envs.NAME` at every access; an unset or malformed value is the default, never an error; where
+a knob overlaps a config field the env wins). A new knob is one entry there, with its values in
+a comment; the older `os.environ` reads move there as their code is touched.
+
+- `OMNIA_INFER_KV_KEYS` = `auto` (default) | `python` | `rust`: which `KvKeys` implementation
+  keys prompts, holds the pools' KV indexes and maps an agent's engine hashes (D43). `auto`
+  takes Rust when the `omnia-infer-kv` wheel imports, else Python; `rust` without the wheel
+  logs a warning and runs Python; `python` forces the oracle (CI's fallback leg).
+- `OMNIA_INFER_GATEWAY_WORKER` = `python` | `go` (unset: the config's): which `GatewayWorker` a
+  multi-process gateway runs (D44), over `[gateway] worker`; `go` whose binary cannot be had
+  logs a warning and runs Python.
+- `OMNIA_INFER_ARTIFACTS_DIR`: a folder of released artifacts by file name, read before any
+  download (the native gateway worker's binary on an offline host).
+
 ## Privacy
 
 This repository is public: its files, commit messages, PR titles, bodies and comments, CI review
@@ -57,6 +80,8 @@ src/omnia_infer/
 │                          and vendored by Omnia with client/)
 ├── __main__.py            python -m omnia_infer → cli.main()
 ├── cli.py                 the omnia-infer command: CommandLine, JsonErrorParser, main()
+├── envs.py                OUTSIDE THE CHAIN · environment knobs read lazily (envs.NAME); stdlib
+│                          only, every layer may import it
 ├── client/                OUTSIDE THE CHAIN · the API contract, stdlib only; every layer may
 │   │                      import it, and it imports nothing of the gateway
 │   ├── api_paths.py       ApiPaths: every HTTP path
@@ -79,6 +104,9 @@ src/omnia_infer/
 │   ├── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
 │   │                      request_context (X-Request-Id), log_format (text / JSON lines),
 │   │                      merge (MergedExposition: several processes' /metrics as one)
+│   ├── kv_keys/           contract (KvKeys, the ABC), chain, index, keyer, pure (PythonKvKeys, the
+│   │                      oracle), rust (RustKvKeys, the wheel), selector (OMNIA_INFER_KV_KEYS;
+│   │                      D43)
 │   └── deps/              manifest, impact, render, checks: deploy/deps/manifest.toml read
 │                          strictly, what a pin reaches, the generated pins modules, the
 │                          offline checks (D39; a repository tool, see Dependencies)
@@ -145,6 +173,18 @@ src/omnia_infer/
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
                            each a runnable package (__main__.py → app.main())
 ```
+
+**`native/`** holds what omnia-infer builds in another language, one folder per language and
+program, never imported by the Python package: `native/go/gateway-worker/` (1.1, D44) is the Go
+gateway worker, a Go module of its own (standard library only), laid out like the package:
+`main.go` (argv, environment, exit codes) and `worker.go` (the lifecycle of `PROCESS.md`) at its
+root, and `internal/` packages by responsibility, each at most 7 files beside its tests:
+`pyjson` (JSON as CPython's `json` reads and writes it), `wire` (envelopes and proto3 JSON of
+gateway.v1, routing.v1 and quota.v1), `digest` (D21's canonical text, BLAKE2b-64), `channel` (the
+gateway channel), `control` (the route table's watch, the quota gate), `access` (tokens, scopes,
+lockout), `metrics`, `serve` (the HTTP side and the relay), `listen` (adopting the shared socket,
+POSIX and Windows) and `logline`. Its Go tests sit beside the code and replay the repository's own
+vectors (`contracts/conformance/`).
 
 The rules, each checked by `tests/architecture/` (every check also proves, on a small synthetic
 tree, that it reports a planted violation):
@@ -256,12 +296,12 @@ an older version is re-pointed at the current worker package when `serve` starts
 
 `deploy/deps/manifest.toml` is the one place a pin lives (architecture D39): every file taken
 from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
-says what uses it. The installed gateway never reads it: three modules are generated from it,
-and each lock is compiled from its row.
+says what uses it. The installed gateway never reads it: three modules and the Rust toolchain
+file are generated from it, and each lock is compiled from its row.
 
 | Table | One row is | Generated into |
 |---|---|---|
-| `[[tool]]` | a build-time toolchain and its version (`uv`; CI reads it with `deps show`) | (nothing) |
+| `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/kv-keys/rust-toolchain.toml` (`rust`) |
 | `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
 | `[[lock]]` | one engine x target's pip roots, Python, index, `no_emit`, `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/lock_engines.py` |
 | `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |
@@ -437,6 +477,7 @@ normative; the test modules are how to replay them.
 | Route table (`routing.v1`) | `tests/contracts/test_routing_swap.py`, `test_routing_vectors.py` (`requests/`, `decisions/`) | `OMNIA_INFER_ROUTE_READER_COMMAND` |
 | Quota leases (`quota.v1`) | `tests/contracts/test_quota_swap.py` (`scenarios/`) | `OMNIA_INFER_QUOTA_GATEWAY_COMMAND` |
 | Gateway worker (`gateway.v1` + `PROCESS.md`) | `tests/contracts/test_gateway_swap.py` (`messages/`, `envelope/`, `scenarios/`) | `OMNIA_INFER_GATEWAY_COMMAND` |
+| Gateway worker, as a client sees it (1.1) | `tests/contracts/test_gateway_http_swap.py` (`gateway/v1/http/`, recorded with `scripts/record_gateway_http.py`), `test_gateway_metrics_parity.py`, and the cluster, identity and chaos suites in `tests/server/bootstrap/gateway/` | `OMNIA_INFER_GATEWAY_COMMAND` |
 | KV events (`kv.v1`) | the `kv/v1` vector tests (`keys/`, `streams/`, `render/`, `templates/`, `tokenizer/`) | replay the JSON vectors |
 | HTTP | `tests/contracts/test_http_compat.py` (`contracts/http/v1/`) | compare a server's `/openapi.json` with the baseline |
 
@@ -448,6 +489,21 @@ written from `agent.proto` and `PROCESS.md` alone, in Go's standard library. CI'
 vets it, builds it at this version and runs both agent swap suites against it; it gates the
 merge. It is never shipped. A change to the agent contract that it cannot follow is a change
 the contract did not say enough about: fix the contract (or the Go agent), in the same PR.
+
+**The Go gateway worker** (`native/go/gateway-worker`, 1.1, D44) is shipped, unlike the
+reference agent: `[gateway] worker = "go"` runs it. CI's `go-gateway` job (Linux, macOS and
+Windows) runs `gofmt`, `go vet` and its Go tests (every gateway.v1 vector and the routing.v1
+`requests/` vectors), builds it at this version with the manifest's `[[tool]] go`, and runs the
+gateway swap suite, the HTTP transcripts, metrics parity and the cluster, identity and chaos suites
+against it; the Linux leg rebuilds every pinned `[[artifact]]` and checks its sha256
+(`scripts/build_gateway_worker.py --check`). A change to what the Python worker answers changes
+the HTTP vectors: re-record them (`python scripts/record_gateway_http.py`), review the diff, and
+make the Go worker answer the same in the same PR. Bumping the Go toolchain or changing the
+worker's code changes its binaries: `python scripts/build_gateway_worker.py --print <version>`
+gives the rows' new sizes and sha256s. On the Python side the gateway knows a worker only as a
+`GatewayWorker` (`server/bootstrap/gateway/implementations/`): another implementation is one
+subclass (its executable, and `prepare` if it must be fetched) plus one branch in
+`GatewayWorkerSelector`.
 
 ## Releasing
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import random
 
 import pytest
 
@@ -24,6 +25,7 @@ from omnia_infer.inference.engines.kv import (
     StoredBlocks,
     ZmtpPublisher,
 )
+from tests.helpers import KV_IMPLEMENTATIONS, kv_keys, use_kv
 
 pytestmark = pytest.mark.timeout(30)
 MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
@@ -38,7 +40,14 @@ def _stored(event: KvEvent) -> list[int]:
 
 
 # --- KvKeyer -----------------------------------------------------------------------------------
-def test_a_chain_split_over_events_keys_as_the_whole_prompt():
+@pytest.fixture(params=KV_IMPLEMENTATIONS)
+def implementation(request, monkeypatch):
+    """The keyer's map in Python or in Rust (D43): KvKeyer's own tests run on both."""
+    use_kv(request.param, monkeypatch)
+    return request.param
+
+
+def test_a_chain_split_over_events_keys_as_the_whole_prompt(implementation):
     tokens = list(range(64))
     keyer = KvKeyer(MODEL)
     first, _, _ = keyer.key([StoredBlocks((_h(0), _h(1)), None, tuple(tokens[:32]), 16)])
@@ -48,7 +57,7 @@ def test_a_chain_split_over_events_keys_as_the_whole_prompt():
     assert (dropped, size) == (0, 16)
 
 
-def test_what_cannot_be_keyed_is_dropped_and_counted():
+def test_what_cannot_be_keyed_is_dropped_and_counted(implementation):
     keyer = KvKeyer(MODEL)
     events, dropped, size = keyer.key([
         StoredBlocks((_h(1),), _h(99), tuple(range(16)), 16),          # unknown parent
@@ -59,7 +68,7 @@ def test_what_cannot_be_keyed_is_dropped_and_counted():
     assert len(events) == 1 and len(events[0].stored.keys) == 1 and size == 16
 
 
-def test_a_removal_maps_known_hashes_and_ignores_the_others():
+def test_a_removal_maps_known_hashes_and_ignores_the_others(implementation):
     keyer = KvKeyer(MODEL)
     stored, _, _ = keyer.key([StoredBlocks((_h(1),), None, tuple(range(16)), 16)])
     removed, _, _ = keyer.key([RemovedBlocks((_h(1), _h(7)), "cpu"), ClearedBlocks()])
@@ -70,7 +79,7 @@ def test_a_removal_maps_known_hashes_and_ignores_the_others():
     assert dropped == 0 and _stored(later[0]) == [BlockKeys.of(MODEL, 16, range(32))[1]]
 
 
-def test_the_map_is_capped_oldest_first(monkeypatch):
+def test_the_map_is_capped_oldest_first(monkeypatch, implementation):
     monkeypatch.setattr(KvKeyer, "capacity", 3)
     keyer = KvKeyer(MODEL)
     keyer.key([StoredBlocks(tuple(_h(i) for i in range(5)), None, tuple(range(80)), 16)])
@@ -79,11 +88,55 @@ def test_the_map_is_capped_oldest_first(monkeypatch):
     assert dropped == 1  # its parent aged out
 
 
-def test_a_long_store_is_split_into_bounded_events(monkeypatch):
+def test_a_long_store_is_split_into_bounded_events(monkeypatch, implementation):
     monkeypatch.setattr(KvKeyer, "keys_per_event", 2)
     events, _, _ = KvKeyer(MODEL).key([StoredBlocks(tuple(_h(i) for i in range(5)), None,
                                                     tuple(range(80)), 16)])
     assert [len(e.stored.keys) for e in events] == [2, 2, 1]
+
+
+def _engine_hash(rng: random.Random):
+    """A small pool of hashes, as engines send them: bytes or ints (some beyond 128 bits)."""
+    pick = rng.randrange(12)
+    return [_h(pick), pick, -pick, (1 << 130) + pick][pick % 4]
+
+
+def _engine_events(rng: random.Random) -> list:
+    events = []
+    for _ in range(rng.randrange(1, 4)):
+        roll = rng.random()
+        if roll < 0.65:
+            count, size = rng.randrange(0, 4), rng.choice([1, 2, 4])
+            tokens = [rng.randrange(1000) for _ in range(count * size + (rng.random() < 0.05))]
+            if tokens and rng.random() < 0.1:
+                tokens[rng.randrange(len(tokens))] = rng.choice([1 << 32, -1, True])
+            parent = None if rng.random() < 0.3 else _engine_hash(rng)
+            events.append(StoredBlocks(tuple(_engine_hash(rng) for _ in range(count)), parent,
+                                       tuple(tokens), size, lora=rng.random() < 0.05,
+                                       medium=rng.choice(["gpu", "cpu", "disk", "tape"])))
+        elif roll < 0.95:
+            events.append(RemovedBlocks(tuple(_engine_hash(rng) for _ in range(
+                rng.randrange(4))), rng.choice(["gpu", "cpu"])))
+        else:
+            events.append(ClearedBlocks())
+    return events
+
+
+def test_the_rust_keyer_keys_and_drops_as_the_oracle(monkeypatch):
+    """2,000 seeded random runs of engine events, the map capped low enough to age out: the same
+    relayed events, the same drop counts and the same map size from Rust and from Python."""
+    kv_keys("rust")  # skipped without the wheel
+    monkeypatch.setattr(KvKeyer, "capacity", 6)
+    for seed in range(2000):
+        monkeypatch.setenv("OMNIA_INFER_KV_KEYS", "python")
+        oracle = KvKeyer(MODEL)
+        monkeypatch.setenv("OMNIA_INFER_KV_KEYS", "rust")
+        keyer = KvKeyer(MODEL)
+        rng = random.Random(seed)
+        for _ in range(12):
+            events = _engine_events(rng)
+            assert keyer.key(events) == oracle.key(events), seed
+            assert len(keyer) == len(oracle), seed
 
 
 # --- KvStream ----------------------------------------------------------------------------------

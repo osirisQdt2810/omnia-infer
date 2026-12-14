@@ -15,18 +15,17 @@ a batch is flushed every :attr:`KvRelay.flush_seconds` or sooner once it holds
 from __future__ import annotations
 
 import asyncio
-import collections
 import contextlib
 import dataclasses
 import logging
 from typing import Awaitable, Callable, ClassVar, Hashable, Iterable, Optional, Sequence
 
+from omnia_infer.core.kv_keys import KvKeysSelector
 from omnia_infer.core.wire import WireError
 from omnia_infer.inference.engines.kv import (
     BATCH_FORMATS,
     KV_WIRE,
     AllCleared,
-    BlockKeys,
     BlocksRemoved,
     BlocksStored,
     ClearedBlocks,
@@ -65,7 +64,8 @@ class KvRun:
 class KvKeyer:
     """One run's map from its engine's block hashes to omnia keys, oldest first, capped at
     :attr:`capacity` (FIFO). A removal does not prune it, so a later chain still finds its
-    parent."""
+    parent. The map is the selected ``KvKeys`` implementation's (D43: Rust where the wheel
+    imports, else omnia-infer's own Python, the oracle), keying and dropping the same."""
 
     capacity: ClassVar[int] = 131_072
     #: At most this many keys in one relayed event (a longer store is split).
@@ -73,11 +73,10 @@ class KvKeyer:
 
     def __init__(self, model: str) -> None:
         self.model = model
-        self._keys: collections.OrderedDict[Hashable, int] = collections.OrderedDict()
-        self._seeds: dict[int, int] = {}
+        self._map = KvKeysSelector.selected().engine_keyer(model, self.capacity)
 
     def __len__(self) -> int:
-        return len(self._keys)
+        return len(self._map)
 
     def key(self, events: Sequence[EngineEvent]) -> tuple[list[KvEvent], int, int]:
         """``(kv.v1 events, blocks dropped, block size seen)`` for one batch of the engine's
@@ -96,8 +95,7 @@ class KvKeyer:
                     out.extend(KvEvent(stored=BlocksStored(part, _MEDIA.get(
                         event.medium, Medium.UNSPECIFIED))) for part in self._parts(keys))
             elif isinstance(event, RemovedBlocks):
-                keys = [BlockKeys.hex(self._keys[h]) for h in event.engine_hashes
-                        if h in self._keys]
+                keys = self._removed(event.engine_hashes)
                 out.extend(KvEvent(removed=BlocksRemoved(part, _MEDIA.get(
                     event.medium, Medium.UNSPECIFIED))) for part in self._parts(keys))
             elif isinstance(event, ClearedBlocks):
@@ -108,29 +106,10 @@ class KvKeyer:
         count, size = len(event.engine_hashes), event.block_tokens
         if event.lora or size <= 0 or len(event.tokens) != count * size:
             return [], count
-        if event.parent is None:
-            parent: Optional[int] = self._seeds.get(size)
-            if parent is None:
-                parent = self._seeds[size] = BlockKeys.seed(self.model, size)
-        else:
-            parent = self._keys.get(event.parent)
-        if parent is None:
-            return [], count
-        keys: list[str] = []
-        for index, engine_hash in enumerate(event.engine_hashes):
-            try:
-                parent = BlockKeys.chain(parent, event.tokens[index * size:(index + 1) * size])
-            except ValueError:
-                return keys, count - index
-            self._remember(engine_hash, parent)
-            keys.append(BlockKeys.hex(parent))
-        return keys, 0
+        return self._map.stored(event.engine_hashes, event.parent, event.tokens, size)
 
-    def _remember(self, engine_hash: Hashable, key: int) -> None:
-        self._keys[engine_hash] = key
-        self._keys.move_to_end(engine_hash)
-        while len(self._keys) > self.capacity:
-            self._keys.popitem(last=False)
+    def _removed(self, engine_hashes: Sequence[Hashable]) -> list[str]:
+        return self._map.removed(engine_hashes)
 
     def _parts(self, keys: list[str]) -> Iterable[tuple[str, ...]]:
         for start in range(0, len(keys), self.keys_per_event):

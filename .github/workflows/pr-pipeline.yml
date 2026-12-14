@@ -255,6 +255,127 @@ jobs:
           export OMNIA_INFER_AGENT_COMMAND="[\"$RUNNER_TEMP/omnia-agent\"]"
           python -m pytest -q tests/contracts/test_agent_swap.py tests/contracts/test_agent_swap_node.py
 
+  kv-native:
+    name: Native KV keys (${{ matrix.os }})
+    # native/rust/kv-keys (docs/architecture.md D43): the KV block keys and prefix index in Rust,
+    # the omnia-infer-kv abi3 wheel, on every OS a server runs on. The crate is formatted,
+    # linted and tested (its own kv.v1 vector replay), the wheel built and installed, then the
+    # KV tests run twice: on the native module (its differential tests against the Python
+    # oracle among them) and with OMNIA_INFER_KV_KEYS=python on the pure-Python fallback. The
+    # toolchain and maturin versions are the manifest's [[tool]] rows.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      KV_TESTS: >-
+        tests/contracts/test_kv_vectors.py tests/inference/engines/kv
+        tests/inference/serving/routing tests/inference/agents tests/core/kv_keys
+        tests/test_envs.py tests/inference/serving/test_kv_feed.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        shell: bash
+        run: |
+          pip install -e ".[dev,kv]"
+          pip install "maturin==$(omnia-infer deps show tool:maturin --field version)"
+          rustup toolchain install "$(omnia-infer deps show tool:rust --field version)" \
+            --profile minimal --component rustfmt,clippy
+      - name: Format, lint and test the crate
+        working-directory: native/rust/kv-keys
+        shell: bash
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --all-targets --features python -- -D warnings
+          cargo test
+      - name: Build and install the wheel
+        shell: bash
+        run: |
+          maturin build --release -m native/rust/kv-keys/Cargo.toml -o kv-wheel
+          pip install kv-wheel/*.whl
+          python -c "from omnia_infer.core.kv_keys import KvKeysSelector; assert KvKeysSelector.implementation() == 'rust'"
+      - name: KV tests on the native module
+        shell: bash
+        run: python -m pytest -q $KV_TESTS
+      - name: KV tests on the Python fallback
+        shell: bash
+        env:
+          OMNIA_INFER_KV_KEYS: python
+        run: python -m pytest -q $KV_TESTS
+
+  go-gateway:
+    name: Go gateway worker (${{ matrix.os }})
+    # 1.1 (D44): the native gateway worker (native/go/gateway-worker, Go's standard library only)
+    # is shipped, so it is held to the contract on every OS: gofmt, go vet and its own tests
+    # (every gateway.v1 vector and the routing.v1 request vectors), then the gateway swap suite,
+    # the HTTP transcript vectors, metrics parity, the cluster, identity and chaos tests against
+    # the binary built with the manifest's [[tool]] go. The Linux leg also rebuilds every pinned
+    # [[artifact]] and checks its size and sha256 (scripts/build_gateway_worker.py --check).
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e ".[dev,kv]"
+      - name: The pinned Go
+        id: go
+        shell: bash
+        run: echo "version=$(omnia-infer deps show tool:go --field version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+      - name: Format, vet and test
+        shell: bash
+        working-directory: native/go/gateway-worker
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt the files above"; exit 1; }
+          go vet ./...
+          GOOS=windows go vet ./...
+          go test ./...
+      - name: Build (reproducible, this version)
+        shell: bash
+        working-directory: native/go/gateway-worker
+        run: |
+          VERSION=$(python -c 'import omnia_infer; print(omnia_infer.__version__)')
+          EXE=""; [ "$RUNNER_OS" = "Windows" ] && EXE=".exe"
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-buildid= -X main.Version=$VERSION" \
+            -o "$RUNNER_TEMP/gateway-worker$EXE" .
+          echo "BINARY=$RUNNER_TEMP/gateway-worker$EXE" >> "$GITHUB_ENV"
+      - name: The pinned release binaries are these bytes
+        if: runner.os == 'Linux'
+        run: python scripts/build_gateway_worker.py --check
+      - name: The gateway suites against it
+        shell: bash
+        run: |
+          export OMNIA_INFER_GATEWAY_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$BINARY")
+          python -m pytest -q tests/contracts/test_gateway_swap.py \
+            tests/contracts/test_gateway_http_swap.py tests/contracts/test_gateway_metrics_parity.py \
+            tests/server/bootstrap/gateway/test_gateway_chaos.py \
+            tests/server/bootstrap/gateway/test_gateway_cluster.py \
+            tests/server/bootstrap/gateway/test_multi_identity.py
+
   # The shared PR review: the PR description, the Claude review (only when REVIEW_CHAIN names
   # claude) and the review gate, in parallel with the tests. Auto-merge reads its `verdict`.
   review:
@@ -325,7 +446,7 @@ jobs:
 
   merge:
     name: Auto-merge
-    needs: [test, deps, contracts, go-agent, review]
+    needs: [test, deps, contracts, go-agent, kv-native, go-gateway, review]
     # Explicit results, not the implicit success(): a skipped job inside the review (the Claude
     # review when the chain does not name it) must not skip this one.
     if: >-
@@ -334,6 +455,8 @@ jobs:
           && needs.deps.result == 'success'
           && needs.contracts.result == 'success'
           && needs.go-agent.result == 'success'
+          && needs.kv-native.result == 'success'
+          && needs.go-gateway.result == 'success'
           && needs.review.outputs.verdict == 'APPROVE'
           && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest

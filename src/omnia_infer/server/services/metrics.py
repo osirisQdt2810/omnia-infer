@@ -2,6 +2,8 @@
 ``GatewayProcessMetrics``: a multi-process gateway's own (0.18), made only where workers run.
 
     omnia_infer_build_info{version}                           1
+    omnia_infer_kv_implementation_info{implementation}        1: rust | python, the KV keys
+                                                              and index this process runs (D43)
     omnia_infer_requests_total{route,method,status,model,mode}
     omnia_infer_request_seconds{route,model,mode}             start to the response's headers
     omnia_infer_first_chunk_seconds{model,mode}               a streamed reply: to its first byte
@@ -22,6 +24,10 @@ With ``[gateway] workers`` above 1 (every one summed over the processes by the s
                                                               supervisor, less its wait there
     omnia_infer_gateway_cpu_seconds{process}                  supervisor | gw-0 ...: CPU used
     omnia_infer_gateway_scrape_misses_total                   a worker that missed a scrape
+    omnia_infer_gateway_worker_info{implementation,version}   python | go (1.1): the workers
+                                                              of each implementation
+    omnia_infer_gateway_unread_prompts_total                  a request a worker sent with no
+                                                              routing digest (native only, 1.1)
 
 A label value is only ever a route template, a known HTTP method (``other`` for any else), a
 resolved model id and mode, an HTTP status or one of the fixed words above: never a token's name,
@@ -34,6 +40,8 @@ from __future__ import annotations
 
 import time
 from typing import TYPE_CHECKING, Callable, Mapping, Optional
+
+from omnia_infer.core.kv_keys import KvKeysSelector
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
@@ -51,6 +59,9 @@ class GatewayMetrics:
         if build_info:
             registry.gauge("omnia_infer_build_info", "The gateway's version.", ("version",),
                            lambda: [({"version": version}, 1.0)])
+            registry.gauge("omnia_infer_kv_implementation_info", "The KV block keys and index "
+                           "this process runs: rust or python.", ("implementation",),
+                           lambda: [({"implementation": KvKeysSelector.implementation()}, 1.0)])
         self._requests = registry.counter(
             "omnia_infer_requests_total", "Requests answered.",
             ("route", "method", "status", "model", "mode"))
@@ -100,8 +111,10 @@ class GatewayProcessMetrics:
     """One process of a multi-process gateway: its CPU, and the supervisor's view of its workers
     (``supervisor``) or a worker's own requests and admits."""
 
-    def __init__(self, registry: "MetricRegistry", process: str, *, supervisor: bool) -> None:
-        """``process``: ``supervisor``, or the worker's id."""
+    def __init__(self, registry: "MetricRegistry", process: str, *, supervisor: bool,
+                 version: str = "") -> None:
+        """``process``: ``supervisor``, or the worker's id; ``version``: a worker's
+        omnia-infer version."""
         self.process = process
         registry.gauge("omnia_infer_gateway_cpu_seconds", "CPU seconds each gateway process "
                        "has used.", ("process",),
@@ -126,6 +139,16 @@ class GatewayProcessMetrics:
                 "omnia_infer_gateway_admit_seconds", "Seconds an admit took the gateway worker "
                 "and the supervisor, its wait for a slot or a start aside.",
                 buckets=_ADMIT_BUCKETS)
+            # 1.1 (D44): the same families as the native worker's (metrics parity), summed by
+            # the supervisor into how many workers of each implementation run.
+            registry.gauge("omnia_infer_gateway_worker_info", "Gateway worker processes by "
+                           "implementation (python or go) and version.",
+                           ("implementation", "version"),
+                           lambda: [({"implementation": "python", "version": version}, 1.0)])
+            registry.counter(
+                "omnia_infer_gateway_unread_prompts_total", "Requests a gateway worker sent "
+                "with no routing digest: it could not read their prompt exactly as the router "
+                "does (the native worker only; the router then reads nothing of them).")
 
     def restarted(self, reason: str) -> None:
         self._restarts.inc(reason=reason)
