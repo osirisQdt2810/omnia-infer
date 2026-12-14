@@ -11,6 +11,7 @@ Each file is plain JSON (or JSON lines), so an implementation in any language ca
 | `invalid/` | `input` a reader must refuse, and why (`reason`) | refuse it |
 | `envelope/` | a byte stream (`hex`), the frame payloads in it (`payloads`), and whether the stream is broken (`error`) | read exactly those payloads from it, however it arrives in pieces, then find it broken or cleanly ended |
 | `scenarios/` | a supervisor's pools, then frames a worker sends and the frames it is answered | as a supervisor, answer every frame exactly |
+| `http/` | a session's setup (config, pools, tokens), then HTTP requests and what a client is answered (status, `Content-Type`, `Retry-After`, `X-Request-Id`, `WWW-Authenticate`, body) | as a worker, answer every request exactly as recorded (1.1) |
 
 **Framing.** A frame is a flag byte (`0x00`; any other value is reserved and breaks the stream),
 a big-endian uint32 length of at most 4 MiB, then that many bytes: the proto3 JSON of one
@@ -30,3 +31,12 @@ worker sends in `digest.blocks` are used as given and the prompt is then not rea
 `kv_block_tokens` in a scenario's header says its replicas stream KV events at that block size,
 the supervisor keying prompts with the synthetic byte-level tokenizer of
 `tests/fakes/tokenizer_files.py` (`admit_with_prompt.jsonl`: `predicted_tokens` shows it keyed).
+
+**HTTP transcripts (1.1, D44).** `http/<session>.jsonl` pins what a client sees from any worker:
+recorded through the Python worker (`scripts/record_gateway_http.py`), replayed against another
+by `tests/contracts/test_gateway_http_swap.py`. The first line is the setup (the home's
+`config.toml`, the pools by model with how each replica answers, the tokens by name); each next
+line is a request (its token by name, `"wrong"` for a wrong one; a JSON `body`, a `body_text` or
+a `body_base64`; `"connection": "kept"` for the session's one kept connection) and its `expect`.
+`<generated>` is an id the worker made (32 hex digits), `<version>` the version, `<source>` a
+file FastAPI names; `"compare": "code"` pins only an error body's code.

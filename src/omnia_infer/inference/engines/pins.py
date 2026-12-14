@@ -1,11 +1,12 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
 (D39). The engines' upstream pins: llama.cpp's archives (``[[binary]]``),
 the shared CUDA libraries (upstream ``[[wheel]]`` rows) and the python-build-standalone
-builds (``[[python]]``).
+builds (``[[python]]``); and the native gateway worker's binaries (``[[artifact]]``, 1.1).
 
-    BINARIES       id -> BinaryRequirement
-    GPU_LIBS       id -> GpuLibsRequirement
-    PYTHON_BUILDS  (major, minor) -> (full version, {target triple: (url, size, sha256)})
+    BINARIES        id -> BinaryRequirement
+    GPU_LIBS        id -> GpuLibsRequirement
+    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
+    GATEWAY_WORKER  platform (<os>-<arch>) -> PinnedArtifact
 """
 
 from __future__ import annotations
@@ -13,7 +14,11 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Mapping
 
-from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
+from omnia_infer.inference.engines.requirements import (
+    BinaryRequirement,
+    GpuLibsRequirement,
+    PinnedArtifact,
+)
 
 BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({
     "llamacpp-linux-x86_64":
@@ -134,3 +139,27 @@ PYTHON_BUILDS: Mapping[tuple[int, int], tuple[str, Mapping[str, tuple[str, int, 
         })),
     })
 )
+
+GATEWAY_WORKER: Mapping[str, PinnedArtifact] = MappingProxyType({
+    "linux-x86_64":
+        PinnedArtifact(
+            "1.1.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
+            "gateway-worker-1.1.0-linux-amd64",
+            "49675ce7684f9fe5985c527995c072154f760a907a5d05b5a90be1756440f443",
+            11501742),
+    "macos-arm64":
+        PinnedArtifact(
+            "1.1.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
+            "gateway-worker-1.1.0-darwin-arm64",
+            "693f75b61bc68cb81362837b8b70350979eac7ea3a5cffd3b16389203f5a28db",
+            10996130),
+    "windows-x86_64":
+        PinnedArtifact(
+            "1.1.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
+            "gateway-worker-1.1.0-windows-amd64.exe",
+            "f673c7ca53c28d1c90e459e981b9c6604bdc3984e20299aa08c85f797a3922f2",
+            11663872),
+})

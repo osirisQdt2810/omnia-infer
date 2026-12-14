@@ -37,6 +37,15 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # the log and runs python.
     "OMNIA_INFER_KV_KEYS": lambda: _choice("OMNIA_INFER_KV_KEYS", ("auto", "python", "rust"),
                                            "auto"),
+    # ── gateway workers (1.1, D44) ── which gateway worker a multi-process gateway ([gateway]
+    # workers above 1) runs: "python" (omnia-infer's own) or "go" (the native worker). Wins over
+    # [gateway] worker; "" (unset, or any other value) leaves it to the config. A native worker
+    # that cannot be had here still falls back to the Python workers, with a warning.
+    "OMNIA_INFER_GATEWAY_WORKER": lambda: _choice("OMNIA_INFER_GATEWAY_WORKER",
+                                                  ("python", "go"), ""),
+    # A folder holding released artifacts by file name, read before any download (an offline
+    # host): the native gateway worker's binary, for now. "" (unset): download.
+    "OMNIA_INFER_ARTIFACTS_DIR": lambda: _str("OMNIA_INFER_ARTIFACTS_DIR"),
 }
 
 

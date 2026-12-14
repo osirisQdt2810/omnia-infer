@@ -1,7 +1,8 @@
 """``PinsRenderer``: the Python source of the modules generated from the manifest (D39).
 
 Three modules, each the exact text ``omnia-infer deps generate`` writes and ``deps check``
-compares: the engines' upstream pins (``inference/engines/pins.py``), every model's weights
+compares: the engines' upstream pins and the native gateway worker's own binaries
+(``inference/engines/pins.py``), every model's weights
 (``inference/catalog/entries/weights.py``) and Kokoro's pin tables
 (``workers/tts/pins.py``, where a worker can read them); and, since 1.1 (D43), the Rust
 toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``). Deterministic: rows are
@@ -15,6 +16,7 @@ from typing import Callable, ClassVar, Mapping, Sequence
 from urllib.parse import unquote
 
 from omnia_infer.core.deps.manifest import (
+    ArtifactFile,
     BinaryArchive,
     Entry,
     Manifest,
@@ -81,6 +83,8 @@ class PinsRenderer:
     #: The weights rows ``workers/tts/pins.py`` is rendered from.
     KOKORO_MODEL: ClassVar[str] = "kokoro-82m/model"
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
+    #: The ``[[artifact]]`` rows rendered as ``GATEWAY_WORKER``: those built from this folder.
+    GATEWAY_WORKER_SOURCE: ClassVar[str] = "native/go/gateway-worker"
 
     def render(self, manifest: Manifest) -> Mapping[str, str]:
         """Every generated file's exact text, by repository path."""
@@ -91,10 +95,12 @@ class PinsRenderer:
 
     def modules_of(self, entry: Entry) -> tuple[str, ...]:
         """The generated modules (dotted) ``entry`` is rendered into; none for a lock or a
-        row no module holds yet (a tool, our own wheels, artifacts, sources)."""
+        row no module holds yet (a tool, our own wheels, other artifacts, sources)."""
         paths: list[str] = []
         if isinstance(entry, (PythonBuild, BinaryArchive)) or (
-                isinstance(entry, WheelFile) and entry.origin == "upstream"):
+                isinstance(entry, WheelFile) and entry.origin == "upstream") or (
+                isinstance(entry, ArtifactFile)
+                and entry.source == self.GATEWAY_WORKER_SOURCE):
             paths.append(self.ENGINES)
         if isinstance(entry, WeightsRow):
             paths.append(self.WEIGHTS)
@@ -120,16 +126,19 @@ class PinsRenderer:
     def _engines(self, manifest: Manifest) -> str:
         lines = ['"""' + _GENERATED + " The engines' upstream pins: llama.cpp's archives "
                  "(``[[binary]]``),\nthe shared CUDA libraries (upstream ``[[wheel]]`` rows) "
-                 "and the python-build-standalone\nbuilds (``[[python]]``).",
+                 "and the python-build-standalone\nbuilds (``[[python]]``); and the native "
+                 "gateway worker's binaries (``[[artifact]]``, 1.1).",
                  "",
-                 "    BINARIES       id -> BinaryRequirement",
-                 "    GPU_LIBS       id -> GpuLibsRequirement",
-                 "    PYTHON_BUILDS  (major, minor) -> (full version, {target triple: (url, "
+                 "    BINARIES        id -> BinaryRequirement",
+                 "    GPU_LIBS        id -> GpuLibsRequirement",
+                 "    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, "
                  "size, sha256)})",
+                 "    GATEWAY_WORKER  platform (<os>-<arch>) -> PinnedArtifact",
                  '"""', "", "from __future__ import annotations", "",
                  "from types import MappingProxyType", "from typing import Mapping", "",
-                 "from omnia_infer.inference.engines.requirements import BinaryRequirement, "
-                 "GpuLibsRequirement", "",
+                 "from omnia_infer.inference.engines.requirements import (",
+                 "    BinaryRequirement,", "    GpuLibsRequirement,", "    PinnedArtifact,", ")",
+                 "",
                  "BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({"]
         for row in sorted(manifest.of_kind(BinaryArchive), key=lambda r: r.id):
             lines.append(f"    {_q(row.id)}:")
@@ -152,8 +161,30 @@ class PinsRenderer:
                 lines.extend(_literal(row.url, 16))
                 lines.append(f"                {row.size}, {_q(row.sha256)}),")
             lines.append("        })),")
-        lines += ["    })", ")", ""]
+        lines += ["    })", ")", "",
+                  "GATEWAY_WORKER: Mapping[str, PinnedArtifact] = MappingProxyType({"]
+        for platform, row in self._gateway_workers(manifest):
+            lines.append(f"    {_q(platform)}:")
+            lines.extend(_call("PinnedArtifact", [_q(row.version), _q(row.url), _q(row.sha256),
+                                                  str(row.size)], 8))
+        lines += ["})", ""]
         return "\n".join(lines)
+
+    def _gateway_workers(self, manifest: Manifest) -> list[tuple[str, ArtifactFile]]:
+        """The native gateway worker's rows by platform: each names one platform and a
+        version, and no platform twice."""
+        by_platform: dict[str, ArtifactFile] = {}
+        for row in manifest.of_kind(ArtifactFile):
+            if row.source != self.GATEWAY_WORKER_SOURCE:
+                continue
+            if len(row.platforms) != 1 or not row.version:
+                raise ManifestError(f"{row.ref}: a gateway worker build names one platform and "
+                                    "its version")
+            if row.platforms[0] in by_platform:
+                raise ManifestError(f"{row.ref}: a second gateway worker for "
+                                    f"{row.platforms[0]}")
+            by_platform[row.platforms[0]] = row
+        return sorted(by_platform.items())
 
     @staticmethod
     def _python_minors(manifest: Manifest):

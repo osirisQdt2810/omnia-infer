@@ -85,7 +85,11 @@ enough; it never needs an admin one). It counts:
   a worker waited for the main process to admit a request, not counting the wait for a free
   slot (`omnia_infer_gateway_admit_seconds`); and the times a worker did not answer in time for
   one read of `/metrics` (`omnia_infer_gateway_scrape_misses_total`: that read shows its
-  previous counts). These appear only with workers. Every other count above is the sum of all
+  previous counts); how many workers run of each kind, `python` or the native `go`, and their
+  version (`omnia_infer_gateway_worker_info`, since 1.1); and the requests a native worker sent
+  without the prompt summary the router uses to keep a conversation on one copy of a model
+  (`omnia_infer_gateway_unread_prompts_total`: 0 with the Python workers, and normally 0 with the
+  native ones too). These appear only with workers. Every other count above is the sum of all
   the workers, so a dashboard reads the same whatever their number; and no count goes down when
   a worker crashes or is replaced (since 1.0), so `rate()` and `increase()` stay right;
 - the server's version (`omnia_infer_build_info`), and whether it keeps its record of the

@@ -147,3 +147,6 @@ it](monitoring.md)).
   is read when the server starts; turning tenancy on or off also needs a restart.
 - **A wrong table stops the server.** An unknown key, a weight of 0, a negative limit or an
   unknown priority is reported at start, and the server does not start until it is fixed.
+- **Gateway workers share the limits.** With several gateway workers (Python or the native ones,
+  `[gateway] worker = "go"`), each tenant's fair turn and limits hold across all of them, exactly
+  as in one process: the main process keeps one count for every worker.

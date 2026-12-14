@@ -318,6 +318,31 @@ a second GPU machine too. Pick at most one worker per spare core: omnia-infer wa
 when you ask for more workers than the machine has cores less one. Long generations on a few
 clients gain nothing: there the GPU is the limit, and one process is enough.
 
+**The faster worker (since 1.1).** The workers above are omnia-infer's own Python processes.
+omnia-infer also ships a native worker that does the same job with a fraction of the CPU: each
+one answers several times as many short requests as a Python worker, so on a busy server the
+main process, not the workers, becomes the limit. Turn it on next to `workers`:
+
+```
+[gateway]
+workers = 4
+worker = "go"
+```
+
+At the next start omnia-infer downloads the worker made for this machine and this version (about
+11 MB, once; it is checked against the copy the release was built from) and keeps it in the
+server's home under `bin/gateway-worker/`. Clients see no difference: the same answers, errors,
+tokens and limits. It is built for macOS on Apple silicon, Linux on x86-64 and Windows on
+x86-64; elsewhere, or when the download fails, omnia-infer says why at start and runs the Python
+workers instead. On a machine with no internet, put the file from the release page (named like
+`gateway-worker-<version>-linux-amd64`) in a folder and name that folder in the
+`OMNIA_INFER_ARTIFACTS_DIR` environment variable before starting the server. To go back, remove
+the `worker` line (or set it to `"python"`) and restart. To choose for one run without editing
+`config.toml`, start the server with the environment variable `OMNIA_INFER_GATEWAY_WORKER` set to
+`go` or `python`: it wins over the `worker` line (any other value is ignored). It helps where many clients send many
+short requests at once; with one worker (`workers = 1`) there is nothing to replace, and
+omnia-infer says so at start.
+
 What to watch: `GET /metrics` (see [Watching and measuring it](monitoring.md)) shows how many
 workers are ready, how often one was started again, the CPU each process used and how many
 requests each one took; if one worker takes far more than the others, see the imbalance check
@@ -337,8 +362,9 @@ there.
   ([upgrading](upgrading.md#a-server-with-gateway-workers)).
 - **A client that keeps one connection stays on one worker.** A few heavy clients that each hold
   a single connection can leave the workers uneven; many clients spread out evenly.
-- **On Windows, one worker takes the connections.** Windows lets only one of them accept on the
-  shared port, so more workers add no speed there: the others stand by. When a worker crashes or
+- **On Windows, one Python worker takes the connections.** Windows lets only one Python worker
+  accept on the shared port, so more Python workers add no speed there: the others stand by. The
+  native worker (`worker = "go"`) does not have that limit: every one takes connections. When a worker crashes or
   is stopped from Task Manager, omnia-infer opens its port again and starts every worker anew
   (since 1.0; before, nothing took connections until a restart). The requests being answered
   finish; connections waiting at that moment are reset, and new ones wait a second or two.
