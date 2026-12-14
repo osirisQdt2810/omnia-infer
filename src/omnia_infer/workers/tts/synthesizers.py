@@ -22,7 +22,13 @@ import threading
 from pathlib import Path
 from typing import Any, Optional
 
-from omnia_infer.workers.tts.pins import MODEL_FILES, REPO_ID, VOICE_FILES
+from omnia_infer.workers.tts.pins import (
+    CHECKPOINT_FILE,
+    CONFIG_FILE,
+    MODEL_FILES,
+    REPO_ID,
+    VOICE_FILES,
+)
 
 
 class RequestError(ValueError):
@@ -138,8 +144,9 @@ class KokoroWorker:
                                   mps=torch.backends.mps.is_available())
         model = self._models.get(resolved)
         if model is None:
-            model = KModel(repo_id=REPO_ID, config=str(self.model_dir / "config.json"),
-                           model=str(self.model_dir / "kokoro-v1_0.pth"))
+            # The same generated names load() verified (one manifest row, D39).
+            model = KModel(repo_id=REPO_ID, config=str(self.model_dir / CONFIG_FILE),
+                           model=str(self.model_dir / CHECKPOINT_FILE))
             model = self._models[resolved] = model.to(resolved).eval()
         pipeline = self._pipelines.get(lang_code)
         if pipeline is None:

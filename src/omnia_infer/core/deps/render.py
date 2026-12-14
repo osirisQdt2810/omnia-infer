@@ -215,16 +215,24 @@ class PinsRenderer:
         if (model.repo, model.revision) != (voices.repo, voices.revision) or not model.repo:
             raise ManifestError(f"{voices.ref}: Kokoro's model and voices share one repo and "
                                 "revision")
+        if model.folder or voices.folder:
+            raise ManifestError(f"{model.ref}: Kokoro's files sit at its model folder's root "
+                                "(no folder)")
+        config = self._one(model, ".json", "config")
+        checkpoint = self._one(model, ".pth", "checkpoint")
         lines = ['"""' + _GENERATED + " Kokoro-82M's pin tables, from the "
                  f"``{self.KOKORO_MODEL}`` and\n``{self.KOKORO_VOICES}`` weights rows: the "
                  "gateway's catalog fetches the files (``install/fetch``);\nthe worker "
                  "verifies what is on disk.",
                  "",
                  "    REPO_ID, REVISION   where the files come from",
+                 "    CONFIG_FILE         the model's config, as the worker loads it",
+                 "    CHECKPOINT_FILE     the model's weights, as the worker loads them",
                  "    MODEL_FILES         ``filename -> (bytes, sha256)`` for the model itself",
                  "    VOICE_FILES         ``voice -> (bytes, sha256)`` for every English voice",
                  '"""', "", "from __future__ import annotations", "",
-                 f"REPO_ID = {_q(model.repo)}", f"REVISION = {_q(model.revision)}", "",
+                 f"REPO_ID = {_q(model.repo)}", f"REVISION = {_q(model.revision)}",
+                 f"CONFIG_FILE = {_q(config)}", f"CHECKPOINT_FILE = {_q(checkpoint)}", "",
                  "MODEL_FILES: dict[str, tuple[int, str]] = {"]
         for file in model.files:
             lines.extend(self._pair(file.path, file.size, file.sha256))
@@ -236,6 +244,15 @@ class PinsRenderer:
             lines.extend(self._pair(name[:-len(".pt")], file.size, file.sha256))
         lines += ["}", ""]
         return "\n".join(lines)
+
+    @staticmethod
+    def _one(row: WeightsRow, suffix: str, what: str) -> str:
+        """The one file of ``row`` ending in ``suffix`` (what the worker loads as ``what``)."""
+        names = [file.path for file in row.files if file.path.endswith(suffix)]
+        if len(names) != 1 or "/" in names[0]:
+            raise ManifestError(f"{row.ref}: Kokoro's model needs exactly one {what} file "
+                                f"(*{suffix}) at its root, not {names}")
+        return names[0]
 
     @staticmethod
     def _pair(key: str, size: int, sha256: str) -> list[str]:

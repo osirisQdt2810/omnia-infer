@@ -63,7 +63,8 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
     assert (piper.url, piper.path) == ("https://example.org/x.onnx?download=true", "x.onnx")
     assert tts["REVISION"] == "abc123"
     assert tts["VOICE_FILES"] == {"af_heart": (6, sha("f"))}
-    assert tts["MODEL_FILES"] == {"config.json": (5, sha("e"))}
+    assert tts["MODEL_FILES"] == {"config.json": (5, sha("e")), "kokoro.pth": (8, sha("3"))}
+    assert (tts["CONFIG_FILE"], tts["CHECKPOINT_FILE"]) == ("config.json", "kokoro.pth")
 
 
 def test_every_line_fits_the_line_width():
@@ -99,3 +100,18 @@ def test_kokoro_voices_must_be_voice_files():
 
     with pytest.raises(ManifestError, match="voices/<voice>.pt"):
         PinsRenderer().render(Manifest.parse(text))
+
+
+@pytest.mark.parametrize("before, after, words", [
+    ('path = "kokoro.pth"', 'path = "kokoro.bin"', "exactly one checkpoint"),
+    ('path = "config.json"', 'path = "sub/config.json"', "exactly one config"),
+    ('revision = "abc123"\nused_by = ["model:kokoro-82m"]\nfiles = [\n  { path = "config',
+     'revision = "abc123"\nfolder = "k"\nused_by = ["model:kokoro-82m"]\nfiles = [\n'
+     '  { path = "config', "no folder"),
+])
+def test_kokoro_names_the_files_its_worker_loads(before, after, words):
+    text = manifest_text()
+    assert before in text
+
+    with pytest.raises(ManifestError, match=words):
+        PinsRenderer().render(Manifest.parse(text.replace(before, after, 1)))

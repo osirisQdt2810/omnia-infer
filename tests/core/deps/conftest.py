@@ -79,6 +79,7 @@ revision = "abc123"
 used_by = ["model:kokoro-82m"]
 files = [
   {{ path = "config.json", size = 5, sha256 = "{sha('e')}" }},
+  {{ path = "kokoro.pth", size = 8, sha256 = "{sha('3')}" }},
 ]
 
 [[weights]]

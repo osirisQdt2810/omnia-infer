@@ -4,6 +4,8 @@
 the worker verifies what is on disk.
 
     REPO_ID, REVISION   where the files come from
+    CONFIG_FILE         the model's config, as the worker loads it
+    CHECKPOINT_FILE     the model's weights, as the worker loads them
     MODEL_FILES         ``filename -> (bytes, sha256)`` for the model itself
     VOICE_FILES         ``voice -> (bytes, sha256)`` for every English voice
 """
@@ -12,9 +14,12 @@ from __future__ import annotations
 
 REPO_ID = "hexgrad/Kokoro-82M"
 REVISION = "abc123"
+CONFIG_FILE = "config.json"
+CHECKPOINT_FILE = "kokoro.pth"
 
 MODEL_FILES: dict[str, tuple[int, str]] = {
     "config.json": (5, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
+    "kokoro.pth": (8, "3333333333333333333333333333333333333333333333333333333333333333"),
 }
 
 VOICE_FILES: dict[str, tuple[int, str]] = {

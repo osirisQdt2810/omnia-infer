@@ -23,6 +23,7 @@ WEIGHTS: Mapping[str, tuple[PinnedAsset, ...]] = MappingProxyType({
     "kokoro-82m/model":
         _hf("hexgrad/Kokoro-82M", "abc123", "", (
             ("config.json", 5, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
+            ("kokoro.pth", 8, "3333333333333333333333333333333333333333333333333333333333333333"),
         )),
     "kokoro-82m/voices":
         _hf("hexgrad/Kokoro-82M", "abc123", "", (
