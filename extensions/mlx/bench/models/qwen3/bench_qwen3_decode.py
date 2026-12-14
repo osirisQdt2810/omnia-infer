@@ -31,7 +31,7 @@ from typing import Any
 
 if __package__ in (None, ""):  # run as a script from a checkout: the two src folders
     _ROOT = Path(__file__).resolve().parents[5]
-    for _src in (_ROOT / "kernels" / "src", _ROOT / "extensions" / "mlx" / "src"):
+    for _src in (_ROOT / "extensions" / "kernels" / "src", _ROOT / "extensions" / "mlx" / "src"):
         sys.path.insert(0, str(_src))
 
 #: Varied prompts, cut to ``--prompt-tokens`` tokens (repeated where short).

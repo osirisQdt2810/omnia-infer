@@ -1,12 +1,13 @@
 """The fused decode ops' microbenchmark (§6.12 level 2): qkv4, qkrope, qmvadd4 and qmlp4, each
 against the stock MLX ops it replaces, on Qwen3 4B's decode shapes, interleaved, JSON out.
 
-    python kernels/bench/ops/bench_fused.py [--runs 20] [--depth 36] [--dtype bfloat16]
-                                            [--out result.json]
+    python extensions/kernels/bench/ops/bench_fused.py [--runs 20] [--depth 36]
+                                                       [--dtype bfloat16] [--out result.json]
 
-A fused op's gain is the launches it saves, which a batch of independent calls hides (the GPU
-overlaps them), so each timed run is a dependent chain of ``--depth`` calls, as a decode step
-runs one per layer: each call's output feeds the next one's input, and each depth has its own
+The default implementations are timed (split-k where an op has one). A batch of independent
+calls hides what decode pays (the GPU overlaps them: launch gaps, each kernel's ramp and tail),
+so each timed run is a dependent chain of ``--depth`` calls, as a decode step runs one per
+layer: each call's output feeds the next one's input, and each depth has its own
 weights (the working set of the model's layers, beyond the system cache). Runs alternate
 baseline, candidate, baseline, ...; an op passes when the candidate's mean is at most the
 baseline's plus two of the baseline's run-to-run standard deviations.
