@@ -11,7 +11,9 @@ gateway's own cores (the rig itself is pinned by whoever starts it). With ``--kv
 the engines keep a prefix cache and tokenise with real tokenizer files (``--tokenizer-dir``, else a
 synthetic byte-level tokenizer built for the run), the pool's replicas read as streaming KV events,
 and the routing process (the supervisor, with workers) keys every prompt in its own tokenizer lanes:
-the supervisor's CPU then includes the keying. The chaos tests run it as a real supervisor process.
+the supervisor's CPU then includes the keying, and its serving line says which KV keys and index
+it runs (``"kv": "native"`` or ``"python"``, 1.1, D43; ``kv_bench ceiling`` reads it). The chaos
+tests run it as a real supervisor process.
 """
 
 from __future__ import annotations
@@ -136,9 +138,13 @@ def run(args: argparse.Namespace) -> int:
         if args.kv_local:
             _key_locally(container, pool, args.tokenizer_dir)
         port = args.port or _free_port()
-        print(json.dumps({"event": "serving", "url": f"http://127.0.0.1:{port}", "token": token,
-                          "pid": os.getpid(), "engines": [e.pid for e in engines],
-                          "engine_ports": ports}), flush=True)
+        line = {"event": "serving", "url": f"http://127.0.0.1:{port}", "token": token,
+                "pid": os.getpid(), "engines": [e.pid for e in engines], "engine_ports": ports}
+        if args.kv_local:
+            from omnia_infer.core.native import NativeKv
+
+            line["kv"] = NativeKv.implementation()
+        print(json.dumps(line), flush=True)
         return ServerRunner(container, port=port).run()
     finally:
         for engine in engines:
