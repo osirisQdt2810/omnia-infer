@@ -1812,9 +1812,43 @@ optimisations and their options in `additional_config` (`{"qwen3.qmv4_mlp": {"im
 | End to end (`omnia-infer bench`, 1 stream, 256 tokens, 20 requests, 3 interleaved runs, the reference forced as the stock side) | through the gateway under heavy load from other work, 26.6 tok/s against 29.3 (0.91x); straight to the engine under lighter load, 25.0 against 25.9 (0.96x); `qwen3.qmv4_mlp` (the MLP only, 108 calls a step), 31.2 against 34.6 (0.90x). The GPU's time per decode step falls 5-7%, but each of the step's 252 custom-kernel calls costs about 2.7 µs of CPU against 0.45 µs for MLX's own op, and `mlx_lm.server` does not hide it | 1.03x, no slower shape | not met: off |
 | Output agreement (32 prompts, 128 greedy tokens) | 99.3% of next tokens agree (teacher-forced); 11 of 32 continuations identical to the end; largest logit difference 2.7 (bf16 rounding over 36 layers) | 99% | met |
 
-So the extension ships installed but off: the MLX variant of Qwen3 4B names no `extensions`. The
-next step is the CPU cost per call (a fused gate/up op halves the calls; a compiled decode step
-would remove the Python dispatch), not the kernel's bandwidth.
+So qmv4 alone shipped installed but off.
+
+**Fused decode (1.1).** Measured on a quiet M4, the CPU was not what held qmv4 back: a decode
+step of Qwen3 4B spends about 11 ms of CPU (building and encoding its graph) against about 25 ms
+of GPU, and mlx-lm overlaps the two, so each custom call's extra CPU is hidden (the "0.90-0.96x"
+runs above shared the machine with other work). The GPU's step is bound by the mat-vecs'
+bandwidth: MLX's `qmv_fast` reads 85-90 GB/s in a dependent chain of the model's own layers (its
+microbenchmark's 100 independent calls overlap and hide each kernel's ramp and tail). Four fused
+ops act on that, each with a spec, a numpy reference, a CPU implementation and two Metal ones:
+`qkv4` (the input RMSNorm, then q, k and v in one launch), `qkrope` (the per-head q and k norms
+and RoPE in one), `qmvadd4` (o_proj and the residual add) and `qmlp4` (the post-attention norm,
+gate, up and SiLU x mul in one launch, then down and the residual). `metal_exact` reproduces
+MLX's own summation order (`include/metal/mlx_exact.h`: `qmv_fast`, `rms_single_row`,
+`rope_single`, `Sigmoid`), so it is bit-identical to the stock ops; launch count alone gained
+nothing measurable (0.99-1.02x end to end). `metal_v1`, the default, reads every row split
+across a threadgroup (`include/metal/splitk.h`, sized per shape by `SplitkSizing`): 4-10% more
+bandwidth in chains of the real blocks, and results equal to the stock ops' to bf16 rounding.
+The mlx extension's `qwen3.fused_decode` swaps every Qwen3 decoder layer for a
+`FusedDecoderBlock` (the same parameters) whose single-row step runs them: 10 launches a layer
+instead of 20; a prompt, a batch of more than one and anything the dispatcher refuses run
+mlx-lm's own code, and `{"qwen3.fused_decode": {"exact": true}}` picks the exact kernels. The
+lm_head stays stock: at 151,936 rows MLX's kernel reads faster than any split-k sizing. A C++
+primitive was not needed (the fused step's CPU encode falls from about 12 ms to 7 ms). Measured
+on an M4 16 GB Mac, Qwen3-4B-Instruct-2507 4-bit, only on a quiet machine:
+
+| Level | Result | Bar | Verdict |
+|---|---|---|---|
+| Correctness | every implementation x dtype (bf16, fp16) x Qwen3 4B's cases within its spec's tolerance of the numpy reference; `metal_exact` bit-identical to the stock ops (bf16, fp16, fp32; group sizes 32, 64, 128), on the real checkpoint too (teacher-forced logits equal, every continuation identical), and through mlx-lm's batch cache (`mlx_lm.server` runs even one stream through its batch generator) | all cases | met |
+| Microbenchmark (`bench_fused.py`: a 36-deep dependent chain, 20 interleaved runs, the default implementations against the stock ops they replace) | qkv4 1.15x, qkrope 1.32x, qmvadd4 1.09x, qmlp4 1.06x, each beyond its noise margin | not slower beyond 2 sigma | met |
+| End to end in one process (`bench_qwen3_decode.py`: 5 clean rounds x 4 prompts of 512 tokens, 256 greedy tokens, stock and fused alternating prompt by prompt) | decode 40.4 against 43.0 tok/s, 1.063x (each prompt 1.04-1.09x, median 1.061x); TTFT 1712 against 1708 ms | 1.05x decode, prefill not slower | met |
+| End to end through `mlx_lm.server` (`omnia-infer bench` straight to the engine: 1 stream, 256 tokens, 4 requests a side per round, 5 clean rounds, one server at a time, alternating) | TPOT 24.8 against 23.7 ms (40.3 against 42.3 tok/s: 1.049x of the medians; each round 1.049-1.067x, median 1.055x); TTFT 141 against 133 ms; at 4 streams (batched: the stock path on both sides) 1.00-1.01x | 1.05x decode, prefill not slower | met |
+| Output agreement (the default kernels) | 99.9% of next tokens agree teacher-forced; 30 of 40 continuations identical to 256 tokens; the largest logit difference, 30, at one step of a repetitive 512-token prompt whose logits peak near 43 (any order other than MLX's moves it as much: qmv4 alone shows 15 there) | explained and bounded | met; `exact = true` for bit-identity |
+
+A round was kept when it started with the GPU idle and no other process used more than 1.2
+cores during it; rounds under heavier load from other work spread 0.94-1.08x. So
+`qwen3.fused_decode` is on for Qwen3 4B's MLX variant (still the last of its engines on a Mac):
+its catalog row lists the four ops in `extensions` and names `{"qwen3.fused_decode": {}}`.
 
 ### 6.13 Concurrency and language policy
 

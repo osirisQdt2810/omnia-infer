@@ -360,8 +360,8 @@
         "version": "1.1.1"
        },
        "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-       "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
-       "size": 14798,
+       "sha256": "e86c0f129b368b5666ad660ad576b751bc418ddfa26364789eae2a028de1a38e",
+       "size": 25165,
        "type": "BundleMember"
       },
       "package": "omnia-ext-mlx",
@@ -375,8 +375,8 @@
         "version": "1.1.1"
        },
        "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
-       "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
-       "size": 23717,
+       "sha256": "29f4acb5af7f1e184bca5e8ca2b0b530b458b46bebd420d46b988a6b81e9d21e",
+       "size": 67107,
        "type": "BundleMember"
       },
       "package": "omnia-kernels",
@@ -844,7 +844,12 @@
      "type": "ModelVariant"
     },
     {
-     "additional_config": [],
+     "additional_config": [
+      [
+       "qwen3.fused_decode",
+       []
+      ]
+     ],
      "assets": [
       {
        "path": "mlx/added_tokens.json",
@@ -933,7 +938,12 @@
      },
      "ctx_size": 0,
      "engine": "mlx",
-     "extensions": [],
+     "extensions": [
+      "qkv4",
+      "qkrope",
+      "qmvadd4",
+      "qmlp4"
+     ],
      "fit": [
       [
        "gpu",
@@ -4126,8 +4136,8 @@
         "version": "1.1.1"
        },
        "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-       "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
-       "size": 14798,
+       "sha256": "e86c0f129b368b5666ad660ad576b751bc418ddfa26364789eae2a028de1a38e",
+       "size": 25165,
        "type": "BundleMember"
       },
       "package": "omnia-ext-mlx",
@@ -4141,8 +4151,8 @@
         "version": "1.1.1"
        },
        "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
-       "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
-       "size": 23717,
+       "sha256": "29f4acb5af7f1e184bca5e8ca2b0b530b458b46bebd420d46b988a6b81e9d21e",
+       "size": 67107,
        "type": "BundleMember"
       },
       "package": "omnia-kernels",

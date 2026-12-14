@@ -60,14 +60,16 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
                 fit=_both(3900), ctx_size=8192, options={"layers": 36},
                 # 36 layers x 8 KV heads x 128 x 2 x 2 bytes.
                 cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0)),
-            # MLX's 4-bit export. Its decode GEMVs could run the qmv4 kernel through the mlx
-            # extension (D41), installed with it; it stays off: served end to end it missed its
-            # bar (1.03x, architecture section 6.12, "As built in 1.1").
+            # MLX's 4-bit export, its decode step on the mlx extension's fused ops (D41,
+            # architecture section 6.12, "Fused decode"): 1.05-1.06x the stock decode rate on an
+            # M4, prompts unchanged; a batch of streams runs stock.
             ModelVariant(
                 engine="mlx", modes=(Mode.GPU,),
                 platforms=(PlatformPattern("macos", "arm64", "metal"),),
                 assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/mlx"],
                 fit={Mode.GPU: ModeFit(3900)},
+                extensions=("qkv4", "qkrope", "qmvadd4", "qmlp4"),
+                additional_config={"qwen3.fused_decode": {}},
                 cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0))),
     ),
     ModelSpec(

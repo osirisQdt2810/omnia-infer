@@ -103,6 +103,15 @@ surface is unchanged; what 1.1 adds is listed under Compatibility.
   op, `qmv4`, the 4-bit decode GEMV of Qwen3 4B, on Metal through MLX's `mx.fast.metal_kernel`.
   `omnia-ext-mlx` installs into the mlx engine's venv and launches `mlx_lm.server` with
   version-guarded layer swaps; `omnia-ext-vllm` is a skeleton (Linux CUDA, not installed).
+- **Fused decode ops** (architecture section 6.12, "Fused decode"): `qkv4` (the input norm and
+  q, k, v), `qkrope` (the q and k head norms and RoPE), `qmvadd4` (a projection and its
+  residual) and `qmlp4` (the norm, gate/up/SiLU x mul, down and the residual), each with a
+  numpy reference, a CPU implementation and two Metal ones: `metal_v1` (split-k, the default)
+  and `metal_exact` (MLX's own summation order, bit-identical to the stock ops).
+  `qwen3.fused_decode` runs them on every decoder layer of a Qwen3 model's single-row decode
+  step (prompts and batches stay stock); `{"exact": true}` picks the bit-identical kernels.
+  `extensions/kernels/bench/ops/bench_fused.py` and
+  `extensions/mlx/bench/models/qwen3/bench_qwen3_decode.py` measure them.
 - **Catalog:** `qwen3-4b-instruct-2507-q4_k_m` gains an MLX variant (MLX's 4-bit export) after
   llama.cpp, preferred with `[backends] "text.gpu" = ["mlx", "llamacpp"]`; a variant's
   `extensions` lists the ops it may run, and its `additional_config` names the optimisations
@@ -226,6 +235,12 @@ surface is unchanged; what 1.1 adds is listed under Compatibility.
   KV work over a 150-block prompt and two candidates at 0.15× Python's time; the agent's ingest
   at 4.1× 0.17's rig; the supervisor's CPU a request at N = 4 with every prompt keyed 16% lower.
   0.19's absolute supervisor bar (274 µs) is not shown met.
+- **Fused decode on an M4 16 GB Mac** (architecture section 6.12, "Fused decode"; clean rounds
+  only): Qwen3 4B's MLX decode at 1.063x the stock rate in one process (40.4 against 43.0
+  tok/s, 5 rounds x 4 prompts) and 1.049-1.055x through `mlx_lm.server` (TPOT 24.8 against
+  23.7 ms, 5 rounds), TTFT unchanged or lower; 4 streams (batched, stock on both sides)
+  1.00-1.01x. The default kernels agree with stock on 99.9% of next tokens; the exact ones are
+  bit-identical. On for the catalog's MLX variant of Qwen3 4B.
 - **qmv4 on an M4 16 GB Mac** (architecture section 6.12, "As built in 1.1"): correct on every
   case; not slower than `mx.quantized_matmul` beyond the noise margin on any of Qwen3 4B's
   decode shapes (1.01-1.07x on the quietest run, 101-105 GB/s); 99.3% next-token agreement

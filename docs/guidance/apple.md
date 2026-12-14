@@ -79,8 +79,10 @@ in "Set up", and restart the server:
 also fast for one person, but uses much more memory when several requests arrive at once.
 
 Preparing MLX also installs its **runtime add-ons**, part of the MLX runtime: omnia-infer's own
-kernels for MLX. There is nothing to set; they are not switched on for any model yet. A server
-prepared before this version shows the MLX runtime as "update available": prepare it again.
+kernels for MLX. There is nothing to set: Qwen3 4B uses them on MLX, and writes its answers
+about 5% faster (it reads your prompt at the same speed, and answers several requests at once
+at the same speed as before). A server prepared before this version shows the MLX runtime as
+"update available": prepare it again.
 
 ## Use it in Omnia
 
