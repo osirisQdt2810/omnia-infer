@@ -76,9 +76,12 @@ src/omnia_infer/
 │   │                      cluster: one store per [table]), hand_models, tenants ([tenants]: who
 │   │                      shares the server, on what terms)
 │   ├── process/           tree, posix_group, windows_job, loopback_port, library_path, output
-│   └── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
-│                          request_context (X-Request-Id), log_format (text / JSON lines),
-│                          merge (MergedExposition: several processes' /metrics as one)
+│   ├── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
+│   │                      request_context (X-Request-Id), log_format (text / JSON lines),
+│   │                      merge (MergedExposition: several processes' /metrics as one)
+│   └── deps/              manifest, impact, render, checks: deploy/deps/manifest.toml read
+│                          strictly, what a pin reaches, the generated pins modules, the
+│                          offline checks (D39; a repository tool, see Dependencies)
 ├── devices/               L1 · where a model can run
 │   ├── probe.py           Device, DeviceError, DeviceProbe; DEVICE_PROBES, register_device_probe
 │   ├── support.py         Support, Reason
@@ -87,10 +90,12 @@ src/omnia_infer/
 │   └── probes/            apple, cpu, nvidia, rocm, vulkan (imported by detect()/Container only)
 ├── inference/             grouping: everything that turns a pinned model into a running one
 │   ├── engines/           L2 · base (Engine, the kind bases, ENGINES), launch, options,
-│   │                      platform_build, requirements; text/ stt/ tts/ embeddings/ image/;
+│   │                      platform_build, requirements, pins (generated, D39); text/ stt/
+│   │                      tts/ embeddings/ image/;
 │   │                      kv/ (an engine's KV events to omnia.kv.v1: keys, events, the
 │   │                      MessagePack and ZMTP readers, batches, source); locks/ (package data)
-│   ├── catalog/           L2 · models; entries/ (data); offer/ (what this server offers)
+│   ├── catalog/           L2 · models; entries/ (data; weights generated, D39); offer/ (what
+│   │                      this server offers)
 │   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
 │   │                      (NodeAgent), supervisor (SupervisingAgent), local (LocalAgent: this
 │   │                      machine, in-process), protocol (the agent protocol v1), kv_relay
@@ -176,8 +181,8 @@ tree, that it reports a planted violation):
   `TYPE_CHECKING`, and the client aside): `core` imports nothing outside `core`;
   `devices` only `core` (`devices/machine` only `core`); `inference.bench` only `core` (it
   sits beside `devices`, a client of any endpoint, never of the gateway's own code);
-  `inference.engines` only `core` and `devices`; `inference.catalog` also `inference.engines`
-  (plus one deferred read of `workers/tts/pins.py`, data only); `inference.agents` only `core`,
+  `inference.engines` only `core` and `devices`; `inference.catalog` also `inference.engines`;
+  `inference.agents` only `core`,
   `devices` and `inference.engines` (an agent never knows the gateway); `install` and `serving`
   never import each other; `server.services` never imports `server.api`, `server.bootstrap` or
   `cli`. `inference/serving/routing/` is pure: wherever the statement sits, it imports only the
@@ -216,8 +221,8 @@ tree, that it reports a planted violation):
   `client/`: so a worker imports from `omnia_infer` only `omnia_infer.workers.*`,
   `omnia_infer.core.multipart_form` and `omnia_infer.client` (anywhere in the file), otherwise
   only the stdlib and its own engine's packages, and never fastapi, uvicorn or httpx.
-  Nothing outside `workers/` imports it (the catalog's Kokoro pins aside). Every
-  `-m omnia_infer.workers.<kind>` an engine launches is a package with a `__main__.py`.
+  Nothing outside `workers/` imports it. Every `-m omnia_infer.workers.<kind>` an engine
+  launches is a package with a `__main__.py`.
 - **Client** (`test_client.py`). `__init__.py` and `client/` import only the stdlib and
   `omnia_infer.client`, wherever the statement sits: never a third party, never the gateway. A
   copy of just those files imports every client module under `python -I -S`.
@@ -245,6 +250,42 @@ agent process contract (`contracts/`, below); the client's module paths
 locks inside the package (`inference/engines/locks/`); and the worker packages the engines
 start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`). An engine env prepared by
 an older version is re-pointed at the current worker package when `serve` starts.
+
+## Dependencies
+
+`deploy/deps/manifest.toml` is the one place a pin lives (architecture D39): every file taken
+from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
+says what uses it. The installed gateway never reads it: three modules are generated from it,
+and each lock is compiled from its row.
+
+| Table | One row is | Generated into |
+|---|---|---|
+| `[[tool]]` | a build-time toolchain and its version (`uv`; CI reads it with `deps show`) | (nothing) |
+| `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
+| `[[lock]]` | one engine x target's pip roots, Python, index, `no_emit`, `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/lock_engines.py` |
+| `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |
+| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source` and `install_into`) | `inference/engines/pins.py` (upstream ones) |
+| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | (nothing yet) |
+| `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `inference/catalog/entries/weights.py` (Kokoro's two rows also `workers/tts/pins.py`) |
+
+`used_by` names what a row reaches: `engine:<registry name>`, `model:<catalog id>`,
+`module:<dotted path>`, `test:<repository path>` or `ci:<workflow job>`. An engine implies its
+module, that module's mirrored tests and every catalog model one of whose variants names it; a
+model implies `tests/inference/catalog/`; every row implies the module it is generated into.
+Platforms are `<os>-<arch>[-<accelerator>]` (no accelerator: the CPU).
+
+**Bump a pin:** edit its row (a lock row for a new target also needs the target in
+`scripts/lock_engines.py`'s table of uv platforms). For a lock, set `exclude_newer` to now and
+run `python scripts/lock_engines.py <engine>` with the manifest's uv
+(`omnia-infer deps show tool:uv --field version`). Then `omnia-infer deps generate` refreshes
+`lock_sha256` and the generated modules, and `omnia-infer deps check` must pass (CI runs it).
+`omnia-infer deps impact <name>` says what the bump reaches; a PR that changes only the manifest
+and its generated files runs just those tests, plus `tests/architecture` and `tests/contracts`,
+and `deps-locks.yml` regenerates its locks with network. A deliberate change to the catalog or
+an install plan also updates `tests/inference/catalog/catalog_golden.json`
+(`OMNIA_INFER_UPDATE_GOLDEN=1`). Never edit a generated file or a lock by hand:
+`tests/architecture/test_pins_are_generated.py` and `test_every_lock_is_in_the_manifest.py` fail
+with the command to run.
 
 ## Concurrency
 
