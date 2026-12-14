@@ -8,11 +8,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "omnia-ext-vllm"
-version = "1.1.0"
+version = "1.2.0"
 description = "Omnia's extension for vLLM: kernels from omnia-kernels as out-of-tree custom ops"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["omnia-kernels==1.1.0", "vllm"]
+dependencies = ["omnia-kernels==1.2.0", "vllm"]
 
 [project.entry-points."vllm.general_plugins"]
 omnia = "omnia_ext_vllm:register"

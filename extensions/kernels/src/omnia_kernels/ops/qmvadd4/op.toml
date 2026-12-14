@@ -1,0 +1,56 @@
+# qmvadd4: y = r + x @ dequantize(w).T for one row of x (a decode step): a projection and the
+# residual add after it in one launch. w is 4-bit in MLX's affine layout (qmv4's op.toml).
+# The reference is reference.py; the cases and tolerances are spec.py's.
+
+[op]
+name = "qmvadd4"
+summary = "4-bit quantised mat-vec plus a residual (decode), MLX's affine layout"
+# x is (m, k), w is (n, k / 8) uint32, r and y are (m, n).
+dims = ["m", "n", "k"]
+params = ["bits", "group_size"]
+dtypes = ["bfloat16", "float16", "float32"]
+
+[[impl]]
+name = "metal_v1"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 100
+entry = "impls.metal.splitk:MetalQmvadd4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# Split-k (more bandwidth than MLX's order; agrees with the stock ops to the dtype's rounding):
+# a thread reads 16 values of a row at a time, and a threadgroup writes 1 or 2 whole rows.
+k = { multiple_of = 512 }
+n = { multiple_of = 8 }
+
+[[impl]]
+name = "metal_exact"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 90
+entry = "impls.metal.exact:MetalExactQmvadd4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# MLX's qmv_fast order (bit-identical to the stock projection then add): 512-value blocks of a
+# row, and whole threadgroups of rows.
+k = { multiple_of = 512 }
+n = { multiple_of = 8 }
+
+[[impl]]
+name = "cpu_ref"
+backend = "cpu"
+archs = ["any"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 10
+entry = "impls.cpu.impl:CpuQmvadd4"
+
+[impl.constraints]
+bits = 4

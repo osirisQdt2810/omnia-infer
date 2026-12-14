@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Fused decode ops** (architecture section 6.12, "Fused decode"): `qkv4` (the input norm and
+  q, k, v), `qkrope` (the q and k head norms and RoPE), `qmvadd4` (a projection and its
+  residual) and `qmlp4` (the norm, gate/up/SiLU x mul, down and the residual), each with a
+  numpy reference, a CPU implementation and two Metal ones: `metal_v1` (split-k, the default)
+  and `metal_exact` (MLX's own summation order, bit-identical to the stock ops).
+  `qwen3.fused_decode` runs them on every decoder layer of a Qwen3 model's single-row decode
+  step (prompts and batches stay stock); `{"exact": true}` picks the bit-identical kernels.
+  `extensions/kernels/bench/ops/bench_fused.py` and
+  `extensions/mlx/bench/models/qwen3/bench_qwen3_decode.py` measure them.
+
+### Changed
+
+- **Catalog:** Qwen3 4B's MLX variant runs `qwen3.fused_decode` (its `extensions` list the four
+  fused ops); it is still the last of that model's engines on a Mac.
+- **Our wheels are 1.2.0**: `omnia-kernels` and `omnia-ext-mlx` carry the fused ops, and
+  `omnia-ext-vllm` (a skeleton, never installed) pins that `omnia-kernels`. The release kits
+  that ship them are the next release's: until then a prepare of the MLX runtime takes them
+  from `OMNIA_INFER_ARTIFACTS_DIR`.
+
+### Measured
+
+- **Fused decode on an M4 16 GB Mac** (architecture section 6.12, "Fused decode"; clean rounds
+  only): Qwen3 4B's MLX decode at 1.063x the stock rate in one process (40.4 against 43.0
+  tok/s, 5 rounds x 4 prompts) and 1.049-1.055x through `mlx_lm.server` (TPOT 24.8 against
+  23.7 ms, 5 rounds), TTFT unchanged or lower; 4 streams (batched, stock on both sides)
+  1.00-1.01x. The default kernels agree with stock on 99.9% of next tokens; the exact ones are
+  bit-identical. On for the catalog's MLX variant of Qwen3 4B.
+
 ## 1.1.1 (2026-12-14)
 
 A patch for vllm-metal on the Mac: a 32768-token window failed to start.

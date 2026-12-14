@@ -193,15 +193,15 @@ EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = MappingProxyType({
         ExtensionRequirement("omnia-ext-mlx",
             BundleMember(
                 BUNDLES["omnia-infer-1.1.1-macos-arm64"],
-                "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-                "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
-                14798)),
+                "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
+                "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
+                25167)),
         ExtensionRequirement("omnia-kernels",
             BundleMember(
                 BUNDLES["omnia-infer-1.1.1-macos-arm64"],
-                "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
-                "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
-                23717)),
+                "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
+                "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
+                67107)),
     ),
 })
 

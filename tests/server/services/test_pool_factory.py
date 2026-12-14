@@ -469,7 +469,8 @@ class TestExtensions:
         assert served.extensions == ("qmv4",)
         assert dict(served.additional_config) == {"qmv4": {"impl": "metal_v1"}}
 
-    def test_the_catalog_s_mlx_variant_turns_no_op_on(self, tmp_path):
+    def test_the_catalog_s_mlx_variant_runs_qwen3_s_fused_decode(self, tmp_path):
         served = self._served(tmp_path, {})
 
-        assert served.extensions == () and dict(served.additional_config) == {}
+        assert served.extensions == ("qkv4", "qkrope", "qmvadd4", "qmlp4")
+        assert dict(served.additional_config) == {"qwen3.fused_decode": {}}

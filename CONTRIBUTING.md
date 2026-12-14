@@ -375,7 +375,7 @@ extensions/kernels/
   src/omnia_kernels/  core/ (registry, dispatch, impl, extension, extension_registry),
                       include/metal/, ops/<op>/
   tests/              core/, ops/<op>/
-  bench/ops/<op>/     bench_<op>.py
+  bench/ops/<op>/     bench_<op>.py; bench/ops/bench_fused.py (the fused decode ops, chained)
 extensions/<engine>/
   src/omnia_ext_<engine>/
     __init__.py       the entry point only (mlx: the launcher; vLLM: register())
@@ -386,6 +386,7 @@ extensions/<engine>/
     ops/<op>/         one kernels op bound to this engine
     models/<family>/  one model family's wiring of ops
   tests/              runtime/, system/, patch/, ops/<op>/, models/<family>/
+  bench/models/<family>/  end-to-end A/Bs on a real checkpoint (bench_qwen3_decode.py)
 ```
 
 **An op** is a folder `extensions/kernels/src/omnia_kernels/ops/<op>/`:
@@ -399,7 +400,13 @@ extensions/<engine>/
 | `impls/<backend>/` | one implementation each, a subclass of that base (the registry refuses anything else); only backends with an implementation have a folder |
 
 Its tests are `extensions/kernels/tests/ops/<op>/`, its microbenchmark
-`extensions/kernels/bench/ops/<op>/`.
+`extensions/kernels/bench/ops/<op>/`. Metal implementations build on `core/metal.py`
+(`MetalSource`: a body and its `include/metal/` headers, one kernel per set of constants). An op
+may declare two on one backend, as the fused decode ops do: `metal_exact` reproduces MLX's own
+summation order (`include/metal/mlx_exact.h`), so its result equals the stock ops bit for bit,
+and `metal_v1` reads each row split across a threadgroup (`include/metal/splitk.h`, sized per
+shape by `SplitkSizing`), faster and equal to the dtype's rounding; the higher priority is the
+default, a model's options pick the other.
 `OpRegistry` reads every `op.toml` strictly: an unknown key, backend, dtype, constraint or name
 is an error at start-up. `Dispatcher.select(op, dtype, shape, params)` takes the
 highest-priority implementation whose backend, architecture, dtype and constraints hold, caches
@@ -410,8 +417,11 @@ switch: a kernel is an optimisation for particular models' ops.
 
 **Optimisations and per-model options.** An optimisation is an `Extension`
 (`omnia_kernels.core.extension`) with an `id` and the `ops` it runs: an op bound to one engine
-(`ops/qmv4/`, id `qmv4`) or a model family's wiring (`models/qwen3/`, id `qwen3.qmv4_mlp`: qmv4
-on the MLP only). Each registers itself into its engine's `ExtensionRegistry`
+(`ops/qmv4/`, id `qmv4`) or a model family's wiring (`models/qwen3/`: id `qwen3.fused_decode`,
+the fused decode ops on every decoder layer, or `qwen3.qmv4_mlp`, qmv4 on the MLP only). An op
+that only a family's wiring calls (the fused ones: `qkv4`, `qkrope`, `qmvadd4`, `qmlp4`) has a
+binding in `ops/<op>/` that is no optimisation of its own: the wiring's optimisation lists it in
+its `ops`. Each registers itself into its engine's `ExtensionRegistry`
 (`runtime/registry.py`), which discovers every subpackage of `ops/` and `models/`: adding one is
 a new subpackage and its tests, never an edit to a central list. A catalog variant lists the
 ops it may run (`extensions = ("qmv4",)`) and names the optimisations it uses in
