@@ -1,0 +1,844 @@
+# The one place every pin lives (docs/architecture.md D39, §6.7): each file omnia-infer takes
+# from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
+# says what uses it. Nothing reads this file at run time: `omnia-infer deps generate` renders it
+# into inference/engines/pins.py, inference/catalog/entries/weights.py and workers/tts/pins.py,
+# and scripts/lock_engines.py compiles the [[lock]] rows into inference/engines/locks/.
+#
+# Bump a pin: edit its row; for a lock, run `python scripts/lock_engines.py <engine>` (with the
+# [[tool]] uv below); then `omnia-infer deps generate`, and `omnia-infer deps check` must pass.
+# `omnia-infer deps impact <name>` says what the bump touches. CONTRIBUTING "Dependencies" has
+# the schema.
+#
+# used_by: engine:<registry name>, model:<catalog id>, module:<dotted path>, test:<path>,
+# ci:<workflow job>. An engine implies its module, its mirrored tests and every catalog model
+# that names it. Platforms are <os>-<arch>[-<accelerator>] (no accelerator: the CPU).
+#
+# Each kind of pin sits under its own banner; a new kind (our own wheels, built binaries, source
+# tarballs) gets a banner of its own.
+schema = 1
+
+# ---- toolchains ----
+
+# The uv whose `uv pip compile` output every lock below reproduces byte for byte.
+[[tool]]
+id = "uv"
+version = "0.12.23"
+used_by = ["ci:locks"]
+
+# ---- python-build-standalone: one build per (minor, target) ----
+# An engine's venv is provisioned from one of these when no host interpreter in its range is
+# found (vllm/kokoro's locks are 3.12, the rest 3.13). Sizes and sha256s are the release's own
+# SHA256SUMS (https://github.com/astral-sh/python-build-standalone/releases/download/20261201/
+# SHA256SUMS), never invented.
+
+[[python]]
+id = "cpython-3.12-aarch64-apple-darwin"
+release = "20261201"
+version = "3.12.16"
+target = "aarch64-apple-darwin"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
+size = 25406868
+sha256 = "0e261d16dc690890b864c7e4895dd353b2b90d53177822ad3c16c5949e1417c2"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.12-x86_64-apple-darwin"
+release = "20261201"
+version = "3.12.16"
+target = "x86_64-apple-darwin"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
+size = 25125251
+sha256 = "5f511089f588c511ed3c26bbbc1de5047dcbead229d2a715160f4dd159c0180e"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.12-x86_64-pc-windows-msvc"
+release = "20261201"
+version = "3.12.16"
+target = "x86_64-pc-windows-msvc"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+size = 47528372
+sha256 = "67d952ecde2c1e0b8d1ccc2912944e44399a7b6d67e5d23184d63c8ae6e8f4fa"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.12-x86_64-unknown-linux-gnu"
+release = "20261201"
+version = "3.12.16"
+target = "x86_64-unknown-linux-gnu"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
+size = 68214832
+sha256 = "ed82eead6b80ced86c75b6c7ecaa204e2dc4cb5b780eea0475f68414595afe55"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.12-aarch64-unknown-linux-gnu"
+release = "20261201"
+version = "3.12.16"
+target = "aarch64-unknown-linux-gnu"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
+size = 53297029
+sha256 = "e1ce94941e27f99e4cdbabdfe5e82d05a35b76afbae977b8531d4afcd35b2566"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.13-aarch64-apple-darwin"
+release = "20261201"
+version = "3.13.18"
+target = "aarch64-apple-darwin"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
+size = 25660261
+sha256 = "2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18050534436bf27b1"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.13-x86_64-apple-darwin"
+release = "20261201"
+version = "3.13.18"
+target = "x86_64-apple-darwin"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
+size = 25390122
+sha256 = "2ed9f2af4634f6bf424ef4b0f931a8df5fca11c5f2bf102f1663b7c10dc5b423"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.13-x86_64-pc-windows-msvc"
+release = "20261201"
+version = "3.13.18"
+target = "x86_64-pc-windows-msvc"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+size = 48616498
+sha256 = "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.13-x86_64-unknown-linux-gnu"
+release = "20261201"
+version = "3.13.18"
+target = "x86_64-unknown-linux-gnu"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
+size = 77344379
+sha256 = "74476ed07c13f985dec8d55715c71154c1b2e88c9bcd0ef3c3ed39e8e14fef0c"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+[[python]]
+id = "cpython-3.13-aarch64-unknown-linux-gnu"
+release = "20261201"
+version = "3.13.18"
+target = "aarch64-unknown-linux-gnu"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
+size = 59088217
+sha256 = "2607b2f0e8ba0147d54cd84ae1f046d5acaadf3f0450322fac9e03b35e87d283"
+used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+
+# ---- engine locks: pip roots per engine x target ----
+# exclude_newer is the time each lock was resolved at (its first commit): with the uv above it
+# makes the regeneration reproduce the file byte for byte. The PyTorch indexes publish no upload
+# times, so their rows rely on exact pins (torch==2.9.1, vllm==0.16.0), as before.
+# viet_tts has no lock: a VCS install has no single resolvable version and hash (its engine env
+# installs it with --no-deps); a hand-written lock would be a row with generated = false.
+
+[[lock]]
+engine = "faster_whisper"
+target = "macos-arm64"
+python = "3.13"
+roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "c2dedf7c807f04e48ebed50e0d67b7f144b8084080be42e1ee7e26a5c38efc0c"
+used_by = ["engine:faster_whisper"]
+
+[[lock]]
+engine = "faster_whisper"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "ee0a805b8a5ec67085aa75e8d567bf8422ea4c7c9b988cc92929526c32579f0d"
+used_by = ["engine:faster_whisper"]
+
+[[lock]]
+engine = "faster_whisper"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "2b76ba1896da1050b5fa019346b6aa88efb30f8bf16f89763ac28b15a4c657ce"
+used_by = ["engine:faster_whisper"]
+
+[[lock]]
+engine = "faster_whisper"
+target = "windows-x86_64-cuda"
+python = "3.13"
+roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "ee0a805b8a5ec67085aa75e8d567bf8422ea4c7c9b988cc92929526c32579f0d"
+used_by = ["engine:faster_whisper"]
+
+[[lock]]
+engine = "faster_whisper"
+target = "linux-x86_64-cuda"
+python = "3.13"
+roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "2b76ba1896da1050b5fa019346b6aa88efb30f8bf16f89763ac28b15a4c657ce"
+used_by = ["engine:faster_whisper"]
+
+[[lock]]
+engine = "piper"
+target = "macos-arm64"
+python = "3.13"
+roots = ["piper-tts", "onnxruntime"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "c9cd879c526e45d1f1d517159e28a46231ef7f39de8670970a9eeb96f8214c79"
+used_by = ["engine:piper"]
+
+[[lock]]
+engine = "piper"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["piper-tts", "onnxruntime"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "f79b8d9bd1ec2af93e1943e1b89bf80c93b17bdfd8beceb172d47b5fd6e49314"
+used_by = ["engine:piper"]
+
+[[lock]]
+engine = "piper"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["piper-tts", "onnxruntime"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "f79b8d9bd1ec2af93e1943e1b89bf80c93b17bdfd8beceb172d47b5fd6e49314"
+used_by = ["engine:piper"]
+
+[[lock]]
+engine = "sentence_onnx"
+target = "macos-arm64"
+python = "3.13"
+roots = ["onnxruntime", "tokenizers", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "8ec5eebdb83f1bb17ecd55a433db7664d22b6690ef9f4e12d0f330e354a2ed6a"
+used_by = ["engine:sentence_onnx"]
+
+[[lock]]
+engine = "sentence_onnx"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["onnxruntime", "tokenizers", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "eb47debf4e21ce601d419f30623de051fff627b4e2f083d128ef31dde1c028f0"
+used_by = ["engine:sentence_onnx"]
+
+[[lock]]
+engine = "sentence_onnx"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["onnxruntime", "tokenizers", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "1429819c5bced8acccd311c28f7aee49ff8a2dd7b2be800d11314881d919c488"
+used_by = ["engine:sentence_onnx"]
+
+# Unconstrained: the resolver picks the newest mlx-lm whose own mlx pin has a wheel for this
+# platform and Python (a floor such as ">=0.31" can pick a yanked release with no matching wheel,
+# which --generate-hashes then refuses outright).
+[[lock]]
+engine = "mlx"
+target = "macos-arm64-metal"
+python = "3.13"
+roots = ["mlx-lm"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "facc64bb619811e5a9149b07fb25c22f925bc59f59f68f393af8394d986f3756"
+used_by = ["engine:mlx"]
+
+# mlx-whisper names torch only for its weight converter, never on the transcription path (0.20):
+# no_emit leaves it out, with the packages only torch needs.
+[[lock]]
+engine = "mlx_whisper"
+target = "macos-arm64-metal"
+python = "3.13"
+roots = ["mlx-whisper", "av"]
+no_emit = ["torch", "jinja2", "markupsafe", "networkx", "sympy", "mpmath", "setuptools"]
+exclude_newer = "2026-12-13T11:51:12Z"
+lock_sha256 = "c23ed1fb76e39022f63eae1ddd490c9b1302759e54eb62b8cb694b0f392b47dc"
+used_by = ["engine:mlx_whisper"]
+
+# The CUDA wheel index the reference deployment's driver takes (scripts/install.sh has the
+# vLLM/torch/CUDA combination this pins).
+[[lock]]
+engine = "vllm"
+target = "linux-x86_64-cuda"
+python = "3.12"
+roots = ["torch==2.9.1", "vllm==0.16.0"]
+extra_index = "https://download.pytorch.org/whl/cu126"
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "abe7ffde5f4f477595fd4d7371d45dd3c40cfbe66df182468b529d7719d45e46"
+used_by = ["engine:vllm"]
+
+# Python 3.12: kokoro's own ceiling (< 3.13).
+[[lock]]
+engine = "kokoro"
+target = "macos-arm64"
+python = "3.12"
+roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "588679cad0b8597d48f41f220d826ad8172178340d26a7c1d562957ff32d1631"
+used_by = ["engine:kokoro"]
+
+[[lock]]
+engine = "kokoro"
+target = "windows-x86_64"
+python = "3.12"
+roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
+extra_index = "https://download.pytorch.org/whl/cpu"
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "fbe7459b353c6510bd7009aab1970a4f31c5a7e8ec352679ba285edd2f2f7169"
+used_by = ["engine:kokoro"]
+
+[[lock]]
+engine = "kokoro"
+target = "linux-x86_64"
+python = "3.12"
+roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
+extra_index = "https://download.pytorch.org/whl/cpu"
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "31fc7bbab97e171565e13abe09cb48c61447d21f61ec2c018dca9797c0fcaa92"
+used_by = ["engine:kokoro"]
+
+[[lock]]
+engine = "kokoro"
+target = "macos-arm64-metal"
+python = "3.12"
+roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "588679cad0b8597d48f41f220d826ad8172178340d26a7c1d562957ff32d1631"
+used_by = ["engine:kokoro"]
+
+[[lock]]
+engine = "kokoro"
+target = "windows-x86_64-cuda"
+python = "3.12"
+roots = ["torch==2.9.1", "kokoro", "misaki[en]", "espeakng-loader"]
+extra_index = "https://download.pytorch.org/whl/cu126"
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "51917cee0791f0c38432c73e0f9baa9aaa3b646e63b85a0c21f5a9c711323801"
+used_by = ["engine:kokoro"]
+
+[[lock]]
+engine = "kokoro"
+target = "linux-x86_64-cuda"
+python = "3.12"
+roots = ["torch==2.9.1", "kokoro", "misaki[en]", "espeakng-loader"]
+extra_index = "https://download.pytorch.org/whl/cu126"
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "763e263abd8734fb78df611b43bda6cf645dcdde3e216da1d9075ef20ac005c2"
+used_by = ["engine:kokoro"]
+
+[[lock]]
+engine = "diffusers"
+target = "linux-x86_64-cuda"
+python = "3.13"
+roots = ["torch==2.9.1", "diffusers==0.35.1", "transformers==4.57.*", "huggingface-hub==0.36.*", "accelerate", "safetensors", "pillow"]
+extra_index = "https://download.pytorch.org/whl/cu126"
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "3425cd191a81a56c7c0f4a72c881435135e6428bedf7e71d49e32282482cc360"
+used_by = ["engine:diffusers"]
+
+[[lock]]
+engine = "diffusers"
+target = "windows-x86_64-cuda"
+python = "3.13"
+roots = ["torch==2.9.1", "diffusers==0.35.1", "transformers==4.57.*", "huggingface-hub==0.36.*", "accelerate", "safetensors", "pillow"]
+extra_index = "https://download.pytorch.org/whl/cu126"
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "28b66e36385837f7b6be420297c35a908f3f269507606bfe77426f359b5c984b"
+used_by = ["engine:diffusers"]
+
+[[lock]]
+engine = "diffusers"
+target = "macos-arm64-metal"
+python = "3.13"
+roots = ["torch", "diffusers==0.35.1", "transformers==4.57.*", "huggingface-hub==0.36.*", "accelerate", "safetensors", "pillow"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "e2286ea6ee5c4f1739fc2eb4244c00fbd5e0eb1a0cf8f645a4c0d0e10d46fcf7"
+used_by = ["engine:diffusers"]
+
+# ---- upstream binaries: llama.cpp b12977 ----
+# The macOS and Linux tarballs keep llama-server under a release folder; the Windows zips at
+# their root, beside the DLLs it loads. The macOS arm64 build serves Metal too.
+
+[[binary]]
+id = "llamacpp-macos-arm64"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-arm64.tar.gz"
+size = 17066377
+sha256 = "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9"
+member = "llama-b12977/llama-server"
+platforms = ["macos-arm64", "macos-arm64-metal"]
+used_by = ["engine:llamacpp"]
+
+[[binary]]
+id = "llamacpp-windows-x86_64"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cpu-x64.zip"
+size = 25598865
+sha256 = "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8"
+member = "llama-server.exe"
+platforms = ["windows-x86_64"]
+used_by = ["engine:llamacpp"]
+
+[[binary]]
+id = "llamacpp-linux-x86_64"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz"
+size = 23770604
+sha256 = "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b"
+member = "llama-b12977/llama-server"
+platforms = ["linux-x86_64"]
+used_by = ["engine:llamacpp"]
+
+[[binary]]
+id = "llamacpp-windows-x86_64-vulkan"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-vulkan-x64.zip"
+size = 38599391
+sha256 = "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f"
+member = "llama-server.exe"
+platforms = ["windows-x86_64-vulkan"]
+used_by = ["engine:llamacpp"]
+
+[[binary]]
+id = "llamacpp-linux-x86_64-vulkan"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-vulkan-x64.tar.gz"
+size = 36505403
+sha256 = "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a"
+member = "llama-b12977/llama-server"
+platforms = ["linux-x86_64-vulkan"]
+used_by = ["engine:llamacpp"]
+
+[[binary]]
+id = "llamacpp-windows-x86_64-cuda"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cuda-12.4-x64.zip"
+size = 375547503
+sha256 = "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591"
+member = "llama-server.exe"
+platforms = ["windows-x86_64-cuda"]
+used_by = ["engine:llamacpp"]
+
+[[binary]]
+id = "llamacpp-linux-x86_64-cuda"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz"
+size = 229754183
+sha256 = "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9"
+member = "llama-b12977/llama-server"
+platforms = ["linux-x86_64-cuda"]
+used_by = ["engine:llamacpp"]
+
+# ---- upstream wheels: cuBLAS 12.8 ----
+# CTranslate2 and llama.cpp's CUDA builds both load it (shared, §2.4 "Download economy"); the
+# wheel is unpacked as an archive into bin/cuda/<version>/.
+
+[[wheel]]
+id = "cublas-linux-x86_64"
+origin = "upstream"
+version = "12.8"
+url = "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl"
+size = 594346921
+sha256 = "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142"
+platforms = ["linux-x86_64-cuda"]
+used_by = ["engine:llamacpp", "engine:faster_whisper"]
+
+[[wheel]]
+id = "cublas-windows-x86_64"
+origin = "upstream"
+version = "12.8"
+url = "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd58f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl"
+size = 567544208
+sha256 = "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af"
+platforms = ["windows-x86_64-cuda"]
+used_by = ["engine:llamacpp", "engine:faster_whisper"]
+
+# ---- model weights: one row per catalog variant, <model id>/<format> ----
+# Every Hugging Face file is pinned at a commit read from the HF API (§7), never a branch; a
+# file with a url of its own (piper's voices) carries it.
+
+[[weights]]
+id = "qwen3-1.7b-q4_k_m/gguf"
+repo = "unsloth/Qwen3-1.7B-GGUF"
+revision = "d7f544eead698dbd1f15126ef60b45a1e1933222"
+used_by = ["model:qwen3-1.7b-q4_k_m"]
+files = [
+  { path = "Qwen3-1.7B-Q4_K_M.gguf", size = 1107409472, sha256 = "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897" },
+]
+
+[[weights]]
+id = "qwen3-4b-instruct-2507-q4_k_m/gguf"
+repo = "unsloth/Qwen3-4B-Instruct-2507-GGUF"
+revision = "a06e946bb6b655725eafa393f4a9745d460374c9"
+used_by = ["model:qwen3-4b-instruct-2507-q4_k_m"]
+files = [
+  { path = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", size = 2497281120, sha256 = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597" },
+]
+
+[[weights]]
+id = "gemma-4-26b-a4b-it/gguf"
+repo = "unsloth/gemma-4-26B-A4B-it-GGUF"
+revision = "c099eb48e663fd284577b04978a94ffccb261841"
+used_by = ["model:gemma-4-26b-a4b-it"]
+files = [
+  { path = "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf", size = 16947541728, sha256 = "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f" },
+]
+
+# The configs, tokenizer files and every safetensors shard vLLM loads.
+[[weights]]
+id = "qwen2.5-14b-instruct/awq"
+repo = "Qwen/Qwen2.5-14B-Instruct-AWQ"
+revision = "539535859b135b0244c91f3e59816150c8056698"
+used_by = ["model:qwen2.5-14b-instruct"]
+files = [
+  { path = "config.json", size = 841, sha256 = "0c174aa8d52f5dec4c2e0d4b3ec4b1ff261d16bb80b58f03c1c06528e6ed6640" },
+  { path = "generation_config.json", size = 243, sha256 = "9df8ac8558514924f3481a609f1e5590ab4416efc600b12ad805155d79581c59" },
+  { path = "merges.txt", size = 1671839, sha256 = "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3" },
+  { path = "model.safetensors.index.json", size = 107402, sha256 = "ffa9ad9dba1428d7e924ab03ab51b28865ddfad58b60f4d3d786f4f811a723cc" },
+  { path = "model-00001-of-00003.safetensors", size = 3988804408, sha256 = "4e874dc3b1febb5b22fe74a8793066ae430d90cdbc51765d0a4eb44a82a1fbbd" },
+  { path = "model-00002-of-00003.safetensors", size = 3968309440, sha256 = "b3b25da74cc854cdc726956f8152f1dda8519c7bb7d4724ac12c1312463e61c8" },
+  { path = "model-00003-of-00003.safetensors", size = 2023056736, sha256 = "25b97bf28033ed4560387293ce76bd3dc55a22882fea005a10c137b6478dae85" },
+  { path = "tokenizer.json", size = 7031645, sha256 = "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539" },
+  { path = "tokenizer_config.json", size = 7305, sha256 = "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583" },
+  { path = "vocab.json", size = 2776833, sha256 = "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910" },
+]
+
+[[weights]]
+id = "whisper-tiny/ct2"
+repo = "Systran/faster-whisper-tiny"
+revision = "d90ca5fe260221311c53c58e660288d3deb8d356"
+used_by = ["model:whisper-tiny"]
+files = [
+  { path = "config.json", size = 2249, sha256 = "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8" },
+  { path = "model.bin", size = 75538270, sha256 = "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1" },
+  { path = "tokenizer.json", size = 2203239, sha256 = "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab" },
+  { path = "vocabulary.txt", size = 459861, sha256 = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913" },
+]
+
+[[weights]]
+id = "whisper-tiny/mlx"
+repo = "mlx-community/whisper-tiny-mlx"
+revision = "6caf9c55601caafbe6508a8b0d216bdf4783c4e8"
+folder = "mlx"
+used_by = ["model:whisper-tiny"]
+files = [
+  { path = "config.json", size = 262, sha256 = "aaff20ce8f69beddee3fe0cc1e08f4e92f58586cb9f12ba00a6f73cbfec1cb1c" },
+  { path = "weights.npz", size = 74418540, sha256 = "0e03a5993d6eea43b07ee2dcc772b0e4cef5bb227257dacc24bf289387d49186" },
+]
+
+[[weights]]
+id = "whisper-tiny.en/ct2"
+repo = "Systran/faster-whisper-tiny.en"
+revision = "0d3d19a32d3338f10357c0889762bd8d64bbdeba"
+used_by = ["model:whisper-tiny.en"]
+files = [
+  { path = "config.json", size = 2317, sha256 = "14b1b421a90349bc551b881461426b561a874049cb9e4c4864f2ca384f6a7cc5" },
+  { path = "model.bin", size = 75537502, sha256 = "1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a" },
+  { path = "tokenizer.json", size = 2128466, sha256 = "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df" },
+  { path = "vocabulary.txt", size = 422309, sha256 = "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf" },
+]
+
+[[weights]]
+id = "whisper-tiny.en/mlx"
+repo = "mlx-community/whisper-tiny.en-mlx"
+revision = "5f4dafbb28e62a53c1b10426ff7eed36ca733bf7"
+folder = "mlx"
+used_by = ["model:whisper-tiny.en"]
+files = [
+  { path = "config.json", size = 262, sha256 = "452e616242261333a661bc86db762b3720d6cc7e2eccd3d8e19a631871c26dd9" },
+  { path = "weights.npz", size = 74417804, sha256 = "4627203f0807d6496dda0d200e893b04ff24c98e73aa51c485c06203a0330b17" },
+]
+
+[[weights]]
+id = "whisper-base/ct2"
+repo = "Systran/faster-whisper-base"
+revision = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+used_by = ["model:whisper-base"]
+files = [
+  { path = "config.json", size = 2309, sha256 = "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a" },
+  { path = "model.bin", size = 145217532, sha256 = "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9" },
+  { path = "tokenizer.json", size = 2203239, sha256 = "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab" },
+  { path = "vocabulary.txt", size = 459861, sha256 = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913" },
+]
+
+[[weights]]
+id = "whisper-base/mlx"
+repo = "mlx-community/whisper-base-mlx"
+revision = "1e3e249fb8d01c655324bd6841b1deadffd6d04c"
+folder = "mlx"
+used_by = ["model:whisper-base"]
+files = [
+  { path = "config.json", size = 262, sha256 = "737220a6d958b3ad48e78f840fa991556266983c84ea2ca40e413389c62e4c2f" },
+  { path = "weights.npz", size = 143724204, sha256 = "2f57d5f3ef473054c638961f90716f4ee415e8108de81313eccb2c5fd62eff0b" },
+]
+
+[[weights]]
+id = "whisper-base.en/ct2"
+repo = "Systran/faster-whisper-base.en"
+revision = "3d3d5dee26484f91867d81cb899cfcf72b96be6c"
+used_by = ["model:whisper-base.en"]
+files = [
+  { path = "config.json", size = 2227, sha256 = "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb" },
+  { path = "model.bin", size = 145216508, sha256 = "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef" },
+  { path = "tokenizer.json", size = 2128466, sha256 = "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df" },
+  { path = "vocabulary.txt", size = 422309, sha256 = "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf" },
+]
+
+[[weights]]
+id = "whisper-base.en/mlx"
+repo = "mlx-community/whisper-base.en-mlx"
+revision = "aa0678c3466ed62c5c6114ec600a0e1f96820089"
+folder = "mlx"
+used_by = ["model:whisper-base.en"]
+files = [
+  { path = "config.json", size = 262, sha256 = "b0f55e86f8092c1188306dc346742253f759aecea0da7b00ae526e566fd53b14" },
+  { path = "weights.npz", size = 143723132, sha256 = "b6c8ee500656e04e8e57c2949a5253f0dda002ba36cd1561846574dbcf01132e" },
+]
+
+[[weights]]
+id = "whisper-small/ct2"
+repo = "Systran/faster-whisper-small"
+revision = "536b0662742c02347bc0e980a01041f333bce120"
+used_by = ["model:whisper-small"]
+files = [
+  { path = "config.json", size = 2370, sha256 = "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828" },
+  { path = "model.bin", size = 483546902, sha256 = "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671" },
+  { path = "tokenizer.json", size = 2203239, sha256 = "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab" },
+  { path = "vocabulary.txt", size = 459861, sha256 = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913" },
+]
+
+[[weights]]
+id = "whisper-small/mlx"
+repo = "mlx-community/whisper-small-mlx"
+revision = "45f3915923c7a79a5a5b5a7d909d39aeb0e5630e"
+folder = "mlx"
+used_by = ["model:whisper-small"]
+files = [
+  { path = "config.json", size = 266, sha256 = "e8f58e638208af66d5d5d67801259dc7a12d199e971967a9f9d33a8e3635668e" },
+  { path = "weights.npz", size = 481307592, sha256 = "55b6674c9b339702d486e2b1573839a66f8ec8f821ed2886993ef717a86b09f5" },
+]
+
+[[weights]]
+id = "whisper-small.en/ct2"
+repo = "Systran/faster-whisper-small.en"
+revision = "d1d751a5f8271d482d14ca55d9e2deeebbae577f"
+used_by = ["model:whisper-small.en"]
+files = [
+  { path = "config.json", size = 2657, sha256 = "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae" },
+  { path = "model.bin", size = 483545366, sha256 = "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a" },
+  { path = "tokenizer.json", size = 2128466, sha256 = "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df" },
+  { path = "vocabulary.txt", size = 422309, sha256 = "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf" },
+]
+
+[[weights]]
+id = "whisper-small.en/mlx"
+repo = "mlx-community/whisper-small.en-mlx"
+revision = "52a88bf6e98b114a210c21bb83e22d6e1505cb73"
+folder = "mlx"
+used_by = ["model:whisper-small.en"]
+files = [
+  { path = "config.json", size = 266, sha256 = "40028e43687458e79ba89cc16bf14184c5414a5cbc00fd511f8f78d138647afd" },
+  { path = "weights.npz", size = 481306200, sha256 = "1bb29b030aca711a035f7a084a0eefac6251ecc2bdd356fa748858fbad082f5a" },
+]
+
+[[weights]]
+id = "whisper-medium/ct2"
+repo = "Systran/faster-whisper-medium"
+revision = "08e178d48790749d25932bbc082711ddcfdfbc4f"
+used_by = ["model:whisper-medium"]
+files = [
+  { path = "config.json", size = 2257, sha256 = "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807" },
+  { path = "model.bin", size = 1527906378, sha256 = "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae" },
+  { path = "tokenizer.json", size = 2203239, sha256 = "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab" },
+  { path = "vocabulary.txt", size = 459861, sha256 = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913" },
+]
+
+[[weights]]
+id = "whisper-medium/mlx"
+repo = "mlx-community/whisper-medium-mlx"
+revision = "7fc08c4eac4c316526498f147dfdee6f6303f975"
+folder = "mlx"
+used_by = ["model:whisper-medium"]
+files = [
+  { path = "config.json", size = 268, sha256 = "3ff0b3f17a5a3a614327ffd835a3c8f6c78f39cbd39e84dbff4b0ae267c4d2e4" },
+  { path = "weights.npz", size = 1524924912, sha256 = "10b597c2bcb1bcc38b2d3d24cd4f0885f461a7cd70e8444d6ad5a763ece549ea" },
+]
+
+[[weights]]
+id = "whisper-medium.en/ct2"
+repo = "Systran/faster-whisper-medium.en"
+revision = "a29b04bd15381511a9af671baec01072039215e3"
+used_by = ["model:whisper-medium.en"]
+files = [
+  { path = "config.json", size = 2643, sha256 = "4a1848ebabe7938d9797c15a2e8e4ce1d36e6fd4a43d096ae5955257c67c7962" },
+  { path = "model.bin", size = 1527904330, sha256 = "11b220779aea4c6f3ce9d2549c8a95ea869ed84066864b999531ef53e594fe5b" },
+  { path = "tokenizer.json", size = 2128466, sha256 = "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df" },
+  { path = "vocabulary.txt", size = 422309, sha256 = "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf" },
+]
+
+[[weights]]
+id = "whisper-medium.en/mlx"
+repo = "mlx-community/whisper-medium.en-mlx"
+revision = "8d0335069b551e8586b8a4680674403d9417dfe4"
+folder = "mlx"
+used_by = ["model:whisper-medium.en"]
+files = [
+  { path = "config.json", size = 268, sha256 = "20f1b6b70cab52e6669c2a095fd3bcc16aa25c7e367d29060f876d4728832b45" },
+  { path = "weights.npz", size = 1524923056, sha256 = "66cda8c3df03af0b922764620d46734240ab82c54348c5848238c8604bdadbdb" },
+]
+
+[[weights]]
+id = "whisper-large-v3/ct2"
+repo = "Systran/faster-whisper-large-v3"
+revision = "edaa852ec7e145841d8ffdb056a99866b5f0a478"
+used_by = ["model:whisper-large-v3"]
+files = [
+  { path = "config.json", size = 2394, sha256 = "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9" },
+  { path = "model.bin", size = 3087284237, sha256 = "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1" },
+  { path = "preprocessor_config.json", size = 340, sha256 = "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711" },
+  { path = "tokenizer.json", size = 2480617, sha256 = "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca" },
+  { path = "vocabulary.json", size = 1068114, sha256 = "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1" },
+]
+
+# 8-bit only: fp16 would need over 4 GB of unified memory.
+[[weights]]
+id = "whisper-large-v3/mlx"
+repo = "mlx-community/whisper-large-v3-mlx-8bit"
+revision = "04ca5b03c22d72ddf4f4b2d808a28bf9902fb71a"
+folder = "mlx"
+used_by = ["model:whisper-large-v3"]
+files = [
+  { path = "config.json", size = 342, sha256 = "ac4c54c7011f31fe9d97cea8217b434799f997106c9638d0114f04ebbb65dc08" },
+  { path = "weights.npz", size = 1707566240, sha256 = "890ee7a120c2cc239b7a17fefed7726df9feaec5488f2e02a0eda909beac5749" },
+]
+
+[[weights]]
+id = "whisper-large-v3-turbo/ct2"
+repo = "dropbox-dash/faster-whisper-large-v3-turbo"
+revision = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+used_by = ["model:whisper-large-v3-turbo"]
+files = [
+  { path = "config.json", size = 2263, sha256 = "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e" },
+  { path = "model.bin", size = 1617884929, sha256 = "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da" },
+  { path = "preprocessor_config.json", size = 340, sha256 = "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711" },
+  { path = "tokenizer.json", size = 2710337, sha256 = "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd" },
+  { path = "vocabulary.json", size = 1068114, sha256 = "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1" },
+]
+
+[[weights]]
+id = "whisper-large-v3-turbo/mlx"
+repo = "mlx-community/whisper-large-v3-turbo"
+revision = "a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb"
+folder = "mlx"
+used_by = ["model:whisper-large-v3-turbo"]
+files = [
+  { path = "config.json", size = 268, sha256 = "b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379" },
+  { path = "weights.safetensors", size = 1613977612, sha256 = "951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6" },
+]
+
+[[weights]]
+id = "piper-vi_VN-vais1000-medium/onnx"
+used_by = ["model:piper-vi_VN-vais1000-medium"]
+files = [
+  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx?download=true", path = "vi_VN-vais1000-medium.onnx", size = 63201294, sha256 = "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab" },
+  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
+]
+
+# Kokoro's two rows also render workers/tts/pins.py, which the worker verifies its files with.
+[[weights]]
+id = "kokoro-82m/model"
+repo = "hexgrad/Kokoro-82M"
+revision = "f3ff3571791e39611d31c381e3a41a3af07b4987"
+used_by = ["model:kokoro-82m"]
+files = [
+  { path = "config.json", size = 2351, sha256 = "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f" },
+  { path = "kokoro-v1_0.pth", size = 327212226, sha256 = "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4" },
+]
+
+[[weights]]
+id = "kokoro-82m/voices"
+repo = "hexgrad/Kokoro-82M"
+revision = "f3ff3571791e39611d31c381e3a41a3af07b4987"
+used_by = ["model:kokoro-82m"]
+files = [
+  { path = "voices/af_alloy.pt", size = 523425, sha256 = "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3" },
+  { path = "voices/af_aoede.pt", size = 523425, sha256 = "c03bd1a4c3716c2d8eaa3d50022f62d5c31cfbd6e15933a00b17fefe13841cc4" },
+  { path = "voices/af_bella.pt", size = 523425, sha256 = "8cb64e02fcc8de0327a8e13817e49c76c945ecf0052ceac97d3081480e8e48d6" },
+  { path = "voices/af_heart.pt", size = 523425, sha256 = "0ab5709b8ffab19bfd849cd11d98f75b60af7733253ad0d67b12382a102cb4ff" },
+  { path = "voices/af_jessica.pt", size = 523435, sha256 = "cdfdccb8cc975aa34ee6b89642963b0064237675de0e41a30ae64cc958dd4e87" },
+  { path = "voices/af_kore.pt", size = 523420, sha256 = "8bfbc512321c3db49dff984ac675fa5ac7eaed5a96cc31104d3a9080e179d69d" },
+  { path = "voices/af_nicole.pt", size = 523430, sha256 = "c5561808bcf5250fe8c5f5de32caf2d94f27e57e95befdb098c5c85991d4c5da" },
+  { path = "voices/af_nova.pt", size = 523420, sha256 = "e0233676ddc21908c37a1f102f6b88a59e4e5c1bd764983616eb9eda629dbcd2" },
+  { path = "voices/af_river.pt", size = 523425, sha256 = "e149459bd9c084416b74756b9bd3418256a8b839088abb07d463730c369dab8f" },
+  { path = "voices/af_sarah.pt", size = 523425, sha256 = "49bd364ea3be9eb3e9685e8f9a15448c4883112a7c0ff7ab139fa4088b08cef9" },
+  { path = "voices/af_sky.pt", size = 523351, sha256 = "c799548aed06e0cb0d655a85a01b48e7f10484d71663f9a3045a5b9362e8512c" },
+  { path = "voices/am_adam.pt", size = 523420, sha256 = "ced7e284aba12472891be1da3ab34db84cc05cc02b5889535796dbf2d8b0cb34" },
+  { path = "voices/am_echo.pt", size = 523420, sha256 = "8bcfdc852bc985fb45c396c561e571ffb9183930071f962f1b50df5c97b161e8" },
+  { path = "voices/am_eric.pt", size = 523420, sha256 = "ada66f0eefff34ec921b1d7474d7ac8bec00cd863c170f1c534916e9b8212aae" },
+  { path = "voices/am_fenrir.pt", size = 523430, sha256 = "98e507eca1db08230ae3b6232d59c10aec9630022d19accac4f5d12fcec3c37a" },
+  { path = "voices/am_liam.pt", size = 523420, sha256 = "c82550757ddb31308b97f30040dda8c2d609a9e2de6135848d0a948368138518" },
+  { path = "voices/am_michael.pt", size = 523435, sha256 = "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37" },
+  { path = "voices/am_onyx.pt", size = 523420, sha256 = "e8452be16cd0f6da7b4579eaf7b1e4506e92524882053d86d72b96b9a7fed584" },
+  { path = "voices/am_puck.pt", size = 523420, sha256 = "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223" },
+  { path = "voices/am_santa.pt", size = 523425, sha256 = "7f2f7582fa2b1f160e90aafe6d0b442a685e773608b6667e545d743b073e97a7" },
+  { path = "voices/bf_alice.pt", size = 523425, sha256 = "d292651b6af6c0d81705c2580dcb4463fccc0ff7b8d618a471dbb4e45655b3f3" },
+  { path = "voices/bf_emma.pt", size = 523420, sha256 = "d0a423deabf4a52b4f49318c51742c54e21bb89bbbe9a12141e7758ddb5da701" },
+  { path = "voices/bf_isabella.pt", size = 523440, sha256 = "cdd4c37003805104d1d08fb1e05855c8fb2c68de24ca6e71f264a30aaa59eefd" },
+  { path = "voices/bf_lily.pt", size = 523420, sha256 = "6e09c2e481e2d53004d7e5ae7d3a325369e130a6f45c35a6002de75084be9285" },
+  { path = "voices/bm_daniel.pt", size = 523430, sha256 = "fc3fce4e9c12ed4dbc8fa9680cfe51ee190a96444ce7c3ad647549a30823fc5d" },
+  { path = "voices/bm_fable.pt", size = 523425, sha256 = "d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c" },
+  { path = "voices/bm_george.pt", size = 523430, sha256 = "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b" },
+  { path = "voices/bm_lewis.pt", size = 523425, sha256 = "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e" },
+]
+
+# The six files viettts.tts.TTS requires (its own required_files list).
+[[weights]]
+id = "viet-tts/pt"
+repo = "dangvansam/viet-tts"
+revision = "4a855522ff4bd8d3ee2c356c2fc62ef691e2102e"
+used_by = ["model:viet-tts"]
+files = [
+  { path = "config.yaml", size = 4200, sha256 = "6e29bf4627dd5e5a426f2132a31f99cdb7c55fbc38355d071b31cd708e7cb69e" },
+  { path = "flow.pt", size = 419901370, sha256 = "1411de192039a21d53f0bf1968feb50586ce71d81ea1443f8163f4d1c46c5455" },
+  { path = "hift.pt", size = 81896716, sha256 = "91e679b6ca1eff71187ffb4f3ab0444935594cdcc20a9bd12afad111ef8d6012" },
+  { path = "llm.pt", size = 1260740644, sha256 = "c1773e5afe16a88ee82e33cf510a07717ce1346d2e74856733d72dc297a9a017" },
+  { path = "speech_embedding.onnx", size = 28303423, sha256 = "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73" },
+  { path = "speech_tokenizer.onnx", size = 522625011, sha256 = "56285ddd4a83e883ee0cb9f8d69c1089b53a94b1f78ff7e4a0224a27eb4cb486" },
+]
+
+[[weights]]
+id = "all-minilm-l6-v2/onnx"
+repo = "sentence-transformers/all-MiniLM-L6-v2"
+revision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+used_by = ["model:all-minilm-l6-v2"]
+files = [
+  { path = "tokenizer.json", size = 466247, sha256 = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037" },
+  { path = "onnx/model.onnx", size = 90405214, sha256 = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452" },
+]
+
+# The 18 files AutoPipelineForText2Image.from_pretrained(..., variant="fp16") reads: never the
+# fp32 duplicates nor the ONNX pipeline, which model_index.json does not even name.
+[[weights]]
+id = "sdxl-turbo/fp16"
+repo = "stabilityai/sdxl-turbo"
+revision = "71153311d3dbb46851df1931d3ca6e939de83304"
+used_by = ["model:sdxl-turbo"]
+files = [
+  { path = "model_index.json", size = 685, sha256 = "c3c2f99e3e94b5940bb072f7cf66858ab05d115dc5899b3cb36a7781e91769e0" },
+  { path = "scheduler/scheduler_config.json", size = 459, sha256 = "13847eb34084bc56e9f8b10f84d2c650cf8cb00016b2530429af0b894d4e1aa2" },
+  { path = "text_encoder/config.json", size = 565, sha256 = "f73737aca344421ae12c5302aad65570218d4911872ac2e656d685a23bee270a" },
+  { path = "text_encoder/model.fp16.safetensors", size = 246144152, sha256 = "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd" },
+  { path = "text_encoder_2/config.json", size = 575, sha256 = "d798a4e0dea19feb3e4f17d311e02507055ce3ee81d015a43123517433f2a7ef" },
+  { path = "text_encoder_2/model.fp16.safetensors", size = 1389382176, sha256 = "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4" },
+  { path = "tokenizer/merges.txt", size = 524619, sha256 = "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a" },
+  { path = "tokenizer/special_tokens_map.json", size = 586, sha256 = "6a757fc443f84ad1def3b893aac3858178f2a1513e3cf97b35ff131b5d88edd5" },
+  { path = "tokenizer/tokenizer_config.json", size = 704, sha256 = "7eb36a76a02551ce8583dbee08d062e672997a5fe1db82ebc642d88c7e79cc96" },
+  { path = "tokenizer/vocab.json", size = 1059962, sha256 = "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349" },
+  { path = "tokenizer_2/merges.txt", size = 524619, sha256 = "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a" },
+  { path = "tokenizer_2/special_tokens_map.json", size = 460, sha256 = "f118ab3a983206e4f32583448de6bd6aae4ee21869135cef1f5848a753cdaab6" },
+  { path = "tokenizer_2/tokenizer_config.json", size = 855, sha256 = "516314ccab66918d7cb647480ac27abd3520d14e1e5825aac99f50c851c16071" },
+  { path = "tokenizer_2/vocab.json", size = 1059962, sha256 = "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349" },
+  { path = "unet/config.json", size = 1776, sha256 = "6ae877bd8daca6088f44c6251e07d7e252da53ace0d5895a0c6cbcbd5c132cb4" },
+  { path = "unet/diffusion_pytorch_model.fp16.safetensors", size = 5135149760, sha256 = "48fa46161a745f48d4054df3fe13804ee255486bca893403b60373c188fd1bdb" },
+  { path = "vae/config.json", size = 607, sha256 = "85a181424a5fd0cc292e44e467be66a5263976eee1baf36d208133f9d49d4269" },
+  { path = "vae/diffusion_pytorch_model.fp16.safetensors", size = 167335342, sha256 = "02ee4bd18e5d16e7fe5fc5b85b4aefa2cba6db28897f674226c9d6ddd2f34f06" },
+]

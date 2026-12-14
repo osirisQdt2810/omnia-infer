@@ -16,9 +16,9 @@ from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.engines.base import SpeechToTextEngine, register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch
+from omnia_infer.inference.engines.pins import GPU_LIBS
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (
-    GpuLibsRequirement,
     InstallPlan,
     PipLockRequirement,
     PythonRequirement,
@@ -38,19 +38,10 @@ COMPUTE_TYPES = ("auto", "int8", "int8_float16", "int8_float32", "int8_bfloat16"
 #: other Python must get a provisioned 3.13 instead of handing its own interpreter to pip.
 _PYTHON_RANGE = PythonRequirement((3, 13), (3, 14))
 
-# cuBLAS 12.8: CTranslate2 needs only this of CUDA (no cuDNN), same pin as llama.cpp's build.
-_CUBLAS = {
-    ("linux", "x86_64"): GpuLibsRequirement(
-        "12.8",
-        "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e"
-        "5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
-        "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142", 594346921),
-    ("windows", "x86_64"): GpuLibsRequirement(
-        "12.8",
-        "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd5"
-        "8f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl",
-        "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af", 567544208),
-}
+# cuBLAS 12.8: CTranslate2 needs only this of CUDA (no cuDNN), same pin as llama.cpp's build
+# (generated from the manifest, D39).
+_CUBLAS = {("linux", "x86_64"): GPU_LIBS["cublas-linux-x86_64"],
+           ("windows", "x86_64"): GPU_LIBS["cublas-windows-x86_64"]}
 
 
 def _cpu_plan(env: "Environment") -> InstallPlan:

@@ -15,6 +15,7 @@ a batch is flushed every :attr:`KvRelay.flush_seconds` or sooner once it holds
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import dataclasses
 import logging
@@ -72,7 +73,7 @@ class KvKeyer:
 
     def __init__(self, model: str) -> None:
         self.model = model
-        self._keys: dict[Hashable, int] = {}
+        self._keys: collections.OrderedDict[Hashable, int] = collections.OrderedDict()
         self._seeds: dict[int, int] = {}
 
     def __len__(self) -> int:
@@ -126,10 +127,10 @@ class KvKeyer:
         return keys, 0
 
     def _remember(self, engine_hash: Hashable, key: int) -> None:
-        self._keys.pop(engine_hash, None)
         self._keys[engine_hash] = key
+        self._keys.move_to_end(engine_hash)
         while len(self._keys) > self.capacity:
-            del self._keys[next(iter(self._keys))]
+            self._keys.popitem(last=False)
 
     def _parts(self, keys: list[str]) -> Iterable[tuple[str, ...]]:
         for start in range(0, len(keys), self.keys_per_event):

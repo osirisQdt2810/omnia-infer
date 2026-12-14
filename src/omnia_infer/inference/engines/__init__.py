@@ -9,6 +9,8 @@
     options.py         EngineOptions, NoOptions: a model's ``[models.options]`` -> its Options
     platform_build.py  PlatformBuild: mode × PlatformPattern -> InstallPlan, checks
     requirements.py    Requirement and its kinds, InstallPlan: what an engine needs installed
+    pins.py            BINARIES, GPU_LIBS, PYTHON_BUILDS: the upstream pins, generated from
+                       ``deploy/deps/manifest.toml`` (D39)
     text/, stt/, tts/, embeddings/, image/   the concrete engines, by kind
     kv/                an engine's KV events, from its own wire to ``omnia.kv.v1`` (D25):
                        EngineKvEvents, BlockKeys, the ZMTP and MessagePack readers

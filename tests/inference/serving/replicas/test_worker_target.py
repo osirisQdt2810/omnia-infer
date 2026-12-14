@@ -203,7 +203,12 @@ async def test_a_worker_whose_run_ended_refuses_to_send(tmp_path):
     sent: list[str] = []
     worker = _worker(tmp_path, Target(lambda request: sent.append(str(request.url))
                                       or httpx.Response(200)))
+    # The loopback client answers too: only the ended run's own refusal can raise below.
+    await worker._client.aclose()
+    worker._client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: sent.append(str(request.url)) or httpx.Response(200)))
     worker._group = None
-    with pytest.raises(httpx.ConnectError):
+    with pytest.raises(httpx.ConnectError, match="is not running"):
         await worker.send("POST", "/tokenize", b"{}", {})
+    await worker._client.aclose()
     assert sent == []

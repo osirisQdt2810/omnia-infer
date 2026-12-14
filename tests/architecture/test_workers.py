@@ -24,8 +24,9 @@ WORKER_MAY_IMPORT = ("omnia_infer.workers", "omnia_infer.core.multipart_form",
                      "omnia_infer.client")
 #: W1: what a worker never imports, wherever the statement sits.
 GATEWAY_ONLY = frozenset({"fastapi", "uvicorn", "httpx"})
-#: W2: the one reach into ``workers/`` from outside it (L5: Kokoro's pins, data only).
-OUTSIDE_ALLOWED = {("inference/catalog/entries/tts.py", "omnia_infer.workers.tts.pins")}
+#: W2: reaches into ``workers/`` from outside it: none since 1.1 (the catalog reads its own
+#: generated ``entries/weights.py``, D39).
+OUTSIDE_ALLOWED: set[tuple[str, str]] = set()
 #: W3: files with no import statement at all, and the module that imports only the stdlib.
 IMPORT_FREE = ("__init__.py", "core/__init__.py")
 STDLIB_ONLY = "core/multipart_form.py"

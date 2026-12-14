@@ -7,6 +7,7 @@ import asyncio
 import collections
 import importlib.util
 import os
+import random
 import socket
 import struct
 import sys
@@ -46,6 +47,24 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+#: Below every OS's ephemeral range (Linux's starts at 32768, macOS's and Windows' at 49152).
+_FIXED_PORTS = range(20000, 32000)
+
+
+def fixed_port() -> int:
+    """A loopback port nothing listens on, outside the ephemeral range: for a port bound later
+    (by a child process, or again after a restart), which a listener opened on port 0 meanwhile
+    can never take, as it can take :func:`free_port`'s."""
+    for port in random.sample(_FIXED_PORTS, 200):
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError("no free loopback port below the ephemeral range")
 
 
 def gpu(index, used=10, util=0, busy=False, total=24564, backend="nvidia"):
@@ -175,20 +194,20 @@ def _load_lock_engines():
     return module
 
 
-#: ``scripts/lock_engines.py``, importable by every test that checks what it does (its MANIFEST,
+#: ``scripts/lock_engines.py``, importable by every test that checks what it does (its manifest,
 #: its argv-building, its own targets), without duplicating this by-path load.
 LOCK_ENGINES = _load_lock_engines()
 
 
 def lock_python_version(engine: str, os_name: str, arch: str, accelerator: str) -> tuple[int, int]:
-    """The exact Python ``scripts/lock_engines.py`` compiled ``engine``'s ``os_name``/``arch``/
-    ``accelerator`` lock for -- its own manifest row, the one remaining source of truth now that
-    a lock's header carries only its reproduction command, not uv's full invocation (no absolute
-    path, in a public repo)."""
-    for key, python_version, _requirements, _extra_index in LOCK_ENGINES.MANIFEST[engine].rows:
-        target = LOCK_ENGINES._TARGETS[key]
+    """The exact Python ``engine``'s ``os_name``/``arch``/``accelerator`` lock was compiled for --
+    its ``[[lock]]`` row in ``deploy/deps/manifest.toml`` (D39), the one source of truth now
+    that a lock's header carries only its reproduction command, not uv's full invocation (no
+    absolute path, in a public repo)."""
+    for row in LOCK_ENGINES.Manifest.read(LOCK_ENGINES.MANIFEST).locks(engine):
+        target = LOCK_ENGINES._TARGETS[row.target]
         if (target.os_name, target.arch, target.accelerator) == (os_name, arch, accelerator):
-            major, minor = python_version.split(".")
+            major, minor = row.python.split(".")
             return int(major), int(minor)
     raise LookupError(f"no manifest row for {engine} {os_name}/{arch}/{accelerator}")
 

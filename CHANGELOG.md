@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased (1.1.0)
+
+### Added
+
+- **`deploy/deps/manifest.toml`**: the one place every pin lives (architecture D39), each with
+  what uses it: the engine locks' pip roots per engine and platform, llama.cpp's archives, the
+  shared cuBLAS wheels, the python-build-standalone builds and every catalog model's weights.
+- **`omnia-infer deps check|impact|show|generate`**, a tool run from a checkout (the installed
+  gateway never reads the manifest): `check` keeps the generated modules, the locks and their
+  roots in step with the manifest (one JSON line per finding, exit 1 on any; exit 2 with no
+  manifest); `impact <name>` and `impact --changed-from <ref>` say which engines, models,
+  modules and tests a pin change reaches; `show` prints one entry or one field;
+  `generate` refreshes each lock's sha256 and the generated modules.
+- **CI:** a `deps` job (`deps check`, offline); a test plan, so a PR that changes only the
+  manifest and its generated files runs the tests it reaches plus `tests/architecture` and
+  `tests/contracts`; `deps-locks.yml` regenerates the touched locks with network and compares
+  them byte for byte.
+
+### Changed
+
+- The llama.cpp archives, cuBLAS wheels and python-build-standalone builds
+  (`inference/engines/pins.py`), the catalog's weights (`inference/catalog/entries/weights.py`)
+  and the Kokoro worker's tables (`workers/tts/pins.py`) are generated from the manifest;
+  `scripts/lock_engines.py` compiles each lock from its `[[lock]]` row, with the row's
+  `--exclude-newer`, and gains `--check`. faster-whisper's copy of the cuBLAS pins is gone: it
+  reads llama.cpp's.
+
+### Unchanged
+
+- Every engine lock, byte for byte (all 23 regenerate identically from the manifest with uv
+  0.12.23), and the catalog and every install plan (equal to a snapshot taken before the move).
+
 ## 1.0.0 (2026-12-13)
 
 omnia-infer 1.0: what a server, an operator and another implementation rely on is now a promise.

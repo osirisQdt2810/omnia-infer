@@ -61,8 +61,9 @@ NEVER = {
     "inference.serving": {"inference.install"},                              # L6
     "server.services": {"server.api", "server.bootstrap", "cli"},            # L7
 }
-#: L5's one allowlisted reach outside its layer: a deferred read of data only.
-ALLOWED = {("inference/catalog/entries/tts.py", "omnia_infer.workers.tts.pins")}
+#: Allowlisted reaches outside a layer, ``(module, target)``: none since 1.1, when the catalog's
+#: Kokoro pins became its own generated ``entries/weights.py`` (D39).
+ALLOWED: set[tuple[str, str]] = set()
 #: L9: where each third-party library may be imported, by unit or module path prefix.
 THIRD_PARTY = {
     "fastapi": ("server.api", "server.bootstrap"),

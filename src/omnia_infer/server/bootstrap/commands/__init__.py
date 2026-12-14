@@ -7,6 +7,8 @@
     devices.py   DevicesCommand: ``devices``
     openapi.py   OpenApiCommand: ``openapi`` — this gateway's OpenAPI contract as JSON
     bench.py     BenchCommand: ``bench`` — TTFT, TPOT, throughput and goodput of an endpoint
+    deps.py      DepsCommand: ``deps check|impact|show|generate`` — the dependency manifest
+                 (D39), a checkout's tool
     admin/       InitCommand, ModelsCommand, EnginesCommand (D7): the
                  operator's own, over the services, not over HTTP
     node/        AgentCommand, GatewayCommand, FakeEngineCommand: ``agent``, ``gateway``
@@ -23,6 +25,7 @@ from omnia_infer.server.bootstrap.commands.admin import (
 )
 from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
 from omnia_infer.server.bootstrap.commands.bench import BenchCommand
+from omnia_infer.server.bootstrap.commands.deps import DepsCommand
 from omnia_infer.server.bootstrap.commands.devices import DevicesCommand
 from omnia_infer.server.bootstrap.commands.node import (
     AgentCommand,
@@ -36,8 +39,9 @@ from omnia_infer.server.bootstrap.commands.tokens import TokenCommand
 #: Every subcommand, in the order ``omnia-infer --help`` lists them.
 COMMANDS: tuple[type[Command], ...] = (ServeCommand, InitCommand, ModelsCommand, EnginesCommand,
                                       OpenApiCommand, TokenCommand, DevicesCommand, BenchCommand,
-                                      AgentCommand, GatewayCommand, FakeEngineCommand)
+                                      DepsCommand, AgentCommand, GatewayCommand,
+                                      FakeEngineCommand)
 
-__all__ = ["COMMANDS", "USAGE", "AgentCommand", "BenchCommand", "Command", "DevicesCommand",
-           "EnginesCommand", "FakeEngineCommand", "Failure", "GatewayCommand", "InitCommand",
-           "ModelsCommand", "OpenApiCommand", "ServeCommand", "TokenCommand"]
+__all__ = ["COMMANDS", "USAGE", "AgentCommand", "BenchCommand", "Command", "DepsCommand",
+           "DevicesCommand", "EnginesCommand", "FakeEngineCommand", "Failure", "GatewayCommand",
+           "InitCommand", "ModelsCommand", "OpenApiCommand", "ServeCommand", "TokenCommand"]
