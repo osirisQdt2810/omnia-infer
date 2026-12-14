@@ -9,9 +9,10 @@
 #      chain approved),
 #   3. the PR carries the `automerge` label at merge time,
 #   4. the head commit at merge time is exactly the one this run checked (--match-head-commit).
-# The repo variable REVIEW_CHAIN (e.g. "coderabbit,off") picks the reviewers; `claude` in it is
-# the only switch for the Claude review (its secret CLAUDE_CODE_OAUTH_TOKEN reaches the shared
-# workflow through `secrets: inherit`).
+# The repo variable REVIEW_CHAIN (e.g. "gemini,groq,openrouter,coderabbit,off") picks the
+# reviewers; `claude` in it is the only switch for the Claude review. Its secret
+# CLAUDE_CODE_OAUTH_TOKEN and the model entries' GEMINI_API_KEY, GROQ_API_KEY and
+# OPENROUTER_API_KEY reach the shared workflow through `secrets: inherit`.
 
 name: PR Pipeline
 
@@ -379,7 +380,7 @@ jobs:
   # claude) and the review gate, in parallel with the tests. Auto-merge reads its `verdict`.
   review:
     name: Review
-    uses: osirisQdt2810/omnia/.github/workflows/reusable-pr-review.yml@35f8fccc805396424d123169839685d40d41ae79
+    uses: osirisQdt2810/omnia/.github/workflows/reusable-pr-review.yml@6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
     permissions:
       contents: read
       pull-requests: write
@@ -389,6 +390,7 @@ jobs:
       actions: read
     with:
       review-chain: ${{ vars.REVIEW_CHAIN }}
+      review-models: ${{ vars.REVIEW_MODELS }}
       required-headings: |
         ## Context
         ## Content / Changes
@@ -396,7 +398,7 @@ jobs:
         ### Test Details
         ### Test Output / Feature Demonstration
         ## omnia-infer checklist
-      tools-ref: 35f8fccc805396424d123169839685d40d41ae79
+      tools-ref: 6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
       shards: '{"inference-engines":["src/omnia_infer/inference/engines/","tests/inference/engines/"],"inference":["src/omnia_infer/inference/","tests/inference/"],"server-api":["src/omnia_infer/server/api/","tests/server/api/"],"server":["src/omnia_infer/server/","tests/server/"],"workers-client":["src/omnia_infer/workers/","src/omnia_infer/client/","tests/workers/","tests/client/"],"core-devices":["src/omnia_infer/core/","src/omnia_infer/devices/","src/omnia_infer/","tests/core/","tests/devices/"]}'
       house-rules: |
         A self-hosted model gateway for the Omnia Anki add-on, in a PUBLIC repository:
@@ -437,7 +439,7 @@ jobs:
       - name: List the open Tech debt items in the changed files
         # Never fails the pipeline (the action also exits 0 on any error).
         continue-on-error: true
-        uses: osirisQdt2810/omnia/.github/actions/tech-debt@db7e854069e4fa55288c4d441149a8aa877329b7
+        uses: osirisQdt2810/omnia/.github/actions/tech-debt@6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
         with:
           github-token: ${{ github.token }}
           mode: touched
@@ -506,6 +508,6 @@ jobs:
       - name: Update the Tech debt issue
         # Never fails the pipeline (the collector also exits 0 on any error).
         continue-on-error: true
-        uses: osirisQdt2810/omnia/.github/actions/tech-debt@db7e854069e4fa55288c4d441149a8aa877329b7
+        uses: osirisQdt2810/omnia/.github/actions/tech-debt@6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
         with:
           github-token: ${{ github.token }}
