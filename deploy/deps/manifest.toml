@@ -294,6 +294,23 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "b7260a3c0f00e62e98899179a224d8f58a34ea5cdf6609873837357c8e486231"
 used_by = ["engine:vllm"]
 
+# vllm-metal (D42): vLLM's own macOS arm64 wheel and vllm-metal's wheel, both at the v0.35.0
+# release vllm-metal's install.sh pairs them at (.github/vllm-release-tag.commit), pinned by URL
+# and hash in the lock. Its wheels need macOS 15. vllm-metal names an mlx-lm git commit (no hash
+# can pin a VCS install); the override takes mlx-lm 0.32.2 from PyPI, 12 commits older, none of
+# which touches Qwen3. Its requirements-torch.txt (torch nightlies, which leave their index in
+# about 60 days) is not taken: the text path runs on MLX, and vLLM's own torch pin holds.
+[[lock]]
+engine = "vllm_metal"
+target = "macos-arm64-metal"
+python = "3.12"
+roots = ["vllm @ https://github.com/vllm-project/vllm/releases/download/v0.35.0/vllm-0.35.0%2Bcpu-cp38-abi3-macosx_11_0_arm64.whl", "vllm-metal @ https://github.com/vllm-project/vllm-metal/releases/download/v0.35.0/vllm_metal-0.35.0-cp312-cp312-macosx_15_0_arm64.whl"]
+overrides = ["mlx-lm==0.32.2"]
+macos_target = "15.0"
+exclude_newer = "2026-12-14T05:00:00Z"
+lock_sha256 = "d0fcbb10b23aeeb2d0526ba9da79fe83030e3362cfc5d5cf00ff2eb4d328dca6"
+used_by = ["engine:vllm_metal"]
+
 # Python 3.12: kokoro's own ceiling (< 3.13).
 [[lock]]
 engine = "kokoro"

@@ -130,6 +130,12 @@ class LockRow(Entry):
     extra_index: str = ""
     #: Packages the lock leaves out (``--no-emit-package``).
     no_emit: tuple[str, ...] = ()
+    #: Requirements that replace whatever the roots' own metadata asks for (``uv pip compile
+    #: --override``): vllm-metal names a git commit of mlx-lm, which no hash can pin.
+    overrides: tuple[str, ...] = ()
+    #: The oldest macOS the lock's wheels may need (``MACOSX_DEPLOYMENT_TARGET``, ``"15.0"``);
+    #: "" leaves uv's own floor. Only for a ``macos-*`` target.
+    macos_target: str = ""
     #: ``uv pip compile --exclude-newer``: what makes a regeneration reproduce the file.
     exclude_newer: str = ""
     #: The lock file's own sha256, for the offline check.
@@ -144,6 +150,8 @@ class LockRow(Entry):
         if not self.roots:
             raise ManifestError("roots is empty")
         _require_sha256(self.lock_sha256, "lock_sha256")
+        if self.macos_target and not self.target.startswith("macos-"):
+            raise ManifestError(f"macos_target is for a macos-* target, not {self.target!r}")
         if self.generated and not self.exclude_newer:
             raise ManifestError("a generated lock needs exclude_newer (it is what makes the "
                                 "regeneration reproducible)")

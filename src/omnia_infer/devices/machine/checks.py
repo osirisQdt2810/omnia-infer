@@ -1,6 +1,7 @@
 """``EnvCheck``: one condition a build's ``needs`` may require of this machine.
 
-Holds: ``EnvCheck``, ``GlibcAtLeast``, ``CudaDriverAtLeast``, ``PythonInRange``.
+Holds: ``EnvCheck``, ``GlibcAtLeast``, ``CudaDriverAtLeast``, ``MacOsAtLeast``,
+``PythonInRange``.
 """
 
 from __future__ import annotations
@@ -45,6 +46,20 @@ class CudaDriverAtLeast(EnvCheck):
             return None
         if _parsed(env.cuda_driver) < _parsed(self.minimum):
             return f"CUDA driver {env.cuda_driver} < {self.minimum}"
+        return None
+
+
+@dataclasses.dataclass(frozen=True)
+class MacOsAtLeast(EnvCheck):
+    """A build whose wheels need a newer macOS (vllm-metal's ``macosx_15_0``, D42)."""
+
+    minimum: str  # "15.0"
+
+    def check(self, env: "Environment") -> Optional[str]:
+        if env.macos is None:  # not macOS, or it could not be read: nothing to say here
+            return None
+        if _parsed(env.macos) < _parsed(self.minimum):
+            return f"macOS {env.macos} < {self.minimum}"
         return None
 
 

@@ -13,7 +13,8 @@ from omnia_infer.inference.catalog.models import ModelCost, ModelVariant, Pinned
 from omnia_infer.inference.catalog.offer import Roofline, SpeedEstimate, SpeedEstimator
 
 CATALOG = ModelCatalog()
-QWEN_4B = CATALOG.get("qwen3-4b-instruct-2507-q4_k_m").variants[0]
+QWEN_4B = next(v for v in CATALOG.get("qwen3-4b-instruct-2507-q4_k_m").variants
+               if v.engine == "llamacpp")
 GEMMA = CATALOG.get("gemma-4-26b-a4b-it").variants[0]
 DENSE = ModelCost()
 

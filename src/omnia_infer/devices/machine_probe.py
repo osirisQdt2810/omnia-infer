@@ -87,6 +87,7 @@ class MachineProbe:
             os=self._host.system, arch=self._host.arch, python=platform.python_version(),
             cpu=cpu, ram_mib=_ram_mib(),
             glibc=".".join(map(str, runtime.glibc)) if runtime.glibc else None, gpus=tuple(gpus),
+            macos=(platform.mac_ver()[0] or None) if self._host.system == "macos" else None,
             # cuda_max (the driver's own max runtime version, nvidia-smi's "CUDA Version"
             # column) needs a real NVIDIA driver to read; left unset here (§7: verify on a
             # real GPU). `cuda` alone is enough for Platform.accelerator / EnvCheck.

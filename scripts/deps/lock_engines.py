@@ -23,11 +23,12 @@ gateway itself.
 from __future__ import annotations
 
 import filecmp
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "omnia_infer"
@@ -63,8 +64,9 @@ def _run(args: list[str], **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(args, check=True, **kwargs)
 
 
-def compile_args(row: LockRow, dest: Path) -> list[str]:
-    """The ``uv pip compile`` invocation that writes ``row``'s lock to ``dest``."""
+def compile_args(row: LockRow, dest: Path, overrides: Optional[Path] = None) -> list[str]:
+    """The ``uv pip compile`` invocation that writes ``row``'s lock to ``dest``; ``overrides``
+    is the file holding the row's ``overrides``, one per line (``lock_one`` writes it)."""
     target = _TARGETS[row.target]
     # The header names how to reproduce this file, never the machine that compiled it: without
     # --custom-compile-command, uv's own header embeds this invocation's absolute -o path — this
@@ -76,6 +78,8 @@ def compile_args(row: LockRow, dest: Path) -> list[str]:
         args += ["--exclude-newer", row.exclude_newer]
     for package in row.no_emit:
         args += ["--no-emit-package", package]
+    if overrides is not None:
+        args += ["--override", str(overrides)]
     if row.extra_index:
         # Several packages (e.g. "packaging") exist on PyTorch's own index too, at a version
         # older than PyPI's; without this, uv's dependency-confusion guard picks the first
@@ -95,8 +99,20 @@ def lock_one(row: LockRow, package: Path = PACKAGE) -> Path:
     its layout); that path."""
     dest = package / row.lock_path
     dest.parent.mkdir(parents=True, exist_ok=True)
-    _run(compile_args(row, dest), input="\n".join(row.roots) + "\n", text=True,
-         capture_output=True)
+    # uv's --python-platform names no macOS version: the deployment target is how a lock may
+    # take wheels built for a newer macOS (vllm-metal's macosx_15_0).
+    env = {**os.environ, "MACOSX_DEPLOYMENT_TARGET": row.macos_target} if row.macos_target \
+        else None
+    # The overrides file is named relative to a scratch working directory: uv writes the path
+    # it was given into the lock ("# via --override ..."), which must not name this machine.
+    with tempfile.TemporaryDirectory() as scratch:
+        overrides = None
+        if row.overrides:
+            overrides = Path("overrides.txt")
+            (Path(scratch) / overrides).write_text("\n".join(row.overrides) + "\n",
+                                                   encoding="utf-8")
+        _run(compile_args(row, dest.resolve(), overrides), input="\n".join(row.roots) + "\n",
+             text=True, capture_output=True, env=env, cwd=scratch)
     print(f"  -> {dest}")
     return dest
 

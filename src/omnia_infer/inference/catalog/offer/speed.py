@@ -90,6 +90,9 @@ class SpeedEstimator:
     PRIORS: ClassVar[Mapping[str, float]] = MappingProxyType({
         "llamacpp:metal": 0.70, "llamacpp:cuda": 0.65, "llamacpp:rocm": 0.55,
         "llamacpp:vulkan": 0.50, "llamacpp:cpu": 0.55, "mlx:metal": 0.70, "vllm:cuda": 0.60,
+        # vllm-metal: MLX's, times its one-stream ratio to MLX on an M4 (1.11x, D42), rounded
+        # down.
+        "vllm_metal:metal": 0.75,
     })
     #: Any other backend's.
     DEFAULT_PRIOR: ClassVar[float] = 0.50

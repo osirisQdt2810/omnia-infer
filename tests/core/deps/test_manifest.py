@@ -81,6 +81,15 @@ def test_a_lock_row_is_checked(overrides, words):
         _parse(_lock(**overrides))
 
 
+def test_a_lock_s_overrides_and_macos_target_are_read_and_checked():
+    """vllm-metal's row (D42): an override replaces a root's own requirement, and a macOS
+    floor is for a macOS target only."""
+    row = _parse(_lock(overrides='["mlx-lm==0.32.2"]', macos_target='"15.0"')).locks()[0]
+    assert (row.overrides, row.macos_target) == (("mlx-lm==0.32.2",), "15.0")
+    with pytest.raises(ManifestError, match="macos_target is for a macos-\\* target"):
+        _parse(_lock(target='"linux-x86_64-cuda"', macos_target='"15.0"'))
+
+
 def test_a_hand_written_lock_needs_no_exclude_newer():
     manifest = _parse(_lock(exclude_newer="", generated="false"))
 

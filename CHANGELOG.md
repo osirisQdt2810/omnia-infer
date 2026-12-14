@@ -86,6 +86,21 @@
   CI's `Native` job runs the op and extension tests and that comparison, and `release.yml`
   attaches the wheels to a tag's release. `OMNIA_INFER_ARTIFACTS_DIR` (development only) makes
   `prepare` take unreleased wheels from a folder, by name and pinned sha256.
+- **vllm-metal, a Mac engine** (architecture D42): `vllm_metal`, vLLM through the vLLM
+  project's Metal plugin (v0.35.0), on Apple silicon's GPU only (macOS 15), installed from its
+  pinned lock into a Python 3.12 env. It runs MLX's own 4-bit files, shared with the MLX
+  variant, batches continuously up to 16 requests unless `parallel` says otherwise, and sizes
+  its KV cache (`kv_cache_gib`, or one whole window when larger) instead of taking a share of
+  the Mac's memory. `qwen3-4b-instruct-2507-q4_k_m` gains a `vllm_metal` variant; an operator
+  picks it with `[backends] "text.gpu" = ["vllm_metal", ...]`.
+- **Manifest:** a `[[lock]]` root may be a wheel's URL (`name @ https://...`), pinned in the
+  lock by that URL and its hash and checked by `deps check`; a row's `overrides` replace what
+  the roots' metadata asks for (`uv pip compile --override`), and its `macos_target` sets the
+  oldest macOS its wheels may need.
+- **`scripts/bench/mac_engines.py`** measures the Mac's text engines on one model through the
+  gateway, in interleaved runs at 1, 4, 8 and 16 streams: decode and total tokens a second,
+  TTFT p50 and p99, peak memory, the roofline efficiency, the start to the first answer, and
+  D42's decision rules.
 
 ### Changed
 
@@ -112,6 +127,11 @@
   affected, one log group and summary row each, and Rust or Go is set up only when needed. A new
   native module is a descriptor, with no workflow edit. The Go reference agent's checks run in
   the `Contracts` job.
+- **On a Mac's GPU, `qwen3-4b-instruct-2507-q4_k_m` runs on vllm-metal** (macOS 15 or later;
+  llama.cpp before it, MLX last), by measurement (architecture D42, §6.5). A Mac that served it
+  on llama.cpp must prepare and fetch it for the GPU again (about 520 MB of runtime and 2.3 GB
+  of MLX files), or keep llama.cpp with `[backends] "text.gpu" = ["llamacpp"]`. The machine
+  report carries macOS's version (not on the HTTP surface), for `MacOsAtLeast`.
 - `serve` warns once when the gateway worker `"go"` meets one gateway process (there is no worker
   to replace). Internally the multi-process gateway depends only on a `GatewayWorker` ABC
   (`PythonGatewayWorker`, `GoGatewayWorker`), chosen once by `GatewayWorkerSelector`.
@@ -134,6 +154,13 @@
   answered through the gateway with a Hugging Face error.
 
 ### Measured
+
+- **The Mac's text engines** (architecture §6.5, "Mac engines measured"; Qwen3 4B on an M4 16 GB
+  shared with other work, three rounds, same-round ratios): at one stream vllm-metal decodes
+  1.11x MLX and 1.52x llama.cpp (34.7, 30.8 and 25.2 tokens a second, medians); at 8 streams it
+  serves 2.88x llama.cpp's total (142.7 against 49.6) with a TTFT p99 of 1.2 s against 24 s,
+  and 3.19x at 16 streams, at 4.1-4.7 GB of memory. MLX grew to 10-11 GB at 8-16 streams and
+  failed half of 16. From start to first answer: llama.cpp 5.1 s, MLX 5.6 s, vllm-metal 25.0 s.
 
 - **Speed, an M4 16 GB Mac** (qwen3-4b-instruct-2507 Q4_K_M on llama.cpp, decode tokens a second
   at one stream; `bench`: 256 tokens, `--ignore-eos`, 3 runs; the first run on a cool machine):

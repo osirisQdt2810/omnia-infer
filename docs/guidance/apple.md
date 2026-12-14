@@ -48,19 +48,35 @@ Answers are faster when Omnia knows the language of the card.
 GPU and processor are separate downloads of the same model: a model downloaded for the processor
 must be downloaded again for the GPU. Removing a model removes both.
 
-## Qwen3 4B on MLX
+## Which engine runs Qwen3 4B
 
-`qwen3-4b-instruct-2507-q4_k_m` also comes in MLX's own 4-bit format, run by Apple's MLX instead
-of llama.cpp. llama.cpp stays the default. To have the Mac's GPU answer text with MLX, add this
-to the server's `config.toml` (in its home folder):
+On the Mac's GPU, `qwen3-4b-instruct-2507-q4_k_m` runs on **vllm-metal** (vLLM for Apple
+silicon) when the Mac has macOS 15 or newer, and on llama.cpp otherwise. Measured on an M4 with
+16 GB, vllm-metal gives the fastest single answer (about 1.5 times llama.cpp's speed) and, when
+several people use the server at once, three times llama.cpp's total.
+
+What to expect from it:
+
+- Preparing it downloads its runtime (about 520 MB) and the model in MLX's format (about 2.3
+  GB), instead of the 2.5 GB file llama.cpp uses.
+- It holds about 4 to 5 GB of memory while loaded.
+- The first answer after the model has been idle (or after the server starts) takes about 25
+  seconds while it loads; later answers start in a fraction of a second.
+
+A server that ran Qwen3 4B on llama.cpp before this version shows it as not prepared on the
+GPU: prepare and download it for the GPU again, as in "Set up", or keep llama.cpp as below.
+
+To choose another engine, add this to the server's `config.toml` (in its home folder), naming
+the engines in the order you prefer, then prepare and download the model for the GPU again, as
+in "Set up", and restart the server:
 
 ```toml
 [backends]
-"text.gpu" = ["mlx", "llamacpp"]
+"text.gpu" = ["llamacpp"]
 ```
 
-Then prepare and download the model for the GPU again, as in "Set up" (the MLX files are their
-own download, about 2.3 GB), and restart the server.
+`"llamacpp"` loads in about 5 seconds and uses the least to download. `"mlx"` (Apple's MLX) is
+also fast for one person, but uses much more memory when several requests arrive at once.
 
 Preparing MLX also installs its **runtime add-ons**, part of the MLX runtime: omnia-infer's own
 kernels for MLX. There is nothing to set; they are not switched on for any model yet. A server

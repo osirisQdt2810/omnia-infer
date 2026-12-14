@@ -35,16 +35,33 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
     ModelSpec(
         id="qwen3-4b-instruct-2507-q4_k_m", kind=Kind.TEXT, name="Qwen3 4B Instruct",
         licence="Apache-2.0", family="Qwen3 Instruct", size_label="4B",
-        variants=(ModelVariant(
-            engine="llamacpp", modes=(Mode.CPU, Mode.GPU),
-            assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/gguf"],
-            fit=_both(3900), ctx_size=8192, options={"layers": 36},
-            # 36 layers x 8 KV heads x 128 x 2 x 2 bytes.
-            cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0)),
-            # MLX's 4-bit export on Apple silicon, after llama.cpp (the default stays; an
-            # operator prefers it with [backends]). Its decode GEMVs could run the qmv4 kernel
-            # through the mlx extension (D41), installed with it; it stays off: served end to
-            # end it missed its bar (1.03x, architecture section 6.12, "As built in 1.1").
+        # A Mac's GPU, by measurement (D42, architecture section 6.5, "Mac engines measured"):
+        # vllm-metal answers one stream fastest (1.11x MLX, 1.52x llama.cpp, the median of
+        # three rounds) and serves 2.9x llama.cpp's total at 8 streams; llama.cpp next, the
+        # robust fallback (a Mac before macOS 15; slots bound its memory); MLX last, chosen with
+        # [backends] (unbounded batching took 11 GB and failed half of 16 streams). Elsewhere
+        # llama.cpp alone has a build.
+        variants=(
+            # vllm-metal on MLX's own files: continuous batching on the Mac. Its KV cache is
+            # sized, 1.5 GiB (about 10,900 tokens: one 8,192-token window and more), or one
+            # whole window when an operator's ctx_size asks for more; fit is what it held at 16
+            # streams (4.7 GB, its two processes).
+            ModelVariant(
+                engine="vllm_metal", modes=(Mode.GPU,),
+                platforms=(PlatformPattern("macos", "arm64", "metal"),),
+                assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/mlx"],
+                fit={Mode.GPU: ModeFit(4800)}, ctx_size=8192,
+                options={"kv_cache_gib": 1.5, "kv_bytes_per_token": 36 * 8 * 128 * 4},
+                cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0)),
+            ModelVariant(
+                engine="llamacpp", modes=(Mode.CPU, Mode.GPU),
+                assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/gguf"],
+                fit=_both(3900), ctx_size=8192, options={"layers": 36},
+                # 36 layers x 8 KV heads x 128 x 2 x 2 bytes.
+                cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0)),
+            # MLX's 4-bit export. Its decode GEMVs could run the qmv4 kernel through the mlx
+            # extension (D41), installed with it; it stays off: served end to end it missed its
+            # bar (1.03x, architecture section 6.12, "As built in 1.1").
             ModelVariant(
                 engine="mlx", modes=(Mode.GPU,),
                 platforms=(PlatformPattern("macos", "arm64", "metal"),),

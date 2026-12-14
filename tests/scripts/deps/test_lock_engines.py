@@ -51,6 +51,36 @@ def test_no_emit_packages_are_left_out_one_flag_each():
         "torch", "sympy"]
 
 
+def test_overrides_go_in_a_file_named_relative_to_a_scratch_folder(monkeypatch, tmp_path):
+    """vllm-metal's row (D42): uv writes the override file's path into the lock, so it is
+    relative (never a temporary folder's), and the macOS floor reaches uv's environment."""
+    captured = {}
+
+    def run(args, **kw):
+        captured.update(args=args, env=kw["env"], cwd=kw["cwd"],
+                        overrides=(Path(kw["cwd"]) / "overrides.txt").read_text())
+
+    monkeypatch.setattr(lock_engines, "_run", run)
+    lock_engines.lock_one(_row(engine="vllm_metal", target="macos-arm64-metal", python="3.12",
+                               overrides=("mlx-lm==0.32.2",), macos_target="15.0"), tmp_path)
+
+    args = captured["args"]
+    assert args[args.index("--override") + 1] == "overrides.txt"
+    assert captured["overrides"] == "mlx-lm==0.32.2\n"
+    assert captured["env"]["MACOSX_DEPLOYMENT_TARGET"] == "15.0"
+    assert Path(args[args.index("-o") + 1]).is_absolute()
+
+
+def test_a_row_without_overrides_passes_neither_flag_nor_environment(monkeypatch, tmp_path):
+    captured = {}
+    monkeypatch.setattr(lock_engines, "_run", lambda args, **kw: captured.update(
+        args=args, env=kw["env"]))
+
+    lock_engines.lock_one(_row(), tmp_path)
+
+    assert "--override" not in captured["args"] and captured["env"] is None
+
+
 def test_lock_one_writes_the_row_under_its_package_path(monkeypatch, tmp_path):
     captured = {}
     monkeypatch.setattr(lock_engines, "_run", lambda args, **kw: captured.update(

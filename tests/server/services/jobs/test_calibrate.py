@@ -119,7 +119,8 @@ class _Installed:
         self.ensured: list[ModelRef] = []
 
     def state(self, spec, mode, env):
-        variant = spec.variants[0] if mode in spec.variants[0].modes else None
+        variant = next((v for v in spec.variants if mode in v.modes
+                        and any(env.platform.matches(p) for p in v.platforms)), None)
         return ModeInstall(True, variant, "prepared", 0, spec.id in self.usable)
 
     def ensure(self, ref):
