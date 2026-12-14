@@ -8,8 +8,9 @@
 The rules: each generated module equals its render; each lock's sha256 equals its row's, its
 roots are pinned inside their specs and its ``no_emit`` packages are left out; every lock file
 has a row; every ``used_by`` reference resolves; every URL is ``https://`` (never a machine
-path); each of our wheels' ``tested_with`` pins is what the locks of its engines pin, and its
-``source`` folder exists. Sizes and sha256 shapes are the manifest's own schema (``ManifestError``).
+path); each of our wheels' ``tested_with`` pins is what the locks of its engines pin, its
+``source`` folder exists, and each extra that installs it admits its version. Sizes and
+sha256 shapes are the manifest's own schema (``ManifestError``).
 """
 
 from __future__ import annotations
@@ -168,6 +169,8 @@ class DepsCheck:
     def _resolves(kind: str, target: str, codebase: Codebase, jobs: frozenset[str]) -> bool:
         if kind == "engine":
             return target in codebase.engines
+        if kind == "extra":
+            return target in codebase.extras()
         if kind == "model":
             return target in codebase.models
         if kind == "module":
@@ -200,12 +203,28 @@ class DepsCheck:
                 yield Finding(row.ref, f"its source {row.source!r} has no pyproject.toml")
             for pin in row.tested_with:
                 yield from self._tested(manifest, codebase, row, pin)
+            yield from self._extra_pins(codebase, row)
+
+    @staticmethod
+    def _extra_pins(codebase: Codebase, row: WheelFile) -> Iterator[Finding]:
+        """Each extra that installs ``row`` names its distribution at a spec admitting the
+        row's version (``omnia-infer-kv==0.1.*`` for 0.1.0)."""
+        extras = codebase.extras()
+        for extra in row.extras:
+            requirements = [req for req in extras.get(extra, ())
+                            if package_name(req) == row.distribution]
+            if extra in extras and not requirements:
+                yield Finding(row.ref, f"the [{extra}] extra does not name {row.distribution}")
+            for requirement in requirements:
+                if not VersionSpec.of_requirement(requirement).admits(row.version):
+                    yield Finding(row.ref, f"the [{extra}] extra asks for {requirement!r}, "
+                                           f"which leaves out {row.version}")
 
     def _tested(self, manifest: Manifest, codebase: Codebase, row: WheelFile,
                 pin: str) -> Iterator[Finding]:
         name, _, version = pin.partition("==")
-        for ref in row.install_into:
-            for lock in manifest.locks(ref.partition(":")[2]):
+        for engine in row.engines:
+            for lock in manifest.locks(engine):
                 if row.platforms and lock.target not in row.platforms:
                     continue
                 try:

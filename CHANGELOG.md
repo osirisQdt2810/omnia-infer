@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased (1.1.0)
+## 1.1.0 (2026-12-14)
+
+omnia-infer 1.1: pins, speed and native pieces. Every file taken from outside is pinned in one
+manifest, and a pin change runs only the tests it reaches. Each text model says how fast it will
+run on this machine before anything is downloaded, and measures it after a prepare. A Mac's GPU
+gains vllm-metal; a server gains a Go gateway worker (`[gateway] worker = "go"`) and, with the
+`[kv]` extra, the KV keys and index in Rust. Each release ships one kit per platform. Every 1.0
+surface is unchanged; what 1.1 adds is listed under Compatibility.
 
 ### Added
 
@@ -32,7 +39,9 @@
   each pool's prefix index and the agent's engine-hash map in Rust (PyO3, abi3 wheels for macOS
   arm64, Linux x86_64 and Windows x86_64), behind one ABC (`core/kv_keys`: `KvKeys`, with
   `PythonKvKeys`, the original code and the oracle, and `RustKvKeys`). It comes with the `[kv]`
-  extra once `kv-keys-v0.1.0` is on PyPI.
+  extra (`omnia-infer-kv==0.1.*`, published to PyPI by `kv-keys-v0.1.0`); the manifest pins each
+  platform's file (`[[wheel]]` rows of ours with `install_into = ["extra:kv"]`, held to the
+  extra's spec by `deps check`).
 - **`src/omnia_infer/envs.py`**: environment knobs read lazily (`envs.NAME`), a malformed value
   falling back to its default. First knob: **`OMNIA_INFER_KV_KEYS=auto|python|rust`** (`auto`:
   Rust when the wheel imports, else Python; `rust` without it warns and runs Python).
@@ -152,6 +161,21 @@
   launches through `python -m omnia_ext_mlx --served-model-name <id>`: `mlx_lm.server` alone loaded
   whatever a request's `model` named, and the gateway names the catalog id, so an MLX text model
   answered through the gateway with a Hugging Face error.
+
+### Compatibility
+
+- Additive only, as 1.0 promised: the HTTP surface still contains `contracts/http/v1/` whole
+  (the OpenAPI document changes only its version; `speed` in `GET /admin/models` is an optional
+  field), and no `.proto` changed.
+- Added to the frozen surfaces: the config key `[gateway] worker`; the environment variables
+  `OMNIA_INFER_KV_KEYS`, `OMNIA_INFER_GATEWAY_WORKER` and `OMNIA_INFER_ARTIFACTS_DIR`; the
+  commands `deps check|impact|show|generate` and `models calibrate`; the metrics
+  `omnia_infer_calibrations_total`, `omnia_infer_kv_implementation_info`,
+  `omnia_infer_gateway_worker_info` and `omnia_infer_gateway_unread_prompts_total`; the
+  gateway worker's HTTP transcript vectors (`contracts/conformance/gateway/v1/http/`) and
+  `PROCESS.md`'s paragraph on the two shipped workers; `omnia-infer-kv` in the `[kv]` extra.
+- A node agent must still share the coordinator's `major.minor`: upgrade a cluster's gateway
+  and its nodes from 1.0 to 1.1 together.
 
 ### Measured
 

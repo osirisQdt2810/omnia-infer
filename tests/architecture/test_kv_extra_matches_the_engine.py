@@ -1,6 +1,8 @@
 """The ``[kv]`` extra (0.19, D31) is the routing process's tokenizer: its ``tokenizers`` and
 ``jinja2`` ranges must hold the versions vLLM's own lock pins, so the routing process renders
-and tokenises with what the engine does (the shadow check is the run-time backstop)."""
+and tokenises with what the engine does (the shadow check is the run-time backstop). Its third
+requirement, ``omnia-infer-kv`` (1.1, D43), is ours and in no engine's lock: ``deps check`` holds it
+to the manifest's ``[[wheel]]`` rows."""
 
 from __future__ import annotations
 
@@ -17,6 +19,8 @@ except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
 ROOT = Path(__file__).resolve().parents[2]
 EXTRA = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
     "project"]["optional-dependencies"]["kv"]
+#: The extra's requirements an engine's lock also pins.
+TOKENIZER = [r for r in EXTRA if not r.startswith("omnia-infer-kv")]
 LOCKS = sorted((ROOT / "src/omnia_infer/inference/engines/locks/vllm").glob("*.txt"))
 
 
@@ -46,11 +50,12 @@ def _pinned(package: str, lock: Path) -> str:
 
 def test_there_is_a_vllm_lock_and_the_extra_names_both():
     assert LOCKS
-    assert {re.split(r"[<>=]", r, maxsplit=1)[0] for r in EXTRA} == {"tokenizers", "jinja2"}
+    assert {re.split(r"[<>=]", r, maxsplit=1)[0] for r in EXTRA} == {
+        "tokenizers", "jinja2", "omnia-infer-kv"}
 
 
 @pytest.mark.parametrize("lock", LOCKS, ids=lambda p: p.name)
-@pytest.mark.parametrize("requirement", EXTRA)
+@pytest.mark.parametrize("requirement", TOKENIZER)
 def test_the_extra_holds_the_engines_pin(requirement, lock):
     package = re.split(r"[<>=]", requirement, maxsplit=1)[0]
     spec = requirement[len(package):]

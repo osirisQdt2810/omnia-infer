@@ -31,8 +31,10 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "trustme>=1.1
 # A server's precise routing (D31): the routing process tokenises prompts itself, with the
 # model's own tokenizer and template. tokenizers has compiled wheels, so it is an extra for
 # servers only, never installed on a desktop (Omnia installs no extra); its minor is the vLLM
-# lock's own (inference/engines/locks/vllm/), checked by tests/architecture.
-kv = ["tokenizers>=0.22,<0.23", "jinja2>=3.1"]
+# lock's own (inference/engines/locks/vllm/), checked by tests/architecture. omnia-infer-kv
+# (D43): the native KV keys and index, a compiled abi3 wheel for macOS arm64, Linux x86_64 and
+# Windows x86_64 (deploy/deps/manifest.toml pins each file; elsewhere the Python oracle runs).
+kv = ["tokenizers>=0.22,<0.23", "jinja2>=3.1", "omnia-infer-kv==0.1.*"]
 
 [project.scripts]
 omnia-infer = "omnia_infer.cli:main"

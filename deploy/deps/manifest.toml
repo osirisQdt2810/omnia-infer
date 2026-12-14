@@ -27,8 +27,8 @@ used_by = ["ci:locks"]
 
 # The Rust toolchain native/rust/kv-keys builds with (its rust-toolchain.toml is rendered from
 # this row) and the maturin that packs it into the omnia-infer-kv wheel (D43). The wheel's own
-# [[wheel]] rows (origin = "ours", one per platform with its sha256) come with the kv-keys-v*
-# tag that publishes them.
+# [[wheel]] rows (origin = "ours", one per platform with its sha256) are below, by the
+# kv-keys-v* tag that published them.
 [[tool]]
 id = "rust"
 version = "1.100.1"
@@ -612,6 +612,49 @@ platforms = ["linux-x86_64-cuda"]
 enabled = false
 tested_with = ["vllm==0.16.0"]
 used_by = ["test:extensions/vllm/tests", "ci:native"]
+
+# ---- our own compiled wheel on PyPI: the native KV keys and index (D43) ----
+# native/rust/kv-keys, built by maturin and published to PyPI by release.yml on its own
+# kv-keys-v<version> tag (abi3, CPython 3.10 and up; the sdist beside them is not pinned: a
+# platform without a wheel runs the Python oracle). Installed into the gateway's own environment
+# by the [kv] extra (pyproject.toml names omnia-infer-kv at a spec admitting this version, which
+# deps check holds), never into an engine's venv and never on a desktop (D31).
+
+[[wheel]]
+id = "omnia-infer-kv-linux-x86_64"
+origin = "ours"
+version = "0.1.0"
+source = "native/rust/kv-keys"
+url = "https://files.pythonhosted.org/packages/ef/ec/25cc401e68152c10c753fd3fc64d6f9f80917e5c3525968ee1ad35c839c1/omnia_infer_kv-0.1.0-cp310-abi3-manylinux_2_28_x86_64.whl"
+size = 287332
+sha256 = "64ba49e20acfbc9ac1303d80820bac9214e71216dc01b52212bfc1a2d1ecec95"
+install_into = ["extra:kv"]
+platforms = ["linux-x86_64"]
+used_by = ["module:omnia_infer.core.kv_keys", "ci:native"]
+
+[[wheel]]
+id = "omnia-infer-kv-macos-arm64"
+origin = "ours"
+version = "0.1.0"
+source = "native/rust/kv-keys"
+url = "https://files.pythonhosted.org/packages/74/b3/691c1950b81930b2d2663833c358de79b3b1eb7aff2760315c4692a8e289/omnia_infer_kv-0.1.0-cp310-abi3-macosx_11_0_arm64.whl"
+size = 260223
+sha256 = "96f3984f7e67f8b49342164c3bffabc877d3fc73f27a38adbdb7783a71a9f874"
+install_into = ["extra:kv"]
+platforms = ["macos-arm64"]
+used_by = ["module:omnia_infer.core.kv_keys", "ci:native"]
+
+[[wheel]]
+id = "omnia-infer-kv-windows-x86_64"
+origin = "ours"
+version = "0.1.0"
+source = "native/rust/kv-keys"
+url = "https://files.pythonhosted.org/packages/d8/a9/feabab76b12d04af6dff0deb38f2cf1bbad9966d13c9005281525030c640/omnia_infer_kv-0.1.0-cp310-abi3-win_amd64.whl"
+size = 176630
+sha256 = "0ebc43270aaba953761797d8e219b0d5923ee0df130d1faf59bd2815f67a5e06"
+install_into = ["extra:kv"]
+platforms = ["windows-x86_64"]
+used_by = ["module:omnia_infer.core.kv_keys", "ci:native"]
 
 # ---- model weights: one row per catalog variant, <model id>/<format> ----
 # Every Hugging Face file is pinned at a commit read from the HF API (§7), never a branch; a

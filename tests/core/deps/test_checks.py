@@ -176,3 +176,31 @@ def test_our_wheel_s_source_must_have_a_pyproject(repo, codebase):
 
     assert _findings(repo, codebase) == [
         ("wheel:omnia-kernels", "its source 'kernels' has no pyproject.toml")]
+
+
+def _kv_wheel(install_into: str = "extra:kv") -> str:
+    return (f'\n[[wheel]]\nid = "kv"\norigin = "ours"\nversion = "0.1.0"\nsource = "kernels"\n'
+            f'url = "https://x/omnia_infer_kv-0.1.0-cp310-abi3-win_amd64.whl"\nsize = 1\n'
+            f'sha256 = "{"2" * 64}"\ninstall_into = ["{install_into}"]\n')
+
+
+@pytest.mark.parametrize("requirement, finding", [
+    ("omnia-infer-kv==0.1.*", None),
+    ("omnia_infer_kv>=0.1,<0.2", None),
+    ("omnia-infer-kv==0.2.*", "the [kv] extra asks for 'omnia-infer-kv==0.2.*', which leaves "
+                              "out 0.1.0"),
+    ("tokenizers>=0.22", "the [kv] extra does not name omnia-infer-kv"),
+])
+def test_an_extra_admits_the_version_of_the_wheel_it_installs(repo, codebase, requirement,
+                                                              finding):
+    (repo / "pyproject.toml").write_text(
+        f'[project]\nname = "x"\n[project.optional-dependencies]\nkv = ["{requirement}"]\n')
+
+    found = _findings(repo, codebase, manifest_text() + _kv_wheel())
+
+    assert found == ([] if finding is None else [("wheel:kv", finding)])
+
+
+def test_a_wheel_installed_through_a_missing_extra_is_reported(repo, codebase):
+    assert _findings(repo, codebase, manifest_text() + _kv_wheel("extra:nope")) == [
+        ("wheel:kv", "used_by 'extra:nope' names no such extra")]

@@ -46,7 +46,10 @@ class WheelBuilder:
         self._python = python
 
     def rows(self, manifest: Manifest) -> list[WheelFile]:
-        return [row for row in manifest.of_kind(WheelFile) if row.origin == "ours"]
+        """Our wheels built here: not one installed through an extra (a compiled wheel that
+        release.yml builds and publishes to PyPI on its own tag)."""
+        return [row for row in manifest.of_kind(WheelFile)
+                if row.origin == "ours" and not row.extras]
 
     def build(self, row: WheelFile, out: Path) -> Path:
         """``row``'s wheel, built into ``out``.
