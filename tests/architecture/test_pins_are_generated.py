@@ -23,4 +23,7 @@ def test_a_generated_module_equals_its_render(path):
 
 
 def test_every_generated_module_says_so():
-    assert all("omnia-infer deps generate" in text.split('"""')[1] for text in RENDERED.values())
+    """In its docstring (a module), or its first line (the Rust toolchain file)."""
+    assert all("omnia-infer deps generate" in (text.split('"""')[1] if path.endswith(".py")
+                                               else text.splitlines()[0])
+               for path, text in RENDERED.items())
