@@ -1,0 +1,42 @@
+# qkv4: one decode row's attention inputs,
+#   q, k, v = n @ dequantize(wq).T, n @ dequantize(wk).T, n @ dequantize(wv).T,
+#   n = rms_norm(x, norm_weight, eps),
+# each matrix 4-bit in MLX's affine layout (qmv4's op.toml). One launch instead of the stock
+# four (norm, q, k, v). The reference is reference.py; the cases and tolerances are spec.py's.
+
+[op]
+name = "qkv4"
+summary = "RMSNorm and the q, k, v 4-bit projections of a decode row, in one launch"
+# x is (m, k); wq is (nq, k / 8) uint32, wk and wv (nkv, k / 8); q is (m, nq), k and v (m, nkv).
+dims = ["m", "nq", "nkv", "k"]
+params = ["bits", "group_size"]
+dtypes = ["bfloat16", "float16", "float32"]
+
+[[impl]]
+name = "metal_v1"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 100
+entry = "impls.metal.impl:MetalQkv4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# MLX's single-row rms_norm (k up to 4096) and qmv_fast orders, so the result is bit-identical
+# to the stock ops: 512-value blocks of every row, whole threadgroups of rows.
+k = { multiple_of = 512, max = 4096 }
+nq = { multiple_of = 8 }
+nkv = { multiple_of = 8 }
+
+[[impl]]
+name = "cpu_ref"
+backend = "cpu"
+archs = ["any"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 10
+entry = "impls.cpu.impl:CpuQkv4"
+
+[impl.constraints]
+bits = 4

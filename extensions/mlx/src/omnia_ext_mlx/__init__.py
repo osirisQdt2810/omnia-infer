@@ -5,8 +5,10 @@ the mlx engine's own venv; the engine launches every model through it
     runtime/          the launcher, the loader patch, the registry, the engine-side base
     system/           whether it may run here (Metal, the tested mlx)
     patch/            version-guarded patches and their guard (the served name; tested.py)
-    ops/<op>/         one kernels op bound to mlx (qmv4: the quantised linear's layer)
-    models/<family>/  a model family's wiring of ops (qwen3: qmv4 on its MLP only)
+    ops/<op>/         one kernels op bound to mlx (qmv4: the quantised linear's layer; the
+                      fused decode ops qkv4, qkrope, qmvadd4, qmlp4)
+    models/<family>/  a model family's wiring of ops (qwen3: the fused decode step; qmv4 on
+                      its MLP only)
 
 This module is the entry point only: :func:`main`.
 """

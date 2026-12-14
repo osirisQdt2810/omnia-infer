@@ -1,0 +1,34 @@
+# qkrope: one decode row's query and key heads, each normalised over its head dim and rotated,
+#   q'[h] = rope(rms_norm(q[h], q_weight, eps), offset),  k'[h] likewise with k_weight,
+# RoPE in its non-traditional form (the halves of a head rotate together), at position
+# `offset * scale` with frequencies base ** (-i / (d / 2)). One launch instead of the stock four
+# (two norms, two RoPEs). The reference is reference.py; the cases and tolerances are spec.py's.
+
+[op]
+name = "qkrope"
+summary = "per-head RMSNorm of q and k, then RoPE at one position (decode), in one launch"
+# q is (m, hq * d), k (m, hk * d); q' is (m, hq, 1, d), k' (m, hk, 1, d): the heads-first layout
+# the attention reads.
+dims = ["m", "hq", "hk", "d"]
+dtypes = ["bfloat16", "float16", "float32"]
+
+[[impl]]
+name = "metal_v1"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 100
+entry = "impls.metal.impl:MetalQkrope"
+
+[impl.constraints]
+m = 1
+# A head's norm in MLX's single-simdgroup order (bit-identical to the stock rms_norm and RoPE).
+d = [64, 128]
+
+[[impl]]
+name = "cpu_ref"
+backend = "cpu"
+archs = ["any"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 10
+entry = "impls.cpu.impl:CpuQkrope"

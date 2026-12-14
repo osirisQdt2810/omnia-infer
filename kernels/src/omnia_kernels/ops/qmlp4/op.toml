@@ -1,0 +1,41 @@
+# qmlp4: one decode row's gated MLP block with its norm and residual,
+#   y = h + down(silu(gate(n)) * up(n)),   n = rms_norm(h, norm_weight, eps),
+# gate, up and down 4-bit in MLX's affine layout (qmv4's op.toml). Two launches instead of the
+# stock seven (norm, gate, up, silu, multiply, down, add). The reference is reference.py; the
+# cases and tolerances are spec.py's.
+
+[op]
+name = "qmlp4"
+summary = "4-bit gated MLP block (norm, gate/up, SiLU x mul, down, residual) of a decode row"
+# h and y are (m, k); gate and up are (n, k / 8) uint32, down (k, n / 8).
+dims = ["m", "n", "k"]
+params = ["bits", "group_size"]
+dtypes = ["bfloat16", "float16", "float32"]
+
+[[impl]]
+name = "metal_v1"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 100
+entry = "impls.metal.impl:MetalQmlp4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# MLX's single-row rms_norm (k up to 4096) and qmv_fast orders, so the result is bit-identical
+# to the stock ops: 512-value blocks of every row, whole threadgroups of rows.
+k = { multiple_of = 512, max = 4096 }
+n = { multiple_of = 512 }
+
+[[impl]]
+name = "cpu_ref"
+backend = "cpu"
+archs = ["any"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 10
+entry = "impls.cpu.impl:CpuQmlp4"
+
+[impl.constraints]
+bits = 4
