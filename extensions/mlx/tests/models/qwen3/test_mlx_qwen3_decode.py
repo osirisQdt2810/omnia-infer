@@ -1,5 +1,5 @@
 """``Qwen3FusedDecode``, the optimisation ``qwen3.fused_decode``: every decoder layer becomes a
-``FusedDecoderBlock`` and the tied lm_head runs qmv4; prompts keep mlx-lm's path; with the exact
+``FusedDecoderBlock``; prompts keep mlx-lm's path; with the exact
 kernels a small Qwen3's greedy decode and its logits are bit-identical to stock, with the
 default ones its logits agree to bf16 rounding."""
 
@@ -30,8 +30,7 @@ class _Recorder:
 
 
 def _recorders():
-    return {"qmv4": _Recorder([(1, 1, 256)]),
-            "qkv4": _Recorder([(1, 1, 512), (1, 1, 256), (1, 1, 256)]),
+    return {"qkv4": _Recorder([(1, 1, 512), (1, 1, 256), (1, 1, 256)]),
             "qkrope": _Recorder([(1, 4, 1, 128), (1, 2, 1, 128)]),
             "qmvadd4": _Recorder([(1, 1, 512)]), "qmlp4": _Recorder([(1, 1, 512)])}
 
@@ -42,16 +41,14 @@ def test_it_registers_itself_with_the_four_fused_ops():
     assert [type(extension) for extension in found] == [Qwen3FusedDecode]
 
 
-def test_every_decoder_layer_and_the_lm_head_are_swapped_keeping_the_parameters():
+def test_every_decoder_layer_is_swapped_keeping_the_parameters():
     from mlx.utils import tree_flatten
-    from omnia_ext_mlx.ops.qmv4.embedding import ExtQuantizedEmbedding
 
     model = qwen3_model()
     before = dict(tree_flatten(model.parameters()))
 
-    assert Qwen3FusedDecode().swap(model, OpDispatcher(_recorders())) == 3
+    assert Qwen3FusedDecode().swap(model, OpDispatcher(_recorders())) == 2
     assert all(isinstance(block, FusedDecoderBlock) for block in model.layers)
-    assert isinstance(model.model.embed_tokens, ExtQuantizedEmbedding)
     after = dict(tree_flatten(model.parameters()))
     assert sorted(after) == sorted(before)
     assert all(after[name] is before[name] for name in before)
@@ -73,7 +70,7 @@ def test_a_decode_row_runs_the_fused_ops_and_a_prompt_the_stock_layer():
     mx.eval(model(mx.array([[1, 2, 3]]), cache=cache))
     assert all(k.calls == 0 for k in kernels.values())
     mx.eval(model(mx.array([[4]]), cache=cache))
-    assert [k.calls for k in kernels.values()] == [1, 1, 1, 1, 1]
+    assert [k.calls for k in kernels.values()] == [1, 1, 1, 1]
     assert cache[0].offset == 4
 
 
@@ -121,7 +118,7 @@ def test_the_default_kernels_agree_with_stock_teacher_forced():
     from mlx_lm.models.cache import make_prompt_cache
 
     stock, fused = qwen3_model(seed=3), qwen3_model(seed=3)
-    assert Qwen3FusedDecode().swap(fused, real_dispatcher()) == 3
+    assert Qwen3FusedDecode().swap(fused, real_dispatcher()) == 2
     tokens, stock_logits = _greedy(stock)
 
     cache = make_prompt_cache(fused)

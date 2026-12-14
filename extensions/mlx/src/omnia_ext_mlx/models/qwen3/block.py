@@ -2,11 +2,12 @@
 ops; anything else (a prompt, a batch, no cache) runs mlx-lm's own layer (D41).
 
 Its decode step follows mlx-lm 0.30.2's ``qwen3.TransformerBlock`` and ``Attention`` (the
-loader patch that installs it is guarded by that version) with four launches in place of 16
-stock ops: qkv4 (the input norm, q, k, v), qkrope (the q and k norms, RoPE), the stock cache
-update and attention, qmvadd4 (o_proj and the residual), qmlp4 (the post-attention norm, the
-MLP and the residual; two launches). A part whose binding is None runs stock. Every fused op
-is bit-identical to the stock ops it replaces, so greedy output is unchanged.
+loader patch that installs it is guarded by that version), with seven launches in place of 16
+stock ops: qkv4 (the input norm, then q, k and v in one), qkrope (the q and k norms and RoPE),
+the stock cache update and attention, qmvadd4 (o_proj and the residual), qmlp4 (the
+post-attention norm, gate/up/SiLU x mul in one, then down and the residual). A part whose
+binding is None runs stock. The default kernels agree with the stock ops to bf16 rounding; with
+``exact`` (``qwen3.fused_decode``'s option) they are bit-identical, so greedy output is too.
 
     FusedDecoderBlock  ``wrap(block, dispatcher)`` -> the block or None
 """
