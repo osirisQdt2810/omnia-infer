@@ -58,3 +58,9 @@ def test_the_real_kernel_is_bit_identical_to_the_stock_norms_and_rope(offset):
     sq = rope(q_norm(q.reshape(1, 1, 4, 128)).transpose(0, 2, 1, 3), offset=offset)
     sk = rope(k_norm(k.reshape(1, 1, 2, 128)).transpose(0, 2, 1, 3), offset=offset)
     assert mx.array_equal(oq, sq).item() and mx.array_equal(ok, sk).item()
+
+
+def test_a_batch_cache_s_one_element_offset_becomes_a_scalar():
+    position = QkropeBinding.position(mx.array([7], dtype=mx.int32))
+
+    assert position.shape == () and position.item() == 7

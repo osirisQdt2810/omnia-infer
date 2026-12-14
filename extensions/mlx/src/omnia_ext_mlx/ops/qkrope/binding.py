@@ -42,16 +42,21 @@ class QkropeBinding:
         kernel = dispatcher.kernel(cls.OP, dtype, (1, heads, kv_heads, head_dim), {})
         return cls(q_norm, k_norm, rope, head_dim, kernel) if kernel is not None else None
 
-    def __call__(self, q: Any, k: Any, offset: int) -> tuple[Any, Any]:
-        """q and k of one row (``(1, 1, heads * d)``), normalised and rotated at ``offset``:
-        ``(1, heads, 1, d)`` each."""
+    def __call__(self, q: Any, k: Any, offset: Any) -> tuple[Any, Any]:
+        """q and k of one row (``(1, 1, heads * d)``), normalised and rotated at ``offset`` (a
+        cache's: an int, or a batch cache's one-element array): ``(1, heads, 1, d)`` each."""
         return self._kernel(q, k, self._q_norm.weight, self._k_norm.weight,
                             self.position(offset), eps=self._q_norm.eps, base=self._rope.base,
                             scale=self._rope.scale, d=self._d)
 
     @classmethod
-    def position(cls, offset: int) -> Any:
-        """``offset`` as a scalar int32 array, made once per new value."""
+    def position(cls, offset: Any) -> Any:
+        """``offset`` as a scalar int32 array: an int's made once per new value; a batch
+        cache's one-element array (mlx-lm's server batches even one stream) reshaped."""
+        if not isinstance(offset, int):
+            import mlx.core as mx
+
+            return offset.reshape(()).astype(mx.int32)
         last, array = cls._position
         if last != offset or array is None:
             import mlx.core as mx

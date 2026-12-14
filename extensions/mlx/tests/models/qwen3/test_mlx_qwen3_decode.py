@@ -133,3 +133,22 @@ def test_exact_picks_the_bit_identical_implementations():
 
     assert chosen == EXACT
     assert Qwen3FusedDecode().override({"qwen3.fused_decode": {"exact": "yes"}}) == {}
+
+
+def test_a_batch_of_one_decodes_like_stock_through_mlx_lm_s_batch_cache():
+    """mlx-lm's server batches even a single stream (BatchKVCache: an array offset, a mask)."""
+    from mlx_lm.models.cache import BatchKVCache
+
+    stock, fused = qwen3_model(seed=4), qwen3_model(seed=4)
+    assert Qwen3FusedDecode().swap(fused, real_dispatcher(EXACT)) == 2
+
+    def run(model):
+        cache = [BatchKVCache([0]) for _ in model.layers]
+        logits = model(mx.array([[5, 17, 42, 99, 3]]), cache=cache)[:, -1]
+        rows = []
+        for _ in range(8):
+            logits = model(mx.argmax(logits, axis=-1)[:, None], cache=cache)[:, -1]
+            rows.append(logits)
+        return mx.concatenate(rows)
+
+    assert mx.array_equal(run(fused), run(stock)).item()

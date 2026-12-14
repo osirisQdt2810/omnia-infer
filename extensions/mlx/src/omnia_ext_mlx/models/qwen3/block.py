@@ -68,6 +68,8 @@ class FusedDecoderBlock(TransformerBlock):
         b, length, _ = x.shape
         if b * length != 1 or cache is None or x.dtype != self._dtype:
             return super().__call__(x, mask, cache)
+        # mlx-lm's server runs even one stream through its batch generator: a BatchKVCache, whose
+        # offset is a one-element array, and a mask the attention takes as it is.
         attn = self.self_attn
         if self._qkv is not None:
             queries, keys, values = self._qkv(x)
