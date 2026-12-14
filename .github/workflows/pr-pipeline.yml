@@ -87,6 +87,49 @@ jobs:
       - name: Check
         run: omnia-infer deps check
 
+  kernels:
+    name: Kernels and extensions (${{ matrix.os }})
+    # kernels/ (the op library) and extensions/<engine>/ (docs/architecture.md D41): every op's
+    # implementations against its reference and the extensions' guards, with fakes where the
+    # engine is absent; Ubuntu runs the vLLM skeleton's tests, macOS the mlx extension's with
+    # the mlx lock installed (its Metal tests skip on a runner without a Metal device: the log
+    # says whether they ran). Then our wheels are rebuilt and compared with their manifest rows.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            pip install --require-hashes --no-deps -r src/omnia_infer/inference/engines/locks/mlx/macos-arm64-metal.txt
+          fi
+          pip install numpy pytest pytest-asyncio pytest-timeout
+      - name: Tests
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            python -c "import mlx.core as mx; print('Metal tests:', 'run' if mx.metal.is_available() else 'skipped (no Metal device on this runner)')"
+            python -m pytest -q -rs kernels extensions/mlx/tests
+          else
+            python -m pytest -q -rs kernels extensions/vllm/tests
+          fi
+      - name: Our wheels are the manifest's
+        # Reproducible builds (scripts/build_wheels.py): a changed source changes a wheel's
+        # sha256, and its row (with the release its URL names) must say so.
+        run: python scripts/build_wheels.py
+
   test:
     name: Tests (${{ matrix.os }}, py${{ matrix.python-version }})
     needs: plan
@@ -446,13 +489,14 @@ jobs:
 
   merge:
     name: Auto-merge
-    needs: [test, deps, contracts, go-agent, kv-native, go-gateway, review]
+    needs: [test, deps, kernels, contracts, go-agent, kv-native, go-gateway, review]
     # Explicit results, not the implicit success(): a skipped job inside the review (the Claude
     # review when the chain does not name it) must not skip this one.
     if: >-
       ${{ !cancelled()
           && needs.test.result == 'success'
           && needs.deps.result == 'success'
+          && needs.kernels.result == 'success'
           && needs.contracts.result == 'success'
           && needs.go-agent.result == 'success'
           && needs.kv-native.result == 'success'

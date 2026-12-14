@@ -29,6 +29,7 @@ EXEMPT = {
     "server/api/routes/*/*.py": "a router, one module each",
     "server/services/jobs/*.py": "a job step, one module each",
     "inference/serving/routing/*/*.py": "a router filter, scorer or picker, one module each",
+    "workers/*/pins.py": "a worker's pin table, generated from the manifest (D39)",
 }
 
 

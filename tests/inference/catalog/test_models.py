@@ -47,3 +47,40 @@ def test_a_hugging_face_asset_goes_to_its_folder_when_given_one():
     assert apart.url == plain.url == (
         f"https://huggingface.co/org/repo/resolve/{'a' * 40}/config.json")
     assert apart.name == "config.json"
+
+
+def test_every_variant_s_extensions_name_ops_of_the_kernels_registry():
+    """An op a variant turns on (D41) is declared in ``kernels/src/omnia_kernels/ops/<op>/
+    op.toml``: the engine's
+    launcher would refuse an unknown one at start-up."""
+    import sys
+    from pathlib import Path
+
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:  # pragma: no cover - 3.10 only
+        import tomli as tomllib
+
+    ops_root = Path(__file__).resolve().parents[3] / "kernels/src/omnia_kernels/ops"
+    declared = {tomllib.loads(path.read_text(encoding="utf-8"))["op"]["name"]
+                for path in ops_root.glob("*/op.toml")}
+    named = {(variant.engine, op) for model in ModelCatalog().models()
+             for variant in model.variants for op in variant.extensions}
+
+    assert "qmv4" in declared
+    assert {op for _, op in named} <= declared
+    assert {engine for engine, _ in named} <= {"mlx"}, "only the mlx engine has an extension"
+
+
+def test_a_variant_s_additional_config_names_optimisations_of_its_own_ops():
+    """``additional_config`` is per model (D41): one table per optimisation it names, an op's
+    own binding (an op of its ``extensions``) or a model family's wiring
+    (``<family>.<what>``), and only with ops to run; the engine's extension resolves the ids
+    and warns about unknown ones and unknown keys at its start."""
+    for model in ModelCatalog().models():
+        for variant in model.variants:
+            config = dict(variant.additional_config)
+            assert not config or variant.extensions, (model.id, "options without ops")
+            for key, table in config.items():
+                assert key in variant.extensions or "." in key, (model.id, key)
+                assert isinstance(table, dict), (model.id, key)

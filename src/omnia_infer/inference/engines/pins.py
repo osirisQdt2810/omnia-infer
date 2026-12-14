@@ -1,12 +1,17 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
-(D39). The engines' upstream pins: llama.cpp's archives (``[[binary]]``),
-the shared CUDA libraries (upstream ``[[wheel]]`` rows) and the python-build-standalone
-builds (``[[python]]``); and the native gateway worker's binaries (``[[artifact]]``, 1.1).
+(D39). The engines' pins: llama.cpp's archives (``[[binary]]``), the shared
+CUDA libraries (upstream ``[[wheel]]`` rows), the python-build-standalone builds
+(``[[python]]``), our own wheels by the engine they are installed into (enabled ``[[wheel]]``
+rows of origin ``ours``), the native gateway worker's binaries and our other artifacts
+(``[[artifact]]``, 1.1) and the source tarballs (``[[source]]``).
 
     BINARIES        id -> BinaryRequirement
     GPU_LIBS        id -> GpuLibsRequirement
     PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
     GATEWAY_WORKER  platform (<os>-<arch>) -> PinnedArtifact
+    EXTENSIONS      engine -> its ExtensionRequirements, by id
+    ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
+    SOURCES         id -> (url, size, sha256)
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from typing import Mapping
 
 from omnia_infer.inference.engines.requirements import (
     BinaryRequirement,
+    ExtensionRequirement,
     GpuLibsRequirement,
     PinnedArtifact,
 )
@@ -162,4 +168,27 @@ GATEWAY_WORKER: Mapping[str, PinnedArtifact] = MappingProxyType({
             "gateway-worker-1.1.0-windows-amd64.exe",
             "f673c7ca53c28d1c90e459e981b9c6604bdc3984e20299aa08c85f797a3922f2",
             11663872),
+})
+
+EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = MappingProxyType({
+    "mlx": (
+        ExtensionRequirement(
+            "omnia-ext-mlx",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
+            "omnia_ext_mlx-1.1.0-py3-none-any.whl",
+            "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
+            14798),
+        ExtensionRequirement(
+            "omnia-kernels",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
+            "omnia_kernels-1.1.0-py3-none-any.whl",
+            "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
+            23717),
+    ),
+})
+
+ARTIFACTS: Mapping[str, tuple[str, int, str]] = MappingProxyType({
+})
+
+SOURCES: Mapping[str, tuple[str, int, str]] = MappingProxyType({
 })

@@ -1,9 +1,11 @@
 """``EngineInstaller``: a pinned archive is fetched at its exact byte size, one progress bar
-covers the whole plan (weighted by each step's size, never back), and a cancel stops the plan
-before its next step."""
+covers the whole plan (weighted by each step's size, never back), a cancel stops the plan
+before its next step, and an extension wheel is fetched (or taken from the artifacts folder,
+with the pinned sha256 only) then pip-installed with its hash (D41)."""
 
 from __future__ import annotations
 
+import hashlib
 import sys
 from pathlib import Path
 
@@ -12,13 +14,15 @@ import pytest
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.engines.requirements import (
     BinaryRequirement,
+    ExtensionRequirement,
     GpuLibsRequirement,
     InstallPlan,
     PythonRequirement,
 )
 from omnia_infer.inference.install import engine as engine_module
 from omnia_infer.inference.install.engine import EngineInstaller
-from omnia_infer.inference.install.env.builder import EnvBuildCancelled
+from omnia_infer.inference.install.env.builder import EnvBuildCancelled, EnvBuilder
+from omnia_infer.inference.install.fetch.pinned import FetchError
 
 _ENV = Environment(Platform("linux", "x86_64", "cuda"), MemoryModel("discrete", 24576))
 
@@ -90,3 +94,70 @@ def test_a_cancel_stops_before_the_next_step(tmp_path):
     with pytest.raises(EnvBuildCancelled):
         _installer(tmp_path, fetch).install("llamacpp", plan, _ENV, cancelled=lambda: True)
     assert fetch.assets == []
+
+
+class RecordingPip:
+    """Records each ``pip install`` it is asked for, with the requirements file's text."""
+
+    def __init__(self):
+        self.installs = []
+
+    def install(self, python, lock_file, *, cwd=None, progress=None, cancelled=None):
+        self.installs.append((python, Path(lock_file).read_text(encoding="utf-8")))
+
+
+_WHEEL = b"a wheel's bytes"
+_EXT = ExtensionRequirement("omnia-ext-mlx", "https://x/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl",
+                            hashlib.sha256(_WHEEL).hexdigest(), len(_WHEEL))
+
+
+def _with_pip(tmp_path, fetch, pip, artifacts=None) -> EngineInstaller:
+    return EngineInstaller(tmp_path / "home", tmp_path / "models", "0.7.0", tmp_path / "src",
+                           fetch=fetch, provisioner=InstantProvisioner(),
+                           env_builder=EnvBuilder(pip_runner=pip), artifacts_dir=artifacts)
+
+
+class TestExtensions:
+    def test_a_wheel_is_fetched_then_installed_with_its_hash_into_the_engine_venv(self,
+                                                                                tmp_path):
+        fetch, pip = RecordingFetch(), RecordingPip()
+
+        env = _with_pip(tmp_path, fetch, pip).install("mlx", InstallPlan((_EXT,)), _ENV)
+
+        (asset,) = fetch.assets
+        assert (asset.url, asset.size, asset.sha256) == (_EXT.url, _EXT.wheel_bytes, _EXT.sha256)
+        ((python, requirements),) = pip.installs
+        wheel = tmp_path / "home" / "engines" / "mlx" / "download" / _EXT.filename
+        assert requirements == (f"omnia-ext-mlx @ {wheel.resolve().as_uri()} "
+                                f"--hash=sha256:{_EXT.sha256}\n")
+        assert python.parent.parent == env.root
+
+    def test_the_artifacts_folder_is_read_first(self, tmp_path):
+        artifacts = tmp_path / "artifacts"
+        artifacts.mkdir()
+        (artifacts / _EXT.filename).write_bytes(_WHEEL)
+        fetch, pip = RecordingFetch(), RecordingPip()
+
+        _with_pip(tmp_path, fetch, pip, artifacts).install("mlx", InstallPlan((_EXT,)), _ENV)
+
+        wheel = tmp_path / "home" / "engines" / "mlx" / "download" / _EXT.filename
+        assert wheel.read_bytes() == _WHEEL and len(pip.installs) == 1
+
+    def test_an_artifact_of_another_sha256_is_refused(self, tmp_path):
+        artifacts = tmp_path / "artifacts"
+        artifacts.mkdir()
+        (artifacts / _EXT.filename).write_bytes(b"another build")
+        pip = RecordingPip()
+
+        with pytest.raises(FetchError, match="is not the pinned"):
+            _with_pip(tmp_path, RecordingFetch(), pip, artifacts).install(
+                "mlx", InstallPlan((_EXT,)), _ENV)
+        assert pip.installs == []
+
+    def test_the_artifacts_folder_comes_from_its_environment_variable(self, tmp_path,
+                                                                      monkeypatch):
+        monkeypatch.setenv(EngineInstaller.ARTIFACTS_ENV, str(tmp_path / "a"))
+
+        installer = EngineInstaller(tmp_path / "h", tmp_path / "m", "0.7.0", tmp_path / "s")
+
+        assert installer._artifacts_dir == tmp_path / "a"

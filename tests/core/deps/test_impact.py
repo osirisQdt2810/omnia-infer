@@ -118,4 +118,4 @@ def test_the_codebase_resolves_modules_tests_and_jobs(codebase):
     assert codebase.module_file("omnia_infer.inference.engines.text.mlx") is not None
     assert codebase.module_file("omnia_infer.nothing") is None
     assert codebase.tests_of("omnia_infer") == ()
-    assert codebase.ci_jobs() == frozenset({"test", "locks"})
+    assert codebase.ci_jobs() == frozenset({"test", "locks", "kernels"})

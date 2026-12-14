@@ -1,0 +1,21 @@
+# omnia-kernels: the op library (docs/architecture.md §6.12, D41), a pure-Python wheel whose
+# package data are the Metal sources. Installed into an engine's own venv (never the gateway's)
+# by its manifest row (deploy/deps/manifest.toml, `[[wheel]] origin = "ours"`), which pins this
+# wheel's sha256: the build is reproducible (hatchling pinned, SOURCE_DATE_EPOCH fixed by CI), so
+# a change here changes that sha256 and CI says so.
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "omnia-kernels"
+version = "1.1.0"
+description = "Omnia's op library: kernels an engine loads through its own extension points"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["numpy", "tomli>=2; python_version < '3.11'"]
+
+[tool.hatch.build.targets.wheel]
+# The import package with its op folders (op.toml, Metal sources); tests/ and bench/ stay out.
+packages = ["src/omnia_kernels"]
+exclude = ["__pycache__", "*.pyc"]

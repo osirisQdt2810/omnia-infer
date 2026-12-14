@@ -114,6 +114,13 @@ class ModelVariant:
     #: A text variant's cost per token (1.1, D40); None: no speed estimate, ``fit.viable``
     #: decides.
     cost: Optional[ModelCost] = None
+    #: Ops from ``kernels/`` this variant runs through its engine's extension (D41): the
+    #: extension's wheels are in the engine's install plan, and the launch names them.
+    extensions: tuple[str, ...] = ()
+    #: Their options, one table per op of :attr:`extensions` (``{"qmv4": {"impl":
+    #: "metal_v1"}}``, in the spirit of vLLM's ``--additional-config``): each optimisation
+    #: reads only its own table; an unknown key is warned about where it runs.
+    additional_config: Mapping[str, Any] = dataclasses.field(default_factory=dict)
 
     @property
     def size(self) -> int:

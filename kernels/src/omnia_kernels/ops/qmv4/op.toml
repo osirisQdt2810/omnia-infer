@@ -1,0 +1,40 @@
+# qmv4: y = x @ dequantize(w).T for one row of x (a decode step), w 4-bit in MLX's affine
+# layout: eight 4-bit values per uint32, lowest bits first; one scale and one bias per group of
+# `group_size` values along k; w = scale * q + bias. The reference is reference.py; the cases,
+# tolerances and the bytes each case moves are spec.py's.
+
+[op]
+name = "qmv4"
+summary = "4-bit quantised matrix-vector product (decode GEMV), MLX's affine layout"
+# The shape a call is selected on: x is (m, k), w is (n, k / 8) uint32, y is (m, n).
+dims = ["m", "n", "k"]
+params = ["bits", "group_size"]
+dtypes = ["bfloat16", "float16", "float32"]
+
+[[impl]]
+name = "metal_v1"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 100
+entry = "impls.metal.impl:MetalQmv4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# A thread reads 16 or 32 values of a row at a time (within one group), and a threadgroup
+# writes 2 or 4 whole rows.
+k = { multiple_of = 32 }
+n = { multiple_of = 4 }
+
+[[impl]]
+name = "cpu_ref"
+backend = "cpu"
+archs = ["any"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 10
+entry = "impls.cpu.impl:CpuQmv4"
+
+[impl.constraints]
+bits = 4

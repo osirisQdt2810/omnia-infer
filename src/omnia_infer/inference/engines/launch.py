@@ -50,6 +50,11 @@ class ServedModel:
     server_args: tuple[str, ...] = ()
     #: ``[models.options]``-shaped overrides, read by the resolved engine's own ``Options``.
     options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+    #: Ops from ``kernels/`` the resolved variant turns on (D41), through the engine's own
+    #: extension, and their options (its ``additional_config``); never on the agent wire: the
+    #: launch argv already says both (D14).
+    extensions: tuple[str, ...] = ()
+    additional_config: Mapping[str, Any] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass(frozen=True)

@@ -1,13 +1,15 @@
 """``PinsRenderer``: the Python source of the modules generated from the manifest (D39).
 
-Three modules, each the exact text ``omnia-infer deps generate`` writes and ``deps check``
-compares: the engines' upstream pins and the native gateway worker's own binaries
-(``inference/engines/pins.py``), every model's weights
-(``inference/catalog/entries/weights.py``) and Kokoro's pin tables
-(``workers/tts/pins.py``, where a worker can read them); and, since 1.1 (D43), the Rust
-toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``). Deterministic: rows are
-sorted by id, so the same manifest gives the same bytes whatever order its rows are written in;
-a row's own files keep their order (a variant's assets are listed in it).
+Each module is the exact text ``omnia-infer deps generate`` writes and ``deps check`` compares:
+the engines' pins (``inference/engines/pins.py``: upstream archives and wheels, our own wheels
+by engine, the native gateway worker's binaries and our other artifacts, the source
+tarballs), every model's weights (``inference/catalog/entries/weights.py``), Kokoro's and
+MiniLM's pin tables (``workers/tts/pins.py``, ``workers/embeddings/pins.py``, where a worker can
+read them), for each of our wheels with ``tested_with``,
+``<source>/src/<import package>/patch/tested.py`` (its version guard's table, D41), and the
+Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``, D43). Deterministic:
+rows are sorted by id, so the same manifest gives the same bytes whatever order its rows are
+written in; a row's own files keep their order (a variant's assets are listed in it).
 """
 
 from __future__ import annotations
@@ -21,10 +23,13 @@ from omnia_infer.core.deps.manifest import (
     Entry,
     Manifest,
     ManifestError,
+    PinnedFile,
     PythonBuild,
+    SourceTarball,
     ToolRow,
     WeightsRow,
     WheelFile,
+    package_name,
 )
 
 _WIDTH = 100
@@ -76,36 +81,57 @@ class PinsRenderer:
     ENGINES: ClassVar[str] = "src/omnia_infer/inference/engines/pins.py"
     WEIGHTS: ClassVar[str] = "src/omnia_infer/inference/catalog/entries/weights.py"
     TTS: ClassVar[str] = "src/omnia_infer/workers/tts/pins.py"
+    EMBEDDINGS: ClassVar[str] = "src/omnia_infer/workers/embeddings/pins.py"
     RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
-    #: Every generated file (repository path) -> what it holds.
+    #: Every generated file (repository path) -> what it holds; each of our wheels with
+    #: ``tested_with`` adds its own ``tested.py`` (:meth:`generated_paths`).
     GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines", WEIGHTS: "weights",
-                                              TTS: "tts", RUST: "rust"}
+                                              TTS: "tts", EMBEDDINGS: "embeddings",
+                                              RUST: "rust"}
     #: The weights rows ``workers/tts/pins.py`` is rendered from.
     KOKORO_MODEL: ClassVar[str] = "kokoro-82m/model"
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
     #: The ``[[artifact]]`` rows rendered as ``GATEWAY_WORKER``: those built from this folder.
     GATEWAY_WORKER_SOURCE: ClassVar[str] = "native/go/gateway-worker"
+    #: The weights row ``workers/embeddings/pins.py`` is rendered from.
+    MINILM: ClassVar[str] = "all-minilm-l6-v2/onnx"
 
     def render(self, manifest: Manifest) -> Mapping[str, str]:
         """Every generated file's exact text, by repository path."""
         sections: dict[str, Callable[[Manifest], str]] = {
             "engines": self._engines, "weights": self._weights, "tts": self._tts,
-            "rust": self._rust}
-        return {path: sections[section](manifest) for path, section in self.GENERATED.items()}
+            "embeddings": self._embeddings, "rust": self._rust}
+        rendered = {path: sections[section](manifest)
+                    for path, section in self.GENERATED.items()}
+        for row in self._tested_wheels(manifest):
+            rendered[self.tested_path(row)] = self._tested(row)
+        return rendered
+
+    def generated_paths(self, manifest: Manifest) -> frozenset[str]:
+        """Every file :meth:`render` writes for ``manifest``."""
+        return frozenset({*self.GENERATED,
+                          *(self.tested_path(row) for row in self._tested_wheels(manifest))})
+
+    @staticmethod
+    def tested_path(row: WheelFile) -> str:
+        """Where one of our wheels' version table is rendered, beside its version guard:
+        ``<source>/src/<import package>/patch/tested.py``."""
+        return f"{row.source.rstrip('/')}/src/{row.package}/patch/tested.py"
 
     def modules_of(self, entry: Entry) -> tuple[str, ...]:
-        """The generated modules (dotted) ``entry`` is rendered into; none for a lock or a
-        row no module holds yet (a tool, our own wheels, other artifacts, sources)."""
+        """The generated modules (dotted) of the package ``entry`` is rendered into; none for a
+        lock or a tool (an extension's own ``tested.py`` is no module of the package: a row
+        names the tests it reaches in its ``used_by``)."""
         paths: list[str] = []
-        if isinstance(entry, (PythonBuild, BinaryArchive)) or (
-                isinstance(entry, WheelFile) and entry.origin == "upstream") or (
-                isinstance(entry, ArtifactFile)
-                and entry.source == self.GATEWAY_WORKER_SOURCE):
+        if isinstance(entry, (PythonBuild, BinaryArchive, WheelFile, ArtifactFile,
+                              SourceTarball)):
             paths.append(self.ENGINES)
         if isinstance(entry, WeightsRow):
             paths.append(self.WEIGHTS)
             if entry.id in (self.KOKORO_MODEL, self.KOKORO_VOICES):
                 paths.append(self.TTS)
+            if entry.id == self.MINILM:
+                paths.append(self.EMBEDDINGS)
         return tuple(path[len("src/"):-len(".py")].replace("/", ".") for path in paths)
 
     # -- native/rust/kv-keys/rust-toolchain.toml -------------------------------------------
@@ -124,21 +150,26 @@ class PinsRenderer:
     # -- inference/engines/pins.py ---------------------------------------------------------
 
     def _engines(self, manifest: Manifest) -> str:
-        lines = ['"""' + _GENERATED + " The engines' upstream pins: llama.cpp's archives "
-                 "(``[[binary]]``),\nthe shared CUDA libraries (upstream ``[[wheel]]`` rows) "
-                 "and the python-build-standalone\nbuilds (``[[python]]``); and the native "
-                 "gateway worker's binaries (``[[artifact]]``, 1.1).",
+        lines = ['"""' + _GENERATED + " The engines' pins: llama.cpp's archives "
+                 "(``[[binary]]``), the shared\nCUDA libraries (upstream ``[[wheel]]`` rows), "
+                 "the python-build-standalone builds\n(``[[python]]``), our own wheels by the "
+                 "engine they are installed into (enabled ``[[wheel]]``\nrows of origin "
+                 "``ours``), the native gateway worker's binaries and our other artifacts\n"
+                 "(``[[artifact]]``, 1.1) and the source tarballs (``[[source]]``).",
                  "",
                  "    BINARIES        id -> BinaryRequirement",
                  "    GPU_LIBS        id -> GpuLibsRequirement",
                  "    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, "
                  "size, sha256)})",
                  "    GATEWAY_WORKER  platform (<os>-<arch>) -> PinnedArtifact",
+                 "    EXTENSIONS      engine -> its ExtensionRequirements, by id",
+                 "    ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]",
+                 "    SOURCES         id -> (url, size, sha256)",
                  '"""', "", "from __future__ import annotations", "",
                  "from types import MappingProxyType", "from typing import Mapping", "",
                  "from omnia_infer.inference.engines.requirements import (",
-                 "    BinaryRequirement,", "    GpuLibsRequirement,", "    PinnedArtifact,", ")",
-                 "",
+                 "    BinaryRequirement,", "    ExtensionRequirement,", "    GpuLibsRequirement,",
+                 "    PinnedArtifact,", ")", "",
                  "BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({"]
         for row in sorted(manifest.of_kind(BinaryArchive), key=lambda r: r.id):
             lines.append(f"    {_q(row.id)}:")
@@ -168,6 +199,15 @@ class PinsRenderer:
             lines.extend(_call("PinnedArtifact", [_q(row.version), _q(row.url), _q(row.sha256),
                                                   str(row.size)], 8))
         lines += ["})", ""]
+        lines += self._extensions(manifest)
+        others = [row for row in manifest.of_kind(ArtifactFile)
+                  if row.source != self.GATEWAY_WORKER_SOURCE]
+        for name, rows in (("ARTIFACTS", others), ("SOURCES", manifest.of_kind(SourceTarball))):
+            lines += ["", f"{name}: Mapping[str, tuple[str, int, str]] = MappingProxyType({{"]
+            for row in sorted(rows, key=lambda r: r.id):
+                lines += self._pinned(row)
+            lines.append("})")
+        lines.append("")
         return "\n".join(lines)
 
     def _gateway_workers(self, manifest: Manifest) -> list[tuple[str, ArtifactFile]]:
@@ -185,6 +225,30 @@ class PinsRenderer:
                                     f"{row.platforms[0]}")
             by_platform[row.platforms[0]] = row
         return sorted(by_platform.items())
+
+    def _extensions(self, manifest: Manifest) -> list[str]:
+        by_engine: dict[str, list[WheelFile]] = {}
+        for row in sorted(manifest.of_kind(WheelFile), key=lambda r: r.id):
+            if row.origin == "ours" and row.enabled:
+                for ref in row.install_into:
+                    by_engine.setdefault(ref.partition(":")[2], []).append(row)
+        lines = ["EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = "
+                 "MappingProxyType({"]
+        for engine in sorted(by_engine):
+            lines.append(f"    {_q(engine)}: (")
+            for row in by_engine[engine]:
+                lines.extend(_call("ExtensionRequirement", [_q(row.id), _q(row.url),
+                                                            _q(row.sha256), str(row.size)], 8))
+            lines.append("    ),")
+        lines.append("})")
+        return lines
+
+    @staticmethod
+    def _pinned(row: PinnedFile) -> list[str]:
+        lines = [f"    {_q(row.id)}: ("]
+        lines.extend(_literal(row.url, 8))
+        lines.append(f"        {row.size}, {_q(row.sha256)}),")
+        return lines
 
     @staticmethod
     def _python_minors(manifest: Manifest):
@@ -308,3 +372,49 @@ class PinsRenderer:
         if len(line) <= _WIDTH:
             return [line]
         return [f"    {_q(key)}: ({size},", f"{' ' * (len(_q(key)) + 7)}{_q(sha256)}),"]
+
+    # -- workers/embeddings/pins.py --------------------------------------------------------
+
+    def _embeddings(self, manifest: Manifest) -> str:
+        row = manifest.entry(f"weights:{self.MINILM}")
+        assert isinstance(row, WeightsRow)
+        if not row.repo or row.folder:
+            raise ManifestError(f"{row.ref}: MiniLM's files come from one repo, at its model "
+                                "folder's root (no folder)")
+        lines = ['"""' + _GENERATED + " all-MiniLM-L6-v2's pin table, from the "
+                 f"``{self.MINILM}`` weights row:\nthe gateway's catalog fetches the files "
+                 "(``install/fetch``); the sentence worker verifies\nwhat is on disk.",
+                 "",
+                 "    EMBEDDING_MODEL_FILES   ``path -> (bytes, sha256)``, its own ONNX export",
+                 '"""', "", "from __future__ import annotations", "",
+                 "EMBEDDING_MODEL_FILES: dict[str, tuple[int, str]] = {"]
+        for file in row.files:
+            lines.extend(self._pair(file.path, file.size, file.sha256))
+        lines += ["}", ""]
+        return "\n".join(lines)
+
+    # -- <source>/src/<import package>/patch/tested.py -------------------------------------
+
+    @staticmethod
+    def _tested_wheels(manifest: Manifest) -> list[WheelFile]:
+        return sorted((row for row in manifest.of_kind(WheelFile)
+                       if row.origin == "ours" and row.tested_with), key=lambda r: r.id)
+
+    @staticmethod
+    def _tested(row: WheelFile) -> str:
+        versions: dict[str, list[str]] = {}
+        for pin in row.tested_with:
+            name, _, version = pin.partition("==")
+            versions.setdefault(package_name(name), []).append(version)
+        lines = ['"""' + _GENERATED + f" What ``{row.id}`` is tested with, from its "
+                 "``[[wheel]]`` row's\n``tested_with`` (each pinned by the locks of the engines "
+                 "it is installed into): its version\nguard serves stock on anything else.",
+                 "",
+                 "    TESTED_WITH   package -> the versions tested",
+                 '"""', "", "from __future__ import annotations", "",
+                 "TESTED_WITH: dict[str, frozenset[str]] = {"]
+        for name in sorted(versions):
+            items = ", ".join(_q(v) for v in sorted(versions[name]))
+            lines.append(f"    {_q(name)}: frozenset({{{items}}}),")
+        lines += ["}", ""]
+        return "\n".join(lines)

@@ -1,0 +1,22 @@
+# omnia-ext-vllm: the vLLM extension's skeleton (docs/architecture.md §6.12, D41), Linux CUDA
+# only and not installed by default (its manifest row has enabled = false): vLLM discovers it
+# through the general-plugins entry point below once it is in the engine's venv. No op has a
+# CUDA implementation in 1.1, so it registers nothing yet.
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "omnia-ext-vllm"
+version = "1.1.0"
+description = "Omnia's extension for vLLM: kernels from omnia-kernels as out-of-tree custom ops"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["omnia-kernels==1.1.0", "vllm"]
+
+[project.entry-points."vllm.general_plugins"]
+omnia = "omnia_ext_vllm:register"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/omnia_ext_vllm"]
+exclude = ["__pycache__", "*.pyc"]

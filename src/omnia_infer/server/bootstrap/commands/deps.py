@@ -171,6 +171,7 @@ class DepsCommand(Command):
         for rel, rendered in PinsRenderer().render(manifest).items():
             target = root / rel
             if not target.is_file() or target.read_text(encoding="utf-8") != rendered:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(rendered, encoding="utf-8", newline="\n")
                 written.append(rel)
         print(json.dumps({"event": "generated", "written": written,

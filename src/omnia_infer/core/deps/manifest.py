@@ -219,6 +219,13 @@ class WheelFile(PinnedFile):
     source: str = ""
     #: Ours only: the engines whose venv it is installed into (``engine:mlx``).
     install_into: tuple[str, ...] = ()
+    #: Ours only: False keeps it out of every install plan (pinned and built, never
+    #: installed: the vLLM extension's skeleton).
+    enabled: bool = True
+    #: Ours only: ``<package>==<version>`` the wheel is tested with, each pinned by every lock
+    #: of the engines it is installed into; rendered into ``<source>/src/<import package>/
+    #: patch/tested.py``, which its version guard reads.
+    tested_with: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -229,6 +236,21 @@ class WheelFile(PinnedFile):
                                 "only for them")
         if any(not ref.startswith("engine:") for ref in self.install_into):
             raise ManifestError("install_into names engines (engine:<name>)")
+        if self.origin == "upstream" and (self.tested_with or not self.enabled):
+            raise ManifestError("tested_with and enabled are for our own wheels")
+        for pin in self.tested_with:
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]*==[0-9][0-9A-Za-z.+!-]*", pin):
+                raise ManifestError(f"tested_with: {pin!r} is not <package>==<version>")
+
+    @property
+    def filename(self) -> str:
+        """The wheel's own file name: the last part of its URL (pip reads it)."""
+        return self.url.rsplit("/", 1)[-1]
+
+    @property
+    def package(self) -> str:
+        """Ours: the import package (the distribution's name, ``-`` as ``_``)."""
+        return self.id.replace("-", "_")
 
 
 @dataclasses.dataclass(frozen=True)

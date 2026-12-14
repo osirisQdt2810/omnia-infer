@@ -31,8 +31,8 @@ def test_the_small_manifest_reads_every_kind():
     manifest = Manifest.parse(manifest_text())
 
     assert [entry.kind for entry in manifest.entries()] == [
-        "tool", "tool", "python", "lock", "binary", "wheel", "artifact", "weights", "weights",
-        "weights"]
+        "tool", "tool", "python", "lock", "binary", "wheel", "wheel", "wheel", "wheel",
+        "artifact", "artifact", "source", "weights", "weights", "weights", "weights"]
     lock = manifest.locks("mlx")[0]
     assert lock.id == "mlx/macos-arm64-metal"
     assert lock.lock_path == "inference/engines/locks/mlx/macos-arm64-metal.txt"
@@ -104,6 +104,10 @@ def test_a_binary_row_is_checked(row, words):
     ("origin = 'ours'", "only for them"),
     ("source = 'kernels/'\ninstall_into = ['engine:mlx']", "only for them"),
     ("origin = 'ours'\nsource = 'kernels/'\ninstall_into = ['mlx']", "names engines"),
+    ("tested_with = ['mlx==1']", "for our own wheels"),
+    ("enabled = false", "for our own wheels"),
+    ("origin = 'ours'\nsource = 'k'\ninstall_into = ['engine:mlx']\ntested_with = ['mlx>=1']",
+     "not <package>==<version>"),
 ])
 def test_a_wheel_row_is_checked(row, words):
     base = f"id = 'w'\nurl = 'https://x/w.whl'\nsize = 1\nsha256 = '{sha('a')}'\n"
@@ -116,7 +120,16 @@ def test_our_own_wheel_names_its_source_and_engines():
     manifest = _parse("\n[[wheel]]\n" + base + "origin = 'ours'\nsource = 'kernels/'\n"
                       "install_into = ['engine:mlx']\n")
 
-    assert manifest.entry("wheel:w").install_into == ("engine:mlx",)
+    wheel = manifest.entry("wheel:w")
+    assert wheel.install_into == ("engine:mlx",)
+    assert (wheel.enabled, wheel.tested_with, wheel.filename) == (True, (), "w.whl")
+
+
+def test_our_wheel_s_import_package_is_its_id_with_underscores():
+    manifest = Manifest.parse(manifest_text())
+
+    assert manifest.entry("wheel:omnia-ext-mlx").package == "omnia_ext_mlx"
+    assert manifest.entry("wheel:omnia-ext-off").enabled is False
 
 
 @pytest.mark.parametrize("row, words", [

@@ -44,7 +44,8 @@ environment_variables: dict[str, Callable[[], Any]] = {
     "OMNIA_INFER_GATEWAY_WORKER": lambda: _choice("OMNIA_INFER_GATEWAY_WORKER",
                                                   ("python", "go"), ""),
     # A folder holding released artifacts by file name, read before any download (an offline
-    # host): the native gateway worker's binary, for now. "" (unset): download.
+    # host): the native gateway worker's binary and our own wheels (an engine's extension,
+    # D41; also how an unreleased build is tried). "" (unset): download.
     "OMNIA_INFER_ARTIFACTS_DIR": lambda: _str("OMNIA_INFER_ARTIFACTS_DIR"),
 }
 

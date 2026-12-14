@@ -67,7 +67,8 @@ the thing.
 One package, one distribution. `omnia_infer.client` is the stdlib-only wire contract
 (dataclasses, a `Codec`, `InferClient`/`AdminClient`, imported as
 `from omnia_infer.client import InferClient, AdminClient`); everything else is the gateway, built
-on it.
+on it. Beside it, `kernels/` and `extensions/<engine>/` are wheels of their own, installed into
+an engine's venv and never imported by the gateway ("Kernels and extensions", below).
 
 **What Omnia vendors:** exactly `omnia_infer/__init__.py` plus `omnia_infer/client/`, copied into
 the add-on, where Anki's interpreter has none of the gateway's dependencies. So those files import
@@ -296,8 +297,8 @@ an older version is re-pointed at the current worker package when `serve` starts
 
 `deploy/deps/manifest.toml` is the one place a pin lives (architecture D39): every file taken
 from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
-says what uses it. The installed gateway never reads it: three modules and the Rust toolchain
-file are generated from it, and each lock is compiled from its row.
+says what uses it. The installed gateway never reads it: modules and the Rust toolchain file are
+generated from it, and each lock is compiled from its row.
 
 | Table | One row is | Generated into |
 |---|---|---|
@@ -305,9 +306,9 @@ file are generated from it, and each lock is compiled from its row.
 | `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
 | `[[lock]]` | one engine x target's pip roots, Python, index, `no_emit`, `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/lock_engines.py` |
 | `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |
-| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source` and `install_into`) | `inference/engines/pins.py` (upstream ones) |
-| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | (nothing yet) |
-| `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `inference/catalog/entries/weights.py` (Kokoro's two rows also `workers/tts/pins.py`) |
+| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions") | `inference/engines/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
+| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `inference/engines/pins.py` (`ARTIFACTS`, `SOURCES`) |
+| `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `inference/catalog/entries/weights.py` (Kokoro's two rows also `workers/tts/pins.py`, MiniLM's `workers/embeddings/pins.py`) |
 
 `used_by` names what a row reaches: `engine:<registry name>`, `model:<catalog id>`,
 `module:<dotted path>`, `test:<repository path>` or `ci:<workflow job>`. An engine implies its
@@ -327,6 +328,93 @@ an install plan also updates `tests/inference/catalog/catalog_golden.json`
 (`OMNIA_INFER_UPDATE_GOLDEN=1`). Never edit a generated file or a lock by hand:
 `tests/architecture/test_pins_are_generated.py` and `test_every_lock_is_in_the_manifest.py` fail
 with the command to run.
+
+## Kernels and extensions
+
+Architecture §6.12 and D41. `kernels/` is the op library, built as the pure-Python wheel
+`omnia-kernels`; `extensions/<engine>/` are packages installed into that engine's own venv
+(`omnia-ext-mlx`; `omnia-ext-vllm` is a skeleton, never installed yet). Both are real code:
+never a `.patch` file (`tests/architecture/test_no_patch_files.py`), a submodule or a vendored
+tree. Sources and tests stay apart, the tests mirroring the sources:
+
+```
+kernels/
+  src/omnia_kernels/  core/ (registry, dispatch, impl, extension, extension_registry),
+                      include/metal/, ops/<op>/
+  tests/              core/, ops/<op>/
+  bench/ops/<op>/     bench_<op>.py
+extensions/<engine>/
+  src/omnia_ext_<engine>/
+    __init__.py       the entry point only (mlx: the launcher; vLLM: register())
+    runtime/          the launcher or registrar, the loader patch, the registry, the engine-side
+                      Extension base
+    system/           host checks
+    patch/            version-guarded patches and their guard (tested.py, generated)
+    ops/<op>/         one kernels op bound to this engine
+    models/<family>/  one model family's wiring of ops
+  tests/              runtime/, system/, patch/, ops/<op>/, models/<family>/
+```
+
+**An op** is a folder `kernels/src/omnia_kernels/ops/<op>/`:
+
+| File | Holds |
+|---|---|
+| `op.toml` | `[op]`: `name` (the folder's), `dims` (the shape it is selected on), `params`, `dtypes`; one `[[impl]]` per implementation: `name`, `backend` (`metal`, `cuda`, `hip`, `cpu`), `archs` (`apple-m1+` is that generation and later), `dtypes`, `priority`, `entry` (`impls.<backend>.impl:<Class>`), `experimental`, and `[impl.constraints]` per dim or parameter (an int, a list, or `{min, max, multiple_of}`) |
+| `spec.py` | the cases (shapes from a real model's `config.json`), input generators, the tolerance per dtype, and the bytes and FLOPs a case moves |
+| `reference.py` | the op in numpy: what every implementation is checked against |
+| `impls/base.py` | the op's abstract base (a `KernelImpl`: `warmup(dtype, shape, params)` and the op's own `__call__`) |
+| `impls/<backend>/` | one implementation each, a subclass of that base (the registry refuses anything else); only backends with an implementation have a folder |
+
+Its tests are `kernels/tests/ops/<op>/`, its microbenchmark `kernels/bench/ops/<op>/`.
+`OpRegistry` reads every `op.toml` strictly: an unknown key, backend, dtype, constraint or name
+is an error at start-up. `Dispatcher.select(op, dtype, shape, params)` takes the
+highest-priority implementation whose backend, architecture, dtype and constraints hold, caches
+it per key, and logs once why each other one was rejected; `kernel(...)` builds and warms it up,
+and an implementation that fails to build is rejected with its error (the engine's stock path
+runs). Authority, highest first: the model's choice, then the declarations. There is no global
+switch: a kernel is an optimisation for particular models' ops.
+
+**Optimisations and per-model options.** An optimisation is an `Extension`
+(`omnia_kernels.core.extension`) with an `id` and the `ops` it runs: an op bound to one engine
+(`ops/qmv4/`, id `qmv4`) or a model family's wiring (`models/qwen3/`, id `qwen3.qmv4_mlp`: qmv4
+on the MLP only). Each registers itself into its engine's `ExtensionRegistry`
+(`runtime/registry.py`), which discovers every subpackage of `ops/` and `models/`: adding one is
+a new subpackage and its tests, never an edit to a central list. A catalog variant lists the
+ops it may run (`extensions = ("qmv4",)`) and names the optimisations it uses in
+`additional_config`, each with its options, in the spirit of vLLM's `--additional-config`:
+`{"qwen3.qmv4_mlp": {"impl": "metal_v1"}}`; an op no table names runs its own binding, and
+`"impl": "reference"` keeps the engine's stock path (the A/B side of an end-to-end run).
+`apply(ctx, additional_config)` reads only its own table: one optimisation serves every model
+that names it, each with its own options, and a model may name several. An unknown id, an id
+running an op the model does not list, an unknown key in a table, or an implementation nobody
+declares is warned about at the engine's start and ignored (the reference runs for the last);
+an op with no plug point stops the start. `tests/inference/catalog/test_models.py` checks each
+variant's ops and tables.
+
+**Adding an op:** its folder as above; `pytest kernels` (the CPU implementation runs everywhere,
+Metal ones where a device is) and the three benchmark levels before it is on by default:
+correctness against the reference for every implementation, dtype and case; the microbenchmark
+(`python kernels/bench/ops/<op>/bench_<op>.py`: interleaved with the engine's own op, JSON out,
+not slower on any shape beyond two of the baseline's standard deviations); and end to end
+(`omnia-infer bench`, the model with `"impl": "reference"` and without, interleaved runs).
+Then its binding in each engine (`extensions/<engine>/src/omnia_ext_<engine>/ops/<op>/`), and
+the catalog variant's `extensions` and `additional_config`.
+
+**How an extension is installed and switched on:** its `[[wheel]]` row (`origin = "ours"`,
+`source`, `install_into = ["engine:<name>"]`, `platforms`) puts it in that engine's install
+plan, after the lock (`--no-deps --require-hashes`; "runtime add-ons" in the plan). An env that
+holds the mlx extension launches through `python -m omnia_ext_mlx --served-model-name <id>
+[--ops ...] [--additional-config <json>] -- <mlx_lm.server arguments>` (the argv, D14); on a
+machine that fails its checks (no Metal, an mlx or mlx-lm outside its row's `tested_with`) it
+serves stock. Our wheels build reproducibly (`python scripts/build_wheels.py`: hatchling pinned,
+a fixed `SOURCE_DATE_EPOCH`), so a change to `kernels/src` or `extensions/*/src` changes their
+sha256: run `python scripts/build_wheels.py --write` and `omnia-infer deps generate`, and point
+the row's URL at the release that will ship the new bytes (`release.yml` rebuilds them at the
+tag, refuses a mismatch, and attaches them). Until then, `OMNIA_INFER_ARTIFACTS_DIR=<folder of
+built wheels>` makes `prepare` take them from there (by file name, with the pinned sha256 only).
+A lock bump of a package in a `tested_with` fails `deps check` until the extension's tests have
+run with it and the row says so. CI's `kernels` job runs `pytest kernels` and the extensions'
+tests (macOS with the mlx lock, Ubuntu the vLLM skeleton's) and rebuilds the wheels.
 
 ## Concurrency
 
