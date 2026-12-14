@@ -1,5 +1,6 @@
-"""vllm-metal: vLLM on Apple silicon, through the vLLM project's Metal plugin — macOS arm64 GPU
-only (D42).
+"""vllm-metal: vLLM on Apple silicon, through the vLLM project's Metal plugin (D42) — the GPU of
+an arm64 Mac only, on macOS 15 or later (its wheels' own floor: an older Mac gets
+``unsupported_host``, and ``[backends]`` falls through to the next engine).
 
 Upstream vLLM brings the API server, the scheduler and the paged block manager; mlx-lm brings the
 model's layers; vllm-metal brings the paged attention kernels. It loads MLX's own 4-bit exports,
@@ -30,7 +31,7 @@ from typing import TYPE_CHECKING, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.devices.machine import PlatformPattern
+from omnia_infer.devices.machine import MacOsAtLeast, PlatformPattern
 from omnia_infer.inference.engines.base import register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
@@ -100,7 +101,8 @@ class VllmMetalEngine(VllmEngine):
     label: ClassVar[str] = "vLLM (Metal)"
     Options = VllmMetalOptions
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
-        PlatformBuild(Mode.GPU, _plan, PlatformPattern("macos", "arm64", "metal")),
+        PlatformBuild(Mode.GPU, _plan, PlatformPattern("macos", "arm64", "metal"),
+                      needs=(MacOsAtLeast("15.0"),)),
     )
     publishes_kv_events: ClassVar[bool] = False
     default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS

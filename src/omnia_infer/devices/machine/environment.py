@@ -87,6 +87,8 @@ class Environment:
     cuda_driver: Optional[str] = None
     #: Linux only; None elsewhere or when it could not be read.
     glibc: Optional[str] = None
+    #: macOS only (``"15.6"``); None elsewhere or when it could not be read.
+    macos: Optional[str] = None
     #: The Container's ``shared_gpus``: a shared box, where "one free device" applies (not
     #: ``[devices] exclusive``, which is about whose processes a GPU holds).
     shared_gpus: bool = False
@@ -111,7 +113,7 @@ class Environment:
         budgets = {gpu.id: gpu.memory_total_mib for gpu in report.gpus}
         memory = MemoryModel(kind, report.ram_mib, budgets)
         return cls(platform, memory, cuda_driver=report.accelerators.cuda_max,
-                   glibc=report.glibc, shared_gpus=shared_gpus,
+                   glibc=report.glibc, macos=report.macos, shared_gpus=shared_gpus,
                    operator_binaries=dict(operator_binaries),
                    device_names={gpu.id: gpu.name for gpu in report.gpus},
                    cpu_name=report.cpu.model)

@@ -70,6 +70,8 @@ class MachineReport:
     ram_mib: int
     glibc: Optional[str] = None
     gpus: tuple[GpuInfo, ...] = ()
+    #: macOS's version (``"15.6"``); None elsewhere or when it could not be read.
+    macos: Optional[str] = None
     accelerators: Accelerators = dataclasses.field(default_factory=Accelerators)
 
     def mode_support(self) -> Mapping["Mode", bool]:

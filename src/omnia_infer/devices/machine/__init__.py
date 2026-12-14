@@ -7,7 +7,7 @@ outside ``core`` and ``devices.machine``.
     report.py       MachineReport, CpuInfo, GpuInfo, Accelerators: the one description of it
     environment.py  Environment, Platform, PlatformPattern, MemoryModel: what a build is
                     checked against
-    checks.py       EnvCheck + GlibcAtLeast, CudaDriverAtLeast, PythonInRange
+    checks.py       EnvCheck + GlibcAtLeast, CudaDriverAtLeast, MacOsAtLeast, PythonInRange
     hardware.py     DeviceSpeed, HardwareTable: a device's vendor bandwidth and FP16 figures,
                     by name (1.1, D40)
 """
@@ -17,6 +17,7 @@ from omnia_infer.devices.machine.checks import (
     CudaDriverAtLeast,
     EnvCheck,
     GlibcAtLeast,
+    MacOsAtLeast,
     PythonInRange,
 )
 from omnia_infer.devices.machine.cpu_load import CpuLoad
@@ -32,5 +33,5 @@ from omnia_infer.devices.machine.report import Accelerators, CpuInfo, GpuInfo, M
 
 __all__ = ["Accelerators", "CRuntime", "CpuInfo", "CpuLoad", "CudaDriverAtLeast",
            "DeviceSpeed", "DisplayAdapters", "EnvCheck", "Environment", "GlibcAtLeast",
-           "GpuInfo", "HardwareTable", "Host", "MachineReport", "MemoryModel", "Platform",
-           "PlatformPattern", "PythonInRange"]
+           "GpuInfo", "HardwareTable", "Host", "MacOsAtLeast", "MachineReport", "MemoryModel",
+           "Platform", "PlatformPattern", "PythonInRange"]

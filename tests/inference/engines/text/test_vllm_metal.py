@@ -79,6 +79,13 @@ class TestBuilds:
         assert (support.supported, support.reason_code) == (False, "no_build")
         assert not VllmMetalEngine().requirements(mode, env).steps
 
+    def test_a_mac_older_than_macos_15_cannot_run_it_and_says_why(self):
+        old = dataclasses.replace(MAC, macos="14.7")
+        support = VllmMetalEngine().support(Mode.GPU, old)
+        assert (support.supported, support.reason_code) == (False, "unsupported_host")
+        assert support.reason == "macOS 14.7 < 15.0"
+        assert VllmMetalEngine().support(Mode.GPU, dataclasses.replace(MAC, macos="15.6")).supported
+
     def test_the_mac_cpu_mode_has_no_build_either(self):
         assert VllmMetalEngine().support(Mode.CPU, MAC).reason_code == "no_build"
 

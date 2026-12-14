@@ -214,3 +214,11 @@ def test_on_the_mac_backends_select_each_engine(engine):
 def test_vllm_metal_shares_the_mlx_variant_s_weights():
     variants = {v.engine: v for v in CATALOG.get(QWEN3_4B).variants}
     assert variants["vllm_metal"].assets == variants["mlx"].assets
+
+
+def test_on_a_mac_older_than_macos_15_backends_fall_back_past_vllm_metal():
+    old_mac = dataclasses.replace(mac_m4_16gb(), macos="14.7")
+    resolver = BackendResolver({"text.gpu": ("vllm_metal",)})
+    assert resolver.variant(CATALOG.get(QWEN3_4B), Mode.GPU, old_mac).engine != "vllm_metal"
+    result = AvailabilityResolver(resolver).resolve(CATALOG.get(QWEN3_4B), Mode.GPU, old_mac)
+    assert result.availability == Availability.AVAILABLE
