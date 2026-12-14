@@ -29,6 +29,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Callable, Iterable, Optional
 
+from omnia_infer import envs
 from omnia_infer.devices.support import Reason
 from omnia_infer.inference.catalog import PinnedAsset
 from omnia_infer.inference.engines.launch import EngineEnv
@@ -106,9 +107,9 @@ class LockMissing(RuntimeError):
 
 
 class EngineInstaller:
-    #: Development and tests only: a folder whose wheels (by file name, with the pinned
-    #: sha256) are installed instead of downloading them: a build of an unreleased extension
-    #: (``scripts/build_wheels.py --out``).
+    #: A folder whose wheels (by file name, with the pinned sha256) are installed instead of
+    #: downloading them (``envs.OMNIA_INFER_ARTIFACTS_DIR``): an offline host, or a build of an
+    #: unreleased extension (``scripts/build_wheels.py --out``).
     ARTIFACTS_ENV = "OMNIA_INFER_ARTIFACTS_DIR"
 
     def __init__(self, home_root: Path, model_cache: Path, server_version: str,
@@ -119,8 +120,8 @@ class EngineInstaller:
                 fetch: Optional[PinnedFetch] = None,
                 disk_space: Optional[DiskSpace] = None,
                 artifacts_dir: Optional[Path] = None) -> None:
-        self._artifacts_dir = artifacts_dir or (
-            Path(os.environ[self.ARTIFACTS_ENV]) if os.environ.get(self.ARTIFACTS_ENV) else None)
+        offline = envs.OMNIA_INFER_ARTIFACTS_DIR
+        self._artifacts_dir = artifacts_dir or (Path(offline) if offline else None)
         self._home_root = home_root
         self._model_cache = model_cache
         self._worker_package = WorkerPackage(server_version, server_source)
