@@ -334,7 +334,7 @@ class _Rows:
         expected = cls._SCALARS[annotation]
         # bool is an int to Python, never to the manifest.
         if not isinstance(value, expected) or (expected is int and isinstance(value, bool)):
-            raise ManifestError(f"{where}: a {annotation}, not {value!r}")
+            raise ManifestError(f"{where}: expected {annotation}, not {value!r}")
         return value
 
 
