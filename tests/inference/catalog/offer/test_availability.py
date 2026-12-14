@@ -25,6 +25,7 @@ from omnia_infer.inference.catalog.offer import (
     BackendResolver,
     SpeedEstimator,
 )
+from omnia_infer.inference.engines import ENGINES
 
 CATALOG = ModelCatalog()
 
@@ -179,3 +180,37 @@ def test_a_device_nothing_is_known_about_keeps_the_prior():
     result = _speedy(CATALOG.get("qwen3-4b-instruct-2507-q4_k_m"), Mode.GPU, vulkan)
     assert result.speed is None
     assert result.reason_code != "not_viable"
+
+
+# --- 1.1: vllm-metal, a Mac engine behind the catalog order (D42) --------------------------------
+
+QWEN3_4B = "qwen3-4b-instruct-2507-q4_k_m"
+
+
+@pytest.mark.parametrize("env_factory", [
+    win_rtx3060_12gb, lambda: linux_a5000x8_glibc235(llamacpp_binary=True)])
+def test_off_the_mac_vllm_metal_has_no_build_and_the_stock_engine_still_resolves(env_factory):
+    env = env_factory()
+    metal = next(v for v in CATALOG.get(QWEN3_4B).variants if v.engine == "vllm_metal")
+    resolver = BackendResolver({"text.gpu": ("vllm_metal",)})
+
+    assert not any(env.platform.matches(p) for p in metal.platforms)
+    assert ENGINES.get("vllm_metal")().support(Mode.GPU, env).reason_code == "no_build"
+    assert resolver.variant(CATALOG.get(QWEN3_4B), Mode.GPU, env).engine == "llamacpp"
+    result = AvailabilityResolver(resolver).resolve(CATALOG.get(QWEN3_4B), Mode.GPU, env)
+    assert result.availability == Availability.AVAILABLE
+
+
+@pytest.mark.parametrize("engine", ["vllm_metal", "mlx", "llamacpp"])
+def test_on_the_mac_backends_select_each_engine(engine):
+    resolver = BackendResolver({"text.gpu": (engine,)})
+    variant = resolver.variant(CATALOG.get(QWEN3_4B), Mode.GPU, mac_m4_16gb())
+    assert variant.engine == engine
+    result = AvailabilityResolver(resolver).resolve(CATALOG.get(QWEN3_4B), Mode.GPU,
+                                                    mac_m4_16gb())
+    assert result.availability == Availability.AVAILABLE
+
+
+def test_vllm_metal_shares_the_mlx_variant_s_weights():
+    variants = {v.engine: v for v in CATALOG.get(QWEN3_4B).variants}
+    assert variants["vllm_metal"].assets == variants["mlx"].assets

@@ -129,6 +129,8 @@ class VllmEngine(TextEngine):
         PlatformBuild(Mode.GPU, _plan, PlatformPattern("linux", "x86_64", "cuda")),
     )
     publishes_kv_events: ClassVar[bool] = True
+    #: ``--max-num-seqs`` when neither ``parallel`` nor its arguments say.
+    default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
@@ -176,7 +178,7 @@ class VllmEngine(TextEngine):
     def sequence_limit(self, model: "ServedModel") -> int:
         """``--max-num-seqs``: ``parallel``, else the one in its server or extra arguments
         (``--max-num-seqs N`` or ``--max-num-seqs=N``; the last one, as vLLM reads them), else
-        :data:`DEFAULT_MAX_NUM_SEQS`."""
+        :attr:`default_max_num_seqs`."""
         if model.parallel:
             return model.parallel
         args = (*model.server_args, *model.options.get("extra_args", ()))
@@ -187,9 +189,9 @@ class VllmEngine(TextEngine):
             elif arg.startswith("--max-num-seqs="):
                 said = arg.partition("=")[2]
         try:
-            return max(1, int(said)) if said is not None else DEFAULT_MAX_NUM_SEQS
+            return max(1, int(said)) if said is not None else self.default_max_num_seqs
         except ValueError:
-            return DEFAULT_MAX_NUM_SEQS
+            return self.default_max_num_seqs
 
     @staticmethod
     def utilization(options: VllmOptions, model: "ServedModel", device: "Device") -> float:

@@ -50,6 +50,16 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
                 platforms=(PlatformPattern("macos", "arm64", "metal"),),
                 assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/mlx"],
                 fit={Mode.GPU: ModeFit(3900)},
+                cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0)),
+            # vllm-metal (D42) on the same MLX files: continuous batching on the Mac. Its KV
+            # cache is sized, 1.5 GiB (about 10,900 tokens: one 8,192-token window and more),
+            # or one whole window when an operator's ctx_size asks for more.
+            ModelVariant(
+                engine="vllm_metal", modes=(Mode.GPU,),
+                platforms=(PlatformPattern("macos", "arm64", "metal"),),
+                assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/mlx"],
+                fit={Mode.GPU: ModeFit(4600)}, ctx_size=8192,
+                options={"kv_cache_gib": 1.5, "kv_bytes_per_token": 36 * 8 * 128 * 4},
                 cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0))),
     ),
     ModelSpec(
