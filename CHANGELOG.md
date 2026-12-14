@@ -28,6 +28,15 @@
   every later estimate. **`omnia-infer models calibrate <model> --mode cpu|gpu`** measures again.
 - **Metrics:** `omnia_infer_calibrations_total{engine,mode,outcome}` (`measured`, `skipped`,
   `failed`, `timeout`).
+- **`native/rust/kv-keys`, the `omnia-infer-kv` wheel** (architecture D43): the KV block keys,
+  each pool's prefix index and the agent's engine-hash map in Rust (PyO3, abi3 wheels for macOS
+  arm64, Linux x86_64 and Windows x86_64). Used when installed, with the Python code kept as the
+  oracle and the fallback; it comes with the `[kv]` extra once `kv-keys-v0.1.0` is on PyPI.
+- **`omnia_infer_kv_implementation_info{implementation}`**: `native` or `python`, the KV keys and
+  index the process runs.
+- **CI:** a `kv-native` job (the crate's fmt, clippy and tests; the KV tests on the native wheel
+  and on the fallback, on Linux, macOS and Windows); `kv-wheels.yml` publishes the wheels on a
+  `kv-keys-v*` tag.
 
 ### Changed
 
@@ -41,6 +50,8 @@
   tokens a second (`not_viable`'s reason names the speed: "too slow here (about N tokens/s)").
   Gemma 4 26B-A4B's CPU mode is no longer marked not viable: it is offered where it fits and is
   fast enough. Other kinds keep their static flag.
+- A tokenizer lane answers its block keys packed (8 bytes each) rather than as a tuple of ints;
+  `KvFeed` parses a batch's keys in one pass. Lane traffic is internal; `kv.v1` is unchanged.
 
 ### Measured
 
@@ -56,6 +67,10 @@
   longer context costs the processor more per token. Repeat runs on the same machine, warm and
   sharing its processor with other work, drifted 20-40% from these, in both columns. The RTX
   3060 and two-RTX-A5000 rows are not measured yet.
+- Native KV (`tests/fakes/kv_bench.py`, same-round ratios on a shared laptop): a precise route's
+  KV work over a 150-block prompt and two candidates at 0.15× Python's time; the agent's ingest
+  at 4.1× 0.17's rig; the supervisor's CPU a request at N = 4 with every prompt keyed 16% lower.
+  0.19's absolute supervisor bar (274 µs) is not shown met.
 
 ### Unchanged
 

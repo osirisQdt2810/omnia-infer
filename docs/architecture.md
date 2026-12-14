@@ -1288,6 +1288,12 @@ engine options for vLLM; placement counting host RAM and disk used by KV tiers.
   credential reaches only its own node's replicas. The pool keeps it to its running or starting
   runs; a restart is a new generation, a new key and a new reset. Bound: `max_replicas ×
   147,456` entries a pool.
+- **Native (1.1, D43).** Where the `omnia-infer-kv` wheel is installed (`native/rust/kv-keys`,
+  Rust through PyO3), the keys, each pool's index (`NativeKvIndex`, behind the same
+  `BlockIndex` surface) and the agent's `KvKeyer` map run in it; the Python code stays the
+  oracle and the fallback, deciding the same. A lane answers its keys packed (8 big-endian
+  bytes each), which reach the native index unconverted; `omnia_infer_kv_implementation_info`
+  says which implementation a process runs.
 - **Speculation, tiers.** A precise pick adds the request's blocks to the chosen run for 10 s,
   confirmed by its store. A block held on the CPU counts 0.5, on disk 0.25. The CPU tier is
   vLLM's own native offloading (`[engines.vllm] kv_cpu_gib`, `--kv-offloading-size`): the launch
@@ -1750,7 +1756,7 @@ what the gateway adds is counted; `bench` also gains `omnia_infer_process_cpu_se
 |---|---|---|---|
 | **Gateway data plane** (auth check, admission, router, relay) | Rust (axum/hyper) or Go, behind `routing.v1` | with 0.18's workers at N ≤ 4, the target load is not met, or the gateway adds more than 10 ms or 5% of the model's p99 TTFT, whichever is larger | a 1.x spike that must pass the gateway suite and beat N Python workers on `bench --overhead`; the desktop never needs it |
 | **Tokenizer for prefix hashing** (0.17) | only as part of a native gateway | tokenisation above 1 ms p99 per request, or above 20% of gateway CPU | first the engine's render endpoint or HF `tokenizers` (already Rust) in-process, then a process pool |
-| **KV block index** (0.17) | a Go or Rust indexer, as llm-d's | KV event ingest above about 50 000 blocks/s, or index memory over budget | the same `kv.v1` events in front of it |
+| **KV block index** (0.17; **built in 1.1, Rust**, D43) | a Go or Rust indexer, as llm-d's | KV event ingest above about 50 000 blocks/s, or index memory over budget | the same `kv.v1` events in front of it; built ahead of its trigger by the maintainer's decision, as 0.18's workers were, the Python index kept as the oracle and the fallback |
 
 **The recorded baseline (0.15).** `bench --overhead` is `bench --baseline-url`: the same plan
 straight to an engine, then through the gateway, with an `overhead` line (TTFT p50 and p99 and
@@ -1957,6 +1963,24 @@ added p50 −0.06 ms and gateway CPU −0.9% on a quiet laptop, −0.3 ms and �
 direction, within its noise). Live on two RTX A5000, a rolling upgrade of two node agents (16
 clients, 6 minutes) failed none of 4,124 requests, and a recycle of four gateway workers under
 64 clients took 5.4 s and failed none of 5,549.
+
+*1.1 (native KV), measured.* `tests/fakes/kv_bench.py` on the laptop (Apple silicon), the median
+of five interleaved rounds per implementation; the laptop was shared with other work at a load
+average of 3 to 20, so only same-round ratios are given as results. A precise route of a 150-block
+prompt over two candidates (the lane's keys read, two `run`, one `speculate`): native **0.15×**
+Python's time (bar 1/5, met); a lane keying 150 blocks: 0.28×; the agent's keying and the
+index's store: **4.1×** 0.17's own ingest rig run in the same rounds (bar 3× its 735,000
+blocks/s, met), 3.5× the Python path with the one-pass parse both now share. The ceiling rig at
+N = 4 with every prompt keyed locally (a 4,000-character prompt, `kv_bench ceiling`, the median
+of three interleaved rounds): the supervisor's CPU a request falls by 16% (1.60 against
+1.90 ms with four engines and two clients, 1.66 against 1.99 ms with eight and four). The
+absolute bar (274 µs, 0.19's 174 + 100) is **not shown met**: on the shared laptop the rig's
+supervisor spends about five times 0.19's figures with either implementation, and what remains
+beside the index (the `Admit` frames with their prompt, the event loop) is the larger part, so
+§10 Q14 stays open. Every routing and `kv.v1` vector, and the whole suite, passes on both
+implementations; the N = 1 path without KV events differs by one native call a request
+(`any_live`), and the overhead rig's runs on the loaded laptop spread wider than its ±0.2 ms
+bound in both orders, so that bound is to be rerun on a quiet machine before the release.
 ---
 
 ## 7. Roadmap: from 0.8 to a cluster
@@ -1979,7 +2003,7 @@ contract. Version numbers are indicative.
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
 | **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
-| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s |
+| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; the native KV keys and index are in, D43) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2853,6 +2877,31 @@ estimate before calibration is nearly twice its measured rate), which calibratio
 *Rejected:* a fixed per-token overhead term (it fits Apple's table better, but needs a second
 constant per backend and per layer count, with no data for most engines yet), and measuring
 every model at install (a load per model, where one per engine suffices).
+**D43. The KV keys and index have a native implementation, with a pure-Python oracle and
+fallback (1.1).** `native/rust/kv-keys` is a Rust crate (PyO3, abi3 for CPython 3.10 and up,
+built by maturin) shipped as the `omnia-infer-kv` wheel for macOS arm64, Linux x86_64
+(manylinux 2.28) and Windows x86_64: `kv.v1`'s chained keys (BLAKE2b with an 8-byte output, from
+`blake2b_simd`), the prefix index (the same FIFO bounds, speculation expiring at a `now` the
+caller passes, so the Rust side reads no clock) and the agent's engine-hash map. Only
+`core/native.py` imports it, once and guarded: a missing or broken wheel, a platform without one
+(an Intel Mac, Linux or Windows on ARM, a free-threaded interpreter) or `OMNIA_INFER_KV_NATIVE=0`
+leaves the Python implementations, unchanged and the oracle. A pool's index is a `BlockIndex`:
+`NativeKvIndex` over the wheel, or `KvBlockIndex`. A lane answers packed keys (8 big-endian bytes
+each, read back as `PackedKeys`, a tuple that keeps its bytes for the native index); that is
+lane traffic, internal and not frozen (D38); the `kv.v1` wire is unchanged. CI's `kv-native` job
+runs every KV test on both implementations on three OSes, among them differential tests over
+10,000 random token arrays, 5,000 random sequences of index operations and 2,000 random runs of
+engine events. The `[kv]` extra names `omnia-infer-kv==0.1.*` once `kv-keys-v0.1.0` has
+published the wheels (`kv-wheels.yml`, trusted publishing), and the manifest takes each file's
+sha256 then; a desktop never installs it (D31). Built ahead of §6.13's trigger, by the
+maintainer's decision. *For:* a route's KV work at 0.15× and the agent's ingest at 4× 0.17's,
+the supervisor 16% cheaper a request with every prompt keyed, the Python oracle kept and every
+decision identical. *Against:* a compiled wheel in an optional extra, three platforms built in
+CI, a second implementation to keep in step (what the differential tests are for); 0.19's
+supervisor bar is still not shown met. *Rejected:* RustCrypto's `blake2` (slower a block here
+than `blake2b_simd`), the buffer protocol for token arrays (not in the limited API before 3.11:
+an `array('I')` is read through `tobytes()`), and moving `KvFeed`'s parsing into Rust (out of
+scope; it parses a batch's keys in one pass instead).
 
 ---
 

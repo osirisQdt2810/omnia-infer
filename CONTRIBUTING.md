@@ -16,6 +16,15 @@ fake cluster of real agent processes over fake GPUs, and a cluster of "machines"
 processes over TLS from a throwaway CA, `trustme`, a dev dependency only), and the Windows-only tests run real
 processes on the Windows CI leg.
 
+`native/rust/kv-keys` (1.1, D43) is the KV keys and index in Rust, the `omnia-infer-kv` wheel.
+In that folder, with the toolchain its `rust-toolchain.toml` names (rendered from the
+manifest): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (and again with
+`--features python`) and `cargo test` (the `kv.v1` vectors, no Python needed); `maturin build
+--release` builds the wheel. Installed, it runs every KV test (their `native` cases, among them
+the differential tests against the Python oracle); `OMNIA_INFER_KV_NATIVE=0` turns it off. Without
+it those cases are skipped and the suite runs on Python alone, as CI's `test` legs do; CI's
+`kv-native` job runs both on three OSes.
+
 ## Privacy
 
 This repository is public: its files, commit messages, PR titles, bodies and comments, CI review
@@ -72,6 +81,7 @@ src/omnia_infer/
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
 │   ├── wire.py            ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON (D10)
 │   ├── envelope.py        Envelope, EnvelopeError: Connect envelopes on a stream (D30)
+│   ├── native.py          NativeKv: the guarded import of the Rust KV keys and index (D43)
 │   ├── home/              resolver, layout, lock, tables/ (document, devices, models, routing,
 │   │                      cluster: one store per [table]), hand_models, tenants ([tenants]: who
 │   │                      shares the server, on what terms)
@@ -114,7 +124,7 @@ src/omnia_infer/
 │   │                      channel (its supervisor stream), links (the watched route table,
 │   │                      leased quotas), sender, forwarder, relay); replicas/ (worker, pool,
 │   │                      forwarding, request_queue, fairness: fair
-│   │                      admission across tenants); prompts/ (0.19: a prompt's tokens for
+│   │                      admission across tenants; native_kv: the Rust index, D43); prompts/ (0.19: a prompt's tokens for
 │   │                      precise routing: files, render, segments (the PrefixStore), local,
 │   │                      pool (the tokenizer lanes), keyer, engine (its /tokenize));
 │   │                      scheduling/ (placement, agent_views, idle_reaper); routing/ (base,
@@ -256,12 +266,12 @@ an older version is re-pointed at the current worker package when `serve` starts
 
 `deploy/deps/manifest.toml` is the one place a pin lives (architecture D39): every file taken
 from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
-says what uses it. The installed gateway never reads it: three modules are generated from it,
-and each lock is compiled from its row.
+says what uses it. The installed gateway never reads it: three modules and the Rust toolchain
+file are generated from it, and each lock is compiled from its row.
 
 | Table | One row is | Generated into |
 |---|---|---|
-| `[[tool]]` | a build-time toolchain and its version (`uv`; CI reads it with `deps show`) | (nothing) |
+| `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/kv-keys/rust-toolchain.toml` (`rust`) |
 | `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
 | `[[lock]]` | one engine x target's pip roots, Python, index, `no_emit`, `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/lock_engines.py` |
 | `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |

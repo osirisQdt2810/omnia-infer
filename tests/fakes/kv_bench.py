@@ -8,7 +8,9 @@ native wheel replaces (the pure-Python oracle, and ``omnia_infer_kv`` when it is
   then ``speculate`` on the chosen one;
 - ``keys_us``: a lane keying a 150-block prompt (``BlockKeys.packed`` over an ``array('I')``);
 - ``ingest_blocks_per_s``: an agent keying stored blocks (``KvKeyer``) in batches of 64 and a
-  router's index storing them as ``KvFeed`` does (0.17's measure, as ``overhead.py``'s).
+  router's index storing them as ``KvFeed`` does; beside it, in the same rounds, 0.17's own
+  measure (``overhead.py``'s, the Python index and a key parsed at a time) as
+  ``ingest_0_17_blocks_per_s``, the baseline its bar is written against.
 
 Each figure is the median of ``--rounds`` interleaved rounds. ``ceiling`` runs the CPU-ceiling
 rig (``tests.fakes.ceiling --kv-local``, ``--workers`` gateway workers, every prompt keyed in
@@ -110,8 +112,13 @@ def _ingest(blocks: int) -> float:
 
 
 def micro(args: argparse.Namespace) -> dict:
+    from tests.fakes.overhead import _ingest_rate
+
     runs: dict[str, dict[str, list[float]]] = {}
+    baseline: list[float] = []
     for _round in range(args.rounds):
+        _use("python")
+        baseline.append(_ingest_rate(args.ingest_blocks))
         for implementation in args.implementations:
             _use(implementation)
             out = runs.setdefault(implementation, {"route_us": [], "keys_us": [],
@@ -119,7 +126,8 @@ def micro(args: argparse.Namespace) -> dict:
             out["route_us"].append(_route_us(args.blocks, args.calls))
             out["keys_us"].append(_keys_us(args.blocks, args.calls // 4 or 1))
             out["ingest_blocks_per_s"].append(_ingest(args.ingest_blocks))
-    result: dict[str, Any] = {"blocks": args.blocks, "rounds": args.rounds}
+    result: dict[str, Any] = {"blocks": args.blocks, "rounds": args.rounds,
+                              "ingest_0_17_blocks_per_s": round(statistics.median(baseline))}
     for implementation, figures in runs.items():
         result[implementation] = {name: round(statistics.median(values), 2)
                                   for name, values in figures.items()}
@@ -128,7 +136,9 @@ def micro(args: argparse.Namespace) -> dict:
         result["native_over_python"] = {
             "route": round(native["route_us"] / python["route_us"], 3),
             "keys": round(native["keys_us"] / python["keys_us"], 3),
-            "ingest": round(native["ingest_blocks_per_s"] / python["ingest_blocks_per_s"], 2)}
+            "ingest": round(native["ingest_blocks_per_s"] / python["ingest_blocks_per_s"], 2),
+            "ingest_over_0_17": round(native["ingest_blocks_per_s"]
+                                      / result["ingest_0_17_blocks_per_s"], 2)}
     return result
 
 
@@ -168,7 +178,7 @@ def _ceiling_once(args: argparse.Namespace, implementation: str) -> dict:
         url, token = serving["url"], serving["token"]
         prompt = ("A lighthouse keeper finds a message in a bottle. " * 400)[:args.prompt_chars]
         bench = [sys.executable, "-m", "omnia_infer", "bench", "--url", url, "--model", "fake",
-                 "--quiet", "--prompt", prompt, "--max-tokens", "1"]
+                 "--quiet", "--max-tokens", "1", *(["--prompt", prompt] if prompt else [])]
         bench_env = {**env, "OMNIA_INFER_API_KEY": token}
         subprocess.run([*bench, "--requests", "64", "--concurrency", "4"], env=bench_env,
                        check=True, capture_output=True)  # warm: lanes, prefix stores, workers
@@ -200,7 +210,7 @@ def ceiling(args: argparse.Namespace) -> dict:
             **{implementation: {
                 "supervisor_cpu_us_per_request": statistics.median(
                     r["supervisor_cpu_us_per_request"] for r in rounds),
-                "each": [r["supervisor_cpu_us_per_request"] for r in rounds]}
+                "each": rounds}
                for implementation, rounds in runs.items()}}
 
 
@@ -218,7 +228,8 @@ def main(argv=None) -> int:
     parser.add_argument("--clients", type=int, default=4, help="ceiling: bench processes")
     parser.add_argument("--concurrency", type=int, default=8)
     parser.add_argument("--requests", type=int, default=1000, help="ceiling: per client")
-    parser.add_argument("--prompt-chars", type=int, default=4000)
+    parser.add_argument("--prompt-chars", type=int, default=4000,
+                        help="ceiling: the prompt's length (0: bench's own)")
     args = parser.parse_args(argv)
     print(json.dumps(micro(args) if args.mode == "micro" else ceiling(args), sort_keys=True))
     return 0

@@ -211,6 +211,12 @@ instead, which adds about 20 ms to every request; the log says which way each mo
 it starts. To measure with the copies anyway, set `local_tokenizer = false` in the same
 `[engines.vllm]` table.
 
+Where the `omnia-infer-kv` package is installed too (it comes with the tokenizer extra on Mac
+(Apple silicon), Linux (x86_64) and Windows (x86_64) servers once it is published), omnia-infer
+keeps its record of what each copy holds in fast native code; elsewhere the same record runs in
+Python and routes every request the same way, a little slower. The log says which one runs when
+the server starts, and so does `/metrics` (`omnia_infer_kv_implementation_info`).
+
 `overlap_credit` (in `[routing]`, from more than 0 up to 1, 1 unless set) is how much a copy
 that already holds the whole prompt is worth, counted in requests under way; it is used only
 when you give the `kv_overlap` scorer a weight:
