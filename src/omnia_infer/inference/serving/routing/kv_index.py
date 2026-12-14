@@ -14,6 +14,7 @@ first out, though an engine's removals normally keep it far smaller) and
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import logging
 import time
@@ -30,7 +31,8 @@ class ReplicaBlocks:
     oldest stored first; each speculative key -> when it expires; whether its stream is live
     (a reset has been read); the tokens a block holds."""
 
-    held: dict[int, int] = dataclasses.field(default_factory=dict)
+    held: collections.OrderedDict[int, int] = dataclasses.field(
+        default_factory=collections.OrderedDict)
     speculative: dict[int, float] = dataclasses.field(default_factory=dict)
     live: bool = False
     block_tokens: int = 0
@@ -82,11 +84,11 @@ class KvBlockIndex:
             run.block_tokens = block_tokens
         bit = 1 << (medium or GPU)
         for block in blocks:
-            media = run.held.pop(block, 0)
-            run.held[block] = media | bit
+            run.held[block] = run.held.get(block, 0) | bit
+            run.held.move_to_end(block)
             run.speculative.pop(block, None)
         while len(run.held) > self.capacity:
-            del run.held[next(iter(run.held))]
+            run.held.popitem(last=False)
 
     def removed(self, key: str, blocks: Sequence[int], medium: int) -> None:
         """``key`` no longer holds ``blocks`` in ``medium``; an unknown block is ignored."""
