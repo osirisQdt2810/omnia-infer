@@ -7,6 +7,7 @@ import asyncio
 import collections
 import importlib.util
 import os
+import random
 import socket
 import struct
 import sys
@@ -46,6 +47,24 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+#: Below every OS's ephemeral range (Linux's starts at 32768, macOS's and Windows' at 49152).
+_FIXED_PORTS = range(20000, 32000)
+
+
+def fixed_port() -> int:
+    """A loopback port nothing listens on, outside the ephemeral range: for a port bound later
+    (by a child process, or again after a restart), which a listener opened on port 0 meanwhile
+    can never take, as it can take :func:`free_port`'s."""
+    for port in random.sample(_FIXED_PORTS, 200):
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    raise RuntimeError("no free loopback port below the ephemeral range")
 
 
 def gpu(index, used=10, util=0, busy=False, total=24564, backend="nvidia"):

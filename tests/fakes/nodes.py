@@ -43,7 +43,7 @@ from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
 from omnia_infer.server.services.tenancy.tokens import TokenStore
 from tests.fakes.engine import FakeEngine
 from tests.fakes.fault_proxy import FaultProxy
-from tests.helpers import free_port, gpu, until
+from tests.helpers import fixed_port, gpu, until
 
 
 class Certificates:
@@ -68,7 +68,9 @@ class Node:
         self.home.ensure()
         self.devices = home / "devices.json"
         self.token_file = home / "token"
-        self.data_port = free_port()
+        # Bound later by the agent process (again after a respawn): outside the ephemeral
+        # range, so no listener this process opens on port 0 meanwhile takes it.
+        self.data_port = fixed_port()
         self.control: Optional[FaultProxy] = None
         self.data: Optional[FaultProxy] = None
         self.tree: Optional[ProcessTree] = None
@@ -105,7 +107,8 @@ class NodeCluster:
         self.gateway = HomeLayout(folder / "gateway")
         self.gateway.ensure()
         self.tokens = TokenStore(self.gateway.node_tokens_file)
-        self.port = free_port()
+        # Bound at start() and again after restart_coordinator(): outside the ephemeral range.
+        self.port = fixed_port()
         from omnia_infer.devices import probes as _probes  # noqa: F401 - as Container does
 
         self.platform = Environment.from_report(MachineProbe().report()).platform.family
