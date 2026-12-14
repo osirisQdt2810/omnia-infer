@@ -29,6 +29,6 @@ jobs:
       - name: Update the Tech debt issue
         # Never fails the pipeline (the collector also exits 0 on any error).
         continue-on-error: true
-        uses: osirisQdt2810/omnia/.github/actions/tech-debt@7fc2e9cb6d24876d1acde91329014e3444e3a5a1
+        uses: osirisQdt2810/omnia/.github/actions/tech-debt@8f583e3572e5647d123d8fb7a5d467ef621e1509
         with:
           github-token: ${{ github.token }}
