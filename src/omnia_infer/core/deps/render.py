@@ -236,8 +236,8 @@ class PinsRenderer:
         by_engine: dict[str, list[WheelFile]] = {}
         for row in sorted(manifest.of_kind(WheelFile), key=lambda r: r.id):
             if row.origin == "ours" and row.enabled:
-                for ref in row.install_into:
-                    by_engine.setdefault(ref.partition(":")[2], []).append(row)
+                for engine in row.engines:
+                    by_engine.setdefault(engine, []).append(row)
         lines = ["EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = "
                  "MappingProxyType({"]
         for engine in sorted(by_engine):

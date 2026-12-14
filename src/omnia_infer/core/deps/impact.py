@@ -15,11 +15,17 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import sys
 from pathlib import Path
 from typing import ClassVar, Iterable, Mapping, Optional, Sequence
 
 from omnia_infer.core.deps.manifest import Entry, LockRow, Manifest
 from omnia_infer.core.deps.render import PinsRenderer
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - 3.10 only
+    import tomli as tomllib  # type: ignore[no-redef]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -63,6 +69,16 @@ class Codebase:
             jobs = text.split("\njobs:\n", 1)[1] if "\njobs:\n" in text else ""
             found.update(re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", jobs, flags=re.M))
         return frozenset(found)
+
+    def extras(self) -> Mapping[str, tuple[str, ...]]:
+        """``pyproject.toml``'s optional dependencies, extra -> its requirements (none without
+        the file)."""
+        try:
+            data = tomllib.loads((self.root / "pyproject.toml").read_text(encoding="utf-8"))
+        except OSError:
+            return {}
+        extras = data.get("project", {}).get("optional-dependencies", {})
+        return {name: tuple(reqs) for name, reqs in extras.items()}
 
     def lock_file(self, row: LockRow) -> Path:
         return self.root / self.PACKAGE / row.lock_path

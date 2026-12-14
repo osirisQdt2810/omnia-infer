@@ -8,8 +8,8 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev,kv]" ruff
 .venv/bin/ruff check .
 ```
 
-The `[kv]` extra (`tokenizers`, `jinja2`: the routing process's tokenizer, 0.19) is a server's
-only; the suite passes without it too (its tests are skipped), as one CI leg proves. The tests
+The `[kv]` extra (`tokenizers`, `jinja2`: the routing process's tokenizer, 0.19; and
+`omnia-infer-kv`, the native KV keys, 1.1) is a server's only; the suite passes without it too (its tests are skipped), as one CI leg proves. The tests
 need no GPU and no model: engines run against fake probes and fake processes
 (`tests/fakes/` holds a fake engine server, run as a real process too, a fake node agent, a
 fake cluster of real agent processes over fake GPUs, and a cluster of "machines": node agent
@@ -338,7 +338,7 @@ generated from it, and each lock is compiled from its row.
 | `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
 | `[[lock]]` | one engine x target's pip roots (a root may be a wheel's URL, `name @ https://...`, pinned in the lock by that URL), Python, index, `no_emit`, `overrides` (requirements that replace what the roots' metadata asks for: `uv pip compile --override`), `macos_target` (the oldest macOS its wheels may need, `MACOSX_DEPLOYMENT_TARGET`), `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/deps/lock_engines.py` |
 | `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |
-| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions") | `inference/engines/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
+| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions"); `install_into` names engines (`engine:mlx`) or one of omnia-infer's extras (`extra:kv`: a compiled wheel of ours on PyPI at its `url`, which the extra must admit) | `inference/engines/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
 | `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `inference/engines/pins.py` (`ARTIFACTS`, `SOURCES`; the gateway worker's as `GATEWAY_WORKER`) |
 | `[[bundle]]` | one platform's release kit, `omnia-infer-<version>-<os>-<arch>.zip`: its `url`, `version` and `platform`, no sha256 (it holds the wheel the pins are generated into); an `[[artifact]]` or one of our `[[wheel]]`s ships in it when it names it in `bundle`, with its `path` inside (and then no `url`) | `inference/engines/pins.py` (`BUNDLES`; each member as a `BundleMember`) |
 | `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `inference/catalog/entries/weights.py` (Kokoro's two rows also `workers/tts/pins.py`, MiniLM's `workers/embeddings/pins.py`) |

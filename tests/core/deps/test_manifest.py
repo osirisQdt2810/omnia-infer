@@ -113,6 +113,7 @@ def test_a_binary_row_is_checked(row, words):
     ("origin = 'ours'", "only for them"),
     ("source = 'kernels/'\ninstall_into = ['engine:mlx']", "only for them"),
     ("origin = 'ours'\nsource = 'kernels/'\ninstall_into = ['mlx']", "names engines"),
+    ("origin = 'ours'\nsource = 'kernels/'\ninstall_into = ['wheel:x']", "or extras"),
     ("tested_with = ['mlx==1']", "for our own wheels"),
     ("enabled = false", "for our own wheels"),
     ("origin = 'ours'\nsource = 'k'\ninstall_into = ['engine:mlx']\ntested_with = ['mlx>=1']",
@@ -285,3 +286,14 @@ def test_this_repository_s_kits_hold_the_gateway_worker_and_our_wheels():
                     "macos-arm64": ["gateway-worker-1.1.0-darwin-arm64", "omnia-ext-mlx",
                                     "omnia-kernels"],
                     "windows-x86_64": ["gateway-worker-1.1.0-windows-amd64"]}
+
+
+def test_our_wheel_installed_through_an_extra_is_published():
+    base = (f"id = 'kv'\nsize = 1\nsha256 = '{sha('a')}'\norigin = 'ours'\n"
+            "source = 'native/rust/kv-keys'\nversion = '0.1.0'\ninstall_into = ['extra:kv']\n")
+    with pytest.raises(ManifestError, match="needs its url"):
+        _parse("\n[[wheel]]\n" + base + "bundle = 'k'\npath = 'wheels/x.whl'\n")
+
+    wheel = _parse("\n[[wheel]]\n" + base + "url = 'https://x/omnia_infer_kv-0.1.0-cp310-abi3-"
+                   "win_amd64.whl'\n").entry("wheel:kv")
+    assert (wheel.extras, wheel.engines, wheel.distribution) == (("kv",), (), "omnia-infer-kv")

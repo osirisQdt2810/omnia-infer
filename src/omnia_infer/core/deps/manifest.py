@@ -262,7 +262,9 @@ class WheelFile(Bundled):
     version: str = ""
     #: Ours only: the folder the wheel is built from (``kernels/``).
     source: str = ""
-    #: Ours only: the engines whose venv it is installed into (``engine:mlx``).
+    #: Ours only: where it is installed: an engine's venv (``engine:mlx``), or the gateway's
+    #: own environment through one of omnia-infer's extras (``extra:kv``: a compiled wheel
+    #: published to PyPI on its own tag, at its ``url``).
     install_into: tuple[str, ...] = ()
     #: Ours only: False keeps it out of every install plan (pinned and built, never
     #: installed: the vLLM extension's skeleton).
@@ -279,8 +281,12 @@ class WheelFile(Bundled):
         if (self.origin == "ours") != bool(self.source and self.install_into):
             raise ManifestError("source and install_into are set for our own wheels, and "
                                 "only for them")
-        if any(not ref.startswith("engine:") for ref in self.install_into):
-            raise ManifestError("install_into names engines (engine:<name>)")
+        if any(not ref.startswith(("engine:", "extra:")) for ref in self.install_into):
+            raise ManifestError("install_into names engines (engine:<name>) or extras "
+                                "(extra:<name>)")
+        if self.extras and not self.url:
+            raise ManifestError("a wheel installed through an extra is published: it needs "
+                                "its url")
         if self.origin == "upstream" and (self.tested_with or not self.enabled):
             raise ManifestError("tested_with and enabled are for our own wheels")
         for pin in self.tested_with:
@@ -288,6 +294,26 @@ class WheelFile(Bundled):
                 raise ManifestError(f"tested_with: {pin!r} is not <package>==<version>")
         if self.bundle and self.origin != "ours":
             raise ManifestError("only our own wheels ship in a bundle")
+
+    @property
+    def engines(self) -> tuple[str, ...]:
+        """Ours: the engines whose venv it is installed into (``install_into``'s
+        ``engine:`` names)."""
+        return tuple(ref[len("engine:"):] for ref in self.install_into
+                     if ref.startswith("engine:"))
+
+    @property
+    def extras(self) -> tuple[str, ...]:
+        """Ours: the omnia-infer extras that install it (``install_into``'s ``extra:``
+        names)."""
+        return tuple(ref[len("extra:"):] for ref in self.install_into
+                     if ref.startswith("extra:"))
+
+    @property
+    def distribution(self) -> str:
+        """The distribution its file name carries (``omnia_infer_kv-0.1.0-...whl`` ->
+        ``omnia-infer-kv``)."""
+        return package_name(self.filename.split("-", 1)[0])
 
     @property
     def package(self) -> str:
