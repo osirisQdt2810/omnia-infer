@@ -212,7 +212,7 @@ it starts. To measure with the copies anyway, set `local_tokenizer = false` in t
 `[engines.vllm]` table.
 
 Where the `omnia-infer-kv` package is installed too (it comes with the tokenizer extra on Mac
-(Apple silicon), Linux (x86_64) and Windows (x86_64) servers once it is published), omnia-infer
+(Apple silicon), Linux (x86_64) and Windows (x86_64) servers), omnia-infer
 keeps its record of what each copy holds in fast native code; elsewhere the same record runs in
 Python and routes every request the same way, a little slower. The log says which one runs when
 the server starts, and so does `/metrics` (`omnia_infer_kv_implementation_info`).
@@ -376,7 +376,7 @@ omnia-infer can run models on the GPUs of other machines too. The server you set
 gateway) stays the one address Omnia and every client use; each other machine runs an
 omnia-infer agent that joins it, and the gateway places models on that machine's GPUs as on its
 own. The machines must reach each other on your network (a LAN or a VPN), run the same
-operating system, GPU family and omnia-infer version (the same minor version, `1.0.x`; the
+operating system, GPU family and omnia-infer version (the same minor version, `1.1.x`; the
 patch may differ, so the machines can be upgraded one at a time: [upgrading](upgrading.md)).
 
 1. **Make certificates.** The machines talk over TLS. Make a small certificate authority once,
