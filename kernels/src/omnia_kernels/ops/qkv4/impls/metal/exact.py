@@ -1,8 +1,8 @@
 """qkv4 on Apple GPUs, through MLX's ``mx.fast.metal_kernel``: one launch, bit-identical to
 MLX's stock norm and three projections (``include/metal/mlx_exact.h``).
 
-    MetalQkv4  one kernel per (dtype, shapes, group size, eps); ``warmup`` compiles and runs one
-               shape; ``__call__`` runs one decode row
+    MetalExactQkv4  one kernel per (dtype, shapes, group size, eps); ``warmup`` compiles and
+                    runs one shape; ``__call__`` runs one decode row
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from omnia_kernels.core.metal import MetalSource
 from omnia_kernels.ops.qkv4.impls.base import Qkv4Impl
 
 
-class MetalQkv4(Qkv4Impl):
+class MetalExactQkv4(Qkv4Impl):
     #: ``(rows per simdgroup, simdgroups per threadgroup)``.
     SIZING: ClassVar[tuple[int, int]] = (4, 2)
 
@@ -22,7 +22,7 @@ class MetalQkv4(Qkv4Impl):
         import mlx.core as mx
 
         self._mx = mx
-        self._source = MetalSource(Path(__file__).resolve().parent / "qkv4.metal")
+        self._source = MetalSource(Path(__file__).resolve().parent / "exact.metal")
         self._launches: dict[tuple, tuple] = {}
 
     def warmup(self, dtype: str, shape: tuple[int, ...], params: Mapping[str, int]) -> None:
@@ -59,7 +59,7 @@ class MetalQkv4(Qkv4Impl):
         rows, simdgroups = self.SIZING
         name = MetalSource.dtype_name(dtype)
         kernel = self._source.kernel(
-            f"omnia_qkv4_{name}_{nq}_{nkv}_{k}_{group_size}_{rows}_{simdgroups}_"
+            f"omnia_qkv4_exact_{name}_{nq}_{nkv}_{k}_{group_size}_{rows}_{simdgroups}_"
             f"{MetalSource.float_bits(eps)}",
             {"using T": MetalSource.metal_type(dtype), "constexpr uint K": str(k),
              "constexpr uint GS": str(group_size), "constexpr uint ROWS": str(rows),

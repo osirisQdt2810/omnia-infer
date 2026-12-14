@@ -1,5 +1,5 @@
-// qmlp4's first launch, Metal: act[n] = silu(gate(x)[n]) * up(x)[n], x = rms_norm(h), one decode
-// row. The body of an mx.fast.metal_kernel; include/metal/mlx_exact.h is its header. Every step
+// qmlp4's first launch, Metal, MLX's order: act[n] = silu(gate(x)[n]) * up(x)[n],
+// x = rms_norm(h), one decode row. The body of an mx.fast.metal_kernel; include/metal/mlx_exact.h is its header. Every step
 // is MLX's own (the norm, both rows in qmv_fast order, each rounded to T, then SiLU and the
 // product in T), so act is bit-identical to the stock norm, gate, up, silu and multiply.
 //

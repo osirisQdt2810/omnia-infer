@@ -1,12 +1,12 @@
 # qkv4: one decode row's attention inputs,
 #   q, k, v = n @ dequantize(wq).T, n @ dequantize(wk).T, n @ dequantize(wv).T,
 #   n = rms_norm(x, norm_weight, eps),
-# each matrix 4-bit in MLX's affine layout (qmv4's op.toml). One launch instead of the stock
-# four (norm, q, k, v). The reference is reference.py; the cases and tolerances are spec.py's.
+# each matrix 4-bit in MLX's affine layout (qmv4's op.toml). One or two launches instead of the
+# stock four (norm, q, k, v). The reference is reference.py; the cases and tolerances are spec.py's.
 
 [op]
 name = "qkv4"
-summary = "RMSNorm and the q, k, v 4-bit projections of a decode row, in one launch"
+summary = "RMSNorm and the q, k, v 4-bit projections of a decode row, fused"
 # x is (m, k); wq is (nq, k / 8) uint32, wk and wv (nkv, k / 8); q is (m, nq), k and v (m, nkv).
 dims = ["m", "nq", "nkv", "k"]
 params = ["bits", "group_size"]
@@ -18,7 +18,25 @@ backend = "metal"
 archs = ["apple-m1+"]
 dtypes = ["bfloat16", "float16", "float32"]
 priority = 100
-entry = "impls.metal.impl:MetalQkv4"
+entry = "impls.metal.splitk:MetalQkv4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# Split-k (MLX's rms_norm, then the three projections in one launch; agrees with the stock ops
+# to the dtype's rounding): 16-value chunks of whole rows, threadgroups of up to 2 rows.
+k = { multiple_of = 512 }
+nq = { multiple_of = 8 }
+nkv = { multiple_of = 8 }
+
+[[impl]]
+name = "metal_exact"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 90
+entry = "impls.metal.exact:MetalExactQkv4"
 
 [impl.constraints]
 bits = 4

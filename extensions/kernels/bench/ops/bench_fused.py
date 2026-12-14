@@ -57,7 +57,7 @@ class FusedBench:
             return mx.quantized_matmul(x, *m, transpose=True, group_size=GROUP, bits=4)
 
         if name == "qkv4":
-            from omnia_kernels.ops.qkv4.impls.metal.impl import MetalQkv4
+            from omnia_kernels.ops.qkv4.impls.metal.splitk import MetalQkv4
 
             fused = MetalQkv4()
 
@@ -92,7 +92,7 @@ class FusedBench:
                              base=BASE, scale=1.0, d=HEAD_DIM)
                 return q.reshape(1, 1, -1) + k[0, 0, 0, :1]
         elif name == "qmvadd4":
-            from omnia_kernels.ops.qmvadd4.impls.metal.impl import MetalQmvadd4
+            from omnia_kernels.ops.qmvadd4.impls.metal.splitk import MetalQmvadd4
 
             fused = MetalQmvadd4()
 
@@ -102,7 +102,7 @@ class FusedBench:
             def candidate(x, layer):
                 return fused(layer["act_o"], *layer["o"], x, group_size=GROUP)
         else:
-            from omnia_kernels.ops.qmlp4.impls.metal.impl import MetalQmlp4
+            from omnia_kernels.ops.qmlp4.impls.metal.splitk import MetalQmlp4
 
             fused = MetalQmlp4()
 

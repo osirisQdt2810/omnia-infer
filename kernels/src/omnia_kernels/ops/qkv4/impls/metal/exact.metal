@@ -1,5 +1,5 @@
-// qkv4, Metal: q, k, v = projections of x = rms_norm(h), one decode row. The body of an
-// mx.fast.metal_kernel; include/metal/mlx_exact.h is its header. The norm and every row are MLX's
+// qkv4, Metal, MLX's order: q, k, v = projections of x = rms_norm(h), one decode row. The body
+// of an mx.fast.metal_kernel; include/metal/mlx_exact.h is its header. The norm and every row are MLX's
 // own order (rounded to T), so q, k and v are bit-identical to the stock norm and projections.
 //
 // The grid covers NQ + 2 * NKV rows, SG * ROWS per threadgroup: the first threadgroups take q's

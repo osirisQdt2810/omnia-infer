@@ -16,7 +16,24 @@ backend = "metal"
 archs = ["apple-m1+"]
 dtypes = ["bfloat16", "float16", "float32"]
 priority = 100
-entry = "impls.metal.impl:MetalQmvadd4"
+entry = "impls.metal.splitk:MetalQmvadd4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# Split-k (more bandwidth than MLX's order; agrees with the stock ops to the dtype's rounding):
+# a thread reads 16 values of a row at a time, and a threadgroup writes 1 or 2 whole rows.
+k = { multiple_of = 512 }
+n = { multiple_of = 8 }
+
+[[impl]]
+name = "metal_exact"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 90
+entry = "impls.metal.exact:MetalExactQmvadd4"
 
 [impl.constraints]
 bits = 4

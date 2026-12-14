@@ -3,6 +3,7 @@
     MetalSource  one kernel body and its headers (``include/metal/``), built once per set of
                  constants written into the source (a template argument costs about 0.6 µs of
                  CPU a call with mlx 0.29); ``literal(value)`` writes a float32 exactly
+    SplitkSizing the grid of a split-k kernel for a matrix's shape
 
 MLX is imported only when a source is built, so the registry loads on any host.
 """
@@ -66,3 +67,23 @@ class MetalSource:
     def literal(cls, value: float) -> str:
         """``value`` rounded to float32, as a Metal expression of exactly those bits."""
         return f"as_type<float>(0x{cls.float_bits(value)}u)"
+
+
+class SplitkSizing:
+    """The grid of a split-k kernel (``include/metal/splitk.h``) for an ``(n, k)`` matrix:
+    ``(rows per threadgroup, simdgroups per threadgroup, values a thread reads per chunk)``,
+    from chains of Qwen3 4B's real MLP and attention blocks on an M4: the wide matrices (an
+    MLP's gate and up together, an lm_head) two rows by four simdgroups, the long ones (down,
+    o_proj) two rows by eight, the rest (q, k and v together) four rows by eight."""
+
+    WIDE: ClassVar[tuple[int, int, int]] = (2, 4, 16)
+    LONG: ClassVar[tuple[int, int, int]] = (2, 8, 16)
+    OTHER: ClassVar[tuple[int, int, int]] = (4, 8, 16)
+
+    @classmethod
+    def of(cls, n: int, k: int) -> tuple[int, int, int]:
+        if n >= 8192:
+            return cls.WIDE
+        if k >= 4096:
+            return cls.LONG
+        return cls.OTHER

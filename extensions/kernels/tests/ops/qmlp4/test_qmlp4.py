@@ -10,6 +10,17 @@ from omnia_kernels.core.registry import OpRegistry
 from omnia_kernels.ops.qmlp4.reference import MlpReference
 from omnia_kernels.ops.qmlp4.spec import MlpSpec
 
+
+def _impls():
+    if MX is None:
+        return []
+    from omnia_kernels.ops.qmlp4.impls.metal.exact import MetalExactQmlp4
+    from omnia_kernels.ops.qmlp4.impls.metal.splitk import MetalQmlp4
+
+    return [MetalQmlp4, MetalExactQmlp4]
+
+
+IMPLS = _impls()
 SPEC = MlpSpec()
 
 
@@ -46,9 +57,9 @@ def test_cpu_matches_the_reference(case):
 
 
 @needs_metal
+@pytest.mark.parametrize("impl", IMPLS, ids=lambda impl: impl.__name__)
 @pytest.mark.parametrize("case", SPEC.cases, ids=lambda case: case.id)
-def test_metal_matches_the_reference(case):
-    from omnia_kernels.ops.qmlp4.impls.metal.impl import MetalQmlp4
+def test_metal_matches_the_reference(case, impl):
 
     inputs = SPEC.inputs(case, seed=1)
     dt = getattr(MX, case.dtype)
@@ -56,7 +67,7 @@ def test_metal_matches_the_reference(case):
     def mx(matrix):
         return tuple(from_numpy(a, dt) for a in matrix)
 
-    got = MetalQmlp4()(from_numpy(inputs.h, dt), from_numpy(inputs.norm_weight, dt),
+    got = impl()(from_numpy(inputs.h, dt), from_numpy(inputs.norm_weight, dt),
                        mx(inputs.gate), mx(inputs.up), mx(inputs.down), eps=case.eps,
                        group_size=case.group_size)
 
@@ -66,9 +77,9 @@ def test_metal_matches_the_reference(case):
 @needs_metal
 @pytest.mark.parametrize("dtype", ["bfloat16", "float16", "float32"])
 @pytest.mark.parametrize("k", [2560, 4096])
-def test_metal_is_bit_identical_to_mlx_stock_ops(dtype, k):
+def test_the_exact_kernel_is_bit_identical_to_mlx_stock_ops(dtype, k):
     import mlx.nn as nn
-    from omnia_kernels.ops.qmlp4.impls.metal.impl import MetalQmlp4
+    from omnia_kernels.ops.qmlp4.impls.metal.exact import MetalExactQmlp4
 
     dt, n = getattr(MX, dtype), 3072
     gate, up = quantised(n, k, dt, seed=1), quantised(n, k, dt, seed=2)
@@ -82,7 +93,7 @@ def test_metal_is_bit_identical_to_mlx_stock_ops(dtype, k):
     normed = MX.fast.rms_norm(h, weight, 1e-6)
     act = nn.silu(proj(normed, gate)) * proj(normed, up)
     stock = h + proj(act, down)
-    kernel = MetalQmlp4()
+    kernel = MetalExactQmlp4()
 
     assert MX.array_equal(kernel.activation(h, weight, gate, up, eps=1e-6, group_size=64),
                           act).item()
@@ -102,12 +113,15 @@ def test_metal_warms_up_through_the_dispatcher():
     assert type(kernel).__name__ == "MetalQmlp4"
 
 
-def test_a_hidden_size_beyond_mlx_single_row_norm_is_refused():
+def test_the_split_k_kernel_wins_and_the_exact_one_stops_at_mlx_single_row_norm():
     from omnia_kernels.core.dispatch import DeviceInfo, Dispatcher
 
     dispatcher = Dispatcher(OpRegistry.default(), DeviceInfo("metal", "apple-m4"))
+    params = {"bits": 4, "group_size": 64}
 
-    chosen = dispatcher.select("qmlp4", "bfloat16", (1, 9728, 5120),
-                               {"bits": 4, "group_size": 64})
+    usual = dispatcher.select("qmlp4", "bfloat16", (1, 9728, 2560), params)
+    wide = dispatcher.select("qmlp4", "bfloat16", (1, 9728, 5120), params)
 
-    assert chosen.impl is None and "max" in chosen.describe()
+    assert usual.impl.name == "metal_v1"
+    assert ("metal_exact", "lower priority than metal_v1") in usual.rejected
+    assert wide.impl.name == "metal_v1" and "k=5120 breaks" in wide.describe()

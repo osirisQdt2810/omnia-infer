@@ -10,6 +10,17 @@ from omnia_kernels.core.registry import OpRegistry
 from omnia_kernels.ops.qmvadd4.reference import QmvaddReference
 from omnia_kernels.ops.qmvadd4.spec import QmvaddSpec
 
+
+def _impls():
+    if MX is None:
+        return []
+    from omnia_kernels.ops.qmvadd4.impls.metal.exact import MetalExactQmvadd4
+    from omnia_kernels.ops.qmvadd4.impls.metal.splitk import MetalQmvadd4
+
+    return [MetalQmvadd4, MetalExactQmvadd4]
+
+
+IMPLS = _impls()
 SPEC = QmvaddSpec()
 
 
@@ -49,14 +60,14 @@ def test_cpu_matches_the_reference(case):
 
 
 @needs_metal
+@pytest.mark.parametrize("impl", IMPLS, ids=lambda impl: impl.__name__)
 @pytest.mark.parametrize("case", SPEC.cases, ids=lambda case: case.id)
-def test_metal_matches_the_reference(case):
-    from omnia_kernels.ops.qmvadd4.impls.metal.impl import MetalQmvadd4
+def test_metal_matches_the_reference(case, impl):
 
     inputs = SPEC.inputs(case, seed=1)
     p, dt = inputs.product, getattr(MX, case.dtype)
 
-    got = MetalQmvadd4()(from_numpy(p.x, dt), MX.array(p.w), from_numpy(p.scales, dt),
+    got = impl()(from_numpy(p.x, dt), MX.array(p.w), from_numpy(p.scales, dt),
                          from_numpy(p.biases, dt), from_numpy(inputs.residual, dt),
                          group_size=case.group_size)
 
@@ -66,14 +77,14 @@ def test_metal_matches_the_reference(case):
 @needs_metal
 @pytest.mark.parametrize("dtype", ["bfloat16", "float16", "float32"])
 @pytest.mark.parametrize("group_size", [32, 64, 128])
-def test_metal_is_bit_identical_to_mlx_stock_ops(dtype, group_size):
-    from omnia_kernels.ops.qmvadd4.impls.metal.impl import MetalQmvadd4
+def test_the_exact_kernel_is_bit_identical_to_mlx_stock_ops(dtype, group_size):
+    from omnia_kernels.ops.qmvadd4.impls.metal.exact import MetalExactQmvadd4
 
     dt = getattr(MX, dtype)
     w, scales, biases = quantised(2560, 4096, dt, seed=3, group_size=group_size)
     x = MX.random.normal((1, 1, 4096), key=MX.random.key(4)).astype(dt)
     residual = (MX.random.normal((1, 1, 2560), key=MX.random.key(5)) * 4).astype(dt)
-    kernel = MetalQmvadd4()
+    kernel = MetalExactQmvadd4()
 
     stock = MX.quantized_matmul(x, w, scales, biases, transpose=True, group_size=group_size,
                                 bits=4)

@@ -1,8 +1,9 @@
 """qmvadd4 on Apple GPUs, through MLX's ``mx.fast.metal_kernel``, bit-identical to MLX's
 ``quantized_matmul`` then ``add`` (``include/metal/mlx_exact.h``).
 
-    MetalQmvadd4  one kernel per (dtype, k, group size, sizing); ``warmup`` compiles and runs one
-                  shape; ``__call__`` runs one decode row, ``project`` the same without the add
+    MetalExactQmvadd4  one kernel per (dtype, k, group size, sizing); ``warmup`` compiles and
+                       runs one shape; ``__call__`` runs one decode row, ``project`` the same
+                       without the add
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from omnia_kernels.core.metal import MetalSource
 from omnia_kernels.ops.qmvadd4.impls.base import Qmvadd4Impl
 
 
-class MetalQmvadd4(Qmvadd4Impl):
+class MetalExactQmvadd4(Qmvadd4Impl):
     #: ``(rows per simdgroup, simdgroups per threadgroup)``: MLX's own qmv_fast sizing.
     SIZING: ClassVar[tuple[int, int]] = (4, 2)
 
@@ -22,7 +23,7 @@ class MetalQmvadd4(Qmvadd4Impl):
         import mlx.core as mx
 
         self._mx = mx
-        self._source = MetalSource(Path(__file__).resolve().parent / "qmvadd4.metal")
+        self._source = MetalSource(Path(__file__).resolve().parent / "exact.metal")
         self._launches: dict[tuple, tuple] = {}
 
     def warmup(self, dtype: str, shape: tuple[int, ...], params: Mapping[str, int]) -> None:
@@ -63,7 +64,7 @@ class MetalQmvadd4(Qmvadd4Impl):
         rows, simdgroups = self.SIZING
         name = MetalSource.dtype_name(dtype)
         kernel = self._source.kernel(
-            f"omnia_qmvadd4_{name}_{k}_{group_size}_{rows}_{simdgroups}_{int(add)}",
+            f"omnia_qmvadd4_exact_{name}_{k}_{group_size}_{rows}_{simdgroups}_{int(add)}",
             {"using T": MetalSource.metal_type(dtype), "constexpr uint K": str(k),
              "constexpr uint GS": str(group_size), "constexpr uint ROWS": str(rows),
              "constexpr uint SG": str(simdgroups),

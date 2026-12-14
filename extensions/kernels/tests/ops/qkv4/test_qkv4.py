@@ -10,6 +10,17 @@ from omnia_kernels.core.registry import OpRegistry
 from omnia_kernels.ops.qkv4.reference import QkvReference
 from omnia_kernels.ops.qkv4.spec import QkvSpec
 
+
+def _impls():
+    if MX is None:
+        return []
+    from omnia_kernels.ops.qkv4.impls.metal.exact import MetalExactQkv4
+    from omnia_kernels.ops.qkv4.impls.metal.splitk import MetalQkv4
+
+    return [MetalQkv4, MetalExactQkv4]
+
+
+IMPLS = _impls()
 SPEC = QkvSpec()
 
 
@@ -39,15 +50,15 @@ def test_cpu_matches_the_reference(case):
 
 
 @needs_metal
+@pytest.mark.parametrize("impl", IMPLS, ids=lambda impl: impl.__name__)
 @pytest.mark.parametrize("case", SPEC.cases, ids=lambda case: case.id)
-def test_metal_matches_the_reference(case):
-    from omnia_kernels.ops.qkv4.impls.metal.impl import MetalQkv4
+def test_metal_matches_the_reference(case, impl):
 
     inputs = SPEC.inputs(case, seed=1)
     dt = getattr(MX, case.dtype)
     projections = [tuple(from_numpy(a, dt) for a in p) for p in inputs.projections]
 
-    got = MetalQkv4()(from_numpy(inputs.x, dt), from_numpy(inputs.norm_weight, dt),
+    got = impl()(from_numpy(inputs.x, dt), from_numpy(inputs.norm_weight, dt),
                       *projections, eps=case.eps, group_size=case.group_size)
 
     _check(case, inputs, [to_numpy(out) for out in got])
@@ -56,8 +67,8 @@ def test_metal_matches_the_reference(case):
 @needs_metal
 @pytest.mark.parametrize("dtype", ["bfloat16", "float16", "float32"])
 @pytest.mark.parametrize("k", [2560, 4096])
-def test_metal_is_bit_identical_to_mlx_stock_ops(dtype, k):
-    from omnia_kernels.ops.qkv4.impls.metal.impl import MetalQkv4
+def test_the_exact_kernel_is_bit_identical_to_mlx_stock_ops(dtype, k):
+    from omnia_kernels.ops.qkv4.impls.metal.exact import MetalExactQkv4
 
     dt = getattr(MX, dtype)
     q, kk, v = (quantised(n, k, dt, seed=s) for s, n in ((1, 2048), (2, 512), (3, 512)))
@@ -65,7 +76,7 @@ def test_metal_is_bit_identical_to_mlx_stock_ops(dtype, k):
     x = (MX.random.normal((1, 1, k), key=MX.random.key(5)) * 3).astype(dt)
     normed = MX.fast.rms_norm(x, weight, 1e-6)
 
-    ours = MetalQkv4()(x, weight, q, kk, v, eps=1e-6, group_size=64)
+    ours = MetalExactQkv4()(x, weight, q, kk, v, eps=1e-6, group_size=64)
 
     for got, m in zip(ours, (q, kk, v), strict=True):
         stock = MX.quantized_matmul(normed, *m, transpose=True, group_size=64, bits=4)

@@ -1,2 +1,2 @@
 """qkv4: an attention's input norm and its q, k and v 4-bit projections of one decode row, in
-one launch (``op.toml``)."""
+one or two launches (``op.toml``)."""

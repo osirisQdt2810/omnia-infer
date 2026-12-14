@@ -7,7 +7,7 @@ import pytest
 
 mx = pytest.importorskip("mlx.core")
 
-from metal_device import real_dispatcher  # noqa: E402
+from metal_device import EXACT, real_dispatcher  # noqa: E402
 from mlx_fakes import OpDispatcher, layer  # noqa: E402
 from omnia_ext_mlx.ops.qmvadd4.binding import Qmvadd4Binding  # noqa: E402
 
@@ -32,10 +32,22 @@ def test_no_kernel_or_no_4_bit_layer_keeps_the_stock_path():
     assert Qmvadd4Binding.build(layer(bits=8), OpDispatcher({"qmvadd4": object()})) is None
 
 
-def test_the_real_kernel_is_bit_identical_to_the_stock_projection_and_add():
-    inner = layer(dims=(1024, 512))
-    binding = Qmvadd4Binding.build(inner, real_dispatcher())
+def _inputs():
     x = mx.random.normal((1, 1, 1024), key=mx.random.key(0)).astype(mx.bfloat16)
-    r = mx.random.normal((1, 1, 512), key=mx.random.key(1)).astype(mx.bfloat16)
+    return x, mx.random.normal((1, 1, 512), key=mx.random.key(1)).astype(mx.bfloat16)
+
+
+def test_the_exact_kernel_is_bit_identical_to_the_stock_projection_and_add():
+    inner = layer(dims=(1024, 512))
+    binding = Qmvadd4Binding.build(inner, real_dispatcher(EXACT))
+    x, r = _inputs()
 
     assert mx.array_equal(binding(x, r), r + inner(x)).item()
+
+
+def test_the_default_kernel_agrees_with_the_stock_projection_and_add():
+    inner = layer(dims=(1024, 512))
+    binding = Qmvadd4Binding.build(inner, real_dispatcher())
+    x, r = _inputs()
+
+    assert mx.allclose(binding(x, r), r + inner(x), rtol=2e-2, atol=2e-2).item()

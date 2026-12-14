@@ -8,7 +8,7 @@ import pytest
 mx = pytest.importorskip("mlx.core")
 nn = pytest.importorskip("mlx.nn")
 
-from metal_device import real_dispatcher  # noqa: E402
+from metal_device import EXACT, real_dispatcher  # noqa: E402
 from mlx_fakes import OpDispatcher, layer  # noqa: E402
 from omnia_ext_mlx.ops.qmlp4.binding import Qmlp4Binding  # noqa: E402
 
@@ -42,12 +42,17 @@ def test_shapes_that_do_not_chain_keep_the_stock_path():
                               OpDispatcher({"qmlp4": object()})) is None
 
 
-def test_the_real_kernels_are_bit_identical_to_the_stock_block():
+@pytest.mark.parametrize("override, exact", [(EXACT, True), (None, False)],
+                         ids=["exact", "default"])
+def test_the_real_kernels_match_the_stock_block(override, exact):
     norm, (gate, up, down) = _norm(), _mlp()
-    binding = Qmlp4Binding.build(norm, gate, up, down, real_dispatcher())
+    binding = Qmlp4Binding.build(norm, gate, up, down, real_dispatcher(override))
     h = (mx.random.normal((1, 1, 512), key=mx.random.key(0)) * 3).astype(mx.bfloat16)
 
     normed = norm(h)
     stock = h + down(nn.silu(gate(normed)) * up(normed))
 
-    assert mx.array_equal(binding(h), stock).item()
+    if exact:
+        assert mx.array_equal(binding(h), stock).item()
+    else:
+        assert mx.allclose(binding(h), stock, rtol=3e-2, atol=5e-2).item()

@@ -8,7 +8,7 @@ import pytest
 mx = pytest.importorskip("mlx.core")
 nn = pytest.importorskip("mlx.nn")
 
-from metal_device import real_dispatcher  # noqa: E402
+from metal_device import EXACT, real_dispatcher  # noqa: E402
 from mlx_fakes import OpDispatcher, layer  # noqa: E402
 from omnia_ext_mlx.ops.qkv4.binding import Qkv4Binding  # noqa: E402
 
@@ -41,14 +41,19 @@ def test_what_one_launch_cannot_take_keeps_the_stock_path(parts):
     assert Qkv4Binding.build(*parts, OpDispatcher({"qkv4": object()})) is None
 
 
-def test_the_real_kernel_is_bit_identical_to_the_stock_norm_and_projections():
+@pytest.mark.parametrize("override, exact", [(EXACT, True), (None, False)],
+                         ids=["exact", "default"])
+def test_the_real_kernel_matches_the_stock_norm_and_projections(override, exact):
     norm, q, k, v = _norm(), layer(dims=(512, 512)), layer(dims=(512, 256)), layer(
         dims=(512, 256))
-    binding = Qkv4Binding.build(norm, q, k, v, real_dispatcher())
+    binding = Qkv4Binding.build(norm, q, k, v, real_dispatcher(override))
     x = (mx.random.normal((1, 1, 512), key=mx.random.key(0)) * 3).astype(mx.bfloat16)
 
     got = binding(x)
 
     normed = norm(x)
     for ours, proj in zip(got, (q, k, v), strict=True):
-        assert mx.array_equal(ours, proj(normed)).item()
+        if exact:
+            assert mx.array_equal(ours, proj(normed)).item()
+        else:
+            assert mx.allclose(ours, proj(normed), rtol=2e-2, atol=2e-2).item()

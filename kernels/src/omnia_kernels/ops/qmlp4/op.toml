@@ -1,7 +1,7 @@
 # qmlp4: one decode row's gated MLP block with its norm and residual,
 #   y = h + down(silu(gate(n)) * up(n)),   n = rms_norm(h, norm_weight, eps),
-# gate, up and down 4-bit in MLX's affine layout (qmv4's op.toml). Two launches instead of the
-# stock seven (norm, gate, up, silu, multiply, down, add). The reference is reference.py; the
+# gate, up and down 4-bit in MLX's affine layout (qmv4's op.toml). Two or three launches instead
+# of the stock seven (norm, gate, up, silu, multiply, down, add). The reference is reference.py; the
 # cases and tolerances are spec.py's.
 
 [op]
@@ -18,7 +18,24 @@ backend = "metal"
 archs = ["apple-m1+"]
 dtypes = ["bfloat16", "float16", "float32"]
 priority = 100
-entry = "impls.metal.impl:MetalQmlp4"
+entry = "impls.metal.splitk:MetalQmlp4"
+
+[impl.constraints]
+bits = 4
+group_size = [32, 64, 128]
+m = 1
+# Split-k (MLX's rms_norm, then gate/up/SiLU x mul, then down and the residual: three launches;
+# agrees with the stock ops to the dtype's rounding): 16-value chunks of whole rows.
+k = { multiple_of = 512 }
+n = { multiple_of = 512 }
+
+[[impl]]
+name = "metal_exact"
+backend = "metal"
+archs = ["apple-m1+"]
+dtypes = ["bfloat16", "float16", "float32"]
+priority = 90
+entry = "impls.metal.exact:MetalExactQmlp4"
 
 [impl.constraints]
 bits = 4
