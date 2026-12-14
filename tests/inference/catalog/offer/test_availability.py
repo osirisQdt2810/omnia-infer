@@ -1,14 +1,30 @@
 """The §1.5 profiles, built as ``Environment`` fixtures, checked cell by cell against §2.4's
-expected table. Changing a pin, a build table or a budget changes this test in the same diff."""
+expected table. Changing a pin, a build table or a budget changes this test in the same diff.
+Since 1.1 a text model's viable is its estimated speed's (D40): the four profiles with their
+hardware named, a 64 GB CPU server among them."""
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
-from omnia_infer.client.schemas.values import Mode
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver
+from omnia_infer.inference.catalog.models import (
+    ModeFit,
+    ModelCost,
+    ModelSpec,
+    ModelVariant,
+    PinnedAsset,
+)
+from omnia_infer.inference.catalog.offer import (
+    Availability,
+    AvailabilityResolver,
+    BackendResolver,
+    SpeedEstimator,
+)
 
 CATALOG = ModelCatalog()
 
@@ -76,3 +92,90 @@ def test_glibc_236_is_waived_by_an_operator_binary():
 def test_a_model_with_no_build_anywhere_in_this_mode_is_hidden_not_blocked():
     result = _resolve("all-minilm-l6-v2", Mode.GPU, win_rtx3060_12gb())
     assert result.availability == Availability.NO_BUILD
+
+
+# --- 1.1: a text model's viable is computed from its estimated speed (D40) -----------------------
+
+def cpu_server_64gb():
+    return Environment(Platform("linux", "x86_64", "cpu"), MemoryModel("discrete", 65536),
+                       glibc="2.39", cpu_name="x86_64")
+
+
+def _named(env, names):
+    return dataclasses.replace(env, device_names=names,
+                               cpu_name="arm" if env.platform.os == "macos" else "x86_64")
+
+
+PROFILES = {
+    "mac": lambda: _named(mac_m4_16gb(), {"apple:0": "Apple M4"}),
+    "windows": lambda: _named(win_rtx3060_12gb(), {"gpu0": "NVIDIA GeForce RTX 3060"}),
+    "linux": lambda: _named(linux_a5000x8_glibc235(),
+                            {f"gpu{i}": "NVIDIA RTX A5000" for i in range(8)}),
+    "cpu_server": cpu_server_64gb,
+}
+
+
+def _speedy(model, mode, env):
+    return AvailabilityResolver(BackendResolver(), speeds=SpeedEstimator()).resolve(
+        model, mode, env)
+
+
+@pytest.mark.parametrize("profile, model_id, mode, expected", [
+    ("mac", "qwen3-4b-instruct-2507-q4_k_m", Mode.GPU, Availability.AVAILABLE),
+    ("mac", "qwen3-1.7b-q4_k_m", Mode.CPU, Availability.AVAILABLE),
+    ("windows", "qwen3-4b-instruct-2507-q4_k_m", Mode.GPU, Availability.AVAILABLE),
+    ("windows", "qwen3-4b-instruct-2507-q4_k_m", Mode.CPU, Availability.AVAILABLE),
+    ("linux", "qwen2.5-14b-instruct", Mode.GPU, Availability.AVAILABLE),
+    ("cpu_server", "qwen3-4b-instruct-2507-q4_k_m", Mode.CPU, Availability.AVAILABLE),
+])
+def test_text_models_that_fit_are_fast_enough_on_the_four_profiles(profile, model_id, mode,
+                                                                  expected):
+    result = _speedy(CATALOG.get(model_id), mode, PROFILES[profile]())
+    assert result.availability == expected
+    assert result.speed is not None and result.speed.source == "estimated"
+    assert result.speed.tokens_per_second >= 5.0
+
+
+def test_gemma_on_cpu_is_offered_on_a_64_gb_server_and_blocked_for_memory_on_a_16_gb_mac():
+    gemma = CATALOG.get("gemma-4-26b-a4b-it")
+    server = _speedy(gemma, Mode.CPU, cpu_server_64gb())
+    assert server.availability == Availability.AVAILABLE and server.viable
+    assert 5.0 <= server.speed.tokens_per_second < 10.0
+    mac = _speedy(gemma, Mode.CPU, PROFILES["mac"]())
+    assert mac.availability == Availability.BLOCKED
+    assert mac.reason_code == "insufficient_memory"
+
+
+def test_a_14b_model_on_a_40_gb_s_cpu_is_too_slow_and_says_how_slow():
+    dense = ModelSpec(id="dense-14b", kind=Kind.TEXT, name="Dense 14B", licence="x",
+                      variants=(ModelVariant(
+                          engine="llamacpp", modes=(Mode.CPU,),
+                          assets=(PinnedAsset("https://example.com/d.gguf", 9_000_000_000,
+                                              "0" * 64),),
+                          fit={Mode.CPU: ModeFit(11000)},
+                          cost=ModelCost(kv_bytes_per_token=196_608, active_params_b=14.7)),))
+    result = _speedy(dense, Mode.CPU, cpu_server_64gb())
+    assert result.availability == Availability.BLOCKED and not result.viable
+    assert result.reason_code == "not_viable"
+    assert result.reason == f"too slow here (about {result.speed.tokens_per_second:g} tokens/s)"
+    assert result.speed.tokens_per_second < 5.0
+
+
+@pytest.mark.parametrize("model_id, mode, expected, reason_code", [
+    ("kokoro-82m", Mode.GPU, Availability.BLOCKED, "not_viable"),
+    ("kokoro-82m", Mode.CPU, Availability.AVAILABLE, ""),
+    ("whisper-large-v3-turbo", Mode.CPU, Availability.BLOCKED, "not_viable"),
+])
+def test_other_kinds_keep_their_static_prior(model_id, mode, expected, reason_code):
+    result = _speedy(CATALOG.get(model_id), mode, PROFILES["mac"]())
+    assert (result.availability, result.reason_code) == (expected, reason_code)
+    assert result.speed is None
+
+
+def test_a_device_nothing_is_known_about_keeps_the_prior():
+    vulkan = Environment(Platform("linux", "x86_64", "vulkan"),
+                         MemoryModel("discrete", 32768, {"vulkan:0": None}), glibc="2.39",
+                         device_names={"vulkan:0": "Vulkan GPU"})
+    result = _speedy(CATALOG.get("qwen3-4b-instruct-2507-q4_k_m"), Mode.GPU, vulkan)
+    assert result.speed is None
+    assert result.reason_code != "not_viable"

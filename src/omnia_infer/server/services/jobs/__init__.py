@@ -5,6 +5,8 @@
     fetch_weights.py    FetchWeightsStep: a model's pinned assets (fetch only)
     remove_model.py     RemoveModelStep, EnvRemoval: engine envs (EngineService.remove_env),
                         then weights, every mode stopped first; what it freed
+    calibrate.py        CalibrateStep, StreamTiming: this machine's decode speed on an engine,
+                        measured after a prepare or a fetch (1.1, D40); never fails its job
 """
 
 from omnia_infer.server.services.jobs.board import (
@@ -16,9 +18,11 @@ from omnia_infer.server.services.jobs.board import (
     JobStep,
     MonotonicProgress,
 )
+from omnia_infer.server.services.jobs.calibrate import CalibrateStep, StreamTiming
 from omnia_infer.server.services.jobs.ensure_engine import EnsureEngineStep
 from omnia_infer.server.services.jobs.fetch_weights import FetchWeightsStep
 from omnia_infer.server.services.jobs.remove_model import RemoveModelStep
 
-__all__ = ["STATES", "CancelToken", "EnsureEngineStep", "FetchWeightsStep", "Job", "JobBoard",
-           "JobRunner", "JobStep", "MonotonicProgress", "RemoveModelStep"]
+__all__ = ["STATES", "CalibrateStep", "CancelToken", "EnsureEngineStep", "FetchWeightsStep", "Job",
+           "JobBoard", "JobRunner", "JobStep", "MonotonicProgress", "RemoveModelStep",
+           "StreamTiming"]

@@ -86,7 +86,8 @@ src/omnia_infer/
 │   ├── probe.py           Device, DeviceError, DeviceProbe; DEVICE_PROBES, register_device_probe
 │   ├── support.py         Support, Reason
 │   ├── machine_probe.py   MachineProbe: every registered probe → one MachineReport
-│   ├── machine/           host, adapters, cpu_load, report, environment, checks
+│   ├── machine/           host, adapters, cpu_load, report, environment, checks, hardware
+│   │                      (each device's vendor bandwidth and FP16 figures, by name)
 │   └── probes/            apple, cpu, nvidia, rocm, vulkan (imported by detect()/Container only)
 ├── inference/             grouping: everything that turns a pinned model into a running one
 │   ├── engines/           L2 · base (Engine, the kind bases, ENGINES), launch, options,

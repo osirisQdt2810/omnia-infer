@@ -1,7 +1,8 @@
 """``Container`` and ``[tenants]``: without the table nothing of tenancy is built (no gate, no
-fair pools, ``/metrics`` exactly 0.15's families); with it the ledger, the gate and the tenant
-metrics are, every pool's rooms are fair, the usage books are read back at start and written at
-shutdown, and the ledger's ``Lease`` is served only on the agents' listener (``per-gpu``)."""
+fair pools, ``/metrics`` exactly 0.15's families and 1.1's calibrations); with it the ledger,
+the gate and the tenant metrics are, every pool's rooms are fair, the usage books are read back
+at start and written at shutdown, and the ledger's ``Lease`` is served only on the agents'
+listener (``per-gpu``)."""
 
 from __future__ import annotations
 
@@ -25,6 +26,8 @@ FAMILIES_0_15 = [
     "omnia_infer_stream_seconds", "omnia_infer_refusals_total",
     "omnia_infer_requests_in_flight", "omnia_infer_requests_waiting", "omnia_infer_replicas",
 ]
+#: And 1.1's, beside the gateway's own: the speed calibrations (D40).
+FAMILIES_1_1 = [*FAMILIES_0_15[:14], "omnia_infer_calibrations_total", *FAMILIES_0_15[14:]]
 
 
 def _families(container: Container) -> list[str]:
@@ -42,7 +45,7 @@ def test_without_tenants_nothing_of_tenancy_is_built(tmp_path):
     assert container.quota_gate is None and container.quota_ledger is None
     assert container.inference_service.quota is None
     assert not container.worker_pool_factory.fair_queues
-    assert _families(container) == FAMILIES_0_15
+    assert _families(container) == FAMILIES_1_1
 
 
 async def test_with_tenants_the_gate_fair_pools_and_metrics_are_built(tmp_path):

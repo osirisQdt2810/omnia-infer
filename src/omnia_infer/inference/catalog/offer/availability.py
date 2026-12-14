@@ -4,6 +4,10 @@
 Judged against CAPACITY, never current use: whether a model can ever run somewhere does not
 change by the minute the way free memory does (momentary contention is ``Placement``'s job).
 
+Since 1.1 a text variant with a ``cost`` is worth offering when it fits and its estimated speed
+here (``SpeedEstimator``, D40) reaches ``VIABLE_TOKENS_PER_SECOND``; any other keeps its static
+``ModeFit.viable``, and so does a text variant on a device nothing is known about.
+
 Holds: ``Availability``, ``AvailabilityResult``, ``AvailabilityResolver``.
 """
 
@@ -22,6 +26,7 @@ if TYPE_CHECKING:
     from omnia_infer.inference.catalog.models import ModelSpec
     from omnia_infer.inference.catalog.offer.backend_resolver import BackendResolver
     from omnia_infer.inference.catalog.offer.model_filter import ModelFilter
+    from omnia_infer.inference.catalog.offer.speed import SpeedEstimate, SpeedEstimator
 
 
 class Availability(str, enum.Enum):
@@ -40,13 +45,19 @@ class AvailabilityResult:
     needs_mib: int = 0
     #: The resolved engine's registry name, diagnostics only (D6).
     backend: str = ""
+    #: How fast it runs here (a text variant with a ``cost``, 1.1); None where unknown.
+    speed: Optional["SpeedEstimate"] = None
 
 
 class AvailabilityResolver:
     def __init__(self, resolver: "BackendResolver",
-                model_filter: Optional["ModelFilter"] = None) -> None:
+                model_filter: Optional["ModelFilter"] = None,
+                speeds: Optional["SpeedEstimator"] = None) -> None:
+        """``speeds``: the estimator a text model's speed comes from (None: none estimated,
+        every model's ``ModeFit.viable`` decides, as before 1.1)."""
         self._resolver = resolver
         self._filter = model_filter
+        self._speeds = speeds
 
     def resolve(self, model: "ModelSpec", mode: Mode, env: "Environment") -> AvailabilityResult:
         if self._filter is not None and not self._filter.offered(model, mode):
@@ -74,13 +85,20 @@ class AvailabilityResolver:
         support = ENGINES.get(variant.engine)().support(mode, env)
         budget = HostMemory.budget(env, mode)
         fits = Recommender.fits(fit, budget)
-        viable = support.viable and fit.viable and fits is not False
+        speed = (self._speeds.estimate(variant, mode, env) if self._speeds is not None
+                 else None)
+        fast = self._speeds.viable(speed) if speed is not None else fit.viable
+        viable = support.viable and fast and fits is not False
         if viable:
             return AvailabilityResult(Availability.AVAILABLE, viable=True,
-                                      needs_mib=fit.needs_mib, backend=support.backend)
+                                      needs_mib=fit.needs_mib, backend=support.backend,
+                                      speed=speed)
         if not support.viable:
             reason, reason_code = support.reason, support.reason_code
-        elif not fit.viable:
+        elif not fast and speed is not None:
+            reason = f"too slow here (about {speed.tokens_per_second:g} tokens/s)"
+            reason_code = "not_viable"
+        elif not fast:
             reason, reason_code = fit.speed_hint or "too slow here", "not_viable"
         else:
             device_word = "this GPU" if budget.runs_on == "gpu" else "this computer"
@@ -88,4 +106,5 @@ class AvailabilityResolver:
                       f"{budget.mib if budget.mib is not None else 'an unknown amount of'} MiB")
             reason_code = "insufficient_memory"
         return AvailabilityResult(Availability.BLOCKED, reason_code=reason_code, reason=reason,
-                                  viable=False, needs_mib=fit.needs_mib, backend=support.backend)
+                                  viable=False, needs_mib=fit.needs_mib, backend=support.backend,
+                                  speed=speed)

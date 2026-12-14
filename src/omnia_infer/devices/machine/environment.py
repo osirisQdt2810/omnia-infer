@@ -93,6 +93,12 @@ class Environment:
     #: ``[backends]``/operator binaries that waive a build's ``needs`` (e.g. ``llamacpp``:
     #: ``{"llamacpp": "/opt/llama.cpp/llama-server"}``).
     operator_binaries: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    #: Each GPU's name as its probe reports it (``"nvidia:0"`` -> ``"NVIDIA GeForce RTX
+    #: 3060"``, ``"apple:0"`` -> ``"Apple M4"``): what a speed estimate looks up (1.1, D40).
+    device_names: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    #: The processor's name as the OS gives it ("" when unknown; ``arm`` on a Mac, whose chip
+    #: name is its GPU's).
+    cpu_name: str = ""
 
     @classmethod
     def from_report(cls, report: "MachineReport", *, shared_gpus: bool = False,
@@ -106,4 +112,6 @@ class Environment:
         memory = MemoryModel(kind, report.ram_mib, budgets)
         return cls(platform, memory, cuda_driver=report.accelerators.cuda_max,
                    glibc=report.glibc, shared_gpus=shared_gpus,
-                   operator_binaries=dict(operator_binaries))
+                   operator_binaries=dict(operator_binaries),
+                   device_names={gpu.id: gpu.name for gpu in report.gpus},
+                   cpu_name=report.cpu.model)

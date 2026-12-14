@@ -2,6 +2,8 @@
 never a fetcher; ``fetch`` refuses a model whose env is not prepared before any download; a
 listing says per mode what is supported, installed and loaded (and where), and a use-only token
 sees only what it can use; removing weights stops every mode first and says what it freed.
+Since 1.1 a text mode says its speed here, and with a calibration a prepare (and a fetch, while
+nothing was measured) ends by measuring its engine.
 
 A model's env IS its engine's for a mode: preparing, updating or removing it does so for every
 model on that engine (every Whisper size on faster_whisper)."""
@@ -10,21 +12,35 @@ from __future__ import annotations
 
 import pytest
 
+from omnia_infer.client.schemas.admin.library import SpeedInfo
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVariant, PinnedAsset
-from omnia_infer.inference.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
+from omnia_infer.inference.catalog.models import (
+    ModeFit,
+    ModelCost,
+    ModelSpec,
+    ModelVariant,
+    PinnedAsset,
+)
+from omnia_infer.inference.catalog.offer import (
+    AvailabilityResolver,
+    BackendResolver,
+    ModelOffer,
+    SpeedEstimator,
+)
 from omnia_infer.inference.install.model import ModelInstaller
+from omnia_infer.inference.install.state import CalibrationBook
 from omnia_infer.inference.install.state.engines import InstallRecord
 from omnia_infer.inference.install.state.models import ModelLibrary
 from omnia_infer.server.services.admin.library import (
     CatalogLookup,
     EngineInstallation,
     ModelLibraryService,
+    SpeedCalibration,
 )
-from omnia_infer.server.services.failures import ModelNotPrepared
-from omnia_infer.server.services.jobs import JobBoard
+from omnia_infer.server.services.failures import ModelNotInstalled, ModelNotPrepared
+from omnia_infer.server.services.jobs import CalibrateStep, FetchWeightsStep, JobBoard
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 
@@ -44,11 +60,13 @@ def _catalog():
     return ModelCatalog([model])
 
 
-def _service(tmp_path, engine_installer, model_installer=None, catalog=None, models_root=None):
+def _service(tmp_path, engine_installer, model_installer=None, catalog=None, models_root=None,
+             calibration=None):
     catalog = catalog or _catalog()
     resolver = BackendResolver()
     model_offer = ModelOffer(resolver)
-    availability = AvailabilityResolver(resolver)
+    availability = AvailabilityResolver(
+        resolver, speeds=calibration.estimator if calibration is not None else None)
     install_record = InstallRecord(tmp_path / "installed.json")
     model_library = ModelLibrary(tmp_path / "library.json")
     from omnia_infer.core.home import HomeLayout
@@ -70,7 +88,8 @@ def _service(tmp_path, engine_installer, model_installer=None, catalog=None, mod
                                 engine_service, model_manager,
                                 WorkerPoolFactory(home, install_record, _env()), _env())
     return ModelLibraryService(catalog_lookup, engine_installation, model_library, home,
-                               job_board, engine_service, model_manager, installed)
+                               job_board, engine_service, model_manager, installed,
+                               calibration=calibration)
 
 
 def _env():
@@ -378,3 +397,97 @@ def test_weights_fetched_under_another_models_dir_are_absent_here(tmp_path):
         "whisper-small", present=True, weights_mib=480,
         weights_dir=service.home.model_dir("stt", "whisper-small"))
     assert service.model("whisper-small", _env()).modes["cpu"].weights == "present"
+
+
+# --- 1.1: speed and calibration (D40) -------------------------------------------------------------
+
+def _costed_catalog():
+    gguf = PinnedAsset("https://example.invalid/m.gguf", 2_000_000_000, "0" * 64, "m.gguf")
+    return ModelCatalog([ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                                   variants=(ModelVariant(
+                                       "llamacpp", (Mode.CPU,), assets=(gguf,),
+                                       fit={Mode.CPU: ModeFit(2500)},
+                                       cost=ModelCost(kv_bytes_per_token=0,
+                                                      active_params_b=1.0)),))])
+
+
+def _calibration(tmp_path):
+    book = CalibrationBook(tmp_path / "calibration.json")
+    return SpeedCalibration(book, SpeedEstimator(calibrated=book.efficiency))
+
+
+def _submitted(service):
+    """Every job's steps, as submitted."""
+    seen = []
+    submit = service.job_board.submit
+
+    def spy(kind, target, steps):
+        seen.append((kind, list(steps)))
+        return submit(kind, target, steps)
+
+    service.job_board.submit = spy
+    return seen
+
+
+def test_a_text_mode_says_its_speed_here(tmp_path):
+    service = _service(tmp_path, FakeEngineInstaller(), catalog=_costed_catalog(),
+                       calibration=_calibration(tmp_path))
+    speed = service.model("m", _env()).modes["cpu"].speed
+    # 0.55 x 40 GB/s (the conservative CPU prior) / 2 GB a token.
+    assert speed == SpeedInfo(11.0, 0, "estimated")
+    service.calibration.book.record("llamacpp", "cpu", "cpu", measured_tps=10.0,
+                                    estimated_tps=20.0, model_id="m")
+    assert service.model("m", _env()).modes["cpu"].speed == SpeedInfo(10.0, 0, "measured")
+
+
+def test_without_an_estimator_no_speed_is_listed(tmp_path):
+    service = _service(tmp_path, FakeEngineInstaller(), catalog=_costed_catalog())
+    assert service.model("m", _env()).modes["cpu"].speed is None
+
+
+async def test_a_prepare_ends_by_calibrating_and_a_fetch_only_when_unmeasured(tmp_path):
+    service = _service(tmp_path, FakeEngineInstaller(), catalog=_costed_catalog(),
+                       calibration=_calibration(tmp_path))
+    seen = _submitted(service)
+    job = service.prepare("m", ["cpu"], _env())
+    await until(lambda: job.state in ("done", "failed"))
+    assert job.state == "done"  # nothing installed: the calibration is skipped, not failed
+    kind, steps = seen[0]
+    assert kind == "prepare" and isinstance(steps[-1], CalibrateStep)
+    assert steps[-1].refresh and steps[-1].outcome == "skipped"
+    service.fetch("m", "cpu", _env())
+    kind, steps = seen[1]
+    assert [type(step) for step in steps] == [FetchWeightsStep, CalibrateStep]
+    assert not steps[1].refresh
+
+
+async def test_without_a_calibration_a_prepare_measures_nothing(tmp_path):
+    service = _service(tmp_path, FakeEngineInstaller(), catalog=_costed_catalog())
+    seen = _submitted(service)
+    job = service.prepare("m", ["cpu"], _env())
+    await until(lambda: job.state in ("done", "failed"))
+    assert not any(isinstance(step, CalibrateStep) for step in seen[0][1])
+
+
+def test_calibrate_refuses_a_model_not_ready_to_load(tmp_path):
+    service = _service(tmp_path, FakeEngineInstaller(), catalog=_costed_catalog(),
+                       calibration=_calibration(tmp_path))
+    with pytest.raises(ModelNotInstalled):
+        service.calibrate("m", "cpu", _env())
+    bare = _service(tmp_path / "bare", FakeEngineInstaller(), catalog=_costed_catalog())
+    with pytest.raises(ModelNotInstalled):
+        bare.calibrate("m", "cpu", _env())
+
+
+async def test_calibrate_loads_the_named_model(tmp_path):
+    service = _service(tmp_path, FakeEngineInstaller(), catalog=_costed_catalog(),
+                       calibration=_calibration(tmp_path))
+    from omnia_infer.server.services.installed_models import ModeInstall
+
+    service.installed_models.state = lambda spec, mode, env=None: ModeInstall(
+        True, spec.variants[0], "prepared", 0, True)
+    seen = _submitted(service)
+    job = service.calibrate("m", "cpu", _env())
+    assert job.kind == "calibrate"
+    step = seen[0][1][0]
+    assert isinstance(step, CalibrateStep) and step.model_id == "m" and step.refresh

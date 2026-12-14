@@ -47,6 +47,25 @@ to the other mode on its own.
   [Mac with Apple Silicon](apple.md#which-speech-model)). On an AMD or an Intel GPU they run on
   the processor.
 
+## How fast a model runs here
+
+For each text model, `models list` and Omnia's endpoint card say how fast it answers on this
+machine, as "about N tokens/s". Before anything is downloaded it is an estimate, from what the
+machine's processor or GPU can read a second and how much of the model each word needs. A text
+model too slow to be useful here (under 5 tokens a second) is shown as not available, with its
+speed in the reason; a large model with few active parts, such as Gemma 4 26B-A4B, can be fast
+enough on a processor with plenty of memory.
+
+After you prepare a mode, and after the first download for it, omnia-infer runs the smallest
+downloaded text model for a few seconds to measure this machine: from then on the speeds say
+"measured" and are corrected for it. It never measures while the GPU is busy with another
+model, yours or anyone else's, and takes at most 30 seconds. To measure again, for example
+after a driver update, stop the server and run
+`.venv/bin/omnia-infer models calibrate <a downloaded text model> --mode gpu`.
+
+A GPU omnia-infer does not recognise (an AMD or Intel card through Vulkan) shows no speed until
+it has been measured once. Speech, voice and image models show none.
+
 ## A model of your own
 
 A `[[models]]` block in the server's `config.toml` (in its home folder) serves a model the pinned

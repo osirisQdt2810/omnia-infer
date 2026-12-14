@@ -69,6 +69,9 @@ with:
 | Text model | the text model you downloaded in step 6 |
 | Speech model | the speech model you downloaded in step 6 |
 
+The card says how fast each text model answers on this PC, measured once its mode is prepared
+and a model downloaded ([how fast a model runs here](models.md#how-fast-a-model-runs-here)).
+
 ## When the GPU is not used
 
 Omnia's endpoint card shows why a mode cannot use the GPU:

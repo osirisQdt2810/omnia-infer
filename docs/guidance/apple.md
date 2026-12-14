@@ -63,5 +63,7 @@ with:
 
 On a Mac with 16 GB, `qwen3-4b-instruct-2507-q4_k_m` answers better: prepare and download it the
 same way, or download it from Omnia's endpoint card. For other models, see
-[change or add models](models.md). Omnia can also install and run all of this for you:
+[change or add models](models.md); each text model's line there says how fast it answers on
+this Mac ([how fast a model runs here](models.md#how-fast-a-model-runs-here)). Omnia can also
+install and run all of this for you:
 [installed from Omnia](from-omnia.md).

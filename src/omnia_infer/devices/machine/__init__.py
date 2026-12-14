@@ -8,6 +8,8 @@ outside ``core`` and ``devices.machine``.
     environment.py  Environment, Platform, PlatformPattern, MemoryModel: what a build is
                     checked against
     checks.py       EnvCheck + GlibcAtLeast, CudaDriverAtLeast, PythonInRange
+    hardware.py     DeviceSpeed, HardwareTable: a device's vendor bandwidth and FP16 figures,
+                    by name (1.1, D40)
 """
 
 from omnia_infer.devices.machine.adapters import DisplayAdapters
@@ -24,9 +26,11 @@ from omnia_infer.devices.machine.environment import (
     Platform,
     PlatformPattern,
 )
+from omnia_infer.devices.machine.hardware import DeviceSpeed, HardwareTable
 from omnia_infer.devices.machine.host import CRuntime, Host
 from omnia_infer.devices.machine.report import Accelerators, CpuInfo, GpuInfo, MachineReport
 
 __all__ = ["Accelerators", "CRuntime", "CpuInfo", "CpuLoad", "CudaDriverAtLeast",
-           "DisplayAdapters", "EnvCheck", "Environment", "GlibcAtLeast", "GpuInfo", "Host",
-           "MachineReport", "MemoryModel", "Platform", "PlatformPattern", "PythonInRange"]
+           "DeviceSpeed", "DisplayAdapters", "EnvCheck", "Environment", "GlibcAtLeast",
+           "GpuInfo", "HardwareTable", "Host", "MachineReport", "MemoryModel", "Platform",
+           "PlatformPattern", "PythonInRange"]

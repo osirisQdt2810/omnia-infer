@@ -3,6 +3,7 @@
     PinnedAsset   a file to download, pinned by its URL, size and SHA-256
     VoiceSpec     one TTS voice: its language, gender, and (per-voice download) its own assets
     ModeFit       what a variant needs in one mode, and whether it is worth offering there
+    ModelCost     what one token costs a text variant: the share of its weights read, its KV
     ModelVariant  one engine's way of serving a catalog model (§2.5)
     ModelSpec     one model as the learner knows it — no engine here (D6)
     ModelCatalog  get (ids + aliases, ADR-010) / of_kind / models
@@ -64,8 +65,27 @@ class VoiceSpec:
 @dataclasses.dataclass(frozen=True)
 class ModeFit:
     needs_mib: int
+    #: Whether it is worth offering in this mode. Since 1.1 the PRIOR only for a kind with no
+    #: speed estimate (speech, voices, images, embeddings) and a variant with no ``cost``: a
+    #: text variant's is computed from its estimated speed here (D40).
     viable: bool = True
     speed_hint: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class ModelCost:
+    """What one decoded token costs a text variant (D40): the bytes a roofline estimate reads.
+
+    Every weight is read once a token by a dense model; a mixture of experts reads only its
+    active share. The KV bytes are a token's keys and values over every layer, at f16
+    (``layers x kv_heads x head_dim x 2 x 2``), read again for each token of the context."""
+
+    #: The share of the weights one token reads: 1.0 dense; a mixture of experts' active over
+    #: total parameters.
+    active_fraction: float = 1.0
+    kv_bytes_per_token: int = 0
+    #: Parameters one token computes with, in billions (a prompt's FLOPs: 2 per parameter).
+    active_params_b: float = 0.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -91,6 +111,9 @@ class ModelVariant:
     #: it resolves (a pinned asset's engine) or a device's own options (GPU layers, an operator
     #: binary) over this, never the other way — a fixed option here always wins.
     options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+    #: A text variant's cost per token (1.1, D40); None: no speed estimate, ``fit.viable``
+    #: decides.
+    cost: Optional[ModelCost] = None
 
     @property
     def size(self) -> int:

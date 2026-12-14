@@ -1375,6 +1375,23 @@ job) keeps the generated modules, the locks' sha256s and the roots' specs in ste
 `deps impact` follows `used_by` to the engines, models, modules and tests a bump touches, so a
 pin-only PR runs only those tests (D39).
 
+*As built in 1.1: per-machine speed.* "Worth offering here" is no longer a flag a text model
+carries. Each text variant carries its cost per token (`ModelCost`: the share of its weights one
+token reads, its KV bytes a token, its active parameters, read from the model's `config.json` at
+its pinned revision), and `SpeedEstimator` (`catalog/offer/speed.py`) turns it into decode and
+prompt tokens a second on this host before anything is downloaded: a roofline over the device's
+vendor bandwidth and FP16 figures (`devices/machine/hardware.py`, every row citing its page)
+and a backend's prior efficiency. A text mode is viable when it fits and its estimate reaches
+5 tokens a second; the listing says the estimate (`ModelModeState.speed`, additive). After a
+prepare, and after a fetch while nothing was measured, `CalibrateStep` loads the smallest
+installed text model of that engine through the normal pool path, times one fixed prompt
+(about 512 tokens, 64 out, `ignore_eos`, streamed) and records the efficiency it reached in
+`state/calibration.json`; every later estimate on that engine, mode and device uses it and says
+"measured". It never runs while the device computes for anyone, is bounded to 30 s, and never
+fails its job (`omnia_infer_calibrations_total{engine,mode,outcome}`); `omnia-infer models
+calibrate` measures again on demand. Other kinds keep their static `ModeFit.viable`, and a
+device with no row has no estimate until it is calibrated (D40).
+
 **Evolution.** `inference/catalog` stays package data. `inference/install` moves to the agent.
 `ModelLibrary` and `InstallRecord` become per-agent reports aggregated by the coordinator. The
 `/admin/models` contract keeps its shape and gains a per-node breakdown.
@@ -1962,7 +1979,7 @@ contract. Version numbers are indicative.
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
 | **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
-| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s |
+| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2799,6 +2816,44 @@ scope's decision: sources are fetched by URL and sha256 at build time), and a py
 workspace with one lock per engine (uv's universal locks would not give the per-platform hashed
 requirements files the installer reads).
 
+**D40. Speed is estimated per machine, then measured; a text model's `viable` is computed (1.1).**
+Decode at batch 1 is memory-bound and a prompt compute-bound (the roofline model, section 11),
+so a text variant's speed here is, before any download:
+
+```
+bytes_per_token = weights_bytes x active_fraction + kv_bytes_per_token x 1024
+decode_tps      = efficiency x bandwidth / bytes_per_token
+offloaded       : decode_tps = 1 / (gpu_bytes / (eff_gpu x bw_gpu) + ram_bytes / (eff_cpu x bw_cpu))
+prompt_tps      = 0.5 x fp16_flops / (2 x active_params)
+```
+
+1,024 context tokens is the estimate's convention. The bandwidth and FP16 figures are the
+vendor's (`HardwareTable`, matched by the device name's words, the row with the most words
+winning); a processor on unified memory is its chip, one beside its own RAM a conservative 40
+GB/s (below dual-channel DDR4-3200's 51.2), as no probe reads memory speed. `efficiency` is
+calibrated for (engine, mode, device), else the backend's prior, derived from llama.cpp's public
+scoreboards for Llama 2 7B Q4_0 (3.825 GB, tg128) as `tg x 3.825 / bandwidth`: Apple silicon's
+29 rows (discussion 4167) give 0.36-0.84 with a median of 0.70, falling with bandwidth (an M2
+0.83, an M4 0.77, an M1 Ultra 0.36-0.40), so `llamacpp:metal` and `mlx:metal` are 0.70; NVIDIA's
+(discussion 15013) give an RTX 3060 0.80, an RTX A5000 0.65, an RTX 3090 0.65 and an RTX 4090
+0.71, so `llamacpp:cuda` is 0.65; `vllm:cuda` 0.60 (AWQ at batch 1); the CPU, ROCm and Vulkan
+are llmfit's default (0.55) or below it. The prompt's 0.5 is the same scoreboards' pp512 over
+the cards' dense FP16 figures (0.49-0.57). Calibration records `measured / roofline at
+efficiency 1` after a prepare (and after a fetch while none exists), loading the smallest
+installed model of the engine through placement, never while the device computes for anyone,
+in at most 30 s; its job never fails for it. A text variant with a cost is viable when it fits
+and its estimate is at least `VIABLE_TOKENS_PER_SECOND = 5`. *For:* Gemma 4 26B-A4B (about 2.6
+GB read a token as a mixture of experts) is offered on a CPU fast enough for it, and a dense 14B
+model on a slow one is refused with its speed named; the listing says how fast a model will be
+before a download; one measurement corrects every model on that engine. *Against:* other kinds
+(speech, voices, images, embeddings) keep their static priors; the estimate judges this host
+only (a cluster's per-node speeds are Q18); one efficiency per device cannot follow the per-token
+overhead that makes Apple's largest chips slower than their bandwidth says (an M1 Ultra's
+estimate before calibration is nearly twice its measured rate), which calibration corrects.
+*Rejected:* a fixed per-token overhead term (it fits Apple's table better, but needs a second
+constant per backend and per layer count, with no data for most engines yet), and measuring
+every model at install (a load per model, where one per engine suffices).
+
 ---
 
 ## 10. Open questions
@@ -2835,7 +2890,9 @@ requirements files the installer reads).
     (D31, D32), and the engine's `/tokenize` is the fallback. Still open: forwarding the tokens
     to the engine (the request still travels as text, and the engine renders it again).
 12. **Capacity measurements.** Who produces the per-device `bench` tables a planner needs on a
-    cluster with mixed hardware, and how stale may they be before they mislead?
+    cluster with mixed hardware, and how stale may they be before they mislead? *1.1:* partly
+    answered for one host: decode speed is estimated from vendor tables and corrected by a
+    calibration after each prepare (D40); throughput under load, and a cluster's nodes, remain.
 13. **Cost-weighted fair share.** 0.16 counts a request as one unit of a tenant's share. Should
     a share be counted in tokens or in slot-seconds, so a tenant of long generations cannot take
     more of a replica than one of short ones, and how is the cost known before the reply?
@@ -2863,6 +2920,10 @@ requirements files the installer reads).
     runner it left workers' loops stalled for 10 s and more, for a cause not found. Is it a
     runner artefact, select's fairness under a shared listener, or something in the worker; and
     is a per-worker port behind the supervisor (one hop) worth more on Windows?
+18. **Per-node speed in a cluster.** 1.1's estimate and calibration judge the coordinator's own
+    host (D40). With mixed nodes, should each agent report its devices' names and its own
+    calibrations in its snapshot, so the listing says a speed per node, and which node's speed
+    decides `viable` for the cluster: the fastest that holds the model, or any?
 
 ---
 
@@ -2926,6 +2987,28 @@ source for each fact, is in [research/components-and-languages.md](research/comp
 - PEP 779, free-threaded Python supported: <https://peps.python.org/pep-0779/>.
 - uvicorn's multi-process supervisor (the parent binds and passes the socket):
   <https://github.com/encode/uvicorn/blob/master/uvicorn/supervisors/multiprocess.py>.
+
+**Speed estimates** (D40; read 2026-12-14, described in our own words)
+
+- Roofline model: S. Williams, A. Waterman, D. Patterson, "Roofline: An Insightful Visual
+  Performance Model for Multicore Architectures", CACM 52(4), 2009.
+- llmfit, at commit `bfb9fc4`: <https://github.com/AlexsJones/llmfit>. Its decode estimate is
+  a GPU bandwidth (from a name table) divided by the weights' size, times one efficiency
+  constant (0.55 by default, user-tunable), times a run-mode factor (1.0 on the GPU, 0.5 for a
+  CPU-offloaded part, 0.3 for CPU only); an offloaded model's time is the GPU part's plus the
+  RAM part's over a DDR bandwidth (measured, or 50 GB/s); two mixtures of experts carry fitted
+  constants of their own (0.72 and 0.62). We keep its shape (bandwidth over bytes, the split
+  time), and add the KV bytes and per-backend priors.
+- Ollama, at commit `6c4c2f5`: <https://github.com/ollama/ollama>. It no longer estimates GPU
+  layers itself: it lets llama-server's `--fit` choose the placement and reads the layers
+  offloaded from its log (`llm/llama_server.go`). We keep our own `needs_mib` fit and offload.
+- llama.cpp `--fit` (build b12977, pinned): <https://github.com/ggml-org/llama.cpp>, the
+  reference for fitting context and offload to a device's memory.
+- llama.cpp's scoreboards, the priors' data: "Performance of llama.cpp on Apple Silicon M-series"
+  <https://github.com/ggml-org/llama.cpp/discussions/4167> and "Performance of llama.cpp on
+  Nvidia CUDA" <https://github.com/ggml-org/llama.cpp/discussions/15013>.
+- Hardware figures: each `HardwareTable` row's own vendor page (Apple newsroom, NVIDIA and AMD
+  product pages), and JEDEC JESD79-4 (DDR4) for the processor's prior.
 
 **Benchmarks and metrics**
 

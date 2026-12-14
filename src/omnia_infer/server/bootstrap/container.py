@@ -52,10 +52,11 @@ from omnia_infer.inference.catalog.offer import (
     BackendResolver,
     ModelFilter,
     ModelOffer,
+    SpeedEstimator,
 )
 from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
-from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
+from omnia_infer.inference.install.state import CalibrationBook, InstallRecord, ModelLibrary
 from omnia_infer.inference.serving import (
     ModelManager,
     QuotaLeaseMetrics,
@@ -74,7 +75,11 @@ from omnia_infer.server.services.admin import (
     NodeService,
     SettingsService,
 )
-from omnia_infer.server.services.admin.library import CatalogLookup, EngineInstallation
+from omnia_infer.server.services.admin.library import (
+    CatalogLookup,
+    EngineInstallation,
+    SpeedCalibration,
+)
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.server.services.installed_models import InstalledModels
 from omnia_infer.server.services.jobs import JobBoard
@@ -166,7 +171,11 @@ class Container:
         self._warn_if_filter_matches_nothing()
         self.backend_resolver = BackendResolver(backends_table)
         self.model_offer = ModelOffer(self.backend_resolver)
-        self.availability = AvailabilityResolver(self.backend_resolver, self.model_filter)
+        #: What calibration measured here (1.1, D40), and the estimate it corrects.
+        self.calibration_book = CalibrationBook(self.home.calibration_file)
+        self.speed_estimator = SpeedEstimator(calibrated=self.calibration_book.efficiency)
+        self.availability = AvailabilityResolver(self.backend_resolver, self.model_filter,
+                                                 speeds=self.speed_estimator)
 
         self.install_record = InstallRecord(self.home.install_record_file)
         self.model_library = ModelLibrary(self.home.library_file)
@@ -235,7 +244,9 @@ class Container:
                                                  self.model_installer, self.version)
         self.library_service = ModelLibraryService(
             catalog_lookup, engine_installation, self.model_library, self.home, self.job_board,
-            self.engine_service, self.model_manager, self.installed_models)
+            self.engine_service, self.model_manager, self.installed_models,
+            calibration=SpeedCalibration(self.calibration_book, self.speed_estimator,
+                                         self.gateway_metrics))
         self.settings_service = SettingsService(self.home.settings_file)
         self.control_service = ControlService(self.model_manager, self.installed_models,
                                               self.job_board, self.version,

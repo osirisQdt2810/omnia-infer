@@ -8,6 +8,9 @@
     omnia_infer_stream_seconds{model,mode,outcome}            completed | disconnected
     omnia_infer_refusals_total{model,mode,code}               queue_full | model_not_ready |
                                                               gpu_unavailable | engine_busy
+    omnia_infer_calibrations_total{engine,mode,outcome}       measured | skipped | failed |
+                                                              timeout (1.1: after a prepare or
+                                                              a fetch, or models calibrate)
 
 With ``[gateway] workers`` above 1 (every one summed over the processes by the supervisor's
 ``/metrics``):
@@ -63,6 +66,9 @@ class GatewayMetrics:
         self._refusals = registry.counter(
             "omnia_infer_refusals_total", "Requests answered 'not now', by code.",
             ("model", "mode", "code"))
+        self._calibrations = registry.counter(
+            "omnia_infer_calibrations_total", "Speed calibrations run, by outcome.",
+            ("engine", "mode", "outcome"))
 
     def finished(self, *, route: str, method: str, status: int, model: str, mode: str,
                  seconds: float, first_chunk: Optional[float], stream_seconds: Optional[float],
@@ -76,6 +82,10 @@ class GatewayMetrics:
             self._first_chunk.observe(first_chunk, model=model, mode=mode)
         if stream_seconds is not None:
             self._stream_seconds.observe(stream_seconds, model=model, mode=mode, outcome=outcome)
+
+    def calibrated(self, engine: str, mode: str, outcome: str) -> None:
+        """One calibration ended: ``measured``, ``skipped``, ``failed`` or ``timeout``."""
+        self._calibrations.inc(engine=engine, mode=mode, outcome=outcome)
 
     def refused(self, ref: "ModelRef", code: str) -> None:
         """A request for ``ref`` answered ``code`` (a 503 the client may retry)."""

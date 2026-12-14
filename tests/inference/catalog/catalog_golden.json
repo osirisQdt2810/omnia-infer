@@ -528,6 +528,12 @@
       }
      ],
      "context_length": 0,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 1.7,
+      "kv_bytes_per_token": 114688,
+      "type": "ModelCost"
+     },
      "ctx_size": 8192,
      "engine": "llamacpp",
      "fit": [
@@ -600,6 +606,12 @@
       }
      ],
      "context_length": 0,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 4.0,
+      "kv_bytes_per_token": 147456,
+      "type": "ModelCost"
+     },
      "ctx_size": 8192,
      "engine": "llamacpp",
      "fit": [
@@ -669,6 +681,12 @@
       }
      ],
      "context_length": 0,
+     "cost": {
+      "active_fraction": 0.15079365079365079,
+      "active_params_b": 3.8,
+      "kv_bytes_per_token": 225280,
+      "type": "ModelCost"
+     },
      "ctx_size": 16384,
      "engine": "llamacpp",
      "fit": [
@@ -678,7 +696,7 @@
         "needs_mib": 18500,
         "speed_hint": "",
         "type": "ModeFit",
-        "viable": false
+        "viable": true
        }
       ],
       [
@@ -802,6 +820,12 @@
       }
      ],
      "context_length": 32768,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 14.7,
+      "kv_bytes_per_token": 196608,
+      "type": "ModelCost"
+     },
      "ctx_size": 0,
      "engine": "vllm",
      "fit": [
@@ -877,6 +901,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -934,6 +959,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1009,6 +1035,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1066,6 +1093,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1141,6 +1169,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1198,6 +1227,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1273,6 +1303,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1330,6 +1361,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1405,6 +1437,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1462,6 +1495,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1537,6 +1571,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1594,6 +1629,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1669,6 +1705,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1726,6 +1763,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1801,6 +1839,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1858,6 +1897,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -1940,6 +1980,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -1997,6 +2038,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -2079,6 +2121,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "faster_whisper",
      "fit": [
@@ -2136,6 +2179,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "mlx_whisper",
      "fit": [
@@ -2197,6 +2241,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "piper",
      "fit": [
@@ -2463,6 +2508,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "kokoro",
      "fit": [
@@ -2787,6 +2833,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "viet_tts",
      "fit": [
@@ -2875,6 +2922,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "sentence_onnx",
      "fit": [
@@ -3048,6 +3096,7 @@
       }
      ],
      "context_length": 0,
+     "cost": null,
      "ctx_size": 0,
      "engine": "diffusers",
      "fit": [

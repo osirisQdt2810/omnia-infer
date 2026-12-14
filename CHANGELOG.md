@@ -17,6 +17,17 @@
   manifest and its generated files runs the tests it reaches plus `tests/architecture` and
   `tests/contracts`; `deps-locks.yml` regenerates the touched locks with network and compares
   them byte for byte.
+- **Per-machine speed** (architecture D40): each text mode of `GET /admin/models` carries
+  `speed` (`tokens_per_second`, `prompt_tokens_per_second`, `source`: `estimated` or
+  `measured`; additive), a roofline estimate from the device's vendor figures (a new hardware
+  table) before any download, and `models list` prints it.
+- **Calibration:** a prepare ends by measuring this machine's decode speed on each mode's
+  engine (the smallest downloaded text model, one fixed prompt, at most 30 s, never while the
+  device computes for anyone, never failing the prepare), and a fetch does too while that
+  engine, mode and device was never measured; the result, in `state/calibration.json`, corrects
+  every later estimate. **`omnia-infer models calibrate <model> --mode cpu|gpu`** measures again.
+- **Metrics:** `omnia_infer_calibrations_total{engine,mode,outcome}` (`measured`, `skipped`,
+  `failed`, `timeout`).
 
 ### Changed
 
@@ -26,6 +37,25 @@
   `scripts/lock_engines.py` compiles each lock from its `[[lock]]` row, with the row's
   `--exclude-newer`, and gains `--check`. faster-whisper's copy of the cuBLAS pins is gone: it
   reads llama.cpp's.
+- A text model's `viable` is computed: it fits and its estimated speed here is at least 5
+  tokens a second (`not_viable`'s reason names the speed: "too slow here (about N tokens/s)").
+  Gemma 4 26B-A4B's CPU mode is no longer marked not viable: it is offered where it fits and is
+  fast enough. Other kinds keep their static flag.
+
+### Measured
+
+- **Speed, an M4 16 GB Mac** (qwen3-4b-instruct-2507 Q4_K_M on llama.cpp, decode tokens a second
+  at one stream; `bench`: 256 tokens, `--ignore-eos`, 3 runs; the first run on a cool machine):
+
+  | Mode | Estimated, before calibration | `bench` | Calibrated after prepare |
+  |---|---|---|---|
+  | GPU (Metal) | 31.7 (−2.5%) | 32.5 | 33.5 (+3.1%) |
+  | CPU | 24.9 (−1.6%) | 25.3 | 22.4 (−11.5%) |
+
+  The CPU's calibration matches `bench` given the calibration's own 512-token prompt (21.8): a
+  longer context costs the processor more per token. Repeat runs on the same machine, warm and
+  sharing its processor with other work, drifted 20-40% from these, in both columns. The RTX
+  3060 and two-RTX-A5000 rows are not measured yet.
 
 ### Unchanged
 

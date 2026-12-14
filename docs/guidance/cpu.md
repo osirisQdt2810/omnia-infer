@@ -63,7 +63,8 @@ Omnia can also install and run all of this for you, with no terminal: see
 ## Other models
 
 - `qwen3-4b-instruct-2507-q4_k_m` (about 2.5 GB, needs about 3.3 GB of free memory) answers
-  better and more slowly.
+  better and more slowly. `models list` says how fast each text model answers on this computer
+  ([how fast a model runs here](models.md#how-fast-a-model-runs-here)).
 - Speech: `whisper-base.en` is faster and less accurate; `whisper-medium.en` (1.5 GB) is more
   accurate, and takes several seconds per answer on a processor. Models without `.en` understand
   other languages too.
