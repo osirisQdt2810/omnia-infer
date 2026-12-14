@@ -16,7 +16,7 @@ import collections
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Collection, Optional, Sequence
 
-from omnia_infer.inference.serving.routing.kv_index import BlockIndex, KvBlockIndex
+from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
 
 if TYPE_CHECKING:
     from omnia_infer.inference.serving.routing.request import RouteRequest
@@ -120,10 +120,10 @@ class AffinityMemory:
 
     def __init__(self, prefixes: Optional[PrefixIndex] = None,
                  sessions: Optional[SessionTable] = None,
-                 kv: Optional[BlockIndex] = None) -> None:
+                 kv: Optional[KvBlockIndex] = None) -> None:
         self.prefixes = prefixes or PrefixIndex()
         self.sessions = sessions or SessionTable()
-        self.kv: BlockIndex = kv if kv is not None else KvBlockIndex()
+        self.kv = kv if kv is not None else KvBlockIndex()
 
     def remember(self, request: "RouteRequest", key: str) -> None:
         """``request`` went to ``key``."""

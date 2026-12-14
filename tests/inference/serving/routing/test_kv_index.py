@@ -10,7 +10,7 @@ import struct
 import pytest
 
 from omnia_infer.inference.serving.routing.kv_index import CPU, DISK, GPU, KvBlockIndex
-from tests.helpers import KV_IMPLEMENTATIONS, kv_index
+from tests.helpers import KV_IMPLEMENTATIONS, kv_index, kv_keys
 
 
 class Clock:
@@ -127,12 +127,12 @@ def test_retain_keeps_only_the_pools_runs(index):
     assert not index.live([])
 
 
-def test_the_class_bounds_hold_unless_lowered(monkeypatch):
+def test_the_class_bounds_hold_unless_lowered(make, monkeypatch):
     monkeypatch.setattr(KvBlockIndex, "capacity", 2)
-    index = KvBlockIndex()
-    index.reset("r/1", 16)
-    index.stored("r/1", [1, 2, 3], GPU)
-    assert len(index) == 2 and KvBlockIndex(capacity=5).capacity == 5
+    for index, held in ((make(), 2), (make(capacity=3), 3)):
+        index.reset("r/1", 16)
+        index.stored("r/1", [1, 2, 3, 4], GPU)
+        assert len(index) == held
 
 
 def test_packed_keys_read_as_their_ints(index):
@@ -192,15 +192,16 @@ def _step(rng: random.Random, index, keys: list[str]):
     return None
 
 
-def test_the_native_index_decides_as_the_oracle(monkeypatch):
+def test_the_rust_index_decides_as_the_oracle():
     """5,000 seeded random sequences of operations on a fake clock, with bounds low enough to
     evict: every answer and every run's whole state are identical."""
     bounds = {"capacity": 8, "speculative_capacity": 4, "speculative_seconds": 5.0}
     keys = ["a/1", "b/1", "c/2"]
+    rust, python = kv_keys("rust"), kv_keys("python")
     for seed in range(5000):
         native_clock, oracle_clock = Clock(), Clock()
-        native = kv_index("native", monkeypatch, native_clock, **bounds)
-        oracle = KvBlockIndex(oracle_clock, **bounds)
+        native = KvBlockIndex(native_clock, keys=rust, **bounds)
+        oracle = KvBlockIndex(oracle_clock, keys=python, **bounds)
         native.clock, oracle.clock = native_clock, oracle_clock
         left, right = random.Random(seed), random.Random(seed)
         for _ in range(40):

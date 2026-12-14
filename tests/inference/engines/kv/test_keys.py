@@ -12,7 +12,7 @@ import struct
 import pytest
 
 from omnia_infer.inference.engines.kv import BlockKeys
-from tests.helpers import KV_IMPLEMENTATIONS, use_kv
+from tests.helpers import KV_IMPLEMENTATIONS, kv_keys, use_kv
 
 
 @pytest.fixture(autouse=True, params=KV_IMPLEMENTATIONS)
@@ -123,28 +123,22 @@ def _tokens(rng: random.Random, count: int) -> list:
     return out
 
 
-def test_the_native_keys_are_the_oracles(monkeypatch, implementation):
+def test_the_rust_keys_are_the_oracles(implementation):
     """10,000 seeded random token arrays over models, block sizes and ids out of range: the
-    same keys from the Rust module and from this module's own code, for a list, a tuple and an
+    same keys from ``RustKvKeys`` and from ``PythonKvKeys``, for a list, a tuple and an
     ``array('I')``."""
-    if implementation != "native":
-        pytest.skip("compares the native module with the oracle")
-    from omnia_infer.core.native import NativeKv
-
-    native = NativeKv.load()
+    if implementation != "rust":
+        pytest.skip("compares the Rust implementation with the oracle")
+    rust, oracle = kv_keys("rust"), kv_keys("python")
     rng = random.Random("native-keys")
     models = ["m", "Qwen/Qwen2.5-0.5B-Instruct", "模型", "a\udcffb"]
     for _ in range(10_000):
         model, size = rng.choice(models), rng.choice([1, 2, 3, 4, 16])
         tokens = _tokens(rng, rng.randrange(0, 120))
-        monkeypatch.setattr(NativeKv, "_loaded", None)
-        want = BlockKeys.of(model, size, tokens)
-        monkeypatch.setattr(NativeKv, "_loaded", native)
-        assert BlockKeys.of(model, size, tokens) == want
-        assert BlockKeys.of(model, size, tuple(tokens)) == want
-        assert BlockKeys.unpack(BlockKeys.packed(model, size, tokens)) == want
+        want = oracle.keys_of(model, size, tokens, 2048)
+        assert rust.keys_of(model, size, tokens, 2048) == want
+        assert rust.keys_of(model, size, tuple(tokens), 2048) == want
+        assert rust.packed_of(model, size, tokens, 2048) == oracle.packed_of(model, size,
+                                                                             tokens, 2048)
         ids = array.array("I", [t % (1 << 32) for t in tokens if type(t) is int])
-        monkeypatch.setattr(NativeKv, "_loaded", None)
-        want = BlockKeys.of(model, size, ids)
-        monkeypatch.setattr(NativeKv, "_loaded", native)
-        assert BlockKeys.of(model, size, ids) == want
+        assert rust.keys_of(model, size, ids, 2048) == oracle.keys_of(model, size, ids, 2048)

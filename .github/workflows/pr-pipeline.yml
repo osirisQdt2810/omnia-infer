@@ -260,7 +260,7 @@ jobs:
     # the omnia-infer-kv abi3 wheel, on every OS a server runs on. The crate is formatted,
     # linted and tested (its own kv.v1 vector replay), the wheel built and installed, then the
     # KV tests run twice: on the native module (its differential tests against the Python
-    # oracle among them) and with OMNIA_INFER_KV_NATIVE=0 on the pure-Python fallback. The
+    # oracle among them) and with OMNIA_INFER_KV_KEYS=python on the pure-Python fallback. The
     # toolchain and maturin versions are the manifest's [[tool]] rows.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -273,8 +273,8 @@ jobs:
     env:
       KV_TESTS: >-
         tests/contracts/test_kv_vectors.py tests/inference/engines/kv
-        tests/inference/serving/routing tests/inference/agents tests/core/test_native.py
-        tests/inference/serving/replicas/test_native_kv.py tests/inference/serving/test_kv_feed.py
+        tests/inference/serving/routing tests/inference/agents tests/core/kv_keys
+        tests/test_envs.py tests/inference/serving/test_kv_feed.py
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -302,14 +302,14 @@ jobs:
         run: |
           maturin build --release -m native/rust/kv-keys/Cargo.toml -o kv-wheel
           pip install kv-wheel/*.whl
-          python -c "from omnia_infer.core.native import NativeKv; assert NativeKv.implementation() == 'native'"
+          python -c "from omnia_infer.core.kv_keys import KvKeysSelector; assert KvKeysSelector.implementation() == 'rust'"
       - name: KV tests on the native module
         shell: bash
         run: python -m pytest -q $KV_TESTS
       - name: KV tests on the Python fallback
         shell: bash
         env:
-          OMNIA_INFER_KV_NATIVE: "0"
+          OMNIA_INFER_KV_KEYS: python
         run: python -m pytest -q $KV_TESTS
 
   # The shared PR review: the PR description, the Claude review (only when REVIEW_CHAIN names

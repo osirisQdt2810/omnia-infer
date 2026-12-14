@@ -2,7 +2,7 @@
 ``GatewayProcessMetrics``: a multi-process gateway's own (0.18), made only where workers run.
 
     omnia_infer_build_info{version}                           1
-    omnia_infer_kv_implementation_info{implementation}        1: native | python, the KV keys
+    omnia_infer_kv_implementation_info{implementation}        1: rust | python, the KV keys
                                                               and index this process runs (D43)
     omnia_infer_requests_total{route,method,status,model,mode}
     omnia_infer_request_seconds{route,model,mode}             start to the response's headers
@@ -37,7 +37,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
-from omnia_infer.core.native import NativeKv
+from omnia_infer.core.kv_keys import KvKeysSelector
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
@@ -56,8 +56,8 @@ class GatewayMetrics:
             registry.gauge("omnia_infer_build_info", "The gateway's version.", ("version",),
                            lambda: [({"version": version}, 1.0)])
             registry.gauge("omnia_infer_kv_implementation_info", "The KV block keys and index "
-                           "this process runs: native (Rust) or python.", ("implementation",),
-                           lambda: [({"implementation": NativeKv.implementation()}, 1.0)])
+                           "this process runs: rust or python.", ("implementation",),
+                           lambda: [({"implementation": KvKeysSelector.implementation()}, 1.0)])
         self._requests = registry.counter(
             "omnia_infer_requests_total", "Requests answered.",
             ("route", "method", "status", "model", "mode"))

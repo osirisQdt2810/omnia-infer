@@ -1,7 +1,8 @@
 """The KV keys and index benchmark (1.1, D43): ``python -m tests.fakes.kv_bench``.
 
 ``micro`` (the default) times, in this process, each implementation of the KV path that the
-native wheel replaces (the pure-Python oracle, and ``omnia_infer_kv`` when it is installed):
+Rust wheel replaces (``PythonKvKeys``, the oracle, and ``RustKvKeys`` when ``omnia_infer_kv``
+is installed), switched by ``OMNIA_INFER_KV_KEYS``:
 
 - ``route_us``: what the routing process does per precise route of a 150-block prompt over two
   candidates: the lane's packed keys read (``BlockKeys.unpack``), ``run`` on each candidate,
@@ -32,24 +33,19 @@ import statistics
 import subprocess
 import sys
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 #: The implementations, in the order each round runs them.
-IMPLEMENTATIONS = ("python", "native")
+IMPLEMENTATIONS = ("python", "rust")
 
 
-def _use(implementation: str) -> Optional[Any]:
-    """Make ``implementation`` the one this process runs; the native module, or None."""
-    from omnia_infer.core.native import NativeKv
+def _use(implementation: str) -> None:
+    """Make ``implementation`` the one this process runs."""
+    from omnia_infer.core.kv_keys import KvKeysSelector
 
-    module = None
-    if implementation == "native":
-        NativeKv.forget()
-        module = NativeKv.load()
-        if module is None:
-            raise SystemExit("omnia_infer_kv is not installed (or OMNIA_INFER_KV_NATIVE=0)")
-    NativeKv._loaded, NativeKv._tried = module, True
-    return module
+    os.environ["OMNIA_INFER_KV_KEYS"] = implementation
+    if KvKeysSelector.implementation() != implementation:
+        raise SystemExit("omnia_infer_kv is not installed")
 
 
 def _per_call(step: Callable[[], object], calls: int) -> float:
@@ -62,12 +58,12 @@ def _per_call(step: Callable[[], object], calls: int) -> float:
 def _route_us(blocks: int, calls: int) -> float:
     """One precise route's KV work, in µs: the keys read, two ``run`` and one ``speculate``."""
     from omnia_infer.inference.engines.kv import BlockKeys
-    from omnia_infer.inference.serving.replicas.native_kv import NativeKvIndex
+    from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
 
     rng = random.Random("route")
     tokens = array.array("I", (rng.randrange(150_000) for _ in range(blocks * 16)))
     packed = BlockKeys.packed("m", 16, tokens)
-    index = NativeKvIndex.create()
+    index = KvBlockIndex()
     for key in ("a#1/1", "b#1/1"):
         index.reset(key, 16)
         index.stored(key, BlockKeys.unpack(packed)[:blocks * 2 // 3], 1, 16)
@@ -95,9 +91,9 @@ def _ingest(blocks: int) -> float:
 
     from omnia_infer.inference.agents.kv_relay import KvKeyer
     from omnia_infer.inference.engines.kv import BlockKeys, StoredBlocks
-    from omnia_infer.inference.serving.replicas.native_kv import NativeKvIndex
+    from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
 
-    keyer, index = KvKeyer("m"), NativeKvIndex.create()
+    keyer, index = KvKeyer("m"), KvBlockIndex()
     index.reset("r/1", 16)
     hashes = [hashlib.sha256(str(i).encode()).digest() for i in range(blocks)]
     tokens = tuple(range(16 * 64))
@@ -131,9 +127,9 @@ def micro(args: argparse.Namespace) -> dict:
     for implementation, figures in runs.items():
         result[implementation] = {name: round(statistics.median(values), 2)
                                   for name, values in figures.items()}
-    if {"python", "native"} <= runs.keys():
-        python, native = result["python"], result["native"]
-        result["native_over_python"] = {
+    if {"python", "rust"} <= runs.keys():
+        python, native = result["python"], result["rust"]
+        result["rust_over_python"] = {
             "route": round(native["route_us"] / python["route_us"], 3),
             "keys": round(native["keys_us"] / python["keys_us"], 3),
             "ingest": round(native["ingest_blocks_per_s"] / python["ingest_blocks_per_s"], 2),
@@ -165,7 +161,7 @@ def _scrape(url: str, token: str) -> tuple[float, float]:
 
 def _ceiling_once(args: argparse.Namespace, implementation: str) -> dict:
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    env = {**os.environ, "OMNIA_INFER_KV_NATIVE": "1" if implementation == "native" else "0",
+    env = {**os.environ, "OMNIA_INFER_KV_KEYS": implementation,
            "PYTHONPATH": os.pathsep.join([os.path.join(root, "src"), root,
                                           os.environ.get("PYTHONPATH", "")])}
     rig = subprocess.Popen(

@@ -2,41 +2,27 @@
 token ids, so the gateway never reproduces an engine's own block hashes.
 
 A model's chain starts at a seed (``blake2b-64(b"omnia.kv.v1\\x1f" + model + b"\\x1f" +
-str(block_tokens))``); each full block's key is ``blake2b-64(parent as 8 big-endian bytes +
-its token ids as uint32 little-endian)``, the parent being the block before it (the seed for
+str(block_tokens))``); each full block's key is ``blake2b-64(parent as 8 big-endian bytes + its
+token ids as uint32 little-endian)``, the parent being the block before it (the seed for
 the first). Two prompts share a leading key exactly as far as they share their leading full
 blocks. A token id outside ``[0, 2**32)`` ends the chain; a partial last block has no key.
 
-Since 1.1 (D43) the keys are computed by ``omnia_infer_kv`` (Rust) when it is installed, for
-token ids given as a list, a tuple or an ``array('I')``; this module's own code is the fallback
-and the oracle, and decides the same. Keys also travel packed (:meth:`BlockKeys.packed`): 8
+Since 1.1 (D43) a prompt's keys come from the selected ``KvKeys`` implementation
+(``core/kv_keys``: Rust where the ``omnia-infer-kv`` wheel imports, else omnia-infer's own
+Python, which decides the same). Keys also travel packed (:meth:`BlockKeys.packed`): 8
 big-endian bytes each, which a lane sends; :meth:`BlockKeys.unpack` reads them back as a
-``PackedKeys``, a tuple of the keys that keeps their bytes, so the native index reads those
-as they are and the Python one the ints.
-
-Holds: ``PackedKeys`` and ``BlockKeys``.
+``PackedKeys``, a tuple of the keys that keeps their bytes for an index that reads those.
 """
 
 from __future__ import annotations
 
-import array
-import hashlib
 import re
 import struct
-import sys
 from typing import ClassVar, Sequence
 
-from omnia_infer.core.native import NativeKv
+from omnia_infer.core.kv_keys import KeyChain, KvKeysSelector, PackedKeys
 
-_UINT32 = 2 ** 32
 _HEX = re.compile(r"[0-9a-fA-F]{16}")
-
-
-class PackedKeys(tuple):
-    """Block keys as a tuple of ints that also keeps them packed (:attr:`packed`, 8 big-endian
-    bytes each): what :meth:`BlockKeys.unpack` answers."""
-
-    packed: bytes
 
 
 class BlockKeys:
@@ -45,100 +31,28 @@ class BlockKeys:
     #: At most this many blocks of a prompt are keyed (32k tokens at 16 a block).
     MAX_BLOCKS: ClassVar[int] = 2048
 
-    @staticmethod
-    def seed(model: str, block_tokens: int) -> int:
-        """The chain's start for ``model`` at ``block_tokens`` tokens a block."""
-        data = (b"omnia.kv.v1\x1f" + BlockKeys.model_bytes(model) + b"\x1f"
-                + str(block_tokens).encode())
-        return int.from_bytes(hashlib.blake2b(data, digest_size=8).digest(), "big")
-
-    @staticmethod
-    def chain(parent: int, tokens: Sequence[int]) -> int:
-        """The key of one full block of ``tokens`` after ``parent``.
-
-        Raises:
-            ValueError: a token id outside ``[0, 2**32)``.
-        """
-        try:
-            packed = struct.pack(f"<{len(tokens)}I", *tokens)
-        except struct.error:
-            raise ValueError("a token id is not a uint32") from None
-        digest = hashlib.blake2b(parent.to_bytes(8, "big") + packed, digest_size=8)
-        return int.from_bytes(digest.digest(), "big")
+    seed = staticmethod(KeyChain.seed)
+    chain = staticmethod(KeyChain.chain)
 
     @classmethod
     def of(cls, model: str, block_tokens: int, tokens: Sequence[int]) -> tuple[int, ...]:
         """The keys of ``tokens``' leading full blocks, at most :attr:`MAX_BLOCKS`; the chain
         ends before a block holding an id that is not a uint32 (or a bool)."""
-        if block_tokens <= 0:
-            return ()
-        native = NativeKv.load()
-        if native is not None and cls._native_reads(block_tokens, tokens):
-            return native.keys_of(cls.model_bytes(model), block_tokens, tokens, cls.MAX_BLOCKS)
-        if type(tokens) is array.array and tokens.typecode == "I" and tokens.itemsize == 4:
-            return cls._of_packed(cls.seed(model, block_tokens), block_tokens, tokens)
-        keys: list[int] = []
-        parent = cls.seed(model, block_tokens)
-        for index in range(min(len(tokens) // block_tokens, cls.MAX_BLOCKS)):
-            block = tokens[index * block_tokens:(index + 1) * block_tokens]
-            if any(isinstance(t, bool) or not isinstance(t, int) or not 0 <= t < _UINT32
-                   for t in block):
-                break
-            parent = cls.chain(parent, block)
-            keys.append(parent)
-        return tuple(keys)
+        return KvKeysSelector.selected().keys_of(model, block_tokens, tokens, cls.MAX_BLOCKS)
 
     @classmethod
     def packed(cls, model: str, block_tokens: int, tokens: Sequence[int]) -> bytes:
         """:meth:`of`'s keys as 8 big-endian bytes each (what a lane sends)."""
-        native = NativeKv.load()
-        if native is not None and block_tokens > 0 and cls._native_reads(block_tokens, tokens):
-            return native.packed_of(cls.model_bytes(model), block_tokens, tokens, cls.MAX_BLOCKS)
-        keys = cls.of(model, block_tokens, tokens)
-        return struct.pack(f">{len(keys)}Q", *keys)
+        return KvKeysSelector.selected().packed_of(model, block_tokens, tokens, cls.MAX_BLOCKS)
 
     @staticmethod
     def unpack(data: bytes) -> PackedKeys:
-        """Keys packed by :meth:`packed`, which keep ``data`` as their :attr:`PackedKeys.packed`.
+        """Keys packed by :meth:`packed`, which keep ``data`` as their ``packed``.
 
         Raises:
             ValueError: not a whole number of 8-byte keys.
         """
-        if len(data) % 8:
-            raise ValueError(f"packed kv.v1 keys are 8 bytes each, not {len(data)} bytes")
-        keys = PackedKeys(struct.unpack(f">{len(data) // 8}Q", data))
-        keys.packed = bytes(data)
-        return keys
-
-    @staticmethod
-    def _native_reads(block_tokens: int, tokens: Sequence[int]) -> bool:
-        """Whether the native module reads ``tokens`` as this module would: a list, a tuple
-        or an ``array('I')``, in blocks a uint32 counts."""
-        kind = type(tokens)
-        return block_tokens < _UINT32 and (kind is list or kind is tuple or (
-            kind is array.array and tokens.typecode == "I" and tokens.itemsize == 4))
-
-    @staticmethod
-    def model_bytes(model: str) -> bytes:
-        """``model`` as its seed hashes it: UTF-8 (a lone surrogate kept)."""
-        return model.encode("utf-8", "surrogatepass")
-
-    @classmethod
-    def _of_packed(cls, parent: int, block_tokens: int, tokens: array.array) -> tuple[int, ...]:
-        """:meth:`of` for ids already uint32 (an ``array('I')``): packed once, the same
-        keys."""
-        count = min(len(tokens) // block_tokens, cls.MAX_BLOCKS)
-        packed = tokens[:count * block_tokens]
-        if sys.byteorder == "big":
-            packed.byteswap()
-        data, width = packed.tobytes(), block_tokens * 4
-        keys = []
-        blake2b, from_bytes = hashlib.blake2b, int.from_bytes
-        for start in range(0, count * width, width):
-            parent = from_bytes(blake2b(parent.to_bytes(8, "big") + data[start:start + width],
-                                        digest_size=8).digest(), "big")
-            keys.append(parent)
-        return tuple(keys)
+        return PackedKeys.of(data)
 
     @staticmethod
     def hex(key: int) -> str:

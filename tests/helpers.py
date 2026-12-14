@@ -270,33 +270,36 @@ def write_gguf(path: Path, metadata: dict) -> Path:
     return path
 
 
-#: The KV keys, index and keyer's two implementations (D43): the pure-Python oracle and Rust.
-KV_IMPLEMENTATIONS = ("python", "native")
+#: The KV keys, index and keyer's two implementations (D43): omnia-infer's own Python (the
+#: oracle) and the Rust wheel.
+KV_IMPLEMENTATIONS = ("python", "rust")
 
 
-def use_kv(implementation: str, monkeypatch) -> object:
-    """Run the KV keys, index and keyer as ``implementation`` for one test; ``native`` is
-    skipped where ``omnia_infer_kv`` does not import (or ``OMNIA_INFER_KV_NATIVE=0`` turns it
-    off, as CI's fallback leg does). The native module, or None."""
-    from omnia_infer.core.native import NativeKv
+def kv_keys(implementation: str):
+    """The ``KvKeys`` named ``implementation``; ``rust`` is skipped where the wheel does not
+    import."""
+    from omnia_infer.core.kv_keys import KvKeysSelector, PythonKvKeys, RustKvKeys
 
-    module = None
-    if implementation == "native":
-        if os.environ.get(NativeKv.ENV, "").strip() == "0":
-            pytest.skip(f"{NativeKv.ENV}=0")
-        module = pytest.importorskip(NativeKv.MODULE)
-    monkeypatch.setattr(NativeKv, "_loaded", module)
-    monkeypatch.setattr(NativeKv, "_tried", True)
-    return module
+    if implementation == "python":
+        return PythonKvKeys()
+    module = KvKeysSelector.wheel()
+    if module is None:
+        pytest.skip("the omnia-infer-kv wheel is not installed")
+    return RustKvKeys(module)
+
+
+def use_kv(implementation: str, monkeypatch):
+    """Run the KV keys, index and keyer as ``implementation`` for one test (through
+    ``OMNIA_INFER_KV_KEYS``); ``rust`` is skipped where the wheel does not import. The
+    implementation."""
+    keys = kv_keys(implementation)
+    monkeypatch.setenv("OMNIA_INFER_KV_KEYS", implementation)
+    return keys
 
 
 def kv_index(implementation: str, monkeypatch, clock, **bounds):
-    """A pool's KV block index as ``implementation`` over ``clock``, its bounds lowered by
+    """A pool's KV block index on ``implementation`` over ``clock``, its bounds lowered by
     ``bounds`` (``capacity``, ``speculative_capacity``, ``speculative_seconds``)."""
-    from omnia_infer.inference.serving.replicas.native_kv import NativeKvIndex
     from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
 
-    native = use_kv(implementation, monkeypatch)
-    if native is None:
-        return KvBlockIndex(clock, **bounds)
-    return NativeKvIndex(native, clock, **bounds)
+    return KvBlockIndex(clock, keys=use_kv(implementation, monkeypatch), **bounds)

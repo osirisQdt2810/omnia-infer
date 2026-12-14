@@ -90,7 +90,7 @@ enough; it never needs an admin one). It counts:
   a worker crashes or is replaced (since 1.0), so `rate()` and `increase()` stay right;
 - the server's version (`omnia_infer_build_info`), and whether it keeps its record of the
   copies' cached prompts in native code or in Python (`omnia_infer_kv_implementation_info`,
-  `native` or `python`; since 1.1).
+  `rust` or `python`; since 1.1).
 
 **Are the workers evenly used?** Read `omnia_infer_gateway_worker_requests_total` twice, a few
 minutes apart, and take each worker's increase: the largest over the average should stay

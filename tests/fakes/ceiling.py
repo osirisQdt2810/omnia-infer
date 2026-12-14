@@ -12,7 +12,7 @@ the engines keep a prefix cache and tokenise with real tokenizer files (``--toke
 synthetic byte-level tokenizer built for the run), the pool's replicas read as streaming KV events,
 and the routing process (the supervisor, with workers) keys every prompt in its own tokenizer lanes:
 the supervisor's CPU then includes the keying, and its serving line says which KV keys and index
-it runs (``"kv": "native"`` or ``"python"``, 1.1, D43; ``kv_bench ceiling`` reads it). The chaos
+it runs (``"kv": "rust"`` or ``"python"``, 1.1, D43; ``kv_bench ceiling`` reads it). The chaos
 tests run it as a real supervisor process.
 """
 
@@ -141,9 +141,9 @@ def run(args: argparse.Namespace) -> int:
         line = {"event": "serving", "url": f"http://127.0.0.1:{port}", "token": token,
                 "pid": os.getpid(), "engines": [e.pid for e in engines], "engine_ports": ports}
         if args.kv_local:
-            from omnia_infer.core.native import NativeKv
+            from omnia_infer.core.kv_keys import KvKeysSelector
 
-            line["kv"] = NativeKv.implementation()
+            line["kv"] = KvKeysSelector.implementation()
         print(json.dumps(line), flush=True)
         return ServerRunner(container, port=port).run()
     finally:

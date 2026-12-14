@@ -25,7 +25,7 @@ from omnia_infer.inference.engines.kv import (
     StoredBlocks,
     ZmtpPublisher,
 )
-from tests.helpers import KV_IMPLEMENTATIONS, use_kv
+from tests.helpers import KV_IMPLEMENTATIONS, kv_keys, use_kv
 
 pytestmark = pytest.mark.timeout(30)
 MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
@@ -122,17 +122,15 @@ def _engine_events(rng: random.Random) -> list:
     return events
 
 
-def test_the_native_keyer_keys_and_drops_as_the_oracle(monkeypatch):
+def test_the_rust_keyer_keys_and_drops_as_the_oracle(monkeypatch):
     """2,000 seeded random runs of engine events, the map capped low enough to age out: the same
     relayed events, the same drop counts and the same map size from Rust and from Python."""
-    native = use_kv("native", monkeypatch)
-    from omnia_infer.core.native import NativeKv
-
+    kv_keys("rust")  # skipped without the wheel
     monkeypatch.setattr(KvKeyer, "capacity", 6)
     for seed in range(2000):
-        monkeypatch.setattr(NativeKv, "_loaded", None)
+        monkeypatch.setenv("OMNIA_INFER_KV_KEYS", "python")
         oracle = KvKeyer(MODEL)
-        monkeypatch.setattr(NativeKv, "_loaded", native)
+        monkeypatch.setenv("OMNIA_INFER_KV_KEYS", "rust")
         keyer = KvKeyer(MODEL)
         rng = random.Random(seed)
         for _ in range(12):

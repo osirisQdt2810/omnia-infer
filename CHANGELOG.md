@@ -30,9 +30,13 @@
   `failed`, `timeout`).
 - **`native/rust/kv-keys`, the `omnia-infer-kv` wheel** (architecture D43): the KV block keys,
   each pool's prefix index and the agent's engine-hash map in Rust (PyO3, abi3 wheels for macOS
-  arm64, Linux x86_64 and Windows x86_64). Used when installed, with the Python code kept as the
-  oracle and the fallback; it comes with the `[kv]` extra once `kv-keys-v0.1.0` is on PyPI.
-- **`omnia_infer_kv_implementation_info{implementation}`**: `native` or `python`, the KV keys and
+  arm64, Linux x86_64 and Windows x86_64), behind one ABC (`core/kv_keys`: `KvKeys`, with
+  `PythonKvKeys`, the original code and the oracle, and `RustKvKeys`). It comes with the `[kv]`
+  extra once `kv-keys-v0.1.0` is on PyPI.
+- **`src/omnia_infer/envs.py`**: environment knobs read lazily (`envs.NAME`), a malformed value
+  falling back to its default. First knob: **`OMNIA_INFER_KV_KEYS=auto|python|rust`** (`auto`:
+  Rust when the wheel imports, else Python; `rust` without it warns and runs Python).
+- **`omnia_infer_kv_implementation_info{implementation}`**: `rust` or `python`, the KV keys and
   index the process runs.
 - **CI:** a `kv-native` job (the crate's fmt, clippy and tests; the KV tests on the native wheel
   and on the fallback, on Linux, macOS and Windows); `kv-wheels.yml` publishes the wheels on a

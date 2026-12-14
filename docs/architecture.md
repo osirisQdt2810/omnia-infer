@@ -1288,12 +1288,13 @@ engine options for vLLM; placement counting host RAM and disk used by KV tiers.
   credential reaches only its own node's replicas. The pool keeps it to its running or starting
   runs; a restart is a new generation, a new key and a new reset. Bound: `max_replicas ×
   147,456` entries a pool.
-- **Native (1.1, D43).** Where the `omnia-infer-kv` wheel is installed (`native/rust/kv-keys`,
-  Rust through PyO3), the keys, each pool's index (`NativeKvIndex`, behind the same
-  `BlockIndex` surface) and the agent's `KvKeyer` map run in it; the Python code stays the
-  oracle and the fallback, deciding the same. A lane answers its keys packed (8 big-endian
-  bytes each), which reach the native index unconverted; `omnia_infer_kv_implementation_info`
-  says which implementation a process runs.
+- **Two implementations (1.1, D43).** The keys, the runs inside each pool's `KvBlockIndex` and
+  the agent's `KvKeyer` map sit behind one ABC, `core/kv_keys`'s `KvKeys`: `PythonKvKeys`
+  (omnia-infer's own code, the oracle) and `RustKvKeys` (the `omnia-infer-kv` wheel,
+  `native/rust/kv-keys`, Rust through PyO3), chosen by `KvKeysSelector` from
+  `OMNIA_INFER_KV_KEYS` (`auto`, the default, takes Rust when the wheel imports). They decide
+  the same. A lane answers its keys packed (8 big-endian bytes each), which reach the Rust index
+  unconverted; `omnia_infer_kv_implementation_info` says which implementation a process runs.
 - **Speculation, tiers.** A precise pick adds the request's blocks to the chosen run for 10 s,
   confirmed by its store. A block held on the CPU counts 0.5, on disk 0.25. The CPU tier is
   vLLM's own native offloading (`[engines.vllm] kv_cpu_gib`, `--kv-offloading-size`): the launch
@@ -2882,12 +2883,17 @@ fallback (1.1).** `native/rust/kv-keys` is a Rust crate (PyO3, abi3 for CPython 
 built by maturin) shipped as the `omnia-infer-kv` wheel for macOS arm64, Linux x86_64
 (manylinux 2.28) and Windows x86_64: `kv.v1`'s chained keys (BLAKE2b with an 8-byte output, from
 `blake2b_simd`), the prefix index (the same FIFO bounds, speculation expiring at a `now` the
-caller passes, so the Rust side reads no clock) and the agent's engine-hash map. Only
-`core/native.py` imports it, once and guarded: a missing or broken wheel, a platform without one
-(an Intel Mac, Linux or Windows on ARM, a free-threaded interpreter) or `OMNIA_INFER_KV_NATIVE=0`
-leaves the Python implementations, unchanged and the oracle. A pool's index is a `BlockIndex`:
-`NativeKvIndex` over the wheel, or `KvBlockIndex`. A lane answers packed keys (8 big-endian bytes
-each, read back as `PackedKeys`, a tuple that keeps its bytes for the native index); that is
+caller passes, so the Rust side reads no clock) and the agent's engine-hash map. One ABC,
+`KvKeys` (`core/kv_keys/`), is the contract: `keys_of`, `packed_of`, `index(bounds)` and
+`engine_keyer(model, capacity)`; `PythonKvKeys` is omnia-infer's own code moved there unchanged
+(`KeyChain`, `PythonIndex`, `PythonEngineKeyer`), and `RustKvKeys` the wheel. Callers
+(`BlockKeys`, `KvBlockIndex`, which keeps the clock and the bounds, and `KvKeyer`) reach one only
+through `KvKeysSelector`, which reads `OMNIA_INFER_KV_KEYS` (`envs.py`, at every call; the env
+wins over any config): `auto`, the default, takes Rust when the wheel imports, `python` forces
+the oracle, and `rust` without a working wheel says so in the log and runs Python. The wheel is
+imported once and guarded: a missing or broken one, or a platform without one (an Intel Mac,
+Linux or Windows on ARM, a free-threaded interpreter), reads as absent. A lane answers packed keys (8 big-endian bytes
+each, read back as `PackedKeys`, a tuple that keeps its bytes for the Rust index); that is
 lane traffic, internal and not frozen (D38); the `kv.v1` wire is unchanged. CI's `kv-native` job
 runs every KV test on both implementations on three OSes, among them differential tests over
 10,000 random token arrays, 5,000 random sequences of index operations and 2,000 random runs of

@@ -23,7 +23,7 @@ from omnia_infer.inference.engines.kv import (
 if TYPE_CHECKING:
     from omnia_infer.inference.serving.metrics import KvMetrics
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
-    from omnia_infer.inference.serving.routing.kv_index import BlockIndex
+    from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
 
 _LOG = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class KvFeed:
             self.apply(index, run, model)
         return KvAck()
 
-    def apply(self, index: "BlockIndex", run: ReplicaKvEvents, model: str) -> None:
+    def apply(self, index: "KvBlockIndex", run: ReplicaKvEvents, model: str) -> None:
         """One run's events, in order, on its pool's ``index``. A key that is not 16 hex
         digits ends the run's batch with a reset, as a lost message would."""
         key = run.key
@@ -92,7 +92,7 @@ class KvFeed:
             _LOG.info("[%s] an unreadable KV event: %s; its index starts again", key, exc)
             index.reset(key, run.block_tokens)
 
-    def _find(self, run: ReplicaKvEvents, node: str) -> Optional[tuple[str, "BlockIndex"]]:
+    def _find(self, run: ReplicaKvEvents, node: str) -> Optional[tuple[str, "KvBlockIndex"]]:
         """The model and index of the pool running ``run`` on ``node``."""
         for pool in self._pools():
             for worker in pool.workers:

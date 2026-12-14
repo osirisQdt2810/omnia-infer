@@ -4,9 +4,9 @@ build's version; a speed calibration by its outcome (1.1)."""
 from __future__ import annotations
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.native import NativeKv
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.server.services.metrics import GatewayMetrics
+from tests.helpers import use_kv
 
 
 def _metrics():
@@ -21,11 +21,11 @@ def test_the_build_info_says_the_version():
 
 def test_the_kv_implementation_is_said(monkeypatch):
     _metrics_, registry = _metrics()
-    monkeypatch.setattr(NativeKv, "load", classmethod(lambda cls: None))
+    monkeypatch.setenv("OMNIA_INFER_KV_KEYS", "python")
     assert 'omnia_infer_kv_implementation_info{implementation="python"} 1.0' \
         in registry.render()
-    monkeypatch.setattr(NativeKv, "load", classmethod(lambda cls: object()))
-    assert 'omnia_infer_kv_implementation_info{implementation="native"} 1.0' \
+    use_kv("rust", monkeypatch)
+    assert 'omnia_infer_kv_implementation_info{implementation="rust"} 1.0' \
         in registry.render()
 
 

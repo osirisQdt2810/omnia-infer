@@ -20,10 +20,19 @@ processes on the Windows CI leg.
 In that folder, with the toolchain its `rust-toolchain.toml` names (rendered from the
 manifest): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (and again with
 `--features python`) and `cargo test` (the `kv.v1` vectors, no Python needed); `maturin build
---release` builds the wheel. Installed, it runs every KV test (their `native` cases, among them
-the differential tests against the Python oracle); `OMNIA_INFER_KV_NATIVE=0` turns it off. Without
-it those cases are skipped and the suite runs on Python alone, as CI's `test` legs do; CI's
-`kv-native` job runs both on three OSes.
+--release` builds the wheel. Installed, it runs every KV test (their `rust` cases, among them the
+differential tests against the Python oracle). Without it those cases are skipped and the suite
+runs on Python alone, as CI's `test` legs do; CI's `kv-native` job runs both on three OSes.
+
+**Environment knobs** live in `src/omnia_infer/envs.py` (stdlib only, read lazily as
+`envs.NAME` at every access; an unset or malformed value is the default, never an error; where
+a knob overlaps a config field the env wins). A new knob is one entry there, with its values in
+a comment; the older `os.environ` reads move there as their code is touched.
+
+- `OMNIA_INFER_KV_KEYS` = `auto` (default) | `python` | `rust`: which `KvKeys` implementation
+  keys prompts, holds the pools' KV indexes and maps an agent's engine hashes (D43). `auto`
+  takes Rust when the `omnia-infer-kv` wheel imports, else Python; `rust` without the wheel
+  logs a warning and runs Python; `python` forces the oracle (CI's fallback leg).
 
 ## Privacy
 
@@ -66,6 +75,8 @@ src/omnia_infer/
 │                          and vendored by Omnia with client/)
 ├── __main__.py            python -m omnia_infer → cli.main()
 ├── cli.py                 the omnia-infer command: CommandLine, JsonErrorParser, main()
+├── envs.py                OUTSIDE THE CHAIN · environment knobs read lazily (envs.NAME); stdlib
+│                          only, every layer may import it
 ├── client/                OUTSIDE THE CHAIN · the API contract, stdlib only; every layer may
 │   │                      import it, and it imports nothing of the gateway
 │   ├── api_paths.py       ApiPaths: every HTTP path
@@ -81,7 +92,6 @@ src/omnia_infer/
 │   ├── multipart_form.py  MultipartForm, FormError (stdlib only; shared with workers)
 │   ├── wire.py            ProtoJson, WireSchema, WireError: dataclasses as proto3 JSON (D10)
 │   ├── envelope.py        Envelope, EnvelopeError: Connect envelopes on a stream (D30)
-│   ├── native.py          NativeKv: the guarded import of the Rust KV keys and index (D43)
 │   ├── home/              resolver, layout, lock, tables/ (document, devices, models, routing,
 │   │                      cluster: one store per [table]), hand_models, tenants ([tenants]: who
 │   │                      shares the server, on what terms)
@@ -89,6 +99,9 @@ src/omnia_infer/
 │   ├── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
 │   │                      request_context (X-Request-Id), log_format (text / JSON lines),
 │   │                      merge (MergedExposition: several processes' /metrics as one)
+│   ├── kv_keys/           contract (KvKeys, the ABC), chain, index, keyer, pure (PythonKvKeys, the
+│   │                      oracle), rust (RustKvKeys, the wheel), selector (OMNIA_INFER_KV_KEYS;
+│   │                      D43)
 │   └── deps/              manifest, impact, render, checks: deploy/deps/manifest.toml read
 │                          strictly, what a pin reaches, the generated pins modules, the
 │                          offline checks (D39; a repository tool, see Dependencies)
@@ -124,7 +137,7 @@ src/omnia_infer/
 │   │                      channel (its supervisor stream), links (the watched route table,
 │   │                      leased quotas), sender, forwarder, relay); replicas/ (worker, pool,
 │   │                      forwarding, request_queue, fairness: fair
-│   │                      admission across tenants; native_kv: the Rust index, D43); prompts/ (0.19: a prompt's tokens for
+│   │                      admission across tenants); prompts/ (0.19: a prompt's tokens for
 │   │                      precise routing: files, render, segments (the PrefixStore), local,
 │   │                      pool (the tokenizer lanes), keyer, engine (its /tokenize));
 │   │                      scheduling/ (placement, agent_views, idle_reaper); routing/ (base,

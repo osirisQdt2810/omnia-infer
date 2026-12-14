@@ -14,7 +14,7 @@ headers (``date`` and ``server`` aside: the socket's server adds them) and its b
 from run to run in ``/admin/routes`` (the epoch, ports, replica keys) and in ``/metrics`` (every
 timing: a histogram's buckets and sum) is masked, with those answers' lengths; so is the
 version, wherever it shows, and which KV implementation runs (1.1, D43: native where its wheel
-is installed).
+imports).
 """
 
 from __future__ import annotations
@@ -323,7 +323,7 @@ class Transcript:
         """Every line; a histogram's buckets and sum (timings) masked, its count kept, and the
         KV implementation's name."""
         lines = []
-        for line in re.sub(r'implementation="(native|python)"', 'implementation="<kv>"',
+        for line in re.sub(r'implementation="(rust|python)"', 'implementation="<kv>"',
                            text).splitlines():
             match = _SAMPLE.match(line)
             if match is not None and match["name"].endswith(("_bucket", "_sum")):
