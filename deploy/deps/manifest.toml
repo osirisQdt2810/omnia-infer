@@ -6,7 +6,7 @@ schema = 1
 [[tool]]
 id = "uv"
 version = "0.12.23"
-used_by = ["ci:deps"]
+used_by = ["ci:locks"]
 
 # ---- python-build-standalone ----
 

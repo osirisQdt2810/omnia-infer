@@ -22,6 +22,7 @@ means the CPU), the keys of ``scripts/lock_engines.py``'s targets.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -38,6 +39,9 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 _OSES = ("macos", "windows", "linux")
 _ARCHES = ("arm64", "x86_64")
 _ACCELERATORS = ("cpu", "metal", "cuda", "rocm", "vulkan")
+#: What a ``used_by`` reference may name: ``engine:<registry name>``, ``model:<catalog id>``,
+#: ``module:<dotted path>``, ``test:<repository path>``, ``ci:<pr-pipeline job>``.
+REFERENCE_KINDS = ("engine", "model", "module", "test", "ci")
 
 
 class ManifestError(ConfigError):
@@ -63,6 +67,14 @@ def split_platform(key: str) -> tuple[str, str, str]:
 def _require_sha256(value: str, what: str) -> None:
     if not _SHA256.fullmatch(value):
         raise ManifestError(f"{what} {value!r} is not a sha256 (64 lowercase hex digits)")
+
+
+def _require_references(references: tuple[str, ...], what: str = "used_by") -> None:
+    for reference in references:
+        kind, _, target = reference.partition(":")
+        if kind not in REFERENCE_KINDS or not target:
+            raise ManifestError(f"{what}: {reference!r} is not <kind>:<name> with a kind in "
+                                f"{REFERENCE_KINDS}")
 
 
 def _require_size(value: int, what: str) -> None:
@@ -92,6 +104,9 @@ class ToolRow(Entry):
     version: str
     used_by: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        _require_references(self.used_by)
+
 
 @dataclasses.dataclass(frozen=True)
 class LockRow(Entry):
@@ -115,6 +130,7 @@ class LockRow(Entry):
 
     def __post_init__(self) -> None:
         split_platform(self.target)
+        _require_references(self.used_by)
         if not self.roots:
             raise ManifestError("roots is empty")
         _require_sha256(self.lock_sha256, "lock_sha256")
@@ -125,6 +141,12 @@ class LockRow(Entry):
     @property
     def id(self) -> str:
         return f"{self.engine}/{self.target}"
+
+    @staticmethod
+    def digest(data: bytes) -> str:
+        """A lock's sha256, over its bytes with LF line ends: a checkout that writes CRLF (git
+        on Windows) hashes the same."""
+        return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
     @property
     def lock_path(self) -> str:
@@ -148,6 +170,7 @@ class PinnedFile(Entry):
     def __post_init__(self) -> None:
         _require_size(self.size, "size")
         _require_sha256(self.sha256, "sha256")
+        _require_references(self.used_by)
         for platform in self.platforms:
             split_platform(platform)
 
@@ -204,6 +227,8 @@ class WheelFile(PinnedFile):
         if (self.origin == "ours") != bool(self.source and self.install_into):
             raise ManifestError("source and install_into are set for our own wheels, and "
                                 "only for them")
+        if any(not ref.startswith("engine:") for ref in self.install_into):
+            raise ManifestError("install_into names engines (engine:<name>)")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -250,6 +275,7 @@ class WeightsRow(Entry):
     used_by: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        _require_references(self.used_by)
         if not self.files:
             raise ManifestError("files is empty")
         own_urls = {bool(file.url) for file in self.files}
