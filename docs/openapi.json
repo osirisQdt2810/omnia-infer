@@ -1571,7 +1571,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "openapi": "3.1.0",
   "paths": {

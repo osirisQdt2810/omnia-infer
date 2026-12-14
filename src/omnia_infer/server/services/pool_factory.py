@@ -19,7 +19,9 @@ whenever a pool is built.
 A catalog text model's ``[context."<id>"]`` (``ctx_size``, ``parallel``, ``kv_cache_type``;
 ``ContextStore``) is laid over its catalog variant's by its engine, which checks it; the memory
 placement asks of it then follows its KV cache: the catalog's figure, less the cache of the
-catalog's own window, plus the cache of the configured one, wherever the engine can tell both.
+catalog's own window, plus the cache of the configured one, wherever the engine can tell both;
+an engine that can serve a shorter window where that is beyond the machine's budget does so
+(``Engine.fitted``, vllm-metal).
 
 A pool admits what its engine batches (``Engine.sequence_limit``: llama.cpp's ``-np`` slots,
 vLLM's ``--max-num-seqs``; one request for an engine that does not batch), and runs as many
@@ -54,6 +56,7 @@ from omnia_infer.core.home.tables import (
     RoutingStore,
     TomlTable,
 )
+from omnia_infer.inference.catalog.offer import HostMemory
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
@@ -269,7 +272,9 @@ class WorkerPoolFactory:
         before, after = engine.kv_cache_mib(catalog), engine.kv_cache_mib(served)
         if before is None or after is None:
             return served
-        return dataclasses.replace(served, required_mib=max(1, needs_mib - before + after))
+        served = dataclasses.replace(served, required_mib=max(1, needs_mib - before + after))
+        budget = HostMemory.budget(self.environment, mode).mib
+        return engine.fitted(served, budget) if budget else served
 
     def _served_hand(self, spec: "HandModelSpec") -> ServedModel:
         # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
