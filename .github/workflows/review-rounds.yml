@@ -43,6 +43,7 @@ jobs:
       actions: write
     with:
       review-chain: ${{ vars.REVIEW_CHAIN }}
-      review-models: ${{ vars.REVIEW_MODELS }}
+      # Optional: unset means each model entry's default model (the input defaults to "").
+      review-models: ${{ vars.REVIEW_MODELS || '' }}
       tools-ref: 7fc2e9cb6d24876d1acde91329014e3444e3a5a1
     secrets: inherit
