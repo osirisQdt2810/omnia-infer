@@ -1,5 +1,5 @@
 """``SentenceWorker``: sentence vectors from all-MiniLM-L6-v2 — moved from Omnia's
-``speech_server.py`` ``Embedder``, pins copied byte for byte.
+``speech_server.py`` ``Embedder``; its pins are generated from the manifest (``pins.py``, D39).
 
 Tokenise, run, mean-pool (attention-masked), L2-normalise: the same four steps the sentence-
 transformers library performs, done directly against the ONNX export so this worker needs only
@@ -13,15 +13,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from omnia_infer.workers.embeddings.pins import EMBEDDING_MODEL_FILES
+
 MAX_TEXTS = 256
 MAX_CHARS = 4000
-
-#: ``path -> (bytes, sha256)`` for all-MiniLM-L6-v2's own ONNX export (~90 MB).
-EMBEDDING_MODEL_FILES: dict[str, tuple[int, str]] = {
-    "tokenizer.json": (466247, "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"),
-    "onnx/model.onnx": (90405214,
-                       "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452"),
-}
 
 
 class RequestError(ValueError):

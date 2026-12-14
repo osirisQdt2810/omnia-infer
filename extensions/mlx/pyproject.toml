@@ -1,0 +1,19 @@
+# omnia-ext-mlx: the mlx engine's extension (docs/architecture.md §6.12, D41), a pure-Python
+# wheel installed into the mlx engine's own venv with --no-deps by its manifest row
+# (deploy/deps/manifest.toml), which pins this wheel's sha256 (a reproducible build: hatchling
+# pinned, SOURCE_DATE_EPOCH fixed by scripts/build_wheels.py).
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "omnia-ext-mlx"
+version = "1.1.0"
+description = "Omnia's extension for MLX's mlx-lm server: kernels from omnia-kernels"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = ["omnia-kernels==1.1.0", "mlx-lm"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/omnia_ext_mlx"]
+exclude = ["__pycache__", "*.pyc"]

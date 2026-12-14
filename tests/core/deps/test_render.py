@@ -69,6 +69,45 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
     assert (worker.version, worker.url, worker.sha256, worker.size) == (
         "1.1.0", "https://example.org/v1.1.0/gateway-worker-1.1.0-darwin-arm64", sha("2"), 9)
     assert worker.name == "gateway-worker-1.1.0-darwin-arm64"
+    embeddings: dict = {}
+    exec(compile(rendered[PinsRenderer.EMBEDDINGS], "embeddings_pins.py", "exec"), embeddings)
+    assert embeddings["EMBEDDING_MODEL_FILES"] == {"tokenizer.json": (9, sha("9")),
+                                                   "onnx/model.onnx": (11, sha("2"))}
+
+
+def test_our_enabled_wheels_are_listed_by_the_engine_they_go_into():
+    engines: dict = {}
+    exec(compile(PinsRenderer().render(Manifest.parse(manifest_text()))[PinsRenderer.ENGINES],
+                 "pins.py", "exec"), engines)
+
+    mlx = engines["EXTENSIONS"]["mlx"]
+    assert [(step.package, step.wheel_bytes, step.sha256) for step in mlx] == [
+        ("omnia-ext-mlx", 41, sha("5")), ("omnia-kernels", 40, sha("4"))]
+    assert set(engines["EXTENSIONS"]) == {"mlx"}, "a disabled wheel is in no plan"
+    assert engines["ARTIFACTS"] == {"other-artifact": (
+        "https://example.org/v1.1.0/other-artifact.tar.gz", 43, sha("7"))}, (
+        "the gateway worker's rows are GATEWAY_WORKER's")
+    assert engines["SOURCES"]["upstream-src"][1:] == (44, sha("8"))
+
+
+def test_a_wheel_s_tested_with_is_rendered_beside_its_package():
+    manifest = Manifest.parse(manifest_text())
+    renderer = PinsRenderer()
+    path = "extensions/mlx/src/omnia_ext_mlx/patch/tested.py"
+
+    tested: dict = {}
+    exec(compile(renderer.render(manifest)[path], "tested.py", "exec"), tested)
+
+    assert tested["TESTED_WITH"] == {"mlx": frozenset({"0.30.1"}),
+                                     "mlx-lm": frozenset({"0.29.0"})}
+    assert renderer.generated_paths(manifest) == frozenset({*PinsRenderer.GENERATED, path})
+
+
+def test_minilm_s_files_sit_at_its_folder_s_root():
+    text = manifest_text().replace('revision = "def456"', 'revision = "def456"\nfolder = "x"')
+
+    with pytest.raises(ManifestError, match="MiniLM"):
+        PinsRenderer().render(Manifest.parse(text))
 
 
 def test_every_line_fits_the_line_width():
@@ -87,6 +126,10 @@ def test_modules_of_names_where_an_entry_is_rendered():
     assert renderer.modules_of(manifest.entry("kokoro-82m/voices")) == (
         "omnia_infer.inference.catalog.entries.weights", "omnia_infer.workers.tts.pins")
     assert renderer.modules_of(manifest.entry("mlx/macos-arm64-metal")) == ()
+    for ref in ("wheel:omnia-ext-mlx", "artifact:other-artifact", "source:upstream-src"):
+        assert renderer.modules_of(manifest.entry(ref)) == ("omnia_infer.inference.engines.pins",)
+    assert renderer.modules_of(manifest.entry("all-minilm-l6-v2/onnx")) == (
+        "omnia_infer.inference.catalog.entries.weights", "omnia_infer.workers.embeddings.pins")
     assert renderer.modules_of(manifest.entry("gateway-worker-1.1.0-darwin-arm64")) == (
         "omnia_infer.inference.engines.pins",)
 

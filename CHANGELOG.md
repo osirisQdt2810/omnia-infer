@@ -63,6 +63,29 @@
   gateway suites against the binary, and on Linux every pinned binary rebuilt and checked), in
   the merge gate; `release.yml` rebuilds the binaries at a tag and publishes them only when each
   matches its row (`scripts/build_gateway_worker.py`).
+- **`kernels/` and `extensions/<engine>/`** (architecture D41): the op library, built as the
+  pure-Python wheel `omnia-kernels` (a strict registry of `ops/<op>/op.toml`, a dispatcher that
+  picks an implementation per device, dtype and shape and logs why each other one was rejected,
+  and per op a spec, a numpy reference, implementations, tests and a microbenchmark); its first
+  op, `qmv4`, the 4-bit decode GEMV of Qwen3 4B, on Metal through MLX's `mx.fast.metal_kernel`.
+  `omnia-ext-mlx` installs into the mlx engine's venv and launches `mlx_lm.server` with
+  version-guarded layer swaps; `omnia-ext-vllm` is a skeleton (Linux CUDA, not installed).
+- **Catalog:** `qwen3-4b-instruct-2507-q4_k_m` gains an MLX variant (MLX's 4-bit export) after
+  llama.cpp, preferred with `[backends] "text.gpu" = ["mlx", "llamacpp"]`; a variant's
+  `extensions` lists the ops it may run, and its `additional_config` names the optimisations
+  it uses with their options, per model (`{"qwen3.qmv4_mlp": {"impl": "metal_v1"}}`): each is
+  an `Extension` (an op's binding, or a model family's wiring) that registers itself into its
+  engine's registry and reads only its own table, and each op's implementations share an
+  abstract base. The kernels and extensions keep sources (`src/`), tests and benchmarks apart,
+  an extension laid out by role (`runtime/`, `system/`, `patch/`, `ops/<op>/`,
+  `models/<family>/`).
+- **The manifest** renders our wheels (`EXTENSIONS`, by engine), artifacts and source tarballs
+  into `inference/engines/pins.py`, a wheel's `tested_with` into its package's `tested.py`
+  (checked against the engine's locks), and MiniLM's pins into `workers/embeddings/pins.py`.
+- **`scripts/build_wheels.py`** builds our wheels reproducibly and compares them with their rows;
+  CI's `kernels` job runs the op and extension tests and that comparison, and `release.yml`
+  attaches the wheels to a tag's release. `OMNIA_INFER_ARTIFACTS_DIR` (development only) makes
+  `prepare` take unreleased wheels from a folder, by name and pinned sha256.
 
 ### Changed
 
@@ -81,6 +104,11 @@
   fast enough. Other kinds keep their static flag.
 - A tokenizer lane answers its block keys packed (8 bytes each) rather than as a tuple of ints;
   `KvFeed` parses a batch's keys in one pass. Lane traffic is internal; `kv.v1` is unchanged.
+- The mlx engine's plan installs the extension's wheels after its lock ("runtime add-ons"), so a
+  prepared Mac shows the MLX runtime as `update_available`. An env that holds the extension
+  launches through `python -m omnia_ext_mlx --served-model-name <id>`: `mlx_lm.server` alone loaded
+  whatever a request's `model` named, and the gateway names the catalog id, so an MLX text model
+  answered through the gateway with a Hugging Face error.
 
 ### Measured
 
@@ -100,20 +128,23 @@
   KV work over a 150-block prompt and two candidates at 0.15× Python's time; the agent's ingest
   at 4.1× 0.17's rig; the supervisor's CPU a request at N = 4 with every prompt keyed 16% lower.
   0.19's absolute supervisor bar (274 µs) is not shown met.
-
-### Unchanged
-
-- Every engine lock, byte for byte (all 23 regenerate identically from the manifest with uv
-  0.12.23), and the catalog and every install plan (equal to a snapshot taken before the move).
-
-### Measured
-
+- **qmv4 on an M4 16 GB Mac** (architecture section 6.12, "As built in 1.1"): correct on every
+  case; not slower than `mx.quantized_matmul` beyond the noise margin on any of Qwen3 4B's
+  decode shapes (1.01-1.07x on the quietest run, 101-105 GB/s); 99.3% next-token agreement
+  over 32 prompts. End to end it served 0.90-0.96x the stock tok/s (each custom-kernel call
+  costs MLX about 2.7 µs of CPU, 252 calls a decode step; 108 for `qwen3.qmv4_mlp`), short of
+  the 1.03x bar: the extension is installed, and off for every model.
 - **The Go gateway worker** (architecture §6.13, the ceiling rig, the median of three
   interleaved rounds): on a shared Linux server, 2278 req/s at N = 2 against 273 for the Python
   workers (8.3×) and 2488 against 528 at N = 4 (4.7×), at about a tenth of the workers' CPU a
   request; there the supervisor (about 400 µs a request) bounds the whole. On a 20-core Windows
   PC, 4752 against 242 req/s at N = 2 (every Go worker accepts). TTFT added at N = 2: 1.46 ms
   p50 and 5.14 ms p99, against 5.96 and 32.98 ms through the Python workers.
+
+### Unchanged
+
+- Every engine lock, byte for byte (all 23 regenerate identically from the manifest with uv
+  0.12.23), and the catalog and every install plan (equal to a snapshot taken before the move).
 
 ## 1.0.0 (2026-12-13)
 

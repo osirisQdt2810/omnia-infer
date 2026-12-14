@@ -4,6 +4,7 @@
     PipLockRequirement  a hashed lock file for (engine, platform, accelerator)
     BinaryRequirement   a pinned archive (a llama.cpp build)
     GpuLibsRequirement  cuBLAS/cudart wheels (CUDA only), shared by every CUDA engine
+    ExtensionRequirement  one of our pinned wheels installed into the engine's venv (D41)
     PythonRequirement   the interpreter range the env needs
     InstallPlan         an ordered tuple of Requirements, and its total size
     PinnedArtifact      a binary omnia-infer builds and releases itself (the native gateway
@@ -120,6 +121,32 @@ class PinnedArtifact:
     def name(self) -> str:
         """Its file name, the URL's last part."""
         return self.url.rsplit("/", 1)[-1]
+
+
+@dataclasses.dataclass(frozen=True)
+class ExtensionRequirement(Requirement):
+    """One of our own wheels (``omnia-kernels``, an engine's extension), pinned by URL, size
+    and SHA-256, installed into the engine's venv after its lock (``--no-deps``,
+    ``--require-hashes``); a model switches it on through its catalog ``extensions`` (D41)."""
+
+    #: The distribution's name (``omnia-ext-mlx``).
+    package: str
+    url: str
+    sha256: str
+    #: The wheel's exact size in bytes, as pinned (the fetch verifies it).
+    wheel_bytes: int
+
+    @property
+    def size_mib(self) -> int:
+        return _mib(self.wheel_bytes)
+
+    @property
+    def filename(self) -> str:
+        """The wheel's file name, the last part of its URL (pip reads the name)."""
+        return self.url.split("?")[0].rsplit("/", 1)[-1]
+
+    def describe(self) -> str:
+        return "runtime add-ons"
 
 
 @dataclasses.dataclass(frozen=True)

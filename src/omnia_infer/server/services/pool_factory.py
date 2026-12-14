@@ -257,7 +257,9 @@ class WorkerPoolFactory:
         needs_mib = variant.needs(mode).needs_mib if mode is Mode.GPU else 0
         catalog = ServedModel(id=spec.id, kind=kind, mode=mode.value, required_mib=needs_mib,
                               ctx_size=variant.ctx_size, parallel=variant.parallel,
-                              server_args=variant.server_args, options=options)
+                              server_args=variant.server_args, options=options,
+                              extensions=variant.extensions,
+                              additional_config=variant.additional_config)
         settings = self.context_store.settings(spec.id) if spec.kind is Kind.TEXT else None
         if not settings:
             return catalog

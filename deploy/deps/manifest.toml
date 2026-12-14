@@ -268,7 +268,7 @@ python = "3.13"
 roots = ["mlx-lm"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "facc64bb619811e5a9149b07fb25c22f925bc59f59f68f393af8394d986f3756"
-used_by = ["engine:mlx"]
+used_by = ["engine:mlx", "test:extensions/mlx/tests"]
 
 # mlx-whisper names torch only for its weight converter, never on the transcription path (0.20):
 # no_emit leaves it out, with the packages only torch needs.
@@ -511,6 +511,55 @@ version = "1.1.0"
 platforms = ["windows-x86_64"]
 used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:go-gateway"]
 
+# ---- our own wheels: the op library and the engines' extensions (D41) ----
+# Built from this repository by scripts/build_wheels.py (reproducible: the size and sha256 are
+# the build's, and CI's kernels job rebuilds and compares them), attached to the release the URL
+# names, and installed into an engine's venv after its lock (--no-deps --require-hashes). A
+# change to a wheel's sources changes its sha256: the URL then names the release that ships it.
+# A model turns an extension on through its catalog variant's `extensions`. tested_with is what
+# an extension's version guard admits; the engine's locks must pin exactly that.
+
+[[wheel]]
+id = "omnia-kernels"
+origin = "ours"
+version = "1.1.0"
+source = "kernels"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_kernels-1.1.0-py3-none-any.whl"
+size = 23717
+sha256 = "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922"
+install_into = ["engine:mlx"]
+platforms = ["macos-arm64-metal"]
+used_by = ["test:kernels", "ci:kernels"]
+
+[[wheel]]
+id = "omnia-ext-mlx"
+origin = "ours"
+version = "1.1.0"
+source = "extensions/mlx"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl"
+size = 14798
+sha256 = "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914"
+install_into = ["engine:mlx"]
+platforms = ["macos-arm64-metal"]
+tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
+used_by = ["test:extensions/mlx/tests", "ci:kernels"]
+
+# A skeleton: Linux CUDA only, never installed (enabled = false) until an op has a CUDA
+# implementation; vLLM then runs its stock build.
+[[wheel]]
+id = "omnia-ext-vllm"
+origin = "ours"
+version = "1.1.0"
+source = "extensions/vllm"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_ext_vllm-1.1.0-py3-none-any.whl"
+size = 7928
+sha256 = "1136a8b8caeb68f20689fa812362fec04d426064b2937d66faac0eb4ea62062a"
+install_into = ["engine:vllm"]
+platforms = ["linux-x86_64-cuda"]
+enabled = false
+tested_with = ["vllm==0.16.0"]
+used_by = ["test:extensions/vllm/tests", "ci:kernels"]
+
 # ---- model weights: one row per catalog variant, <model id>/<format> ----
 # Every Hugging Face file is pinned at a commit read from the HF API (§7), never a branch; a
 # file with a url of its own (piper's voices) carries it.
@@ -531,6 +580,28 @@ revision = "a06e946bb6b655725eafa393f4a9745d460374c9"
 used_by = ["model:qwen3-4b-instruct-2507-q4_k_m"]
 files = [
   { path = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", size = 2497281120, sha256 = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597" },
+]
+
+# MLX's 4-bit export (group size 64) of the same model, for the mlx engine (D41): every file
+# mlx-lm loads, at a commit read from the Hugging Face API.
+[[weights]]
+id = "qwen3-4b-instruct-2507-q4_k_m/mlx"
+repo = "mlx-community/Qwen3-4B-Instruct-2507-4bit"
+revision = "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"
+folder = "mlx"
+used_by = ["model:qwen3-4b-instruct-2507-q4_k_m"]
+files = [
+  { path = "added_tokens.json", size = 707, sha256 = "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680" },
+  { path = "chat_template.jinja", size = 4040, sha256 = "40c21f34cf67d8c760ef72f8ad3ae5afad514299d4b06e91dd9a8d705af7b541" },
+  { path = "config.json", size = 938, sha256 = "574349e5a343236546fda55e4744a76e181f534182d7dc60ff1bad7e7a502849" },
+  { path = "generation_config.json", size = 238, sha256 = "835fffe355c9438e7a25be099b3fccaa98350b83451f9fd2d99512e74f1ade48" },
+  { path = "merges.txt", size = 1671853, sha256 = "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5" },
+  { path = "model.safetensors", size = 2263022417, sha256 = "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f" },
+  { path = "model.safetensors.index.json", size = 63964, sha256 = "388d811b8b7c2608dd04cce1bcb04a8bf715d19b42790894e6d3427ff429a777" },
+  { path = "special_tokens_map.json", size = 613, sha256 = "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd" },
+  { path = "tokenizer.json", size = 11422654, sha256 = "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4" },
+  { path = "tokenizer_config.json", size = 5440, sha256 = "4397cc477eb6d79715ccd2000accd6b3531928f30029665832fa1b255f24d2b9" },
+  { path = "vocab.json", size = 2776833, sha256 = "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910" },
 ]
 
 [[weights]]

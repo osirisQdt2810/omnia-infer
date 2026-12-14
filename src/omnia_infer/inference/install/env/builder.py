@@ -5,7 +5,8 @@
                                      mode is unsupported, never an unhashed install
     PipRunner, SubprocessPipRunner   how pip is run (a seam for tests)
     EnvBuildError, EnvBuildCancelled why a build stopped
-    EnvBuilder                       venv + ``pip install --require-hashes --no-deps``
+    EnvBuilder                       venv + ``pip install --require-hashes --no-deps``; ``add``
+                                     installs more hashed requirements into a built one
 """
 
 from __future__ import annotations
@@ -146,6 +147,18 @@ class EnvBuilder:
         except BaseException:
             shutil.rmtree(staging, ignore_errors=True)
             raise
+
+    def add(self, root: Path, requirements: Path, *, progress: FetchProgress = no_progress,
+            cancelled: Callable[[], bool] = lambda: False) -> None:
+        """Install ``requirements`` (hashed, ``--no-deps``) into the venv already at ``root``:
+        an engine's extension wheels, after its lock (D41).
+
+        Raises:
+            EnvBuildCancelled: ``cancelled()`` turned true partway.
+            EnvBuildError: the install failed.
+        """
+        python = root / ("Scripts/python.exe" if _is_windows() else "bin/python")
+        self._pip.install(python, requirements, cwd=root, progress=progress, cancelled=cancelled)
 
     @staticmethod
     def _subprocess_venv(python_executable: Path, dest: Path) -> None:

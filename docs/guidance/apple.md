@@ -48,6 +48,24 @@ Answers are faster when Omnia knows the language of the card.
 GPU and processor are separate downloads of the same model: a model downloaded for the processor
 must be downloaded again for the GPU. Removing a model removes both.
 
+## Qwen3 4B on MLX
+
+`qwen3-4b-instruct-2507-q4_k_m` also comes in MLX's own 4-bit format, run by Apple's MLX instead
+of llama.cpp. llama.cpp stays the default. To have the Mac's GPU answer text with MLX, add this
+to the server's `config.toml` (in its home folder):
+
+```toml
+[backends]
+"text.gpu" = ["mlx", "llamacpp"]
+```
+
+Then prepare and download the model for the GPU again, as in "Set up" (the MLX files are their
+own download, about 2.3 GB), and restart the server.
+
+Preparing MLX also installs its **runtime add-ons**, part of the MLX runtime: omnia-infer's own
+kernels for MLX. There is nothing to set; they are not switched on for any model yet. A server
+prepared before this version shows the MLX runtime as "update available": prepare it again.
+
 ## Use it in Omnia
 
 Add an endpoint in Omnia

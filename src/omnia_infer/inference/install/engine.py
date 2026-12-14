@@ -1,7 +1,8 @@
 """Preparing one engine: an :class:`~omnia_infer.inference.engines.requirements.InstallPlan` -> an
 installed :class:`~omnia_infer.inference.engines.launch.EngineEnv`, and removing it again.
 
-    EngineInstaller    runs a plan: Python, the locked pip install, binaries, GPU libraries
+    EngineInstaller    runs a plan: Python, the locked pip install, binaries, GPU libraries,
+                       then the extension wheels (D41)
     EngineUninstaller  deletes an engine's own env (Windows waits for files to unlock)
     LockMissing        no lock file for this (engine, platform, accelerator)
     EngineUnusable     an engine's build that cannot run here, with a stable reason code
@@ -9,14 +10,16 @@ installed :class:`~omnia_infer.inference.engines.launch.EngineEnv`, and removing
     CudaLibsPins       unpacks the shared CUDA runtime's wheel, keeping only its libraries
 
 Runs ONLY inside ``prepare`` (§2.6): it never fetches a model's weights (``PinnedFetch`` is used
-only for the install plan's OWN requirements — a binary archive, GPU libraries — never a model's
-assets), so no client of a server can trigger an environment install through a pick. The pin
-data itself (URL, size, SHA-256) lives with the engine that declared it; the CUDA runtime is
-fetched once under ``bin/cuda/<ver>/`` and shared (§2.4 "Download economy").
+only for the install plan's OWN requirements — a binary archive, GPU libraries, an extension
+wheel — never a model's assets), so no client of a server can trigger an environment install
+through a pick. The pin data itself (URL, size, SHA-256) lives with the engine that declared
+it; the CUDA runtime is fetched once under ``bin/cuda/<ver>/`` and shared (§2.4 "Download
+economy").
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import stat
@@ -36,6 +39,7 @@ from omnia_infer.inference.install.env.worker_package import WorkerPackage
 from omnia_infer.inference.install.fetch.archive import Archive
 from omnia_infer.inference.install.fetch.pinned import (
     CombinedProgress,
+    FetchError,
     FetchProgress,
     PinnedFetch,
     no_progress,
@@ -102,13 +106,21 @@ class LockMissing(RuntimeError):
 
 
 class EngineInstaller:
+    #: Development and tests only: a folder whose wheels (by file name, with the pinned
+    #: sha256) are installed instead of downloading them: a build of an unreleased extension
+    #: (``scripts/build_wheels.py --out``).
+    ARTIFACTS_ENV = "OMNIA_INFER_ARTIFACTS_DIR"
+
     def __init__(self, home_root: Path, model_cache: Path, server_version: str,
                 server_source: Path, *,
                 env_builder: Optional[EnvBuilder] = None,
                 provisioner: Optional[PythonProvisioner] = None,
                 lock_selector: Optional[LockSelector] = None,
                 fetch: Optional[PinnedFetch] = None,
-                disk_space: Optional[DiskSpace] = None) -> None:
+                disk_space: Optional[DiskSpace] = None,
+                artifacts_dir: Optional[Path] = None) -> None:
+        self._artifacts_dir = artifacts_dir or (
+            Path(os.environ[self.ARTIFACTS_ENV]) if os.environ.get(self.ARTIFACTS_ENV) else None)
         self._home_root = home_root
         self._model_cache = model_cache
         self._worker_package = WorkerPackage(server_version, server_source)
@@ -124,6 +136,7 @@ class EngineInstaller:
         """Build (or reuse) ``engine_name``'s own venv/binary from ``plan``'s requirements."""
         from omnia_infer.inference.engines.requirements import (
             BinaryRequirement,
+            ExtensionRequirement,
             GpuLibsRequirement,
             PipLockRequirement,
             PythonRequirement,
@@ -152,6 +165,8 @@ class EngineInstaller:
                 binary_path = step.binary_path
             elif isinstance(step, GpuLibsRequirement):
                 library_dirs.append(str(self._install_gpu_libs(step, part, cancelled)))
+            elif isinstance(step, ExtensionRequirement):
+                self._install_extension(step, engine_root, env_root, part, cancelled)
         return EngineEnv(env_root, self._model_cache, tuple(library_dirs), binary_path)
 
     def refresh_worker_package(self, engine_names: Iterable[str]) -> list[str]:
@@ -178,6 +193,31 @@ class EngineInstaller:
                                 cancelled=cancelled)
         self._worker_package.install_into(EngineEnv(env_root, self._model_cache),
                                           self._home_root / "runtime")
+
+    def _install_extension(self, step, engine_root: Path, env_root: Path,
+                           progress: FetchProgress, cancelled: Callable[[], bool]) -> None:
+        """One of our wheels into the venv the lock step built: fetched (or taken from the
+        artifacts folder) and verified by size and sha256, then ``pip install --no-deps
+        --require-hashes``.
+
+        Raises:
+            FetchError: the wheel (downloaded, or the artifacts folder's) is not the pinned one.
+        """
+        wheel = engine_root / "download" / step.filename
+        wheel.parent.mkdir(parents=True, exist_ok=True)
+        local = self._artifacts_dir / step.filename if self._artifacts_dir else None
+        if local is not None and local.is_file():
+            data = local.read_bytes()
+            if (len(data), hashlib.sha256(data).hexdigest()) != (step.wheel_bytes, step.sha256):
+                raise FetchError(f"{local} is not the pinned {step.filename}: its size or "
+                                 f"SHA-256 does not match {step.sha256}")
+            shutil.copyfile(local, wheel)
+        self._fetch.fetch(PinnedAsset(step.url, step.wheel_bytes, step.sha256), wheel, progress,
+                          cancelled=cancelled)
+        requirements = wheel.with_name(f"{wheel.name}.requirements.txt")
+        requirements.write_text(f"{step.package} @ {wheel.resolve().as_uri()} "
+                                f"--hash=sha256:{step.sha256}\n", encoding="utf-8")
+        self._env_builder.add(env_root, requirements, progress=progress, cancelled=cancelled)
 
     def _install_binary(self, engine_root: Path, env_root: Path, step,
                        progress: FetchProgress, cancelled: Callable[[], bool]) -> Path:

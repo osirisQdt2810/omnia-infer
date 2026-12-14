@@ -37,11 +37,13 @@ def test_check_passes_on_this_repository(capsys):
 @pytest.fixture
 def copy(tmp_path: Path) -> Path:
     """This repository's manifest, generated modules, locks and workflows, copied."""
-    for rel in (Manifest.DEFAULT_PATH, *PinsRenderer.GENERATED, ".github/workflows"):
+    generated = PinsRenderer().generated_paths(Manifest.read(MANIFEST))
+    for rel in (Manifest.DEFAULT_PATH, *generated, ".github/workflows", "kernels", "extensions"):
         source, target = ROOT / rel, tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_dir():
-            shutil.copytree(source, target)
+            shutil.copytree(source, target, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("__pycache__"))
         else:
             shutil.copy2(source, target)
     shutil.copytree(ROOT / "src/omnia_infer/inference/engines/locks",
@@ -181,3 +183,14 @@ def test_the_codebase_names_every_engine_and_model():
 
     assert codebase.engines["llamacpp"] == "omnia_infer.inference.engines.text.llamacpp"
     assert "llamacpp" in codebase.models["qwen3-4b-instruct-2507-q4_k_m"]
+
+
+def test_generate_restores_a_deleted_module_and_its_folder(copy, capsys):
+    tested = "extensions/vllm/src/omnia_ext_vllm/patch/tested.py"
+    shutil.rmtree(copy / "extensions/vllm")
+    (copy / PinsRenderer.EMBEDDINGS).unlink()
+
+    assert cli.main(["deps", "generate", "--manifest", str(copy / Manifest.DEFAULT_PATH)]) == 0
+
+    assert _lines(capsys)[0]["written"] == [PinsRenderer.EMBEDDINGS, tested]
+    assert (copy / tested).read_text() == (ROOT / tested).read_text()

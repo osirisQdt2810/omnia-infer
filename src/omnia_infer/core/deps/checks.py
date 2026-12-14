@@ -8,7 +8,8 @@
 The rules: each generated module equals its render; each lock's sha256 equals its row's, its
 roots are pinned inside their specs and its ``no_emit`` packages are left out; every lock file
 has a row; every ``used_by`` reference resolves; every URL is ``https://`` (never a machine
-path). Sizes and sha256 shapes are the manifest's own schema (``ManifestError``).
+path); each of our wheels' ``tested_with`` pins is what the locks of its engines pin, and its
+``source`` folder exists. Sizes and sha256 shapes are the manifest's own schema (``ManifestError``).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from omnia_infer.core.deps.manifest import (
     ManifestError,
     PinnedFile,
     WeightsRow,
+    WheelFile,
     package_name,
 )
 from omnia_infer.core.deps.render import PinsRenderer
@@ -89,7 +91,8 @@ class DepsCheck:
 
     def run(self, manifest: Manifest, codebase: Codebase) -> tuple[Finding, ...]:
         rules: tuple[Callable[[Manifest, Codebase], Iterator[Finding]], ...] = (
-            self._generated, self._locks, self._orphan_locks, self._references, self._urls)
+            self._generated, self._locks, self._orphan_locks, self._references, self._urls,
+            self._ours)
         return tuple(finding for rule in rules for finding in rule(manifest, codebase))
 
     def _generated(self, manifest: Manifest, codebase: Codebase) -> Iterator[Finding]:
@@ -177,3 +180,30 @@ class DepsCheck:
                 if not url.startswith("https://"):
                     yield Finding(entry.ref, f"{url!r} is not an https:// URL (a machine path "
                                              "or a plain-HTTP fetch never ships)")
+
+    def _ours(self, manifest: Manifest, codebase: Codebase) -> Iterator[Finding]:
+        for row in manifest.of_kind(WheelFile):
+            if row.origin != "ours":
+                continue
+            if not (codebase.root / row.source / "pyproject.toml").is_file():
+                yield Finding(row.ref, f"its source {row.source!r} has no pyproject.toml")
+            for pin in row.tested_with:
+                yield from self._tested(manifest, codebase, row, pin)
+
+    def _tested(self, manifest: Manifest, codebase: Codebase, row: WheelFile,
+                pin: str) -> Iterator[Finding]:
+        name, _, version = pin.partition("==")
+        for ref in row.install_into:
+            for lock in manifest.locks(ref.partition(":")[2]):
+                if row.platforms and lock.target not in row.platforms:
+                    continue
+                try:
+                    text = codebase.lock_file(lock).read_text(encoding="utf-8")
+                except OSError:
+                    continue  # _locks says the lock is missing
+                pins = {package_name(n): v for n, v in self._PIN.findall(text)}
+                pinned = pins.get(package_name(name))
+                if pinned != version:
+                    yield Finding(row.ref, f"tested_with {pin}, yet {lock.ref} pins "
+                                           f"{name}=={pinned}: run the extension's tests with "
+                                           "the new pin, then update tested_with")

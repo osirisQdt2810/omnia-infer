@@ -40,7 +40,17 @@ TEXT_MODELS: tuple[ModelSpec, ...] = (
             assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/gguf"],
             fit=_both(3900), ctx_size=8192, options={"layers": 36},
             # 36 layers x 8 KV heads x 128 x 2 x 2 bytes.
-            cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0)),),
+            cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0)),
+            # MLX's 4-bit export on Apple silicon, after llama.cpp (the default stays; an
+            # operator prefers it with [backends]). Its decode GEMVs could run the qmv4 kernel
+            # through the mlx extension (D41), installed with it; it stays off: served end to
+            # end it missed its bar (1.03x, architecture section 6.12, "As built in 1.1").
+            ModelVariant(
+                engine="mlx", modes=(Mode.GPU,),
+                platforms=(PlatformPattern("macos", "arm64", "metal"),),
+                assets=WEIGHTS["qwen3-4b-instruct-2507-q4_k_m/mlx"],
+                fit={Mode.GPU: ModeFit(3900)},
+                cost=ModelCost(kv_bytes_per_token=36 * 8 * 128 * 4, active_params_b=4.0))),
     ),
     ModelSpec(
         id="gemma-4-26b-a4b-it", kind=Kind.TEXT, name="Gemma 4 26B A4B", licence="Apache-2.0",

@@ -1744,6 +1744,42 @@ tolerances, and the FLOPs and bytes each case moves.
 in the catalog, and a `bench kernels` harness. Nothing changes for engines that do not accept
 plugins.
 
+**As built in 1.1 (D41).** The op library is the top-level `kernels/` (the wheel
+`omnia-kernels`; `src/omnia_kernels/`, its tests in `tests/` mirroring it, its
+microbenchmarks in `bench/`): `core/registry.py` reads every `ops/<op>/op.toml` strictly,
+`core/dispatch.py` selects per device, dtype and shape (the model's own choice, then the
+declarations: no environment variable), caches the choice, logs every rejection, and rejects
+an implementation that fails to build or warm up (the stock path runs). Each op folder holds
+`op.toml`, `spec.py`, `reference.py` (numpy), `impls/base.py` (the op's abstract base, a
+`KernelImpl`) and one `impls/<backend>/` subclass each. The first op, `qmv4`, is the 4-bit
+(group 64) decode GEMV of Qwen3 4B, on Metal through MLX's own `mx.fast.metal_kernel` (k split
+across simdgroups; its constants written into one kernel per shape, since each template
+argument costs about 0.6 µs of CPU a call), and on the CPU as the reference. Engines take it
+through **extensions**, one package per engine installed into its venv by its `[[wheel]]
+origin = "ours"` row, laid out by role (`runtime/`, `system/`, `patch/`, `ops/<op>/`,
+`models/<family>/`): `extensions/mlx` launches `python -m omnia_ext_mlx`, which answers to the
+model's id (`mlx_lm.server` alone loads whatever a request names) and wraps mlx-lm's loader
+once (version-guarded by the row's `tested_with`) to swap 4-bit quantised linears for ones whose
+single-row call runs the kernel; `extensions/vllm` is a skeleton on vLLM's `general_plugins`
+entry point and `CustomOp.register_oot`, registering nothing until an op has a CUDA
+implementation. Each optimisation is an `Extension` with an id (`qmv4`, the op's own binding;
+`qwen3.qmv4_mlp`, Qwen3's MLP only) that registers itself into its engine's
+`ExtensionRegistry`; a catalog variant lists the ops it may run in `extensions` and names its
+optimisations and their options in `additional_config` (`{"qwen3.qmv4_mlp": {"impl":
+"metal_v1"}}`); the argv shows both (D14). Measured on an M4
+16 GB Mac, with other work running beside it (hence the ranges over repeated runs):
+
+| Level | Result | Bar | Verdict |
+|---|---|---|---|
+| Correctness | every implementation x dtype (bf16, fp16) x the six decode shapes within rtol 2e-2, atol 1e-2 of the numpy reference; closer to a float64 reference than MLX's own kernel (it accumulates in float32) | all cases | met |
+| Microbenchmark (`bench_qmv4.py`, 20 interleaved runs, weights beyond the cache) | on the quietest run, q 1.05x, k/v 1.01x, o 1.07x, gate/up 1.06x, down 1.05x and lm_head 1.05x of `mx.quantized_matmul`, at 101-105 GB/s (84-88% of 120 GB/s; k/v 85 GB/s); three runs under heavy load from other work spread 0.81-1.07x, no shape beyond its noise margin | not slower beyond 2 sigma of the baseline on any shape; 1.10x on the three largest as a stretch | met on every shape in every run; stretch not met (1.05-1.06x) |
+| End to end (`omnia-infer bench`, 1 stream, 256 tokens, 20 requests, 3 interleaved runs, the reference forced as the stock side) | through the gateway under heavy load from other work, 26.6 tok/s against 29.3 (0.91x); straight to the engine under lighter load, 25.0 against 25.9 (0.96x); `qwen3.qmv4_mlp` (the MLP only, 108 calls a step), 31.2 against 34.6 (0.90x). The GPU's time per decode step falls 5-7%, but each of the step's 252 custom-kernel calls costs about 2.7 µs of CPU against 0.45 µs for MLX's own op, and `mlx_lm.server` does not hide it | 1.03x, no slower shape | not met: off |
+| Output agreement (32 prompts, 128 greedy tokens) | 99.3% of next tokens agree (teacher-forced); 11 of 32 continuations identical to the end; largest logit difference 2.7 (bf16 rounding over 36 layers) | 99% | met |
+
+So the extension ships installed but off: the MLX variant of Qwen3 4B names no `extensions`. The
+next step is the CPU cost per call (a fused gate/up op halves the calls; a compiled decode step
+would remove the Python dispatch), not the kernel's bandwidth.
+
 ### 6.13 Concurrency and language policy
 
 Across the serving systems surveyed in section 8, native code (Rust, Go, C++) appears in four
@@ -2066,7 +2102,7 @@ contract. Version numbers are indicative.
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
 | **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
-| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; the native KV keys and index are in, D43; the Go gateway worker is in, D44: it serves the hot routes itself and relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, falls back to the Python workers when its binary cannot be had rather than refusing to start, and ships for macOS arm64, Linux and Windows x86-64) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
+| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; `kernels/` and `extensions/` are in, D41; the native KV keys and index are in, D43; the Go gateway worker is in, D44: it serves the hot routes itself and relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, falls back to the Python workers when its binary cannot be had rather than refusing to start, and ships for macOS arm64, Linux and Windows x86-64) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2940,6 +2976,36 @@ estimate before calibration is nearly twice its measured rate), which calibratio
 *Rejected:* a fixed per-token overhead term (it fits Apple's table better, but needs a second
 constant per backend and per layer count, with no data for most engines yet), and measuring
 every model at install (a load per model, where one per engine suffices).
+
+**D41. Kernels are a top-level op library; extensions are packages installed into an engine's
+venv; activation is per model; no `.patch` files (1.1).** `kernels/` holds the ops (registry and
+dispatcher, one folder per op with its spec, reference, implementations, tests and benchmark);
+`extensions/<engine>/` hold what plugs them into one engine, through §6.12's extension points in
+order: its registration APIs and entry points (vLLM's `general_plugins`, `CustomOp`), then one
+version-guarded patch applied at load (mlx-lm's loader), never a source patch. Each op's
+implementations subclass that op's abstract base (a `KernelImpl`), and each plug point is an
+`Extension` whose `apply(ctx, additional_config)` reads only its own table of the model's
+options. Both are real code
+built into reproducible pure-Python wheels that are pinned by URL, size and sha256 in the
+manifest (D39) and installed after the engine's lock, gated by platform (the mlx ones on
+`macos-arm64-metal`, the vLLM skeleton never yet). A kernel is an optimisation for particular models' ops,
+never a global switch: a catalog variant lists its ops in `extensions` and names the
+optimisations it uses, with their options, in `additional_config` (in the spirit of vLLM's
+`--additional-config`); each optimisation, an op's binding or a model family's wiring,
+registers itself into its engine's registry, so one serves every model that names it, each with
+its own options, a model may combine several, and adding one is a new subpackage, never an edit
+to a central list; nothing else turns one on (no environment variable). A table for an op the model does not list, an
+unknown key, or an implementation nobody declares is warned about and ignored, and an op,
+implementation or platform that cannot run leaves the engine's stock path. *For:* the extension points §6.12 names; an engine's stock path
+always one guard away, without a fork; the choice and every rejection visible in the log and the
+argv. *Against:* mlx-lm internals are wrapped behind a version guard and must be re-tested on
+every lock bump (`deps check` fails until the row's `tested_with` agrees with the lock); Metal
+tests do not run on every CI host; a custom Metal kernel costs more CPU per call than MLX's own
+ops. *Rejected:* source patches and `.patch` files (the scope's decision), a submodule or a
+vendored tree, a `sitecustomize` or `.pth` hook (invisible in the argv, against D14), and a
+process-wide switch (`OMNIA_INFER_KERNELS`, `OMNIA_KERNELS_<OP>`): it would apply one model's
+optimisation to every model the engine serves.
+
 **D43. The KV keys and index have a native implementation, with a pure-Python oracle and
 fallback (1.1).** `native/rust/kv-keys` is a Rust crate (PyO3, abi3 for CPython 3.10 and up,
 built by maturin) shipped as the `omnia-infer-kv` wheel for macOS arm64, Linux x86_64

@@ -446,3 +446,30 @@ class TestContextTokens:
 
         hand = HandModelSpec(id="m", kind="text", engine="vllm", options={"no_such": 1})
         assert _factory(tmp_path, _env("cuda")).hand_context_tokens(hand) == 0
+
+
+class TestExtensions:
+    """A catalog variant's ``extensions`` and ``additional_config`` reach the served model (D41),
+    each model with its own."""
+
+    MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
+
+    def _served(self, tmp_path, variant_fields):
+        import dataclasses
+
+        spec = ModelCatalog().get("qwen3-4b-instruct-2507-q4_k_m")
+        mlx = next(v for v in spec.variants if v.engine == "mlx")
+        variant = dataclasses.replace(mlx, **variant_fields)
+        return _factory(tmp_path, self.MAC).served(spec, Mode.GPU, variant)
+
+    def test_the_variant_s_ops_and_options_are_the_served_model_s(self, tmp_path):
+        served = self._served(tmp_path, {"extensions": ("qmv4",),
+                                         "additional_config": {"qmv4": {"impl": "metal_v1"}}})
+
+        assert served.extensions == ("qmv4",)
+        assert dict(served.additional_config) == {"qmv4": {"impl": "metal_v1"}}
+
+    def test_the_catalog_s_mlx_variant_turns_no_op_on(self, tmp_path):
+        served = self._served(tmp_path, {})
+
+        assert served.extensions == () and dict(served.additional_config) == {}

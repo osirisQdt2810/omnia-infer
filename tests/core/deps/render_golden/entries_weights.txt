@@ -20,6 +20,13 @@ def _hf(repo: str, revision: str, folder: str,
 
 
 WEIGHTS: Mapping[str, tuple[PinnedAsset, ...]] = MappingProxyType({
+    "all-minilm-l6-v2/onnx":
+        _hf("sentence-transformers/all-MiniLM-L6-v2", "def456", "", (
+            ("tokenizer.json", 9,
+             "9999999999999999999999999999999999999999999999999999999999999999"),
+            ("onnx/model.onnx", 11,
+             "2222222222222222222222222222222222222222222222222222222222222222"),
+        )),
     "kokoro-82m/model":
         _hf("hexgrad/Kokoro-82M", "abc123", "", (
             ("config.json", 5, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),

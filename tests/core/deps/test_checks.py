@@ -139,3 +139,19 @@ def test_a_requirement_spec_skips_the_name_and_extras():
 def test_a_clause_that_is_not_one_is_refused():
     with pytest.raises(ManifestError, match="not a version clause"):
         VersionSpec("@ https://x")
+
+
+def test_a_tested_with_pin_the_lock_does_not_pin_is_reported(repo, codebase):
+    text = manifest_text().replace('"mlx-lm==0.29.0"', '"mlx-lm==0.28.9"')
+
+    assert _findings(repo, codebase, text)[-1:] == [
+        ("wheel:omnia-ext-mlx", "tested_with mlx-lm==0.28.9, yet lock:mlx/macos-arm64-metal pins "
+                                "mlx-lm==0.29.0: run the extension's tests with the new pin, "
+                                "then update tested_with")]
+
+
+def test_our_wheel_s_source_must_have_a_pyproject(repo, codebase):
+    (repo / "kernels/pyproject.toml").unlink()
+
+    assert _findings(repo, codebase) == [
+        ("wheel:omnia-kernels", "its source 'kernels' has no pyproject.toml")]

@@ -76,6 +76,50 @@ sha256 = "{sha('d')}"
 platforms = ["linux-x86_64-cuda"]
 used_by = ["engine:llamacpp", "test:tests/inference/catalog/test_catalog_golden.py"]
 
+[[wheel]]
+id = "omnia-kernels"
+origin = "ours"
+version = "1.1.0"
+source = "kernels"
+url = "https://example.org/v1.1.0/omnia_kernels-1.1.0-py3-none-any.whl"
+size = 40
+sha256 = "{sha('4')}"
+install_into = ["engine:mlx"]
+platforms = ["macos-arm64-metal"]
+used_by = ["ci:kernels"]
+
+[[wheel]]
+id = "omnia-ext-mlx"
+origin = "ours"
+version = "1.1.0"
+source = "extensions/mlx"
+url = "https://example.org/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl"
+size = 41
+sha256 = "{sha('5')}"
+install_into = ["engine:mlx"]
+platforms = ["macos-arm64-metal"]
+tested_with = ["mlx==0.30.1", "mlx-lm==0.29.0"]
+used_by = ["ci:kernels"]
+
+[[wheel]]
+id = "omnia-ext-off"
+origin = "ours"
+version = "1.1.0"
+source = "extensions/mlx"
+url = "https://example.org/v1.1.0/omnia_ext_off-1.1.0-py3-none-any.whl"
+size = 42
+sha256 = "{sha('6')}"
+install_into = ["engine:mlx"]
+enabled = false
+used_by = ["ci:kernels"]
+
+[[source]]
+id = "upstream-src"
+url = "https://example.org/upstream-0.1.tar.gz"
+size = 44
+sha256 = "{sha('8')}"
+used_by = ["ci:kernels"]
+
 [[artifact]]
 id = "gateway-worker-1.1.0-darwin-arm64"
 url = "https://example.org/v1.1.0/gateway-worker-1.1.0-darwin-arm64"
@@ -85,6 +129,24 @@ source = "native/go/gateway-worker"
 version = "1.1.0"
 platforms = ["macos-arm64"]
 used_by = ["ci:test"]
+
+[[weights]]
+id = "all-minilm-l6-v2/onnx"
+repo = "sentence-transformers/all-MiniLM-L6-v2"
+revision = "def456"
+used_by = ["model:piper-x"]
+files = [
+  {{ path = "tokenizer.json", size = 9, sha256 = "{sha('9')}" }},
+  {{ path = "onnx/model.onnx", size = 11, sha256 = "{sha('2')}" }},
+]
+
+[[artifact]]
+id = "other-artifact"
+source = "native/other"
+url = "https://example.org/v1.1.0/other-artifact.tar.gz"
+size = 43
+sha256 = "{sha('7')}"
+used_by = ["ci:kernels"]
 
 [[weights]]
 id = "kokoro-82m/model"
@@ -129,8 +191,10 @@ FILES = ("src/omnia_infer/inference/install/env/python_builds.py",
          "tests/inference/engines/text/test_llamacpp.py",
          "tests/inference/engines/text/test_llamacpp_args.py",
          "tests/inference/install/env/test_python_builds.py",
-         "tests/inference/catalog/test_catalog_golden.py")
-WORKFLOW = "name: x\non: push\njobs:\n  test:\n    runs-on: x\n  locks:\n    runs-on: x\n"
+         "tests/inference/catalog/test_catalog_golden.py",
+         "kernels/pyproject.toml", "extensions/mlx/pyproject.toml")
+WORKFLOW = ("name: x\non: push\njobs:\n  test:\n    runs-on: x\n  locks:\n    runs-on: x\n"
+            "  kernels:\n    runs-on: x\n")
 
 
 @pytest.fixture

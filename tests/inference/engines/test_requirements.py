@@ -10,6 +10,7 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.inference.engines.requirements import (
     BinaryRequirement,
+    ExtensionRequirement,
     GpuLibsRequirement,
     InstallPlan,
 )
@@ -33,6 +34,16 @@ def test_a_binary_shows_its_bytes_in_whole_mib_rounded_up():
 def test_gpu_libraries_show_their_bytes_in_whole_mib():
     step = GpuLibsRequirement("12.8", "https://x/w.whl", "0" * 64, 594_346_921)
     assert step.size_mib == 595
+
+
+def test_an_extension_wheel_shows_its_bytes_and_is_a_runtime_add_on():
+    step = ExtensionRequirement("omnia-kernels",
+                                "https://x/v1.1.0/omnia_kernels-1.1.0-py3-none-any.whl?x=1",
+                                "0" * 64, 1_000_001)
+
+    assert step.size_mib == 2
+    assert step.filename == "omnia_kernels-1.1.0-py3-none-any.whl"
+    assert step.describe() == "runtime add-ons"
 
 
 def test_the_mac_llamacpp_runtime_is_its_pinned_archive_size():

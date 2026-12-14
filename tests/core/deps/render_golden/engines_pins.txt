@@ -1,12 +1,17 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
-(D39). The engines' upstream pins: llama.cpp's archives (``[[binary]]``),
-the shared CUDA libraries (upstream ``[[wheel]]`` rows) and the python-build-standalone
-builds (``[[python]]``); and the native gateway worker's binaries (``[[artifact]]``, 1.1).
+(D39). The engines' pins: llama.cpp's archives (``[[binary]]``), the shared
+CUDA libraries (upstream ``[[wheel]]`` rows), the python-build-standalone builds
+(``[[python]]``), our own wheels by the engine they are installed into (enabled ``[[wheel]]``
+rows of origin ``ours``), the native gateway worker's binaries and our other artifacts
+(``[[artifact]]``, 1.1) and the source tarballs (``[[source]]``).
 
     BINARIES        id -> BinaryRequirement
     GPU_LIBS        id -> GpuLibsRequirement
     PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
     GATEWAY_WORKER  platform (<os>-<arch>) -> PinnedArtifact
+    EXTENSIONS      engine -> its ExtensionRequirements, by id
+    ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
+    SOURCES         id -> (url, size, sha256)
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from typing import Mapping
 
 from omnia_infer.inference.engines.requirements import (
     BinaryRequirement,
+    ExtensionRequirement,
     GpuLibsRequirement,
     PinnedArtifact,
 )
@@ -56,4 +62,31 @@ GATEWAY_WORKER: Mapping[str, PinnedArtifact] = MappingProxyType({
             "https://example.org/v1.1.0/gateway-worker-1.1.0-darwin-arm64",
             "2222222222222222222222222222222222222222222222222222222222222222",
             9),
+})
+
+EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = MappingProxyType({
+    "mlx": (
+        ExtensionRequirement(
+            "omnia-ext-mlx",
+            "https://example.org/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl",
+            "5555555555555555555555555555555555555555555555555555555555555555",
+            41),
+        ExtensionRequirement(
+            "omnia-kernels",
+            "https://example.org/v1.1.0/omnia_kernels-1.1.0-py3-none-any.whl",
+            "4444444444444444444444444444444444444444444444444444444444444444",
+            40),
+    ),
+})
+
+ARTIFACTS: Mapping[str, tuple[str, int, str]] = MappingProxyType({
+    "other-artifact": (
+        "https://example.org/v1.1.0/other-artifact.tar.gz",
+        43, "7777777777777777777777777777777777777777777777777777777777777777"),
+})
+
+SOURCES: Mapping[str, tuple[str, int, str]] = MappingProxyType({
+    "upstream-src": (
+        "https://example.org/upstream-0.1.tar.gz",
+        44, "8888888888888888888888888888888888888888888888888888888888888888"),
 })
