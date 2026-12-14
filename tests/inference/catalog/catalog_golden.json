@@ -356,8 +356,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
-        "version": "1.1.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
+        "version": "1.1.1"
        },
        "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
        "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
@@ -371,8 +371,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
-        "version": "1.1.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
+        "version": "1.1.1"
        },
        "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
        "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
@@ -4122,8 +4122,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
-        "version": "1.1.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
+        "version": "1.1.1"
        },
        "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
        "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
@@ -4137,8 +4137,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
-        "version": "1.1.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
+        "version": "1.1.1"
        },
        "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
        "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
