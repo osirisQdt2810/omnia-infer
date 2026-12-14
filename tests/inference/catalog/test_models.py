@@ -50,9 +50,9 @@ def test_a_hugging_face_asset_goes_to_its_folder_when_given_one():
 
 
 def test_every_variant_s_extensions_name_ops_of_the_kernels_registry():
-    """An op a variant turns on (D41) is declared in ``kernels/src/omnia_kernels/ops/<op>/
-    op.toml``: the engine's
-    launcher would refuse an unknown one at start-up."""
+    """An op a variant turns on (D41) is declared in
+    ``extensions/kernels/src/omnia_kernels/ops/<op>/op.toml``: the engine's launcher would refuse
+    an unknown one at start-up."""
     import sys
     from pathlib import Path
 
@@ -61,7 +61,7 @@ def test_every_variant_s_extensions_name_ops_of_the_kernels_registry():
     else:  # pragma: no cover - 3.10 only
         import tomli as tomllib
 
-    ops_root = Path(__file__).resolve().parents[3] / "kernels/src/omnia_kernels/ops"
+    ops_root = Path(__file__).resolve().parents[3] / "extensions/kernels/src/omnia_kernels/ops"
     declared = {tomllib.loads(path.read_text(encoding="utf-8"))["op"]["name"]
                 for path in ops_root.glob("*/op.toml")}
     named = {(variant.engine, op) for model in ModelCatalog().models()

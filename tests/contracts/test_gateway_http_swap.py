@@ -1,9 +1,9 @@
 """The gateway worker's HTTP transcript vectors (1.1, D44), replayed against a gateway worker
 EXECUTABLE: every request of ``contracts/conformance/gateway/v1/http/`` answered with the status,
-the headers that matter (``Content-Type``, ``Retry-After``, ``X-Request-Id``,
-``WWW-Authenticate``) and the body the Python worker answered when they were recorded
-(``scripts/record_gateway_http.py``; ``OMNIA_INFER_UPDATE_GOLDEN=1`` records them here too, with
-the Python worker). The worker is whatever ``OMNIA_INFER_GATEWAY_COMMAND`` names, else
+the headers that matter (``Content-Type``, ``Retry-After``, ``X-Request-Id``, ``WWW-Authenticate``)
+and the body the Python worker answered when they were recorded
+(``scripts/contracts/record_gateway_http.py``; ``OMNIA_INFER_UPDATE_GOLDEN=1`` records them here
+too, with the Python worker). The worker is whatever ``OMNIA_INFER_GATEWAY_COMMAND`` names, else
 omnia-infer's own: two implementations of the request path kept in step by the same bytes.
 """
 

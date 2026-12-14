@@ -1,0 +1,15 @@
+# The Native (<os>) CI job's descriptor (scripts/ci/native, docs/architecture.md D39, D41): the
+# vLLM extension skeleton's tests, with fakes where the engine is absent, in a venv of its own.
+# Its wheel is rebuilt by extensions/kernels/ci.toml's build step.
+toolchain = "python"
+os = ["ubuntu"]
+isolated = true
+paths = ["extensions/kernels/**"]
+
+[commands]
+setup = ["pip install numpy pytest pytest-asyncio pytest-timeout"]
+test = ["python -m pytest -q -rs tests"]
+
+# release.yml: its wheel rebuilt (refusing a mismatch with its row) for the kits.
+[release]
+bundle = ['cd "$REPO" && python -m scripts.build.wheels --source extensions/vllm --out "$OMNIA_CI_DIST"']

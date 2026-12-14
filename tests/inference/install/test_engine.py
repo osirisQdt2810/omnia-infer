@@ -1,12 +1,13 @@
 """``EngineInstaller``: a pinned archive is fetched at its exact byte size, one progress bar
 covers the whole plan (weighted by each step's size, never back), a cancel stops the plan
-before its next step, and an extension wheel is fetched (or taken from the artifacts folder,
-with the pinned sha256 only) then pip-installed with its hash (D41)."""
+before its next step, and an extension wheel is taken from its platform's release kit (or the
+artifacts folder, with the pinned sha256 only) then pip-installed with its hash (D41)."""
 
 from __future__ import annotations
 
 import hashlib
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -14,9 +15,11 @@ import pytest
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.engines.requirements import (
     BinaryRequirement,
+    BundleMember,
     ExtensionRequirement,
     GpuLibsRequirement,
     InstallPlan,
+    PinnedBundle,
     PythonRequirement,
 )
 from omnia_infer.inference.install import engine as engine_module
@@ -37,6 +40,14 @@ class RecordingFetch:
         self.assets.append(asset)
         for quarter in range(5):
             progress(asset.size * quarter // 4, asset.size)
+        return dest
+
+    def download(self, url, dest, progress, cancelled=lambda: False):
+        """A release kit holding the test's wheel."""
+        self.assets.append(url)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(dest, "w") as kit:
+            kit.writestr(_EXT.member.path, _WHEEL)
         return dest
 
 
@@ -107,8 +118,10 @@ class RecordingPip:
 
 
 _WHEEL = b"a wheel's bytes"
-_EXT = ExtensionRequirement("omnia-ext-mlx", "https://x/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-                            hashlib.sha256(_WHEEL).hexdigest(), len(_WHEEL))
+_KIT = PinnedBundle("1.1.0", "https://x/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip")
+_EXT = ExtensionRequirement("omnia-ext-mlx", BundleMember(
+    _KIT, "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl", hashlib.sha256(_WHEEL).hexdigest(),
+    len(_WHEEL)))
 
 
 def _with_pip(tmp_path, fetch, pip, artifacts=None) -> EngineInstaller:
@@ -118,16 +131,16 @@ def _with_pip(tmp_path, fetch, pip, artifacts=None) -> EngineInstaller:
 
 
 class TestExtensions:
-    def test_a_wheel_is_fetched_then_installed_with_its_hash_into_the_engine_venv(self,
-                                                                                tmp_path):
+    def test_a_wheel_is_taken_from_its_kit_then_installed_with_its_hash_into_the_venv(
+            self, tmp_path):
         fetch, pip = RecordingFetch(), RecordingPip()
 
         env = _with_pip(tmp_path, fetch, pip).install("mlx", InstallPlan((_EXT,)), _ENV)
 
-        (asset,) = fetch.assets
-        assert (asset.url, asset.size, asset.sha256) == (_EXT.url, _EXT.wheel_bytes, _EXT.sha256)
+        assert fetch.assets == [_KIT.url]
         ((python, requirements),) = pip.installs
-        wheel = tmp_path / "home" / "engines" / "mlx" / "download" / _EXT.filename
+        wheel = tmp_path / "home" / "bin" / "native" / "1.1.0" / _EXT.member.path
+        assert wheel.read_bytes() == _WHEEL
         assert requirements == (f"omnia-ext-mlx @ {wheel.resolve().as_uri()} "
                                 f"--hash=sha256:{_EXT.sha256}\n")
         assert python.parent.parent == env.root
@@ -140,8 +153,9 @@ class TestExtensions:
 
         _with_pip(tmp_path, fetch, pip, artifacts).install("mlx", InstallPlan((_EXT,)), _ENV)
 
-        wheel = tmp_path / "home" / "engines" / "mlx" / "download" / _EXT.filename
+        wheel = tmp_path / "home" / "bin" / "native" / "1.1.0" / _EXT.member.path
         assert wheel.read_bytes() == _WHEEL and len(pip.installs) == 1
+        assert fetch.assets == []
 
     def test_an_artifact_of_another_sha256_is_refused(self, tmp_path):
         artifacts = tmp_path / "artifacts"

@@ -1,0 +1,32 @@
+# The Native (<os>) CI job's descriptor (scripts/ci/native, docs/architecture.md D39, D41): the op
+# library's implementations against their references, in a venv of its own with nothing of
+# omnia-infer installed; on macOS with the mlx lock, whose Metal tests skip on a runner without
+# a Metal device (the log says whether they ran). Then every one of our wheels (omnia-kernels
+# and the engines' extensions) is rebuilt and compared with its manifest row.
+toolchain = "python"
+os = ["ubuntu", "macos"]
+isolated = true
+# Besides its folder: the other extensions, whose wheels the build step rebuilds, and the rows.
+paths = [
+    "extensions/**",
+    "scripts/build/wheels.py",
+    "src/omnia_infer/inference/engines/locks/mlx/**",
+    "deploy/deps/manifest.toml",
+]
+
+[commands]
+setup = [
+    { run = 'pip install --require-hashes --no-deps -r "$REPO/src/omnia_infer/inference/engines/locks/mlx/macos-arm64-metal.txt"', os = ["macos"] },
+    "pip install numpy pytest pytest-asyncio pytest-timeout",
+]
+test = [
+    { run = """python -c "import mlx.core as mx; print('Metal tests:', 'run' if mx.metal.is_available() else 'skipped (no Metal device on this runner)')\"""", os = ["macos"] },
+    "python -m pytest -q -rs .",
+]
+# Reproducible builds (scripts/build/wheels.py): a changed source changes a wheel's sha256, and
+# its row (with the release its URL names) must say so.
+build = ['cd "$REPO" && python -m scripts.build.wheels']
+
+# release.yml: its wheel rebuilt (refusing a mismatch with its row) for the kits.
+[release]
+bundle = ['cd "$REPO" && python -m scripts.build.wheels --source extensions/kernels --out "$OMNIA_CI_DIST"']

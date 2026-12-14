@@ -1,7 +1,7 @@
 """The chat-template vectors (0.19, D32): each public model's own template, and generic
-``/tokenize`` bodies rendered by vLLM 0.16's own code (``scripts/record_templates.py``), replayed
-through the local renderer: the same text for every case vLLM renders, an error for every case
-it refuses, and the same content format. No tokenizer files are needed: the template and the
+``/tokenize`` bodies rendered by vLLM 0.16's own code (``scripts/contracts/record_templates.py``),
+replayed through the local renderer: the same text for every case vLLM renders, an error for every
+case it refuses, and the same content format. No tokenizer files are needed: the template and the
 special tokens travel in the vector."""
 
 from __future__ import annotations

@@ -15,7 +15,8 @@ file of its route (FastAPI's words), the file and line are ``<source>``.
 
 The supervisor and the replicas' fake engines run in the test's loop (``FakeGatewayCluster``);
 the workers are real processes, the Python worker's or whatever ``OMNIA_INFER_GATEWAY_COMMAND``
-names. ``SCRIPT`` is the sessions' requests, as ``scripts/record_gateway_http.py`` records them.
+names. ``SCRIPT`` is the sessions' requests, as ``scripts/contracts/record_gateway_http.py``
+records them.
 
 Holds: ``EchoEngine``, ``HttpSession``, ``HttpVectors``, ``SCRIPT``.
 """

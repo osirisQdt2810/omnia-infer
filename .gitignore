@@ -29,11 +29,10 @@ bin/
 __pycache__/
 .pytest_cache/
 *.egg-info/
-# What building a wheel or an sdist leaves behind (native/rust: cargo's target/, CI's kv-wheel/).
+# What building a wheel or an sdist leaves behind (native/rust: cargo's target/).
 build/
 dist/
 target/
-/kv-wheel/
 *.bak
 
 # Private local material (the private-denylist hook's word list): never committed.

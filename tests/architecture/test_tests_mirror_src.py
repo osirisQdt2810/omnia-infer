@@ -4,7 +4,9 @@ folder itself is), so a test is found where its subject lives.
 
 Repository-level tests sit at ``tests/`` and test the repository, not a module; the architecture
 checks live in ``tests/architecture/``, and the contract checks (the schemas and conformance
-vectors of the repository's ``contracts/``, D16) in ``tests/contracts/``.
+vectors of the repository's ``contracts/``, D16) in ``tests/contracts/``. The repository's tools
+are tested the same way: ``tests/scripts/<path>/test_<module>.py`` tests
+``scripts/<path>/<module>.py``.
 """
 
 from __future__ import annotations
@@ -16,12 +18,13 @@ import pytest
 from tests.architecture.source_tree import SOURCE
 
 TESTS = Path(__file__).resolve().parents[1]
+#: The repository's tools (``scripts/``), mirrored by ``tests/scripts/``.
+SCRIPTS = TESTS.parent / "scripts"
 #: ``tests/`` files about the repository itself, not one module.
-REPOSITORY_TESTS = frozenset({"test_repository.py", "test_version_lockstep.py",
-                              "test_lock_engines.py", "test_private_denylist.py",
-                              "test_build_wheels.py"})
-#: ``tests/`` folders about the repository, not a module: its architecture, its contracts.
-NOT_MIRRORED = frozenset({"architecture", "contracts"})
+REPOSITORY_TESTS = frozenset({"test_repository.py", "test_version_lockstep.py"})
+#: ``tests/`` folders that mirror no ``src`` package: the architecture, the contracts, and the
+#: tools (which mirror ``scripts/``, below).
+NOT_MIRRORED = frozenset({"architecture", "contracts", "scripts"})
 
 
 def subjectless_tests(tests: Path, source: Path) -> list[str]:
@@ -48,6 +51,10 @@ def subjectless_tests(tests: Path, source: Path) -> list[str]:
 
 def test_every_test_names_its_subject():
     assert subjectless_tests(TESTS, SOURCE) == []
+
+
+def test_every_tool_test_names_its_tool():
+    assert subjectless_tests(TESTS / "scripts", SCRIPTS) == []
 
 
 def test_the_check_reports_a_test_with_no_subject(tmp_path):

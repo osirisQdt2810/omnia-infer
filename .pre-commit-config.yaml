@@ -11,13 +11,13 @@ repos:
     hooks:
       - id: private-denylist
         name: private words (staged lines)
-        entry: python3 scripts/private_denylist.py
+        entry: python3 -m scripts.ci.private_denylist
         language: system
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
       - id: private-denylist-message
         name: private words (commit message)
-        entry: python3 scripts/private_denylist.py
+        entry: python3 -m scripts.ci.private_denylist
         language: system
         stages: [commit-msg]

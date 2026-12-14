@@ -8,8 +8,8 @@ definitions, examples, translations and spoken answers. There is no image model 
 
 ## Set up
 
-1. Install: `scripts/install.sh`.
-   If your `python3` is older than 3.10, name a newer one: `PYTHON=python3.12 scripts/install.sh`.
+1. Install: `scripts/server/install.sh`.
+   If your `python3` is older than 3.10, name a newer one: `PYTHON=python3.12 scripts/server/install.sh`.
 2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
 3. See what this Mac can run: `.venv/bin/omnia-infer models list`
 4. Prepare the engines, both on the GPU:

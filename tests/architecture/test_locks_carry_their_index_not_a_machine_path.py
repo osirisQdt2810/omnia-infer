@@ -1,7 +1,7 @@
 """Every checked-in pip lock under ``src/omnia_infer/inference/engines/locks/`` (§2.6):
 
 - never carries one machine's absolute path in a header comment -- this repo is public
-  (``--custom-compile-command``, ``scripts/lock_engines.py``);
+  (``--custom-compile-command``, ``scripts/deps/lock_engines.py``);
 - a lock pinned to a local version (``+cu126``, ``+cpu``, ``+rocm*`` -- a wheel index-specific
   build) always records the ``--extra-index-url`` it was resolved against (``--emit-index-url``),
   or the installer's pip, restricted to the lock file alone, never sees that index and refuses

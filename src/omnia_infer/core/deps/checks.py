@@ -20,6 +20,7 @@ from typing import Callable, ClassVar, Iterator, Optional
 
 from omnia_infer.core.deps.impact import Codebase
 from omnia_infer.core.deps.manifest import (
+    BundleRow,
     LockRow,
     Manifest,
     ManifestError,
@@ -116,7 +117,7 @@ class DepsCheck:
                 data = codebase.lock_file(row).read_bytes()
             except OSError:
                 yield Finding(row.ref, f"its lock {row.lock_path} is missing: run `python "
-                                       f"scripts/lock_engines.py {row.engine}`")
+                                       f"scripts/deps/lock_engines.py {row.engine}`")
                 continue
             if LockRow.digest(data) != row.lock_sha256:
                 yield Finding(row.ref, "lock_sha256 is not the lock file's: run `omnia-infer "
@@ -171,6 +172,8 @@ class DepsCheck:
         for entry in manifest.entries():
             urls: tuple[str, ...] = ()
             if isinstance(entry, PinnedFile):
+                urls = (entry.url,) if entry.url else ()
+            elif isinstance(entry, BundleRow):
                 urls = (entry.url,)
             elif isinstance(entry, WeightsRow):
                 urls = tuple(entry.url_of(file) for file in entry.files)

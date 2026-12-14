@@ -19,7 +19,6 @@ economy").
 
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import stat
@@ -38,9 +37,9 @@ from omnia_infer.inference.install.env.builder import EnvBuildCancelled, EnvBuil
 from omnia_infer.inference.install.env.python_provisioner import PythonProvisioner
 from omnia_infer.inference.install.env.worker_package import WorkerPackage
 from omnia_infer.inference.install.fetch.archive import Archive
+from omnia_infer.inference.install.fetch.bundle import BundleFetcher
 from omnia_infer.inference.install.fetch.pinned import (
     CombinedProgress,
-    FetchError,
     FetchProgress,
     PinnedFetch,
     no_progress,
@@ -107,9 +106,9 @@ class LockMissing(RuntimeError):
 
 
 class EngineInstaller:
-    #: A folder whose wheels (by file name, with the pinned sha256) are installed instead of
-    #: downloading them (``envs.OMNIA_INFER_ARTIFACTS_DIR``): an offline host, or a build of an
-    #: unreleased extension (``scripts/build_wheels.py --out``).
+    #: A folder holding the release kit, or our wheels loose (by file name, with the pinned
+    #: sha256), read before any download (``envs.OMNIA_INFER_ARTIFACTS_DIR``): an offline host,
+    #: or a build of an unreleased extension (``scripts/build/wheels.py --out``).
     ARTIFACTS_ENV = "OMNIA_INFER_ARTIFACTS_DIR"
 
     def __init__(self, home_root: Path, model_cache: Path, server_version: str,
@@ -197,25 +196,17 @@ class EngineInstaller:
 
     def _install_extension(self, step, engine_root: Path, env_root: Path,
                            progress: FetchProgress, cancelled: Callable[[], bool]) -> None:
-        """One of our wheels into the venv the lock step built: fetched (or taken from the
-        artifacts folder) and verified by size and sha256, then ``pip install --no-deps
-        --require-hashes``.
+        """One of our wheels into the venv the lock step built: taken from its platform's
+        release kit (or the artifacts folder) and verified by size and sha256
+        (``BundleFetcher``), then ``pip install --no-deps --require-hashes``.
 
         Raises:
-            FetchError: the wheel (downloaded, or the artifacts folder's) is not the pinned one.
+            FetchError: the wheel cannot be had, or is not the pinned one.
         """
-        wheel = engine_root / "download" / step.filename
-        wheel.parent.mkdir(parents=True, exist_ok=True)
-        local = self._artifacts_dir / step.filename if self._artifacts_dir else None
-        if local is not None and local.is_file():
-            data = local.read_bytes()
-            if (len(data), hashlib.sha256(data).hexdigest()) != (step.wheel_bytes, step.sha256):
-                raise FetchError(f"{local} is not the pinned {step.filename}: its size or "
-                                 f"SHA-256 does not match {step.sha256}")
-            shutil.copyfile(local, wheel)
-        self._fetch.fetch(PinnedAsset(step.url, step.wheel_bytes, step.sha256), wheel, progress,
-                          cancelled=cancelled)
-        requirements = wheel.with_name(f"{wheel.name}.requirements.txt")
+        wheel = BundleFetcher(self._home_root / "bin", self._fetch, self._artifacts_dir).member(
+            step.member, progress, cancelled)
+        requirements = engine_root / "download" / f"{wheel.name}.requirements.txt"
+        requirements.parent.mkdir(parents=True, exist_ok=True)
         requirements.write_text(f"{step.package} @ {wheel.resolve().as_uri()} "
                                 f"--hash=sha256:{step.sha256}\n", encoding="utf-8")
         self._env_builder.add(env_root, requirements, progress=progress, cancelled=cancelled)

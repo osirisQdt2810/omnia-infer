@@ -1,7 +1,7 @@
 # Engine locks regenerated from deploy/deps/manifest.toml, with network, and compared byte for
 # byte with the checked-in ones (docs/architecture.md D39). Offline, the PR pipeline's `deps` job
 # only checks each lock's sha256 against its [[lock]] row; this proves the row still produces
-# the file: `python scripts/lock_engines.py --check` under the manifest's own uv and each row's
+# the file: `python -m scripts.deps.lock_engines --check` under the manifest's own uv and each row's
 # --exclude-newer. On demand (every engine, or the ones named), and on a PR whose impact holds
 # a [[lock]] entry. Informational: the merge does not wait for it.
 
@@ -18,7 +18,7 @@ on:
     branches: [main]
     paths:
       - deploy/deps/manifest.toml
-      - scripts/lock_engines.py
+      - scripts/deps/lock_engines.py
       - src/omnia_infer/inference/engines/locks/**
 
 concurrency:
@@ -56,8 +56,8 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! git diff --quiet "$BASE" -- scripts/lock_engines.py; then
-            echo "scripts/lock_engines.py changed: every engine"
+          if ! git diff --quiet "$BASE" -- scripts/deps/lock_engines.py; then
+            echo "scripts/deps/lock_engines.py changed: every engine"
             echo "engines=" >> "$GITHUB_OUTPUT"
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -78,4 +78,4 @@ jobs:
         env:
           ENGINES: ${{ steps.which.outputs.engines }}
         # ENGINES is a space-separated list (empty: every engine): word-split on purpose.
-        run: python scripts/lock_engines.py --check $ENGINES
+        run: python -m scripts.deps.lock_engines --check $ENGINES

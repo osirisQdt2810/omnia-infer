@@ -1,0 +1,22 @@
+# The Native (<os>) CI job's descriptor (scripts/ci/native, docs/architecture.md D39, D41): the
+# mlx extension's guards and ops, with the mlx lock installed in a venv of its own; its Metal
+# tests skip on a runner without a Metal device (the log says whether they ran). Its wheel is
+# rebuilt by extensions/kernels/ci.toml's build step.
+toolchain = "python"
+os = ["macos"]
+isolated = true
+paths = ["extensions/kernels/**", "src/omnia_infer/inference/engines/locks/mlx/**"]
+
+[commands]
+setup = [
+    'pip install --require-hashes --no-deps -r "$REPO/src/omnia_infer/inference/engines/locks/mlx/macos-arm64-metal.txt"',
+    "pip install numpy pytest pytest-asyncio pytest-timeout",
+]
+test = [
+    """python -c "import mlx.core as mx; print('Metal tests:', 'run' if mx.metal.is_available() else 'skipped (no Metal device on this runner)')\"""",
+    "python -m pytest -q -rs tests",
+]
+
+# release.yml: its wheel rebuilt (refusing a mismatch with its row) for the kits.
+[release]
+bundle = ['cd "$REPO" && python -m scripts.build.wheels --source extensions/mlx --out "$OMNIA_CI_DIST"']

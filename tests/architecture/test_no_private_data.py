@@ -10,7 +10,7 @@ third-party wheels, and third-party license texts aside):
 
 A value that must stay (a public resolver a probe dials, a fabricated mesh address outside the
 stand-in range) is listed in :data:`ALLOWLIST` with its reason. The local half of the guard is
-the ``private-denylist`` pre-commit hook (``scripts/private_denylist.py``).
+the ``private-denylist`` pre-commit hook (``scripts/ci/private_denylist.py``).
 """
 
 from __future__ import annotations

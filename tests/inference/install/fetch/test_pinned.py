@@ -117,3 +117,24 @@ def test_a_part_of_no_known_size_still_moves_the_bar_a_little():
     overall = CombinedProgress(lambda done, total: seen.append((done, total)), [0, 999])
     overall.part(0)(1, 1)
     assert seen == [(1, 1000)]
+
+
+def test_download_takes_a_file_with_no_pin_whole(tmp_path):
+    dest = tmp_path / "kit.zip"
+    done = []
+
+    assert PinnedFetch(FakeFetcher()).download("http://example/kit.zip", dest,
+                                               lambda d, t: done.append((d, t))) == dest
+    assert dest.read_bytes() == _BODY and done == [(len(_BODY), len(_BODY))]
+
+
+def test_download_leaves_nothing_on_an_error_or_a_cancel(tmp_path):
+    from omnia_infer.inference.install.fetch.pinned import FetchCancelled
+
+    dest = tmp_path / "kit.zip"
+    with pytest.raises(FetchError, match="answered 500"):
+        PinnedFetch(FakeFetcher(fail_first=True)).download("http://example/kit.zip", dest)
+    with pytest.raises(FetchCancelled):
+        PinnedFetch(FakeFetcher()).download("http://example/kit.zip", dest,
+                                            cancelled=lambda: True)
+    assert list(tmp_path.iterdir()) == []

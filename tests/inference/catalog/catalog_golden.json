@@ -353,18 +353,34 @@
       "type": "PipLockRequirement"
      },
      {
+      "member": {
+       "bundle": {
+        "type": "PinnedBundle",
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
+        "version": "1.1.0"
+       },
+       "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
+       "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
+       "size": 14798,
+       "type": "BundleMember"
+      },
       "package": "omnia-ext-mlx",
-      "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
-      "type": "ExtensionRequirement",
-      "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-      "wheel_bytes": 14798
+      "type": "ExtensionRequirement"
      },
      {
+      "member": {
+       "bundle": {
+        "type": "PinnedBundle",
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
+        "version": "1.1.0"
+       },
+       "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
+       "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
+       "size": 23717,
+       "type": "BundleMember"
+      },
       "package": "omnia-kernels",
-      "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
-      "type": "ExtensionRequirement",
-      "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_kernels-1.1.0-py3-none-any.whl",
-      "wheel_bytes": 23717
+      "type": "ExtensionRequirement"
      }
     ],
     "type": "InstallPlan"
@@ -3950,18 +3966,34 @@
       "type": "PipLockRequirement"
      },
      {
+      "member": {
+       "bundle": {
+        "type": "PinnedBundle",
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
+        "version": "1.1.0"
+       },
+       "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
+       "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
+       "size": 14798,
+       "type": "BundleMember"
+      },
       "package": "omnia-ext-mlx",
-      "sha256": "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
-      "type": "ExtensionRequirement",
-      "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-      "wheel_bytes": 14798
+      "type": "ExtensionRequirement"
      },
      {
+      "member": {
+       "bundle": {
+        "type": "PinnedBundle",
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
+        "version": "1.1.0"
+       },
+       "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
+       "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
+       "size": 23717,
+       "type": "BundleMember"
+      },
       "package": "omnia-kernels",
-      "sha256": "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
-      "type": "ExtensionRequirement",
-      "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_kernels-1.1.0-py3-none-any.whl",
-      "wheel_bytes": 23717
+      "type": "ExtensionRequirement"
      }
     ],
     "type": "InstallPlan"

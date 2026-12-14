@@ -66,9 +66,11 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
     assert tts["MODEL_FILES"] == {"config.json": (5, sha("e")), "kokoro.pth": (8, sha("3"))}
     assert (tts["CONFIG_FILE"], tts["CHECKPOINT_FILE"]) == ("config.json", "kokoro.pth")
     worker = engines["GATEWAY_WORKER"]["macos-arm64"]
-    assert (worker.version, worker.url, worker.sha256, worker.size) == (
-        "1.1.0", "https://example.org/v1.1.0/gateway-worker-1.1.0-darwin-arm64", sha("2"), 9)
+    assert (worker.version, worker.path, worker.sha256, worker.size) == (
+        "1.1.0", "bin/gateway-worker-1.1.0-darwin-arm64", sha("2"), 9)
     assert worker.name == "gateway-worker-1.1.0-darwin-arm64"
+    assert worker.bundle is engines["BUNDLES"]["omnia-infer-1.1.0-macos-arm64"]
+    assert worker.bundle.url == "https://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"
     embeddings: dict = {}
     exec(compile(rendered[PinsRenderer.EMBEDDINGS], "embeddings_pins.py", "exec"), embeddings)
     assert embeddings["EMBEDDING_MODEL_FILES"] == {"tokenizer.json": (9, sha("9")),
@@ -81,8 +83,10 @@ def test_our_enabled_wheels_are_listed_by_the_engine_they_go_into():
                  "pins.py", "exec"), engines)
 
     mlx = engines["EXTENSIONS"]["mlx"]
-    assert [(step.package, step.wheel_bytes, step.sha256) for step in mlx] == [
-        ("omnia-ext-mlx", 41, sha("5")), ("omnia-kernels", 40, sha("4"))]
+    assert [(step.package, step.member.size, step.sha256, step.member.path) for step in mlx] == [
+        ("omnia-ext-mlx", 41, sha("5"), "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl"),
+        ("omnia-kernels", 40, sha("4"), "wheels/omnia_kernels-1.1.0-py3-none-any.whl")]
+    assert {step.member.bundle.version for step in mlx} == {"1.1.0"}
     assert set(engines["EXTENSIONS"]) == {"mlx"}, "a disabled wheel is in no plan"
     assert engines["ARTIFACTS"] == {"other-artifact": (
         "https://example.org/v1.1.0/other-artifact.tar.gz", 43, sha("7"))}, (
@@ -135,9 +139,12 @@ def test_modules_of_names_where_an_entry_is_rendered():
 
 
 @pytest.mark.parametrize("before, after, words", [
-    ('platforms = ["macos-arm64"]', 'platforms = ["macos-arm64", "linux-x86_64"]',
+    ('platforms = ["macos-arm64"]', 'platforms = ["macos-arm64", "macos-arm64-metal"]',
      "names one platform"),
-    ('version = "1.1.0"\nplatforms', "platforms", "names one platform and its version"),
+    ('version = "1.1.0"\nplatforms = ["macos-arm64"]', 'platforms = ["macos-arm64"]',
+     "names one platform, its version"),
+    ('bundle = "omnia-infer-1.1.0-macos-arm64"\npath = "bin/', 'source2 = "bin/',
+     "unknown key"),
 ])
 def test_a_gateway_worker_build_names_one_platform_and_its_version(before, after, words):
     with pytest.raises(ManifestError, match=words):
@@ -146,10 +153,11 @@ def test_a_gateway_worker_build_names_one_platform_and_its_version(before, after
 
 def test_a_second_gateway_worker_for_one_platform_is_refused():
     text = manifest_text()
-    row = text[text.index("[[artifact]]"):text.index("[[weights]]")]
+    row = text[text.index("[[artifact]]"):text.index("[[bundle]]")]
     with pytest.raises(ManifestError, match="a second gateway worker"):
         PinsRenderer().render(Manifest.parse(text + "\n" + row.replace(
-            'id = "gateway-worker-1.1.0-darwin-arm64"', 'id = "gateway-worker-b"')))
+            'id = "gateway-worker-1.1.0-darwin-arm64"', 'id = "gateway-worker-b"').replace(
+            'path = "bin/', 'path = "bin/b-')))
 
 
 def test_two_versions_of_one_python_minor_are_refused():

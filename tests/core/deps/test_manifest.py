@@ -32,7 +32,7 @@ def test_the_small_manifest_reads_every_kind():
 
     assert [entry.kind for entry in manifest.entries()] == [
         "tool", "tool", "python", "lock", "binary", "wheel", "wheel", "wheel", "wheel",
-        "artifact", "artifact", "source", "weights", "weights", "weights", "weights"]
+        "artifact", "artifact", "bundle", "source", "weights", "weights", "weights", "weights"]
     lock = manifest.locks("mlx")[0]
     assert lock.id == "mlx/macos-arm64-metal"
     assert lock.lock_path == "inference/engines/locks/mlx/macos-arm64-metal.txt"
@@ -216,3 +216,63 @@ def test_a_lock_digest_ignores_crlf_line_ends():
 def test_read_names_a_missing_file(tmp_path):
     with pytest.raises(ManifestError, match="cannot read"):
         Manifest.read(tmp_path / "none.toml")
+
+
+_KIT = ("\n[[bundle]]\nid = 'kit'\nurl = 'https://x/omnia-infer-1.1.0-macos-arm64.zip'\n"
+        "version = '1.1.0'\nplatform = 'macos-arm64'\n")
+
+
+def _bundled(**overrides: str) -> str:
+    fields = {"id": "'worker'", "size": "1", "sha256": f"'{sha('a')}'", "version": "'1.1.0'",
+              "platforms": "['macos-arm64']", "bundle": "'kit'", "path": "'bin/worker'",
+              **overrides}
+    return "\n[[artifact]]\n" + "".join(f"{k} = {v}\n" for k, v in fields.items() if v)
+
+
+def test_a_bundled_file_needs_no_url_and_is_listed_by_its_kit():
+    manifest = _parse(_KIT + _bundled() + _bundled(id="'w2'", path="'wheels/w2.whl'"))
+
+    assert [member.path for member in manifest.members("kit")] == ["bin/worker",
+                                                                   "wheels/w2.whl"]
+    assert manifest.entry("artifact:worker").filename == "worker"
+    assert manifest.entry("bundle:kit").platform == "macos-arm64"
+
+
+@pytest.mark.parametrize("rows, words", [
+    (_bundled(), "names no \\[\\[bundle\\]\\]"),
+    (_KIT + _bundled(platforms="['linux-x86_64']"), "not its bundle's macos-arm64"),
+    (_KIT + _bundled(platforms=""), "not its bundle's"),
+    (_KIT + _bundled(version="'1.2.0'"), "is not its bundle's 1.1.0"),
+    (_KIT + _bundled() + _bundled(id="'w2'"), "a second file at bin/worker"),
+    (_KIT + _bundled(path=""), "bundle and path come together"),
+    (_KIT + _bundled(bundle="", path=""), "url is missing"),
+    (_KIT + _bundled(path="'../outside'"), "not a relative path inside"),
+    (_KIT + _bundled(path="'/abs/worker'"), "not a relative path inside"),
+    (_KIT.replace("'macos-arm64'", "'macos-arm64-metal'"), "one <os>-<arch>, no accelerator"),
+    (_KIT.replace("version = '1.1.0'\n", ""), "version is missing"),
+])
+def test_a_bundled_file_and_its_kit_are_checked(rows, words):
+    with pytest.raises(ManifestError, match=words):
+        _parse(rows)
+
+
+def test_an_upstream_wheel_never_ships_in_a_kit():
+    wheel = (f"\n[[wheel]]\nid = 'w'\nsize = 1\nsha256 = '{sha('a')}'\n"
+             "platforms = ['macos-arm64']\nbundle = 'kit'\npath = 'wheels/w.whl'\n")
+    with pytest.raises(ManifestError, match="only our own wheels ship in a bundle"):
+        _parse(_KIT + wheel)
+
+
+def test_this_repository_s_kits_hold_the_gateway_worker_and_our_wheels():
+    from pathlib import Path
+
+    from omnia_infer.core.deps.manifest import BundleRow
+
+    manifest = Manifest.read(Path(__file__).resolve().parents[3] / Manifest.DEFAULT_PATH)
+    kits = {row.platform: [member.id for member in manifest.members(row.id)]
+            for row in manifest.of_kind(BundleRow)}
+
+    assert kits == {"linux-x86_64": ["gateway-worker-1.1.0-linux-amd64", "omnia-ext-vllm"],
+                    "macos-arm64": ["gateway-worker-1.1.0-darwin-arm64", "omnia-ext-mlx",
+                                    "omnia-kernels"],
+                    "windows-x86_64": ["gateway-worker-1.1.0-windows-amd64"]}

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 def lock_fingerprint(plan) -> str:
     """The install plan's own fingerprint: a ``PipLockRequirement`` step's real lock file,
-    hashed by its own bytes (so regenerating the SAME lock with ``scripts/lock_engines.py``
+    hashed by its own bytes (so regenerating the SAME lock with ``scripts/deps/lock_engines.py``
     never looks like an update, and a changed one always does); any other step (a binary, GPU
     libraries, a Python range) is pinned by its own URL and SHA-256 already, so its ``repr`` is
     as stable a fingerprint as the lock file's bytes would be."""
