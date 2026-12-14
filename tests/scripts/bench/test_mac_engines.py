@@ -1,4 +1,4 @@
-"""``scripts/bench_mac_engines.py`` (D42): the engines take turns in a rotated order, each round
+"""``scripts/bench/mac_engines.py`` (D42): the engines take turns in a rotated order, each round
 is measured through ``omnia-infer bench``'s own runner, and the table carries the per-stream and
 total rates, TTFT, memory, the roofline efficiency, the ratio to the first engine, and D42's
 decision rules. A dry run against two fake engines renders it (its rows in the engines' order:
@@ -7,23 +7,15 @@ which one is faster depends on the host, so the one-stream order is checked on f
 from __future__ import annotations
 
 import dataclasses
-import importlib.util
 import json
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import pytest
 
+from scripts.bench import mac_engines as bench
 from tests.fakes.engine_server import FakeEngineServer
-
-ROOT = Path(__file__).resolve().parents[1]
-_SPEC = importlib.util.spec_from_file_location("bench_mac_engines",
-                                               ROOT / "scripts/bench_mac_engines.py")
-bench = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = bench  # its dataclasses look their module up there
-_SPEC.loader.exec_module(bench)
 
 
 class _Recorded(bench.UrlTarget):

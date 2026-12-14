@@ -2,7 +2,7 @@
 """Measure the Mac's text engines against each other on one model (1.1, D42): llama.cpp, MLX and
 vllm-metal serving Qwen3 4B, each at 1, 4, 8 and 16 concurrent streams, in interleaved runs.
 
-    python scripts/bench_mac_engines.py --home <bench home> --out mac-engines.json
+    python -m scripts.bench.mac_engines --home <bench home> --out mac-engines.json
 
 The home is the script's own: each engine's variant of the model is prepared and fetched there
 first (``omnia-infer models prepare/fetch <model> --mode gpu`` with ``[backends] "text.gpu" =
@@ -37,7 +37,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 

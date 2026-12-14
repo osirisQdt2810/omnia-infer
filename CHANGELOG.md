@@ -97,7 +97,7 @@
   lock by that URL and its hash and checked by `deps check`; a row's `overrides` replace what
   the roots' metadata asks for (`uv pip compile --override`), and its `macos_target` sets the
   oldest macOS its wheels may need.
-- **`scripts/bench_mac_engines.py`** measures the Mac's text engines on one model through the
+- **`scripts/bench/mac_engines.py`** measures the Mac's text engines on one model through the
   gateway, in interleaved runs at 1, 4, 8 and 16 streams: decode and total tokens a second,
   TTFT p50 and p99, peak memory, the roofline efficiency, the start to the first answer, and
   D42's decision rules.

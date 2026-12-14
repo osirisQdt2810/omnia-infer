@@ -1244,7 +1244,7 @@ endpoint needs is checked like the engine's own (`PORT_IN_USE`).
 
 *Mac engines measured (1.1, D42).* A Mac's GPU has three text engines: llama.cpp (Metal),
 MLX (`mlx_lm.server`) and vllm-metal (vLLM through the vLLM project's Metal plugin, v0.35.0:
-vLLM's API server, scheduler and paged KV over mlx-lm's layers). `scripts/bench_mac_engines.py`
+vLLM's API server, scheduler and paged KV over mlx-lm's layers). `scripts/bench/mac_engines.py`
 measured them on Qwen3 4B through the gateway, each engine named alone in `[backends]`: llama.cpp
 on the Q4_K_M GGUF, MLX and vllm-metal on the same MLX 4-bit export (group 64; vllm-metal loads
 it as is), 256 tokens a request with `--ignore-eos`, at 1, 4, 8 and 16 streams, three rounds

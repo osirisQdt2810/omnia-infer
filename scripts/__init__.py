@@ -4,6 +4,7 @@ as ``python -m scripts.<group>.<tool>`` (the shell scripts as ``scripts/server/<
     build/      gateway_worker (the native worker's binaries), wheels (our wheels), bundle
                 (the per-platform release kits)
     deps/       lock_engines: the engine locks compiled from the manifest
+    bench/      mac_engines: the Mac's text engines measured against each other (D42)
     contracts/  record_gateway_http, record_templates: the conformance vectors recorded
     ci/         native (the native modules' CI and release driver), private_denylist
     server/     install.sh, run.sh, smoke_test.sh, generate_auth_token: running a server
