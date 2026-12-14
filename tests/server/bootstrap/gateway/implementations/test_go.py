@@ -12,6 +12,7 @@ import zipfile
 
 import pytest
 
+from omnia_infer import __version__
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import HomeLayout
 from omnia_infer.inference.engines.requirements import BundleMember, PinnedBundle
@@ -20,7 +21,8 @@ from omnia_infer.server.bootstrap.gateway.fleet import GatewayWorkerSpec
 from omnia_infer.server.bootstrap.gateway.implementations import GatewayWorker, GoGatewayWorker
 
 BINARY = b"\x7fELF a native gateway worker"
-VERSION = "1.1.0"
+#: This release: the generated pins must name its kits (the rows move with every release).
+VERSION = __version__
 PATH = f"bin/gateway-worker-{VERSION}-x"
 
 
@@ -137,7 +139,7 @@ def test_a_platform_with_no_kit_cannot_be_had_so_the_python_workers_run(tmp_path
 
 
 def test_a_build_of_another_version_is_never_used(tmp_path):
-    with pytest.raises(ConfigError, match="pinned at 1.0.0, this omnia-infer is 1.1.0"):
+    with pytest.raises(ConfigError, match=f"pinned at 1.0.0, this omnia-infer is {VERSION}"):
         go_worker(tmp_path, pins={"linux-x86_64": member(version="1.0.0")}).ensure()
 
 
