@@ -21,6 +21,8 @@ A patch for vllm-metal on the Mac: a 32768-token window failed to start.
 
 - No surface changes: HTTP `/v1`, the client, the CLI and config keys are 1.1.0's. A new
   `Engine.fitted` hook returns the model unchanged for every engine but vllm-metal.
+- The release kits are 1.1.1's (`omnia-infer-1.1.1-<os>-<arch>.zip`): the Go gateway worker
+  rebuilt at 1.1.1 (a worker reports its supervisor's exact version), our wheels unchanged.
 
 ## 1.1.0 (2026-12-14)
 
