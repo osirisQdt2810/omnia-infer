@@ -1080,6 +1080,16 @@
             "title": "Recommended",
             "type": "boolean"
           },
+          "speed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpeedInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supported": {
             "default": false,
             "title": "Supported",
@@ -1331,6 +1341,28 @@
           "input"
         ],
         "title": "SpeechRequest",
+        "type": "object"
+      },
+      "SpeedInfo": {
+        "description": "How fast a text model runs on this server (1.1): estimated from its hardware before any\ndownload, measured once an engine was calibrated here.",
+        "properties": {
+          "prompt_tokens_per_second": {
+            "default": 0.0,
+            "title": "Prompt Tokens Per Second",
+            "type": "number"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          },
+          "tokens_per_second": {
+            "default": 0.0,
+            "title": "Tokens Per Second",
+            "type": "number"
+          }
+        },
+        "title": "SpeedInfo",
         "type": "object"
       },
       "StopRequest": {

@@ -84,6 +84,11 @@ class HomeLayout:
         return self.state_dir / "library.json"
 
     @property
+    def calibration_file(self) -> Path:
+        """What calibration measured here (``CalibrationBook``, 1.1)."""
+        return self.state_dir / "calibration.json"
+
+    @property
     def logs_dir(self) -> Path:
         return self.state_dir / "logs"
 

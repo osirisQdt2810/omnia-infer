@@ -6,6 +6,8 @@
                          available | blocked | no_build | filtered
     model_filter.py      ModelFilter: OMNIA_INFER_MODELS / [catalog] models (D8)
     recommender.py       Recommender, ModeBudget, HostMemory: recommended + default per kind × mode
+    speed.py             SpeedEstimator, SpeedEstimate, Roofline: how fast a text model runs
+                         here, estimated then calibrated (1.1, D40)
 """
 
 from omnia_infer.inference.catalog.offer.availability import (
@@ -20,7 +22,8 @@ from omnia_infer.inference.catalog.offer.backend_resolver import (
 )
 from omnia_infer.inference.catalog.offer.model_filter import ModelFilter
 from omnia_infer.inference.catalog.offer.recommender import HostMemory, ModeBudget, Recommender
+from omnia_infer.inference.catalog.offer.speed import Roofline, SpeedEstimate, SpeedEstimator
 
 __all__ = ["Availability", "AvailabilityResolver", "AvailabilityResult", "BackendResolver",
            "HostMemory", "ModeBudget", "ModelFilter", "ModelOffer", "NoVariantForMode",
-           "Recommender"]
+           "Recommender", "Roofline", "SpeedEstimate", "SpeedEstimator"]

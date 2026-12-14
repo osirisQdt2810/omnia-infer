@@ -1,5 +1,5 @@
 """``GatewayMetrics``: one request answered, streamed or not; a refusal by its code; the
-build's version."""
+build's version; a speed calibration by its outcome (1.1)."""
 
 from __future__ import annotations
 
@@ -47,3 +47,15 @@ def test_a_refusal_is_counted_by_its_code():
     metrics.refused(ModelRef("qwen", Mode.CPU), "queue_full")
     assert ('omnia_infer_refusals_total{model="qwen",mode="cpu",code="queue_full"} 2.0'
             in registry.render())
+
+
+def test_a_calibration_is_counted_by_engine_mode_and_outcome():
+    metrics, registry = _metrics()
+    metrics.calibrated("llamacpp", "gpu", "measured")
+    metrics.calibrated("llamacpp", "gpu", "measured")
+    metrics.calibrated("llamacpp", "cpu", "skipped")
+    text = registry.render()
+    assert ('omnia_infer_calibrations_total{engine="llamacpp",mode="gpu",outcome="measured"} '
+            '2.0') in text
+    assert 'omnia_infer_calibrations_total{engine="llamacpp",mode="cpu",outcome="skipped"} 1.0' \
+        in text

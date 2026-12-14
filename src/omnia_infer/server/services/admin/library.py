@@ -3,11 +3,14 @@ fetch, remove.
 
     CatalogLookup        the catalog, its offer and availability, and the model filter
     EngineInstallation   the engine installer, install record, model installer and version
-    ModelLibraryService  catalog x mode -> support/env/weights/disk/loaded; prepare/fetch/remove
-                         -> Job
+    SpeedCalibration     the calibration book, the speed estimator and the metrics (1.1)
+    ModelLibraryService  catalog x mode -> support/env/weights/disk/loaded/speed;
+                         prepare/fetch/remove/calibrate -> Job
 
-The first two are ``ModelLibraryService``'s own constructor collaborators, grouped so its
-signature stays short.
+The first three are ``ModelLibraryService``'s own constructor collaborators, grouped so its
+signature stays short. With a ``SpeedCalibration`` a prepare ends by measuring each mode's
+engine here, and a fetch does too while that engine was never measured (``CalibrateStep``,
+D40).
 
 An admin token's listing shows every model this server may offer here; any other token's shows
 only what it can use — each model's modes that are installed and supported, no model left with
@@ -25,16 +28,19 @@ from omnia_infer.client.schemas.admin.library import (
     LibraryListing,
     LibraryModel,
     ModelModeState,
+    SpeedInfo,
 )
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, NotFound
 from omnia_infer.inference.catalog.offer import Availability, NoVariantForMode
 from omnia_infer.inference.install.disk_space import DiskSpace
 from omnia_infer.server.services.failures import (
+    ModelNotInstalled,
     ModelNotOffered,
     ModelNotPrepared,
     ModeUnsupported,
 )
+from omnia_infer.server.services.jobs.calibrate import CalibrateStep
 from omnia_infer.server.services.jobs.ensure_engine import EnsureEngineStep
 from omnia_infer.server.services.jobs.fetch_weights import FetchWeightsStep
 from omnia_infer.server.services.jobs.remove_model import EnvRemoval, RemoveModelStep
@@ -43,13 +49,19 @@ if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.catalog import ModelCatalog
-    from omnia_infer.inference.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
+    from omnia_infer.inference.catalog.offer import (
+        AvailabilityResolver,
+        ModelFilter,
+        ModelOffer,
+        SpeedEstimator,
+    )
     from omnia_infer.inference.install import EngineInstaller, ModelInstaller
-    from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
+    from omnia_infer.inference.install.state import CalibrationBook, InstallRecord, ModelLibrary
     from omnia_infer.inference.serving import ModelManager
     from omnia_infer.server.services.admin.engines import EngineService
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.jobs import Job, JobBoard
+    from omnia_infer.server.services.metrics import GatewayMetrics
 
 
 @dataclasses.dataclass(frozen=True)
@@ -73,6 +85,15 @@ class EngineInstallation:
     server_version: str
 
 
+@dataclasses.dataclass(frozen=True)
+class SpeedCalibration:
+    """Where calibration writes what it measured, what it divides by, and what counts it."""
+
+    book: "CalibrationBook"
+    estimator: "SpeedEstimator"
+    metrics: Optional["GatewayMetrics"] = None
+
+
 #: ``RemoveModelStep``'s own ``part`` values; anything else is a usage mistake, not "done".
 _REMOVE_PARTS = frozenset({"all", "env", "weights"})
 
@@ -81,7 +102,9 @@ class ModelLibraryService:
     def __init__(self, catalog_lookup: CatalogLookup, engine_installation: EngineInstallation,
                 model_library: "ModelLibrary", home: "HomeLayout", job_board: "JobBoard",
                 engine_service: "EngineService", model_manager: "ModelManager",
-                installed_models: "InstalledModels") -> None:
+                installed_models: "InstalledModels",
+                calibration: Optional[SpeedCalibration] = None) -> None:
+        """``calibration``: None, nothing is measured (every speed stays an estimate)."""
         self.catalog_lookup = catalog_lookup
         self.engine_installation = engine_installation
         self.model_library = model_library
@@ -90,6 +113,7 @@ class ModelLibraryService:
         self.engine_service = engine_service
         self.model_manager = model_manager
         self.installed_models = installed_models
+        self.calibration = calibration
 
     def list(self, env: "Environment", *, kind: str = "", mode: str = "",
             prepared: Optional[bool] = None, show_all: bool = False,
@@ -162,7 +186,10 @@ class ModelLibraryService:
                 parallel=(served.parallel or 1) if served else 0,
                 kv_cache_type=(served.kv_cache_type or "f16") if served else "",
                 backend=BackendInfo(state.variant.engine) if diagnostics and state.variant
-                else None)
+                else None,
+                speed=SpeedInfo(result.speed.tokens_per_second,
+                                result.speed.prompt_tokens_per_second, result.speed.source)
+                if result.speed is not None else None)
         return modes_out
 
     def _weights_mib(self) -> int:
@@ -180,7 +207,8 @@ class ModelLibraryService:
         """Raises :class:`~omnia_infer.server.services.failures.ModelNotOffered`/``ModeUnsupported``
         at once, before any job starts."""
         spec = self._spec(model_id)
-        steps = []
+        steps: list = []
+        calibrations = []
         for mode_str in modes:
             mode = self._mode(mode_str)
             if (self.catalog_lookup.model_filter is not None
@@ -192,7 +220,8 @@ class ModelLibraryService:
             steps.append(EnsureEngineStep(
                 variant.engine, mode_str, env, self.engine_installation.engine_installer,
                 self.engine_installation.install_record, self.engine_installation.server_version))
-        return self.job_board.submit("prepare", model_id, steps)
+            calibrations += self._calibrations(variant.engine, mode_str, env)
+        return self.job_board.submit("prepare", model_id, [*steps, *calibrations])
 
     def fetch(self, model_id: str, mode: str, env: "Environment") -> "Job":
         """Download ``model_id``'s weights for ``mode`` (D7's own ``fetch``, never an
@@ -218,7 +247,38 @@ class ModelLibraryService:
         dest = self.home.model_dir(spec.kind.value, model_id)
         step = FetchWeightsStep(model_id, mode, variant, dest,
                                self.engine_installation.model_installer, self.model_library)
-        return self.job_board.submit("fetch", model_id, [step])
+        return self.job_board.submit("fetch", model_id, [
+            step, *self._calibrations(variant.engine, mode, env, refresh=False)])
+
+    def calibrate(self, model_id: str, mode: str, env: "Environment") -> "Job":
+        """Measure this machine's speed on ``model_id``'s engine in ``mode`` again, by loading
+        ``model_id`` itself (``omnia-infer models calibrate``).
+
+        Raises (at once):
+            NotFound: no model has that id.
+            ModeUnsupported: no engine serves it in ``mode`` here.
+            ModelNotInstalled: it is not ready to load in ``mode`` (prepared and downloaded),
+                or calibration is not set up here.
+        """
+        spec = self._spec(model_id)
+        mode_enum = self._mode(mode)
+        variant = self._resolve(spec, mode_enum, env)
+        if self.calibration is None or variant.cost is None \
+                or not self.installed_models.state(spec, mode_enum, env).usable:
+            raise ModelNotInstalled(f"{model_id!r} cannot be calibrated in {mode}: it must be a "
+                                    "text model, prepared and downloaded for that mode",
+                                    model=model_id, mode=mode)
+        return self.job_board.submit("calibrate", model_id, self._calibrations(
+            variant.engine, mode, env, model_id=model_id))
+
+    def _calibrations(self, engine: str, mode: str, env: "Environment", *,
+                      refresh: bool = True, model_id: str = "") -> list[CalibrateStep]:
+        """The step measuring ``engine`` in ``mode``, or none without a calibration."""
+        if self.calibration is None:
+            return []
+        return [CalibrateStep(engine, mode, env, self.installed_models, self.calibration.book,
+                              self.calibration.estimator, metrics=self.calibration.metrics,
+                              model_id=model_id, refresh=refresh)]
 
     def remove(self, model_id: str, env: "Environment", *, mode: Optional[str] = None,
               part: str = "all") -> "Job":
