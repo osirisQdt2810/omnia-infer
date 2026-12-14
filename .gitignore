@@ -31,6 +31,8 @@ __pycache__/
 *.egg-info/
 # What building a wheel or an sdist leaves behind (native/rust: cargo's target/).
 build/
+!/scripts/build/
+!/tests/scripts/build/
 dist/
 target/
 *.bak

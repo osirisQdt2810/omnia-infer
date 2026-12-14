@@ -90,7 +90,8 @@ class Descriptor:
         try:
             data = tomllib.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as error:
-            raise DescriptorError(f"{path}: {error}") from error
+            where = path.resolve().relative_to(root.resolve()).as_posix()
+            raise DescriptorError(f"{where}: {error}") from error
         return cls.parse(data, path.parent, root)
 
     @classmethod

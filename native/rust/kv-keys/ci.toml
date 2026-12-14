@@ -31,7 +31,7 @@ tests/inference/serving/routing tests/inference/agents tests/core/kv_keys tests/
 tests/inference/serving/test_kv_feed.py"""
 
 [commands]
-setup = ['pip install "maturin==$(omnia-infer deps show tool:maturin --field version)"']
+setup = ['cd "$REPO" && pip install "maturin==$(omnia-infer deps show tool:maturin --field version)"']
 format = ["cargo fmt --check"]
 lint = [
     "cargo clippy --all-targets -- -D warnings",
