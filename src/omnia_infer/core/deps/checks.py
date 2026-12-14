@@ -86,6 +86,8 @@ class DepsCheck:
 
     _PIN: ClassVar[re.Pattern] = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*)==([^\s\\;]+)",
                                             re.M)
+    #: A direct-URL pin, ``name @ https://...whl`` (vllm-metal's wheels: no index has them).
+    _URL_PIN: ClassVar[re.Pattern] = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*) @ (\S+)", re.M)
 
     def __init__(self, renderer: Optional[PinsRenderer] = None) -> None:
         self._renderer = renderer or PinsRenderer()
@@ -127,8 +129,14 @@ class DepsCheck:
 
     def _pins(self, row: LockRow, text: str) -> Iterator[Finding]:
         pins = {package_name(name): version for name, version in self._PIN.findall(text)}
+        urls = {package_name(name): url for name, url in self._URL_PIN.findall(text)}
         for root in row.roots:
             name = package_name(root)
+            _, at, url = root.partition(" @ ")
+            if at:
+                if urls.get(name) != url.strip():
+                    yield Finding(row.ref, f"the root {root!r} is not pinned in its lock")
+                continue
             version = pins.get(name)
             if version is None:
                 yield Finding(row.ref, f"the root {root!r} is not pinned in its lock")

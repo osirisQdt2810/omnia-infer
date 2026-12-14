@@ -3,6 +3,8 @@ its own planted violation (D39); ``VersionSpec`` checks a pin against its root's
 
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 from omnia_infer.core.deps import DepsCheck, Manifest, ManifestError, PinsRenderer, VersionSpec
@@ -67,6 +69,23 @@ def test_a_lock_that_breaks_its_roots_is_reported(repo, codebase, roots, no_emit
     (repo / Manifest.DEFAULT_PATH).write_text(text)
 
     assert ("lock:mlx/macos-arm64-metal", words) in _findings(repo, codebase)
+
+
+@pytest.mark.parametrize("root, found", [
+    ("vllm @ https://example.org/vllm-1-py3-none-any.whl", True),
+    ("vllm @ https://example.org/vllm-2-py3-none-any.whl", False),
+])
+def test_a_direct_url_root_is_pinned_by_its_own_url(repo, codebase, root, found):
+    """vllm-metal's wheels are on no index (D42): the lock pins them by URL and hash."""
+    lock = LOCK_TEXT + "vllm @ https://example.org/vllm-1-py3-none-any.whl \\\n" \
+        "    --hash=sha256:22\n"
+    (repo / _LOCK).write_text(lock)
+    text = manifest_text(hashlib.sha256(lock.encode()).hexdigest()).replace(
+        'roots = ["mlx-lm>=0.28,<1"]', f'roots = ["mlx-lm>=0.28,<1", "{root}"]')
+
+    findings = _findings(repo, codebase, text)
+    assert ((("lock:mlx/macos-arm64-metal", f"the root {root!r} is not pinned in its lock")
+             in findings) is not found)
 
 
 def test_a_lock_that_does_not_record_its_index_is_reported(repo, codebase):
