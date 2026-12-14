@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 (2026-12-14)
+
+Faster MLX decode on a Mac: Qwen3 4B's MLX variant runs fused decode kernels.
 
 ### Added
 
@@ -19,9 +21,10 @@
 - **Catalog:** Qwen3 4B's MLX variant runs `qwen3.fused_decode` (its `extensions` list the four
   fused ops); it is still the last of that model's engines on a Mac.
 - **Our wheels are 1.2.0**: `omnia-kernels` and `omnia-ext-mlx` carry the fused ops, and
-  `omnia-ext-vllm` (a skeleton, never installed) pins that `omnia-kernels`. The release kits
-  that ship them are the next release's: until then a prepare of the MLX runtime takes them
-  from `OMNIA_INFER_ARTIFACTS_DIR`.
+  `omnia-ext-vllm` (a skeleton, never installed) pins that `omnia-kernels`.
+- **The release kits are 1.1.2's** (`omnia-infer-1.1.2-<os>-<arch>.zip`): they ship the 1.2.0
+  wheels above and the Go gateway worker rebuilt at 1.1.2 (a worker reports its supervisor's
+  exact version).
 
 ### Measured
 
@@ -31,6 +34,11 @@
   23.7 ms, 5 rounds), TTFT unchanged or lower; 4 streams (batched, stock on both sides)
   1.00-1.01x. The default kernels agree with stock on 99.9% of next tokens; the exact ones are
   bit-identical. On for the catalog's MLX variant of Qwen3 4B.
+
+### Compatibility
+
+- No surface changes: HTTP `/v1`, the client, the CLI and config keys are 1.1.1's. Only a
+  prepare of Qwen3 4B's MLX engine installs the new wheels.
 
 ## 1.1.1 (2026-12-14)
 
