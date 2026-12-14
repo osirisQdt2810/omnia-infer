@@ -23,7 +23,7 @@ from omnia_infer.inference.engines.kv import (
 if TYPE_CHECKING:
     from omnia_infer.inference.serving.metrics import KvMetrics
     from omnia_infer.inference.serving.replicas.pool import WorkerPool
-    from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
+    from omnia_infer.inference.serving.routing.kv_index import BlockIndex
 
 _LOG = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class KvFeed:
             self.apply(index, run, model)
         return KvAck()
 
-    def apply(self, index: "KvBlockIndex", run: ReplicaKvEvents, model: str) -> None:
+    def apply(self, index: "BlockIndex", run: ReplicaKvEvents, model: str) -> None:
         """One run's events, in order, on its pool's ``index``. A key that is not 16 hex
         digits ends the run's batch with a reset, as a lost message would."""
         key = run.key
@@ -78,13 +78,13 @@ class KvFeed:
         try:
             for event in run.events:
                 if event.stored is not None:
-                    blocks = [BlockKeys.parse(k) for k in event.stored.keys]
+                    blocks = BlockKeys.parse_packed(event.stored.keys)
                     index.stored(key, blocks, event.stored.medium.value, run.block_tokens)
-                    self._record(model, "stored", len(blocks))
+                    self._record(model, "stored", len(event.stored.keys))
                 elif event.removed is not None:
-                    blocks = [BlockKeys.parse(k) for k in event.removed.keys]
+                    blocks = BlockKeys.parse_packed(event.removed.keys)
                     index.removed(key, blocks, event.removed.medium.value)
-                    self._record(model, "removed", len(blocks))
+                    self._record(model, "removed", len(event.removed.keys))
                 elif event.cleared is not None:
                     index.cleared(key)
                     self._record(model, "cleared", 1)
@@ -92,7 +92,7 @@ class KvFeed:
             _LOG.info("[%s] an unreadable KV event: %s; its index starts again", key, exc)
             index.reset(key, run.block_tokens)
 
-    def _find(self, run: ReplicaKvEvents, node: str) -> Optional[tuple[str, "KvBlockIndex"]]:
+    def _find(self, run: ReplicaKvEvents, node: str) -> Optional[tuple[str, "BlockIndex"]]:
         """The model and index of the pool running ``run`` on ``node``."""
         for pool in self._pools():
             for worker in pool.workers:

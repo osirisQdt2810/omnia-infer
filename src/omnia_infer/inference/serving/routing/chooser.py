@@ -22,6 +22,7 @@ from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.serving.routing.affinity import AffinityMemory
 from omnia_infer.inference.serving.routing.base import Candidate, RouteMeter
+from omnia_infer.inference.serving.routing.kv_index import BlockIndex
 from omnia_infer.inference.serving.routing.request import RouteRequest
 from omnia_infer.inference.serving.routing.router import Router
 from omnia_infer.inference.serving.routing.table.routes import (
@@ -47,11 +48,12 @@ class ReplicaCount:
 class RouteChooser:
     """Synchronous: a choice never awaits, so it is atomic on the event loop."""
 
-    def __init__(self, *, model: str = "") -> None:
+    def __init__(self, *, model: str = "", kv: Optional[BlockIndex] = None) -> None:
+        """``kv``: the pool's KV block index (None: the pure ``KvBlockIndex``)."""
         self.model = model
         #: Profiles that could not be built, so the default profile chose instead.
         self.fallbacks = 0
-        self._memory = AffinityMemory()
+        self._memory = AffinityMemory(kv=kv)
         self._profile: Optional[RouteProfile] = None
         self._router: Optional[Router] = None
 

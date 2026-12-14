@@ -23,10 +23,9 @@ With ``fair_queues`` (tenancy, D23) every replica's room orders requests across 
 request's ``Flow`` passed down from :meth:`WorkerPool.forward`); the router sets aside a room
 full for that request, so D17 holds per request; a streamed reply keeps its slot to its end.
 
-Where its replicas' engines stream their KV events (vLLM, D25), a request with a full chunk of
-prompt is first keyed (:meth:`WorkerPool.keyed`: this process's tokenizer lanes, D31, else the
-least-loaded replica's engine, D26), so the router reads the engines' index; the predicted
-cached tokens are noted on the request's context for the reply's reported ones.
+Where its replicas' engines stream KV events (vLLM, D25), a request with a full chunk of prompt
+is keyed first (:meth:`WorkerPool.keyed`: this process's lanes, D31, else the least-loaded engine,
+D26) for the index (Rust where installed, D43); its predicted cached tokens go on its context.
 
 A request is admitted (:meth:`WorkerPool.admitted`) and sent in two steps: ``forward`` does both;
 a gateway worker process (0.18) is admitted here by the broker and sends itself.
@@ -54,6 +53,7 @@ from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 from omnia_infer.inference.serving.prompts.keyer import PromptKeyer
 from omnia_infer.inference.serving.replicas.fairness import Flow
+from omnia_infer.inference.serving.replicas.native_kv import NativeKvIndex
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue, Slot
 from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
@@ -133,7 +133,7 @@ class WorkerPool:
         #: both; while None it reads its own row).
         self.ref: Optional[ModelRef] = None
         self.route_source: Optional["RouteTableSource"] = None
-        self.chooser = RouteChooser(model=model_id)
+        self.chooser = RouteChooser(model=model_id, kv=NativeKvIndex.create())
         #: How a prompt is keyed (D31; None: the engine's ``/tokenize`` alone, 0.18's).
         self.prompts: Optional[PromptKeyer] = None
         self.resend_unsent = resend_unsent

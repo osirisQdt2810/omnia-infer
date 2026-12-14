@@ -75,6 +75,8 @@ THIRD_PARTY = {
     # its engine's own venv, its own tokenizer beside it).
     "tokenizers": ("inference.serving.prompts.local", "workers.embeddings"),
     "jinja2": ("inference.serving.prompts.render",),
+    # 1.1 (D43): the Rust KV keys and index, imported in one guarded place.
+    "omnia_infer_kv": ("core.native",),
 }
 #: L12: the only places that may name ``LocalAgent``: its own unit, the coordinator, which
 #: builds the in-process agent in one place, and the agent process's composition root.

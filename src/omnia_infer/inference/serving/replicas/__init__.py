@@ -11,6 +11,7 @@
                       waiting room (SFQ over tenants, strict priority, displacement); stdlib only
     forwarding.py     ForwardedRequest: what of a request reaches an engine (its headers, its
                       body with the replica's model id), wherever it is sent from; pure
+    native_kv.py      NativeKvIndex: a pool's KV block index in Rust (D43), else the pure one
 """
 
 from omnia_infer.inference.serving.replicas.fairness import (
@@ -21,6 +22,7 @@ from omnia_infer.inference.serving.replicas.fairness import (
     Ticket,
 )
 from omnia_infer.inference.serving.replicas.forwarding import ForwardedRequest
+from omnia_infer.inference.serving.replicas.native_kv import NativeKvIndex
 from omnia_infer.inference.serving.replicas.pool import Admission, Unsent, WorkerPool
 from omnia_infer.inference.serving.replicas.request_queue import (
     Displaced,
@@ -38,6 +40,6 @@ from omnia_infer.inference.serving.replicas.worker import (
 
 __all__ = ["Admission", "Displaced", "FairOrder", "FairShare", "Flow", "ForwardedRequest",
            "LoadTimeout",
-           "LocalProcessLauncher", "Place", "QueueFull", "RequestQueue",
+           "LocalProcessLauncher", "NativeKvIndex", "Place", "QueueFull", "RequestQueue",
            "Slot", "Ticket", "Unsent", "Worker", "WorkerLauncher", "WorkerPool",
            "WorkerStartFailed"]

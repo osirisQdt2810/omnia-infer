@@ -50,7 +50,7 @@ def test_a_first_prompt_within_the_bound_is_encoded_whole(byte_level):
     result = encode(TokenizeJob(byte_level, "m", CHAT, body, 16, inline_chars=1 << 20))
     ids = _whole(byte_level, body)
     assert result.status == "ok" and result.prompt_tokens == len(ids)
-    assert result.keys == BlockKeys.of("m", 16, ids)
+    assert BlockKeys.unpack(result.keys) == BlockKeys.of("m", 16, ids)
     assert result.digest == TokenizeResult.digest_of(ids) and result.cached_tokens == 0
 
 
@@ -58,7 +58,7 @@ def test_a_long_new_prompt_is_partial_until_populated(byte_level):
     body = _body("what is the tide")
     job = TokenizeJob(byte_level, "m", CHAT, body, 16, inline_chars=100)
     partial = encode(job)
-    assert partial.status == "partial" and partial.keys == () and partial.digest == ""
+    assert partial.status == "partial" and partial.keys == b"" and partial.digest == ""
     assert partial.prompt_tokens > 0
     done = encode(TokenizeJob(byte_level, "m", CHAT, body, 16, inline_chars=100, populate=True))
     assert done.status == "ok"
@@ -72,7 +72,7 @@ def test_a_next_turn_reuses_the_cached_turns(byte_level):
     second = _body("what is the tide", "the tide is high", "and the river")
     result = encode(TokenizeJob(byte_level, "m", CHAT, second, 16, inline_chars=200))
     ids = _whole(byte_level, second)
-    assert result.status == "ok" and result.keys == BlockKeys.of("m", 16, ids)
+    assert result.status == "ok" and BlockKeys.unpack(result.keys) == BlockKeys.of("m", 16, ids)
     assert result.cached_tokens > len(ids) // 2 and result.encoded_tokens < len(ids) // 2
 
 
@@ -82,7 +82,8 @@ def test_a_partial_keys_the_cached_prefix_only(byte_level):
     result = encode(TokenizeJob(byte_level, "m", CHAT, long, 16, inline_chars=100))
     ids = _whole(byte_level, long)
     assert result.status == "partial" and result.keys
-    assert result.keys == BlockKeys.of("m", 16, ids)[:len(result.keys)]
+    keys = BlockKeys.unpack(result.keys)
+    assert keys == BlockKeys.of("m", 16, ids)[:len(keys)]
     assert abs(result.prompt_tokens - len(ids)) < len(ids) // 2
 
 

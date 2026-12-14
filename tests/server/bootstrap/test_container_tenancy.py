@@ -16,12 +16,14 @@ from omnia_infer.server.bootstrap.commands.serve import ServeCommand
 from omnia_infer.server.bootstrap.container import Container
 from tests.server.bootstrap.test_container_agents import three_gpus  # noqa: F401 - fixture
 
-#: 0.15's ``/metrics`` families on a desktop, in order: nothing of tenancy without the table.
+#: 0.15's ``/metrics`` families on a desktop, in order: nothing of tenancy without the table
+#: (and, since 1.1, which KV implementation the process runs, D43).
 FAMILIES_0_15 = [
     "omnia_infer_queue_wait_seconds", "omnia_infer_loads_total", "omnia_infer_load_seconds",
     "omnia_infer_placements_total", "omnia_infer_placement_wait_seconds",
     "omnia_infer_router_picks_total", "omnia_infer_router_prefix_chunks_total",
-    "omnia_infer_router_saturated_total", "omnia_infer_build_info", "omnia_infer_requests_total",
+    "omnia_infer_router_saturated_total", "omnia_infer_build_info",
+    "omnia_infer_kv_implementation_info", "omnia_infer_requests_total",
     "omnia_infer_request_seconds", "omnia_infer_first_chunk_seconds",
     "omnia_infer_stream_seconds", "omnia_infer_refusals_total",
     "omnia_infer_requests_in_flight", "omnia_infer_requests_waiting", "omnia_infer_replicas",
