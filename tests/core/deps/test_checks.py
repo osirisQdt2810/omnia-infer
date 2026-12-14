@@ -114,6 +114,8 @@ def test_an_unresolved_install_into_is_reported(repo, codebase):
 @pytest.mark.parametrize("before, after", [
     ("https://example.org/llama-b1", "file:///Users/learner/llama-b1"),
     ("https://example.org/x.onnx", "http://example.org/x.onnx"),
+    ("https://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip",
+     "http://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"),
 ])
 def test_a_url_that_is_not_https_is_reported(repo, codebase, before, after):
     findings = _findings(repo, codebase, manifest_text().replace(before, after))

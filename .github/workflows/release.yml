@@ -1,26 +1,119 @@
-# Release artifacts: what a tag publishes beside its source, each rebuilt at the tag and compared
-# with its manifest row (size and sha256), published only when every one matches: a gateway or an
-# engine fetches exactly the bytes CI built and checked.
-# - The native gateway worker (1.1, D44): rebuilt from native/go/gateway-worker with the
-#   manifest's [[tool]] go against its [[artifact]] rows.
-# - Our wheels (1.1, D41): omnia-kernels and the engines' extensions (`[[wheel]] origin =
-#   "ours"`), rebuilt reproducibly by scripts/build_wheels.py.
+# Release: what a tag publishes, read from the modules' ci.toml [release] tables
+# (scripts/ci/native, docs/architecture.md D39), so a new native module needs no edit here.
+# - omnia-infer's tag (v<version>, equal to the package's): one release kit per platform,
+#   omnia-infer-<version>-<os>-<arch>.zip (omnia-infer's wheel, that platform's native files and
+#   a bundle.json of their sha256s), plus SHA256SUMS: the only assets the GitHub release gets.
+#   Each member is rebuilt by its module's `bundle` commands and must be its manifest row's
+#   bytes (the gateway worker, our wheels: reproducible builds), or the job fails before
+#   publishing.
+# - A module's own tag (<tag>-v<version>, e.g. kv-keys-v0.1.0): that module's wheels (one per
+#   target) and sdist, built by maturin and published to PyPI by trusted publishing (no token;
+#   the `pypi` environment, this workflow's file name). The log prints each file's sha256 for
+#   the manifest's [[wheel]] rows (D43). A module whose [release.pypi] names no tag publishes
+#   on omnia-infer's tag instead.
 
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "*-v*"]
 
 concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  gateway-worker:
-    name: Gateway worker binaries
+  plan:
+    name: Release plan
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      pypi: ${{ steps.plan.outputs.pypi }}
+      bundles: ${{ steps.plan.outputs.bundles }}
+      go: ${{ steps.plan.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: What this tag releases
+        id: plan
+        run: python -m scripts.ci.native release-plan --tag "$GITHUB_REF_NAME"
+
+  wheels:
+    name: Wheel ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.pypi == 'true'
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Versions from the manifest
+        id: versions
+        shell: bash
+        run: |
+          pip install -e .
+          echo "maturin=$(omnia-infer deps show tool:maturin --field version)" >> "$GITHUB_OUTPUT"
+          echo "rust=$(omnia-infer deps show tool:rust --field version)" >> "$GITHUB_OUTPUT"
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: ${{ matrix.command }}
+          maturin-version: v${{ steps.versions.outputs.maturin }}
+          rust-toolchain: ${{ steps.versions.outputs.rust }}
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          working-directory: ${{ matrix.module }}
+          args: ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.module }}/dist/*
+          if-no-files-found: error
+
+  pypi:
+    name: Publish to PyPI
+    needs: [plan, wheels]
+    if: needs.plan.outputs.pypi == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pypi-*
+          path: dist
+          merge-multiple: true
+      - name: Every file is the tag's version
+        run: python -m scripts.ci.native release-check --tag "$GITHUB_REF_NAME" dist
+      - name: sha256 of each file (for the manifest's [[wheel]] rows)
+        run: sha256sum dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  bundles:
+    name: Release kits
+    needs: plan
+    if: needs.plan.outputs.bundles == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -30,47 +123,27 @@ jobs:
           python-version: "3.13"
       - name: Install
         run: pip install -e .
-      - name: The tag is this version
-        run: |
-          VERSION=$(python -c 'import omnia_infer; print(omnia_infer.__version__)')
-          test "v$VERSION" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, package $VERSION"; exit 1; }
       - name: The pinned Go
         id: go
+        if: needs.plan.outputs.go == 'true'
         run: echo "version=$(omnia-infer deps show tool:go --field version)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
+        if: needs.plan.outputs.go == 'true'
         with:
           go-version: ${{ steps.go.outputs.version }}
           cache: false
-      - name: Rebuild every pinned binary, refusing a mismatch
-        run: python scripts/build_gateway_worker.py --out dist
+      - name: Build every kit, refusing a member that is not its row's
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: python -m scripts.ci.native bundles --version "$VERSION" --out dist
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
-          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
-
-  wheels:
-    name: Our wheels
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Rebuild and compare with the manifest
-        # Exit 1 on any mismatch: nothing below runs.
-        run: python scripts/build_wheels.py --out dist/wheels
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
           set -euo pipefail
+          sha256sum dist/*.zip
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md." \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes "See CHANGELOG.md." \
             || gh release view "$GITHUB_REF_NAME" >/dev/null
-          gh release upload "$GITHUB_REF_NAME" dist/wheels/*.whl --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS --clobber

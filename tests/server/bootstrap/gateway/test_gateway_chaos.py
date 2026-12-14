@@ -8,7 +8,7 @@ again). Real worker processes; the waits are on state, never on
 time, with generous bounds for a slow runner. POSIX signals are skipped on Windows; the kill
 and drain paths run everywhere.
 
-The workers are whatever ``OMNIA_INFER_GATEWAY_COMMAND`` names (1.1: CI's ``go-gateway`` job
+The workers are whatever ``OMNIA_INFER_GATEWAY_COMMAND`` names (1.1: CI's ``Native`` job
 runs this file against the native worker), else omnia-infer's own Python worker.
 """
 

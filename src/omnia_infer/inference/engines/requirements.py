@@ -7,14 +7,17 @@
     ExtensionRequirement  one of our pinned wheels installed into the engine's venv (D41)
     PythonRequirement   the interpreter range the env needs
     InstallPlan         an ordered tuple of Requirements, and its total size
-    PinnedArtifact      a binary omnia-infer builds and releases itself (the native gateway
-                        worker, 1.1), for one platform: its version, URL, SHA-256 and size
+    PinnedBundle        one platform's release kit (``omnia-infer-<version>-<os>-<arch>.zip``):
+                        its version and URL
+    BundleMember        a file inside a kit (the native gateway worker, one of our wheels):
+                        its path there, SHA-256 and size
 """
 
 from __future__ import annotations
 
 import abc
 import dataclasses
+from pathlib import PurePosixPath
 from typing import Optional
 
 #: Bytes in one ``*_mib`` unit: the same 1,000,000 the catalog's sizes and the disk check use.
@@ -106,44 +109,67 @@ class GpuLibsRequirement(Requirement):
 
 
 @dataclasses.dataclass(frozen=True)
-class PinnedArtifact:
-    """One of omnia-infer's own released binaries for one platform (``[[artifact]]``, D39):
-    built reproducibly at the release tag, so its size and SHA-256 are known before it is
-    published. Not an engine's requirement: the gateway fetches it for itself."""
+class PinnedBundle:
+    """One platform's release kit (``[[bundle]]``, D39): the zip a release publishes per
+    platform, holding omnia-infer's wheel and that platform's native files. It has no SHA-256
+    of its own (it holds the wheel these pins are generated into): each member taken from it
+    is verified instead (``BundleMember``)."""
 
-    #: The omnia-infer release it was built for (a worker must equal its supervisor's).
+    #: The omnia-infer release it is published at.
     version: str
     url: str
+
+    @property
+    def name(self) -> str:
+        """Its file name, the URL's last part."""
+        return self.url.split("?")[0].rsplit("/", 1)[-1]
+
+
+@dataclasses.dataclass(frozen=True)
+class BundleMember:
+    """A file of ours inside a release kit, pinned by its path there, SHA-256 and size: built
+    reproducibly, so they are known before the release publishes it. The gateway fetches the
+    native worker this way, an engine install its extension wheels (``BundleFetcher``)."""
+
+    bundle: PinnedBundle
+    path: str
     sha256: str
     size: int
 
     @property
     def name(self) -> str:
-        """Its file name, the URL's last part."""
-        return self.url.rsplit("/", 1)[-1]
+        """Its file name, the path's last part (pip reads a wheel's)."""
+        return PurePosixPath(self.path).name
+
+    @property
+    def version(self) -> str:
+        """The omnia-infer release its kit is published at."""
+        return self.bundle.version
 
 
 @dataclasses.dataclass(frozen=True)
 class ExtensionRequirement(Requirement):
-    """One of our own wheels (``omnia-kernels``, an engine's extension), pinned by URL, size
-    and SHA-256, installed into the engine's venv after its lock (``--no-deps``,
-    ``--require-hashes``); a model switches it on through its catalog ``extensions`` (D41)."""
+    """One of our own wheels (``omnia-kernels``, an engine's extension), a member of its
+    platform's release kit pinned by size and SHA-256, installed into the engine's venv after
+    its lock (``--no-deps``, ``--require-hashes``); a model switches it on through its catalog
+    ``extensions`` (D41)."""
 
     #: The distribution's name (``omnia-ext-mlx``).
     package: str
-    url: str
-    sha256: str
-    #: The wheel's exact size in bytes, as pinned (the fetch verifies it).
-    wheel_bytes: int
+    member: BundleMember
+
+    @property
+    def sha256(self) -> str:
+        return self.member.sha256
 
     @property
     def size_mib(self) -> int:
-        return _mib(self.wheel_bytes)
+        return _mib(self.member.size)
 
     @property
     def filename(self) -> str:
-        """The wheel's file name, the last part of its URL (pip reads the name)."""
-        return self.url.split("?")[0].rsplit("/", 1)[-1]
+        """The wheel's file name (pip reads it)."""
+        return self.member.name
 
     def describe(self) -> str:
         return "runtime add-ons"

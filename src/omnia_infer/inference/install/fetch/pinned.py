@@ -4,7 +4,8 @@
     CombinedProgress            several parts' own progress as one, weighted by size
     FetchError, FetchCancelled  why a fetch stopped
     Fetcher                     the transport seam
-    PinnedFetch                 one asset, verified, resumable
+    PinnedFetch                 one asset, verified, resumable; or a file whose members are
+                                verified instead (``download``: a release kit)
 """
 
 from __future__ import annotations
@@ -118,6 +119,41 @@ class PinnedFetch:
             raise FetchError(f"{asset.name} is not the pinned file: its SHA-256 did not "
                              f"match {asset.sha256}")
         os.replace(part, dest)
+        return dest
+
+    def download(self, url: str, dest: Path, progress: FetchProgress = no_progress,
+                 cancelled: Callable[[], bool] = lambda: False) -> Path:
+        """``url`` at ``dest``, whole, with no pin of its own: only for a file whose contents are
+        each verified once read (a release kit's members, ``BundleFetcher``). Nothing is left in
+        place on a failure.
+
+        Raises:
+            FetchError: on an HTTP or transport error.
+            FetchCancelled: ``cancelled()`` turned true mid-download.
+        """
+        dest = Path(dest)
+        name = dest.name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        part = dest.with_name(name + ".part")
+        done = 0
+        try:
+            with self._fetcher.stream(url) as (status, chunks):
+                if status != 200:
+                    raise FetchError(f"{name}: the server answered {status}")
+                with open(part, "wb") as out:
+                    for chunk in chunks:
+                        if cancelled():
+                            raise FetchCancelled(f"{name}: cancelled at {done} bytes")
+                        done += len(chunk)
+                        out.write(chunk)
+        except FetchError:
+            part.unlink(missing_ok=True)
+            raise
+        except Exception as exc:  # noqa: BLE001 - boundary: httpx raises many kinds
+            part.unlink(missing_ok=True)
+            raise FetchError(f"{name}: {exc or type(exc).__name__}") from exc
+        os.replace(part, dest)
+        progress(done, done)
         return dest
 
     def _resume_point(self, part: Path, asset: PinnedAsset) -> tuple["hashlib._Hash", int]:

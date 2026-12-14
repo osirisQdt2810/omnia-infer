@@ -8,15 +8,18 @@ outside, each with what uses it (``used_by``, D39).
     PinnedFile      a URL, a size and a sha256: the core of the five kinds below
     PythonBuild     ``[[python]]``: one python-build-standalone archive
     BinaryArchive   ``[[binary]]``: an upstream binary archive (a llama.cpp build)
+    Bundled         a pinned file of ours that may ship in a release kit (``bundle``, ``path``)
     WheelFile       ``[[wheel]]``: an upstream wheel used as an archive (cuBLAS), or one of ours
     ArtifactFile    ``[[artifact]]``: a binary we build and release at the tag
+    BundleRow       ``[[bundle]]``: one platform's release kit, the zip our wheels and binaries
+                    ship in (a member names it in its ``bundle``, with its ``path`` inside)
     SourceTarball   ``[[source]]``: a source tarball fetched at build time
     WeightsFile     one file of a ``[[weights]]`` row
     WeightsRow      ``[[weights]]``: one model variant's files, at one revision
     Manifest        every row, by kind, by reference and by name
 
 Platforms are spelled ``<os>-<arch>[-<accelerator>]`` (``macos-arm64-metal``; no accelerator
-means the CPU), the keys of ``scripts/lock_engines.py``'s targets.
+means the CPU), the keys of ``scripts/deps/lock_engines.py``'s targets.
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ import dataclasses
 import hashlib
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import ClassVar, Optional
 
 from omnia_infer.core.errors import ConfigError
@@ -82,6 +85,13 @@ def _require_size(value: int, what: str) -> None:
         raise ManifestError(f"{what} must be a byte count above 0, not {value}")
 
 
+def _require_member_path(path: str) -> None:
+    """A path inside a bundle: relative, ``/``-separated, never leaving the bundle."""
+    parts = PurePosixPath(path).parts
+    if not parts or path.startswith("/") or "\\" in path or ".." in parts or ":" in parts[0]:
+        raise ManifestError(f"path {path!r} is not a relative path inside the bundle")
+
+
 @dataclasses.dataclass(frozen=True)
 class Entry:
     """A manifest row: what every kind has in common."""
@@ -112,7 +122,7 @@ class ToolRow(Entry):
 class LockRow(Entry):
     kind: ClassVar[str] = "lock"
     engine: str
-    #: ``macos-arm64-metal``: a key of ``scripts/lock_engines.py``'s targets.
+    #: ``macos-arm64-metal``: a key of ``scripts/deps/lock_engines.py``'s targets.
     target: str
     #: The Python the lock is compiled for (``"3.13"``).
     python: str
@@ -161,9 +171,10 @@ class PinnedFile(Entry):
     """A file fetched from a URL, pinned by its exact size and sha256 (§6.7)."""
 
     id: str
-    url: str
     size: int
     sha256: str
+    #: Where it is fetched from; empty only for a file that ships in a bundle (``Bundled``).
+    url: str = ""
     platforms: tuple[str, ...] = ()
     used_by: tuple[str, ...] = ()
 
@@ -173,6 +184,32 @@ class PinnedFile(Entry):
         _require_references(self.used_by)
         for platform in self.platforms:
             split_platform(platform)
+        if not self.url and not getattr(self, "bundle", ""):
+            raise ManifestError("url is missing")
+
+
+@dataclasses.dataclass(frozen=True)
+class Bundled(PinnedFile):
+    """A file of ours that ships inside a platform's release kit (``[[bundle]]``) rather than
+    as a release asset of its own: ``bundle`` names the kit, ``path`` where it sits inside.
+    Built here (``source``), or taken from its ``url`` when it is published elsewhere."""
+
+    #: The ``[[bundle]]`` row it ships in (empty: it does not).
+    bundle: str = ""
+    #: Its path inside the bundle (``bin/gateway-worker-1.1.0-darwin-arm64``).
+    path: str = ""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if bool(self.bundle) != bool(self.path):
+            raise ManifestError("bundle and path come together")
+        if self.path:
+            _require_member_path(self.path)
+
+    @property
+    def filename(self) -> str:
+        """Its file name: the last part of its bundle path, else of its URL."""
+        return PurePosixPath(self.path).name if self.path else self.url.rsplit("/", 1)[-1]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -209,7 +246,7 @@ class BinaryArchive(PinnedFile):
 
 
 @dataclasses.dataclass(frozen=True)
-class WheelFile(PinnedFile):
+class WheelFile(Bundled):
     kind: ClassVar[str] = "wheel"
     #: ``upstream`` (a published wheel, used as an archive) or ``ours`` (built from ``source``).
     origin: str = "upstream"
@@ -241,11 +278,8 @@ class WheelFile(PinnedFile):
         for pin in self.tested_with:
             if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]*==[0-9][0-9A-Za-z.+!-]*", pin):
                 raise ManifestError(f"tested_with: {pin!r} is not <package>==<version>")
-
-    @property
-    def filename(self) -> str:
-        """The wheel's own file name: the last part of its URL (pip reads it)."""
-        return self.url.rsplit("/", 1)[-1]
+        if self.bundle and self.origin != "ours":
+            raise ManifestError("only our own wheels ship in a bundle")
 
     @property
     def package(self) -> str:
@@ -254,7 +288,7 @@ class WheelFile(PinnedFile):
 
 
 @dataclasses.dataclass(frozen=True)
-class ArtifactFile(PinnedFile):
+class ArtifactFile(Bundled):
     kind: ClassVar[str] = "artifact"
     #: The folder it is built from.
     source: str = ""
@@ -266,6 +300,30 @@ class ArtifactFile(PinnedFile):
 @dataclasses.dataclass(frozen=True)
 class SourceTarball(PinnedFile):
     kind: ClassVar[str] = "source"
+
+
+@dataclasses.dataclass(frozen=True)
+class BundleRow(Entry):
+    """One platform's release kit, ``omnia-infer-<version>-<os>-<arch>.zip``: omnia-infer's own
+    wheel, every ``Bundled`` row that names it, and a ``bundle.json`` of their sha256s. It
+    carries no sha256 of its own: it holds the wheel these pins are generated into, so its
+    bytes cannot be known here; the runtime verifies each member it takes (D39)."""
+
+    kind: ClassVar[str] = "bundle"
+    id: str
+    url: str
+    #: The omnia-infer release it is published at.
+    version: str
+    #: The one ``<os>-<arch>`` it is for.
+    platform: str
+    used_by: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_references(self.used_by)
+        if split_platform(self.platform)[2] != "cpu" or self.platform.count("-") != 1:
+            raise ManifestError(f"platform {self.platform!r} is one <os>-<arch>, no accelerator")
+        if not self.version:
+            raise ManifestError("version is missing")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -316,7 +374,7 @@ class WeightsRow(Entry):
 
 #: Every table, in the order rows of different kinds are listed.
 KINDS: tuple[type[Entry], ...] = (ToolRow, PythonBuild, LockRow, BinaryArchive, WheelFile,
-                                  ArtifactFile, SourceTarball, WeightsRow)
+                                  ArtifactFile, BundleRow, SourceTarball, WeightsRow)
 
 
 class _Rows:
@@ -380,6 +438,35 @@ class Manifest:
                 raise ManifestError(f"{entry.ref}: the id {entry.id!r} is used twice")
             seen[entry.id] = entry
         self._entries = entries
+        self._check_bundles()
+
+    def _check_bundles(self) -> None:
+        """Each bundled file names a ``[[bundle]]`` row of its platform, at its own path."""
+        bundles = {row.id: row for row in self.of_kind(BundleRow)}
+        paths: set[tuple[str, str]] = set()
+        for entry in self._entries:
+            if not isinstance(entry, Bundled) or not entry.bundle:
+                continue
+            bundle = bundles.get(entry.bundle)
+            if bundle is None:
+                raise ManifestError(f"{entry.ref}: bundle {entry.bundle!r} names no [[bundle]]")
+            if not entry.platforms or any(
+                    "-".join(split_platform(platform)[:2]) != bundle.platform
+                    for platform in entry.platforms):
+                raise ManifestError(f"{entry.ref}: its platforms are not its bundle's "
+                                    f"{bundle.platform}")
+            if isinstance(entry, ArtifactFile) and entry.version not in ("", bundle.version):
+                raise ManifestError(f"{entry.ref}: version {entry.version} is not its bundle's "
+                                    f"{bundle.version}")
+            if (bundle.id, entry.path) in paths:
+                raise ManifestError(f"{entry.ref}: a second file at {entry.path} in {bundle.id}")
+            paths.add((bundle.id, entry.path))
+
+    def members(self, bundle: str) -> tuple[Bundled, ...]:
+        """The files that ship in the ``[[bundle]]`` row ``bundle``, by path."""
+        return tuple(sorted((entry for entry in self._entries
+                             if isinstance(entry, Bundled) and entry.bundle == bundle),
+                            key=lambda entry: entry.path))
 
     @classmethod
     def read(cls, path: Path) -> Manifest:

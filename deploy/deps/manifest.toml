@@ -2,9 +2,9 @@
 # from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
 # says what uses it. Nothing reads this file at run time: `omnia-infer deps generate` renders it
 # into inference/engines/pins.py, inference/catalog/entries/weights.py and workers/tts/pins.py,
-# and scripts/lock_engines.py compiles the [[lock]] rows into inference/engines/locks/.
+# and scripts/deps/lock_engines.py compiles the [[lock]] rows into inference/engines/locks/.
 #
-# Bump a pin: edit its row; for a lock, run `python scripts/lock_engines.py <engine>` (with the
+# Bump a pin: edit its row; for a lock, run `python -m scripts.deps.lock_engines <engine>` (with the
 # [[tool]] uv below); then `omnia-infer deps generate`, and `omnia-infer deps check` must pass.
 # `omnia-infer deps impact <name>` says what the bump touches. CONTRIBUTING "Dependencies" has
 # the schema.
@@ -32,19 +32,19 @@ used_by = ["ci:locks"]
 [[tool]]
 id = "rust"
 version = "1.100.1"
-used_by = ["ci:kv-native"]
+used_by = ["ci:native"]
 
 [[tool]]
 id = "maturin"
 version = "1.16.0"
-used_by = ["ci:kv-native"]
+used_by = ["ci:native"]
 
 # The Go that builds the native gateway worker (native/go/gateway-worker, D44) byte for byte:
 # its release binaries' sha256s below hold only for this exact toolchain.
 [[tool]]
 id = "go"
 version = "1.27.5"
-used_by = ["ci:go-gateway"]
+used_by = ["ci:native"]
 
 # ---- python-build-standalone: one build per (minor, target) ----
 # An engine's venv is provisioned from one of these when no host interpreter in its range is
@@ -165,7 +165,7 @@ target = "macos-arm64"
 python = "3.13"
 roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "c2dedf7c807f04e48ebed50e0d67b7f144b8084080be42e1ee7e26a5c38efc0c"
+lock_sha256 = "a59fe4b2db2b001d0ea51934fbefab12f3a2068f68cbc242a66c203e732e7743"
 used_by = ["engine:faster_whisper"]
 
 [[lock]]
@@ -174,7 +174,7 @@ target = "windows-x86_64"
 python = "3.13"
 roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "ee0a805b8a5ec67085aa75e8d567bf8422ea4c7c9b988cc92929526c32579f0d"
+lock_sha256 = "86686ee4473d424b4a713c9d24b9429fe8801ac80cfffec5ef253d8f826329b9"
 used_by = ["engine:faster_whisper"]
 
 [[lock]]
@@ -183,7 +183,7 @@ target = "linux-x86_64"
 python = "3.13"
 roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "2b76ba1896da1050b5fa019346b6aa88efb30f8bf16f89763ac28b15a4c657ce"
+lock_sha256 = "2be4a5a7c997ff9087c8e0d70d905d97452182d28ffb9b49253b8b311177a6f5"
 used_by = ["engine:faster_whisper"]
 
 [[lock]]
@@ -192,7 +192,7 @@ target = "windows-x86_64-cuda"
 python = "3.13"
 roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "ee0a805b8a5ec67085aa75e8d567bf8422ea4c7c9b988cc92929526c32579f0d"
+lock_sha256 = "86686ee4473d424b4a713c9d24b9429fe8801ac80cfffec5ef253d8f826329b9"
 used_by = ["engine:faster_whisper"]
 
 [[lock]]
@@ -201,7 +201,7 @@ target = "linux-x86_64-cuda"
 python = "3.13"
 roots = ["faster-whisper>=1.1,<2", "ctranslate2>=4.7,<5", "av"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "2b76ba1896da1050b5fa019346b6aa88efb30f8bf16f89763ac28b15a4c657ce"
+lock_sha256 = "2be4a5a7c997ff9087c8e0d70d905d97452182d28ffb9b49253b8b311177a6f5"
 used_by = ["engine:faster_whisper"]
 
 [[lock]]
@@ -210,7 +210,7 @@ target = "macos-arm64"
 python = "3.13"
 roots = ["piper-tts", "onnxruntime"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "c9cd879c526e45d1f1d517159e28a46231ef7f39de8670970a9eeb96f8214c79"
+lock_sha256 = "cac67314a897fe962c32837e9384c329348630b421642dd87757b079e10a976b"
 used_by = ["engine:piper"]
 
 [[lock]]
@@ -219,7 +219,7 @@ target = "windows-x86_64"
 python = "3.13"
 roots = ["piper-tts", "onnxruntime"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "f79b8d9bd1ec2af93e1943e1b89bf80c93b17bdfd8beceb172d47b5fd6e49314"
+lock_sha256 = "0eb642ec8fcf3e120d9aeeaa666038dd8bc5e56ddfee6b993348873e3f7c41b2"
 used_by = ["engine:piper"]
 
 [[lock]]
@@ -228,7 +228,7 @@ target = "linux-x86_64"
 python = "3.13"
 roots = ["piper-tts", "onnxruntime"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "f79b8d9bd1ec2af93e1943e1b89bf80c93b17bdfd8beceb172d47b5fd6e49314"
+lock_sha256 = "0eb642ec8fcf3e120d9aeeaa666038dd8bc5e56ddfee6b993348873e3f7c41b2"
 used_by = ["engine:piper"]
 
 [[lock]]
@@ -237,7 +237,7 @@ target = "macos-arm64"
 python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "8ec5eebdb83f1bb17ecd55a433db7664d22b6690ef9f4e12d0f330e354a2ed6a"
+lock_sha256 = "5d859c0b49aacd11c6a178c48679ff74f65d7a7d5f2d0fc970d90ae41e54f2f8"
 used_by = ["engine:sentence_onnx"]
 
 [[lock]]
@@ -246,7 +246,7 @@ target = "windows-x86_64"
 python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "eb47debf4e21ce601d419f30623de051fff627b4e2f083d128ef31dde1c028f0"
+lock_sha256 = "fa99448898aa64567855db94080cd98e019b1da0c5848306b2a0312a058001c4"
 used_by = ["engine:sentence_onnx"]
 
 [[lock]]
@@ -255,7 +255,7 @@ target = "linux-x86_64"
 python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "1429819c5bced8acccd311c28f7aee49ff8a2dd7b2be800d11314881d919c488"
+lock_sha256 = "e44c35a66f6f65f142d561c9d036b5c16253e8425eb33f681547bd1e240ea719"
 used_by = ["engine:sentence_onnx"]
 
 # Unconstrained: the resolver picks the newest mlx-lm whose own mlx pin has a wheel for this
@@ -267,7 +267,7 @@ target = "macos-arm64-metal"
 python = "3.13"
 roots = ["mlx-lm"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "facc64bb619811e5a9149b07fb25c22f925bc59f59f68f393af8394d986f3756"
+lock_sha256 = "c50dd10aa2d10c503650c60e52de3c09e9e814239f4c5e1374b478482531f317"
 used_by = ["engine:mlx", "test:extensions/mlx/tests"]
 
 # mlx-whisper names torch only for its weight converter, never on the transcription path (0.20):
@@ -279,10 +279,10 @@ python = "3.13"
 roots = ["mlx-whisper", "av"]
 no_emit = ["torch", "jinja2", "markupsafe", "networkx", "sympy", "mpmath", "setuptools"]
 exclude_newer = "2026-12-13T11:51:12Z"
-lock_sha256 = "c23ed1fb76e39022f63eae1ddd490c9b1302759e54eb62b8cb694b0f392b47dc"
+lock_sha256 = "791296cf1c67736d24a04aae39bae95a083f74ac0643a9d6657726981308ae61"
 used_by = ["engine:mlx_whisper"]
 
-# The CUDA wheel index the reference deployment's driver takes (scripts/install.sh has the
+# The CUDA wheel index the reference deployment's driver takes (scripts/server/install.sh has the
 # vLLM/torch/CUDA combination this pins).
 [[lock]]
 engine = "vllm"
@@ -291,7 +291,7 @@ python = "3.12"
 roots = ["torch==2.9.1", "vllm==0.16.0"]
 extra_index = "https://download.pytorch.org/whl/cu126"
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "abe7ffde5f4f477595fd4d7371d45dd3c40cfbe66df182468b529d7719d45e46"
+lock_sha256 = "b7260a3c0f00e62e98899179a224d8f58a34ea5cdf6609873837357c8e486231"
 used_by = ["engine:vllm"]
 
 # Python 3.12: kokoro's own ceiling (< 3.13).
@@ -301,7 +301,7 @@ target = "macos-arm64"
 python = "3.12"
 roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "588679cad0b8597d48f41f220d826ad8172178340d26a7c1d562957ff32d1631"
+lock_sha256 = "a5bf37199c1deb971ffcda765ac1a30adc2180fbb25603ae2d1d3caa8b469d6f"
 used_by = ["engine:kokoro"]
 
 [[lock]]
@@ -311,7 +311,7 @@ python = "3.12"
 roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
 extra_index = "https://download.pytorch.org/whl/cpu"
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "fbe7459b353c6510bd7009aab1970a4f31c5a7e8ec352679ba285edd2f2f7169"
+lock_sha256 = "5c71a7b2dacae7e17c4b17780e838ce3f080ba84281d172b2e52e2408a70e8dc"
 used_by = ["engine:kokoro"]
 
 [[lock]]
@@ -321,7 +321,7 @@ python = "3.12"
 roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
 extra_index = "https://download.pytorch.org/whl/cpu"
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "31fc7bbab97e171565e13abe09cb48c61447d21f61ec2c018dca9797c0fcaa92"
+lock_sha256 = "ff09d6cb833890bd0f723e1ef3cac753ba8c1a63930fd10e836e09e8f8a21597"
 used_by = ["engine:kokoro"]
 
 [[lock]]
@@ -330,7 +330,7 @@ target = "macos-arm64-metal"
 python = "3.12"
 roots = ["torch", "kokoro", "misaki[en]", "espeakng-loader"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "588679cad0b8597d48f41f220d826ad8172178340d26a7c1d562957ff32d1631"
+lock_sha256 = "a5bf37199c1deb971ffcda765ac1a30adc2180fbb25603ae2d1d3caa8b469d6f"
 used_by = ["engine:kokoro"]
 
 [[lock]]
@@ -340,7 +340,7 @@ python = "3.12"
 roots = ["torch==2.9.1", "kokoro", "misaki[en]", "espeakng-loader"]
 extra_index = "https://download.pytorch.org/whl/cu126"
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "51917cee0791f0c38432c73e0f9baa9aaa3b646e63b85a0c21f5a9c711323801"
+lock_sha256 = "05d7824b320371ab0db8ea54c1e14b0e993e19abbced30f481833b12bba14824"
 used_by = ["engine:kokoro"]
 
 [[lock]]
@@ -350,7 +350,7 @@ python = "3.12"
 roots = ["torch==2.9.1", "kokoro", "misaki[en]", "espeakng-loader"]
 extra_index = "https://download.pytorch.org/whl/cu126"
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "763e263abd8734fb78df611b43bda6cf645dcdde3e216da1d9075ef20ac005c2"
+lock_sha256 = "30263c1c690e8f2ceb728d45d892572aa2a2c9a50cc44b178f4f5e4503af81bd"
 used_by = ["engine:kokoro"]
 
 [[lock]]
@@ -360,7 +360,7 @@ python = "3.13"
 roots = ["torch==2.9.1", "diffusers==0.35.1", "transformers==4.57.*", "huggingface-hub==0.36.*", "accelerate", "safetensors", "pillow"]
 extra_index = "https://download.pytorch.org/whl/cu126"
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "3425cd191a81a56c7c0f4a72c881435135e6428bedf7e71d49e32282482cc360"
+lock_sha256 = "432a0bfd25bc4b90138bad66c281b73151057036b4c2af9b628d87ffb9926d66"
 used_by = ["engine:diffusers"]
 
 [[lock]]
@@ -370,7 +370,7 @@ python = "3.13"
 roots = ["torch==2.9.1", "diffusers==0.35.1", "transformers==4.57.*", "huggingface-hub==0.36.*", "accelerate", "safetensors", "pillow"]
 extra_index = "https://download.pytorch.org/whl/cu126"
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "28b66e36385837f7b6be420297c35a908f3f269507606bfe77426f359b5c984b"
+lock_sha256 = "515c51b1e4df0e39f4401aedeb447b5e74014d3e95d19d39fc21b79d3c12766d"
 used_by = ["engine:diffusers"]
 
 [[lock]]
@@ -379,7 +379,7 @@ target = "macos-arm64-metal"
 python = "3.13"
 roots = ["torch", "diffusers==0.35.1", "transformers==4.57.*", "huggingface-hub==0.36.*", "accelerate", "safetensors", "pillow"]
 exclude_newer = "2026-12-06T20:16:50Z"
-lock_sha256 = "e2286ea6ee5c4f1739fc2eb4244c00fbd5e0eb1a0cf8f645a4c0d0e10d46fcf7"
+lock_sha256 = "661cdd497f9783812e69b9d02e461446ccdcca8b14b631c531077f0db3770eaa"
 used_by = ["engine:diffusers"]
 
 # ---- upstream binaries: llama.cpp b12977 ----
@@ -473,49 +473,82 @@ sha256 = "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af"
 platforms = ["windows-x86_64-cuda"]
 used_by = ["engine:llamacpp", "engine:faster_whisper"]
 
+# ---- release kits: one zip per platform and release (D39) ----
+# omnia-infer-<version>-<os>-<arch>.zip, the only files a release attaches (with SHA256SUMS):
+# omnia-infer's own wheel, every row below whose `bundle` names the kit (at its `path`) and a
+# bundle.json of their sha256s, built by release.yml's bundles job (python -m scripts.ci.native
+# bundles), which refuses a member that is not its row's. A kit has no sha256 here: it holds the
+# wheel these pins are rendered into. The runtime takes a member from it (BundleFetcher) and
+# verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
+
+[[bundle]]
+id = "omnia-infer-1.1.0-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-linux-x86_64.zip"
+version = "1.1.0"
+platform = "linux-x86_64"
+used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+
+[[bundle]]
+id = "omnia-infer-1.1.0-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"
+version = "1.1.0"
+platform = "macos-arm64"
+used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+
+[[bundle]]
+id = "omnia-infer-1.1.0-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia-infer-1.1.0-windows-x86_64.zip"
+version = "1.1.0"
+platform = "windows-x86_64"
+used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+
 # ---- our own binaries: the native gateway worker (D44), one per platform and release ----
-# Built at the release tag from native/go/gateway-worker with the [[tool]] go above:
+# Built from native/go/gateway-worker with the [[tool]] go above:
 # CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-buildid= -X main.Version=<version>"
 # gives the same bytes on any host, so the sizes and sha256s are known before the release
-# publishes them (scripts/build_gateway_worker.py --print <version> writes these rows; CI's
-# go-gateway job rebuilds and checks them, the release workflow refuses a mismatch). A worker
-# reports its supervisor's exact version: the rows move with every release.
+# publishes them, each in its platform's kit (scripts/build/gateway_worker.py --print <version>
+# writes these rows; CI's Native job rebuilds and checks them, the release refuses a mismatch).
+# A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
 id = "gateway-worker-1.1.0-darwin-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/gateway-worker-1.1.0-darwin-arm64"
 size = 10996130
 sha256 = "693f75b61bc68cb81362837b8b70350979eac7ea3a5cffd3b16389203f5a28db"
 source = "native/go/gateway-worker"
 version = "1.1.0"
 platforms = ["macos-arm64"]
-used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:go-gateway"]
+bundle = "omnia-infer-1.1.0-macos-arm64"
+path = "bin/gateway-worker-1.1.0-darwin-arm64"
+used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.1.0-linux-amd64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/gateway-worker-1.1.0-linux-amd64"
 size = 11501742
 sha256 = "49675ce7684f9fe5985c527995c072154f760a907a5d05b5a90be1756440f443"
 source = "native/go/gateway-worker"
 version = "1.1.0"
 platforms = ["linux-x86_64"]
-used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:go-gateway"]
+bundle = "omnia-infer-1.1.0-linux-x86_64"
+path = "bin/gateway-worker-1.1.0-linux-amd64"
+used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.1.0-windows-amd64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/gateway-worker-1.1.0-windows-amd64.exe"
 size = 11663872
 sha256 = "f673c7ca53c28d1c90e459e981b9c6604bdc3984e20299aa08c85f797a3922f2"
 source = "native/go/gateway-worker"
 version = "1.1.0"
 platforms = ["windows-x86_64"]
-used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:go-gateway"]
+bundle = "omnia-infer-1.1.0-windows-x86_64"
+path = "bin/gateway-worker-1.1.0-windows-amd64.exe"
+used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
-# Built from this repository by scripts/build_wheels.py (reproducible: the size and sha256 are
-# the build's, and CI's kernels job rebuilds and compares them), attached to the release the URL
-# names, and installed into an engine's venv after its lock (--no-deps --require-hashes). A
-# change to a wheel's sources changes its sha256: the URL then names the release that ships it.
+# Built from this repository by scripts/build/wheels.py (reproducible: the size and sha256 are
+# the build's, and CI's Native job rebuilds and compares them), shipped in their platform's kit
+# (`bundle`, at `path`), and installed into an engine's venv after its lock (--no-deps
+# --require-hashes). A change to a wheel's sources changes its sha256: its `bundle` then names
+# the release that ships it.
 # A model turns an extension on through its catalog variant's `extensions`. tested_with is what
 # an extension's version guard admits; the engine's locks must pin exactly that.
 
@@ -523,26 +556,28 @@ used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci
 id = "omnia-kernels"
 origin = "ours"
 version = "1.1.0"
-source = "kernels"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_kernels-1.1.0-py3-none-any.whl"
+source = "extensions/kernels"
 size = 23717
 sha256 = "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922"
 install_into = ["engine:mlx"]
+bundle = "omnia-infer-1.1.0-macos-arm64"
+path = "wheels/omnia_kernels-1.1.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
-used_by = ["test:kernels", "ci:kernels"]
+used_by = ["test:extensions/kernels", "ci:native"]
 
 [[wheel]]
 id = "omnia-ext-mlx"
 origin = "ours"
 version = "1.1.0"
 source = "extensions/mlx"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_ext_mlx-1.1.0-py3-none-any.whl"
 size = 14798
 sha256 = "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914"
 install_into = ["engine:mlx"]
+bundle = "omnia-infer-1.1.0-macos-arm64"
+path = "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
-used_by = ["test:extensions/mlx/tests", "ci:kernels"]
+used_by = ["test:extensions/mlx/tests", "ci:native"]
 
 # A skeleton: Linux CUDA only, never installed (enabled = false) until an op has a CUDA
 # implementation; vLLM then runs its stock build.
@@ -551,14 +586,15 @@ id = "omnia-ext-vllm"
 origin = "ours"
 version = "1.1.0"
 source = "extensions/vllm"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/omnia_ext_vllm-1.1.0-py3-none-any.whl"
 size = 7928
 sha256 = "1136a8b8caeb68f20689fa812362fec04d426064b2937d66faac0eb4ea62062a"
 install_into = ["engine:vllm"]
+bundle = "omnia-infer-1.1.0-linux-x86_64"
+path = "wheels/omnia_ext_vllm-1.1.0-py3-none-any.whl"
 platforms = ["linux-x86_64-cuda"]
 enabled = false
 tested_with = ["vllm==0.16.0"]
-used_by = ["test:extensions/vllm/tests", "ci:kernels"]
+used_by = ["test:extensions/vllm/tests", "ci:native"]
 
 # ---- model weights: one row per catalog variant, <model id>/<format> ----
 # Every Hugging Face file is pinned at a commit read from the HF API (§7), never a branch; a

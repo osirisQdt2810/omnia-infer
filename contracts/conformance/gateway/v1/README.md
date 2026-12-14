@@ -33,7 +33,7 @@ the supervisor keying prompts with the synthetic byte-level tokenizer of
 `tests/fakes/tokenizer_files.py` (`admit_with_prompt.jsonl`: `predicted_tokens` shows it keyed).
 
 **HTTP transcripts (1.1, D44).** `http/<session>.jsonl` pins what a client sees from any worker:
-recorded through the Python worker (`scripts/record_gateway_http.py`), replayed against another
+recorded through the Python worker (`scripts/contracts/record_gateway_http.py`), replayed against another
 by `tests/contracts/test_gateway_http_swap.py`. The first line is the setup (the home's
 `config.toml`, the pools by model with how each replica answers, the tokens by name); each next
 line is a request (its token by name, `"wrong"` for a wrong one; a JSON `body`, a `body_text` or

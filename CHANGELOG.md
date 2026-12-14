@@ -38,9 +38,9 @@
   Rust when the wheel imports, else Python; `rust` without it warns and runs Python).
 - **`omnia_infer_kv_implementation_info{implementation}`**: `rust` or `python`, the KV keys and
   index the process runs.
-- **CI:** a `kv-native` job (the crate's fmt, clippy and tests; the KV tests on the native wheel
-  and on the fallback, on Linux, macOS and Windows); `kv-wheels.yml` publishes the wheels on a
-  `kv-keys-v*` tag.
+- **CI:** a `native/rust/kv-keys` module of the `Native` job (the crate's fmt, clippy and
+  tests; the KV tests on the native wheel and on the fallback, on Linux, macOS and Windows);
+  `kv-wheels.yml` publishes the wheels on a `kv-keys-v*` tag.
 - **A native gateway worker** (architecture D44): `[gateway] worker = "go"` (default `"python"`)
   runs `native/go/gateway-worker`, a gateway worker written from `omnia.gateway.v1` and its
   `PROCESS.md` in Go's standard library, in place of the Python workers, with no change on the
@@ -51,7 +51,7 @@
   falls back to the Python workers with one warning. On Windows every native worker accepts on
   the shared socket (the Python workers' one-acceptor limit, Q17, does not apply).
 - **HTTP transcript vectors** (`contracts/conformance/gateway/v1/http/`, recorded through the
-  Python worker by `scripts/record_gateway_http.py`) and **metrics parity**: what a client sees,
+  Python worker by `scripts/contracts/record_gateway_http.py`) and **metrics parity**: what a client sees,
   and the families and labels a worker reports, the same from any worker
   (`tests/contracts/test_gateway_http_swap.py`, `test_gateway_metrics_parity.py`).
 - **`OMNIA_INFER_GATEWAY_WORKER=python|go`**, which wins over `[gateway] worker` for one run
@@ -59,10 +59,10 @@
 - **Metrics:** `omnia_infer_gateway_worker_info{implementation,version}` (the workers of each
   kind) and `omnia_infer_gateway_unread_prompts_total` (requests a native worker sent with no
   routing digest; always 0 for the Python workers), with gateway workers only.
-- **CI:** a `go-gateway` job on Linux, macOS and Windows (gofmt, go vet, the Go tests, the
-  gateway suites against the binary, and on Linux every pinned binary rebuilt and checked), in
-  the merge gate; `release.yml` rebuilds the binaries at a tag and publishes them only when each
-  matches its row (`scripts/build_gateway_worker.py`).
+- **CI:** a `native/go/gateway-worker` module of the `Native` job on Linux, macOS and Windows
+  (gofmt, go vet, the Go tests, the gateway suites against the binary, and on Linux every
+  pinned binary rebuilt and checked), in the merge gate; `release.yml` rebuilds the binaries at
+  a tag and publishes them only when each matches its row (`scripts/build/gateway_worker.py`).
 - **`kernels/` and `extensions/<engine>/`** (architecture D41): the op library, built as the
   pure-Python wheel `omnia-kernels` (a strict registry of `ops/<op>/op.toml`, a dispatcher that
   picks an implementation per device, dtype and shape and logs why each other one was rejected,
@@ -82,20 +82,43 @@
 - **The manifest** renders our wheels (`EXTENSIONS`, by engine), artifacts and source tarballs
   into `inference/engines/pins.py`, a wheel's `tested_with` into its package's `tested.py`
   (checked against the engine's locks), and MiniLM's pins into `workers/embeddings/pins.py`.
-- **`scripts/build_wheels.py`** builds our wheels reproducibly and compares them with their rows;
-  CI's `kernels` job runs the op and extension tests and that comparison, and `release.yml`
+- **`scripts/build/wheels.py`** builds our wheels reproducibly and compares them with their rows;
+  CI's `Native` job runs the op and extension tests and that comparison, and `release.yml`
   attaches the wheels to a tag's release. `OMNIA_INFER_ARTIFACTS_DIR` (development only) makes
   `prepare` take unreleased wheels from a folder, by name and pinned sha256.
 
 ### Changed
 
+- **Releases are one kit per platform** (architecture D39): a `v<version>` tag attaches
+  `omnia-infer-<version>-<os>-<arch>.zip` for macOS arm64, Linux x86-64 and Windows x86-64
+  (omnia-infer's own wheel, that platform's gateway worker and our wheels, a `bundle.json` of
+  their sha256s) and `SHA256SUMS`, and nothing else. The manifest pins each kit (`[[bundle]]`)
+  and each member by its path and sha256; the gateway worker and the extension wheels are taken
+  from the kit, fetched once per version into `<home>/bin/native/<version>/`, each member
+  verified (`BundleFetcher`); `OMNIA_INFER_ARTIFACTS_DIR` may hold the kit itself, a complete
+  offline install of omnia-infer (`pip install` of its inner wheel). One `release.yml` builds
+  everything from the modules' `ci.toml` `[release]` tables; `kv-wheels.yml` is gone (the
+  omnia-infer-kv wheels release on `kv-keys-v*` from `release.yml`, to PyPI).
+- **`kernels/` is `extensions/kernels/`**, beside the engines' extensions; the wheels' bytes are
+  unchanged.
+- **`scripts/` is a package grouped by job**, each tool run as `python -m scripts.<group>.<tool>`:
+  `build/` (`gateway_worker`, `wheels`, `bundle`), `deps/` (`lock_engines`), `contracts/`,
+  `ci/` (`native`, `private_denylist`) and `server/` (`install.sh`, `run.sh`, `smoke_test.sh`,
+  `generate_auth_token`); the guides name the new paths, and each lock's header its new command.
+- **CI:** one `Native (<os>)` job per OS (ubuntu, macos, windows) runs every native module,
+  replacing the per-module jobs (KV keys ×3, Go gateway worker ×3, kernels and extensions ×2):
+  each module declares its toolchain, OSes, commands and paths in a `ci.toml` beside its
+  sources, `python -m scripts.ci.native` discovers them and runs those the Test plan marks as
+  affected, one log group and summary row each, and Rust or Go is set up only when needed. A new
+  native module is a descriptor, with no workflow edit. The Go reference agent's checks run in
+  the `Contracts` job.
 - `serve` warns once when the gateway worker `"go"` meets one gateway process (there is no worker
   to replace). Internally the multi-process gateway depends only on a `GatewayWorker` ABC
   (`PythonGatewayWorker`, `GoGatewayWorker`), chosen once by `GatewayWorkerSelector`.
 - The llama.cpp archives, cuBLAS wheels and python-build-standalone builds
   (`inference/engines/pins.py`), the catalog's weights (`inference/catalog/entries/weights.py`)
   and the Kokoro worker's tables (`workers/tts/pins.py`) are generated from the manifest;
-  `scripts/lock_engines.py` compiles each lock from its `[[lock]]` row, with the row's
+  `scripts/deps/lock_engines.py` compiles each lock from its `[[lock]]` row, with the row's
   `--exclude-newer`, and gains `--check`. faster-whisper's copy of the cuBLAS pins is gone: it
   reads llama.cpp's.
 - A text model's `viable` is computed: it fits and its estimated speed here is at least 5

@@ -1,0 +1,65 @@
+# The Native (<os>) CI job's descriptor (scripts/ci/native, docs/architecture.md D39, D43): the
+# KV block keys and prefix index in Rust, the omnia-infer-kv abi3 wheel, on every OS a server
+# runs on. The crate is formatted, linted and tested (its own kv.v1 vector replay), the wheel
+# built and installed, then the KV tests run twice: on the native module (its differential tests
+# against the Python oracle among them) and with OMNIA_INFER_KV_KEYS=python on the pure-Python
+# fallback. The toolchain (set up by the job) and maturin are the manifest's [[tool]] rows.
+toolchain = "rust"
+os = ["ubuntu", "macos", "windows"]
+# Besides the crate: the Python side the KV tests reach through KvKeysSelector, those tests, the
+# kv.v1 vectors and the pins. The same tests run on the Python fallback in every Tests leg, so a
+# change elsewhere is caught there.
+paths = [
+    "src/omnia_infer/core/kv_keys/**",
+    "src/omnia_infer/inference/engines/kv/**",
+    "src/omnia_infer/inference/serving/**",
+    "src/omnia_infer/inference/agents/**",
+    "src/omnia_infer/envs.py",
+    "contracts/conformance/kv/**",
+    "tests/core/kv_keys/**",
+    "tests/inference/engines/kv/**",
+    "tests/inference/serving/**",
+    "tests/inference/agents/**",
+    "tests/contracts/test_kv_vectors.py",
+    "tests/test_envs.py",
+    "deploy/deps/manifest.toml",
+]
+
+[env]
+KV_TESTS = """tests/contracts/test_kv_vectors.py tests/inference/engines/kv \
+tests/inference/serving/routing tests/inference/agents tests/core/kv_keys tests/test_envs.py \
+tests/inference/serving/test_kv_feed.py"""
+
+[commands]
+setup = ['cd "$REPO" && pip install "maturin==$(omnia-infer deps show tool:maturin --field version)"']
+format = ["cargo fmt --check"]
+lint = [
+    "cargo clippy --all-targets -- -D warnings",
+    "cargo clippy --all-targets --features python -- -D warnings",
+]
+test = ["cargo test"]
+build = [
+    """rm -rf target/ci-wheel
+maturin build --release -o target/ci-wheel
+pip install target/ci-wheel/*.whl
+python -c "from omnia_infer.core.kv_keys import KvKeysSelector; assert KvKeysSelector.implementation() == 'rust'"
+""",
+]
+check = [
+    'cd "$REPO" && python -m pytest -q $KV_TESTS',
+    'cd "$REPO" && OMNIA_INFER_KV_KEYS=python python -m pytest -q $KV_TESTS',
+]
+
+# release.yml: its own version (pyproject.toml, Cargo.toml), so it is released alone on a
+# kv-keys-v<version> tag: one abi3 wheel per platform a server runs on and the sdist, to PyPI by
+# trusted publishing. The manifest's [[wheel]] rows take each file's sha256 from that run's log;
+# a row naming a kit (`bundle`, with the PyPI `url`) then puts the wheel in the kits too.
+[release.pypi]
+builder = "maturin"
+tag = "kv-keys"
+sdist = true
+targets = [
+    { os = "macos", target = "aarch64-apple-darwin" },
+    { os = "ubuntu", target = "x86_64-unknown-linux-gnu", manylinux = "2_28" },
+    { os = "windows", target = "x86_64-pc-windows-msvc" },
+]

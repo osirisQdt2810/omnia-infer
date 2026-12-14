@@ -3,12 +3,14 @@
 CUDA libraries (upstream ``[[wheel]]`` rows), the python-build-standalone builds
 (``[[python]]``), our own wheels by the engine they are installed into (enabled ``[[wheel]]``
 rows of origin ``ours``), the native gateway worker's binaries and our other artifacts
-(``[[artifact]]``, 1.1) and the source tarballs (``[[source]]``).
+(``[[artifact]]``, 1.1), the release kits they ship in (``[[bundle]]``) and the source
+tarballs (``[[source]]``).
 
     BINARIES        id -> BinaryRequirement
     GPU_LIBS        id -> GpuLibsRequirement
     PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
-    GATEWAY_WORKER  platform (<os>-<arch>) -> PinnedArtifact
+    BUNDLES         id -> PinnedBundle, one platform's release kit
+    GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember
     EXTENSIONS      engine -> its ExtensionRequirements, by id
     ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
     SOURCES         id -> (url, size, sha256)
@@ -21,9 +23,10 @@ from typing import Mapping
 
 from omnia_infer.inference.engines.requirements import (
     BinaryRequirement,
+    BundleMember,
     ExtensionRequirement,
     GpuLibsRequirement,
-    PinnedArtifact,
+    PinnedBundle,
 )
 
 BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({
@@ -146,44 +149,59 @@ PYTHON_BUILDS: Mapping[tuple[int, int], tuple[str, Mapping[str, tuple[str, int, 
     })
 )
 
-GATEWAY_WORKER: Mapping[str, PinnedArtifact] = MappingProxyType({
-    "linux-x86_64":
-        PinnedArtifact(
+BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({
+    "omnia-infer-1.1.0-linux-x86_64":
+        PinnedBundle(
             "1.1.0",
             "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
-            "gateway-worker-1.1.0-linux-amd64",
+            "omnia-infer-1.1.0-linux-x86_64.zip"),
+    "omnia-infer-1.1.0-macos-arm64":
+        PinnedBundle(
+            "1.1.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
+            "omnia-infer-1.1.0-macos-arm64.zip"),
+    "omnia-infer-1.1.0-windows-x86_64":
+        PinnedBundle(
+            "1.1.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
+            "omnia-infer-1.1.0-windows-x86_64.zip"),
+})
+
+GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({
+    "linux-x86_64":
+        BundleMember(
+            BUNDLES["omnia-infer-1.1.0-linux-x86_64"],
+            "bin/gateway-worker-1.1.0-linux-amd64",
             "49675ce7684f9fe5985c527995c072154f760a907a5d05b5a90be1756440f443",
             11501742),
     "macos-arm64":
-        PinnedArtifact(
-            "1.1.0",
-            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
-            "gateway-worker-1.1.0-darwin-arm64",
+        BundleMember(
+            BUNDLES["omnia-infer-1.1.0-macos-arm64"],
+            "bin/gateway-worker-1.1.0-darwin-arm64",
             "693f75b61bc68cb81362837b8b70350979eac7ea3a5cffd3b16389203f5a28db",
             10996130),
     "windows-x86_64":
-        PinnedArtifact(
-            "1.1.0",
-            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
-            "gateway-worker-1.1.0-windows-amd64.exe",
+        BundleMember(
+            BUNDLES["omnia-infer-1.1.0-windows-x86_64"],
+            "bin/gateway-worker-1.1.0-windows-amd64.exe",
             "f673c7ca53c28d1c90e459e981b9c6604bdc3984e20299aa08c85f797a3922f2",
             11663872),
 })
 
 EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = MappingProxyType({
     "mlx": (
-        ExtensionRequirement(
-            "omnia-ext-mlx",
-            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
-            "omnia_ext_mlx-1.1.0-py3-none-any.whl",
-            "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
-            14798),
-        ExtensionRequirement(
-            "omnia-kernels",
-            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.0/"
-            "omnia_kernels-1.1.0-py3-none-any.whl",
-            "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
-            23717),
+        ExtensionRequirement("omnia-ext-mlx",
+            BundleMember(
+                BUNDLES["omnia-infer-1.1.0-macos-arm64"],
+                "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
+                "f4088bc858cb827ea1c7c76b33625cafe5834089e67af54508a472f5ff4f5914",
+                14798)),
+        ExtensionRequirement("omnia-kernels",
+            BundleMember(
+                BUNDLES["omnia-infer-1.1.0-macos-arm64"],
+                "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
+                "68753405e7d943785fdfbe1defa301dd002f4e5b9a40a2a8b69f21153f179922",
+                23717)),
     ),
 })
 

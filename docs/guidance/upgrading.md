@@ -21,7 +21,7 @@ updated. Your models and settings stay.
 ## One server
 
 1. Get the new version in the server's folder (`git pull`, or the release you install from), then
-   run `scripts/install.sh` again: it updates the server's own packages.
+   run `scripts/server/install.sh` again: it updates the server's own packages.
 2. Restart the service: `systemctl --user restart omnia-infer`.
 
 Requests that are being answered when it stops finish first (the server stops taking new ones,
@@ -45,10 +45,10 @@ are replaced all at once instead, on a newly opened port: requests being answere
 connections waiting at that moment are reset and new ones wait a second or two.
 
 **With the native worker** (`[gateway] worker = "go"`): each release has its own worker, so the
-first start after an upgrade downloads the new one (about 11 MB) before the workers start; until it
-has it (a machine with no internet and no `OMNIA_INFER_ARTIFACTS_DIR` folder holding the new
-file), the server runs the Python workers and says why at start. To go back to the Python
-workers, remove the `worker` line and restart.
+first start after an upgrade downloads the new release kit (about 8 MB) and takes the worker from
+it before the workers start; until it has it (a machine with no internet and no
+`OMNIA_INFER_ARTIFACTS_DIR` folder holding the new kit), the server runs the Python workers and
+says why at start. To go back to the Python workers, remove the `worker` line and restart.
 
 ## A gateway and other GPU machines
 

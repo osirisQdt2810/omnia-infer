@@ -101,3 +101,13 @@ def test_choice_reads_the_knob_then_the_config(monkeypatch):
 def test_the_abc_cannot_be_built_without_an_executable():
     with pytest.raises(TypeError):
         GatewayWorker()  # type: ignore[abstract]
+
+
+def test_a_platform_with_no_release_kit_runs_python_after_one_warning(tmp_path, caplog):
+    unbundled = GatewayWorkerSelector(HomeLayout(tmp_path / "home"), "1.1.0", go=lambda: (
+        GoGatewayWorker(HomeLayout(tmp_path / "home"), "1.1.0", platform="linux-arm64")))
+    with caplog.at_level(logging.WARNING):
+        worker = unbundled.select(GO)
+    assert isinstance(worker, PythonGatewayWorker)
+    warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "linux-arm64" in warnings[0].getMessage()

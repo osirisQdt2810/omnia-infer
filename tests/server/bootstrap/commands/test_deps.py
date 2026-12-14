@@ -38,7 +38,7 @@ def test_check_passes_on_this_repository(capsys):
 def copy(tmp_path: Path) -> Path:
     """This repository's manifest, generated modules, locks and workflows, copied."""
     generated = PinsRenderer().generated_paths(Manifest.read(MANIFEST))
-    for rel in (Manifest.DEFAULT_PATH, *generated, ".github/workflows", "kernels", "extensions"):
+    for rel in (Manifest.DEFAULT_PATH, *generated, ".github/workflows", "extensions"):
         source, target = ROOT / rel, tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_dir():
@@ -51,7 +51,8 @@ def copy(tmp_path: Path) -> Path:
     shutil.copytree(ROOT / "tests/inference", tmp_path / "tests/inference",
                     ignore=shutil.ignore_patterns("__pycache__"))
     for rel in ("src/omnia_infer/inference/install/env/python_builds.py",
-                "src/omnia_infer/server/bootstrap/gateway/implementations/go.py"):
+                "src/omnia_infer/server/bootstrap/gateway/implementations/go.py",
+                "src/omnia_infer/inference/install/fetch/bundle.py"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, tmp_path / rel)
     return tmp_path

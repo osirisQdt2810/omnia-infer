@@ -5,7 +5,7 @@ learner's machine.
 ``viet_tts`` (a VCS install with no single resolvable hash, §7) and ``diffusers``' ROCm build are
 documented, deliberate exceptions, not gaps this test silently accepts by omission.
 
-Also here: every such lock was resolved by ``scripts/lock_engines.py`` for one exact Python
+Also here: every such lock was resolved by ``scripts/deps/lock_engines.py`` for one exact Python
 (its own manifest row — the lock's header carries only its reproduction command, never the
 machine that compiled it, so the manifest is the one remaining source of truth) — the engine
 must declare a ``PythonRequirement`` that THIS version satisfies and that neither neighbouring
@@ -91,7 +91,7 @@ _PYTHON_REQUIREMENTS = _python_requirement_by_combination()
 
 
 def _lock_python_version(key: _PythonLockKey) -> tuple[int, int]:
-    """The exact Python ``scripts/lock_engines.py`` resolved this lock for (never assumed)."""
+    """The exact Python ``scripts/deps/lock_engines.py`` resolved this lock for (never assumed)."""
     return lock_python_version(*key)
 
 
@@ -100,7 +100,7 @@ def test_a_lock_exists_for_every_available_pip_engine_mode(engine, os_name, arch
     key = (engine, os_name, arch, accelerator)
     if key in _KNOWN_GAPS:
         pytest.skip(_KNOWN_GAPS[key])
-    assert SELECTOR.exists(*key), f"no lock for {key}; run scripts/lock_engines.py {engine}"
+    assert SELECTOR.exists(*key), f"no lock for {key}; run scripts/deps/lock_engines.py {engine}"
 
 
 @pytest.mark.parametrize("engine, os_name, arch, accelerator", _every_pip_locked_combination())

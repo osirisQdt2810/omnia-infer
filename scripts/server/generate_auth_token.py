@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Issue, list and revoke access tokens — a shortcut for ``omnia-infer token``.
+
+    python -m scripts.server.generate_auth_token <name>           issue a token; printed ONCE
+    python -m scripts.server.generate_auth_token --list           live tokens (no secrets)
+    python -m scripts.server.generate_auth_token --revoke <name>  revoke it, from the next request
+
+Tokens live in the home's state/ (``--home`` or OMNIA_INFER_HOME; this checkout by default).
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from omnia_infer.cli import main  # noqa: E402
+
+
+def run() -> int:
+    parser = argparse.ArgumentParser(description="Issue, list and revoke gateway tokens.")
+    parser.add_argument("name", nargs="?")
+    parser.add_argument("--list", action="store_true")
+    parser.add_argument("--revoke", metavar="NAME")
+    parser.add_argument("-c", "--config")
+    args = parser.parse_args()
+    config = ["-c", args.config] if args.config else []
+    if args.list:
+        return main(["token", "list", *config])
+    if args.revoke:
+        return main(["token", "revoke", args.revoke, *config])
+    if not args.name:
+        parser.print_help()
+        return 2
+    return main(["token", "issue", args.name, *config])
+
+
+if __name__ == "__main__":
+    sys.exit(run())

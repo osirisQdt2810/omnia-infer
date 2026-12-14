@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 _ROOT = Path(__file__).resolve().parents[3]
-for folder in (_ROOT / "kernels" / "src", _ROOT / "extensions" / "mlx" / "src"):
+for folder in (_ROOT / "extensions" / "kernels" / "src", _ROOT / "extensions" / "mlx" / "src"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 

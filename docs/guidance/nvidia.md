@@ -14,7 +14,7 @@ needs if this machine has none.
 
 ## Set up
 
-1. Install: `scripts/install.sh`
+1. Install: `scripts/server/install.sh`
 2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
 3. See the GPUs it can use: `.venv/bin/omnia-infer devices`, and what it can run on them:
    `.venv/bin/omnia-infer models list`. Models share the GPU another model is already on, and
@@ -35,7 +35,7 @@ needs if this machine has none.
 
 ## Run
 
-To try it: `scripts/run.sh` (it serves on `http://127.0.0.1:8721`; `/health` there answers, with
+To try it: `scripts/server/run.sh` (it serves on `http://127.0.0.1:8721`; `/health` there answers, with
 no token, with `"status": "ok"` and the omnia-infer version).
 
 To keep it running in the background and start it with the machine:

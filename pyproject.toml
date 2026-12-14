@@ -44,7 +44,7 @@ version = { attr = "omnia_infer.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-# Every engine's checked-in pip lock (§2.6, scripts/lock_engines.py).
+# Every engine's checked-in pip lock (§2.6, scripts/deps/lock_engines.py).
 omnia_infer = ["inference/engines/locks/*/*.txt"]
 
 [tool.pytest.ini_options]

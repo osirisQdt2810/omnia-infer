@@ -20,6 +20,8 @@ from urllib.parse import unquote
 from omnia_infer.core.deps.manifest import (
     ArtifactFile,
     BinaryArchive,
+    Bundled,
+    BundleRow,
     Entry,
     Manifest,
     ManifestError,
@@ -124,7 +126,7 @@ class PinsRenderer:
         names the tests it reaches in its ``used_by``)."""
         paths: list[str] = []
         if isinstance(entry, (PythonBuild, BinaryArchive, WheelFile, ArtifactFile,
-                              SourceTarball)):
+                              SourceTarball, BundleRow)):
             paths.append(self.ENGINES)
         if isinstance(entry, WeightsRow):
             paths.append(self.WEIGHTS)
@@ -155,21 +157,23 @@ class PinsRenderer:
                  "the python-build-standalone builds\n(``[[python]]``), our own wheels by the "
                  "engine they are installed into (enabled ``[[wheel]]``\nrows of origin "
                  "``ours``), the native gateway worker's binaries and our other artifacts\n"
-                 "(``[[artifact]]``, 1.1) and the source tarballs (``[[source]]``).",
+                 "(``[[artifact]]``, 1.1), the release kits they ship in (``[[bundle]]``) and "
+                 "the source\ntarballs (``[[source]]``).",
                  "",
                  "    BINARIES        id -> BinaryRequirement",
                  "    GPU_LIBS        id -> GpuLibsRequirement",
                  "    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, "
                  "size, sha256)})",
-                 "    GATEWAY_WORKER  platform (<os>-<arch>) -> PinnedArtifact",
+                 "    BUNDLES         id -> PinnedBundle, one platform's release kit",
+                 "    GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember",
                  "    EXTENSIONS      engine -> its ExtensionRequirements, by id",
                  "    ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]",
                  "    SOURCES         id -> (url, size, sha256)",
                  '"""', "", "from __future__ import annotations", "",
                  "from types import MappingProxyType", "from typing import Mapping", "",
                  "from omnia_infer.inference.engines.requirements import (",
-                 "    BinaryRequirement,", "    ExtensionRequirement,", "    GpuLibsRequirement,",
-                 "    PinnedArtifact,", ")", "",
+                 "    BinaryRequirement,", "    BundleMember,", "    ExtensionRequirement,",
+                 "    GpuLibsRequirement,", "    PinnedBundle,", ")", "",
                  "BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({"]
         for row in sorted(manifest.of_kind(BinaryArchive), key=lambda r: r.id):
             lines.append(f"    {_q(row.id)}:")
@@ -192,16 +196,18 @@ class PinsRenderer:
                 lines.extend(_literal(row.url, 16))
                 lines.append(f"                {row.size}, {_q(row.sha256)}),")
             lines.append("        })),")
-        lines += ["    })", ")", "",
-                  "GATEWAY_WORKER: Mapping[str, PinnedArtifact] = MappingProxyType({"]
+        lines += ["    })", ")", "", "BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({"]
+        for bundle in sorted(manifest.of_kind(BundleRow), key=lambda r: r.id):
+            lines.append(f"    {_q(bundle.id)}:")
+            lines.extend(_call("PinnedBundle", [_q(bundle.version), _q(bundle.url)], 8))
+        lines += ["})", "", "GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({"]
         for platform, row in self._gateway_workers(manifest):
             lines.append(f"    {_q(platform)}:")
-            lines.extend(_call("PinnedArtifact", [_q(row.version), _q(row.url), _q(row.sha256),
-                                                  str(row.size)], 8))
+            lines.extend(self._member(row, 8))
         lines += ["})", ""]
         lines += self._extensions(manifest)
         others = [row for row in manifest.of_kind(ArtifactFile)
-                  if row.source != self.GATEWAY_WORKER_SOURCE]
+                  if row.source != self.GATEWAY_WORKER_SOURCE and not row.bundle]
         for name, rows in (("ARTIFACTS", others), ("SOURCES", manifest.of_kind(SourceTarball))):
             lines += ["", f"{name}: Mapping[str, tuple[str, int, str]] = MappingProxyType({{"]
             for row in sorted(rows, key=lambda r: r.id):
@@ -217,9 +223,9 @@ class PinsRenderer:
         for row in manifest.of_kind(ArtifactFile):
             if row.source != self.GATEWAY_WORKER_SOURCE:
                 continue
-            if len(row.platforms) != 1 or not row.version:
-                raise ManifestError(f"{row.ref}: a gateway worker build names one platform and "
-                                    "its version")
+            if len(row.platforms) != 1 or not row.version or not row.bundle:
+                raise ManifestError(f"{row.ref}: a gateway worker build names one platform, "
+                                    "its version and the bundle it ships in")
             if row.platforms[0] in by_platform:
                 raise ManifestError(f"{row.ref}: a second gateway worker for "
                                     f"{row.platforms[0]}")
@@ -237,11 +243,19 @@ class PinsRenderer:
         for engine in sorted(by_engine):
             lines.append(f"    {_q(engine)}: (")
             for row in by_engine[engine]:
-                lines.extend(_call("ExtensionRequirement", [_q(row.id), _q(row.url),
-                                                            _q(row.sha256), str(row.size)], 8))
+                if not row.bundle:
+                    raise ManifestError(f"{row.ref}: an enabled wheel of ours ships in a bundle")
+                lines.append(f"        ExtensionRequirement({_q(row.id)},")
+                lines.extend(self._member(row, 12, tail="),"))
             lines.append("    ),")
         lines.append("})")
         return lines
+
+    @staticmethod
+    def _member(row: Bundled, indent: int, tail: str = ",") -> list[str]:
+        """``row`` as the ``BundleMember`` of its bundle (``BUNDLES[<id>]``)."""
+        return _call("BundleMember", [f"BUNDLES[{_q(row.bundle)}]", _q(row.path),
+                                      _q(row.sha256), str(row.size)], indent, tail)
 
     @staticmethod
     def _pinned(row: PinnedFile) -> list[str]:

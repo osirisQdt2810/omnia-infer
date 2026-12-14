@@ -1,0 +1,47 @@
+# The Native (<os>) CI job's descriptor (scripts/ci/native, docs/architecture.md D39, D44): the
+# shipped native gateway worker (Go's standard library only), held to the contract on every OS:
+# gofmt, go vet and its own tests (every gateway.v1 vector and the routing.v1 request vectors),
+# then the gateway swap suite, the HTTP transcript vectors, metrics parity, the cluster, identity
+# and chaos tests against the binary built with the manifest's [[tool]] go (set up by the job).
+# Linux also rebuilds every pinned [[artifact]] and checks its size and sha256.
+toolchain = "go"
+os = ["ubuntu", "macos", "windows"]
+# Besides the worker: the Python gateway and routing it must match, the contracts and vectors,
+# the suites and fakes that hold it to them, its build script and its pins.
+paths = [
+    "src/omnia_infer/server/**",
+    "src/omnia_infer/inference/serving/**",
+    "contracts/**",
+    "tests/contracts/test_gateway_*",
+    "tests/server/bootstrap/gateway/**",
+    "tests/fakes/**",
+    "tests/helpers.py",
+    "scripts/build/gateway_worker.py",
+    "deploy/deps/manifest.toml",
+]
+
+[commands]
+format = ['test -z "$(gofmt -l .)" || { gofmt -l .; echo "gofmt the files above"; exit 1; }']
+lint = ["go vet ./...", "GOOS=windows go vet ./..."]
+test = ["go test ./..."]
+build = [
+    """VERSION=$(python -c 'import omnia_infer; print(omnia_infer.__version__)')
+CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-buildid= -X main.Version=$VERSION" \
+  -o "$OMNIA_CI_OUT/gateway-worker$EXE" .
+""",
+]
+check = [
+    { run = 'cd "$REPO" && python -m scripts.build.gateway_worker --check', os = ["ubuntu"] },
+    """cd "$REPO"
+export OMNIA_INFER_GATEWAY_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$OMNIA_CI_OUT/gateway-worker$EXE")
+python -m pytest -q tests/contracts/test_gateway_swap.py \
+  tests/contracts/test_gateway_http_swap.py tests/contracts/test_gateway_metrics_parity.py \
+  tests/server/bootstrap/gateway/test_gateway_chaos.py \
+  tests/server/bootstrap/gateway/test_gateway_cluster.py \
+  tests/server/bootstrap/gateway/test_multi_identity.py
+""",
+]
+
+# release.yml: every pinned [[artifact]] row rebuilt (refusing a mismatch) for the kits.
+[release]
+bundle = ['cd "$REPO" && python -m scripts.build.gateway_worker --out "$OMNIA_CI_DIST"']

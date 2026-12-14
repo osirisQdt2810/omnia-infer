@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import collections
-import importlib.util
 import os
 import random
 import socket
@@ -19,6 +18,7 @@ import pytest
 from omnia_infer.core.home import ModelSpec
 from omnia_infer.devices import Device, DeviceProbe
 from omnia_infer.devices.machine import CpuLoad
+from scripts.deps import lock_engines
 
 #: What only Linux and macOS have: process groups and their signals, file modes, SIGHUP.
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
@@ -184,19 +184,9 @@ async def until(condition, timeout=10.0):
         await asyncio.sleep(0.01)
 
 
-def _load_lock_engines():
-    """``scripts/lock_engines.py``, loaded by path -- it is a release-time tool, not a package
-    under ``src/``, so it cannot be ``import``ed by name."""
-    path = Path(__file__).resolve().parent.parent / "scripts" / "lock_engines.py"
-    spec = importlib.util.spec_from_file_location("lock_engines", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-#: ``scripts/lock_engines.py``, importable by every test that checks what it does (its manifest,
-#: its argv-building, its own targets), without duplicating this by-path load.
-LOCK_ENGINES = _load_lock_engines()
+#: ``scripts/deps/lock_engines.py``, for every test that checks what it does (its manifest, its
+#: argv-building, its own targets).
+LOCK_ENGINES = lock_engines
 
 
 def lock_python_version(engine: str, os_name: str, arch: str, accelerator: str) -> tuple[int, int]:

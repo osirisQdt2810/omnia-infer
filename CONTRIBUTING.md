@@ -22,7 +22,31 @@ manifest): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (and
 `--features python`) and `cargo test` (the `kv.v1` vectors, no Python needed); `maturin build
 --release` builds the wheel. Installed, it runs every KV test (their `rust` cases, among them the
 differential tests against the Python oracle). Without it those cases are skipped and the suite
-runs on Python alone, as CI's `test` legs do; CI's `kv-native` job runs both on three OSes.
+runs on Python alone, as CI's `test` legs do; its `native/rust/kv-keys` module in CI's `Native`
+job runs both on three OSes.
+
+**Native modules in CI.** Every native module (a Rust crate under `native/rust/`, a Go program
+under `native/go/`, an extension under `extensions/`: the op library `extensions/kernels/` and each
+engine's `extensions/<engine>/`) is run by one `Native (<os>)` job per OS (ubuntu, macos, windows),
+which runs `python -m scripts.ci.native` (D39). Each module declares itself in a `ci.toml` beside
+its sources: its `toolchain` (`rust`, `go` or `python`), the `os` list it runs on, the `paths`
+outside its folder a change to which affects it, an optional `isolated = true` (a venv of its own,
+for a Python module that must not share the job's), `[env]`, `[commands]` by stage (`setup`,
+`format`, `lint`, `test`, `build`, `check`, in that order; a command is a bash string, or `{ run =
+"...", os = ["ubuntu"] }`), and an optional `[release]` (what `release.yml` builds of it: `bundle`,
+commands writing its files for the release kits, or `[release.pypi]`, maturin wheels for PyPI on
+omnia-infer's tag or on a `tag` of its own; "Releasing", below). Commands run in the module's
+folder with `$REPO`, `$MODULE`, `$OMNIA_CI_OUT` (a scratch folder of its own), `$OMNIA_CI_DIST`
+(release builds only) and `$EXE` (`.exe` on Windows) set; `scripts/ci/native/descriptor.py` and
+`release/spec.py` have the schema. The Test plan selects the modules a PR affects (a changed file
+in the module's folder or under its `paths`; every module for a change to `scripts/ci/`,
+`pr-pipeline.yml` or `pyproject.toml`), the job sets up Rust or Go only when a selected module
+needs it, runs each module in its own log group (its first failing command ends that module, not
+the run) and writes a pass/fail row per module to the run's summary. **A new native module is a
+descriptor:** add its `ci.toml` in a folder those globs find (`native/<lang>/<module>/`,
+`extensions/<name>/`), with no workflow edit; a new toolchain is the one exception (a setup step in
+the job and a value the descriptor accepts). To run one module locally: `python -m
+scripts.ci.native run --os macos --modules '["extensions/kernels"]'`.
 
 **Environment knobs** live in `src/omnia_infer/envs.py` (stdlib only, read lazily as
 `envs.NAME` at every access; an unset or malformed value is the default, never an error; where
@@ -67,8 +91,16 @@ the thing.
 One package, one distribution. `omnia_infer.client` is the stdlib-only wire contract
 (dataclasses, a `Codec`, `InferClient`/`AdminClient`, imported as
 `from omnia_infer.client import InferClient, AdminClient`); everything else is the gateway, built
-on it. Beside it, `kernels/` and `extensions/<engine>/` are wheels of their own, installed into
-an engine's venv and never imported by the gateway ("Kernels and extensions", below).
+on it. Beside it, `extensions/kernels/` and `extensions/<engine>/` are wheels of their own,
+installed into an engine's venv and never imported by the gateway ("Kernels and extensions",
+below).
+
+**The repository's tools** are `scripts/`, a package grouped by job, one tool a module, each run
+from the checkout as `python -m scripts.<group>.<tool>`: `build/` (`gateway_worker`, `wheels`,
+`bundle`: the release kits), `deps/` (`lock_engines`), `contracts/` (`record_gateway_http`,
+`record_templates`), `ci/` (`native`, `private_denylist`) and `server/` (`install.sh`, `run.sh`,
+`smoke_test.sh`, `generate_auth_token`). Their tests mirror them under `tests/scripts/`. None of it
+ships in the package.
 
 **What Omnia vendors:** exactly `omnia_infer/__init__.py` plus `omnia_infer/client/`, copied into
 the add-on, where Anki's interpreter has none of the gateway's dependencies. So those files import
@@ -304,10 +336,11 @@ generated from it, and each lock is compiled from its row.
 |---|---|---|
 | `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/kv-keys/rust-toolchain.toml` (`rust`) |
 | `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
-| `[[lock]]` | one engine x target's pip roots, Python, index, `no_emit`, `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/lock_engines.py` |
+| `[[lock]]` | one engine x target's pip roots, Python, index, `no_emit`, `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/deps/lock_engines.py` |
 | `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |
 | `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions") | `inference/engines/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
-| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `inference/engines/pins.py` (`ARTIFACTS`, `SOURCES`) |
+| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `inference/engines/pins.py` (`ARTIFACTS`, `SOURCES`; the gateway worker's as `GATEWAY_WORKER`) |
+| `[[bundle]]` | one platform's release kit, `omnia-infer-<version>-<os>-<arch>.zip`: its `url`, `version` and `platform`, no sha256 (it holds the wheel the pins are generated into); an `[[artifact]]` or one of our `[[wheel]]`s ships in it when it names it in `bundle`, with its `path` inside (and then no `url`) | `inference/engines/pins.py` (`BUNDLES`; each member as a `BundleMember`) |
 | `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `inference/catalog/entries/weights.py` (Kokoro's two rows also `workers/tts/pins.py`, MiniLM's `workers/embeddings/pins.py`) |
 
 `used_by` names what a row reaches: `engine:<registry name>`, `model:<catalog id>`,
@@ -317,8 +350,8 @@ model implies `tests/inference/catalog/`; every row implies the module it is gen
 Platforms are `<os>-<arch>[-<accelerator>]` (no accelerator: the CPU).
 
 **Bump a pin:** edit its row (a lock row for a new target also needs the target in
-`scripts/lock_engines.py`'s table of uv platforms). For a lock, set `exclude_newer` to now and
-run `python scripts/lock_engines.py <engine>` with the manifest's uv
+`scripts/deps/lock_engines.py`'s table of uv platforms). For a lock, set `exclude_newer` to now and
+run `python -m scripts.deps.lock_engines <engine>` with the manifest's uv
 (`omnia-infer deps show tool:uv --field version`). Then `omnia-infer deps generate` refreshes
 `lock_sha256` and the generated modules, and `omnia-infer deps check` must pass (CI runs it).
 `omnia-infer deps impact <name>` says what the bump reaches; a PR that changes only the manifest
@@ -331,14 +364,14 @@ with the command to run.
 
 ## Kernels and extensions
 
-Architecture §6.12 and D41. `kernels/` is the op library, built as the pure-Python wheel
+Architecture §6.12 and D41. `extensions/kernels/` is the op library, built as the pure-Python wheel
 `omnia-kernels`; `extensions/<engine>/` are packages installed into that engine's own venv
 (`omnia-ext-mlx`; `omnia-ext-vllm` is a skeleton, never installed yet). Both are real code:
 never a `.patch` file (`tests/architecture/test_no_patch_files.py`), a submodule or a vendored
 tree. Sources and tests stay apart, the tests mirroring the sources:
 
 ```
-kernels/
+extensions/kernels/
   src/omnia_kernels/  core/ (registry, dispatch, impl, extension, extension_registry),
                       include/metal/, ops/<op>/
   tests/              core/, ops/<op>/
@@ -355,7 +388,7 @@ extensions/<engine>/
   tests/              runtime/, system/, patch/, ops/<op>/, models/<family>/
 ```
 
-**An op** is a folder `kernels/src/omnia_kernels/ops/<op>/`:
+**An op** is a folder `extensions/kernels/src/omnia_kernels/ops/<op>/`:
 
 | File | Holds |
 |---|---|
@@ -365,7 +398,8 @@ extensions/<engine>/
 | `impls/base.py` | the op's abstract base (a `KernelImpl`: `warmup(dtype, shape, params)` and the op's own `__call__`) |
 | `impls/<backend>/` | one implementation each, a subclass of that base (the registry refuses anything else); only backends with an implementation have a folder |
 
-Its tests are `kernels/tests/ops/<op>/`, its microbenchmark `kernels/bench/ops/<op>/`.
+Its tests are `extensions/kernels/tests/ops/<op>/`, its microbenchmark
+`extensions/kernels/bench/ops/<op>/`.
 `OpRegistry` reads every `op.toml` strictly: an unknown key, backend, dtype, constraint or name
 is an error at start-up. `Dispatcher.select(op, dtype, shape, params)` takes the
 highest-priority implementation whose backend, architecture, dtype and constraints hold, caches
@@ -391,30 +425,35 @@ declares is warned about at the engine's start and ignored (the reference runs f
 an op with no plug point stops the start. `tests/inference/catalog/test_models.py` checks each
 variant's ops and tables.
 
-**Adding an op:** its folder as above; `pytest kernels` (the CPU implementation runs everywhere,
-Metal ones where a device is) and the three benchmark levels before it is on by default:
-correctness against the reference for every implementation, dtype and case; the microbenchmark
-(`python kernels/bench/ops/<op>/bench_<op>.py`: interleaved with the engine's own op, JSON out,
-not slower on any shape beyond two of the baseline's standard deviations); and end to end
-(`omnia-infer bench`, the model with `"impl": "reference"` and without, interleaved runs).
-Then its binding in each engine (`extensions/<engine>/src/omnia_ext_<engine>/ops/<op>/`), and
-the catalog variant's `extensions` and `additional_config`.
+**Adding an op:** its folder as above; `pytest extensions/kernels` (the CPU implementation runs
+everywhere, Metal ones where a device is) and the three benchmark levels before it is on by
+default: correctness against the reference for every implementation, dtype and case; the
+microbenchmark (`python extensions/kernels/bench/ops/<op>/bench_<op>.py`: interleaved with the
+engine's own op, JSON out, not slower on any shape beyond two of the baseline's standard
+deviations); and end to end (`omnia-infer bench`, the model with `"impl": "reference"` and without,
+interleaved runs). Then its binding in each engine
+(`extensions/<engine>/src/omnia_ext_<engine>/ops/<op>/`), and the catalog variant's `extensions`
+and `additional_config`.
 
 **How an extension is installed and switched on:** its `[[wheel]]` row (`origin = "ours"`,
-`source`, `install_into = ["engine:<name>"]`, `platforms`) puts it in that engine's install
-plan, after the lock (`--no-deps --require-hashes`; "runtime add-ons" in the plan). An env that
-holds the mlx extension launches through `python -m omnia_ext_mlx --served-model-name <id>
+`source`, `install_into = ["engine:<name>"]`, `platforms`, and the kit it ships in: `bundle` and
+`path`) puts it in that engine's install plan, after the lock (`--no-deps --require-hashes`;
+"runtime add-ons" in the plan): `prepare` takes it from its platform's release kit, fetched once
+per version into `<home>/bin/native/<version>/`, and verifies it by its pinned size and sha256. An
+env that holds the mlx extension launches through `python -m omnia_ext_mlx --served-model-name <id>
 [--ops ...] [--additional-config <json>] -- <mlx_lm.server arguments>` (the argv, D14); on a
 machine that fails its checks (no Metal, an mlx or mlx-lm outside its row's `tested_with`) it
-serves stock. Our wheels build reproducibly (`python scripts/build_wheels.py`: hatchling pinned,
-a fixed `SOURCE_DATE_EPOCH`), so a change to `kernels/src` or `extensions/*/src` changes their
-sha256: run `python scripts/build_wheels.py --write` and `omnia-infer deps generate`, and point
-the row's URL at the release that will ship the new bytes (`release.yml` rebuilds them at the
-tag, refuses a mismatch, and attaches them). Until then, `OMNIA_INFER_ARTIFACTS_DIR=<folder of
-built wheels>` makes `prepare` take them from there (by file name, with the pinned sha256 only).
-A lock bump of a package in a `tested_with` fails `deps check` until the extension's tests have
-run with it and the row says so. CI's `kernels` job runs `pytest kernels` and the extensions'
-tests (macOS with the mlx lock, Ubuntu the vLLM skeleton's) and rebuilds the wheels.
+serves stock. Our wheels build reproducibly (`python -m scripts.build.wheels`: hatchling pinned, a
+fixed `SOURCE_DATE_EPOCH`), so a change to `extensions/*/src` changes their sha256: run `python -m
+scripts.build.wheels --write` and `omnia-infer deps generate`, and point the row's `bundle` at the
+release that will ship the new bytes (`release.yml` rebuilds them at the tag and refuses a mismatch
+before it builds the kits). Until then, `OMNIA_INFER_ARTIFACTS_DIR=<folder of built wheels>` makes
+`prepare` take them from there (by file name, with the pinned sha256 only). A lock bump of a
+package in a `tested_with` fails `deps check` until the extension's tests have run with it and the
+row says so. In CI's `Native` job (above), `extensions/kernels/ci.toml` runs `pytest
+extensions/kernels` (Ubuntu, and macOS with the mlx lock) and rebuilds the wheels;
+`extensions/mlx/ci.toml` (macOS, the mlx lock) and `extensions/vllm/ci.toml` (Ubuntu) run the
+extensions' tests.
 
 ## Concurrency
 
@@ -495,7 +534,7 @@ repository root:
   `tests/contracts/test_kv_local_tokenizer.py` replays them through the routing process's own
   tokenizer where the files are found under the hidden `OMNIA_INFER_TOKENIZER_FILES`),
   `templates/` (0.19: public models' chat templates and generic `/tokenize` bodies rendered by
-  vLLM's own code, `scripts/record_templates.py`; replayed in CI by the local renderer) and
+  vLLM's own code, `scripts/contracts/record_templates.py`; replayed in CI by the local renderer) and
   `streams/` (batches to what the index holds). The routing decision vectors gain
   `kv_room.jsonl` and `kv_prefix.jsonl`, and in 0.19 `kv_overlap.jsonl` and `kv_partial.jsonl`
   (a profile's `overlap_credit`, `routing.v1` field 6; a request's `prompt_tokens` beyond its
@@ -565,7 +604,7 @@ normative; the test modules are how to replay them.
 | Route table (`routing.v1`) | `tests/contracts/test_routing_swap.py`, `test_routing_vectors.py` (`requests/`, `decisions/`) | `OMNIA_INFER_ROUTE_READER_COMMAND` |
 | Quota leases (`quota.v1`) | `tests/contracts/test_quota_swap.py` (`scenarios/`) | `OMNIA_INFER_QUOTA_GATEWAY_COMMAND` |
 | Gateway worker (`gateway.v1` + `PROCESS.md`) | `tests/contracts/test_gateway_swap.py` (`messages/`, `envelope/`, `scenarios/`) | `OMNIA_INFER_GATEWAY_COMMAND` |
-| Gateway worker, as a client sees it (1.1) | `tests/contracts/test_gateway_http_swap.py` (`gateway/v1/http/`, recorded with `scripts/record_gateway_http.py`), `test_gateway_metrics_parity.py`, and the cluster, identity and chaos suites in `tests/server/bootstrap/gateway/` | `OMNIA_INFER_GATEWAY_COMMAND` |
+| Gateway worker, as a client sees it (1.1) | `tests/contracts/test_gateway_http_swap.py` (`gateway/v1/http/`, recorded with `scripts/contracts/record_gateway_http.py`), `test_gateway_metrics_parity.py`, and the cluster, identity and chaos suites in `tests/server/bootstrap/gateway/` | `OMNIA_INFER_GATEWAY_COMMAND` |
 | KV events (`kv.v1`) | the `kv/v1` vector tests (`keys/`, `streams/`, `render/`, `templates/`, `tokenizer/`) | replay the JSON vectors |
 | HTTP | `tests/contracts/test_http_compat.py` (`contracts/http/v1/`) | compare a server's `/openapi.json` with the baseline |
 
@@ -573,25 +612,25 @@ Each variable is a JSON argv prefix, read by the tests only (never by a user's s
 never named in the user guides.
 
 **The Go reference agent** (`contracts/reference/go-agent/`, its README) is a second agent
-written from `agent.proto` and `PROCESS.md` alone, in Go's standard library. CI's `go-agent` job
-vets it, builds it at this version and runs both agent swap suites against it; it gates the
+written from `agent.proto` and `PROCESS.md` alone, in Go's standard library. CI's `Contracts`
+job vets it, builds it at this version and runs both agent swap suites against it; it gates the
 merge. It is never shipped. A change to the agent contract that it cannot follow is a change
 the contract did not say enough about: fix the contract (or the Go agent), in the same PR.
 
-**The Go gateway worker** (`native/go/gateway-worker`, 1.1, D44) is shipped, unlike the
-reference agent: `[gateway] worker = "go"` runs it. CI's `go-gateway` job (Linux, macOS and
-Windows) runs `gofmt`, `go vet` and its Go tests (every gateway.v1 vector and the routing.v1
-`requests/` vectors), builds it at this version with the manifest's `[[tool]] go`, and runs the
-gateway swap suite, the HTTP transcripts, metrics parity and the cluster, identity and chaos suites
-against it; the Linux leg rebuilds every pinned `[[artifact]]` and checks its sha256
-(`scripts/build_gateway_worker.py --check`). A change to what the Python worker answers changes
-the HTTP vectors: re-record them (`python scripts/record_gateway_http.py`), review the diff, and
-make the Go worker answer the same in the same PR. Bumping the Go toolchain or changing the
-worker's code changes its binaries: `python scripts/build_gateway_worker.py --print <version>`
-gives the rows' new sizes and sha256s. On the Python side the gateway knows a worker only as a
-`GatewayWorker` (`server/bootstrap/gateway/implementations/`): another implementation is one
-subclass (its executable, and `prepare` if it must be fetched) plus one branch in
-`GatewayWorkerSelector`.
+**The Go gateway worker** (`native/go/gateway-worker`, 1.1, D44) is shipped, unlike the reference
+agent: `[gateway] worker = "go"` runs it. Its module in CI's `Native` job (Linux, macOS and
+Windows; `native/go/gateway-worker/ci.toml`) runs `gofmt`, `go vet` and its Go tests (every
+gateway.v1 vector and the routing.v1 `requests/` vectors), builds it at this version with the
+manifest's `[[tool]] go`, and runs the gateway swap suite, the HTTP transcripts, metrics parity and
+the cluster, identity and chaos suites against it; the Linux leg rebuilds every pinned
+`[[artifact]]` and checks its sha256 (`scripts/build/gateway_worker.py --check`). A change to what
+the Python worker answers changes the HTTP vectors: re-record them (`python
+scripts/contracts/record_gateway_http.py`), review the diff, and make the Go worker answer the same in the
+same PR. Bumping the Go toolchain or changing the worker's code changes its binaries: `python
+scripts/build/gateway_worker.py --print <version>` gives the rows' new sizes and sha256s. On the
+Python side the gateway knows a worker only as a `GatewayWorker`
+(`server/bootstrap/gateway/implementations/`): another implementation is one subclass (its
+executable, and `prepare` if it must be fetched) plus one branch in `GatewayWorkerSelector`.
 
 ## Releasing
 
@@ -610,5 +649,18 @@ subclass (its executable, and `prepare` if it must be fetched) plus one branch i
 7. The live check when serving or routing changed (the release plan says which rows).
 8. The privacy check: the diff, the PR body and the release notes hold no host, address, path
    or name.
-9. Tag (`vX.Y.Z`), deploy, bump Omnia's pin, and update `archive/infer-progress.md` (the
-   maintainer's).
+9. The release kits: one `[[bundle]]` row per platform at the new version, and every bundled
+   `[[artifact]]` and `[[wheel]]` naming its kit (`python -m scripts.build.gateway_worker --print
+   <version>` writes the worker's rows); `python -m scripts.ci.native bundles --version <version>
+   --out dist` builds them locally as the release will.
+10. Tag (`vX.Y.Z`), deploy, bump Omnia's pin, and update `archive/infer-progress.md` (the
+    maintainer's). `release.yml` then builds the kits, `omnia-infer-<version>-<os>-<arch>.zip`
+    (omnia-infer's wheel, that platform's native files, a `bundle.json`), refusing a member that is
+    not its row's, and attaches them with `SHA256SUMS`: the release's only assets beside GitHub's
+    source archive.
+
+A module with a version of its own releases on its own tag, `<tag>-v<version>` (`kv-keys-v0.1.0`
+for `native/rust/kv-keys`, its `[release.pypi] tag`): `release.yml` builds its wheels (one per
+target) and sdist with maturin and publishes them to PyPI by trusted publishing (the `pypi`
+environment of `release.yml`; PyPI's trusted publisher names that file), printing each file's
+sha256 for its `[[wheel]]` rows. No module needs a workflow of its own.

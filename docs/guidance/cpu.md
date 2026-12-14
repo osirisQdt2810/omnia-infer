@@ -9,7 +9,7 @@ downloads llama.cpp, the speech engine and the models itself: you do not need to
 
 ## Set up
 
-1. Install: `scripts/install.sh`
+1. Install: `scripts/server/install.sh`
 2. Create the server's home in this folder: `.venv/bin/omnia-infer init`
 3. See what this computer can run: `.venv/bin/omnia-infer models list`.
    Each model is listed with each mode (`cpu`, `gpu`): `available`, `blocked` (this computer lacks

@@ -959,8 +959,9 @@ no wire change. `MultiProcessGateway` depends only on one abstraction,
 are `PROCESS.md`'s, run alike by the fleet over the channel, so an implementation says only what
 runs (its executable) and whether it can run here (`prepare`). `PythonGatewayWorker` is
 omnia-infer's own; `GoGatewayWorker` is the pinned binary of this platform and this exact
-version (an `[[artifact]]` row, fetched once into `<home>/bin/gateway-worker/<version>/`,
-verified by size and sha256, read first from `OMNIA_INFER_ARTIFACTS_DIR` on an offline host);
+version (an `[[artifact]]` row shipped in its platform's release kit, D39: the kit fetched once
+into `<home>/bin/native/<version>/`, the binary extracted and verified by size and sha256, the
+kit or the binary read first from `OMNIA_INFER_ARTIFACTS_DIR` on an offline host);
 `CommandGatewayWorker` is the test command's. `GatewayWorkerSelector` chooses once: the test
 command, else `OMNIA_INFER_GATEWAY_WORKER` (a knob of 1.1's `omnia_infer/envs.py`, read lazily,
 a malformed value ignored), which wins over `[gateway] worker`; a native worker that
@@ -1409,7 +1410,7 @@ paths are its own). `fetch`/`prepare` on the wire, from a peer first, are 0.14.1
 
 *As built in 1.1:* the rule is a file. `deploy/deps/manifest.toml` lists every pin omnia-infer
 takes from outside, each with what uses it (`used_by`): the engine locks' pip roots per engine
-and target (with the `--exclude-newer` time that makes `scripts/lock_engines.py` reproduce each
+and target (with the `--exclude-newer` time that makes `scripts/deps/lock_engines.py` reproduce each
 lock byte for byte under the manifest's own `uv`), llama.cpp's archives, the shared cuBLAS
 wheels, the python-build-standalone builds and every catalog variant's weights. Nothing reads
 it at run time: `omnia-infer deps generate` renders `inference/engines/pins.py`,
@@ -1744,7 +1745,7 @@ tolerances, and the FLOPs and bytes each case moves.
 in the catalog, and a `bench kernels` harness. Nothing changes for engines that do not accept
 plugins.
 
-**As built in 1.1 (D41).** The op library is the top-level `kernels/` (the wheel
+**As built in 1.1 (D41).** The op library is `extensions/kernels/` (the wheel
 `omnia-kernels`; `src/omnia_kernels/`, its tests in `tests/` mirroring it, its
 microbenchmarks in `bench/`): `core/registry.py` reads every `ops/<op>/op.toml` strictly,
 `core/dispatch.py` selects per device, dtype and shape (the model's own choice, then the
@@ -2102,7 +2103,7 @@ contract. Version numbers are indicative.
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
 | **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
-| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; `kernels/` and `extensions/` are in, D41; the native KV keys and index are in, D43; the Go gateway worker is in, D44: it serves the hot routes itself and relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, falls back to the Python workers when its binary cannot be had rather than refusing to start, and ships for macOS arm64, Linux and Windows x86-64) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
+| **1.1 Pins, speed and native pieces** (in progress; the dependency manifest is in, D39; per-machine speed is in, D40; `extensions/kernels/` and `extensions/<engine>/` are in, D41; the native KV keys and index are in, D43; the Go gateway worker is in, D44: it serves the hot routes itself and relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, falls back to the Python workers when its binary cannot be had rather than refusing to start, and ships for macOS arm64, Linux and Windows x86-64) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `extensions/kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2922,14 +2923,34 @@ for 2.0.
 `[[python]]`, `[[lock]]`, `[[binary]]`, `[[wheel]]`, `[[artifact]]`, `[[source]]` and
 `[[weights]]` rows, read strictly by `core/deps` (an unknown key, a duplicate id, a bad platform
 or sha256, or a reference outside `engine:`/`model:`/`module:`/`test:`/`ci:` is an error), each
-saying what uses it. The engine locks are compiled from their rows (`scripts/lock_engines.py`,
+saying what uses it. The engine locks are compiled from their rows (`scripts/deps/lock_engines.py`,
 each row's `--exclude-newer`, the manifest's `uv`: all 23 reproduce byte for byte, proven by
 `deps-locks.yml` with network); the engines' upstream pins, the catalog's weights and the Kokoro
 worker's tables are modules rendered from it, deterministically, and checked to equal their
 render. `omnia-infer deps check|impact|show|generate` is a repository tool (the installed package
 never reads the manifest). A change that touches only the manifest and its generated files runs
 the tests its entries reach plus `tests/architecture` and `tests/contracts`; any other change
-runs the full suite. Weights rows hold a variant's files (one repo and revision, or a URL per
+runs the full suite. The native modules (the Rust crates, the Go programs and the extensions,
+`extensions/kernels/` among them) run in one `Native (<os>)` job per OS rather than a job per
+module and OS: each declares its toolchain, OSes, commands by stage and the paths that affect it
+in a `ci.toml` beside its sources, and `scripts/ci/native` discovers them, runs only the ones the
+Test plan marks as affected (all of them when the plan cannot be made), sets up Rust or Go only
+when a selected module needs it, and fails the job after every module has run. A new native
+module is a descriptor, never a workflow edit; the Go reference agent, a contract check, runs in
+the `Contracts` job. Releases read the same descriptors (`release.yml`, one workflow): at
+omnia-infer's tag `v<version>` every module's `[release] bundle` commands rebuild its files and
+`scripts/build/bundle.py` packs one release kit per platform, `omnia-infer-<version>-<os>-<arch>.zip`
+(omnia-infer's own wheel, that platform's `[[artifact]]` and `[[wheel]]` rows that name the kit
+in `bundle`, each at its `path`, and a `bundle.json` of their sha256s), refusing a member that is
+not its row's; the kits and `SHA256SUMS` are the release's only assets. A `[[bundle]]` row pins a
+kit by URL alone: it holds the wheel the pins are generated into, so its own bytes cannot be
+known in the source it ships; the runtime (`BundleFetcher`) verifies each member it takes,
+extracts only those (stdlib `zipfile`), keeps the kit once per version, and reads the kit or a
+member from `OMNIA_INFER_ARTIFACTS_DIR` first, so one zip is an offline host's whole native set
+and, with `pip install` of its inner wheel, omnia-infer itself. A module with its own version
+releases on its own tag, `<tag>-v<version>` (`kv-keys`), to PyPI only; engines' dependencies and
+model weights are never in a kit. Omnia's Mac runtime (the tag's source archive) and the server
+deploy (a git checkout) do not use the kit yet; either could install from it later. Weights rows hold a variant's files (one repo and revision, or a URL per
 file) rather than one file a row, so the catalog reads `WEIGHTS["<model id>/<format>"]` whole.
 *For:* one place to bump; what a bump touches is known before it is made; the regeneration is
 proven byte-identical, and the catalog and install plans deep-equal a snapshot taken before the
@@ -2977,9 +2998,9 @@ estimate before calibration is nearly twice its measured rate), which calibratio
 constant per backend and per layer count, with no data for most engines yet), and measuring
 every model at install (a load per model, where one per engine suffices).
 
-**D41. Kernels are a top-level op library; extensions are packages installed into an engine's
-venv; activation is per model; no `.patch` files (1.1).** `kernels/` holds the ops (registry and
-dispatcher, one folder per op with its spec, reference, implementations, tests and benchmark);
+**D41. Kernels are an op library beside the extensions; extensions are packages installed into
+an engine's venv; activation is per model; no `.patch` files (1.1).** `extensions/kernels/`
+holds the ops (registry and dispatcher, one folder per op with its spec, reference, implementations, tests and benchmark);
 `extensions/<engine>/` hold what plugs them into one engine, through §6.12's extension points in
 order: its registration APIs and entry points (vLLM's `general_plugins`, `CustomOp`), then one
 version-guarded patch applied at load (mlx-lm's loader), never a source patch. Each op's
@@ -3022,11 +3043,11 @@ the oracle, and `rust` without a working wheel says so in the log and runs Pytho
 imported once and guarded: a missing or broken one, or a platform without one (an Intel Mac,
 Linux or Windows on ARM, a free-threaded interpreter), reads as absent. A lane answers packed keys (8 big-endian bytes
 each, read back as `PackedKeys`, a tuple that keeps its bytes for the Rust index); that is
-lane traffic, internal and not frozen (D38); the `kv.v1` wire is unchanged. CI's `kv-native` job
+lane traffic, internal and not frozen (D38); the `kv.v1` wire is unchanged. CI's `Native` job
 runs every KV test on both implementations on three OSes, among them differential tests over
 10,000 random token arrays, 5,000 random sequences of index operations and 2,000 random runs of
 engine events. The `[kv]` extra names `omnia-infer-kv==0.1.*` once `kv-keys-v0.1.0` has
-published the wheels (`kv-wheels.yml`, trusted publishing), and the manifest takes each file's
+published the wheels (`release.yml` on its own tag, trusted publishing), and the manifest takes each file's
 sha256 then; a desktop never installs it (D31). Built ahead of §6.13's trigger, by the
 maintainer's decision. *For:* a route's KV work at 0.15× and the agent's ingest at 4× 0.17's,
 the supervisor 16% cheaper a request with every prompt keyed, the Python oracle kept and every
@@ -3046,7 +3067,7 @@ unchanged; the binary reports the supervisor's exact version, so one is pinned p
 release (`[[artifact]] gateway-worker-<version>-<goos>-<goarch>`, built with
 `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-buildid=
 -X main.Version=<version>"` and the manifest's `[[tool]] go`, the same bytes on any host: CI rebuilds each row and checks its
-sha256, and the release workflow refuses to publish a mismatch). The gateway depends only on
+sha256, and the release refuses to pack a mismatch into the platform's kit, D39). The gateway depends only on
 the `GatewayWorker` ABC, and `GatewayWorkerSelector` is the one place that chooses an
 implementation (`OMNIA_INFER_GATEWAY_WORKER` over the config key); a native worker that cannot be had (no build for this
 platform or version, offline with no artifacts folder, a file that is not the pinned one) falls

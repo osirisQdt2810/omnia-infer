@@ -15,7 +15,7 @@ omnia-infer on the server. This guide replaces their steps that prepare and down
    `.venv/bin/omnia-infer token issue my-omnia --admin`.
    Give other people or devices ordinary tokens (without `--admin`): they can use the installed
    models, but not download or remove any. `token revoke <name>` cuts one off.
-3. Run it: `scripts/run.sh` (it serves on port 8721; or `.venv/bin/omnia-infer serve --port <port>`).
+3. Run it: `scripts/server/run.sh` (it serves on port 8721; or `.venv/bin/omnia-infer serve --port <port>`).
    As a background service, follow the NVIDIA guide's [Run](nvidia.md#run) section;
    `deploy/omnia-infer.env` names the folder it serves (`OMNIA_INFER_HOME`), or nothing for this
    one.
@@ -202,7 +202,7 @@ kv_events = true
 
 To know which blocks of a prompt a copy holds, omnia-infer needs the prompt's tokens. It reads
 them itself, with the model's own tokenizer and chat template, when it is installed with its
-tokenizer extra: `scripts/install.sh` does that; an older install takes it with `.venv/bin/pip
+tokenizer extra: `scripts/server/install.sh` does that; an older install takes it with `.venv/bin/pip
 install -e ".[kv]"` in the omnia-infer folder. Then it finds the tokenizer next to the model's
 weights (or in the Hugging Face cache for a model you named by its repository) and measures each
 prompt in a few processes of its own, in well under a millisecond for a prompt it has seen the start
@@ -329,19 +329,18 @@ workers = 4
 worker = "go"
 ```
 
-At the next start omnia-infer downloads the worker made for this machine and this version (about
-11 MB, once; it is checked against the copy the release was built from) and keeps it in the
-server's home under `bin/gateway-worker/`. Clients see no difference: the same answers, errors,
-tokens and limits. It is built for macOS on Apple silicon, Linux on x86-64 and Windows on
-x86-64; elsewhere, or when the download fails, omnia-infer says why at start and runs the Python
-workers instead. On a machine with no internet, put the file from the release page (named like
-`gateway-worker-<version>-linux-amd64`) in a folder and name that folder in the
-`OMNIA_INFER_ARTIFACTS_DIR` environment variable before starting the server. To go back, remove
-the `worker` line (or set it to `"python"`) and restart. To choose for one run without editing
-`config.toml`, start the server with the environment variable `OMNIA_INFER_GATEWAY_WORKER` set to
-`go` or `python`: it wins over the `worker` line (any other value is ignored). It helps where many clients send many
-short requests at once; with one worker (`workers = 1`) there is nothing to replace, and
-omnia-infer says so at start.
+At the next start omnia-infer downloads this version's release kit for this machine (one zip of
+about 8 MB, once), takes the worker out of it (checked against the copy the release was built from)
+and keeps both in the server's home under `bin/native/<version>/`. Clients see no difference: the
+same answers, errors, tokens and limits. It is built for macOS on Apple silicon, Linux on x86-64
+and Windows on x86-64; elsewhere, or when the download fails, omnia-infer says why at start and
+runs the Python workers instead. On a machine with no internet, see [A server with no
+internet](#a-server-with-no-internet). To go back, remove the `worker` line (or set it to
+`"python"`) and restart. To choose for one run without editing `config.toml`, start the server with
+the environment variable `OMNIA_INFER_GATEWAY_WORKER` set to `go` or `python`: it wins over the
+`worker` line (any other value is ignored). It helps where many clients send many short requests at
+once; with one worker (`workers = 1`) there is nothing to replace, and omnia-infer says so at
+start.
 
 What to watch: `GET /metrics` (see [Watching and measuring it](monitoring.md)) shows how many
 workers are ready, how often one was started again, the CPU each process used and how many
@@ -462,6 +461,23 @@ keeps trying to join again.
   llama-server of your own run only on the gateway.
 - **`503 engine_busy` for a model only another machine holds.** `max_gpus` is reached by models
   on other machines: raise it, or wait for one of them to go idle.
+
+## A server with no internet
+
+Each release page has one kit per platform, named like `omnia-infer-<version>-linux-x86_64.zip`
+(also `macos-arm64` and `windows-x86_64`), and a `SHA256SUMS` file to check it against. A kit holds
+omnia-infer itself and that platform's native parts: the faster worker and the add-ons some
+models use. It does not hold the engines' own packages or any model.
+
+- **Install omnia-infer from it:** copy the kit to the server, unpack it with
+  `python3 -m zipfile -e omnia-infer-<version>-<os>-<arch>.zip kit`, then
+  `.venv/bin/pip install kit/wheels/omnia_infer-<version>-py3-none-any.whl`. pip still needs
+  omnia-infer's own dependencies, from your package index or a folder of their wheels
+  (`--no-index --find-links <folder>`).
+- **Let it use the kit:** put the zip, as it is, in a folder and name that folder in the
+  `OMNIA_INFER_ARTIFACTS_DIR` environment variable before starting the server. omnia-infer then
+  takes the faster worker and the add-ons from it instead of downloading the kit, and checks each
+  one as it would a download. A folder holding one of those files on its own works too.
 
 ## When a mode is not supported
 

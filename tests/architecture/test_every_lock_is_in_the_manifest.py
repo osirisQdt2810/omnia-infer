@@ -1,6 +1,6 @@
 """Every engine lock under ``inference/engines/locks/`` has its ``[[lock]]`` row in
 ``deploy/deps/manifest.toml``, every row has its lock, and each lock's sha256 is its row's
-``lock_sha256`` (D39): a lock is regenerated from its row (``scripts/lock_engines.py``), never
+``lock_sha256`` (D39): a lock is regenerated from its row (``scripts/deps/lock_engines.py``), never
 edited alone."""
 
 from __future__ import annotations
@@ -34,4 +34,4 @@ def test_a_lock_is_its_rows_sha256(path):
 
     assert LockRow.digest((PACKAGE / path).read_bytes()) == row.lock_sha256, (
         f"{path} is not what its [[lock]] row records: regenerate it with "
-        f"`python scripts/lock_engines.py {row.engine}`, then `omnia-infer deps generate`")
+        f"`python -m scripts.deps.lock_engines {row.engine}`, then `omnia-infer deps generate`")
