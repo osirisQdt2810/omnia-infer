@@ -107,6 +107,11 @@ infer.audio --scope models.read`. To change an existing token's scopes:
 `.venv/bin/omnia-infer token set <name> --scope infer.text`. A token used without the scope a
 request needs is answered `403`, naming the scope it lacks.
 
+A token with `models.manage` (or `--admin`) used in Omnia's endpoint card can also prepare this
+server's processor or GPU environment from the card, not only download models: Omnia asks you to
+confirm first, naming the server and the size of the download. Give it only to people you trust
+with the server's disk and network.
+
 ## Checking usage
 
 With an admin token, `GET /admin/tenants` lists every tenant, and `GET /admin/tenants/<tenant>`

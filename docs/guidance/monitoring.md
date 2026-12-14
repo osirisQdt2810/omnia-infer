@@ -21,6 +21,9 @@ enough; it never needs an admin one). It counts:
   partly in system memory, or after waiting for a busy one (`omnia_infer_placements_total`);
 - **"not now" answers** by code: `queue_full`, `model_not_ready`, `gpu_unavailable`,
   `engine_busy` (`omnia_infer_refusals_total`);
+- **speed measurements** after a prepare or a first download, by engine, mode and outcome:
+  `measured`, `skipped` (the GPU was busy, or nothing was downloaded), `failed` or `timeout`
+  (`omnia_infer_calibrations_total`);
 - right now: requests being answered and waiting, and models running or starting, per model
   (`omnia_infer_requests_in_flight`, `omnia_infer_requests_waiting`, `omnia_infer_replicas`);
 - for a model with more than one copy, how its requests were spread: each choice by the reason
