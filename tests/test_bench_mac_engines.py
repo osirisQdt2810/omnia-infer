@@ -1,7 +1,8 @@
 """``scripts/bench_mac_engines.py`` (D42): the engines take turns in a rotated order, each round
 is measured through ``omnia-infer bench``'s own runner, and the table carries the per-stream and
 total rates, TTFT, memory, the roofline efficiency, the ratio to the first engine, and D42's
-decision rules. A dry run against two fake engines renders it."""
+decision rules. A dry run against two fake engines renders it (its rows in the engines' order:
+which one is faster depends on the host, so the one-stream order is checked on fixed figures)."""
 
 from __future__ import annotations
 
@@ -65,7 +66,6 @@ def test_a_dry_run_against_two_fake_engines_renders_a_table():
     assert lines[2].startswith("| fast | 1 |") and lines[3].startswith("| slow | 1 |")
     assert lines[2].endswith("| 1.00x |")
     assert lines[3].split("|")[8].strip() == "n/a"  # no roofline for it
-    assert table.single_stream_order() == ["fast", "slow"]
     bench_load = bench.ResultTable(measurements, load_s={"fast": [0.1, 0.3, 0.2]}).markdown()
     assert bench_load.splitlines()[-1] == "Start to first answer, s: fast 0.2 (0.1-0.3)"
 
