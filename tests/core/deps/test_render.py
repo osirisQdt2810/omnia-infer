@@ -65,6 +65,10 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
     assert tts["VOICE_FILES"] == {"af_heart": (6, sha("f"))}
     assert tts["MODEL_FILES"] == {"config.json": (5, sha("e")), "kokoro.pth": (8, sha("3"))}
     assert (tts["CONFIG_FILE"], tts["CHECKPOINT_FILE"]) == ("config.json", "kokoro.pth")
+    worker = engines["GATEWAY_WORKER"]["macos-arm64"]
+    assert (worker.version, worker.url, worker.sha256, worker.size) == (
+        "1.1.0", "https://example.org/v1.1.0/gateway-worker-1.1.0-darwin-arm64", sha("2"), 9)
+    assert worker.name == "gateway-worker-1.1.0-darwin-arm64"
 
 
 def test_every_line_fits_the_line_width():
@@ -83,6 +87,26 @@ def test_modules_of_names_where_an_entry_is_rendered():
     assert renderer.modules_of(manifest.entry("kokoro-82m/voices")) == (
         "omnia_infer.inference.catalog.entries.weights", "omnia_infer.workers.tts.pins")
     assert renderer.modules_of(manifest.entry("mlx/macos-arm64-metal")) == ()
+    assert renderer.modules_of(manifest.entry("gateway-worker-1.1.0-darwin-arm64")) == (
+        "omnia_infer.inference.engines.pins",)
+
+
+@pytest.mark.parametrize("before, after, words", [
+    ('platforms = ["macos-arm64"]', 'platforms = ["macos-arm64", "linux-x86_64"]',
+     "names one platform"),
+    ('version = "1.1.0"\nplatforms', "platforms", "names one platform and its version"),
+])
+def test_a_gateway_worker_build_names_one_platform_and_its_version(before, after, words):
+    with pytest.raises(ManifestError, match=words):
+        PinsRenderer().render(Manifest.parse(manifest_text().replace(before, after)))
+
+
+def test_a_second_gateway_worker_for_one_platform_is_refused():
+    text = manifest_text()
+    row = text[text.index("[[artifact]]"):text.index("[[weights]]")]
+    with pytest.raises(ManifestError, match="a second gateway worker"):
+        PinsRenderer().render(Manifest.parse(text + "\n" + row.replace(
+            'id = "gateway-worker-1.1.0-darwin-arm64"', 'id = "gateway-worker-b"')))
 
 
 def test_two_versions_of_one_python_minor_are_refused():
@@ -108,6 +132,9 @@ def test_kokoro_voices_must_be_voice_files():
     ('revision = "abc123"\nused_by = ["model:kokoro-82m"]\nfiles = [\n  { path = "config',
      'revision = "abc123"\nfolder = "k"\nused_by = ["model:kokoro-82m"]\nfiles = [\n'
      '  { path = "config', "no folder"),
+    ('revision = "abc123"\nused_by = ["model:kokoro-82m"]\nfiles = [\n  { path = "voices',
+     'revision = "abc123"\nfolder = "k"\nused_by = ["model:kokoro-82m"]\nfiles = [\n'
+     '  { path = "voices', "no folder"),
 ])
 def test_kokoro_names_the_files_its_worker_loads(before, after, words):
     text = manifest_text()

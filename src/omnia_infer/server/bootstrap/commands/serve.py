@@ -4,7 +4,8 @@ agent process per GPU and one for the CPU (§5.5 phase 2); ``--gpus`` names the 
 ``--agents none`` runs no agent of this machine's own: only other machines' agents, which join
 through ``[nodes]`` (phase 3). ``--workers N`` (else ``[gateway] workers``, 1) runs N gateway
 worker processes on the public socket, this one their supervisor (0.18, D27-D30); it warns
-when N is above the CPU count less one. With ``[tenants]`` it warns once when a model's
+when N is above the CPU count less one, and when ``[gateway] worker = "go"`` (1.1) has no worker
+to replace (one process). With ``[tenants]`` it warns once when a model's
 saturation detector is set to ``enforce``: the detector sheds load whatever the tenant (D23)."""
 
 from __future__ import annotations
@@ -77,19 +78,27 @@ class ServeCommand(Command):
 
     @staticmethod
     def workers(flag, config_file) -> int:
-        """``--workers``, else ``[gateway] workers``; a warning above the CPU count less one.
+        """``--workers``, else ``[gateway] workers``; a warning above the CPU count less one,
+        and one for a native worker (``[gateway] worker = "go"``) with nothing to replace.
 
         Raises:
-            ConfigError: it is not a whole number from 1 to 32.
+            ConfigError: it is not a whole number from 1 to 32, or ``[gateway]`` is malformed.
         """
         from omnia_infer.core.home import GatewayStore
+        from omnia_infer.server.bootstrap.gateway.implementations import GatewayWorkerSelector
 
+        settings = GatewayStore(config_file).settings()
         workers = (GatewayStore.workers(flag, "--workers") if flag is not None
-                   else GatewayStore(config_file).settings().workers)
+                   else settings.workers)
         cpus = os.cpu_count() or 1
         if workers > 1 and workers > cpus - 1:
             _LOG.warning("%d gateway workers on %d CPUs: leave one for the supervisor (at most "
                          "%d)", workers, cpus, max(1, cpus - 1))
+        if GatewayWorkerSelector.choice(settings) == "go" and workers == 1:
+            _LOG.warning('the gateway worker "go" ([gateway] worker or OMNIA_INFER_GATEWAY_WORKER) '
+                         "is the worker of a multi-process gateway; with one gateway process "
+                         "there is none, and this process serves on its own (set [gateway] "
+                         "workers above 1 to use it)")
         return workers
 
     def run(self, args: argparse.Namespace) -> int:

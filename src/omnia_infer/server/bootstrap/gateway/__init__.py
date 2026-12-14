@@ -6,6 +6,8 @@
     fleet.py    GatewayWorkers, GatewayWorkerSpec: the worker processes, started, watched,
                 fenced, restarted and drained
     handoff.py  SharedListener: the public socket, bound once and shared with every worker
+    implementations/  GatewayWorker (the ABC) and its implementations, Python and the native
+                Go worker (1.1, D44), chosen once by GatewayWorkerSelector
 """
 
 from omnia_infer.server.bootstrap.gateway.base import Gateway

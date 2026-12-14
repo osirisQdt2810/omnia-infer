@@ -7,6 +7,9 @@ killed while the others wait on accept is recovered on every OS (Windows: by bin
 again). Real worker processes; the waits are on state, never on
 time, with generous bounds for a slow runner. POSIX signals are skipped on Windows; the kill
 and drain paths run everywhere.
+
+The workers are whatever ``OMNIA_INFER_GATEWAY_COMMAND`` names (1.1: CI's ``go-gateway`` job
+runs this file against the native worker), else omnia-infer's own Python worker.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import sys
 import httpx
 import pytest
 
+from omnia_infer.server.bootstrap.commands.node.gateway import COMMAND_ENV
 from omnia_infer.server.bootstrap.gateway.fleet import GatewayWorkers
 from tests.fakes.gateway_cluster import ClusterEngine, FakeGatewayCluster, seed_pool
 
@@ -34,6 +38,14 @@ POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="a POSIX signal")
 WINDOWS_KILL = pytest.mark.xfail(os.name == "nt", strict=False,
                                  reason="Windows replaces every worker after an exit")
 TENANTS = "[tenants]\n"
+
+
+@pytest.fixture(autouse=True)
+def gateway_command(monkeypatch):
+    """The workers under test: the outside's executable, else this Python's ``-m omnia_infer``
+    (the ceiling rig's supervisor process inherits it too)."""
+    monkeypatch.setenv(COMMAND_ENV, os.environ.get(COMMAND_ENV) or json.dumps(
+        [sys.executable, "-m", "omnia_infer"]))
 
 
 async def _until(done, timeout: float = 60.0) -> None:

@@ -95,23 +95,32 @@ class NodesStore:
 @dataclasses.dataclass(frozen=True)
 class GatewaySettings:
     """``[gateway]``: how many gateway worker processes serve the public socket (1: this one
-    process, as on a desktop)."""
+    process, as on a desktop), and which worker they are."""
 
     workers: int = 1
+    #: "python" (omnia-infer's own) or "go" (the pinned native worker, 1.1, D44).
+    worker: str = "python"
 
 
 class GatewayStore:
     """``[gateway]`` in ``config.toml``, read at ``serve``'s start (``serve --workers`` wins)."""
 
     MAX_WORKERS: ClassVar[int] = 32
+    #: The workers ``[gateway] worker`` may name.
+    WORKERS: ClassVar[tuple[str, ...]] = ("python", "go")
 
     def __init__(self, config_file: Path) -> None:
         self._table = TomlTable(config_file, "gateway")
 
     def settings(self) -> GatewaySettings:
-        """Raises ConfigError: ``workers`` is not a whole number from 1 to 32."""
-        workers = self._table.read().get("workers", 1)
-        return GatewaySettings(self.workers(workers, "[gateway] workers"))
+        """Raises ConfigError: ``workers`` is not a whole number from 1 to 32, or ``worker`` is
+        neither ``"python"`` nor ``"go"``."""
+        table = self._table.read()
+        worker = table.get("worker", "python")
+        if worker not in self.WORKERS or not isinstance(worker, str):
+            raise ConfigError(f'[gateway] worker must be "python" or "go", not {worker!r}')
+        return GatewaySettings(self.workers(table.get("workers", 1), "[gateway] workers"),
+                               worker)
 
     @classmethod
     def workers(cls, value: Any, where: str) -> int:

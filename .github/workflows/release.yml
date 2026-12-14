@@ -1,0 +1,45 @@
+# Release artifacts: what a tag publishes beside its source. The native gateway worker (1.1,
+# D44) is rebuilt at the tag from native/go/gateway-worker with the manifest's [[tool]] go, each
+# binary compared with its [[artifact]] row (size and sha256) and published only when every one
+# matches: a gateway fetches exactly the bytes CI built and checked.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  gateway-worker:
+    name: Gateway worker binaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install -e .
+      - name: The tag is this version
+        run: |
+          VERSION=$(python -c 'import omnia_infer; print(omnia_infer.__version__)')
+          test "v$VERSION" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, package $VERSION"; exit 1; }
+      - name: The pinned Go
+        id: go
+        run: echo "version=$(omnia-infer deps show tool:go --field version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+      - name: Rebuild every pinned binary, refusing a mismatch
+        run: python scripts/build_gateway_worker.py --out dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

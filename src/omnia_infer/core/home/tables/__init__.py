@@ -22,7 +22,7 @@
                     their lease, ``NodeSettings``; absent, the gateway has no remote nodes),
                     GatewayStore (``[gateway]``: ``workers``, the gateway worker processes,
                     ``GatewaySettings``; 1, this one process, unless set; ``serve --workers``
-                    wins)
+                    wins; ``worker``, ``python`` or the native ``go``, 1.1)
 
 A ``[selection]`` table a 0.7 home still has is never read (0.8 serves every installed model).
 """

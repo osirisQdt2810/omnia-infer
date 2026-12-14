@@ -6,6 +6,8 @@
     GpuLibsRequirement  cuBLAS/cudart wheels (CUDA only), shared by every CUDA engine
     PythonRequirement   the interpreter range the env needs
     InstallPlan         an ordered tuple of Requirements, and its total size
+    PinnedArtifact      a binary omnia-infer builds and releases itself (the native gateway
+                        worker, 1.1), for one platform: its version, URL, SHA-256 and size
 """
 
 from __future__ import annotations
@@ -100,6 +102,24 @@ class GpuLibsRequirement(Requirement):
 
     def describe(self) -> str:
         return "GPU libraries"
+
+
+@dataclasses.dataclass(frozen=True)
+class PinnedArtifact:
+    """One of omnia-infer's own released binaries for one platform (``[[artifact]]``, D39):
+    built reproducibly at the release tag, so its size and SHA-256 are known before it is
+    published. Not an engine's requirement: the gateway fetches it for itself."""
+
+    #: The omnia-infer release it was built for (a worker must equal its supervisor's).
+    version: str
+    url: str
+    sha256: str
+    size: int
+
+    @property
+    def name(self) -> str:
+        """Its file name, the URL's last part."""
+        return self.url.rsplit("/", 1)[-1]
 
 
 @dataclasses.dataclass(frozen=True)

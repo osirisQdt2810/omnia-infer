@@ -12,6 +12,10 @@ socket, then waits with no bound for every worker to finish and exit (its own li
 serving them), and only then closes the channel and stops the agents and models (the container's
 shutdown); a second signal kills the workers.
 
+Which implementation the workers are (omnia-infer's own Python, or the native worker of
+``[gateway] worker = "go"`` or ``OMNIA_INFER_GATEWAY_WORKER``, 1.1, D44) is decided once, as the
+server is built: it depends only on ``GatewayWorker``, chosen by ``GatewayWorkerSelector``.
+
 ``POST /admin/gateway/recycle`` replaces the workers one at a time (1.0, D36). Where a worker's
 exit rebinds the socket (Windows), the workers are started on whichever socket is current, and
 a rebind that cannot bind the address again ends the server with exit 3 (``PORT_IN_USE``), after
@@ -34,6 +38,7 @@ from omnia_infer.server.bootstrap.gateway.handoff import SharedListener
 
 if TYPE_CHECKING:
     from omnia_infer.server.bootstrap.container import Container
+    from omnia_infer.server.bootstrap.gateway.implementations import GatewayWorker
 
 _LOG = logging.getLogger(__name__)
 
@@ -64,13 +69,16 @@ class MultiProcessGateway(Gateway):
 
     def __init__(self, container: "Container", *, host: str, port: int, workers: int,
                  exit_with_stdin: bool = False, listener: Optional[SharedListener] = None,
-                 fleet: Optional[GatewayWorkers] = None) -> None:
+                 fleet: Optional[GatewayWorkers] = None,
+                 worker: Optional["GatewayWorker"] = None) -> None:
         """``listener``: the public socket (bound on ``host:port`` by :meth:`serve` when
-        None); ``fleet``: the workers (this platform's processes when None)."""
+        None); ``fleet``: the workers (this platform's processes when None); ``worker``: their
+        implementation (:meth:`gateway_worker`'s when None)."""
         super().__init__(container, host=host, port=port, exit_with_stdin=exit_with_stdin)
         self.workers = workers
         self._listener = listener
         self._fleet = fleet
+        self._worker = worker
         self._channel_address = ""
         self._server: Optional[uvicorn.Server] = None
         #: What :meth:`serve` returns: 0, or ``PORT_IN_USE`` once a rebind lost the address.
@@ -111,7 +119,6 @@ class MultiProcessGateway(Gateway):
         from omnia_infer.core.home import LoggingStore
         from omnia_infer.server.api.agent_app import AgentApp, ListenerSplit
         from omnia_infer.server.api.app import ApiApp
-        from omnia_infer.server.bootstrap.commands.node.gateway import GatewayCommand
 
         container, listener = self.container, self._listener
         assert listener is not None and container.gateway_channel is not None
@@ -121,10 +128,12 @@ class MultiProcessGateway(Gateway):
         container.listen_share = lambda pid: self.listener.share_for(pid)
         if self._fleet is None:
             home = container.home.root
+            worker = self._worker = self._worker or self.gateway_worker()
             self._fleet = GatewayWorkers(
-                self.workers, lambda spec: GatewayCommand.command_line(
-                    spec, channel=self._channel_address, control=container.agents_url,
-                    admin=container.admin_url, home=home, fd=self.listener.inherit_fd()),
+                self.workers, lambda spec: worker.command_line(
+                    spec, channel=self._channel_address,
+                    control=container.agents_url, admin=container.admin_url, home=home,
+                    fd=self.listener.inherit_fd()),
                 container.gateway_channel, listener, secret=container.run_secret,
                 log_format=LoggingStore(container.home.config_file).format(),
                 logs_dir=container.home.logs_dir, metrics=container.process_metrics)
@@ -140,6 +149,20 @@ class MultiProcessGateway(Gateway):
         config = uvicorn.Config(split, log_level="info", log_config=None, access_log=False)
         self._server = _SupervisorServer(config, self)
         return self._server, [admin, control]
+
+    def gateway_worker(self) -> "GatewayWorker":
+        """The workers' implementation for this home (one place decides it:
+        ``GatewayWorkerSelector``), prepared.
+
+        Raises:
+            ConfigError: ``[gateway]`` or ``OMNIA_INFER_GATEWAY_COMMAND`` is malformed.
+        """
+        from omnia_infer.core.home import GatewayStore
+        from omnia_infer.server.bootstrap.gateway.implementations import GatewayWorkerSelector
+
+        settings = GatewayStore(self.container.home.config_file).settings()
+        return GatewayWorkerSelector(self.container.home, self.container.version).select(
+            settings)
 
     @staticmethod
     def _loopback() -> socket.socket:
