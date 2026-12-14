@@ -423,7 +423,7 @@ jobs:
   # claude) and the review gate, in parallel with the tests. Auto-merge reads its `verdict`.
   review:
     name: Review
-    uses: osirisQdt2810/omnia/.github/workflows/reusable-pr-review.yml@6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
+    uses: osirisQdt2810/omnia/.github/workflows/reusable-pr-review.yml@1c89a441cbc6a260f8142da3ee477e449c5bfdf9
     permissions:
       contents: read
       pull-requests: write
@@ -441,7 +441,7 @@ jobs:
         ### Test Details
         ### Test Output / Feature Demonstration
         ## omnia-infer checklist
-      tools-ref: 6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
+      tools-ref: 1c89a441cbc6a260f8142da3ee477e449c5bfdf9
       shards: '{"inference-engines":["src/omnia_infer/inference/engines/","tests/inference/engines/"],"inference":["src/omnia_infer/inference/","tests/inference/"],"server-api":["src/omnia_infer/server/api/","tests/server/api/"],"server":["src/omnia_infer/server/","tests/server/"],"workers-client":["src/omnia_infer/workers/","src/omnia_infer/client/","tests/workers/","tests/client/"],"core-devices":["src/omnia_infer/core/","src/omnia_infer/devices/","src/omnia_infer/","tests/core/","tests/devices/"]}'
       house-rules: |
         A self-hosted model gateway for the Omnia Anki add-on, in a PUBLIC repository:
@@ -482,7 +482,7 @@ jobs:
       - name: List the open Tech debt items in the changed files
         # Never fails the pipeline (the action also exits 0 on any error).
         continue-on-error: true
-        uses: osirisQdt2810/omnia/.github/actions/tech-debt@6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
+        uses: osirisQdt2810/omnia/.github/actions/tech-debt@1c89a441cbc6a260f8142da3ee477e449c5bfdf9
         with:
           github-token: ${{ github.token }}
           mode: touched
@@ -552,6 +552,6 @@ jobs:
       - name: Update the Tech debt issue
         # Never fails the pipeline (the collector also exits 0 on any error).
         continue-on-error: true
-        uses: osirisQdt2810/omnia/.github/actions/tech-debt@6edd0b4ce3f30c747ce72d27d95b4c145baff3e1
+        uses: osirisQdt2810/omnia/.github/actions/tech-debt@1c89a441cbc6a260f8142da3ee477e449c5bfdf9
         with:
           github-token: ${{ github.token }}
