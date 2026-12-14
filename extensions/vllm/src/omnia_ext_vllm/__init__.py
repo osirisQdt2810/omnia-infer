@@ -12,7 +12,7 @@ This module is the entry point only: :func:`register`, vLLM's ``vllm.general_plu
 
 from __future__ import annotations
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 def register() -> None:

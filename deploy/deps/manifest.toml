@@ -572,26 +572,26 @@ used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci
 [[wheel]]
 id = "omnia-kernels"
 origin = "ours"
-version = "1.1.0"
+version = "1.2.0"
 source = "extensions/kernels"
 size = 67107
-sha256 = "29f4acb5af7f1e184bca5e8ca2b0b530b458b46bebd420d46b988a6b81e9d21e"
+sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
 install_into = ["engine:mlx"]
 bundle = "omnia-infer-1.1.1-macos-arm64"
-path = "wheels/omnia_kernels-1.1.0-py3-none-any.whl"
+path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 used_by = ["test:extensions/kernels", "ci:native"]
 
 [[wheel]]
 id = "omnia-ext-mlx"
 origin = "ours"
-version = "1.1.0"
+version = "1.2.0"
 source = "extensions/mlx"
-size = 25165
-sha256 = "e86c0f129b368b5666ad660ad576b751bc418ddfa26364789eae2a028de1a38e"
+size = 25167
+sha256 = "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4"
 install_into = ["engine:mlx"]
 bundle = "omnia-infer-1.1.1-macos-arm64"
-path = "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl"
+path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
 used_by = ["test:extensions/mlx/tests", "ci:native"]
@@ -601,13 +601,13 @@ used_by = ["test:extensions/mlx/tests", "ci:native"]
 [[wheel]]
 id = "omnia-ext-vllm"
 origin = "ours"
-version = "1.1.0"
+version = "1.2.0"
 source = "extensions/vllm"
-size = 7928
-sha256 = "1136a8b8caeb68f20689fa812362fec04d426064b2937d66faac0eb4ea62062a"
+size = 7929
+sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
 install_into = ["engine:vllm"]
 bundle = "omnia-infer-1.1.1-linux-x86_64"
-path = "wheels/omnia_ext_vllm-1.1.0-py3-none-any.whl"
+path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
 platforms = ["linux-x86_64-cuda"]
 enabled = false
 tested_with = ["vllm==0.16.0"]

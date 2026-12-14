@@ -359,9 +359,9 @@
         "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
         "version": "1.1.1"
        },
-       "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-       "sha256": "e86c0f129b368b5666ad660ad576b751bc418ddfa26364789eae2a028de1a38e",
-       "size": 25165,
+       "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
+       "sha256": "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
+       "size": 25167,
        "type": "BundleMember"
       },
       "package": "omnia-ext-mlx",
@@ -374,8 +374,8 @@
         "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
         "version": "1.1.1"
        },
-       "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
-       "sha256": "29f4acb5af7f1e184bca5e8ca2b0b530b458b46bebd420d46b988a6b81e9d21e",
+       "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
+       "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
        "size": 67107,
        "type": "BundleMember"
       },
@@ -4135,9 +4135,9 @@
         "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
         "version": "1.1.1"
        },
-       "path": "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
-       "sha256": "e86c0f129b368b5666ad660ad576b751bc418ddfa26364789eae2a028de1a38e",
-       "size": 25165,
+       "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
+       "sha256": "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
+       "size": 25167,
        "type": "BundleMember"
       },
       "package": "omnia-ext-mlx",
@@ -4150,8 +4150,8 @@
         "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.1/omnia-infer-1.1.1-macos-arm64.zip",
         "version": "1.1.1"
        },
-       "path": "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
-       "sha256": "29f4acb5af7f1e184bca5e8ca2b0b530b458b46bebd420d46b988a6b81e9d21e",
+       "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
+       "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
        "size": 67107,
        "type": "BundleMember"
       },

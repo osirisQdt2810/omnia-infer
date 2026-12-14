@@ -1814,7 +1814,7 @@ optimisations and their options in `additional_config` (`{"qwen3.qmv4_mlp": {"im
 
 So qmv4 alone shipped installed but off.
 
-**Fused decode (1.1).** Measured on a quiet M4, the CPU was not what held qmv4 back: a decode
+**Fused decode (after 1.1.1).** Measured on a quiet M4, the CPU was not what held qmv4 back: a decode
 step of Qwen3 4B spends about 11 ms of CPU (building and encoding its graph) against about 25 ms
 of GPU, and mlx-lm overlaps the two, so each custom call's extra CPU is hidden (the "0.90-0.96x"
 runs above shared the machine with other work). The GPU's step is bound by the mat-vecs'

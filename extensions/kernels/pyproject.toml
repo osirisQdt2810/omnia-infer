@@ -9,7 +9,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "omnia-kernels"
-version = "1.1.0"
+version = "1.2.0"
 description = "Omnia's op library: kernels an engine loads through its own extension points"
 requires-python = ">=3.10"
 license = { text = "MIT" }

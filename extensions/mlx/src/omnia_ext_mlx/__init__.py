@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:

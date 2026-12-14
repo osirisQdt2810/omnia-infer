@@ -8,11 +8,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "omnia-ext-mlx"
-version = "1.1.0"
+version = "1.2.0"
 description = "Omnia's extension for MLX's mlx-lm server: kernels from omnia-kernels"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["omnia-kernels==1.1.0", "mlx-lm"]
+dependencies = ["omnia-kernels==1.2.0", "mlx-lm"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/omnia_ext_mlx"]

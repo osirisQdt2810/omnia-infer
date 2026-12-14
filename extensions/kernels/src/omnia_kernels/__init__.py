@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 #: Where ``core/``, ``include/`` and ``ops/`` sit (this package's own folder).
 LIBRARY_ROOT = Path(__file__).resolve().parent
