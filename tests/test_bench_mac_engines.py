@@ -48,13 +48,16 @@ def test_a_dry_run_against_two_fake_engines_renders_a_table():
     with FakeEngineServer(model="m", tokens=6, delay=0.001) as fast, \
             FakeEngineServer(model="m", tokens=6, delay=0.004) as slow:
         targets = [_Recorded("fast", fast.url, log), _Recorded("slow", slow.url, log)]
-        measurements = bench.MacEngineBench(targets, model="m", concurrency=(1, 2), runs=2,
-                                            max_tokens=6, requests=lambda c: 2 * c,
-                                            log=lambda line: None).run()
+        matrix = bench.MacEngineBench(targets, model="m", concurrency=(1, 2), runs=2,
+                                      max_tokens=6, requests=lambda c: 2 * c,
+                                      log=lambda line: None)
+        measurements = matrix.run()
 
     assert log == [("start", "fast"), ("stop", "fast"), ("start", "slow"), ("stop", "slow"),
                    ("start", "slow"), ("stop", "slow"), ("start", "fast"), ("stop", "fast")]
     assert len(measurements) == 8 and all(m.failed == 0 for m in measurements)
+    assert {engine: len(seconds) for engine, seconds in matrix.load_s.items()} == {
+        "fast": 2, "slow": 2}
     table = bench.ResultTable(measurements, {"fast": 1000.0})
     lines = table.markdown().splitlines()
     assert lines[0].startswith("| Engine | Streams | Decode tok/s per stream | Total tok/s")
@@ -63,6 +66,8 @@ def test_a_dry_run_against_two_fake_engines_renders_a_table():
     assert lines[2].endswith("| 1.00x |")
     assert lines[3].split("|")[8].strip() == "n/a"  # no roofline for it
     assert table.single_stream_order() == ["fast", "slow"]
+    bench_load = bench.ResultTable(measurements, load_s={"fast": [0.1, 0.3, 0.2]}).markdown()
+    assert bench_load.splitlines()[-1] == "Start to first answer, s: fast 0.2 (0.1-0.3)"
 
 
 def test_measurements_round_trip_through_their_json():
@@ -100,13 +105,6 @@ def test_the_multi_user_rule_needs_more_total_and_a_bounded_ttft_p99():
     assert table(200.0, 1600.0).multi_user() is False  # TTFT p99 beyond 1.5x
     assert bench.ResultTable([_m("llamacpp", 8, 0, 20.0, 100.0)]).multi_user() is None
     assert "not met" in table(129.0, 1000.0).verdict()
-
-
-def test_top_s_memory_column_reads_as_mib():
-    assert bench.MemorySampler.mib("2800M") == 2800.0
-    assert bench.MemorySampler.mib("1.5G+") == 1536.0
-    assert bench.MemorySampler.mib("512K") == 0.5
-    assert bench.MemorySampler.mib("1048576B") == 1.0
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="ps: the script is the Mac's")

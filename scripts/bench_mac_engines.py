@@ -17,8 +17,9 @@ Each row: decode tokens a second per stream (1000 / TPOT p50) and in total, TTFT
 (over every request of every run), the engine's peak memory (the gateway's children, macOS's
 own footprint figure, which counts Metal's buffers), the efficiency (per-stream rate over the
 roofline rate ``SpeedEstimator.ideal`` gives that engine's variant on this machine: fair across
-quantisations), and the ratio to the first engine's. The decision rules of D42 follow the
-table. ``--json`` re-renders a table from an earlier run's file.
+quantisations), and the ratio to the first engine's. Under it, each engine's seconds from its
+server's start to its first answer (what a learner waits for after an idle unload), then D42's
+decision rules. ``--json`` re-renders a table from an earlier run's file.
 """
 
 from __future__ import annotations
@@ -54,8 +55,13 @@ CONCURRENCY = (1, 4, 8, 16)
 
 class MemorySampler:
     """The peak memory of a process's descendants, sampled on a thread: for each process the
-    larger of its resident size (``ps``: a mapped GGUF's pages count) and, on macOS, its
-    footprint (``top``'s MEM: Metal's buffers count)."""
+    larger of its resident size (a mapped GGUF's pages count) and, on macOS, its footprint
+    (Metal's buffers count), read with ``proc_pid_rusage`` (a system call: ``top`` would cost
+    the engines a core while it samples)."""
+
+    #: ``RUSAGE_INFO_V2``'s fields after its 16-byte UUID, all 64-bit: resident size is the 7th
+    #: (index 6), physical footprint the 8th.
+    _RESIDENT, _FOOTPRINT = 6, 7
 
     def __init__(self, root_pid: int, interval_s: float = 1.0) -> None:
         self._root = root_pid
@@ -85,9 +91,9 @@ class MemorySampler:
         pids = self.descendants(self._root)
         if not pids:
             return 0.0
-        rss = self._rss(pids)
-        footprint = self._footprint(pids) if sys.platform == "darwin" else {}
-        return sum(max(rss.get(pid, 0.0), footprint.get(pid, 0.0)) for pid in pids)
+        if sys.platform == "darwin":
+            return sum(self._darwin(pid) for pid in pids)
+        return self._rss(pids)
 
     @staticmethod
     def descendants(root: int) -> list[int]:
@@ -103,34 +109,27 @@ class MemorySampler:
             todo.extend(children.get(pid, ()))
         return found
 
-    @staticmethod
-    def _footprint(pids: list[int]) -> dict[int, float]:
-        args = ["top", "-l", "1", "-stats", "pid,mem"]
-        for pid in pids:
-            args += ["-pid", str(pid)]
-        out = subprocess.run(args, capture_output=True, text=True).stdout
-        found = {}
-        for line in out.splitlines():
-            fields = line.split()
-            if len(fields) == 2 and fields[0].isdigit():
-                found[int(fields[0])] = MemorySampler.mib(fields[1])
-        return found
+    @classmethod
+    def _darwin(cls, pid: int) -> float:
+        """``pid``'s larger of resident size and footprint, in MiB; 0 once it is gone."""
+        import ctypes
+
+        class RusageInfoV2(ctypes.Structure):
+            _fields_ = [("uuid", ctypes.c_uint8 * 16),
+                        *((f"field{i}", ctypes.c_uint64) for i in range(30))]
+
+        info = RusageInfoV2()
+        libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        if libc.proc_pid_rusage(pid, 2, ctypes.byref(info)) != 0:
+            return 0.0
+        return max(getattr(info, f"field{cls._RESIDENT}"),
+                   getattr(info, f"field{cls._FOOTPRINT}")) / 1024 ** 2
 
     @staticmethod
-    def _rss(pids: list[int]) -> dict[int, float]:
-        out = subprocess.run(["ps", "-o", "pid=,rss=", "-p", ",".join(map(str, pids))],
+    def _rss(pids: list[int]) -> float:
+        out = subprocess.run(["ps", "-o", "rss=", "-p", ",".join(map(str, pids))],
                              capture_output=True, text=True).stdout
-        return {int(pid): int(kib) / 1024 for pid, kib in
-                (line.split() for line in out.splitlines() if line.strip())}
-
-    @staticmethod
-    def mib(text: str) -> float:
-        """``top``'s ``2800M``, ``1.2G``, ``512K`` or ``900B`` in MiB."""
-        text = text.rstrip("+-")
-        scale = {"B": 1 / 1024 ** 2, "K": 1 / 1024, "M": 1.0, "G": 1024.0}.get(text[-1:])
-        if scale is None:
-            return float(text) / 1024 ** 2
-        return float(text[:-1]) * scale
+        return sum(int(kib) for kib in out.split()) / 1024
 
 
 class BenchTarget(abc.ABC):
@@ -285,6 +284,9 @@ class MacEngineBench:
         self._max_tokens = max_tokens
         self._requests = requests
         self._log = log
+        #: Per engine, each round's seconds from its server's start to its first answer: what a
+        #: learner waits for after an idle unload.
+        self.load_s: dict[str, list[float]] = {}
 
     def order(self, run: int) -> list[BenchTarget]:
         """Run ``run``'s order (0-based): the targets rotated by ``run``."""
@@ -295,9 +297,12 @@ class MacEngineBench:
         out = []
         for run in range(self._runs):
             for target in self.order(run):
+                began = time.monotonic()
                 target.start()
                 try:
                     self._load(target)
+                    self.load_s.setdefault(target.engine, []).append(
+                        round(time.monotonic() - began, 1))
                     for concurrency in self._concurrency:
                         out.append(self._measure(target, concurrency, run))
                         self._log(json.dumps(dataclasses.asdict(out[-1]) | {"ttft_ms": "..."}))
@@ -387,13 +392,15 @@ class ResultTable:
     CANDIDATE = "vllm_metal"
 
     def __init__(self, measurements: Sequence[Measurement],
-                 ideal: Optional[dict[str, float]] = None) -> None:
+                 ideal: Optional[dict[str, float]] = None,
+                 load_s: Optional[dict[str, list[float]]] = None) -> None:
         groups: dict[tuple[str, int], list[Measurement]] = {}
         for m in measurements:
             groups.setdefault((m.engine, m.concurrency), []).append(m)
         self.engines = list(dict.fromkeys(m.engine for m in measurements))
         self.rows = {key: Row.of(group) for key, group in groups.items()}
         self.ideal = ideal or {}
+        self.load_s = load_s or {}
 
     @staticmethod
     def _spread(values: Sequence[float]) -> str:
@@ -426,6 +433,9 @@ class ResultTable:
                          f"{self._spread(row.aggregate)} | {self._ms(row.ttft_p50)} | "
                          f"{self._ms(row.ttft_p99)} | {row.peak_mib:.0f} | {efficiency} | "
                          f"{ratio} |")
+        if self.load_s:
+            lines += ["", "Start to first answer, s: " + "; ".join(
+                f"{engine} {self._spread(seconds)}" for engine, seconds in self.load_s.items())]
         return "\n".join(lines)
 
     def single_stream_order(self) -> list[str]:
@@ -494,20 +504,27 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--json", type=Path, help="render the table of an earlier --out")
     args = parser.parse_args(argv)
     engines = args.engines.split(",")
+    load_s: dict[str, list[float]] = {}
     if args.json:
+        data = json.loads(args.json.read_text(encoding="utf-8"))
+        if isinstance(data, list):  # a file of measurements alone
+            data = {"measurements": data}
         measurements = [Measurement(**{**m, "ttft_ms": tuple(m["ttft_ms"])})
-                        for m in json.loads(args.json.read_text(encoding="utf-8"))]
+                        for m in data["measurements"]]
+        load_s = data.get("load_s", {})
     else:
         if args.home is None:
             parser.error("--home is needed to measure (or --json to render)")
         targets = [GatewayTarget(engine, args.home, args.port) for engine in engines]
-        measurements = MacEngineBench(
+        matrix = MacEngineBench(
             targets, model=args.model, runs=args.runs, max_tokens=args.max_tokens,
-            concurrency=[int(c) for c in args.concurrency.split(",")]).run()
+            concurrency=[int(c) for c in args.concurrency.split(",")])
+        measurements, load_s = matrix.run(), matrix.load_s
         if args.out:
-            args.out.write_text(json.dumps([dataclasses.asdict(m) for m in measurements]),
-                                encoding="utf-8")
-    table = ResultTable(measurements, Roofline.ideal(args.model, engines))
+            args.out.write_text(json.dumps({
+                "measurements": [dataclasses.asdict(m) for m in measurements],
+                "load_s": load_s}), encoding="utf-8")
+    table = ResultTable(measurements, Roofline.ideal(args.model, engines), load_s)
     print(table.markdown())
     print()
     print(table.verdict())
