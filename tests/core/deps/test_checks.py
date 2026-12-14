@@ -1,0 +1,141 @@
+"""``DepsCheck``: a repository in step with its manifest has no finding, and each rule reports
+its own planted violation (D39); ``VersionSpec`` checks a pin against its root's clauses."""
+
+from __future__ import annotations
+
+import pytest
+
+from omnia_infer.core.deps import DepsCheck, Manifest, ManifestError, PinsRenderer, VersionSpec
+from tests.core.deps.conftest import LOCK_TEXT, manifest_text
+
+_LOCK = "src/omnia_infer/inference/engines/locks/mlx/macos-arm64-metal.txt"
+
+
+def _findings(repo, codebase, text=None):
+    manifest = Manifest.parse(text) if text is not None else Manifest.read(
+        repo / Manifest.DEFAULT_PATH)
+    return [(f.entry, f.message) for f in DepsCheck().run(manifest, codebase)]
+
+
+def test_a_repository_in_step_has_no_finding(repo, codebase):
+    assert _findings(repo, codebase) == []
+
+
+def test_a_hand_edited_generated_module_is_reported(repo, codebase):
+    path = repo / PinsRenderer.ENGINES
+    path.write_text(path.read_text().replace("20,", "21,"))
+
+    assert _findings(repo, codebase) == [
+        (PinsRenderer.ENGINES, "differs from the manifest: run `omnia-infer deps generate` "
+                               "(never edit a generated file by hand)")]
+
+
+def test_a_missing_generated_module_is_reported(repo, codebase):
+    (repo / PinsRenderer.TTS).unlink()
+
+    assert [entry for entry, _ in _findings(repo, codebase)] == [PinsRenderer.TTS]
+
+
+def test_a_manifest_the_renderer_refuses_is_one_finding(repo, codebase):
+    text = manifest_text().replace("voices/af_heart.pt", "af_heart.pt")
+
+    assert _findings(repo, codebase, text)[0][0] == "manifest"
+
+
+def test_a_stale_lock_sha256_is_reported(repo, codebase):
+    (repo / _LOCK).write_text(LOCK_TEXT + "# changed\n")
+
+    assert _findings(repo, codebase) == [("lock:mlx/macos-arm64-metal", "lock_sha256 is not the "
+                                          "lock file's: run `omnia-infer deps generate` after "
+                                          "regenerating the lock")]
+
+
+def test_a_missing_lock_is_reported(repo, codebase):
+    (repo / _LOCK).unlink()
+
+    assert "is missing" in _findings(repo, codebase)[0][1]
+
+
+@pytest.mark.parametrize("roots, no_emit, words", [
+    ('["numpy"]', '["torch"]', "the root 'numpy' is not pinned in its lock"),
+    ('["mlx-lm>=0.30"]', '["torch"]', "the lock pins mlx-lm==0.29.0, outside 'mlx-lm>=0.30'"),
+    ('["mlx-lm>=0.28,<1"]', '["mlx"]', "no_emit names 'mlx', yet the lock pins it"),
+])
+def test_a_lock_that_breaks_its_roots_is_reported(repo, codebase, roots, no_emit, words):
+    text = manifest_text().replace('roots = ["mlx-lm>=0.28,<1"]', f"roots = {roots}").replace(
+        'no_emit = ["torch"]', f"no_emit = {no_emit}")
+    (repo / Manifest.DEFAULT_PATH).write_text(text)
+
+    assert ("lock:mlx/macos-arm64-metal", words) in _findings(repo, codebase)
+
+
+def test_a_lock_that_does_not_record_its_index_is_reported(repo, codebase):
+    text = manifest_text().replace('python = "3.13"', 'python = "3.13"\nextra_index = '
+                                                      '"https://download.pytorch.org/whl/cpu"')
+
+    assert ("lock:mlx/macos-arm64-metal", "the lock does not record its index "
+            "https://download.pytorch.org/whl/cpu") in _findings(repo, codebase, text)
+
+
+def test_a_hand_written_lock_is_checked_by_its_sha256_only(repo, codebase):
+    text = manifest_text().replace('roots = ["mlx-lm>=0.28,<1"]', 'roots = ["numpy"]').replace(
+        'used_by = ["engine:mlx"]', 'used_by = ["engine:mlx"]\ngenerated = false')
+
+    assert _findings(repo, codebase, text) == []
+
+
+def test_a_lock_file_without_a_row_is_reported(repo, codebase):
+    orphan = repo / "src/omnia_infer/inference/engines/locks/piper/linux-x86_64-cpu.txt"
+    orphan.parent.mkdir(parents=True)
+    orphan.write_text("")
+
+    assert _findings(repo, codebase) == [("inference/engines/locks/piper/linux-x86_64-cpu.txt",
+                                          "a lock file no [[lock]] row describes")]
+
+
+@pytest.mark.parametrize("reference", [
+    "engine:nope", "model:nope", "module:omnia_infer.nope", "test:tests/nope.py", "ci:nope"])
+def test_an_unresolved_reference_is_reported(repo, codebase, reference):
+    text = manifest_text().replace('used_by = ["ci:locks"]', f'used_by = ["{reference}"]')
+
+    assert _findings(repo, codebase, text) == [
+        ("tool:uv", f"used_by '{reference}' names no such {reference.split(':')[0]}")]
+
+
+def test_an_unresolved_install_into_is_reported(repo, codebase):
+    text = manifest_text() + (f'\n[[wheel]]\nid = "ours"\norigin = "ours"\nsource = "kernels/"\n'
+                              f'install_into = ["engine:nope"]\nurl = "https://x/o.whl"\n'
+                              f'size = 1\nsha256 = "{"2" * 64}"\n')
+
+    assert ("wheel:ours", "used_by 'engine:nope' names no such engine") in _findings(
+        repo, codebase, text)
+
+
+@pytest.mark.parametrize("before, after", [
+    ("https://example.org/llama-b1", "file:///Users/learner/llama-b1"),
+    ("https://example.org/x.onnx", "http://example.org/x.onnx"),
+])
+def test_a_url_that_is_not_https_is_reported(repo, codebase, before, after):
+    findings = _findings(repo, codebase, manifest_text().replace(before, after))
+
+    assert any("is not an https:// URL" in message for _, message in findings)
+
+
+@pytest.mark.parametrize("spec, version, admitted", [
+    (">=1.1,<2", "1.2.0", True), (">=1.1,<2", "2.0", False), ("", "9", True),
+    ("==2.9.1", "2.9.1+cu126", True), ("==4.57.*", "4.57.3", True), ("==4.57.*", "4.58.0", False),
+    ("!=4.57.*", "4.58.0", True), ("~=1.4", "1.9", True), ("~=1.4.2", "1.5.0", False),
+    ("!=1.0", "1.0.0", False), (">1", "1.0.1", True), ("<=2", "2.0.0", True),
+])
+def test_a_version_spec_admits_what_pep_440_does(spec, version, admitted):
+    assert VersionSpec(spec).admits(version) is admitted
+
+
+def test_a_requirement_spec_skips_the_name_and_extras():
+    assert VersionSpec.of_requirement("misaki[en]>=0.9").admits("0.9.4")
+    assert VersionSpec.of_requirement("torch").clauses == []
+
+
+def test_a_clause_that_is_not_one_is_refused():
+    with pytest.raises(ManifestError, match="not a version clause"):
+        VersionSpec("@ https://x")

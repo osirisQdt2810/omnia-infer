@@ -25,8 +25,72 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Test plan
+    # What the test legs run (docs/architecture.md D39): a change to deploy/deps/manifest.toml
+    # and the files generated from it alone runs only the tests its entries touch
+    # (`omnia-infer deps impact`), plus tests/architecture and tests/contracts; any other
+    # change, or a plan that cannot be made, runs the full suite (an empty output).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      pytest-args: ${{ steps.plan.outputs.pytest-args }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e .
+      - name: Plan
+        id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -uo pipefail
+          args=""
+          if impact=$(omnia-infer deps impact --changed-from "$BASE" --json); then
+            args=$(printf '%s\n' "$impact" | python -c '
+          import json, sys
+          paths = json.loads(sys.stdin.read().splitlines()[-1])["pytest"]
+          print(" ".join(paths) if paths is not None else "")') || args=""
+          fi
+          echo "pytest: ${args:-the full suite}"
+          echo "pytest-args=$args" >> "$GITHUB_OUTPUT"
+
+  deps:
+    name: Deps manifest
+    # deploy/deps/manifest.toml, the one place every pin lives (D39), checked offline: the
+    # generated modules equal their render, each lock's sha256 is its row's, each root is pinned
+    # inside its spec, every used_by reference resolves. The locks' network reproduction is
+    # deps-locks.yml's.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e .
+      - name: Check
+        run: omnia-infer deps check
+
   test:
     name: Tests (${{ matrix.os }}, py${{ matrix.python-version }})
+    needs: plan
+    # A failed plan still runs the legs, then over the full suite.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     permissions:
@@ -72,7 +136,8 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         run: ruff check .
       - name: Run test suite
-        run: python -m pytest -q
+        # The plan's paths for a manifest-only change; empty (the full suite) otherwise.
+        run: python -m pytest -q ${{ needs.plan.outputs.pytest-args }}
 
   contracts:
     name: Contracts (buf)
@@ -258,12 +323,13 @@ jobs:
 
   merge:
     name: Auto-merge
-    needs: [test, contracts, go-agent, review]
+    needs: [test, deps, contracts, go-agent, review]
     # Explicit results, not the implicit success(): a skipped job inside the review (the Claude
     # review when the chain does not name it) must not skip this one.
     if: >-
       ${{ !cancelled()
           && needs.test.result == 'success'
+          && needs.deps.result == 'success'
           && needs.contracts.result == 'success'
           && needs.go-agent.result == 'success'
           && needs.review.outputs.verdict == 'APPROVE'

@@ -1,0 +1,40 @@
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). Every model variant's weights, by ``[[weights]]`` id: what the
+catalog's entries pin (``WEIGHTS["<model id>/<format>"]``).
+
+    WEIGHTS   id -> the variant's PinnedAssets, in the manifest's order
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Mapping
+
+from omnia_infer.inference.catalog.models import PinnedAsset
+
+
+def _hf(repo: str, revision: str, folder: str,
+        files: tuple[tuple[str, int, str], ...]) -> tuple[PinnedAsset, ...]:
+    return tuple(PinnedAsset.huggingface(repo, revision, path, size, sha256, folder=folder)
+                 for path, size, sha256 in files)
+
+
+WEIGHTS: Mapping[str, tuple[PinnedAsset, ...]] = MappingProxyType({
+    "kokoro-82m/model":
+        _hf("hexgrad/Kokoro-82M", "abc123", "", (
+            ("config.json", 5, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
+        )),
+    "kokoro-82m/voices":
+        _hf("hexgrad/Kokoro-82M", "abc123", "", (
+            ("voices/af_heart.pt", 6,
+             "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+        )),
+    "piper-x/onnx":
+        (
+            PinnedAsset(
+                "https://example.org/x.onnx?download=true",
+                7,
+                "1111111111111111111111111111111111111111111111111111111111111111",
+                "x.onnx"),
+        ),
+})

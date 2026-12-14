@@ -1,0 +1,203 @@
+"""``Manifest``: the manifest read strictly (D39): unknown keys and tables, duplicate ids, bad
+platforms, sha256 shapes and references are errors naming the row; lookups by ref, id and
+name; ``lock_sha256_updated`` rewrites only the sha lines."""
+
+from __future__ import annotations
+
+import pytest
+
+from omnia_infer.core.deps import LockRow, Manifest, ManifestError, WeightsRow
+from omnia_infer.core.deps.manifest import (
+    lock_sha256_updated,
+    package_name,
+    split_platform,
+)
+from omnia_infer.core.errors import ConfigError
+from tests.core.deps.conftest import manifest_text, sha
+
+
+def _parse(extra: str = "", base: str = "") -> Manifest:
+    return Manifest.parse((base or "schema = 1\n") + extra)
+
+
+def _lock(**overrides: str) -> str:
+    fields = {"engine": '"mlx"', "target": '"macos-arm64-metal"', "python": '"3.13"',
+              "roots": '["mlx-lm"]', "exclude_newer": '"2026-12-06T20:16:50Z"',
+              "lock_sha256": f'"{sha("b")}"', **overrides}
+    return "\n[[lock]]\n" + "".join(f"{k} = {v}\n" for k, v in fields.items() if v)
+
+
+def test_the_small_manifest_reads_every_kind():
+    manifest = Manifest.parse(manifest_text())
+
+    assert [entry.kind for entry in manifest.entries()] == [
+        "tool", "python", "lock", "binary", "wheel", "weights", "weights", "weights"]
+    lock = manifest.locks("mlx")[0]
+    assert lock.id == "mlx/macos-arm64-metal"
+    assert lock.lock_path == "inference/engines/locks/mlx/macos-arm64-metal.txt"
+    assert lock.no_emit == ("torch",)
+    piper = manifest.entry("weights:piper-x/onnx")
+    assert isinstance(piper, WeightsRow) and piper.files[0].url.startswith("https://")
+
+
+def test_a_manifest_error_is_a_config_error():
+    assert issubclass(ManifestError, ConfigError)
+
+
+@pytest.mark.parametrize("text, words", [
+    ("schema = 2\n", "schema = 1"),
+    ("schema = 1\n[[nope]]\nid = 'x'\n", "unknown table(s) nope"),
+    ("schema = 1\nlock = 3\n", "array of tables"),
+    ("schema = 1\n[[tool]]\nid = 'uv'\nversion = '1'\ncolour = 'red'\n", "unknown key(s) colour"),
+    ("schema = 1\n[[tool]]\nid = 'uv'\n", "version is missing"),
+    ("schema = 1\n[[tool]]\nid = 'uv'\nversion = 1\n", "expected str, not 1"),
+    ("schema = 1\n[[tool]]\nid = 'uv'\nversion = '1'\nused_by = 'ci:x'\n", "list of strings"),
+    ("schema = = 1\n", "manifest"),
+])
+def test_a_broken_manifest_is_refused_naming_the_row(text, words):
+    with pytest.raises(ManifestError, match=words.replace("(", r"\(").replace(")", r"\)")):
+        Manifest.parse(text)
+
+
+def test_duplicate_ids_are_refused():
+    tool = "\n[[tool]]\nid = 'uv'\nversion = '1'\n"
+    with pytest.raises(ManifestError, match="used twice"):
+        _parse(tool + tool)
+
+
+@pytest.mark.parametrize("overrides, words", [
+    ({"target": '"macos-arm64-tpu"'}, "not a platform"),
+    ({"lock_sha256": '"ABC"'}, "not a sha256"),
+    ({"exclude_newer": ""}, "needs exclude_newer"),
+    ({"roots": "[]"}, "roots is empty"),
+    ({"used_by": '["engine"]'}, "not <kind>:<name>"),
+    ({"used_by": '["team:x"]'}, "not <kind>:<name>"),
+    ({"generated": "1"}, "expected bool"),
+])
+def test_a_lock_row_is_checked(overrides, words):
+    with pytest.raises(ManifestError, match=words):
+        _parse(_lock(**overrides))
+
+
+def test_a_hand_written_lock_needs_no_exclude_newer():
+    manifest = _parse(_lock(exclude_newer="", generated="false"))
+
+    assert manifest.locks()[0].generated is False
+
+
+@pytest.mark.parametrize("row, words", [
+    ("id = 'b'\nurl = 'https://x/y'\nsize = 0\nsha256 = '{a}'\nmember = 'm'", "above 0"),
+    ("id = 'b'\nurl = 'https://x/y'\nsize = true\nsha256 = '{a}'\nmember = 'm'", "expected int"),
+    ("id = 'b'\nurl = 'https://x/y'\nsize = 1\nsha256 = '{a}'", "needs member"),
+    ("id = 'b'\nurl = 'https://x/y'\nsize = 1\nsha256 = '{a}'\nmember = 'm'\n"
+     "platforms = ['beos-x86_64']", "not a platform"),
+])
+def test_a_binary_row_is_checked(row, words):
+    with pytest.raises(ManifestError, match=words):
+        _parse("\n[[binary]]\n" + row.format(a=sha("a")) + "\n")
+
+
+@pytest.mark.parametrize("row, words", [
+    ("origin = 'mine'", "origin is"),
+    ("origin = 'ours'", "only for them"),
+    ("source = 'kernels/'\ninstall_into = ['engine:mlx']", "only for them"),
+    ("origin = 'ours'\nsource = 'kernels/'\ninstall_into = ['mlx']", "names engines"),
+])
+def test_a_wheel_row_is_checked(row, words):
+    base = f"id = 'w'\nurl = 'https://x/w.whl'\nsize = 1\nsha256 = '{sha('a')}'\n"
+    with pytest.raises(ManifestError, match=words):
+        _parse("\n[[wheel]]\n" + base + row + "\n")
+
+
+def test_our_own_wheel_names_its_source_and_engines():
+    base = f"id = 'w'\nurl = 'https://x/w.whl'\nsize = 1\nsha256 = '{sha('a')}'\n"
+    manifest = _parse("\n[[wheel]]\n" + base + "origin = 'ours'\nsource = 'kernels/'\n"
+                      "install_into = ['engine:mlx']\n")
+
+    assert manifest.entry("wheel:w").install_into == ("engine:mlx",)
+
+
+@pytest.mark.parametrize("row, words", [
+    ("files = []", "files is empty"),
+    ("files = [{ path = 'a', size = 1, sha256 = '{a}' }]", "need the row's repo"),
+    ("repo = 'r/x'\nrevision = 'abc'\nfiles = [{ url = 'https://x/a', path = 'a', size = 1, "
+     "sha256 = '{a}' }]", "no repo"),
+    ("repo = 'r/x'\nrevision = 'abc'\nfiles = [{ path = '', size = 1, sha256 = '{a}' }]",
+     "needs a path"),
+    ("repo = 'r/x'\nrevision = 'abc'\nfiles = [{ path = 'a', size = 1, sha256 = 'x' }]",
+     "not a sha256"),
+    ("repo = 'r/x'\nrevision = 'abc'\nfiles = 3", "list of tables"),
+])
+def test_a_weights_row_is_checked(row, words):
+    with pytest.raises(ManifestError, match=words):
+        _parse("\n[[weights]]\nid = 'm/x'\n" + row.replace("{a}", sha("a")) + "\n")
+
+
+def test_a_python_build_needs_its_version():
+    row = (f"id = 'p'\nurl = 'https://x/p'\nsize = 1\nsha256 = '{sha('a')}'\nrelease = 'r'\n"
+           "target = 't'\nversion = '3.13'\n")
+    with pytest.raises(ManifestError, match="x.y.z version"):
+        _parse("\n[[python]]\n" + row)
+
+
+def test_entry_finds_by_ref_or_id_and_refuses_an_unknown_one():
+    manifest = Manifest.parse(manifest_text())
+
+    assert manifest.entry("binary:llamacpp-macos-arm64") is manifest.entry(
+        "llamacpp-macos-arm64")
+    with pytest.raises(KeyError):
+        manifest.entry("nothing")
+
+
+@pytest.mark.parametrize("name, refs", [
+    ("mlx", ["lock:mlx/macos-arm64-metal"]),
+    ("mlx-lm", ["lock:mlx/macos-arm64-metal"]),
+    ("MLX_LM", ["lock:mlx/macos-arm64-metal"]),
+    ("llamacpp", ["binary:llamacpp-macos-arm64"]),
+    ("kokoro-82m", ["weights:kokoro-82m/model", "weights:kokoro-82m/voices"]),
+    ("tool:uv", ["tool:uv"]),
+    ("nothing", []),
+])
+def test_find_stands_a_name_for_its_entries(name, refs):
+    assert [e.ref for e in Manifest.parse(manifest_text()).find(name)] == refs
+
+
+def test_of_kind_is_exact():
+    manifest = Manifest.parse(manifest_text())
+
+    assert [row.engine for row in manifest.of_kind(LockRow)] == ["mlx"]
+
+
+@pytest.mark.parametrize("key, parts", [
+    ("macos-arm64", ("macos", "arm64", "cpu")),
+    ("linux-x86_64-cuda", ("linux", "x86_64", "cuda")),
+])
+def test_split_platform(key, parts):
+    assert split_platform(key) == parts
+
+
+@pytest.mark.parametrize("requirement, name", [
+    ("misaki[en]", "misaki"), ("faster-whisper>=1.1,<2", "faster-whisper"),
+    ("Huggingface_Hub==0.36.*", "huggingface-hub"), ("torch", "torch"),
+])
+def test_package_name(requirement, name):
+    assert package_name(requirement) == name
+
+
+def test_lock_sha256_updated_rewrites_only_the_named_rows():
+    text = manifest_text("0" * 64)
+
+    updated = lock_sha256_updated(text, {"mlx/macos-arm64-metal": sha("9"),
+                                         "gone/linux-x86_64": sha("8")})
+
+    assert updated == text.replace("0" * 64, sha("9"))
+    assert Manifest.parse(updated).locks()[0].lock_sha256 == sha("9")
+
+
+def test_a_lock_digest_ignores_crlf_line_ends():
+    assert LockRow.digest(b"a\r\nb\r\n") == LockRow.digest(b"a\nb\n")
+
+
+def test_read_names_a_missing_file(tmp_path):
+    with pytest.raises(ManifestError, match="cannot read"):
+        Manifest.read(tmp_path / "none.toml")

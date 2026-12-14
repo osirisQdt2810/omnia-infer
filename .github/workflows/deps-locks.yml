@@ -1,0 +1,81 @@
+# Engine locks regenerated from deploy/deps/manifest.toml, with network, and compared byte for
+# byte with the checked-in ones (docs/architecture.md D39). Offline, the PR pipeline's `deps` job
+# only checks each lock's sha256 against its [[lock]] row; this proves the row still produces
+# the file: `python scripts/lock_engines.py --check` under the manifest's own uv and each row's
+# --exclude-newer. On demand (every engine, or the ones named), and on a PR whose impact holds
+# a [[lock]] entry. Informational: the merge does not wait for it.
+
+name: Deps locks
+
+on:
+  workflow_dispatch:
+    inputs:
+      engines:
+        description: "Engines to regenerate, space-separated (empty: every engine)"
+        required: false
+        default: ""
+  pull_request:
+    branches: [main]
+    paths:
+      - deploy/deps/manifest.toml
+      - scripts/lock_engines.py
+      - src/omnia_infer/inference/engines/locks/**
+
+concurrency:
+  group: deps-locks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  locks:
+    name: Locks reproduce
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: pip install -e .
+      - name: Which locks
+        id: which
+        env:
+          EVENT: ${{ github.event_name }}
+          WANTED: ${{ inputs.engines }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "engines=$WANTED" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git diff --quiet "$BASE" -- scripts/lock_engines.py; then
+            echo "scripts/lock_engines.py changed: every engine"
+            echo "engines=" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          engines=$(omnia-infer deps impact --changed-from "$BASE" --json | python -c '
+          import json, sys
+          impact = json.loads(sys.stdin.read().splitlines()[-1])
+          print(" ".join(sorted({ref[5:].split("/")[0] for ref in impact["entries"]
+                                 if ref.startswith("lock:")})))')
+          echo "locks touched: ${engines:-none}"
+          echo "engines=$engines" >> "$GITHUB_OUTPUT"
+          echo "run=$([ -n "$engines" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Install the manifest's uv
+        if: steps.which.outputs.run == 'true'
+        run: pip install "uv==$(omnia-infer deps show tool:uv --field version)"
+      - name: Regenerate and compare
+        if: steps.which.outputs.run == 'true'
+        env:
+          ENGINES: ${{ steps.which.outputs.engines }}
+        # ENGINES is a space-separated list (empty: every engine): word-split on purpose.
+        run: python scripts/lock_engines.py --check $ENGINES

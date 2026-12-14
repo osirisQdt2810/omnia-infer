@@ -1,0 +1,22 @@
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). Kokoro-82M's pin tables, from the ``kokoro-82m/model`` and
+``kokoro-82m/voices`` weights rows: the gateway's catalog fetches the files (``install/fetch``);
+the worker verifies what is on disk.
+
+    REPO_ID, REVISION   where the files come from
+    MODEL_FILES         ``filename -> (bytes, sha256)`` for the model itself
+    VOICE_FILES         ``voice -> (bytes, sha256)`` for every English voice
+"""
+
+from __future__ import annotations
+
+REPO_ID = "hexgrad/Kokoro-82M"
+REVISION = "abc123"
+
+MODEL_FILES: dict[str, tuple[int, str]] = {
+    "config.json": (5, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
+}
+
+VOICE_FILES: dict[str, tuple[int, str]] = {
+    "af_heart": (6, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
+}

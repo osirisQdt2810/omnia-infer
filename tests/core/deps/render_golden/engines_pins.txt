@@ -1,0 +1,45 @@
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). The engines' upstream pins: llama.cpp's archives (``[[binary]]``),
+the shared CUDA libraries (upstream ``[[wheel]]`` rows) and the python-build-standalone
+builds (``[[python]]``).
+
+    BINARIES       id -> BinaryRequirement
+    GPU_LIBS       id -> GpuLibsRequirement
+    PYTHON_BUILDS  (major, minor) -> (full version, {target triple: (url, size, sha256)})
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Mapping
+
+from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
+
+BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({
+    "llamacpp-macos-arm64":
+        BinaryRequirement(
+            "https://example.org/llama-b1-bin-macos-arm64.tar.gz",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            20,
+            "llama-b1/llama-server"),
+})
+
+GPU_LIBS: Mapping[str, GpuLibsRequirement] = MappingProxyType({
+    "cublas-linux-x86_64":
+        GpuLibsRequirement(
+            "12.8",
+            "https://example.org/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            30),
+})
+
+PYTHON_BUILDS: Mapping[tuple[int, int], tuple[str, Mapping[str, tuple[str, int, str]]]] = (
+    MappingProxyType({
+        (3, 13): ("3.13.18", MappingProxyType({
+            "aarch64-apple-darwin": (
+                "https://example.org/"
+                "cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz",
+                10, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        })),
+    })
+)
