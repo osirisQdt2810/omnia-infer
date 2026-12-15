@@ -140,14 +140,15 @@ class ClipSet:
 
 class RecordingSet:
     """A folder of one's own takes and its ``labels.toml`` (``[[take]] file``, ``expected``):
-    each a clip of kind ``recording``; a take with no expected text is skipped."""
+    each a clip of kind ``recording``; a take with no expected text is transcribed but not
+    scored."""
 
     @staticmethod
     def clips(folder: Path) -> list[Clip]:
         labels = tomllib.loads((folder / "labels.toml").read_text(encoding="utf-8"))
-        return [Clip(f"rec:{take['file']}", "recording", take["expected"], take["expected"],
-                     (folder / take["file"]).read_bytes())
-                for take in labels.get("take", ()) if take.get("expected")]
+        return [Clip(f"rec:{take['file']}", "recording", take.get("expected", ""),
+                     take.get("expected", ""), (folder / take["file"]).read_bytes())
+                for take in labels.get("take", ())]
 
 
 class Scorer:
@@ -310,7 +311,8 @@ class VariantResult:
         sentences = [r for r in rows if r.kind in ("sentence", "long") and r.error is not None]
         phones = [r for r in rows if self.hears_phonemes and r.error is not None]
         latencies = sorted(r.seconds for r in rows if r.kind in ("word", "sentence"))
-        rtf = [r.seconds / r.audio_seconds for r in rows if r.audio_seconds]
+        rtf = [r.seconds / r.audio_seconds for r in rows
+               if r.audio_seconds and r.kind in ("sentence", "long")]
         return {
             "word_exact": _mean([r.exact for r in words]) if words else None,
             "wer": _mean([r.error for r in sentences]) if sentences and not phones else None,
@@ -381,8 +383,9 @@ class SttBench:
     def _row(self, result: VariantResult, clip: Clip, prompt: bool, kind: str = "") -> Row:
         fields = {"language": "en"}
         if result.hears_phonemes:
-            fields["reference_text"] = clip.expected
-        elif prompt:
+            if clip.expected:
+                fields["reference_text"] = clip.expected
+        elif prompt and clip.expected:
             fields["prompt"] = PROMPT.format(text=clip.expected)
         reply, seconds = self.gateway.transcribe(result.model, result.mode, clip.audio, fields)
         text = str(reply.get("text", ""))
@@ -393,6 +396,8 @@ class SttBench:
             row.reference = [list(w.get("phonemes", ())) for w in
                              reply.get("reference_phonemes", ())]
             row.error = Scorer.per(row.reference, row.phonemes)
+        elif not clip.text:
+            pass  # a recording with no expected text: its transcript only
         elif row.kind in ("word", "recording", "mismatch"):
             row.exact = Scorer.exact(clip.text, text)
         else:

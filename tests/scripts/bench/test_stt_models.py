@@ -70,16 +70,22 @@ def test_the_clip_file_names_words_sentences_long_takes_and_mismatches():
     assert [t[0] for t in texts if t[1] == "long"] == ["A:30s", "A:90s"]
 
 
-def test_recordings_come_with_their_labels_and_unlabelled_takes_are_skipped(tmp_path):
+def test_recordings_come_with_their_labels_and_an_unlabelled_take_is_not_scored(tmp_path):
     (tmp_path / "a.wav").write_bytes(_wav())
     (tmp_path / "b.wav").write_bytes(_wav())
     (tmp_path / "labels.toml").write_text(
         '[[take]]\nfile = "a.wav"\nexpected = "surf"\n\n[[take]]\nfile = "b.wav"\n'
         'expected = ""\n', encoding="utf-8")
 
-    (clip,) = bench.RecordingSet.clips(tmp_path)
+    labelled, unlabelled = bench.RecordingSet.clips(tmp_path)
 
-    assert (clip.id, clip.kind, clip.expected) == ("rec:a.wav", "recording", "surf")
+    assert (labelled.id, labelled.kind, labelled.expected) == ("rec:a.wav", "recording", "surf")
+    gateway = _FakeGateway()
+    (result,) = bench.SttBench(gateway, [unlabelled], runs=1, prompt_variants=True,
+                               log=lambda line: None).run(
+        [("whisper-small.en", "gpu", 1800, ("prompt",))])
+    assert all(row.exact is None and row.error is None for row in result.rows)
+    assert all("prompt" not in fields for _, _, fields in gateway.forms)
 
 
 class _FakeGateway:
