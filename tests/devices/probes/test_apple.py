@@ -57,6 +57,15 @@ class TestAppleSilicon:
         assert AppleSiliconProbe().pick(required_mib=6000) is not None
         assert AppleSiliconProbe().pick(required_mib=8000) is None
 
+    def test_a_higher_level_means_more_memory_free(self, monkeypatch):
+        """``kern.memorystatus_level`` is the percentage AVAILABLE ("System-wide memory free
+        percentage" in ``memory_pressure``), not a pressure score: 90 is a quiet Mac."""
+        used = {}
+        for level in ("90\n", "10\n"):
+            _sysctl(monkeypatch, level=level)
+            used[level] = AppleSiliconProbe().list_devices()[0].memory_used_mib
+        assert used["90\n"] == 1638 and used["10\n"] == 14745
+
     @pytest.mark.parametrize("level", [None, "nope\n", "140\n"])
     def test_an_unreadable_level_leaves_the_whole_memory(self, monkeypatch, level):
         _sysctl(monkeypatch, level=level)

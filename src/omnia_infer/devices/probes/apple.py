@@ -60,12 +60,19 @@ class AppleSiliconProbe(DeviceProbe):
     def memory_used_mib(total_mib: int) -> int:
         """What of ``total_mib`` is in use now (D47): the share the kernel does not count as
         available; 0 when its level cannot be read (placement then sees all of it, as before
-        1.2)."""
+        1.2).
+
+        ``kern.memorystatus_level`` is the percentage of memory AVAILABLE, not a pressure score:
+        XNU's memorystatus code sets it as ``memorystatus_available_pages * 100 /
+        atop_64(max_mem)``, and ``memory_pressure`` prints the same number as "System-wide
+        memory free percentage". Higher means more free memory.
+        """
         try:
-            level = int(subprocess.run(["sysctl", "-n", "kern.memorystatus_level"], check=True,
-                                       capture_output=True, text=True, timeout=10).stdout)
+            available_percent = int(subprocess.run(
+                ["sysctl", "-n", "kern.memorystatus_level"], check=True, capture_output=True,
+                text=True, timeout=10).stdout)
         except Exception:  # noqa: BLE001 - an unread level is no reason to refuse the device
             return 0
-        if not 0 <= level <= 100:
+        if not 0 <= available_percent <= 100:
             return 0
-        return total_mib * (100 - level) // 100
+        return total_mib * (100 - available_percent) // 100
