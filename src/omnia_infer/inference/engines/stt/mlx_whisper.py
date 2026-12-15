@@ -71,10 +71,8 @@ class MlxWhisperEngine(SpeechToTextEngine):
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
-        argv = (str(env.python), "-m", "omnia_infer.workers.stt", "--engine", "mlx_whisper",
-               "--model-dir", str(self.model_dir(options.model, env)), "--model-id", model.id,
-               "--host", "127.0.0.1", "--port", str(port),
-               "--cache-limit-mib", str(options.cache_limit_mib))
+        argv = self._worker_argv(model, env, port, self.model_dir(options.model, env),
+                                 "--cache-limit-mib", str(options.cache_limit_mib))
         # Offline: a missing folder fails fast, never a download of weights nobody pinned.
         return WorkerLaunch(argv=argv, env={"HF_HUB_OFFLINE": "1"})
 

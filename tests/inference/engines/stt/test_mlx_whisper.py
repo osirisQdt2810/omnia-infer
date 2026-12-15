@@ -37,6 +37,7 @@ def test_the_argv_is_the_speech_worker_on_mlx_whisper_offline(tmp_path):
         "--model-dir", str(tmp_path / "models" / "stt" / "whisper-medium" / "mlx"),
         "--model-id", "whisper-medium", "--host", "127.0.0.1", "--port", "8123",
         "--cache-limit-mib", "256")
+    assert "--additional-config" not in launch.argv
     assert dict(launch.env) == {"HF_HUB_OFFLINE": "1"}
 
 

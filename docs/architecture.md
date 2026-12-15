@@ -3217,6 +3217,25 @@ native supervisor (the coordinator stays Python, section 6.13), cgo or any third
 re-encoded routes natively (their bodies are FastAPI's serialisation of Python dataclasses: a
 copy would drift).
 
+**D45. Speech backends behind one ABC, one per engine, each reading its own
+`additional_config` table (1.2).** The speech worker (`python -m omnia_infer.workers.stt`) runs
+one model behind one `Recogniser` (`workers/stt/recognisers/`): an ABC with `from_args`, `load`,
+`describe`, `decode` (PyAV to 16 kHz mono by default) and `recognise`, returning a
+`Recognition`. Each backend is one subclass registered under its engine's registry name, which
+the engine passes as `--engine` (a test ties the two sets); the worker's `SpeechWorker` builds
+the request and the OpenAI-shaped reply, whatever backend ran. Every speech engine builds its
+command line from one template, `SpeechToTextEngine._worker_argv` (the recogniser, the weights'
+folder, the model's id, the port, then the engine's own flags), and passes the variant's
+`additional_config` as `--additional-config` (JSON); a recogniser reads only its own table,
+`stt.<engine>`, and warns about keys it does not know, as D41's optimisations do. The worker's
+venv copies no `core/registry.py`, so the registry is a plain mapping with a decorator. *For:*
+a new runtime is one recogniser and one engine, with no switch to edit; model-specific options
+stay out of the engines' `Options` (which keep only where the weights are). *Against:* the
+recogniser modules cannot carry their key's name when they import the package of that name
+(N3): `whisper_ct2.py` is `faster_whisper`, `whisper_mlx.py` is `mlx_whisper`. *Rejected:* a
+worker package per runtime (five copies of the HTTP front and the reply), and engine-specific
+flags for every model option (the command line would grow with each model).
+
 ---
 
 ## 10. Open questions

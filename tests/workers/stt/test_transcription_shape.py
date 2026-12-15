@@ -10,8 +10,8 @@ import types
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.workers.stt import MlxRecogniser, WhisperWorker
-from omnia_infer.workers.stt.whisper import SAMPLE_RATE
+from omnia_infer.workers.stt import MlxRecogniser, Recognition, SpeechWorker
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE
 
 SECONDS = 4
 WORDS = [[(" The", 0.0, 0.4, 0.98), (" capital", 0.4, 1.1, 0.91)], [(" Paris.", 2.0, 2.9, 0.87)]]
@@ -38,8 +38,8 @@ class _FasterWhisperLike:
             **row, words=[types.SimpleNamespace(word=w, start=s, end=e, probability=p)
                           for w, s, e, p in words] if request.word_timestamps else None)
             for row, words in zip(SEGMENTS, WORDS, strict=True)]
-        return segments, types.SimpleNamespace(language="en",
-                                               duration=len(samples) / SAMPLE_RATE)
+        return Recognition(tuple(segments), types.SimpleNamespace(
+            language="en", duration=len(samples) / SAMPLE_RATE))
 
 
 def _mlx_recogniser(monkeypatch) -> MlxRecogniser:
@@ -73,8 +73,8 @@ def test_both_backends_give_the_same_reply(monkeypatch, response_format, words):
         fields["timestamp_granularities[]"] = ["word"]
     form = MultipartForm(fields=fields, files={"file": b"\0" * (SECONDS * SAMPLE_RATE)})
 
-    faster = WhisperWorker("whisper-medium", _FasterWhisperLike()).transcribe(form)
-    mlx = WhisperWorker("whisper-medium", _mlx_recogniser(monkeypatch)).transcribe(form)
+    faster = SpeechWorker("whisper-medium", _FasterWhisperLike()).transcribe(form)
+    mlx = SpeechWorker("whisper-medium", _mlx_recogniser(monkeypatch)).transcribe(form)
 
     assert mlx == faster
     assert _shape(mlx[1]) == _shape(faster[1])

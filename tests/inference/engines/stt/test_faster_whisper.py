@@ -22,9 +22,9 @@ def test_the_model_dir_matches_where_a_fetch_puts_the_weights(tmp_path):
     assert model_dir_arg == str(tmp_path / "models" / "stt" / "whisper-small.en")
 
 
-def test_the_full_argv_is_unchanged_and_names_no_engine(tmp_path):
-    """The speech worker's ``--engine`` defaults to faster_whisper: this engine's argv carries
-    none, byte for byte what 0.19 launched."""
+def test_the_full_argv_names_its_recogniser(tmp_path):
+    """The speech worker's template (D45): the recogniser this engine names, then its own
+    flags."""
     env = EngineEnv(tmp_path / "env", tmp_path / "models")
     model = ServedModel(id="whisper-medium", kind="stt", mode="cpu",
                         options={"model": "whisper-medium"})
@@ -33,8 +33,20 @@ def test_the_full_argv_is_unchanged_and_names_no_engine(tmp_path):
     launch = FasterWhisperEngine().launch(model, device, env, 8123)
 
     assert launch.argv == (
-        str(env.python), "-m", "omnia_infer.workers.stt", "--model-dir",
-        str(tmp_path / "models" / "stt" / "whisper-medium"), "--model-id", "whisper-medium",
-        "--device", "cpu", "--compute-type", "int8", "--host", "127.0.0.1", "--port", "8123",
-        "--cpu-threads", "0", "--beam-size", "5")
-    assert "--engine" not in launch.argv
+        str(env.python), "-m", "omnia_infer.workers.stt", "--engine", "faster_whisper",
+        "--model-dir", str(tmp_path / "models" / "stt" / "whisper-medium"),
+        "--model-id", "whisper-medium", "--host", "127.0.0.1", "--port", "8123",
+        "--device", "cpu", "--compute-type", "int8", "--cpu-threads", "0", "--beam-size", "5")
+
+
+def test_a_model_s_additional_config_goes_to_the_worker_as_json(tmp_path):
+    env = EngineEnv(tmp_path / "env", tmp_path / "models")
+    model = ServedModel(id="whisper-medium", kind="stt", mode="cpu",
+                        options={"model": "whisper-medium"},
+                        additional_config={"stt.faster_whisper": {"b": 2, "a": 1}})
+    device = Device(backend="cpu", index=0, name="CPU", memory_total_mib=0)
+
+    argv = FasterWhisperEngine().launch(model, device, env, 8123).argv
+
+    assert argv[argv.index("--additional-config") + 1] == '{"stt.faster_whisper":{"a":1,"b":2}}'
+    assert argv.index("--additional-config") < argv.index("--device")

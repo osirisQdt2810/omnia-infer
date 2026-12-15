@@ -1,4 +1,5 @@
-"""faster-whisper: Whisper on CTranslate2, served by ``python -m omnia_infer.workers.stt``.
+"""faster-whisper: Whisper on CTranslate2, served by ``python -m omnia_infer.workers.stt
+--engine faster_whisper``.
 
 CPU everywhere; **CUDA only** on a GPU (§2.4) — in 0.5 a non-CUDA GPU mode ran it on the CPU
 anyway; in 0.6 that mode simply has no build (hidden). Needs cuBLAS 12 on CUDA
@@ -93,11 +94,10 @@ class FasterWhisperEngine(SpeechToTextEngine):
         compute = options.compute_type
         if compute == "auto":
             compute = "float16" if cuda else "int8"
-        model_dir = self.model_dir(options.model, env)
-        argv = (str(env.python), "-m", "omnia_infer.workers.stt", "--model-dir",
-               str(model_dir), "--model-id", model.id, "--device", "cuda" if cuda else "cpu",
-               "--compute-type", compute, "--host", "127.0.0.1", "--port", str(port),
-               "--cpu-threads", str(options.cpu_threads), "--beam-size", str(options.beam_size))
+        argv = self._worker_argv(
+            model, env, port, self.model_dir(options.model, env),
+            "--device", "cuda" if cuda else "cpu", "--compute-type", compute,
+            "--cpu-threads", str(options.cpu_threads), "--beam-size", str(options.beam_size))
         return WorkerLaunch(argv=argv, library_dirs=env.library_dirs if cuda else ())
 
     def weights_options(self, weights_dir, variant) -> dict:

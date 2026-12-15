@@ -33,7 +33,8 @@ class RecognisedSegment:
     text: str
     tokens: tuple[int, ...]
     temperature: float
-    avg_logprob: float
+    #: None for a backend that reports no probability (sherpa-onnx, parakeet-mlx).
+    avg_logprob: Optional[float]
     compression_ratio: float
     no_speech_prob: float
     words: tuple[RecognisedWord, ...] = ()
@@ -66,11 +67,13 @@ class TranscriptRows:
     :class:`RecognisedSegment`) into OpenAI-shaped rows."""
 
     @staticmethod
-    def mean_confidence(logprobs: list[float]) -> Optional[float]:
-        """Average per-segment probability (``exp(avg_logprob)``), or None with no segments."""
-        if not logprobs:
+    def mean_confidence(logprobs: list[Optional[float]]) -> Optional[float]:
+        """Average per-segment probability (``exp(avg_logprob)``), or None with no segment that
+        has one."""
+        known = [value for value in logprobs if value is not None]
+        if not known:
             return None
-        probabilities = [min(1.0, max(0.0, math.exp(value))) for value in logprobs]
+        probabilities = [min(1.0, max(0.0, math.exp(float(value)))) for value in known]
         return round(sum(probabilities) / len(probabilities), 3)
 
     @staticmethod
@@ -86,8 +89,9 @@ class TranscriptRows:
     @classmethod
     def segment(cls, index: int, segment: Any) -> dict[str, Any]:
         """One faster-whisper ``Segment`` as OpenAI's ``verbose_json`` segment, with its own
-        mean probability added."""
-        logprob = float(segment.avg_logprob)
+        mean probability added (None, as its ``avg_logprob``, where the backend has none)."""
+        raw = getattr(segment, "avg_logprob", None)
+        logprob = None if raw is None else float(raw)
         return {
             "id": index,
             "seek": int(getattr(segment, "seek", 0)),
@@ -96,7 +100,7 @@ class TranscriptRows:
             "text": str(segment.text).strip(),
             "tokens": [int(t) for t in getattr(segment, "tokens", None) or ()],
             "temperature": float(getattr(segment, "temperature", 0.0) or 0.0),
-            "avg_logprob": round(logprob, 4),
+            "avg_logprob": None if logprob is None else round(logprob, 4),
             "compression_ratio": round(float(getattr(segment, "compression_ratio", 0.0) or 0.0),
                                        3),
             "no_speech_prob": round(float(getattr(segment, "no_speech_prob", 0.0)), 3),

@@ -1,4 +1,4 @@
-"""``WhisperApp.handle()``: the real bug — ``headers`` reaches it as a plain, lowercase-keyed
+"""``SpeechApp.handle()``: the real bug — ``headers`` reaches it as a plain, lowercase-keyed
 ``dict`` (the gateway forwards every header ASGI-style, as ``"content-type"``, never
 ``http.client.HTTPMessage``'s own case-insensitive lookup), so a capitalised ``"Content-Type"``
 lookup on it always missed, and every transcription was refused as "expected
@@ -12,7 +12,7 @@ import pytest
 from omnia_infer.workers.server import RequestError as WorkerRequestError
 from omnia_infer.workers.stt import FasterWhisperRecogniser, MlxRecogniser
 from omnia_infer.workers.stt import app as app_module
-from omnia_infer.workers.stt.app import WhisperApp
+from omnia_infer.workers.stt.app import SpeechApp
 
 
 class _FakeWorker:
@@ -36,7 +36,7 @@ def _multipart_request():
 def test_the_content_type_header_is_matched_case_insensitively(header_name):
     content_type, body = _multipart_request()
     worker = _FakeWorker()
-    app = WhisperApp(worker)
+    app = SpeechApp(worker)
 
     status, payload, response_content_type = app.handle(
         "POST", "/v1/audio/transcriptions", {header_name: content_type}, body)
@@ -49,7 +49,7 @@ def test_the_content_type_header_is_matched_case_insensitively(header_name):
 
 def test_no_content_type_header_at_all_is_refused_not_misrouted():
     _content_type, body = _multipart_request()
-    app = WhisperApp(_FakeWorker())
+    app = SpeechApp(_FakeWorker())
 
     with pytest.raises(WorkerRequestError, match="multipart/form-data"):
         app.handle("POST", "/v1/audio/transcriptions", {}, body)
@@ -65,15 +65,32 @@ class TestEngineFlag:
         assert (recogniser.model_dir, recogniser.device, recogniser.compute_type) == (
             "/models/stt/whisper-small", "cpu", "int8")
 
-    def test_the_engine_flag_picks_its_builder(self, monkeypatch):
+    def test_the_engine_flag_picks_its_recogniser_s_from_args(self, monkeypatch):
         built = []
-        monkeypatch.setitem(app_module._RECOGNISERS, "faster_whisper",
-                            lambda namespace: built.append(namespace.model_dir) or "recogniser")
+
+        class _Fake:
+            @classmethod
+            def from_args(cls, namespace):
+                built.append(namespace.model_dir)
+                return "recogniser"
+
+        monkeypatch.setitem(app_module.RECOGNISERS, "faster_whisper", _Fake)
 
         recogniser = app_module.recogniser_for(
             app_module.parse_args(["--engine", "faster_whisper", *self._ARGV]))
 
         assert (recogniser, built) == ("recogniser", ["/models/stt/whisper-small"])
+
+    def test_the_additional_config_reaches_the_recogniser_s_tables(self):
+        recogniser = app_module.recogniser_for(app_module.parse_args(
+            ["--additional-config", '{"stt.faster_whisper": {"x": 1}}', *self._ARGV]))
+        assert dict(recogniser.tables) == {"stt.faster_whisper": {"x": 1}}
+
+    @pytest.mark.parametrize("raw", ["{nope", "[1, 2]"])
+    def test_an_additional_config_that_is_no_json_object_stops_the_worker(self, raw):
+        with pytest.raises(SystemExit, match="additional-config"):
+            app_module.recogniser_for(app_module.parse_args(
+                ["--additional-config", raw, *self._ARGV]))
 
     def test_an_unknown_engine_is_refused(self):
         with pytest.raises(SystemExit):

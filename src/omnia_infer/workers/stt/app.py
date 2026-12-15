@@ -4,8 +4,9 @@ Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) over the stdl
 :class:`~omnia_infer.workers.server.WorkerServer`; ``GET /health`` answers 200 once the model has
 loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn (an
 engine's own venv does not install the gateway's dependencies, §2.2). ``--engine`` picks the
-recogniser from a builder table: ``faster_whisper`` (the default; CPU, CUDA) or ``mlx_whisper``
-(Apple silicon's GPU, 0.20).
+recogniser from :data:`~omnia_infer.workers.stt.recognisers.RECOGNISERS` (D45):
+``faster_whisper`` (the default; CPU, CUDA), ``mlx_whisper`` (Apple silicon's GPU, 0.20), each
+built by its own ``from_args``; ``--additional-config`` carries the model's tables.
 """
 
 from __future__ import annotations
@@ -15,18 +16,12 @@ import json
 import os
 import sys
 import threading
-from typing import Callable
 
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.workers.server import RequestError as WorkerRequestError
 from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
-from omnia_infer.workers.stt.metal import MlxRecogniser
-from omnia_infer.workers.stt.whisper import (
-    FasterWhisperRecogniser,
-    Recogniser,
-    RequestError,
-    WhisperWorker,
-)
+from omnia_infer.workers.stt.recognisers import RECOGNISERS, Recogniser
+from omnia_infer.workers.stt.transcription import RequestError, SpeechWorker
 
 
 def _header(headers: dict, name: str) -> str:
@@ -37,8 +32,10 @@ def _header(headers: dict, name: str) -> str:
     return next((v for k, v in headers.items() if k.lower() == name), "")
 
 
-class WhisperApp:
-    def __init__(self, worker: WhisperWorker) -> None:
+class SpeechApp:
+    """The worker's HTTP front: ``POST /v1/audio/transcriptions`` to the :class:`SpeechWorker`."""
+
+    def __init__(self, worker: SpeechWorker) -> None:
         self.worker = worker
 
     def ready(self) -> bool:
@@ -60,29 +57,10 @@ class WhisperApp:
         return 200, json.dumps(reply).encode("utf-8"), "application/json"
 
 
-def _faster_whisper(namespace: argparse.Namespace) -> Recogniser:
-    return FasterWhisperRecogniser(namespace.model_dir, device=namespace.device,
-                                   compute_type=namespace.compute_type,
-                                   cpu_threads=namespace.cpu_threads,
-                                   beam_size=namespace.beam_size,
-                                   dll_dirs=tuple(namespace.dll_dir))
-
-
-def _mlx_whisper(namespace: argparse.Namespace) -> Recogniser:
-    return MlxRecogniser(namespace.model_dir, cache_limit_mib=namespace.cache_limit_mib)
-
-
-#: ``--engine`` -> the recogniser it runs: one builder per backend, never a switch.
-_RECOGNISERS: dict[str, Callable[[argparse.Namespace], Recogniser]] = {
-    "faster_whisper": _faster_whisper,
-    "mlx_whisper": _mlx_whisper,
-}
-
-
 def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     """The speech worker's command line (``--engine`` picks the recogniser)."""
     parser = WorkerArgs.parser("omnia-infer speech worker")
-    parser.add_argument("--engine", default="faster_whisper", choices=tuple(_RECOGNISERS))
+    parser.add_argument("--engine", default="faster_whisper", choices=sorted(RECOGNISERS))
     parser.add_argument("--model-dir", required=True)
     parser.add_argument("--model-id", required=True)
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
@@ -93,12 +71,15 @@ def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
                         help="a folder of CUDA libraries to load (Windows)")
     parser.add_argument("--cache-limit-mib", type=int, default=256,
                         help="mlx_whisper: the most MiB MLX keeps cached beyond what it uses")
+    parser.add_argument("--additional-config", default="",
+                        help="the model's additional_config: a JSON object of tables, each "
+                             "read by the recogniser it names (stt.<engine>)")
     return parser.parse_args(argv)
 
 
 def recogniser_for(namespace: argparse.Namespace) -> Recogniser:
     """The recogniser ``--engine`` names, built from the rest of the command line."""
-    return _RECOGNISERS[namespace.engine](namespace)
+    return RECOGNISERS[namespace.engine].from_args(namespace)
 
 
 def main(argv: "list[str] | None" = None) -> None:
@@ -106,7 +87,7 @@ def main(argv: "list[str] | None" = None) -> None:
     namespace = parse_args(argv)
     args = WorkerArgs.from_namespace(namespace)
     recogniser = recogniser_for(namespace)
-    worker = WhisperWorker(namespace.model_id, recogniser)
+    worker = SpeechWorker(namespace.model_id, recogniser)
 
     def load() -> None:
         try:
@@ -118,4 +99,4 @@ def main(argv: "list[str] | None" = None) -> None:
             os._exit(1)
 
     threading.Thread(target=load, name="load-model", daemon=True).start()
-    WorkerServer(WhisperApp(worker), args).serve_forever()
+    WorkerServer(SpeechApp(worker), args).serve_forever()

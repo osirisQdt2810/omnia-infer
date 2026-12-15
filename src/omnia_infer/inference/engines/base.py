@@ -266,6 +266,22 @@ class SpeechToTextEngine(Engine):
     kind: ClassVar[Kind] = Kind.STT
     transcription_path: ClassVar[str] = "/v1/audio/transcriptions"
     word_timestamps: ClassVar[bool] = True
+    def _worker_argv(self, model: "ServedModel", env: "EngineEnv", port: int,
+                     model_dir: "Path", *extra: str) -> tuple[str, ...]:
+        """The speech worker's command line for ``model``: the recogniser this engine names,
+        the weights' folder, the model's id, the loopback port, the model's
+        ``additional_config`` (JSON, only when it has one) and then ``extra``, this engine's
+        own flags (D45: one template, each engine adds only what is its own)."""
+        import json
+
+        name = getattr(type(self), "registry_name", self.name)
+        argv = (str(env.python), "-m", "omnia_infer.workers.stt", "--engine", name,
+                "--model-dir", str(model_dir), "--model-id", model.id,
+                "--host", "127.0.0.1", "--port", str(port))
+        if model.additional_config:
+            argv += ("--additional-config",
+                     json.dumps(model.additional_config, sort_keys=True, separators=(",", ":")))
+        return argv + tuple(extra)
 
     @staticmethod
     def model_dir(model: str, env: "EngineEnv") -> "Path":

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The speech worker's backends sit behind one `Recogniser` ABC** (architecture D45): one
+  subclass per speech engine, registered under the engine's name, and one command-line template
+  for every speech engine (`--engine <name>` always, and the variant's `additional_config` as
+  `--additional-config`). The worker's replies are unchanged; a segment from a backend that
+  reports no probability will carry `avg_logprob: null` and no confidence.
+
 ## 1.1.3 (2026-12-15)
 
 A stale or another engine's `[context]` setting no longer stops the gateway.
