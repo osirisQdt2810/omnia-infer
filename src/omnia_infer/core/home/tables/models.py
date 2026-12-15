@@ -58,6 +58,16 @@ class ContextStore:
         """The model ids the operator wrote a table for."""
         return list(self._table.read())
 
+    def source(self, model_id: str, key: str) -> str:
+        """Where ``model_id``'s ``key`` comes from: its table, ``OMNIA_INFER_CTX_SIZE`` (a
+        ``ctx_size`` its table leaves out), or "" when nothing sets it."""
+        raw = self._table.read().get(model_id, {})
+        if isinstance(raw, dict) and key in raw:
+            return f'[context."{model_id}"]'
+        if key == "ctx_size" and self._environ.get(CTX_SIZE_ENV, "").strip():
+            return CTX_SIZE_ENV
+        return ""
+
     def settings(self, model_id: str) -> ContextSettings:
         """``model_id``'s settings; empty where neither its table nor the environment says.
 
