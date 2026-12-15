@@ -76,10 +76,15 @@ def test_a_variant_s_additional_config_names_optimisations_of_its_own_ops():
     """``additional_config`` is per model (D41): one table per optimisation it names, an op's
     own binding (an op of its ``extensions``) or a model family's wiring
     (``<family>.<what>``), and only with ops to run; the engine's extension resolves the ids
-    and warns about unknown ones and unknown keys at its start."""
+    and warns about unknown ones and unknown keys at its start. Since 1.2 (D45) a speech
+    variant may also carry its recogniser's own table, ``stt.<its engine>``, with no ops."""
     for model in ModelCatalog().models():
         for variant in model.variants:
             config = dict(variant.additional_config)
+            recogniser = f"stt.{variant.engine}"
+            assert all(not key.startswith("stt.") or key == recogniser for key in config), (
+                model.id, "a recogniser table names another engine")
+            config.pop(recogniser, None)
             assert not config or variant.extensions, (model.id, "options without ops")
             for key, table in config.items():
                 assert key in variant.extensions or "." in key, (model.id, key)

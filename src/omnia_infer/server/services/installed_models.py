@@ -399,5 +399,6 @@ class InstalledModels:
                 context = max(self.context_tokens(spec, m, s.variant) for m, s in usable.items())
                 out.append(ModelObject(spec.id, spec.kind.value, tuple(m.value for m in usable),
                                        self.model_manager.loaded_modes(spec.id),
-                                       context_tokens=context))
+                                       context_tokens=context,
+                                       capabilities=spec.capabilities))
         return out

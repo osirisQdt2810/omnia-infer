@@ -134,6 +134,10 @@ class ModelVariant:
         return self.fit[mode]
 
 
+#: Every capability a model may declare (``ModelSpec.capabilities``).
+CAPABILITIES = ("prompt", "word_timestamps", "phonemes")
+
+
 @dataclasses.dataclass(frozen=True, eq=False)
 class ModelSpec:
     #: What clients send as ``model``: "whisper-small.en", "kokoro-82m".
@@ -153,6 +157,15 @@ class ModelSpec:
     family: str = ""
     #: This model's size within its family ("1.7B", "small.en"); "" when it is alone in it.
     size_label: str = ""
+    #: What a request to it can use (1.2, D46), from :data:`CAPABILITIES`: ``prompt`` (a
+    #: transcription's ``prompt`` biases what it hears), ``word_timestamps`` (its words carry
+    #: times), ``phonemes`` (it hears sounds, not words, and takes a ``reference_text``).
+    capabilities: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        unknown = sorted(set(self.capabilities) - set(CAPABILITIES))
+        if unknown:
+            raise ValueError(f"{self.id}: unknown capabilities {', '.join(unknown)}")
 
 
 class ModelCatalog:

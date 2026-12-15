@@ -250,6 +250,11 @@ class TestListing:
         [model] = installed.listing()
         assert (model.context_tokens, model.max_output_tokens) == (8192, 0)
 
+    def test_a_catalog_model_says_its_capabilities_and_a_hand_one_none(self, tmp_path):
+        installed, _manager, _factory = _installed(tmp_path)
+        [model] = installed.listing()
+        assert model.capabilities == installed.catalog.get(QWEN).capabilities == ()
+
     def test_a_kind_filters_it(self, tmp_path):
         installed, _manager, _factory = _installed(tmp_path)
         assert installed.listing("stt") == []

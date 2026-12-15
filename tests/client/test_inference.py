@@ -122,3 +122,32 @@ def test_a_busy_engine_is_raised_as_engine_busy_with_its_status():
         client.chat(ChatCompletionRequest("qwen"))
 
     assert excinfo.value.status == 503 and excinfo.value.code == ErrorCode.ENGINE_BUSY
+
+
+def test_a_phoneme_model_s_reply_decodes_and_the_reference_goes_in_the_form():
+    transport = FakeTransport([(200, {
+        "task": "transcribe", "text": "s t oʊ v", "segments": [], "confidence": 0.8,
+        "phoneme_inventory": "espeak-ipa", "reference_inventory": "cmudict-ipa",
+        "reference_phonemes": [{"word": "serve", "phonemes": ["s", "ˈɜː", "v"]}],
+        "phonemes": [{"phoneme": "s", "start": 0.0, "end": 0.08, "probability": 0.9}]})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    reply = client.transcribe("wav2vec2-phonemes-large", b"RIFF", reference_text="serve",
+                              response_format="verbose_json")
+
+    assert reply.phoneme_inventory == "espeak-ipa" and reply.reference_inventory == "cmudict-ipa"
+    assert reply.reference_phonemes[0].word == "serve"
+    assert reply.reference_phonemes[0].phonemes == ("s", "ˈɜː", "v")
+    assert (reply.phonemes[0].phoneme, reply.phonemes[0].end) == ("s", 0.08)
+    assert b'name="reference_text"' in transport.calls[0]["body"]
+
+
+def test_an_older_reply_has_no_phonemes_and_a_null_logprob_decodes():
+    transport = FakeTransport([(200, {"text": "hi", "segments": [
+        {"id": 0, "start": 0.0, "end": 1.0, "text": "hi", "avg_logprob": None}]})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    reply = client.transcribe("moonshine-base", b"abc")
+
+    assert (reply.phoneme_inventory, reply.reference_phonemes, reply.phonemes) == ("", (), ())
+    assert reply.segments[0].avg_logprob is None

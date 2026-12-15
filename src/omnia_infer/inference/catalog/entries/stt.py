@@ -1,18 +1,28 @@
-"""Speech-recognition models: Whisper, converted for faster-whisper (CTranslate2), moved from
-0.5's ``managed/pins/models/speech_models.py`` (itself identical to Omnia's own
-``speech_server.py`` pins); their files are the manifest's ``[[weights]]`` rows (``WEIGHTS``,
-D39): ``whisper-<name>/ct2`` and ``whisper-<name>/mlx``.
+"""Speech-recognition models; their files are the manifest's ``[[weights]]`` rows (``WEIGHTS``,
+D39), one per variant: ``<id>/ct2``, ``<id>/mlx``, ``<id>/onnx``.
 
-Since 0.20 (D35) every id also has an MLX variant for Apple silicon's GPU (mlx-whisper): fp16
-from ``mlx-community``'s conversions, except large-v3, which runs 8-bit only (fp16 would need
-over 4 GB of unified memory; every variant stays within 3300 MiB, so it fits beside a 4B chat
-model on a 16 GB Mac). Its files go to ``mlx/`` inside the model's folder: both variants write a
-``config.json``. Each MLX variant's need is the worker's measured peak footprint on an M4
-(Apple's ``phys_footprint_peak``, a 30 s clip with word timestamps) times 1.15, rounded up to
-100 MiB; a ``.en`` model needs what its multilingual twin does.
+Whisper (0.5, MLX since 0.20, D35): faster-whisper's CTranslate2 conversions everywhere, and
+fp16 from ``mlx-community`` for Apple silicon's GPU, except large-v3, which runs 8-bit only (fp16
+would need over 4 GB of unified memory; every variant stays within 3300 MiB, so it fits beside a
+4B chat model on a 16 GB Mac). Its files go to ``mlx/`` inside the model's folder: both variants
+write a ``config.json``.
+
+1.2 (D45, D46) adds, on a Mac first: Distil-Whisper (the existing engines, English only, forced
+by a ``language`` option where the id has no ``.en``), Parakeet TDT (MLX on the GPU, sherpa-onnx
+int8 on the CPU), Moonshine (sherpa-onnx int8, CPU only) and two phoneme recognisers (wav2vec2 on
+onnxruntime, CPU only), which hear sounds rather than words for the Pronunciation check's Sounds
+mode. Canary-1B-flash is not offered: no public int8 export runs on sherpa-onnx.
+
+Each MLX and 1.2 variant's need is the worker's measured peak footprint on an M4 (Apple's
+``phys_footprint_peak``, load, a 30 s and a 90 s clip) times 1.15, rounded up to 100 MiB
+(``scripts/bench/stt_models.py --check-fit`` fails a figure that is too low); a ``.en`` model
+needs what its multilingual twin does. ``capabilities`` says what a request can use: ``prompt``
+(Whisper's ``initial_prompt``), ``word_timestamps``, ``phonemes``.
 """
 
 from __future__ import annotations
+
+from typing import Any, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.machine import PlatformPattern
@@ -21,6 +31,16 @@ from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVarian
 
 #: Where the MLX variant runs: Apple silicon's GPU, nowhere else.
 _APPLE_GPU = PlatformPattern("macos", "arm64", "metal")
+#: What a Whisper model's request can use.
+_WHISPER = ("prompt", "word_timestamps")
+#: The CPU on a Mac with Apple silicon: the only place the 1.2 CPU engines have a build so far.
+_APPLE_CPU = PlatformPattern("macos", "arm64")
+#: The symbols espeak-ng's en-us voice gives (and the lv-60 recogniser knows): an English take
+#: is heard in these only (``stt.wav2vec2_onnx``'s ``masks``).
+_ENGLISH_PHONES = ("n", "s", "t", "ə", "l", "ɪ", "k", "d", "m", "ɛ", "ɾ", "p", "z", "ð", "f",
+                   "j", "v", "b", "ɹ", "ʊ", "iː", "w", "ʌ", "ɡ", "æ", "aɪ", "ʃ", "h", "ŋ", "ɚ",
+                   "eɪ", "uː", "oʊ", "θ", "aʊ", "dʒ", "ɜː", "ʒ", "tʃ", "ɔː", "ɑːɹ", "ɔːɹ",
+                   "oːɹ", "ɔɪ", "ɪɹ", "ɛɹ", "ʊɹ", "aɪɚ", "əl", "ᵻ", "ɑː", "i", "ʔ", "oː")
 
 
 def _whisper(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: int) -> ModelSpec:
@@ -37,7 +57,72 @@ def _whisper(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: int) -> ModelSpe
         id=model_id, kind=Kind.STT, name=f"Whisper {name}", licence="MIT",
         family="Whisper", size_label=name,
         language="en" if name.endswith(".en") else "multilingual",
-        variants=(faster_whisper, mlx))
+        variants=(faster_whisper, mlx), capabilities=_WHISPER)
+
+
+def _distil(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: Optional[int]) -> ModelSpec:
+    """``distil-whisper-<name>``: English only on both Whisper engines (forced by the
+    ``language`` option, since large-v3's id has no ``.en``); the MLX variant only where
+    ``mlx-community`` publishes one (``mlx_mib``)."""
+    model_id = f"distil-whisper-{name}"
+    english = {"language": "en"}
+    variants = [ModelVariant(engine="faster_whisper", modes=(Mode.CPU, Mode.GPU),
+                             assets=WEIGHTS[f"{model_id}/ct2"], options=english,
+                             fit={Mode.CPU: cpu, Mode.GPU: gpu})]
+    if mlx_mib is not None:
+        variants.append(ModelVariant(engine="mlx_whisper", modes=(Mode.GPU,),
+                                     platforms=(_APPLE_GPU,), assets=WEIGHTS[f"{model_id}/mlx"],
+                                     options=english, fit={Mode.GPU: ModeFit(mlx_mib)}))
+    return ModelSpec(id=model_id, kind=Kind.STT, name=f"Distil-Whisper {name}", licence="MIT",
+                     family="Distil-Whisper", size_label=name, language="en",
+                     variants=tuple(variants), capabilities=_WHISPER)
+
+
+def _sherpa(model_id: str, model_type: str, mib: int, *, language: str = "",
+            hint: str = "") -> ModelVariant:
+    """``model_id``'s int8 ONNX variant on sherpa-onnx (a Mac's CPU)."""
+    return ModelVariant(engine="sherpa_onnx", modes=(Mode.CPU,), platforms=(_APPLE_CPU,),
+                        assets=WEIGHTS[f"{model_id}/onnx"],
+                        options={"language": language} if language else {},
+                        fit={Mode.CPU: ModeFit(mib, speed_hint=hint)},
+                        additional_config={"stt.sherpa_onnx": {"model_type": model_type}})
+
+
+def _parakeet(version: str, *, gpu_mib: int, cpu_mib: int, english: bool) -> ModelSpec:
+    """``parakeet-tdt-0.6b-<version>``: MLX on a Mac's GPU, first; int8 on its CPU."""
+    model_id = f"parakeet-tdt-0.6b-{version}"
+    options = {"language": "en"} if english else {}
+    mlx = ModelVariant(engine="parakeet_mlx", modes=(Mode.GPU,), platforms=(_APPLE_GPU,),
+                       assets=WEIGHTS[f"{model_id}/mlx"], options=options,
+                       fit={Mode.GPU: ModeFit(gpu_mib)})
+    return ModelSpec(
+        id=model_id, kind=Kind.STT, licence="CC-BY-4.0", family="Parakeet",
+        name=f"Parakeet TDT 0.6B {version}" + ("" if english else " · 25 European languages"),
+        size_label=f"0.6B {version}", language="en" if english else "multilingual",
+        variants=(mlx, _sherpa(model_id, "nemo_transducer", cpu_mib,
+                               language="en" if english else "")),
+        capabilities=("word_timestamps",))
+
+
+def _moonshine(size: str, mib: int) -> ModelSpec:
+    model_id = f"moonshine-{size}"
+    return ModelSpec(id=model_id, kind=Kind.STT, name=f"Moonshine {size}", licence="MIT",
+                     family="Moonshine", size_label=size, language="en",
+                     variants=(_sherpa(model_id, "moonshine", mib, language="en"),))
+
+
+def _phonemes(size: str, mib: int, *, table: Mapping[str, Any], language: str,
+              licence: str = "Apache-2.0") -> ModelSpec:
+    """``wav2vec2-phonemes-<size>``: a phoneme recogniser on a Mac's CPU, with the CMU
+    dictionary beside its weights (the fallback G2P, D46)."""
+    model_id = f"wav2vec2-phonemes-{size}"
+    variant = ModelVariant(engine="wav2vec2_onnx", modes=(Mode.CPU,), platforms=(_APPLE_CPU,),
+                           assets=WEIGHTS[f"{model_id}/onnx"] + WEIGHTS["cmudict/g2p"],
+                           fit={Mode.CPU: ModeFit(mib)},
+                           additional_config={"stt.wav2vec2_onnx": dict(table)})
+    return ModelSpec(id=model_id, kind=Kind.STT, name=f"Sound recogniser {size}",
+                     licence=licence, family="Sound recogniser", size_label=size,
+                     language=language, variants=(variant,), capabilities=("phonemes",))
 
 
 SPEECH_MODELS: tuple[ModelSpec, ...] = (
@@ -51,4 +136,17 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
     _whisper("medium.en", cpu=ModeFit(2000), gpu=ModeFit(2900), mlx_mib=3100),
     _whisper("large-v3", cpu=ModeFit(3800, viable=False), gpu=ModeFit(4700), mlx_mib=3300),
     _whisper("large-v3-turbo", cpu=ModeFit(2000, viable=False), gpu=ModeFit(2500), mlx_mib=2900),
+    _parakeet("v2", gpu_mib=2200, cpu_mib=2200, english=True),
+    _parakeet("v3", gpu_mib=2300, cpu_mib=2300, english=False),
+    _distil("large-v3", cpu=ModeFit(2100, viable=False, speed_hint="too slow on a processor"),
+            gpu=ModeFit(2400), mlx_mib=2800),
+    _distil("medium.en", cpu=ModeFit(1300), gpu=ModeFit(1700), mlx_mib=1800),
+    _distil("small.en", cpu=ModeFit(600), gpu=ModeFit(900), mlx_mib=None),
+    _moonshine("tiny", 300),
+    _moonshine("base", 600),
+    _phonemes("large", 1300, language="multilingual", table={
+        "inventory": "espeak-ipa", "masks": {"en": list(_ENGLISH_PHONES)},
+        "g2p_voices": {"en": "en-us"}}),
+    _phonemes("base", 700, language="en", table={
+        "inventory": "gruut-ipa", "model_file": "onnx/model.onnx"}),
 )
