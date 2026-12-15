@@ -1277,6 +1277,37 @@ llama.cpp's total (2.48-4.26) and 2.72x MLX's, with a TTFT p99 a twentieth of ll
 unload: llama.cpp 5.1 s, MLX 5.6 s, vllm-metal 25.0 s (23.1-34.4: it imports torch and vLLM).
 The catalog order on a Mac's GPU follows (D42): vllm-metal, then llama.cpp, then MLX.
 
+**Speech models on a Mac, measured (1.2).** `scripts/bench/stt_models.py` on an M4 with 16 GB,
+macOS 15: 24 single words and 6 sentences read by three of the Mac's own voices (Samantha,
+Daniel, Karen), two runs, and a 30 s and a 90 s take for memory; "words" is the share of single
+words heard exactly, WER over the sentences, PER the phoneme error rate of the sounds model
+against espeak-ng's reference. Latency is the p50 of one short take on a loaded model; peak is the
+worker's `phys_footprint_peak` (load, both long takes); the need is peak × 1.15 rounded up to
+100 MiB. Budgets are half of RAM: 8192 MiB on 16 GB, 4096 on 8 GB; every variant fits both.
+
+| Variant | Mode | Words | Words with prompt | WER | PER | p50 | Peak MiB | Needs MiB |
+|---|---|---|---|---|---|---|---|---|
+| whisper-small.en (MLX) | GPU | 61% | 94% | 2% | | 0.46 s | 1649 | 1900 |
+| parakeet-tdt-0.6b-v3 (sherpa-onnx int8) | CPU | 65% | | 0% | | 0.03 s | 1841 | 2200 |
+| parakeet-tdt-0.6b-v3 (MLX) | GPU | 63% | | 0% | | 0.10 s | 2537 | 3000 |
+| parakeet-tdt-0.6b-v2 (sherpa-onnx int8) | CPU | 51% | | 2% | | 0.04 s | 1779 | 2100 |
+| parakeet-tdt-0.6b-v2 (MLX) | GPU | 53% | | 2% | | 0.10 s | 2552 | 3000 |
+| distil-whisper-large-v3 (MLX) | GPU | 71% | 69% | 2% | | 3.06 s | 2415 | 2800 |
+| distil-whisper-medium.en (CT2) | CPU | 73% | 57% | 3% | | 3.89 s | 1076 | 1300 |
+| distil-whisper-medium.en (MLX) | GPU | 71% | 25% | 3% | | 1.66 s | 1902 | 2200 |
+| distil-whisper-small.en (CT2) | CPU | 65% | 71% | 5% | | 1.18 s | 553 | 700 |
+| moonshine-base (sherpa-onnx int8) | CPU | 31% | | 4% | | 0.03 s | 581 | 700 |
+| moonshine-tiny (sherpa-onnx int8) | CPU | 25% | | 8% | | 0.02 s | 406 | 500 |
+| wav2vec2-phonemes-large (ONNX uint8) | CPU | | | | 40% | 0.15 s | 1200 | 1400 |
+
+Single words are the hard case (no context: "surf" heard as "serve"); the expected answer as a
+prompt fixes most of them for Whisper, while it makes Distil medium.en loop on long audio, so only
+the Whisper models and Distil small.en advertise `prompt`. The defaults Omnia's guides recommend
+follow from the table: `whisper-small.en` for Voice Answer's short answers (with the prompt),
+Parakeet v3 on the CPU for whole sentences and for a check that must not be biased, and
+`wav2vec2-phonemes-large` for the Pronunciation check's Sounds mode. The smaller gruut-trained
+sounds model measured PER 60% at the same peak (1224 MiB) and is not offered.
+
 ### 6.6 KV cache management
 
 **Responsibilities.** Make a prompt's already-computed KV reusable: within a replica, across
@@ -2173,6 +2204,7 @@ contract. Version numbers are indicative.
 | **0.19 Router tokenizer** (shipped in 0.19.0, four departures: the lanes are `spawn` processes dialing back on loopback, not a `ProcessPoolExecutor` (its queue cost more per call); `kv_events` stays opt-in and `kv_overlap` weighs 0, their live bars not met (section 6.13); Q14's frame codec built, the route-table memo and coalesced writes not (they ranked below it); the `workers = 4` live rows not run) | the routing process tokenises with the model's tokenizer and template (the `[kv]` extra), the PrefixStore and partial keys, the engine's `/tokenize` as fallback and shadow check; `kv_overlap` and `overlap_credit`; gateway workers send the prompt with `Admit` | every recorded body tokenised exactly as vLLM; no shadow mismatch; the desktop and every pool without KV events unchanged |
 | **1.0 Cluster** (shipped in 1.0.0, with these departures: basic autoscaling was already met (scale-up on saturation since 0.10, scale-down by the idle reaper), so nothing was built for it; capacity planning from `bench`, blue/green profile changes and a Helm chart move to 1.x; rolling upgrades of agents hold within a minor version (a node must share the coordinator's `major.minor`, Q16). Built: the compatibility promise (D38: the frozen surfaces, SemVer, deprecations, conformance as the contract, `buf breaking` also against the newest v1.* tag, the HTTP baseline that may only grow), the rolling recycle of gateway workers, and on Windows a rebind of the socket at any worker's exit, which fixes 0.18's broken shared socket (D36), the graceful agent drain (D37). Exit criteria: a rolling upgrade of two node agents under continuous load failed no request (the fake-engine cluster test, and live on two RTX A5000 with Qwen2.5-14B-AWQ: 4,124 requests in 6 minutes, 0 failed, each node drained in 3-4 s, half the throughput while the restarted node's copy started again; a recycle of 4 gateway workers under 64 clients took 5.4 s and failed none of 5,549 requests); a Go agent in 1.4k lines of standard library passes the whole agent swap suite, host and node legs, in CI) | stable agent protocol and route table: `agent.v1`, `routing.v1`, `kv.v1` and `gateway.v1` frozen, `buf breaking` blocking, the conformance suites documented in CONTRIBUTING; rolling recycle of gateway workers; autoscaling (scale up on saturation, down on idle), then capacity planning from `bench` measurements; blue/green profile changes; Helm chart; documented upgrade path | a cluster survives a rolling upgrade of agents with no failed requests; a minimal Go agent (CI-only, never shipped) passes the agent suite |
 | **1.1 Pins, speed and native pieces** (shipped in 1.1.0: the dependency manifest, D39, with one release kit per platform; per-machine speed, D40; `extensions/kernels/` and `extensions/<engine>/`, D41; vllm-metal as a Mac engine, first on a Mac's GPU for Qwen3 4B by measurement, D42; the native KV keys and index, D43, the `omnia-infer-kv` wheel on PyPI through the `[kv]` extra; the Go gateway worker, D44. Departures: the qmv4 kernel is installed but off for every model (0.90-0.96× the stock tok/s end to end, short of its 1.03× bar); vllm-metal starts in about 25 s against llama.cpp's 5 s, and a Mac that served the model on llama.cpp must prepare again or keep it with `[backends]`; the Go gateway worker relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, and falls back to the Python workers when its binary cannot be had rather than refusing to start; 0.19's absolute supervisor bar is still not shown met; the RTX 3060 and two-RTX-A5000 speed rows are not measured) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `extensions/kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
+| **1.2 Speech models** (shipped in 1.2.0: Parakeet TDT v2 and v3, Distil-Whisper large-v3, medium.en and small.en, Moonshine tiny and base, and a wav2vec2 sounds recogniser, on a Mac first, D45; phonemes and `reference_text` in the transcription API, `capabilities` on every listing row, D46; a Mac's GPU placement sees the machine's real memory use, D47. Departures: Canary-1B-flash is not offered (no public int8 export runs on sherpa-onnx); the smaller gruut-trained sounds model was measured and left out (60% phoneme error against 40%, the same memory); the new engines build for macOS on Apple silicon only; long audio is cut at its quietest 20 ms by a numpy splitter rather than a pinned Silero VAD) | `parakeet_mlx`, `sherpa_onnx` and `wav2vec2_onnx` engines behind the `Recogniser` ABC; espeak-ng and CMU-dictionary G2P; `scripts/bench/stt_models.py` with `--check-fit` | every variant's declared need is at or above its measured peak footprint (section 6.5, "Speech models on a Mac, measured"), and each fits both a 16 GB and an 8 GB Mac's budget |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -3235,6 +3267,43 @@ recogniser modules cannot carry their key's name when they import the package of
 (N3): `whisper_ct2.py` is `faster_whisper`, `whisper_mlx.py` is `mlx_whisper`. *Rejected:* a
 worker package per runtime (five copies of the HTTP front and the reply), and engine-specific
 flags for every model option (the command line would grow with each model).
+
+**D46. Phonemes in the transcription API, the reference G2P in the worker (1.2).** A phoneme
+recogniser (capability `phonemes`: wav2vec2 on onnxruntime) answers `/v1/audio/transcriptions`
+with what it heard as IPA: `text` is its phonemes with a space between them,
+`phoneme_inventory` names its alphabet, and `verbose_json` adds `phonemes` (each with its start,
+end and probability). A request may send `reference_text` (at most 1000 characters): the worker
+turns it into `reference_phonemes`, word by word, with a `Phonemizer` chosen in one place,
+`PhonemizerSelector`, by `OMNIA_INFER_G2P` (put on the worker's command line as `--g2p`):
+espeak-ng through ctypes (`auto`, the default, and `espeak`: the alphabet the lv-60 recogniser
+was trained on), else the CMU dictionary in pure Python (`cmudict`, English only; the fallback,
+with one warning, when espeak-ng will not load), `reference_inventory` naming its alphabet when it
+is not the heard one. The reference never reaches decoding, and a phoneme recogniser never gets a
+`prompt`: a sounds check hears what was said, not what was expected. Every model listing row
+gains `capabilities` (`prompt`, `word_timestamps`, `phonemes`), so a client sends a prompt only
+where it is used and asks a phoneme model for sounds. Comparing the two (alignment, normalising
+stress and tie bars, wording the differences) is the client's: Omnia's, in tested code. All of it
+is additive (D38). *For:* one endpoint, one alphabet for the reference and the recogniser, the
+G2P beside the model that needs it. *Against:* espeak-ng is GPL-3.0-or-later; it is loaded from
+`espeakng-loader` in the engine's own venv, which the user installs, and omnia-infer ships none
+of it and imports no GPL Python code (the CMU dictionary is the way out). *Rejected:* G2P in the
+client (a second alphabet, and worse on words outside a dictionary), `phonemizer` (GPL Python),
+`gruut` (a compiled dependency), `g2p_en` (nltk, ARPAbet only).
+
+**D47. On Apple silicon, GPU placement sees the machine's real memory use (1.2).** A Mac's one
+device used to report all of its unified memory as free, and CPU-mode replicas are never counted
+on any device, so a 16 GB Mac admitted a 4.8 GB text model beside a speech model, Kokoro and a
+phoneme model while macOS, Anki and the CPU replicas held the rest, and swapped. The Apple probe
+now reports `memory_used_mib` as the share the kernel does not count as available
+(`kern.memorystatus_level`, the figure `memory_pressure` prints). Placement is unchanged: its room
+on a device is the smaller of what is free there and what its residents have not declared, so it
+now unloads an idle model first, waits for a busy one, and refuses a model bigger than what the
+machine can free. *For:* the OS, Anki and every CPU replica are in the figure, with no new
+setting. *Against:* the figure moves with whatever else the Mac runs, so a load that fitted a
+minute ago may now unload an idle model first. *Rejected:* `vm_stat`'s free, inactive, purgeable
+and speculative pages (they leave out what the compressor can give back: 3.2 GB against the
+kernel's 6.4 GB on the same Mac at the same moment, so loads the kernel can satisfy would be
+refused), and a fixed reserve for the OS (wrong on every Mac but one).
 
 ---
 

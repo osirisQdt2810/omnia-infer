@@ -46,6 +46,15 @@ to the other mode on its own.
   `medium`, 2.9 GB for `large-v3-turbo` and 3.3 GB for `large-v3` (which and how fast:
   [Mac with Apple Silicon](apple.md#which-speech-model)). On an AMD or an Intel GPU they run on
   the processor.
+- **More speech models on a Mac (1.2):** Parakeet TDT 0.6B v2 (English) and v3 (25 European
+  languages), Distil-Whisper large-v3, medium.en and small.en (English only), Moonshine tiny and
+  base (English, very small), and `wav2vec2-phonemes-large`, which hears sounds instead of words
+  for Omnia's Pronunciation check. Parakeet, Moonshine and the sounds model run on a Mac with
+  Apple Silicon only, for now; Distil-Whisper runs wherever Whisper does. Which to pick:
+  [More speech models](apple.md#more-speech-models-12). The sounds model writes down how each
+  word should sound with espeak-ng, installed with it; set `OMNIA_INFER_G2P=cmudict` to use the
+  CMU pronouncing dictionary instead (English only). espeak-ng is GPL-3.0 software, installed as
+  a separate package into that model's own environment.
 
 ## How fast a model runs here
 

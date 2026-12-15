@@ -356,8 +356,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
@@ -371,8 +371,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
@@ -1943,7 +1943,7 @@
       [
        "gpu",
        {
-        "needs_mib": 1800,
+        "needs_mib": 1900,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -2085,7 +2085,7 @@
       [
        "gpu",
        {
-        "needs_mib": 1800,
+        "needs_mib": 1900,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -2734,7 +2734,7 @@
       [
        "gpu",
        {
-        "needs_mib": 2200,
+        "needs_mib": 3000,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -2813,7 +2813,7 @@
       [
        "cpu",
        {
-        "needs_mib": 2200,
+        "needs_mib": 2100,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -2885,7 +2885,7 @@
       [
        "gpu",
        {
-        "needs_mib": 2300,
+        "needs_mib": 3000,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -2959,7 +2959,7 @@
       [
        "cpu",
        {
-        "needs_mib": 2300,
+        "needs_mib": 2200,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -2988,7 +2988,6 @@
   {
    "aliases": [],
    "capabilities": [
-    "prompt",
     "word_timestamps"
    ],
    "family": "Distil-Whisper",
@@ -3147,7 +3146,6 @@
   {
    "aliases": [],
    "capabilities": [
-    "prompt",
     "word_timestamps"
    ],
    "family": "Distil-Whisper",
@@ -3272,7 +3270,7 @@
       [
        "gpu",
        {
-        "needs_mib": 1800,
+        "needs_mib": 2200,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -3366,7 +3364,7 @@
       [
        "cpu",
        {
-        "needs_mib": 600,
+        "needs_mib": 700,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -3477,7 +3475,7 @@
       [
        "cpu",
        {
-        "needs_mib": 300,
+        "needs_mib": 500,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -3578,7 +3576,7 @@
       [
        "cpu",
        {
-        "needs_mib": 600,
+        "needs_mib": 700,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -3619,8 +3617,8 @@
    "kind": "stt",
    "language": "multilingual",
    "licence": "Apache-2.0",
-   "name": "Sound recogniser large",
-   "size_label": "large",
+   "name": "wav2vec2 sound recogniser",
+   "size_label": "",
    "type": "ModelSpec",
    "variants": [
     {
@@ -3754,109 +3752,7 @@
       [
        "cpu",
        {
-        "needs_mib": 1300,
-        "speed_hint": "",
-        "type": "ModeFit",
-        "viable": true
-       }
-      ]
-     ],
-     "modes": [
-      "cpu"
-     ],
-     "options": [],
-     "parallel": 0,
-     "platforms": [
-      {
-       "accelerator": "*",
-       "arch": "arm64",
-       "os": "macos",
-       "type": "PlatformPattern"
-      }
-     ],
-     "server_args": [],
-     "type": "ModelVariant"
-    }
-   ],
-   "voices": []
-  },
-  {
-   "aliases": [],
-   "capabilities": [
-    "phonemes"
-   ],
-   "family": "Sound recogniser",
-   "id": "wav2vec2-phonemes-base",
-   "kind": "stt",
-   "language": "en",
-   "licence": "Apache-2.0",
-   "name": "Sound recogniser base",
-   "size_label": "base",
-   "type": "ModelSpec",
-   "variants": [
-    {
-     "additional_config": [
-      [
-       "stt.wav2vec2_onnx",
-       [
-        [
-         "inventory",
-         "gruut-ipa"
-        ],
-        [
-         "model_file",
-         "onnx/model.onnx"
-        ]
-       ]
-      ]
-     ],
-     "assets": [
-      {
-       "path": "config.json",
-       "sha256": "41764952f9f01da015d08d085be931f693e2d45c744f798fcaefa3443da1ac2f",
-       "size": 2317,
-       "type": "PinnedAsset",
-       "url": "https://huggingface.co/onnx-community/wav2vec2-ljspeech-gruut-ONNX/resolve/263beb019ab71cb258a97a35b0e10db9a4ddb670/config.json"
-      },
-      {
-       "path": "preprocessor_config.json",
-       "sha256": "8cdfd65ff4115423185a1512bdae100e2e0cd744f5b322417429944aaafd0827",
-       "size": 215,
-       "type": "PinnedAsset",
-       "url": "https://huggingface.co/onnx-community/wav2vec2-ljspeech-gruut-ONNX/resolve/263beb019ab71cb258a97a35b0e10db9a4ddb670/preprocessor_config.json"
-      },
-      {
-       "path": "vocab.json",
-       "sha256": "f8fb8fa1768ddf44c3ba04248be4dce226a7d9779bef329a825ba572720eb388",
-       "size": 509,
-       "type": "PinnedAsset",
-       "url": "https://huggingface.co/onnx-community/wav2vec2-ljspeech-gruut-ONNX/resolve/263beb019ab71cb258a97a35b0e10db9a4ddb670/vocab.json"
-      },
-      {
-       "path": "onnx/model.onnx",
-       "sha256": "b431f3c414eb68595256ec50fb8bf1d47c6d0f7e5207e3cf537320994bbe40ea",
-       "size": 377838294,
-       "type": "PinnedAsset",
-       "url": "https://huggingface.co/onnx-community/wav2vec2-ljspeech-gruut-ONNX/resolve/263beb019ab71cb258a97a35b0e10db9a4ddb670/onnx/model.onnx"
-      },
-      {
-       "path": "g2p/cmudict.dict",
-       "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
-       "size": 3618488,
-       "type": "PinnedAsset",
-       "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict"
-      }
-     ],
-     "context_length": 0,
-     "cost": null,
-     "ctx_size": 0,
-     "engine": "wav2vec2_onnx",
-     "extensions": [],
-     "fit": [
-      [
-       "cpu",
-       {
-        "needs_mib": 700,
+        "needs_mib": 1400,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -5448,8 +5344,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
@@ -5463,8 +5359,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",

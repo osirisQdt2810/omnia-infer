@@ -70,15 +70,16 @@ def test_large_v3_runs_eight_bit_on_the_mac():
 def test_the_1_2_models_are_the_decided_set_and_no_canary():
     assert set(BY_ID) - {s.id for s in WHISPER} == {
         "parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "moonshine-tiny", "moonshine-base",
-        "wav2vec2-phonemes-large", "wav2vec2-phonemes-base"}
+        "wav2vec2-phonemes-large"}
     assert not any("canary" in model_id for model_id in BY_ID)
 
 
 @pytest.mark.parametrize("spec", SPEECH_MODELS, ids=lambda s: s.id)
 def test_capabilities_say_what_a_request_can_use(spec):
-    if spec.family in ("Whisper", "Distil-Whisper"):
+    if spec.family == "Whisper" or spec.id == "distil-whisper-small.en":
         assert spec.capabilities == ("prompt", "word_timestamps")
-    elif spec.family == "Parakeet":
+    elif spec.family in ("Parakeet", "Distil-Whisper"):
+        # The bench measured a prompt hurting Distil medium.en and large-v3.
         assert spec.capabilities == ("word_timestamps",)
     elif spec.family == "Moonshine":
         assert spec.capabilities == ()
@@ -116,14 +117,15 @@ def test_moonshine_is_cpu_only_on_a_mac(size):
     assert variant.additional_config["stt.sherpa_onnx"]["model_type"] == "moonshine"
 
 
-@pytest.mark.parametrize("size", ["large", "base"])
-def test_each_phoneme_model_carries_the_g2p_dictionary(size):
-    (variant,) = BY_ID[f"wav2vec2-phonemes-{size}"].variants
+def test_the_phoneme_model_carries_the_g2p_dictionary_and_an_english_mask():
+    (variant,) = BY_ID["wav2vec2-phonemes-large"].variants
     assert (variant.engine, variant.modes) == ("wav2vec2_onnx", (Mode.CPU,))
     paths = {a.path for a in variant.assets}
     assert {"vocab.json", "config.json", "g2p/cmudict.dict"} <= paths
     table = variant.additional_config["stt.wav2vec2_onnx"]
     assert table.get("model_file", "onnx/model_quantized.onnx") in paths
+    assert {"s", "ɜː", "oʊ", "θ"} <= set(table["masks"]["en"])
+    assert table["inventory"] == "espeak-ipa" and table["g2p_voices"] == {"en": "en-us"}
 
 
 def test_an_unknown_capability_is_refused():

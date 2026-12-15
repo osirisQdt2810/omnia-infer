@@ -9,9 +9,11 @@ write a ``config.json``.
 
 1.2 (D45, D46) adds, on a Mac first: Distil-Whisper (the existing engines, English only, forced
 by a ``language`` option where the id has no ``.en``), Parakeet TDT (MLX on the GPU, sherpa-onnx
-int8 on the CPU), Moonshine (sherpa-onnx int8, CPU only) and two phoneme recognisers (wav2vec2 on
-onnxruntime, CPU only), which hear sounds rather than words for the Pronunciation check's Sounds
-mode. Canary-1B-flash is not offered: no public int8 export runs on sherpa-onnx.
+int8 on the CPU), Moonshine (sherpa-onnx int8, CPU only) and a phoneme recogniser (wav2vec2 on
+onnxruntime, CPU only), which hears sounds rather than words for the Pronunciation check's Sounds
+mode. Canary-1B-flash is not offered: no public int8 export runs on sherpa-onnx. The smaller
+gruut-trained phoneme model was measured and left out: a higher phoneme error rate (60% against
+40% on the bench's clips) for the same memory.
 
 Each MLX and 1.2 variant's need is the worker's measured peak footprint on an M4 (Apple's
 ``phys_footprint_peak``, load, a 30 s and a 90 s clip) times 1.15, rounded up to 100 MiB
@@ -60,10 +62,13 @@ def _whisper(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: int) -> ModelSpe
         variants=(faster_whisper, mlx), capabilities=_WHISPER)
 
 
-def _distil(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: Optional[int]) -> ModelSpec:
+def _distil(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: Optional[int],
+            prompt: bool = False) -> ModelSpec:
     """``distil-whisper-<name>``: English only on both Whisper engines (forced by the
     ``language`` option, since large-v3's id has no ``.en``); the MLX variant only where
-    ``mlx-community`` publishes one (``mlx_mib``)."""
+    ``mlx-community`` publishes one (``mlx_mib``). ``prompt`` only where the bench measured it
+    helping: medium.en with a prompt loops on long audio (WER 3% to 38% on the CPU, 88% on the
+    GPU) and large-v3 gets slightly worse (2% to 5%); small.en gains (65% to 71% of words)."""
     model_id = f"distil-whisper-{name}"
     english = {"language": "en"}
     variants = [ModelVariant(engine="faster_whisper", modes=(Mode.CPU, Mode.GPU),
@@ -75,7 +80,8 @@ def _distil(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: Optional[int]) ->
                                      options=english, fit={Mode.GPU: ModeFit(mlx_mib)}))
     return ModelSpec(id=model_id, kind=Kind.STT, name=f"Distil-Whisper {name}", licence="MIT",
                      family="Distil-Whisper", size_label=name, language="en",
-                     variants=tuple(variants), capabilities=_WHISPER)
+                     variants=tuple(variants),
+                     capabilities=_WHISPER if prompt else ("word_timestamps",))
 
 
 def _sherpa(model_id: str, model_type: str, mib: int, *, language: str = "",
@@ -120,9 +126,9 @@ def _phonemes(size: str, mib: int, *, table: Mapping[str, Any], language: str,
                            assets=WEIGHTS[f"{model_id}/onnx"] + WEIGHTS["cmudict/g2p"],
                            fit={Mode.CPU: ModeFit(mib)},
                            additional_config={"stt.wav2vec2_onnx": dict(table)})
-    return ModelSpec(id=model_id, kind=Kind.STT, name=f"Sound recogniser {size}",
-                     licence=licence, family="Sound recogniser", size_label=size,
-                     language=language, variants=(variant,), capabilities=("phonemes",))
+    return ModelSpec(id=model_id, kind=Kind.STT, name="wav2vec2 sound recogniser",
+                     licence=licence, family="Sound recogniser", language=language,
+                     variants=(variant,), capabilities=("phonemes",))
 
 
 SPEECH_MODELS: tuple[ModelSpec, ...] = (
@@ -130,23 +136,21 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
     _whisper("tiny.en", cpu=ModeFit(300), gpu=ModeFit(500), mlx_mib=800),
     _whisper("base", cpu=ModeFit(400), gpu=ModeFit(700), mlx_mib=1000),
     _whisper("base.en", cpu=ModeFit(400), gpu=ModeFit(700), mlx_mib=1000),
-    _whisper("small", cpu=ModeFit(900), gpu=ModeFit(1400), mlx_mib=1800),
-    _whisper("small.en", cpu=ModeFit(900), gpu=ModeFit(1400), mlx_mib=1800),
+    _whisper("small", cpu=ModeFit(900), gpu=ModeFit(1400), mlx_mib=1900),
+    _whisper("small.en", cpu=ModeFit(900), gpu=ModeFit(1400), mlx_mib=1900),
     _whisper("medium", cpu=ModeFit(2000), gpu=ModeFit(2900), mlx_mib=3100),
     _whisper("medium.en", cpu=ModeFit(2000), gpu=ModeFit(2900), mlx_mib=3100),
     _whisper("large-v3", cpu=ModeFit(3800, viable=False), gpu=ModeFit(4700), mlx_mib=3300),
     _whisper("large-v3-turbo", cpu=ModeFit(2000, viable=False), gpu=ModeFit(2500), mlx_mib=2900),
-    _parakeet("v2", gpu_mib=2200, cpu_mib=2200, english=True),
-    _parakeet("v3", gpu_mib=2300, cpu_mib=2300, english=False),
+    _parakeet("v2", gpu_mib=3000, cpu_mib=2100, english=True),
+    _parakeet("v3", gpu_mib=3000, cpu_mib=2200, english=False),
     _distil("large-v3", cpu=ModeFit(2100, viable=False, speed_hint="too slow on a processor"),
             gpu=ModeFit(2400), mlx_mib=2800),
-    _distil("medium.en", cpu=ModeFit(1300), gpu=ModeFit(1700), mlx_mib=1800),
-    _distil("small.en", cpu=ModeFit(600), gpu=ModeFit(900), mlx_mib=None),
-    _moonshine("tiny", 300),
-    _moonshine("base", 600),
-    _phonemes("large", 1300, language="multilingual", table={
+    _distil("medium.en", cpu=ModeFit(1300), gpu=ModeFit(1700), mlx_mib=2200),
+    _distil("small.en", cpu=ModeFit(700), gpu=ModeFit(900), mlx_mib=None, prompt=True),
+    _moonshine("tiny", 500),
+    _moonshine("base", 700),
+    _phonemes("large", 1400, language="multilingual", table={
         "inventory": "espeak-ipa", "masks": {"en": list(_ENGLISH_PHONES)},
         "g2p_voices": {"en": "en-us"}}),
-    _phonemes("base", 700, language="en", table={
-        "inventory": "gruut-ipa", "model_file": "onnx/model.onnx"}),
 )

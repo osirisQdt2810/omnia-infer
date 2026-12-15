@@ -20,7 +20,7 @@ from omnia_infer.inference.catalog.offer import (
 CATALOG = ModelCatalog()
 NEW = ("parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "distil-whisper-large-v3",
        "distil-whisper-medium.en", "distil-whisper-small.en", "moonshine-tiny",
-       "moonshine-base", "wav2vec2-phonemes-large", "wav2vec2-phonemes-base")
+       "moonshine-base", "wav2vec2-phonemes-large")
 
 
 def mac(ram_mib: int) -> Environment:

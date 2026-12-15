@@ -260,15 +260,6 @@ llm.pt 1260740644 c1773e5afe16a88ee82e33cf510a07717ce1346d2e74856733d72dc297a9a0
 speech_embedding.onnx 28303423 a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73
 speech_tokenizer.onnx 522625011 56285ddd4a83e883ee0cb9f8d69c1089b53a94b1f78ff7e4a0224a27eb4cb486
 """),
-    "wav2vec2-phonemes-base/onnx":
-        _hf(
-            "onnx-community/wav2vec2-ljspeech-gruut-ONNX",
-            "263beb019ab71cb258a97a35b0e10db9a4ddb670", "", """
-config.json 2317 41764952f9f01da015d08d085be931f693e2d45c744f798fcaefa3443da1ac2f
-preprocessor_config.json 215 8cdfd65ff4115423185a1512bdae100e2e0cd744f5b322417429944aaafd0827
-vocab.json 509 f8fb8fa1768ddf44c3ba04248be4dce226a7d9779bef329a825ba572720eb388
-onnx/model.onnx 377838294 b431f3c414eb68595256ec50fb8bf1d47c6d0f7e5207e3cf537320994bbe40ea
-"""),
     "wav2vec2-phonemes-large/onnx":
         _hf(
             "onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX",
