@@ -98,7 +98,7 @@ def test_moonshine_loads_its_five_files_and_has_no_word_times(monkeypatch):
     kind, kwargs = fake.built[0]
     assert kind == "moonshine"
     assert kwargs["preprocessor"] == _in_w("preprocess.onnx")
-    assert kwargs["cached_decoder"] == "/w/cached_decode.int8.onnx"
+    assert kwargs["cached_decoder"] == _in_w("cached_decode.int8.onnx")
     assert not recogniser.word_timestamps
 
 
