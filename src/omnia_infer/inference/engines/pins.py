@@ -150,41 +150,41 @@ PYTHON_BUILDS: Mapping[tuple[int, int], tuple[str, Mapping[str, tuple[str, int, 
 )
 
 BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({
-    "omnia-infer-1.1.3-linux-x86_64":
+    "omnia-infer-1.2.0-linux-x86_64":
         PinnedBundle(
-            "1.1.3",
-            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/"
-            "omnia-infer-1.1.3-linux-x86_64.zip"),
-    "omnia-infer-1.1.3-macos-arm64":
+            "1.2.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/"
+            "omnia-infer-1.2.0-linux-x86_64.zip"),
+    "omnia-infer-1.2.0-macos-arm64":
         PinnedBundle(
-            "1.1.3",
-            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/"
-            "omnia-infer-1.1.3-macos-arm64.zip"),
-    "omnia-infer-1.1.3-windows-x86_64":
+            "1.2.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/"
+            "omnia-infer-1.2.0-macos-arm64.zip"),
+    "omnia-infer-1.2.0-windows-x86_64":
         PinnedBundle(
-            "1.1.3",
-            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/"
-            "omnia-infer-1.1.3-windows-x86_64.zip"),
+            "1.2.0",
+            "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/"
+            "omnia-infer-1.2.0-windows-x86_64.zip"),
 })
 
 GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({
     "linux-x86_64":
         BundleMember(
-            BUNDLES["omnia-infer-1.1.3-linux-x86_64"],
-            "bin/gateway-worker-1.1.3-linux-amd64",
-            "acd3d372c28d0cfe8eee978dce5c5d84a4ce6dc79e072169357898228581cdba",
+            BUNDLES["omnia-infer-1.2.0-linux-x86_64"],
+            "bin/gateway-worker-1.2.0-linux-amd64",
+            "c1b6bcc04e972959f761aed326d2a0ed8941d6035ed5ecf0f5e484f101d2f6fa",
             11501742),
     "macos-arm64":
         BundleMember(
-            BUNDLES["omnia-infer-1.1.3-macos-arm64"],
-            "bin/gateway-worker-1.1.3-darwin-arm64",
-            "89b404e59f05796eb741045863c5a8752b3518002de852e3d88b3dfc74ad0db9",
+            BUNDLES["omnia-infer-1.2.0-macos-arm64"],
+            "bin/gateway-worker-1.2.0-darwin-arm64",
+            "7f2ec996c78e6cce4c7e98879a01a7d22e9ba7af92be0f0a580bfbbcaa76d775",
             10996130),
     "windows-x86_64":
         BundleMember(
-            BUNDLES["omnia-infer-1.1.3-windows-x86_64"],
-            "bin/gateway-worker-1.1.3-windows-amd64.exe",
-            "61f98d7fcff1921bb413fb4b6f5210ca9603cd3ce058ae69d45575694e0bdb36",
+            BUNDLES["omnia-infer-1.2.0-windows-x86_64"],
+            "bin/gateway-worker-1.2.0-windows-amd64.exe",
+            "507cc8c56e99e3cfc915aa53020c462e897d691b03dac4b670538d2dd7f4e28a",
             11663872),
 })
 
@@ -192,13 +192,13 @@ EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = MappingProxyType({
     "mlx": (
         ExtensionRequirement("omnia-ext-mlx",
             BundleMember(
-                BUNDLES["omnia-infer-1.1.3-macos-arm64"],
+                BUNDLES["omnia-infer-1.2.0-macos-arm64"],
                 "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
                 "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
                 25167)),
         ExtensionRequirement("omnia-kernels",
             BundleMember(
-                BUNDLES["omnia-infer-1.1.3-macos-arm64"],
+                BUNDLES["omnia-infer-1.2.0-macos-arm64"],
                 "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
                 "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
                 67107)),

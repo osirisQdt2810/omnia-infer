@@ -1300,7 +1300,7 @@ worker's `phys_footprint_peak` (load, both long takes); the need is peak × 1.15
 | moonshine-tiny (sherpa-onnx int8) | CPU | 25% | | 8% | | 0.02 s | 406 | 500 |
 | wav2vec2-phonemes-large (ONNX uint8) | CPU | | | | 40% | 0.15 s | 1200 | 1400 |
 
-Single words are the hard case (no context: "surf" heard as "serve"); the expected answer as a
+Single words are the hard case (no sentence around them to guess from); the expected answer as a
 prompt fixes most of them for Whisper, while it makes Distil medium.en loop on long audio, so only
 the Whisper models and Distil small.en advertise `prompt`. The defaults Omnia's guides recommend
 follow from the table: `whisper-small.en` for Voice Answer's short answers (with the prompt),

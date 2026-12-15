@@ -532,23 +532,23 @@ used_by = ["engine:llamacpp", "engine:faster_whisper"]
 # verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
 
 [[bundle]]
-id = "omnia-infer-1.1.3-linux-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-linux-x86_64.zip"
-version = "1.1.3"
+id = "omnia-infer-1.2.0-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-linux-x86_64.zip"
+version = "1.2.0"
 platform = "linux-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.1.3-macos-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip"
-version = "1.1.3"
+id = "omnia-infer-1.2.0-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip"
+version = "1.2.0"
 platform = "macos-arm64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.1.3-windows-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-windows-x86_64.zip"
-version = "1.1.3"
+id = "omnia-infer-1.2.0-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-windows-x86_64.zip"
+version = "1.2.0"
 platform = "windows-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
@@ -561,36 +561,36 @@ used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 # A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
-id = "gateway-worker-1.1.3-darwin-arm64"
+id = "gateway-worker-1.2.0-darwin-arm64"
 size = 10996130
-sha256 = "89b404e59f05796eb741045863c5a8752b3518002de852e3d88b3dfc74ad0db9"
+sha256 = "7f2ec996c78e6cce4c7e98879a01a7d22e9ba7af92be0f0a580bfbbcaa76d775"
 source = "native/go/gateway-worker"
-version = "1.1.3"
+version = "1.2.0"
 platforms = ["macos-arm64"]
-bundle = "omnia-infer-1.1.3-macos-arm64"
-path = "bin/gateway-worker-1.1.3-darwin-arm64"
+bundle = "omnia-infer-1.2.0-macos-arm64"
+path = "bin/gateway-worker-1.2.0-darwin-arm64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.1.3-linux-amd64"
+id = "gateway-worker-1.2.0-linux-amd64"
 size = 11501742
-sha256 = "acd3d372c28d0cfe8eee978dce5c5d84a4ce6dc79e072169357898228581cdba"
+sha256 = "c1b6bcc04e972959f761aed326d2a0ed8941d6035ed5ecf0f5e484f101d2f6fa"
 source = "native/go/gateway-worker"
-version = "1.1.3"
+version = "1.2.0"
 platforms = ["linux-x86_64"]
-bundle = "omnia-infer-1.1.3-linux-x86_64"
-path = "bin/gateway-worker-1.1.3-linux-amd64"
+bundle = "omnia-infer-1.2.0-linux-x86_64"
+path = "bin/gateway-worker-1.2.0-linux-amd64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.1.3-windows-amd64"
+id = "gateway-worker-1.2.0-windows-amd64"
 size = 11663872
-sha256 = "61f98d7fcff1921bb413fb4b6f5210ca9603cd3ce058ae69d45575694e0bdb36"
+sha256 = "507cc8c56e99e3cfc915aa53020c462e897d691b03dac4b670538d2dd7f4e28a"
 source = "native/go/gateway-worker"
-version = "1.1.3"
+version = "1.2.0"
 platforms = ["windows-x86_64"]
-bundle = "omnia-infer-1.1.3-windows-x86_64"
-path = "bin/gateway-worker-1.1.3-windows-amd64.exe"
+bundle = "omnia-infer-1.2.0-windows-x86_64"
+path = "bin/gateway-worker-1.2.0-windows-amd64.exe"
 used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
@@ -610,7 +610,7 @@ source = "extensions/kernels"
 size = 67107
 sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.1.3-macos-arm64"
+bundle = "omnia-infer-1.2.0-macos-arm64"
 path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 used_by = ["test:extensions/kernels", "ci:native"]
@@ -623,7 +623,7 @@ source = "extensions/mlx"
 size = 25167
 sha256 = "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.1.3-macos-arm64"
+bundle = "omnia-infer-1.2.0-macos-arm64"
 path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
@@ -639,7 +639,7 @@ source = "extensions/vllm"
 size = 7929
 sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
 install_into = ["engine:vllm"]
-bundle = "omnia-infer-1.1.3-linux-x86_64"
+bundle = "omnia-infer-1.2.0-linux-x86_64"
 path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
 platforms = ["linux-x86_64-cuda"]
 enabled = false
@@ -998,10 +998,10 @@ files = [
 # Parakeet TDT (CC-BY-4.0, NVIDIA): mlx-community's MLX conversion for a Mac's GPU, and k2-fsa's
 # int8 ONNX export (sherpa-onnx) for its CPU. Distil-Whisper (MIT): Systran's CTranslate2 and
 # mlx-community's MLX conversions (small.en has no MLX one). Moonshine tiny and base (MIT,
-# English): k2-fsa's int8 ONNX export. The phoneme recognisers (Apache-2.0): onnx-community's
-# ONNX exports of facebook/wav2vec2-lv-60-espeak-cv-ft (its uint8 quantisation: the signed int8
-# one has ConvInteger nodes onnxruntime's CPU cannot run) and bookbot/wav2vec2-ljspeech-gruut
-# (fp32, its only CPU export). Every revision and file read from the Hugging Face API.
+# English): k2-fsa's int8 ONNX export. The phoneme recogniser (Apache-2.0): onnx-community's
+# ONNX export of facebook/wav2vec2-lv-60-espeak-cv-ft (its uint8 quantisation: the signed int8
+# one has ConvInteger nodes onnxruntime's CPU cannot run). Every revision and file read from the
+# Hugging Face API.
 [[weights]]
 id = "parakeet-tdt-0.6b-v2/mlx"
 repo = "mlx-community/parakeet-tdt-0.6b-v2"
@@ -1152,22 +1152,8 @@ files = [
 ]
 
 [[weights]]
-id = "wav2vec2-phonemes-base/onnx"
-repo = "onnx-community/wav2vec2-ljspeech-gruut-ONNX"
-revision = "263beb019ab71cb258a97a35b0e10db9a4ddb670"
-used_by = ["model:wav2vec2-phonemes-base"]
-files = [
-  { path = "config.json", size = 2317, sha256 = "41764952f9f01da015d08d085be931f693e2d45c744f798fcaefa3443da1ac2f" },
-  { path = "preprocessor_config.json", size = 215, sha256 = "8cdfd65ff4115423185a1512bdae100e2e0cd744f5b322417429944aaafd0827" },
-  { path = "vocab.json", size = 509, sha256 = "f8fb8fa1768ddf44c3ba04248be4dce226a7d9779bef329a825ba572720eb388" },
-  { path = "onnx/model.onnx", size = 377838294, sha256 = "b431f3c414eb68595256ec50fb8bf1d47c6d0f7e5207e3cf537320994bbe40ea" },
-]
-
-# The CMU Pronouncing Dictionary (BSD-style licence), the phoneme models' fallback G2P (D46):
-# fetched into each one's g2p/ folder.
-[[weights]]
 id = "cmudict/g2p"
-used_by = ["model:wav2vec2-phonemes-large", "model:wav2vec2-phonemes-base"]
+used_by = ["model:wav2vec2-phonemes-large"]
 files = [
   { url = "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict", path = "g2p/cmudict.dict", size = 3618488, sha256 = "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22" },
 ]
