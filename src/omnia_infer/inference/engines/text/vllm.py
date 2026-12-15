@@ -222,6 +222,9 @@ class VllmEngine(TextEngine):
         """``--max-model-len``: each request's own, prompt and output together."""
         return model.ctx_size or self.check_options(model).max_model_len
 
+    def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
+        return ()
+
     def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
         if settings.kv_cache_type and settings.kv_cache_type not in _KV_CACHE_DTYPES:
             raise ConfigError(f'[context."{model.id}"] kv_cache_type {settings.kv_cache_type!r} '

@@ -182,8 +182,8 @@ class LlamaCppEngine(TextEngine):
         slots = 1 if self._unified(args) else self._parallel(model, args)
         return (model.ctx_size or options.ctx_size) // slots
 
-    def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
-        return self._laid_over(model, settings)
+    def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
+        return ()
 
     def trained_context(self, model: "ServedModel") -> int:
         """``<arch>.context_length`` in its GGUF's header; 0 with no local file to read."""

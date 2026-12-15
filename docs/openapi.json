@@ -1295,6 +1295,14 @@
             "title": "Version",
             "type": "string"
           },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
           "workers": {
             "default": [],
             "items": {
@@ -1571,7 +1579,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "1.1.2"
+    "version": "1.1.3"
   },
   "openapi": "3.1.0",
   "paths": {

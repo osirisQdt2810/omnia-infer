@@ -35,7 +35,6 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import MacOsAtLeast, PlatformPattern
 from omnia_infer.inference.engines.base import register_engine
 from omnia_infer.inference.engines.launch import WorkerLaunch
@@ -198,11 +197,10 @@ class VllmMetalEngine(VllmEngine):
     def can_offload(self, model: "ServedModel") -> bool:
         return False
 
-    def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
-        if settings.kv_cache_type and settings.kv_cache_type != "f16":
-            raise ConfigError(f'[context."{model.id}"] kv_cache_type {settings.kv_cache_type!r} '
-                              "has no vllm-metal equivalent: use f16")
-        return self._laid_over(model, settings)
+    def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
+        """ctx_size and parallel; its KV cache is always f16, so another kv_cache_type (one meant
+        for llama.cpp or vLLM) is not used."""
+        return ("kv_cache_type",) if settings.kv_cache_type not in ("", "f16") else ()
 
     def weights_options(self, weights_dir, variant) -> dict:
         """A catalog pick's folder: MLX's export sits in a folder of the model's own (``mlx/``),
