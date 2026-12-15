@@ -15,10 +15,13 @@ from omnia_infer.devices.probes.apple import AppleSiliconProbe
 _SIXTEEN_GB = 16 * 1024**3
 
 
-def _sysctl(monkeypatch, memsize=f"{_SIXTEEN_GB}\n", chip="Apple M4\n"):
-    answers = {"hw.memsize": memsize, "machdep.cpu.brand_string": chip}
+def _sysctl(monkeypatch, memsize=f"{_SIXTEEN_GB}\n", chip="Apple M4\n", level="100\n"):
+    answers = {"hw.memsize": memsize, "machdep.cpu.brand_string": chip,
+               "kern.memorystatus_level": level}
 
     def run(args, **_kwargs):
+        if answers[args[-1]] is None:
+            raise subprocess.CalledProcessError(1, "sysctl")
         return types.SimpleNamespace(stdout=answers[args[-1]])
 
     monkeypatch.setattr(mod.subprocess, "run", run)
@@ -41,6 +44,24 @@ class TestAppleSilicon:
 
         assert AppleSiliconProbe().pick(required_mib=4096) is not None
         assert AppleSiliconProbe().pick(required_mib=32768) is None
+
+    def test_the_memory_in_use_is_what_the_kernel_does_not_count_available(self, monkeypatch):
+        """D47: with 40% available, a 16 GB Mac has 60% of its memory in use, so a model
+        needing more than the rest is not given the GPU's place as though RAM were empty."""
+        _sysctl(monkeypatch, level="40\n")
+
+        [mac] = AppleSiliconProbe().list_devices()
+
+        assert (mac.memory_used_mib, mac.free_mib) == (9830, 6554)
+        assert mac.is_free  # still this user's own device
+        assert AppleSiliconProbe().pick(required_mib=6000) is not None
+        assert AppleSiliconProbe().pick(required_mib=8000) is None
+
+    @pytest.mark.parametrize("level", [None, "nope\n", "140\n"])
+    def test_an_unreadable_level_leaves_the_whole_memory(self, monkeypatch, level):
+        _sysctl(monkeypatch, level=level)
+
+        assert AppleSiliconProbe().list_devices()[0].memory_used_mib == 0
 
     def test_an_unnamed_chip_still_has_a_name(self, monkeypatch):
         _sysctl(monkeypatch, chip="\n")
