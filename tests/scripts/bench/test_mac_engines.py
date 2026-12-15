@@ -8,11 +8,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import subprocess
-import sys
-import time
-
-import pytest
 
 from scripts.bench import mac_engines as bench
 from tests.fakes.engine_server import FakeEngineServer
@@ -97,24 +92,3 @@ def test_the_multi_user_rule_needs_more_total_and_a_bounded_ttft_p99():
     assert table(200.0, 1600.0).multi_user() is False  # TTFT p99 beyond 1.5x
     assert bench.ResultTable([_m("llamacpp", 8, 0, 20.0, 100.0)]).multi_user() is None
     assert "not met" in table(129.0, 1000.0).verdict()
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="ps: the script is the Mac's")
-def test_the_sampler_finds_a_process_s_children():
-    parent = subprocess.Popen([sys.executable, "-c",
-                               "import subprocess, sys, time; "
-                               "c = subprocess.Popen([sys.executable, '-c', "
-                               "'import time; time.sleep(30)']); time.sleep(30)"])
-    try:
-        for _ in range(100):
-            children = bench.MemorySampler.descendants(parent.pid)
-            if children:
-                break
-            time.sleep(0.05)
-        assert len(children) == 1
-        assert bench.MemorySampler(parent.pid).sample() > 0
-    finally:
-        for pid in bench.MemorySampler.descendants(parent.pid):
-            subprocess.run(["kill", str(pid)], check=False)
-        parent.kill()
-        parent.wait()

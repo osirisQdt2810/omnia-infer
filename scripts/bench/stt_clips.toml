@@ -1,0 +1,45 @@
+# The speech bench's generic clips (scripts/bench/stt_models.py): text only, spoken at run time
+# by a TTS voice (macOS's `say`, or the bench gateway's own /v1/audio/speech). No recording of a
+# person is ever committed; --recordings DIR adds a folder of one's own, with its labels.toml.
+
+# Single words a learner says alone: minimal pairs and words Whisper tends to mishear.
+words = ["surf", "serve", "stove", "thought", "taught", "ship", "sheep", "three", "tree",
+         "word", "world", "walk", "work", "live", "leave", "full", "fool"]
+
+sentences = [
+  "The early train leaves the station at seven.",
+  "Please serve the soup while it is still hot.",
+  "She thought the test was easier than last week.",
+  "We walked along the beach and watched the surf.",
+  "Three small ships sailed past the old lighthouse.",
+  "Could you put the kettle on the stove for me?",
+]
+
+# The long takes the fit check needs (D42's rule: load, a 30 s and a 90 s clip): each text is
+# spoken as it is; a voice's pace sets the length (about 30 s and 90 s at a normal pace).
+[long]
+"30s" = """Every morning the market opens before sunrise. Farmers arrive with crates of
+apples, carrots and fresh bread, and the first customers walk between the stalls with their
+baskets. By eight o'clock the square is full of voices, and the smell of coffee drifts from
+the corner cafe where the old men read their newspapers."""
+"90s" = """Every morning the market opens before sunrise. Farmers arrive with crates of
+apples, carrots and fresh bread, and the first customers walk between the stalls with their
+baskets. By eight o'clock the square is full of voices, and the smell of coffee drifts from
+the corner cafe where the old men read their newspapers. Children run past the fountain on
+their way to school, and a dog waits patiently beside the butcher's door. In the afternoon the
+crowd thins out. The sellers count their coins, pack the unsold vegetables into their vans and
+sweep the cobblestones clean. A street musician plays a slow tune on his violin while the
+pigeons settle on the church roof. When the bells ring six, the square is quiet again, and the
+lamps along the river light up one by one. Tomorrow it will all begin again, as it has every
+day for more than a hundred years, in rain and in sunshine, in summer and in the coldest weeks
+of winter, when the breath of every buyer hangs white in the air above the stalls."""
+
+# A word spoken where another was expected: a phoneme model must hear the difference (the
+# reference is sent as reference_text; the audio says the other word).
+[[mismatch]]
+spoken = "stove"
+expected = "serve"
+
+[[mismatch]]
+spoken = "sheep"
+expected = "ship"
