@@ -4,6 +4,7 @@ token times, confidence from token log probabilities, and long takes cut into pi
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import types
 
@@ -12,6 +13,11 @@ import pytest
 
 from omnia_infer.workers.stt import RecognitionRequest, SherpaOnnxRecogniser
 from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+
+
+def _in_w(name: str) -> str:
+    """``name`` in the fake model folder ``/w``, with this OS's separator."""
+    return os.path.join("/w", name)
 
 REQUEST = RecognitionRequest(language="en", initial_prompt=None, word_timestamps=True,
                              temperature=None, vad=True)
@@ -75,8 +81,8 @@ def test_a_transducer_loads_its_four_files_and_warms_up(monkeypatch):
     kind, kwargs = fake.built[0]
     assert kind == "transducer" and recogniser.loaded
     assert {k: kwargs[k] for k in ("encoder", "decoder", "joiner", "tokens")} == {
-        "encoder": "/w/encoder.int8.onnx", "decoder": "/w/decoder.int8.onnx",
-        "joiner": "/w/joiner.int8.onnx", "tokens": "/w/tokens.txt"}
+        "encoder": _in_w("encoder.int8.onnx"), "decoder": _in_w("decoder.int8.onnx"),
+        "joiner": _in_w("joiner.int8.onnx"), "tokens": _in_w("tokens.txt")}
     assert (kwargs["num_threads"], kwargs["model_type"], kwargs["decoding_method"]) == (
         2, "nemo_transducer", "greedy_search")
     assert fake.pieces == [SAMPLE_RATE]
@@ -91,7 +97,7 @@ def test_moonshine_loads_its_five_files_and_has_no_word_times(monkeypatch):
 
     kind, kwargs = fake.built[0]
     assert kind == "moonshine"
-    assert kwargs["preprocessor"] == "/w/preprocess.onnx"
+    assert kwargs["preprocessor"] == _in_w("preprocess.onnx")
     assert kwargs["cached_decoder"] == "/w/cached_decode.int8.onnx"
     assert not recogniser.word_timestamps
 

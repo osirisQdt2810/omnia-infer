@@ -116,7 +116,7 @@ class TestPhonemes:
         phonemizer = app_module.phonemizer_for(namespace, app_module.recogniser_for(namespace))
 
         assert isinstance(phonemizer, CmudictPhonemizer)
-        assert str(phonemizer.path).endswith("wav2vec2-phonemes-large/g2p/cmudict.dict")
+        assert phonemizer.path.as_posix().endswith("wav2vec2-phonemes-large/g2p/cmudict.dict")
 
     def test_a_word_recogniser_gets_none(self):
         namespace = app_module.parse_args(self._ARGV)
