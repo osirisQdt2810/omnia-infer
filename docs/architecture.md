@@ -3144,6 +3144,16 @@ tests), and no extensions on it in 1.1 (D41). *Rejected:* MLX first (it won no r
 vllm-metal's median, and a `[context]` table would stop it starting); building vLLM from source
 in CI (vLLM publishes the macOS wheel); a submodule or a vendored tree.
 
+**Since 1.1.3.** A `[context]` key the selected engine does not use no longer stops `serve`:
+`Engine.unused_context` names such keys (every key for an engine with no context settings, MLX
+among them; a quantised `kv_cache_type` for vllm-metal, whose cache is always f16), `with_context`
+drops them before laying the rest over, and `InstalledModels.check_context` logs one warning per
+installed model and engine at start, naming the model, the engine and the keys; `GET
+/admin/status` carries the same lines in `warnings`. Switching a Mac's GPU text to MLX with
+`[backends]` therefore keeps a table written for llama.cpp. A setting invalid in itself (a bad
+type or value in the table), or one an engine uses but cannot run (a window beyond training, a
+cache type vLLM has no equivalent for), is still a `config` error at start.
+
 **D43. The KV keys and index have a native implementation, with a pure-Python oracle and
 fallback (1.1).** `native/rust/kv-keys` is a Rust crate (PyO3, abi3 for CPython 3.10 and up,
 built by maturin) shipped as the `omnia-infer-kv` wheel for macOS arm64, Linux x86_64

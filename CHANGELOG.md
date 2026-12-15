@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.3 (2026-12-15)
+
+A stale or another engine's `[context]` setting no longer stops the gateway.
+
+### Fixed
+
+- **A `[context."<id>"]` key the selected engine does not use is ignored with a warning**,
+  instead of refusing to start. A Mac whose GPU text moved to MLX (`[backends] "text.gpu" =
+  ["mlx"]`) kept a table written for llama.cpp (`ctx_size`, `parallel`, `kv_cache_type`), and
+  `serve` stopped with "MLX takes no context settings". Now MLX ignores all three, vllm-metal
+  ignores a quantised `kv_cache_type` (its cache is always f16) and still runs `ctx_size` and
+  `parallel`, and `serve` logs one warning per model and engine at start naming the model, the
+  engine and the ignored keys. `OMNIA_INFER_CTX_SIZE` is treated the same way. A value invalid
+  in itself, or one an engine uses but cannot run (a window beyond training, a cache type vLLM
+  has no equivalent for), is still a `config` error at start.
+
+### Added
+
+- **`GET /admin/status` has `warnings`**: one line per setting the server ignored (above), read
+  afresh on each call, so Omnia can show it. Empty from an older server.
+
+### Changed
+
+- **The release kits are 1.1.3's** (`omnia-infer-1.1.3-<os>-<arch>.zip`), with the Go gateway
+  worker rebuilt at 1.1.3.
+
 ## 1.1.2 (2026-12-14)
 
 Faster MLX decode on a Mac: Qwen3 4B's MLX variant runs fused decode kernels.

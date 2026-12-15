@@ -159,16 +159,26 @@ class Engine(abc.ABC):
         engine serves it; 0 for an engine with no such window, or one that does not say."""
         return 0
 
+    def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
+        """The keys ``settings`` names that this engine does not use (each meant for another
+        engine): :meth:`with_context` ignores them, and the gateway warns once at start. Every
+        key it names unless an engine says otherwise."""
+        return settings.named()
+
     def with_context(self, model: "ServedModel", settings: "ContextSettings",
                      trained: int = 0) -> "ServedModel":
-        """``model`` with an operator's context ``settings`` laid over the catalog's, checked.
-        ``trained`` is the context the catalog records the model was trained on, for weights
-        that do not say so themselves; 0 when it records none.
+        """``model`` with an operator's context ``settings`` laid over the catalog's, checked;
+        a key this engine does not use (:meth:`unused_context`) is ignored. ``trained`` is the
+        context the catalog records the model was trained on, for weights that do not say so
+        themselves; 0 when it records none.
 
         Raises:
-            ConfigError: this engine takes no such setting, or one it cannot run; or one request
-                would get no token, or more than the model was trained on.
+            ConfigError: a setting this engine uses but cannot run; or one request would get no
+                token, or more than the model was trained on.
         """
+        settings = settings.without(self.unused_context(settings))
+        if not settings:
+            return model
         configured = self._apply_context(model, settings)
         window = self.context_tokens(configured)
         said = f'[context."{model.id}"] (ctx_size also from OMNIA_INFER_CTX_SIZE)'
@@ -183,10 +193,9 @@ class Engine(abc.ABC):
         return configured
 
     def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
-        """``settings`` laid over ``model``, or ``ConfigError`` for one this engine cannot run:
-        none at all unless an engine says otherwise."""
-        raise ConfigError(f'[context."{model.id}"]: {self.label or self.name} takes no context '
-                          "settings")
+        """``settings`` (only keys this engine uses) laid over ``model``, or ``ConfigError`` for
+        one it cannot run."""
+        return self._laid_over(model, settings)
 
     @staticmethod
     def _laid_over(model: "ServedModel", settings: "ContextSettings") -> "ServedModel":

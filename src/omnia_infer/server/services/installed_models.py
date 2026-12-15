@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Optional, Protocol
 from omnia_infer.client.schemas.openai.models import ModelObject
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, ConfigError, NotConfigured
+from omnia_infer.core.home.tables.document import CTX_SIZE_ENV
 from omnia_infer.inference.engines import ENGINES
 from omnia_infer.server.services.failures import (
     ModelNotInstalled,
@@ -177,6 +178,37 @@ class InstalledModels:
                 state = self.state(spec, mode)
                 if state.variant is not None and state.installed:
                     self.pool_factory.served(spec, mode, state.variant)
+        for warning in self.context_warnings():
+            _LOG.warning("%s", warning)
+
+    def context_warnings(self) -> list[str]:
+        """One line per installed text model and engine whose context settings name a key that
+        engine does not use (``Engine.unused_context``): the key is ignored, not refused, so a
+        stale or another engine's setting never stops the gateway. Read afresh each call; a
+        model whose settings cannot be read at all is left to :meth:`check_context`."""
+        store = self.pool_factory.context_store
+        tables = set(store.model_ids())
+        warnings: list[str] = []
+        for spec in self.catalog.of_kind(Kind.TEXT):
+            try:
+                settings = store.settings(spec.id)
+            except ConfigError:
+                continue
+            if not settings:
+                continue
+            where = f'[context."{spec.id}"]' if spec.id in tables else CTX_SIZE_ENV
+            engines: set[str] = set()
+            for mode in Mode:
+                state = self.state(spec, mode)
+                if state.variant is None or not state.installed:
+                    continue
+                engine = ENGINES.get(state.variant.engine)()
+                unused = engine.unused_context(settings)
+                if unused and engine.name not in engines:
+                    engines.add(engine.name)
+                    warnings.append(f"{where}: {engine.label or engine.name} does not use "
+                                    f"{', '.join(unused)} (set for another engine); ignored")
+        return warnings
 
     # --- one request's model and mode -------------------------------------------------------------
     def resolve(self, kind: str, model_id: str, mode: Optional[Mode] = None) -> ModelRef:

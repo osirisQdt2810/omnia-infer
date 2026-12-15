@@ -102,8 +102,12 @@ What each choice costs:
 The memory a model needs, and so where it may load and what makes way for it, includes this:
 a window that does not fit on the GPU is not loaded there, and the same window in `q8_0` may be.
 A setting the model cannot run stops omnia-infer at start with a message that names it: a window
-longer per request than the model was trained on, `parallel` below 1, or a cache type the model's
-engine does not have. For models served by vLLM, `ctx_size` is the window of each request
+longer per request than the model was trained on, `parallel` below 1, or a cache type vLLM has
+no equivalent for. A setting the model's engine does not use at all is ignored instead: MLX uses
+none of the three, and vllm-metal always stores its cache in f16, so it ignores `q8_0` and
+`q4_0`. omnia-infer still starts, logs one warning naming the model, the engine and the ignored
+settings, and lists the same warning under `warnings` in `GET /admin/status`. Remove the table
+(or the setting) to clear it. For models served by vLLM, `ctx_size` is the window of each request
 (`parallel` is how many it answers at once), and `q8_0` is its `fp8` cache.
 
 ### More than one copy of a model

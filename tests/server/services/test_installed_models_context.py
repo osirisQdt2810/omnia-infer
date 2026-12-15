@@ -131,3 +131,67 @@ model = "/weights/qwen3.gguf"
         with caplog.at_level(logging.WARNING, "omnia_infer.server.services.installed_models"):
             installed.register_hand_models()
         assert not [r for r in caplog.records if "[context." in r.getMessage()]
+
+
+class TestASettingTheSelectedEngineDoesNotUseIsIgnored:
+    """A stale or another engine's ``[context]`` key never stops the gateway: the engine that
+    serves the model ignores it, ``serve`` warns once at start naming the model, the engine and
+    the keys, and ``/admin/status`` carries the same line."""
+
+    MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384),
+                      macos="15.6")
+    LLAMACPP_TABLE = '[context."m"]\nctx_size = 8192\nparallel = 2\nkv_cache_type = "q8_0"\n'
+
+    class Prepared:
+        def env_state(self, engine, mode, env, plan=None):
+            return "prepared"
+
+    def _on_a_mac_gpu(self, tmp_path, engine: str, config: str) -> InstalledModels:
+        spec = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT",
+                         variants=(ModelVariant(engine, (Mode.GPU,), fit={Mode.GPU: ModeFit(1)},
+                                                options={"model": "/weights/m"}),))
+        home = HomeLayout(tmp_path)
+        home.config_file.parent.mkdir(parents=True, exist_ok=True)
+        home.config_file.write_text(config, encoding="utf-8")
+        backends = BackendResolver()
+        factory = WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), self.MAC,
+                                    context_store=ContextStore(home.config_file, environ={}))
+        return InstalledModels(ModelCatalog([spec]), ModelOffer(backends),
+                               AvailabilityResolver(backends), Weights("m"), home,
+                               self.Prepared(), ModelManager({"gpu": fake_probe([gpu(0)])}),
+                               factory, self.MAC)
+
+    @pytest.mark.parametrize("engine, label, keys", [
+        ("mlx", "MLX", "ctx_size, parallel, kv_cache_type"),
+        ("vllm_metal", "vLLM (Metal)", "kv_cache_type"),
+    ])
+    def test_it_warns_once_and_starts(self, tmp_path, caplog, engine, label, keys):
+        installed = self._on_a_mac_gpu(tmp_path, engine, self.LLAMACPP_TABLE)
+        with caplog.at_level(logging.WARNING, "omnia_infer.server.services.installed_models"):
+            installed.check_context()
+        said = f'[context."m"]: {label} does not use {keys} (set for another engine); ignored'
+        assert [r.getMessage() for r in caplog.records] == [said]
+        assert installed.context_warnings() == [said]
+
+    def test_vllm_metal_still_runs_the_keys_it_uses(self, tmp_path):
+        installed = self._on_a_mac_gpu(tmp_path, "vllm_metal", self.LLAMACPP_TABLE)
+        spec = installed.catalog.get("m")
+        served = installed.served(spec, Mode.GPU, installed.state(spec, Mode.GPU).variant)
+        assert (served.ctx_size, served.parallel, served.kv_cache_type) == (8192, 2, "")
+
+    def test_the_environment_s_ctx_size_is_named_as_such(self, tmp_path):
+        installed = self._on_a_mac_gpu(tmp_path, "mlx", "")
+        installed.pool_factory.context_store = ContextStore(
+            installed.home.config_file, environ={"OMNIA_INFER_CTX_SIZE": "8192"})
+        assert installed.context_warnings() == [
+            "OMNIA_INFER_CTX_SIZE: MLX does not use ctx_size (set for another engine); ignored"]
+
+    def test_an_engine_that_uses_every_key_says_nothing(self, tmp_path):
+        assert _installed(tmp_path, f'[context."{QWEN}"]\nctx_size = 8192\n'
+                                    'kv_cache_type = "q8_0"\n').context_warnings() == []
+
+
+def test_a_bad_value_for_llamacpp_which_uses_it_is_still_an_error(tmp_path):
+    installed = _installed(tmp_path, f'[context."{QWEN}"]\nctx_size = 4\nparallel = 8\n')
+    with pytest.raises(ConfigError, match="leaves no room for a request"):
+        installed.check_context()

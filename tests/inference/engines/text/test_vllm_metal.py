@@ -265,9 +265,10 @@ class TestContext:
         assert (_flag(argv, "--max-model-len"), _flag(argv, "--max-num-seqs")) == ("8192", "4")
 
     @pytest.mark.parametrize("kv_cache_type", ["q8_0", "q4_0"])
-    def test_a_quantised_kv_cache_is_a_config_error(self, kv_cache_type):
-        with pytest.raises(ConfigError, match="no vllm-metal equivalent"):
-            VllmMetalEngine().with_context(_model(), ContextSettings(kv_cache_type=kv_cache_type))
+    def test_a_quantised_kv_cache_is_ignored_not_refused(self, kv_cache_type):
+        model = VllmMetalEngine().with_context(
+            _model(), ContextSettings(8192, kv_cache_type=kv_cache_type), 32768)
+        assert (model.ctx_size, model.kv_cache_type) == (8192, "")
 
 
 class TestGauges:

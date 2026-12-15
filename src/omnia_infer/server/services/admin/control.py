@@ -57,7 +57,8 @@ class ControlService:
         running = [job for job in self.job_board.list() if job.state == "running"]
         return ServerStatus(version=self.version, workers=workers, devices=devices,
                             gpu={}, jobs_running=len(running),
-                            model_filter=self.model_filter_raw)
+                            model_filter=self.model_filter_raw,
+                            warnings=tuple(self.installed_models.context_warnings()))
 
     async def warm(self, model_ids: Sequence[str]) -> list[str]:
         """Load each of ``model_ids`` now, in the mode a request naming it would run in."""

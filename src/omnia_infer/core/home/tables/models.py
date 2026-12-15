@@ -34,6 +34,14 @@ class ContextSettings:
     def __bool__(self) -> bool:
         return bool(self.ctx_size or self.parallel or self.kv_cache_type)
 
+    def named(self) -> tuple[str, ...]:
+        """The keys this sets, in table order."""
+        return tuple(f.name for f in dataclasses.fields(self) if getattr(self, f.name))
+
+    def without(self, keys: tuple[str, ...]) -> "ContextSettings":
+        """These settings with each of ``keys`` back to the catalog's own (0 or "")."""
+        return dataclasses.replace(self, **{key: type(getattr(self, key))() for key in keys})
+
 
 class ContextStore:
     """``[context."<model id>"]`` in ``config.toml``: one table per text model, read again each

@@ -12,6 +12,11 @@ from omnia_infer.server.services.admin.control import ControlService
 from omnia_infer.server.services.jobs import JobBoard
 
 
+class _NoWarnings:
+    def context_warnings(self):
+        return []
+
+
 class _PoisonModelManager:
     async def stop_all(self, *args, **kwargs):
         raise AssertionError("an invalid device must never reach the model manager")
@@ -73,7 +78,7 @@ def test_each_replica_decodes_and_keys_beyond_the_contract_are_dropped():
                                    "idle_seconds": 1.0, "uptime_seconds": 9.0, "in_flight": 1,
                                    "argv": ("serve", "--api-key", "***")}]}]
 
-    control = ControlService(OneRow(), None, JobBoard(), "0.10.0")
+    control = ControlService(OneRow(), _NoWarnings(), JobBoard(), "0.10.0")
     [worker] = control.status(admin=True).workers
     assert worker.replicas == (ReplicaStatus(device="nvidia:0", port=41000, running=True,
                                              in_flight=1, argv=("serve", "--api-key", "***")),)
@@ -93,3 +98,17 @@ def test_routes_is_the_table_as_proto3_json():
     control = ControlService(_PoisonModelManager(), None, JobBoard(), "0.8.0", routes=source)
     assert control.routes() == {"epoch": 3, "version": 4,
                                 "models": [{"model": "m", "mode": "MODE_CPU"}]}
+
+
+def test_status_carries_the_config_warnings_the_server_ignored():
+    class Warns:
+        def context_warnings(self):
+            return ['[context."m"]: MLX does not use ctx_size (set for another engine); ignored']
+
+    class NoRows:
+        def status(self):
+            return []
+
+    status = ControlService(NoRows(), Warns(), JobBoard(), "1.1.3").status()
+    assert status.warnings == (
+        '[context."m"]: MLX does not use ctx_size (set for another engine); ignored',)
