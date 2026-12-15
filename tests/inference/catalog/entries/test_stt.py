@@ -1,5 +1,7 @@
-"""The Whisper entries (0.20, D35): every id keeps its faster-whisper variant first and
-unchanged, and gets a pinned MLX variant for Apple silicon's GPU within the size cap."""
+"""The speech entries. Whisper (0.20, D35): every id keeps its faster-whisper variant first and
+unchanged, and gets a pinned MLX variant for Apple silicon's GPU within the size cap. 1.2 (D45,
+D46): Distil-Whisper, Parakeet, Moonshine and the phoneme recognisers, each on its engines, with
+its capabilities; no Canary."""
 
 from __future__ import annotations
 
@@ -21,11 +23,15 @@ MLX_IDS = {"whisper-tiny", "whisper-tiny.en", "whisper-base", "whisper-base.en",
            "whisper-large-v3", "whisper-large-v3-turbo"}
 
 
+WHISPER = [s for s in SPEECH_MODELS if s.family in ("Whisper", "Distil-Whisper")]
+BY_ID = {s.id: s for s in SPEECH_MODELS}
+
+
 def _mlx(spec):
     return next((v for v in spec.variants if v.engine == "mlx_whisper"), None)
 
 
-@pytest.mark.parametrize("spec", SPEECH_MODELS, ids=lambda s: s.id)
+@pytest.mark.parametrize("spec", WHISPER, ids=lambda s: s.id)
 def test_faster_whisper_stays_first_and_serves_both_modes_everywhere(spec):
     first = spec.variants[0]
     assert first.engine == "faster_whisper"
@@ -35,7 +41,8 @@ def test_faster_whisper_stays_first_and_serves_both_modes_everywhere(spec):
 
 
 def test_the_ids_with_an_mlx_variant_are_the_decided_set():
-    assert {spec.id for spec in SPEECH_MODELS if _mlx(spec)} == MLX_IDS
+    assert {spec.id for spec in SPEECH_MODELS if _mlx(spec)} == MLX_IDS | {
+        "distil-whisper-large-v3", "distil-whisper-medium.en"}
 
 
 @pytest.mark.parametrize("spec", [s for s in SPEECH_MODELS if s.id in MLX_IDS],
@@ -58,3 +65,73 @@ def test_each_mlx_variant_is_apple_gpu_only_pinned_and_apart(spec):
 def test_large_v3_runs_eight_bit_on_the_mac():
     large = next(s for s in SPEECH_MODELS if s.id == "whisper-large-v3")
     assert all("/mlx-community/whisper-large-v3-mlx-8bit/" in a.url for a in _mlx(large).assets)
+
+
+def test_the_1_2_models_are_the_decided_set_and_no_canary():
+    assert set(BY_ID) - {s.id for s in WHISPER} == {
+        "parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "moonshine-tiny", "moonshine-base",
+        "wav2vec2-phonemes-large"}
+    assert not any("canary" in model_id for model_id in BY_ID)
+
+
+@pytest.mark.parametrize("spec", SPEECH_MODELS, ids=lambda s: s.id)
+def test_capabilities_say_what_a_request_can_use(spec):
+    if spec.family == "Whisper" or spec.id == "distil-whisper-small.en":
+        assert spec.capabilities == ("prompt", "word_timestamps")
+    elif spec.family in ("Parakeet", "Distil-Whisper"):
+        # The bench measured a prompt hurting Distil medium.en and large-v3.
+        assert spec.capabilities == ("word_timestamps",)
+    elif spec.family == "Moonshine":
+        assert spec.capabilities == ()
+    else:
+        assert spec.capabilities == ("phonemes",)
+    assert spec.licence
+
+
+@pytest.mark.parametrize("model_id", ["distil-whisper-large-v3", "distil-whisper-medium.en",
+                                      "distil-whisper-small.en"])
+def test_distil_whisper_is_english_forced_and_large_v3_too_slow_on_a_cpu(model_id):
+    spec = BY_ID[model_id]
+    assert spec.language == "en"
+    assert all(v.options == {"language": "en"} for v in spec.variants)
+    assert spec.variants[0].fit[Mode.CPU].viable is (model_id != "distil-whisper-large-v3")
+
+
+@pytest.mark.parametrize("version", ["v2", "v3"])
+def test_parakeet_is_mlx_on_the_gpu_first_then_int8_on_the_cpu(version):
+    spec = BY_ID[f"parakeet-tdt-0.6b-{version}"]
+    gpu, cpu = spec.variants
+    assert (gpu.engine, gpu.modes, cpu.engine, cpu.modes) == (
+        "parakeet_mlx", (Mode.GPU,), "sherpa_onnx", (Mode.CPU,))
+    assert all(a.path.startswith("mlx/") for a in gpu.assets)
+    assert all(a.path.startswith("onnx/") for a in cpu.assets)
+    assert cpu.additional_config == {"stt.sherpa_onnx": {"model_type": "nemo_transducer"}}
+    assert (spec.language == "en") is (version == "v2")
+
+
+@pytest.mark.parametrize("size", ["tiny", "base"])
+def test_moonshine_is_cpu_only_on_a_mac(size):
+    (variant,) = BY_ID[f"moonshine-{size}"].variants
+    assert (variant.engine, variant.modes) == ("sherpa_onnx", (Mode.CPU,))
+    assert variant.platforms == (PlatformPattern("macos", "arm64"),)
+    assert variant.additional_config["stt.sherpa_onnx"]["model_type"] == "moonshine"
+
+
+def test_the_phoneme_model_carries_the_g2p_dictionary_and_an_english_mask():
+    (variant,) = BY_ID["wav2vec2-phonemes-large"].variants
+    assert (variant.engine, variant.modes) == ("wav2vec2_onnx", (Mode.CPU,))
+    paths = {a.path for a in variant.assets}
+    assert {"vocab.json", "config.json", "g2p/cmudict.dict"} <= paths
+    table = variant.additional_config["stt.wav2vec2_onnx"]
+    assert table.get("model_file", "onnx/model_quantized.onnx") in paths
+    assert {"s", "ɜː", "oʊ", "θ"} <= set(table["masks"]["en"])
+    assert table["inventory"] == "espeak-ipa" and table["g2p_voices"] == {"en": "en-us"}
+
+
+def test_an_unknown_capability_is_refused():
+    from omnia_infer.client.schemas.values import Kind
+    from omnia_infer.inference.catalog.models import ModelSpec
+
+    with pytest.raises(ValueError, match="unknown capabilities"):
+        ModelSpec(id="x", kind=Kind.STT, name="x", licence="MIT", variants=(),
+                  capabilities=("telepathy",))

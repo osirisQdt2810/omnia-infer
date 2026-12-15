@@ -140,7 +140,8 @@ class ModelLibraryService:
                                        licence=spec.licence, size_mib=size_mib,
                                        modes=modes_out, language=spec.language, voices=voices,
                                        family=spec.family, size_label=spec.size_label,
-                                       installed_mib=installed_mib))
+                                       installed_mib=installed_mib,
+                                       capabilities=spec.capabilities))
         disk = DiskUsage(weights_mib=self._weights_mib(), envs_mib=self._envs_mib(),
                          free_mib=round(DiskSpace().free(self.home.root) / 1_000_000))
         return LibraryListing(models=tuple(models), disk=disk,

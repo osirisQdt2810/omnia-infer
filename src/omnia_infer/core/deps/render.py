@@ -285,27 +285,36 @@ class PinsRenderer:
     # -- inference/catalog/entries/weights.py ---------------------------------------------
 
     def _weights(self, manifest: Manifest) -> str:
-        lines = ['"""' + _GENERATED + " Every model variant's weights, by ``[[weights]]`` id: "
+        # A file's line is its path, size and sha256 together, whatever its length.
+        lines = ["# ruff: noqa: E501",
+                 '"""' + _GENERATED + " Every model variant's weights, by ``[[weights]]`` id: "
                  "what the\ncatalog's entries pin (``WEIGHTS[\"<model id>/<format>\"]``).",
                  "",
                  "    WEIGHTS   id -> the variant's PinnedAssets, in the manifest's order",
                  '"""', "", "from __future__ import annotations", "",
                  "from types import MappingProxyType", "from typing import Mapping", "",
                  "from omnia_infer.inference.catalog.models import PinnedAsset", "", "",
-                 "def _hf(repo: str, revision: str, folder: str,",
-                 "        files: tuple[tuple[str, int, str], ...]) -> tuple[PinnedAsset, ...]:",
-                 "    return tuple(PinnedAsset.huggingface(repo, revision, path, size, sha256, "
-                 "folder=folder)",
-                 "                 for path, size, sha256 in files)", "", "",
+                 "def _hf(repo: str, revision: str, folder: str, files: str"
+                 ") -> tuple[PinnedAsset, ...]:",
+                 '    """``files``: one ``<path> <size> <sha256>`` a line (one line a file keeps '
+                 'this',
+                 '    module short as the catalog grows)."""',
+                 "    return tuple(PinnedAsset.huggingface(repo, revision, path, int(size), "
+                 "sha256,",
+                 "                                         folder=folder)",
+                 "                 for path, size, sha256 in (line.split() for line in "
+                 "files.split(\"\\n\")",
+                 "                                            if line))", "", "",
                  "WEIGHTS: Mapping[str, tuple[PinnedAsset, ...]] = MappingProxyType({"]
         for row in sorted(manifest.of_kind(WeightsRow), key=lambda r: r.id):
             lines.append(f"    {_q(row.id)}:")
             if row.repo:
                 lines.extend(self._hf_head(row))
                 for file in row.files:
-                    lines.extend(self._entry([_q(file.path), str(file.size), _q(file.sha256)],
-                                             12))
-                lines.append("        )),")
+                    if any(c.isspace() for c in file.path):
+                        raise ManifestError(f"{row.ref}: {file.path!r} holds a space")
+                    lines.append(f"{file.path} {file.size} {file.sha256}")
+                lines.append('"""),')
             else:
                 lines.append("        (")
                 for file in row.files:
@@ -317,20 +326,11 @@ class PinsRenderer:
 
     @staticmethod
     def _hf_head(row: WeightsRow) -> list[str]:
-        one = f"        _hf({_q(row.repo)}, {_q(row.revision)}, {_q(row.folder)}, ("
+        one = f'        _hf({_q(row.repo)}, {_q(row.revision)}, {_q(row.folder)}, """'
         if len(one) <= _WIDTH:
             return [one]
         return ["        _hf(", f"            {_q(row.repo)},",
-                f"            {_q(row.revision)}, {_q(row.folder)}, ("]
-
-    @staticmethod
-    def _entry(args: Sequence[str], indent: int) -> list[str]:
-        """A tuple of ``args`` on one line, or with its last item (a sha256) on the next."""
-        pad = " " * indent
-        line = f"{pad}({', '.join(args)}),"
-        if len(line) <= _WIDTH:
-            return [line]
-        return [f"{pad}({', '.join(args[:-1])},", f"{pad} {args[-1]}),"]
+                f'            {_q(row.revision)}, {_q(row.folder)}, """']
 
     # -- workers/tts/pins.py ---------------------------------------------------------------
 

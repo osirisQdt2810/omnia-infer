@@ -356,8 +356,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
@@ -371,8 +371,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
@@ -405,6 +405,32 @@
       "arch": "arm64",
       "download_mib": 130,
       "engine": "mlx_whisper",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "parakeet_mlx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 120,
+      "engine": "parakeet_mlx",
       "os": "macos",
       "type": "PipLockRequirement"
      }
@@ -458,6 +484,32 @@
       "download_mib": 30,
       "engine": "sentence_onnx",
       "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "sherpa_onnx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 50,
+      "engine": "sherpa_onnx",
+      "os": "macos",
       "type": "PipLockRequirement"
      }
     ],
@@ -559,11 +611,38 @@
     ],
     "type": "InstallPlan"
    }
+  ],
+  "wav2vec2_onnx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 60,
+      "engine": "wav2vec2_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
   ]
  },
  "models": [
   {
    "aliases": [],
+   "capabilities": [],
    "family": "Qwen3 Instruct",
    "id": "qwen3-1.7b-q4_k_m",
    "kind": "text",
@@ -644,6 +723,7 @@
   },
   {
    "aliases": [],
+   "capabilities": [],
    "family": "Qwen3 Instruct",
    "id": "qwen3-4b-instruct-2507-q4_k_m",
    "kind": "text",
@@ -976,6 +1056,7 @@
   },
   {
    "aliases": [],
+   "capabilities": [],
    "family": "Gemma 4",
    "id": "gemma-4-26b-a4b-it",
    "kind": "text",
@@ -1054,6 +1135,7 @@
   },
   {
    "aliases": [],
+   "capabilities": [],
    "family": "Qwen2.5 Instruct",
    "id": "qwen2.5-14b-instruct",
    "kind": "text",
@@ -1179,6 +1261,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-tiny",
    "kind": "stt",
@@ -1317,6 +1403,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-tiny.en",
    "kind": "stt",
@@ -1455,6 +1545,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-base",
    "kind": "stt",
@@ -1593,6 +1687,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-base.en",
    "kind": "stt",
@@ -1731,6 +1829,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-small",
    "kind": "stt",
@@ -1841,7 +1943,7 @@
       [
        "gpu",
        {
-        "needs_mib": 1800,
+        "needs_mib": 1900,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -1869,6 +1971,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-small.en",
    "kind": "stt",
@@ -1979,7 +2085,7 @@
       [
        "gpu",
        {
-        "needs_mib": 1800,
+        "needs_mib": 1900,
         "speed_hint": "",
         "type": "ModeFit",
         "viable": true
@@ -2007,6 +2113,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-medium",
    "kind": "stt",
@@ -2145,6 +2255,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-medium.en",
    "kind": "stt",
@@ -2283,6 +2397,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-large-v3",
    "kind": "stt",
@@ -2428,6 +2546,10 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
    "family": "Whisper",
    "id": "whisper-large-v3-turbo",
    "kind": "stt",
@@ -2573,6 +2695,1092 @@
   },
   {
    "aliases": [],
+   "capabilities": [
+    "word_timestamps"
+   ],
+   "family": "Parakeet",
+   "id": "parakeet-tdt-0.6b-v2",
+   "kind": "stt",
+   "language": "en",
+   "licence": "CC-BY-4.0",
+   "name": "Parakeet TDT 0.6B v2",
+   "size_label": "0.6B v2",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "9bd323e60afe2615c983a5d9fc3a2c0470df2a03edf90c0f861bd59509d07264",
+       "size": 36176,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2/resolve/8ae155301e23d820d82aa60d24817c900e69e487/config.json"
+      },
+      {
+       "path": "mlx/model.safetensors",
+       "sha256": "b958c37a6baa6874a279108755c8f2818e27bf647d72d54800a234a421341dfe",
+       "size": 2471559904,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2/resolve/8ae155301e23d820d82aa60d24817c900e69e487/model.safetensors"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "parakeet_mlx",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "nemo_transducer"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/encoder.int8.onnx",
+       "sha256": "92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b",
+       "size": 652282309,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/encoder.int8.onnx"
+      },
+      {
+       "path": "onnx/decoder.int8.onnx",
+       "sha256": "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41",
+       "size": 7257753,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/decoder.int8.onnx"
+      },
+      {
+       "path": "onnx/joiner.int8.onnx",
+       "sha256": "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428",
+       "size": 1739080,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/joiner.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d",
+       "size": 9384,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2100,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps"
+   ],
+   "family": "Parakeet",
+   "id": "parakeet-tdt-0.6b-v3",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "CC-BY-4.0",
+   "name": "Parakeet TDT 0.6B v3 \u00b7 25 European languages",
+   "size_label": "0.6B v3",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "f320f1292511f34ec47f513755fe20fd01dbfc09a925d42730e66059a6e1ef4c",
+       "size": 244093,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/config.json"
+      },
+      {
+       "path": "mlx/model.safetensors",
+       "sha256": "05e01c7f396c298cf7d23f61da7b504adeab698f0aaeafd9c82d198625464592",
+       "size": 2508288736,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/model.safetensors"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "parakeet_mlx",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "nemo_transducer"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/encoder.int8.onnx",
+       "sha256": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+       "size": 653312901,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/encoder.int8.onnx"
+      },
+      {
+       "path": "onnx/decoder.int8.onnx",
+       "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+       "size": 11845274,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/decoder.int8.onnx"
+      },
+      {
+       "path": "onnx/joiner.int8.onnx",
+       "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+       "size": 6355277,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/joiner.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+       "size": 93939,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2200,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps"
+   ],
+   "family": "Distil-Whisper",
+   "id": "distil-whisper-large-v3",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Distil-Whisper large-v3",
+   "size_label": "large-v3",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "90c55f775cc4e0bb17293d0bf12f96557a486f20dea886fabd8e6075a3588b21",
+       "size": 2690,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "b79368e19b6623813609431a6e5ee309a71506701ebc49fd7820e692dec7c5f5",
+       "size": 1512927867,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+       "size": 340,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+       "size": 2480617,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+       "size": 1068114,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2100,
+        "speed_hint": "too slow on a processor",
+        "type": "ModeFit",
+        "viable": false
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 2400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "ee36db379cd5a9aec87c890dc87199e48affac2a5d8f077e1f2b98068a95afd7",
+       "size": 268,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-large-v3/resolve/e1c3c155644be59f8b477c0186719442f7e3fbb0/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "dacfaf0b80d75c8b217a77a1e1da49d935a17a7581618f4811bd1e94aa7a92d5",
+       "size": 1509130112,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-large-v3/resolve/e1c3c155644be59f8b477c0186719442f7e3fbb0/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 2800,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps"
+   ],
+   "family": "Distil-Whisper",
+   "id": "distil-whisper-medium.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Distil-Whisper medium.en",
+   "size_label": "medium.en",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "8fbd09f4b35e38db19b1cf43ed4d812b8da7c6b791aafbc93b37dc82f198ab70",
+       "size": 2574,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "d4cb75d823dcd2647191064da76f026774c06c036908f38456165368d0e2d66a",
+       "size": 788826555,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+       "size": 339,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "79eb6cded9fd5d31cc83def0bc5fc9b3afa4973df1da4c7fbc89c44adfa8fe32",
+       "size": 2405678,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "4dadfee7c4a871665f65c06037f5f5ec893fb2d7f5eb4cf11063618e31dbe11a",
+       "size": 825480,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 1700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "024b0154af672b81c092430dde44993232ecb3c8d661ff5ee755618c9665c306",
+       "size": 267,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-medium.en/resolve/ee427a6c8fab52819a73f3d466cf140d60f2e1d5/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "b33bec7108952dff40a7fec341854e0d019b6a556cf9d8ec62ec07fe6fa5055a",
+       "size": 785801552,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-medium.en/resolve/ee427a6c8fab52819a73f3d466cf140d60f2e1d5/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 2200,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
+   "family": "Distil-Whisper",
+   "id": "distil-whisper-small.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Distil-Whisper small.en",
+   "size_label": "small.en",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "b571ae8022a34c1df50876a65b5f813a5c22e5ee3b87bc0e4db5662dfc9c2c3d",
+       "size": 2812,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "1187de3982cdcf962a2fb8f797e429fb4651b875b18fe9ce50b58b52fc9072b7",
+       "size": 332308257,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+       "size": 339,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "c9c77688528c0509abbd41873edab16384b8f041531b1d3092ab4d1d83a02a50",
+       "size": 2405466,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "4dadfee7c4a871665f65c06037f5f5ec893fb2d7f5eb4cf11063618e31dbe11a",
+       "size": 825480,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Moonshine",
+   "id": "moonshine-tiny",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Moonshine tiny",
+   "size_label": "tiny",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "moonshine"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/preprocess.onnx",
+       "sha256": "f33addce61a143460fe753b5ee5b7db255e5140b5b779c065b94f6c83ff0bf4e",
+       "size": 6800738,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/preprocess.onnx"
+      },
+      {
+       "path": "onnx/encode.int8.onnx",
+       "sha256": "8774dfba578de027ec6595c2c654a0836434489bc963a0db124a7f181f571acb",
+       "size": 18249187,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/encode.int8.onnx"
+      },
+      {
+       "path": "onnx/uncached_decode.int8.onnx",
+       "sha256": "216737000dd5881a17aa043f6bbd286add33e4c3b0ae257153e2ec15438bdc41",
+       "size": 53216096,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/uncached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/cached_decode.int8.onnx",
+       "sha256": "2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6",
+       "size": 45264830,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/cached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea",
+       "size": 436688,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Moonshine",
+   "id": "moonshine-base",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Moonshine base",
+   "size_label": "base",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "moonshine"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/preprocess.onnx",
+       "sha256": "ffa630d395c5ccf76f5d4954be5b882df76aaf6491519ec01fd82ea7a3819fb2",
+       "size": 14077290,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/preprocess.onnx"
+      },
+      {
+       "path": "onnx/encode.int8.onnx",
+       "sha256": "7e38770f776f2e5583a53b052936005df2ba5c833d7e09c2a5fd796b94bf73e2",
+       "size": 50311494,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/encode.int8.onnx"
+      },
+      {
+       "path": "onnx/uncached_decode.int8.onnx",
+       "sha256": "c01f4b35093bcac20d352d23a75a539e772964579f9d024a90e5e6f09cae9987",
+       "size": 122120451,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/uncached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/cached_decode.int8.onnx",
+       "sha256": "2db74e51cedf64a8b1be3c8192e0bb5e4923af0e90bd9e87f8e8771873f8ea03",
+       "size": 99983837,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/cached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea",
+       "size": 436688,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "phonemes"
+   ],
+   "family": "Sound recogniser",
+   "id": "wav2vec2-phonemes-large",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "Apache-2.0",
+   "name": "wav2vec2 sound recogniser",
+   "size_label": "",
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [
+      [
+       "stt.wav2vec2_onnx",
+       [
+        [
+         "g2p_voices",
+         [
+          [
+           "en",
+           "en-us"
+          ]
+         ]
+        ],
+        [
+         "inventory",
+         "espeak-ipa"
+        ],
+        [
+         "masks",
+         [
+          [
+           "en",
+           [
+            "n",
+            "s",
+            "t",
+            "\u0259",
+            "l",
+            "\u026a",
+            "k",
+            "d",
+            "m",
+            "\u025b",
+            "\u027e",
+            "p",
+            "z",
+            "\u00f0",
+            "f",
+            "j",
+            "v",
+            "b",
+            "\u0279",
+            "\u028a",
+            "i\u02d0",
+            "w",
+            "\u028c",
+            "\u0261",
+            "\u00e6",
+            "a\u026a",
+            "\u0283",
+            "h",
+            "\u014b",
+            "\u025a",
+            "e\u026a",
+            "u\u02d0",
+            "o\u028a",
+            "\u03b8",
+            "a\u028a",
+            "d\u0292",
+            "\u025c\u02d0",
+            "\u0292",
+            "t\u0283",
+            "\u0254\u02d0",
+            "\u0251\u02d0\u0279",
+            "\u0254\u02d0\u0279",
+            "o\u02d0\u0279",
+            "\u0254\u026a",
+            "\u026a\u0279",
+            "\u025b\u0279",
+            "\u028a\u0279",
+            "a\u026a\u025a",
+            "\u0259l",
+            "\u1d7b",
+            "\u0251\u02d0",
+            "i",
+            "\u0294",
+            "o\u02d0"
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "428b7781d080ad9463dca0e17e5066073cb691bfc14a178a85e76ac79c1f4a0f",
+       "size": 2382,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/config.json"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "a2254a5b58f72cd4de3632f8eee64f3f098b7c1402128d2f419e7d00ae13e335",
+       "size": 212,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/preprocessor_config.json"
+      },
+      {
+       "path": "vocab.json",
+       "sha256": "d732ab2456c0c017930001dc9af0b41b3b93d25b2eb9740bf9d925508d7d87d0",
+       "size": 4637,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/vocab.json"
+      },
+      {
+       "path": "onnx/model_quantized.onnx",
+       "sha256": "3d1479b5c70836645a4310902479f7f7e8bbc8c16c58745d918804f4f6f9d120",
+       "size": 317712852,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/onnx/model_quantized.onnx"
+      },
+      {
+       "path": "g2p/cmudict.dict",
+       "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
+       "size": 3618488,
+       "type": "PinnedAsset",
+       "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "wav2vec2_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
    "family": "Piper",
    "id": "piper-vi_VN-vais1000-medium",
    "kind": "tts",
@@ -2646,6 +3854,7 @@
   },
   {
    "aliases": [],
+   "capabilities": [],
    "family": "Kokoro",
    "id": "kokoro-82m",
    "kind": "tts",
@@ -3141,6 +4350,7 @@
   },
   {
    "aliases": [],
+   "capabilities": [],
    "family": "VietTTS",
    "id": "viet-tts",
    "kind": "tts",
@@ -3260,6 +4470,7 @@
   },
   {
    "aliases": [],
+   "capabilities": [],
    "family": "MiniLM",
    "id": "all-minilm-l6-v2",
    "kind": "embeddings",
@@ -3324,6 +4535,7 @@
   },
   {
    "aliases": [],
+   "capabilities": [],
    "family": "SDXL Turbo",
    "id": "sdxl-turbo",
    "kind": "image",
@@ -4132,8 +5344,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "de4e934645f7aaa715ae28a32399ac0f6304f42fe2188acb4505042a3bf539a4",
@@ -4147,8 +5359,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.1.3/omnia-infer-1.1.3-macos-arm64.zip",
-        "version": "1.1.3"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.2.0/omnia-infer-1.2.0-macos-arm64.zip",
+        "version": "1.2.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
@@ -4209,6 +5421,60 @@
       "arch": "arm64",
       "download_mib": 130,
       "engine": "mlx_whisper",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "parakeet_mlx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 120,
+      "engine": "parakeet_mlx",
       "os": "macos",
       "type": "PipLockRequirement"
      }
@@ -4452,6 +5718,60 @@
     "type": "InstallPlan"
    }
   },
+  "sherpa_onnx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 50,
+      "engine": "sherpa_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
   "viet_tts": {
    "linux_a5000x8_glibc235/cpu": {
     "steps": [
@@ -4685,6 +6005,60 @@
       "type": "PipLockRequirement"
      }
     ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "wav2vec2_onnx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 60,
+      "engine": "wav2vec2_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
     "type": "InstallPlan"
    },
    "win_rtx3060_12gb/cpu": {

@@ -203,3 +203,12 @@ def test_the_rust_toolchain_comes_from_the_rust_tool_row():
 
     with pytest.raises(ManifestError, match=r"\[\[tool\]\] rust"):
         PinsRenderer().render(Manifest.parse(without))
+
+
+def test_a_weights_file_path_with_a_space_is_refused():
+    """A file is one ``<path> <size> <sha256>`` line in the generated module: a space in its
+    path would split it wrongly, so the render stops instead."""
+    text = manifest_text().replace('path = "tokenizer.json"', 'path = "my tokenizer.json"', 1)
+    assert text != manifest_text()
+    with pytest.raises(ManifestError, match="holds a space"):
+        PinsRenderer().render(Manifest.parse(text))

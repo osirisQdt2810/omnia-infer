@@ -45,6 +45,24 @@ Measured on an M4 with 16 GB beside `qwen3-4b-instruct-2507-q4_k_m`. On the proc
 answers take two to five times longer: `medium` takes about 7 seconds for a short answer.
 Answers are faster when Omnia knows the language of the card.
 
+### More speech models (1.2)
+
+| Speech model | Where | Words right (single words) | A short answer in | Memory it needs | Pick it when |
+|---|---|---|---|---|---|
+| `whisper-small.en` | GPU | 61%; 94% when Omnia sends the expected answer | under 0.5 s | 1.9 GB | the recommended one for Voice Answer: short answers, any Mac |
+| `parakeet-tdt-0.6b-v3` | processor | 65%, every sentence right | under 0.1 s | 2.2 GB | you answer in whole sentences, or in a European language |
+| `parakeet-tdt-0.6b-v2` | processor | 51% | under 0.1 s | 2.1 GB | English sentences, a little less memory than v3 |
+| `distil-whisper-small.en` | processor | 65%; 71% with the expected answer | about 1 s | 0.7 GB | your Mac has 8 GB and the GPU is busy |
+| `distil-whisper-medium.en` | GPU | 71% | under 2 s | 2.2 GB | English, more accurate than small on sentences |
+| `moonshine-base` | processor | 31% | under 0.1 s | 0.7 GB | very little memory to spare |
+| `wav2vec2-phonemes-large` | processor | hears sounds, not words | about 0.2 s | 1.4 GB | the Pronunciation check's Sounds mode in Omnia |
+
+Measured on an M4 with 16 GB, on single words and sentences read by the Mac's own voices. Parakeet
+also runs on the GPU (same accuracy, 3 GB, slower to answer than on the processor), and so do
+Distil-Whisper large-v3 (2.8 GB, about 3 s) and Moonshine tiny (0.5 GB, least accurate). Only
+the Whisper models and `distil-whisper-small.en` use the expected answer that Omnia sends; the
+others hear the take as it is.
+
 GPU and processor are separate downloads of the same model: a model downloaded for the processor
 must be downloaded again for the GPU. Removing a model removes both.
 

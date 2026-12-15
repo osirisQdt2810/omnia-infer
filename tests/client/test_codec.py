@@ -65,3 +65,16 @@ def test_a_models_context_round_trips_and_an_older_server_reads_as_zero():
     assert Codec.decode(ModelObject, Codec.encode(model)) == model
     older = Codec.decode(ModelObject, {"id": "qwen3-4b", "kind": "text", "modes": ["gpu"]})
     assert (older.context_tokens, older.max_output_tokens) == (0, 0)
+
+
+def test_a_models_capabilities_round_trip_and_an_older_server_reads_as_none():
+    from omnia_infer.client.schemas.admin.library import LibraryModel
+    from omnia_infer.client.schemas.openai.models import ModelObject
+
+    listed = Codec.decode(ModelObject, {"id": "whisper-small.en", "kind": "stt",
+                                        "capabilities": ["prompt", "word_timestamps"]})
+    assert listed.capabilities == ("prompt", "word_timestamps")
+    assert Codec.decode(ModelObject, {"id": "whisper-small.en"}).capabilities == ()
+    old = Codec.decode(LibraryModel, {"id": "m", "kind": "stt", "name": "M", "licence": "MIT",
+                                      "size_mib": 1, "modes": {}})
+    assert old.capabilities == ()

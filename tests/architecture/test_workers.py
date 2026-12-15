@@ -128,3 +128,15 @@ _EXPECTED_HITS = {"W1": 2, "W2": 1, "W3": 2}
 def test_each_worker_check_reports_a_planted_violation(rule, tmp_path):
     tree = synthetic_tree(tmp_path, _VIOLATIONS[rule])
     assert len(CHECKS[rule](tree)) == _EXPECTED_HITS[rule], CHECKS[rule](tree)
+
+
+def test_every_speech_engine_has_a_recogniser_of_its_name():
+    """D45: ``--engine <name>`` starts the recogniser registered under the engine's own name, so
+    a speech engine without one is a model that never starts, and a recogniser without an engine
+    is dead code."""
+    from omnia_infer.client.schemas.values import Kind
+    from omnia_infer.inference.engines import ENGINES
+    from omnia_infer.workers.stt.recognisers import RECOGNISERS
+
+    speech = {name for name, engine in ENGINES.items() if engine.kind == Kind.STT}
+    assert speech == set(RECOGNISERS)

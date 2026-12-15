@@ -186,6 +186,29 @@ class TestASettingTheSelectedEngineDoesNotUseIsIgnored:
         assert installed.context_warnings() == [
             "OMNIA_INFER_CTX_SIZE: MLX does not use ctx_size (set for another engine); ignored"]
 
+    def test_a_table_without_ctx_size_names_the_environment_s_too(self, tmp_path):
+        installed = self._on_a_mac_gpu(tmp_path, "mlx", '[context."m"]\nparallel = 2\n')
+        installed.pool_factory.context_store = ContextStore(
+            installed.home.config_file, environ={"OMNIA_INFER_CTX_SIZE": "8192"})
+        assert installed.context_warnings() == [
+            '[context."m"] and OMNIA_INFER_CTX_SIZE: MLX does not use ctx_size, parallel '
+            '(set for another engine); ignored']
+
+    def test_a_config_that_does_not_parse_warns_nothing_here(self, tmp_path):
+        installed = self._on_a_mac_gpu(tmp_path, "mlx", "[context.\nnot toml")
+        assert installed.context_warnings() == []
+
+    def test_each_engine_of_a_model_warns_once(self, tmp_path):
+        spec = ModelSpec(id="m", kind=Kind.TEXT, name="m", licence="MIT", variants=(
+            ModelVariant("mlx", (Mode.GPU,), fit={Mode.GPU: ModeFit(1)},
+                         options={"model": "/weights/m"}),
+            ModelVariant("llamacpp", (Mode.CPU,), fit={Mode.CPU: ModeFit(1)},
+                         options={"model": "/weights/m"})))
+        installed = self._on_a_mac_gpu(tmp_path, "mlx", self.LLAMACPP_TABLE)
+        installed.catalog = ModelCatalog([spec])
+        warnings = installed.context_warnings()
+        assert len(warnings) == len({w.split(": ")[1].split(" does")[0] for w in warnings})
+
     def test_an_engine_that_uses_every_key_says_nothing(self, tmp_path):
         assert _installed(tmp_path, f'[context."{QWEN}"]\nctx_size = 8192\n'
                                     'kv_cache_type = "q8_0"\n').context_warnings() == []

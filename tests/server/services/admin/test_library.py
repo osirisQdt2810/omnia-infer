@@ -110,6 +110,21 @@ def test_list_carries_each_models_family_and_size(tmp_path):
                                                                   ("Whisper", "base")]
 
 
+def test_list_carries_each_models_capabilities(tmp_path):
+    def spec(model_id, capabilities):
+        return ModelSpec(id=model_id, kind=Kind.STT, name=model_id, licence="MIT",
+                         capabilities=capabilities,
+                         variants=(ModelVariant("faster_whisper", (Mode.CPU,),
+                                                fit={Mode.CPU: ModeFit(1)}),))
+
+    catalog = ModelCatalog([spec("whisper-tiny", ("prompt", "word_timestamps")),
+                            spec("sounds", ("phonemes",)), spec("moonshine-tiny", ())])
+    listing = _service(tmp_path, FakeEngineInstaller(), catalog=catalog).list(
+        _env(), show_all=True)
+    assert [m.capabilities for m in listing.models] == [("prompt", "word_timestamps"),
+                                                       ("phonemes",), ()]
+
+
 def test_a_models_size_is_its_largest_variant_not_their_sum(tmp_path):
     def asset(name, size):
         return PinnedAsset(f"https://example.invalid/{name}", size, "0" * 64, name)

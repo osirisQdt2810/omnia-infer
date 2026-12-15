@@ -187,7 +187,10 @@ class InstalledModels:
         stale or another engine's setting never stops the gateway. Read afresh each call; a
         model whose settings cannot be read at all is left to :meth:`check_context`."""
         store = self.pool_factory.context_store
-        tables = set(store.model_ids())
+        try:
+            tables = set(store.model_ids())
+        except (ConfigError, ValueError):  # a config.toml that does not parse: check_context's
+            return []
         warnings: list[str] = []
         for spec in self.catalog.of_kind(Kind.TEXT):
             try:
@@ -196,7 +199,6 @@ class InstalledModels:
                 continue
             if not settings:
                 continue
-            where = f'[context."{spec.id}"]' if spec.id in tables else CTX_SIZE_ENV
             engines: set[str] = set()
             for mode in Mode:
                 state = self.state(spec, mode)
@@ -204,10 +206,13 @@ class InstalledModels:
                     continue
                 engine = ENGINES.get(state.variant.engine)()
                 unused = engine.unused_context(settings)
-                if unused and engine.name not in engines:
-                    engines.add(engine.name)
-                    warnings.append(f"{where}: {engine.label or engine.name} does not use "
-                                    f"{', '.join(unused)} (set for another engine); ignored")
+                if unused and state.variant.engine not in engines:
+                    engines.add(state.variant.engine)
+                    sources = {store.source(spec.id, key) for key in unused} - {""}
+                    where = " and ".join(sorted(sources, key=lambda w: (w == CTX_SIZE_ENV, w))) or (
+                        f'[context."{spec.id}"]' if spec.id in tables else CTX_SIZE_ENV)
+                    warnings.append(f"{where}: {engine.label or state.variant.engine} does not "
+                                    f"use {', '.join(unused)} (set for another engine); ignored")
         return warnings
 
     # --- one request's model and mode -------------------------------------------------------------
@@ -399,5 +404,6 @@ class InstalledModels:
                 context = max(self.context_tokens(spec, m, s.variant) for m, s in usable.items())
                 out.append(ModelObject(spec.id, spec.kind.value, tuple(m.value for m in usable),
                                        self.model_manager.loaded_modes(spec.id),
-                                       context_tokens=context))
+                                       context_tokens=context,
+                                       capabilities=spec.capabilities))
         return out

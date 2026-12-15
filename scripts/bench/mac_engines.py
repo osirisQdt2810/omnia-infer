@@ -31,7 +31,6 @@ import json
 import statistics
 import subprocess
 import sys
-import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -47,89 +46,11 @@ from omnia_infer.inference.bench import (  # noqa: E402
     BenchSummary,
     HttpChatEndpoint,
 )
+from scripts.bench.memory import MemorySampler  # noqa: E402
 
 MODEL = "qwen3-4b-instruct-2507-q4_k_m"
 ENGINES = ("llamacpp", "mlx", "vllm_metal")
 CONCURRENCY = (1, 4, 8, 16)
-
-
-class MemorySampler:
-    """The peak memory of a process's descendants, sampled on a thread: for each process the
-    larger of its resident size (a mapped GGUF's pages count) and, on macOS, its footprint
-    (Metal's buffers count), read with ``proc_pid_rusage`` (a system call: ``top`` would cost
-    the engines a core while it samples)."""
-
-    #: ``RUSAGE_INFO_V2``'s fields after its 16-byte UUID, all 64-bit: resident size is the 7th
-    #: (index 6), physical footprint the 8th.
-    _RESIDENT, _FOOTPRINT = 6, 7
-
-    def __init__(self, root_pid: int, interval_s: float = 1.0) -> None:
-        self._root = root_pid
-        self._interval = interval_s
-        self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
-        self.peak_mib = 0.0
-
-    def __enter__(self) -> MemorySampler:
-        self.peak_mib = 0.0
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._loop, daemon=True)
-        self._thread.start()
-        return self
-
-    def __exit__(self, *_exc) -> None:
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join()
-
-    def _loop(self) -> None:
-        while not self._stop.is_set():
-            self.peak_mib = max(self.peak_mib, self.sample())
-            self._stop.wait(self._interval)
-
-    def sample(self) -> float:
-        pids = self.descendants(self._root)
-        if not pids:
-            return 0.0
-        if sys.platform == "darwin":
-            return sum(self._darwin(pid) for pid in pids)
-        return self._rss(pids)
-
-    @staticmethod
-    def descendants(root: int) -> list[int]:
-        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True)
-        children: dict[int, list[int]] = {}
-        for line in out.stdout.splitlines():
-            pid, ppid = (int(field) for field in line.split())
-            children.setdefault(ppid, []).append(pid)
-        found, todo = [], list(children.get(root, ()))
-        while todo:
-            pid = todo.pop()
-            found.append(pid)
-            todo.extend(children.get(pid, ()))
-        return found
-
-    @classmethod
-    def _darwin(cls, pid: int) -> float:
-        """``pid``'s larger of resident size and footprint, in MiB; 0 once it is gone."""
-        import ctypes
-
-        class RusageInfoV2(ctypes.Structure):
-            _fields_ = [("uuid", ctypes.c_uint8 * 16),
-                        *((f"field{i}", ctypes.c_uint64) for i in range(30))]
-
-        info = RusageInfoV2()
-        libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-        if libc.proc_pid_rusage(pid, 2, ctypes.byref(info)) != 0:
-            return 0.0
-        return max(getattr(info, f"field{cls._RESIDENT}"),
-                   getattr(info, f"field{cls._FOOTPRINT}")) / 1024 ** 2
-
-    @staticmethod
-    def _rss(pids: list[int]) -> float:
-        out = subprocess.run(["ps", "-o", "rss=", "-p", ",".join(map(str, pids))],
-                             capture_output=True, text=True).stdout
-        return sum(int(kib) for kib in out.split()) / 1024
 
 
 class BenchTarget(abc.ABC):

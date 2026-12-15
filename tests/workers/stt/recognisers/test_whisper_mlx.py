@@ -1,18 +1,12 @@
-"""``MlxRecogniser`` against a fake ``mlx_whisper``/``mlx.core``/``numpy`` (no MLX on CI), and
-``PcmDecoder`` on a real 16 kHz clip where PyAV and numpy are installed."""
+"""``MlxRecogniser`` against a fake ``mlx_whisper``/``mlx.core``/``numpy`` (no MLX on CI)."""
 
 from __future__ import annotations
 
-import io
-import struct
 import sys
 import types
-import wave
 
-import pytest
-
-from omnia_infer.workers.stt import MlxRecogniser, PcmDecoder, RecognisedSegment, RequestError
-from omnia_infer.workers.stt.whisper import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.workers.stt import MlxRecogniser, RecognisedSegment
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest
 
 MIB = 1024 * 1024
 
@@ -77,18 +71,19 @@ class TestRecognise:
                  "compression_ratio": 0.8, "no_speech_prob": 0.01}]
         fake = _FakeMlx(monkeypatch, {"text": " Paris.", "segments": rows, "language": "fr"})
 
-        segments, info = MlxRecogniser("m").recognise([0.0] * (SAMPLE_RATE * 2), _request())
+        recognition = MlxRecogniser("m").recognise([0.0] * (SAMPLE_RATE * 2), _request())
+        segments, info = recognition.segments, recognition.info
 
-        assert segments == [RecognisedSegment.from_dict(rows[0])]
+        assert segments == (RecognisedSegment.from_dict(rows[0]),)
         assert (info.language, info.duration) == ("fr", 2.0)
         assert fake.calls[0][1][0] == SAMPLE_RATE * 2
 
     def test_no_segments_is_an_empty_transcript(self, monkeypatch):
         _FakeMlx(monkeypatch, {"text": "", "segments": [], "language": "en"})
 
-        segments, info = MlxRecogniser("m").recognise([0.0], _request())
+        recognition = MlxRecogniser("m").recognise([0.0], _request())
 
-        assert (segments, info.language) == ([], "en")
+        assert (recognition.segments, recognition.info.language) == ((), "en")
 
 
 class TestLoad:
@@ -106,32 +101,3 @@ class TestLoad:
             "transcribe", SAMPLE_RATE, True, "/m")
         assert fake.calls[2] == ("dtw", ("zeros", (2, 2), "float32"))
         assert recogniser.describe() == "metal, peak 1234 MiB, greedy decoding"
-
-
-class TestPcmDecoder:
-    @staticmethod
-    def _wav(samples: list[int], rate: int = SAMPLE_RATE) -> bytes:
-        buffer = io.BytesIO()
-        with wave.open(buffer, "wb") as clip:
-            clip.setnchannels(1)
-            clip.setsampwidth(2)
-            clip.setframerate(rate)
-            clip.writeframes(struct.pack(f"<{len(samples)}h", *samples))
-        return buffer.getvalue()
-
-    def test_a_16_khz_clip_decodes_to_float_samples(self):
-        pytest.importorskip("av")
-        numpy = pytest.importorskip("numpy")
-        samples = [0, 16384, -16384, 32767] * 4000
-
-        decoded = PcmDecoder.decode(self._wav(samples))
-
-        assert decoded.dtype == numpy.float32
-        assert len(decoded) == len(samples)
-        assert decoded[:4].tolist() == pytest.approx([0.0, 0.5, -0.5, 32767 / 32768])
-
-    def test_bytes_that_are_not_audio_are_refused(self):
-        pytest.importorskip("av")
-        pytest.importorskip("numpy")
-        with pytest.raises(RequestError, match="decode"):
-            PcmDecoder.decode(b"not audio at all")

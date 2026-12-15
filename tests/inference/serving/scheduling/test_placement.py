@@ -385,3 +385,65 @@ class TestASpareReplica:
         with pytest.raises(EngineBusy):
             await self._spare(placement, 10000, _everyone(card))
         (await asyncio.wait_for(placement.place(1000, _everyone(card)), 1)).release()
+
+
+class Mac(Card):
+    """A Mac's one device (D47): its used memory is the machine's own (the OS, Anki, CPU-mode
+    replicas: ``base_used``) plus what runs on its GPU."""
+
+    def device(self):
+        from omnia_infer.devices import Device
+
+        used = self.base_used + sum(r.required_mib for r in self.residents if r.worker.running)
+        return Device(backend="apple", index=0, name="Apple M4", memory_total_mib=self.total,
+                      memory_used_mib=used, exclusive=True)
+
+    def resident(self, name, mib, *, busy=0, idle_for=0.0):
+        resident = super().resident(name, mib, busy=busy, idle_for=idle_for)
+        resident.worker.device = self.device()
+        return resident
+
+
+class MacProbe(CardProbe):
+    registry_name = "apple"
+
+    def effective_devices(self):
+        return [card.device() for card in self.cards]
+
+
+class TestMacMemoryInUse:
+    """D47: a load on a Mac's GPU sees what the machine really holds, not 16 GB of room."""
+
+    async def test_an_idle_model_is_unloaded_when_the_machine_s_own_use_leaves_too_little(self):
+        mac = Mac(0, total=16384, base_used=10000)
+        text = mac.resident("text", 4800, idle_for=60.0)
+
+        seat = await _place(Placement(MacProbe(mac)), 2200, _everyone(mac))
+
+        assert seat.device.id == "apple:0"
+        assert text.worker.unloaded_with == "making room for another model"
+
+    async def test_it_fits_beside_a_resident_when_the_machine_has_room(self):
+        mac = Mac(0, total=16384, base_used=5000)
+        text = mac.resident("text", 4800, idle_for=60.0)
+
+        await _place(Placement(MacProbe(mac)), 2200, _everyone(mac))
+
+        assert text.worker.running
+
+    async def test_a_busy_model_is_waited_for_never_interrupted(self):
+        mac = Mac(0, total=16384, base_used=10000)
+        text = mac.resident("text", 4800, busy=1)
+
+        task = asyncio.create_task(Placement(MacProbe(mac)).place(2200, _everyone(mac)))
+
+        await asyncio.sleep(0.05)
+        assert text.pool.draining and text.worker.running
+        await _still_waiting(task)
+
+    async def test_a_model_bigger_than_what_the_machine_can_free_is_refused(self):
+        mac = Mac(0, total=16384, base_used=14000)
+        mac.resident("speech", 600, idle_for=5.0)
+
+        with pytest.raises(EngineBusy):
+            await Placement(MacProbe(mac)).place(4800, _everyone(mac))

@@ -69,3 +69,13 @@ def test_the_artifacts_folder_is_the_value_as_set(monkeypatch):
 def test_every_knob_is_listed_and_named_for_the_project():
     assert set(dir(envs)) == set(envs.environment_variables)
     assert all(name.startswith("OMNIA_INFER_") for name in envs.environment_variables)
+
+
+@pytest.mark.parametrize("raw, expected", [(None, "auto"), ("espeak", "espeak"),
+                                           (" CMUdict ", "cmudict"), ("gruut", "auto")])
+def test_the_g2p_takes_auto_espeak_or_cmudict(monkeypatch, raw, expected):
+    if raw is None:
+        monkeypatch.delenv("OMNIA_INFER_G2P", raising=False)
+    else:
+        monkeypatch.setenv("OMNIA_INFER_G2P", raw)
+    assert expected == envs.OMNIA_INFER_G2P

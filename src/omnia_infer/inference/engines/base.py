@@ -266,6 +266,42 @@ class SpeechToTextEngine(Engine):
     kind: ClassVar[Kind] = Kind.STT
     transcription_path: ClassVar[str] = "/v1/audio/transcriptions"
     word_timestamps: ClassVar[bool] = True
+    def _worker_argv(self, model: "ServedModel", env: "EngineEnv", port: int,
+                     model_dir: "Path", *extra: str) -> tuple[str, ...]:
+        """The speech worker's command line for ``model``: the recogniser this engine names,
+        the weights' folder, the model's id, the loopback port, the model's
+        ``additional_config`` (JSON, only when it has one) and then ``extra``, this engine's
+        own flags (D45: one template, each engine adds only what is its own)."""
+        import json
+
+        name = getattr(type(self), "registry_name", self.name)
+        argv = (str(env.python), "-m", "omnia_infer.workers.stt", "--engine", name,
+                "--model-dir", str(model_dir), "--model-id", model.id,
+                "--host", "127.0.0.1", "--port", str(port))
+        if model.additional_config:
+            argv += ("--additional-config",
+                     json.dumps(model.additional_config, sort_keys=True, separators=(",", ":")))
+        return argv + tuple(extra)
+
+    @staticmethod
+    def _language_flag(language: str) -> tuple[str, ...]:
+        """``--language <code>`` when a model's options force one (an English-only model whose
+        id has no ``.en``); nothing otherwise."""
+        return ("--language", language) if language else ()
+
+    @staticmethod
+    def _folder_options(weights_dir: "Path", variant: Any) -> dict[str, Any]:
+        """``{"model": "<id>/<folder>"}``: the folder inside the model's own where the variant's
+        files go (its ``[[weights]]`` row's ``folder``, read from its first asset), so two
+        variants' files never meet; the model's folder itself when they have none."""
+        from pathlib import PurePosixPath
+
+        assets = getattr(variant, "assets", ())
+        if not assets:
+            return {"model": weights_dir.name}
+        folder = PurePosixPath(assets[0].path).parent
+        return {"model": f"{weights_dir.name}/{folder}" if str(folder) != "." else
+                weights_dir.name}
 
     @staticmethod
     def model_dir(model: str, env: "EngineEnv") -> "Path":

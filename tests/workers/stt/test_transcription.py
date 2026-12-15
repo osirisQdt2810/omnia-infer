@@ -1,0 +1,229 @@
+"""``SpeechWorker`` over an injected recogniser: the request it builds and the reply it gives."""
+
+from __future__ import annotations
+
+import pytest
+
+from omnia_infer.core.multipart_form import MultipartForm
+from omnia_infer.workers.stt import (
+    RecognisedInfo,
+    RecognisedSegment,
+    RecognisedWord,
+    Recognition,
+    RecognitionRequest,
+    RequestError,
+    SpeechWorker,
+)
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+
+
+class _FakeRecogniser:
+    """Decodes ``audio`` to ``len(audio)`` samples and records each request."""
+
+    output = "text"
+    accepts_prompt = True
+    word_timestamps = True
+    inventory = ""
+
+    def __init__(self, *, undecodable: bool = False) -> None:
+        self.loaded = False
+        self.requests: list[RecognitionRequest] = []
+        self.undecodable = undecodable
+
+    def load(self) -> None:
+        self.loaded = True
+
+    def describe(self) -> str:
+        return "fake"
+
+    def decode(self, audio: bytes) -> list[float]:
+        if self.undecodable:
+            raise RequestError("the file is not audio this server can decode: junk")
+        return [0.0] * len(audio)
+
+    def recognise(self, samples, request):
+        self.requests.append(request)
+        segment = RecognisedSegment(id=0, seek=0, start=0.0, end=1.0, text=" Hello.",
+                                    tokens=(1, 2), temperature=0.0, avg_logprob=-0.1,
+                                    compression_ratio=1.0, no_speech_prob=0.0,
+                                    words=(RecognisedWord(" Hello.", 0.0, 1.0, 0.9),))
+        return Recognition((segment,), RecognisedInfo("en", len(samples) / SAMPLE_RATE))
+
+
+def _form(seconds: float = 2.0, **fields: str) -> MultipartForm:
+    return MultipartForm(fields={k: [v] for k, v in fields.items()},
+                         files={"file": b"\0" * int(seconds * SAMPLE_RATE)})
+
+
+class TestSpeechWorker:
+    def test_loaded_follows_the_recogniser(self):
+        worker = SpeechWorker("whisper-small", _FakeRecogniser())
+        assert not worker.loaded
+        worker.load()
+        assert worker.loaded
+
+    def test_an_english_only_model_forces_english(self):
+        recogniser = _FakeRecogniser()
+        SpeechWorker("whisper-small.en", recogniser).transcribe(_form(language="fr"))
+        assert recogniser.requests[0].language == "en"
+
+    def test_a_multilingual_model_takes_the_asked_language_or_none(self):
+        recogniser = _FakeRecogniser()
+        worker = SpeechWorker("whisper-small", recogniser)
+        worker.transcribe(_form(language="vi"))
+        worker.transcribe(_form())
+        assert [r.language for r in recogniser.requests] == ["vi", None]
+
+    @pytest.mark.parametrize(("seconds", "vad"), [(1.0, False), (1.5, True), (3.0, True)])
+    def test_vad_is_on_from_one_and_a_half_seconds(self, seconds, vad):
+        recogniser = _FakeRecogniser()
+        SpeechWorker("whisper-small", recogniser).transcribe(_form(seconds))
+        assert recogniser.requests[0].vad is vad
+
+    def test_the_request_carries_prompt_temperature_and_words(self):
+        recogniser = _FakeRecogniser()
+        form = MultipartForm(fields={"prompt": ["Anki"], "temperature": ["0.4"],
+                                     "timestamp_granularities[]": ["word"]},
+                             files={"file": b"\0" * SAMPLE_RATE})
+        SpeechWorker("whisper-small", recogniser).transcribe(form)
+        assert recogniser.requests[0] == RecognitionRequest(
+            language=None, initial_prompt="Anki", word_timestamps=True, temperature=0.4,
+            vad=False)
+
+    def test_a_bad_temperature_is_refused(self):
+        with pytest.raises(RequestError, match="temperature"):
+            SpeechWorker("whisper-small", _FakeRecogniser()).transcribe(
+                _form(temperature="warm"))
+
+    def test_an_empty_file_is_refused(self):
+        form = MultipartForm(fields={}, files={"file": b""})
+        with pytest.raises(RequestError, match="no audio"):
+            SpeechWorker("whisper-small", _FakeRecogniser()).transcribe(form)
+
+    def test_undecodable_audio_is_refused(self):
+        with pytest.raises(RequestError, match="decode"):
+            SpeechWorker("whisper-small", _FakeRecogniser(undecodable=True)).transcribe(
+                _form())
+
+    def test_the_reply_is_built_from_the_recogniser_s_segments(self):
+        fmt, reply = SpeechWorker("whisper-small", _FakeRecogniser()).transcribe(
+            _form(1.0, response_format="verbose_json", word_timestamps="true"))
+        assert fmt == "verbose_json"
+        assert (reply["text"], reply["language"], reply["model"], reply["duration"]) == (
+            "Hello.", "en", "whisper-small", 1.0)
+        assert reply["words"] == [{"word": "Hello.", "start": 0.0, "end": 1.0,
+                                   "probability": 0.9}]
+
+    def test_a_segment_without_a_probability_gives_no_confidence(self):
+        class _NoProbability(_FakeRecogniser):
+            def recognise(self, samples, request):
+                segment = RecognisedSegment(id=0, seek=0, start=0.0, end=1.0, text="hi",
+                                            tokens=(), temperature=0.0, avg_logprob=None,
+                                            compression_ratio=0.0, no_speech_prob=0.0)
+                return Recognition((segment,), RecognisedInfo("en", 1.0))
+
+        _fmt, reply = SpeechWorker("parakeet-tdt-0.6b-v2", _NoProbability()).transcribe(
+            _form(1.0, response_format="verbose_json"))
+
+        assert reply["confidence"] is None
+        assert (reply["segments"][0]["avg_logprob"], reply["segments"][0]["confidence"]) == (
+            None, None)
+
+
+class _NoPrompt(_FakeRecogniser):
+    accepts_prompt = False
+
+
+class _FakePhonemes(_FakeRecogniser):
+    """A phoneme recogniser: hears /s t oʊ v/ and records each request."""
+
+    output = "phonemes"
+    accepts_prompt = False
+    word_timestamps = False
+    inventory = "espeak-ipa"
+
+    def recognise(self, samples, request):
+        from omnia_infer.workers.stt import RecognisedPhoneme
+
+        self.requests.append(request)
+        heard = tuple(RecognisedPhoneme(s, i * 0.1, i * 0.1 + 0.08, 0.9)
+                      for i, s in enumerate(["s", "t", "oʊ", "v"]))
+        segment = RecognisedSegment(id=0, seek=0, start=0.0, end=0.4, text="s t oʊ v",
+                                    tokens=(), temperature=0.0, avg_logprob=-0.1,
+                                    compression_ratio=0.0, no_speech_prob=0.0)
+        return Recognition((segment,), RecognisedInfo("en", 0.5), heard)
+
+
+class _FakeG2p:
+    inventory = "cmudict-ipa"
+
+    def __init__(self):
+        self.calls = []
+
+    def words(self, text, language):
+        from omnia_infer.workers.stt.phonemes import WordPhonemes
+
+        self.calls.append((text, language))
+        return tuple(WordPhonemes(w, ("s", "ˈɜː", "v") if w == "serve" else ())
+                     for w in text.split())
+
+
+class TestPrompts:
+    def test_a_backend_that_cannot_use_a_prompt_never_gets_one(self):
+        recogniser = _NoPrompt()
+        SpeechWorker("moonshine-base", recogniser).transcribe(_form(prompt="surf"))
+        assert recogniser.requests[0].initial_prompt is None
+
+    def test_a_forced_language_wins_over_the_request_s(self):
+        recogniser = _FakeRecogniser()
+        worker = SpeechWorker("distil-whisper-large-v3", recogniser, language="en")
+        worker.transcribe(_form(language="fr"))
+        assert recogniser.requests[0].language == "en" and worker.english_only
+
+
+class TestPhonemeReplies:
+    def test_verbose_json_carries_the_heard_phonemes_and_the_reference(self):
+        g2p = _FakeG2p()
+        _fmt, reply = SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes(), g2p).transcribe(
+            _form(1.0, response_format="verbose_json", reference_text="serve Anki",
+                  language="en", timestamp_granularities="word"))
+
+        assert reply["text"] == "s t oʊ v"
+        assert reply["phoneme_inventory"] == "espeak-ipa"
+        assert reply["reference_inventory"] == "cmudict-ipa"
+        assert reply["reference_phonemes"] == [
+            {"word": "serve", "phonemes": ["s", "ˈɜː", "v"]}, {"word": "Anki", "phonemes": []}]
+        assert reply["phonemes"][2] == {"phoneme": "oʊ", "start": 0.2, "end": 0.28,
+                                        "probability": 0.9}
+        assert "words" not in reply
+        assert g2p.calls == [("serve Anki", "en")]
+
+    def test_json_has_no_timed_phonemes_and_no_reference_without_a_text(self):
+        _fmt, reply = SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes(),
+                                   _FakeG2p()).transcribe(_form(1.0))
+        assert reply["phoneme_inventory"] == "espeak-ipa"
+        assert "phonemes" not in reply and "reference_phonemes" not in reply
+
+    def test_text_is_the_heard_ipa(self):
+        fmt, reply = SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes(),
+                                  _FakeG2p()).transcribe(
+            _form(1.0, response_format="text", reference_text="serve"))
+        assert (fmt, reply) == ("text", "s t oʊ v")
+
+    def test_the_reference_never_reaches_decoding(self):
+        recogniser = _FakePhonemes()
+        SpeechWorker("wav2vec2-phonemes-large", recogniser, _FakeG2p()).transcribe(
+            _form(1.0, reference_text="serve", prompt="serve"))
+        (request,) = recogniser.requests
+        assert request.initial_prompt is None
+        assert "serve" not in repr(request)
+
+    def test_a_word_model_ignores_a_reference(self):
+        _fmt, reply = SpeechWorker("whisper-small", _FakeRecogniser(), _FakeG2p()).transcribe(
+            _form(1.0, response_format="verbose_json", reference_text="serve"))
+        assert not {"phoneme_inventory", "reference_phonemes", "phonemes"} & set(reply)
+
+    def test_a_reference_over_1000_characters_is_refused(self):
+        with pytest.raises(RequestError, match="reference_text"):
+            SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes()).transcribe(
+                _form(1.0, reference_text="a" * 1001))

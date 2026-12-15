@@ -1,5 +1,71 @@
 # Changelog
 
+## 1.2.0 (2026-12-15)
+
+Five speech-recognition model families on a Mac (its CPU and its GPU), a sounds recogniser for
+pronunciation, and a Mac's GPU placement that sees the machine's real memory use.
+
+### Added
+
+- **New speech models** (architecture D45), each with a measured memory need: **Parakeet TDT
+  0.6B v2** (English) and **v3** (25 European languages), on the Mac's GPU (`parakeet_mlx`) and
+  as an int8 export on its CPU (`sherpa_onnx`); **Distil-Whisper large-v3, medium.en and
+  small.en** on the existing Whisper engines (English only; large-v3 on a processor is marked
+  too slow); **Moonshine tiny and base** on a Mac's CPU (`sherpa_onnx`). The new engines have
+  builds for macOS on Apple silicon only in 1.2; Distil-Whisper runs wherever faster-whisper
+  does. Canary-1B-flash is not offered: no public int8 export runs on sherpa-onnx.
+- **A sounds recogniser** (architecture D46): `wav2vec2-phonemes-large` (wav2vec2 lv-60, its
+  uint8 ONNX export) on a Mac's CPU (`wav2vec2_onnx`) hears IPA phonemes, not words. A
+  transcription may send `reference_text` (at most 1000 characters): the reply then carries
+  `reference_phonemes` (the text's phonemes, word by word, from espeak-ng, or the CMU dictionary
+  when espeak-ng will not load) beside `phoneme_inventory` and, for `verbose_json`, each heard
+  phoneme with its time (`phonemes`). The reference never reaches decoding, and this model never
+  takes a `prompt`.
+- **`capabilities`** on every `GET /v1/models` and `GET /admin/models` row: `prompt` (a
+  transcription's `prompt` biases what the model hears: every Whisper model and Distil-Whisper
+  small.en; the bench measured a prompt hurting Distil medium.en and large-v3),
+  `word_timestamps`, `phonemes`. Empty for a hand-configured model.
+- **`OMNIA_INFER_G2P`** = `auto` (default) | `espeak` | `cmudict`: where a sounds model's
+  reference phonemes come from; on the worker's command line as `--g2p`.
+- **`scripts/bench/stt_models.py`**: the speech models' accuracy, latency and peak memory on a
+  Mac, and `--check-fit`, which fails a declared need below the measured peak.
+
+### Changed
+
+- **A Mac's GPU placement sees the machine's real memory use** (architecture D47): the Apple
+  device reports the memory the kernel does not count as available as used, so the OS, Anki and
+  every CPU-mode model are counted. A GPU load that does not fit unloads an idle model first,
+  waits for a busy one, or is refused when the machine cannot free enough; before, all of the
+  Mac's memory counted as room for the GPU.
+- **The speech worker's backends sit behind one `Recogniser` ABC** (architecture D45), one
+  command-line template for every speech engine (`--engine <name>` always; the variant's
+  `additional_config` as `--additional-config`). A segment from a backend that reports no
+  probability carries `avg_logprob: null` and no confidence.
+- **Measured needs folded into the catalog:** `whisper-small` and `whisper-small.en` on the
+  Mac's GPU need 1900 MiB (was 1800).
+- **The generated weights module writes one line per file** (`path size sha256`), so it stays
+  short as the catalog grows.
+- **The release kits are 1.2.0's** (`omnia-infer-1.2.0-<os>-<arch>.zip`), with the Go gateway
+  worker rebuilt at 1.2.0.
+
+### Fixed
+
+- **A `[context]` warning names every engine it applies to**, names both the table and
+  `OMNIA_INFER_CTX_SIZE` when the window came from the environment, and a `config.toml` that
+  does not parse no longer escapes from `context_warnings()`.
+
+### Measured
+
+- **Speech models on an M4 16 GB Mac** (architecture section 6.5, "Speech models on a Mac,
+  measured"): accuracy on TTS-spoken words and sentences, latency, and the worker's peak memory
+  per variant and mode, from `scripts/bench/stt_models.py`.
+
+### Compatibility
+
+- Additive only (D38): new optional form field, reply fields, listing field and environment
+  variable; `docs/openapi.json` is a superset of the 1.0 contract. Older clients ignore the new
+  fields. An engine env prepared by 1.1 keeps working; the new engines prepare on first use.
+
 ## 1.1.3 (2026-12-15)
 
 A stale or another engine's `[context]` setting no longer stops the gateway.

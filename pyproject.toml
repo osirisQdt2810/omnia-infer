@@ -26,8 +26,11 @@ dependencies = [
 # 0.5's apple/image/stt extras are gone (§2.1, §6 step 7): an engine's own requirements install
 # into ITS OWN venv (inference/install/env/EnvBuilder, from inference/engines/locks/), never the gateway's — `pip
 # install omnia-infer` is now just the gateway.
-# trustme: a throwaway CA for the TLS tests (nodes, their proxies); never at run time.
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "trustme>=1.1"]
+# trustme: a throwaway CA for the TLS tests (nodes, their proxies); never at run time. numpy:
+# the speech recognisers' and the bench's array code (1.2), which their tests run against fake
+# runtimes; an engine's own venv brings it at run time, the gateway never imports it.
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "trustme>=1.1",
+       "numpy>=1.26"]
 # A server's precise routing (D31): the routing process tokenises prompts itself, with the
 # model's own tokenizer and template. tokenizers has compiled wheels, so it is an extra for
 # servers only, never installed on a desktop (Omnia installs no extra); its minor is the vLLM

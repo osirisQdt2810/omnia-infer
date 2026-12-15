@@ -1,0 +1,32 @@
+"""The speech backends: one :class:`Recogniser` subclass per speech engine, registered under the
+engine's own name, which the worker's ``--engine`` picks (D45).
+
+    base.py         Recogniser (the ABC), Recognition, RecognisedPhoneme, RECOGNISERS,
+                    register_recogniser
+    whisper_ct2.py  FasterWhisperRecogniser: ``faster_whisper``, Whisper on CTranslate2
+    whisper_mlx.py  MlxRecogniser: ``mlx_whisper``, Whisper on Apple silicon's GPU (0.20)
+    parakeet.py     ParakeetMlxRecogniser: ``parakeet_mlx``, Parakeet TDT on Apple's GPU (1.2)
+    sherpa.py       SherpaOnnxRecogniser: ``sherpa_onnx``, Parakeet TDT int8 and Moonshine on a
+                    CPU (1.2)
+    wav2vec2.py     Wav2Vec2PhonemeRecogniser: ``wav2vec2_onnx``, phonemes on a CPU (1.2, D46)
+
+Importing the package registers every backend; each imports its runtime's packages inside its
+methods only, so any engine's env can import all of them.
+"""
+
+from omnia_infer.workers.stt.recognisers.base import (
+    RECOGNISERS,
+    RecognisedPhoneme,
+    Recogniser,
+    Recognition,
+    register_recogniser,
+)
+from omnia_infer.workers.stt.recognisers.parakeet import ParakeetMlxRecogniser
+from omnia_infer.workers.stt.recognisers.sherpa import SherpaOnnxRecogniser
+from omnia_infer.workers.stt.recognisers.wav2vec2 import Wav2Vec2PhonemeRecogniser
+from omnia_infer.workers.stt.recognisers.whisper_ct2 import FasterWhisperRecogniser
+from omnia_infer.workers.stt.recognisers.whisper_mlx import MlxRecogniser
+
+__all__ = ["RECOGNISERS", "FasterWhisperRecogniser", "MlxRecogniser", "ParakeetMlxRecogniser",
+           "RecognisedPhoneme", "Recogniser", "Recognition", "SherpaOnnxRecogniser",
+           "Wav2Vec2PhonemeRecogniser", "register_recogniser"]

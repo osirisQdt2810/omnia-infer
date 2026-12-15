@@ -803,6 +803,14 @@
       },
       "LibraryModel": {
         "properties": {
+          "capabilities": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
           "family": {
             "default": "",
             "title": "Family",
@@ -1119,6 +1127,14 @@
       },
       "ModelObject": {
         "properties": {
+          "capabilities": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
           "context_tokens": {
             "default": 0,
             "title": "Context Tokens",
@@ -1579,7 +1595,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "1.1.3"
+    "version": "1.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2554,6 +2570,13 @@
                   "model": {
                     "type": "string"
                   },
+                  "prompt": {
+                    "type": "string"
+                  },
+                  "reference_text": {
+                    "maxLength": 1000,
+                    "type": "string"
+                  },
                   "response_format": {
                     "type": "string"
                   }
@@ -2598,6 +2621,24 @@
                     },
                     "model": {
                       "type": "string"
+                    },
+                    "phoneme_inventory": {
+                      "type": "string"
+                    },
+                    "phonemes": {
+                      "items": {
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "reference_inventory": {
+                      "type": "string"
+                    },
+                    "reference_phonemes": {
+                      "items": {
+                        "type": "object"
+                      },
+                      "type": "array"
                     },
                     "segments": {
                       "items": {
