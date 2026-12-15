@@ -284,6 +284,26 @@ class SpeechToTextEngine(Engine):
         return argv + tuple(extra)
 
     @staticmethod
+    def _language_flag(language: str) -> tuple[str, ...]:
+        """``--language <code>`` when a model's options force one (an English-only model whose
+        id has no ``.en``); nothing otherwise."""
+        return ("--language", language) if language else ()
+
+    @staticmethod
+    def _folder_options(weights_dir: "Path", variant: Any) -> dict[str, Any]:
+        """``{"model": "<id>/<folder>"}``: the folder inside the model's own where the variant's
+        files go (its ``[[weights]]`` row's ``folder``, read from its first asset), so two
+        variants' files never meet; the model's folder itself when they have none."""
+        from pathlib import PurePosixPath
+
+        assets = getattr(variant, "assets", ())
+        if not assets:
+            return {"model": weights_dir.name}
+        folder = PurePosixPath(assets[0].path).parent
+        return {"model": f"{weights_dir.name}/{folder}" if str(folder) != "." else
+                weights_dir.name}
+
+    @staticmethod
     def model_dir(model: str, env: "EngineEnv") -> "Path":
         """``model`` if absolute, else ``env.model_cache / "stt" / model``: the kind-named
         folder every engine's cache sits under, where ``HomeLayout.model_dir("stt", id)``

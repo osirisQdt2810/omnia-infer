@@ -47,6 +47,11 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # host): the native gateway worker's binary and our own wheels (an engine's extension,
     # D41; also how an unreleased build is tried). "" (unset): download.
     "OMNIA_INFER_ARTIFACTS_DIR": lambda: _str("OMNIA_INFER_ARTIFACTS_DIR"),
+    # ── sounds G2P (1.2, D46) ── where a phoneme model's reference phonemes come from: "espeak"
+    # (espeak-ng, the alphabet the phoneme recogniser was trained on), "cmudict" (the CMU
+    # Pronouncing Dictionary, pure Python, English only) or "auto" (the default: espeak when its
+    # library loads, else cmudict, with one warning). Read when a phoneme model starts.
+    "OMNIA_INFER_G2P": lambda: _choice("OMNIA_INFER_G2P", ("auto", "espeak", "cmudict"), "auto"),
 }
 
 

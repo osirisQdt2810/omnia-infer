@@ -25,6 +25,8 @@ from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionReques
 class FasterWhisperRecogniser(Recogniser):
     """faster-whisper on CTranslate2: Whisper on a CPU (int8), or on CUDA."""
 
+    accepts_prompt = True
+
     def __init__(self, model_dir: str, *, device: str = "cpu", compute_type: str = "int8",
                  cpu_threads: int = 0, beam_size: int = 5, dll_dirs: tuple[str, ...] = (),
                  tables: Mapping[str, Any] | None = None) -> None:

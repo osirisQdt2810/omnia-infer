@@ -1,6 +1,7 @@
 """What a speech backend is: one ``Recogniser`` subclass per engine, registered by its name.
 
-    Recognition          what one recognition returns: segments, info (and, later, phonemes)
+    RecognisedPhoneme    one phoneme a phoneme recogniser heard, with its time and probability
+    Recognition          what one recognition returns: segments, info, and phonemes
     Recogniser           the ABC every backend implements: load, decode, recognise
     RECOGNISERS, register_recogniser
                          ``--engine`` name -> Recogniser subclass
@@ -25,12 +26,24 @@ from omnia_infer.workers.stt.transcription import RecognitionRequest
 
 
 @dataclasses.dataclass(frozen=True)
+class RecognisedPhoneme:
+    """One phoneme heard: its symbol in the recogniser's alphabet, where, and how sure."""
+
+    symbol: str
+    start: float
+    end: float
+    probability: float
+
+
+@dataclasses.dataclass(frozen=True)
 class Recognition:
     """One recognition: segments carrying faster-whisper's ``Segment`` attributes (theirs, or a
-    :class:`~omnia_infer.workers.stt.transcript_rows.RecognisedSegment`), and the info."""
+    :class:`~omnia_infer.workers.stt.transcript_rows.RecognisedSegment`), the info, and the
+    phonemes a phoneme recogniser heard (empty for a word recogniser)."""
 
     segments: tuple[Any, ...]
     info: RecognisedInfo | Any
+    phonemes: tuple[RecognisedPhoneme, ...] = ()
 
 
 class Recogniser(abc.ABC):
@@ -40,6 +53,11 @@ class Recogniser(abc.ABC):
     name: ClassVar[str] = ""
     #: The keys this backend reads from its own ``additional_config`` table (``stt.<name>``).
     table_keys: ClassVar[frozenset[str]] = frozenset()
+    #: What it hears: ``text`` (words) or ``phonemes`` (sounds, D46).
+    output: ClassVar[str] = "text"
+    #: Whether a request's ``prompt`` reaches decoding (Whisper's ``initial_prompt``); the
+    #: worker drops it for a backend that cannot use it, and a phoneme recogniser never gets one.
+    accepts_prompt: ClassVar[bool] = False
 
     def __init__(self, model_dir: str, tables: Mapping[str, Any] | None = None) -> None:
         self.model_dir = model_dir
@@ -94,6 +112,17 @@ class Recogniser(abc.ABC):
     @abc.abstractmethod
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         """What was said in ``samples``, as ``request`` asks."""
+
+    @property
+    def word_timestamps(self) -> bool:
+        """Whether its segments carry word timings (a ``verbose_json`` reply then has
+        ``words``); True unless a backend has none."""
+        return True
+
+    @property
+    def inventory(self) -> str:
+        """The alphabet a phoneme recogniser hears in (``espeak-ipa``); "" for a word one."""
+        return ""
 
     def own_table(self) -> Mapping[str, Any]:
         """This backend's own ``additional_config`` table (``stt.<name>``); every unknown key in

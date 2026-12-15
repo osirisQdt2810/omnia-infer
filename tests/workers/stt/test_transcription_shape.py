@@ -29,6 +29,9 @@ class _FasterWhisperLike:
     """Answers as faster-whisper does: attribute objects, words ``None`` when not asked."""
 
     loaded = True
+    output = "text"
+    accepts_prompt = True
+    word_timestamps = True
 
     def decode(self, audio: bytes) -> list[float]:
         return [0.0] * len(audio)

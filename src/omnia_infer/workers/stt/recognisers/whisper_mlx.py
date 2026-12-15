@@ -31,6 +31,8 @@ HALLUCINATION_SILENCE_SECONDS = 2.0
 class MlxRecogniser(Recogniser):
     """One Whisper model on Metal through mlx-whisper, loaded and warmed up once."""
 
+    accepts_prompt = True
+
     def __init__(self, model_dir: str, *, cache_limit_mib: int = 256,
                  tables: Mapping[str, Any] | None = None) -> None:
         super().__init__(model_dir, tables)

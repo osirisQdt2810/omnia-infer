@@ -12,7 +12,6 @@ Holds: ``MlxWhisperOptions``, ``MlxWhisperEngine``.
 from __future__ import annotations
 
 import dataclasses
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer.client.schemas.values import Mode
@@ -51,6 +50,9 @@ class MlxWhisperOptions:
     #: The most MiB MLX keeps in its buffer cache beyond what it uses: keeps the process near
     #: its declared need between requests.
     cache_limit_mib: int = 256
+    #: The spoken language, forced (an English-only model whose id has no ``.en``, such as
+    #: Distil-Whisper large-v3); "" lets the request say, or the model detect it.
+    language: str = ""
 
     def __post_init__(self) -> None:
         if not self.model:
@@ -72,13 +74,10 @@ class MlxWhisperEngine(SpeechToTextEngine):
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
         argv = self._worker_argv(model, env, port, self.model_dir(options.model, env),
-                                 "--cache-limit-mib", str(options.cache_limit_mib))
+                                 "--cache-limit-mib", str(options.cache_limit_mib),
+                                 *self._language_flag(options.language))
         # Offline: a missing folder fails fast, never a download of weights nobody pinned.
         return WorkerLaunch(argv=argv, env={"HF_HUB_OFFLINE": "1"})
 
     def weights_options(self, weights_dir, variant) -> dict:
-        assets = getattr(variant, "assets", ())
-        if not assets:
-            return {"model": weights_dir.name}
-        folder = PurePosixPath(assets[0].path).parent
-        return {"model": f"{weights_dir.name}/{folder}"}
+        return self._folder_options(weights_dir, variant)

@@ -99,3 +99,9 @@ def test_bad_options_reach_the_operator_as_a_config_error(tmp_path):
     with pytest.raises(ConfigError, match="cache_limit_mib"):
         MlxWhisperEngine().launch(_model(cache_limit_mib=-5), APPLE,
                                   EngineEnv(tmp_path / "env", tmp_path / "models"), 8000)
+
+
+def test_a_forced_language_goes_to_the_worker(tmp_path):
+    argv = MlxWhisperEngine().launch(_model(language="en"), APPLE,
+                                     EngineEnv(tmp_path / "env", tmp_path / "models"), 1).argv
+    assert argv[-2:] == ("--language", "en")

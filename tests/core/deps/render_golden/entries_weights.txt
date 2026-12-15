@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
 (D39). Every model variant's weights, by ``[[weights]]`` id: what the
 catalog's entries pin (``WEIGHTS["<model id>/<format>"]``).
@@ -13,30 +14,30 @@ from typing import Mapping
 from omnia_infer.inference.catalog.models import PinnedAsset
 
 
-def _hf(repo: str, revision: str, folder: str,
-        files: tuple[tuple[str, int, str], ...]) -> tuple[PinnedAsset, ...]:
-    return tuple(PinnedAsset.huggingface(repo, revision, path, size, sha256, folder=folder)
-                 for path, size, sha256 in files)
+def _hf(repo: str, revision: str, folder: str, files: str) -> tuple[PinnedAsset, ...]:
+    """``files``: one ``<path> <size> <sha256>`` a line (one line a file keeps this
+    module short as the catalog grows)."""
+    return tuple(PinnedAsset.huggingface(repo, revision, path, int(size), sha256,
+                                         folder=folder)
+                 for path, size, sha256 in (line.split() for line in files.split("\n")
+                                            if line))
 
 
 WEIGHTS: Mapping[str, tuple[PinnedAsset, ...]] = MappingProxyType({
     "all-minilm-l6-v2/onnx":
-        _hf("sentence-transformers/all-MiniLM-L6-v2", "def456", "", (
-            ("tokenizer.json", 9,
-             "9999999999999999999999999999999999999999999999999999999999999999"),
-            ("onnx/model.onnx", 11,
-             "2222222222222222222222222222222222222222222222222222222222222222"),
-        )),
+        _hf("sentence-transformers/all-MiniLM-L6-v2", "def456", "", """
+tokenizer.json 9 9999999999999999999999999999999999999999999999999999999999999999
+onnx/model.onnx 11 2222222222222222222222222222222222222222222222222222222222222222
+"""),
     "kokoro-82m/model":
-        _hf("hexgrad/Kokoro-82M", "abc123", "", (
-            ("config.json", 5, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),
-            ("kokoro.pth", 8, "3333333333333333333333333333333333333333333333333333333333333333"),
-        )),
+        _hf("hexgrad/Kokoro-82M", "abc123", "", """
+config.json 5 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+kokoro.pth 8 3333333333333333333333333333333333333333333333333333333333333333
+"""),
     "kokoro-82m/voices":
-        _hf("hexgrad/Kokoro-82M", "abc123", "", (
-            ("voices/af_heart.pt", 6,
-             "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
-        )),
+        _hf("hexgrad/Kokoro-82M", "abc123", "", """
+voices/af_heart.pt 6 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+"""),
     "piper-x/onnx":
         (
             PinnedAsset(

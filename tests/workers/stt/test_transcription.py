@@ -20,6 +20,11 @@ from omnia_infer.workers.stt.transcription import SAMPLE_RATE
 class _FakeRecogniser:
     """Decodes ``audio`` to ``len(audio)`` samples and records each request."""
 
+    output = "text"
+    accepts_prompt = True
+    word_timestamps = True
+    inventory = ""
+
     def __init__(self, *, undecodable: bool = False) -> None:
         self.loaded = False
         self.requests: list[RecognitionRequest] = []
@@ -123,3 +128,102 @@ class TestSpeechWorker:
         assert reply["confidence"] is None
         assert (reply["segments"][0]["avg_logprob"], reply["segments"][0]["confidence"]) == (
             None, None)
+
+
+class _NoPrompt(_FakeRecogniser):
+    accepts_prompt = False
+
+
+class _FakePhonemes(_FakeRecogniser):
+    """A phoneme recogniser: hears /s t oʊ v/ and records each request."""
+
+    output = "phonemes"
+    accepts_prompt = False
+    word_timestamps = False
+    inventory = "espeak-ipa"
+
+    def recognise(self, samples, request):
+        from omnia_infer.workers.stt import RecognisedPhoneme
+
+        self.requests.append(request)
+        heard = tuple(RecognisedPhoneme(s, i * 0.1, i * 0.1 + 0.08, 0.9)
+                      for i, s in enumerate(["s", "t", "oʊ", "v"]))
+        segment = RecognisedSegment(id=0, seek=0, start=0.0, end=0.4, text="s t oʊ v",
+                                    tokens=(), temperature=0.0, avg_logprob=-0.1,
+                                    compression_ratio=0.0, no_speech_prob=0.0)
+        return Recognition((segment,), RecognisedInfo("en", 0.5), heard)
+
+
+class _FakeG2p:
+    inventory = "cmudict-ipa"
+
+    def __init__(self):
+        self.calls = []
+
+    def words(self, text, language):
+        from omnia_infer.workers.stt.phonemes import WordPhonemes
+
+        self.calls.append((text, language))
+        return tuple(WordPhonemes(w, ("s", "ˈɜː", "v") if w == "serve" else ())
+                     for w in text.split())
+
+
+class TestPrompts:
+    def test_a_backend_that_cannot_use_a_prompt_never_gets_one(self):
+        recogniser = _NoPrompt()
+        SpeechWorker("moonshine-base", recogniser).transcribe(_form(prompt="surf"))
+        assert recogniser.requests[0].initial_prompt is None
+
+    def test_a_forced_language_wins_over_the_request_s(self):
+        recogniser = _FakeRecogniser()
+        worker = SpeechWorker("distil-whisper-large-v3", recogniser, language="en")
+        worker.transcribe(_form(language="fr"))
+        assert recogniser.requests[0].language == "en" and worker.english_only
+
+
+class TestPhonemeReplies:
+    def test_verbose_json_carries_the_heard_phonemes_and_the_reference(self):
+        g2p = _FakeG2p()
+        _fmt, reply = SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes(), g2p).transcribe(
+            _form(1.0, response_format="verbose_json", reference_text="serve Anki",
+                  language="en", timestamp_granularities="word"))
+
+        assert reply["text"] == "s t oʊ v"
+        assert reply["phoneme_inventory"] == "espeak-ipa"
+        assert reply["reference_inventory"] == "cmudict-ipa"
+        assert reply["reference_phonemes"] == [
+            {"word": "serve", "phonemes": ["s", "ˈɜː", "v"]}, {"word": "Anki", "phonemes": []}]
+        assert reply["phonemes"][2] == {"phoneme": "oʊ", "start": 0.2, "end": 0.28,
+                                        "probability": 0.9}
+        assert "words" not in reply
+        assert g2p.calls == [("serve Anki", "en")]
+
+    def test_json_has_no_timed_phonemes_and_no_reference_without_a_text(self):
+        _fmt, reply = SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes(),
+                                   _FakeG2p()).transcribe(_form(1.0))
+        assert reply["phoneme_inventory"] == "espeak-ipa"
+        assert "phonemes" not in reply and "reference_phonemes" not in reply
+
+    def test_text_is_the_heard_ipa(self):
+        fmt, reply = SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes(),
+                                  _FakeG2p()).transcribe(
+            _form(1.0, response_format="text", reference_text="serve"))
+        assert (fmt, reply) == ("text", "s t oʊ v")
+
+    def test_the_reference_never_reaches_decoding(self):
+        recogniser = _FakePhonemes()
+        SpeechWorker("wav2vec2-phonemes-large", recogniser, _FakeG2p()).transcribe(
+            _form(1.0, reference_text="serve", prompt="serve"))
+        (request,) = recogniser.requests
+        assert request.initial_prompt is None
+        assert "serve" not in repr(request)
+
+    def test_a_word_model_ignores_a_reference(self):
+        _fmt, reply = SpeechWorker("whisper-small", _FakeRecogniser(), _FakeG2p()).transcribe(
+            _form(1.0, response_format="verbose_json", reference_text="serve"))
+        assert not {"phoneme_inventory", "reference_phonemes", "phonemes"} & set(reply)
+
+    def test_a_reference_over_1000_characters_is_refused(self):
+        with pytest.raises(RequestError, match="reference_text"):
+            SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes()).transcribe(
+                _form(1.0, reference_text="a" * 1001))

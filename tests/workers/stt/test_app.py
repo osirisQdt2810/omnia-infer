@@ -102,3 +102,28 @@ class TestEngineFlag:
         assert isinstance(recogniser, MlxRecogniser)
         assert (recogniser.model_dir, recogniser.cache_limit_mib) == (
             "/models/stt/whisper-small", 64)
+
+
+class TestPhonemes:
+    _ARGV = ["--model-dir", "/models/stt/wav2vec2-phonemes-large", "--model-id",
+             "wav2vec2-phonemes-large", "--port", "8123"]
+
+    def test_a_phoneme_recogniser_gets_the_g2p_its_flag_names(self):
+        from omnia_infer.workers.stt.phonemes import CmudictPhonemizer
+
+        namespace = app_module.parse_args(["--engine", "wav2vec2_onnx", "--g2p", "cmudict",
+                                           *self._ARGV])
+        phonemizer = app_module.phonemizer_for(namespace, app_module.recogniser_for(namespace))
+
+        assert isinstance(phonemizer, CmudictPhonemizer)
+        assert str(phonemizer.path).endswith("wav2vec2-phonemes-large/g2p/cmudict.dict")
+
+    def test_a_word_recogniser_gets_none(self):
+        namespace = app_module.parse_args(self._ARGV)
+        assert app_module.phonemizer_for(namespace, app_module.recogniser_for(namespace)) is None
+
+    def test_the_g2p_and_language_flags(self):
+        namespace = app_module.parse_args(["--language", "en", *self._ARGV])
+        assert (namespace.g2p, namespace.language) == ("auto", "en")
+        with pytest.raises(SystemExit):
+            app_module.parse_args(["--g2p", "gruut", *self._ARGV])

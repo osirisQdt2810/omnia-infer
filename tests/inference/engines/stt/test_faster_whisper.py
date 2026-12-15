@@ -50,3 +50,14 @@ def test_a_model_s_additional_config_goes_to_the_worker_as_json(tmp_path):
 
     assert argv[argv.index("--additional-config") + 1] == '{"stt.faster_whisper":{"a":1,"b":2}}'
     assert argv.index("--additional-config") < argv.index("--device")
+
+
+def test_a_forced_language_goes_to_the_worker(tmp_path):
+    env = EngineEnv(tmp_path / "env", tmp_path / "models")
+    model = ServedModel(id="distil-whisper-large-v3", kind="stt", mode="cpu",
+                        options={"model": "distil-whisper-large-v3", "language": "en"})
+    device = Device(backend="cpu", index=0, name="CPU", memory_total_mib=0)
+
+    argv = FasterWhisperEngine().launch(model, device, env, 8123).argv
+
+    assert argv[-2:] == ("--language", "en")

@@ -22,7 +22,7 @@ GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "
 BASE_ALLOWED = frozenset({("inference", "engines"), ("inference", "serving", "routing"),
                           ("server", "bootstrap", "commands"), ("server", "bootstrap", "gateway"),
                           ("server", "bootstrap", "gateway", "implementations"),
-                          ("workers", "stt", "recognisers")})
+                          ("workers", "stt", "recognisers"), ("workers", "stt", "phonemes")})
 #: The longest a ``__main__.py`` shim may be (N4).
 MAX_MAIN_LINES = 10
 #: Registry keys whose module cannot carry the key's own name (N6), and why.

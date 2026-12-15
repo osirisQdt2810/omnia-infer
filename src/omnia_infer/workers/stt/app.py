@@ -5,8 +5,10 @@ Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) over the stdl
 loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn (an
 engine's own venv does not install the gateway's dependencies, §2.2). ``--engine`` picks the
 recogniser from :data:`~omnia_infer.workers.stt.recognisers.RECOGNISERS` (D45):
-``faster_whisper`` (the default; CPU, CUDA), ``mlx_whisper`` (Apple silicon's GPU, 0.20), each
-built by its own ``from_args``; ``--additional-config`` carries the model's tables.
+``faster_whisper`` (the default; CPU, CUDA), ``mlx_whisper`` (Apple silicon's GPU, 0.20),
+``parakeet_mlx``, ``sherpa_onnx`` and ``wav2vec2_onnx`` (1.2), each built by its own
+``from_args``; ``--additional-config`` carries the model's tables, ``--language`` forces the
+spoken language, and ``--g2p`` picks a phoneme recogniser's reference G2P (D46).
 """
 
 from __future__ import annotations
@@ -16,10 +18,13 @@ import json
 import os
 import sys
 import threading
+from pathlib import Path
 
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.workers.server import RequestError as WorkerRequestError
 from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
+from omnia_infer.workers.stt.phonemes import Phonemizer, PhonemizerSelector
+from omnia_infer.workers.stt.phonemes.selector import CHOICES as G2P_CHOICES
 from omnia_infer.workers.stt.recognisers import RECOGNISERS, Recogniser
 from omnia_infer.workers.stt.transcription import RequestError, SpeechWorker
 
@@ -74,6 +79,10 @@ def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     parser.add_argument("--additional-config", default="",
                         help="the model's additional_config: a JSON object of tables, each "
                              "read by the recogniser it names (stt.<engine>)")
+    parser.add_argument("--language", default="",
+                        help="the spoken language, forced (an English-only model)")
+    parser.add_argument("--g2p", default="auto", choices=G2P_CHOICES,
+                        help="a phoneme recogniser's reference G2P (OMNIA_INFER_G2P)")
     return parser.parse_args(argv)
 
 
@@ -82,12 +91,23 @@ def recogniser_for(namespace: argparse.Namespace) -> Recogniser:
     return RECOGNISERS[namespace.engine].from_args(namespace)
 
 
+def phonemizer_for(namespace: argparse.Namespace, recogniser: Recogniser
+                   ) -> "Phonemizer | None":
+    """The reference G2P a phoneme recogniser's replies use (``--g2p``; the CMU dictionary in
+    the weights' ``g2p/`` folder); None for a word recogniser."""
+    if recogniser.output != "phonemes":
+        return None
+    return PhonemizerSelector(namespace.g2p, Path(namespace.model_dir) / "g2p",
+                              getattr(recogniser, "g2p_voices", None)).select()
+
+
 def main(argv: "list[str] | None" = None) -> None:
     retitle("omnia-infer: speech")
     namespace = parse_args(argv)
     args = WorkerArgs.from_namespace(namespace)
     recogniser = recogniser_for(namespace)
-    worker = SpeechWorker(namespace.model_id, recogniser)
+    worker = SpeechWorker(namespace.model_id, recogniser,
+                          phonemizer_for(namespace, recogniser), namespace.language)
 
     def load() -> None:
         try:
