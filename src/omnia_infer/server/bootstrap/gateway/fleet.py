@@ -23,7 +23,9 @@ ties the shared socket to the completion port of the first worker that accepts o
 worker accepts, and once it is gone no other process can, 0.18's "a killed worker breaks the
 socket". So there any worker's exit rebinds: every worker told to drain, the socket closed and
 bound again on the same address, N new workers started on it; and a recycle is such a rebind
-(the old acceptor's drain would leave the socket to nobody).
+(the old acceptor's drain would leave the socket to nobody). A recycle's old worker that exits
+is forgotten once its channel stream has nothing more to give (it said ``Bye``, or the stream
+closed), so the final metrics it sends as it ends are kept, not lost to the process's reaping.
 
 Holds: ``GatewayWorkerSpec`` (one worker to run) and ``GatewayWorkers``.
 """
@@ -131,6 +133,9 @@ class GatewayWorkers:
         self._resumed_at = float("-inf")
         #: The recycle under way is a rebind.
         self._rebinding = False
+        #: The backoff of a never-ready worker whose exit a rebind not yet begun absorbed: the
+        #: rebind waits it out too (a failing slot never relaunches at once).
+        self._absorbed_backoff = 0.0
         self._rebind_on_exit = rebind_on_exit
         #: Called when a rebind could not bind the address again (the server must exit).
         self.on_socket_lost: Callable[[BaseException], None] = lambda _exc: None
@@ -284,7 +289,10 @@ class GatewayWorkers:
             assert member.tree is not None
             code = member.tree.poll()
             if code is not None:
-                self._channel.forget(member.spec.worker_id)
+                # Its last frames (final metrics, then Bye) may still be unread: then its
+                # stream's close forgets it, once they are; one that has said all is forgotten now.
+                if self._channel.settled(member.spec.worker_id):
+                    self._channel.forget(member.spec.worker_id)
                 self._reap(member.tree)
                 member.tree = None
                 self._retiring.remove(member)
@@ -421,7 +429,9 @@ class GatewayWorkers:
         """A worker's exit where the shared socket may be lost with it: one rebind, however many
         follow."""
         if self._recycling is not None and not self._recycling.done() and self._rebinding:
-            return  # one rebind at a time: it replaces this worker too
+            if not member.was_ready:  # it replaces this worker too, after its backoff
+                self._absorbed_backoff = max(self._absorbed_backoff, member.backoff)
+            return  # one rebind at a time
         # One that never said Ready backs off as a restart does: a worker that cannot start must
         # not make the supervisor bind and spawn in a loop.
         delay = 0.0 if member.was_ready else member.backoff
@@ -443,6 +453,11 @@ class GatewayWorkers:
         """Every worker told to drain, the socket closed and bound again on its address, then
         (after ``delay``) N new workers started on it, each under its slot's other id, with
         ``backoff`` as their next wait."""
+        absorbed, self._absorbed_backoff = self._absorbed_backoff, 0.0
+        if absorbed:
+            delay = max(delay, absorbed)
+            backoff = max(backoff or self.restart_seconds,
+                          min(absorbed * 2, self.max_restart_seconds))
         old = self._members
         self._members = [_Member(m.spec.alternate(self._count), backoff or self.restart_seconds)
                          for m in old]

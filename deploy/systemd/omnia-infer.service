@@ -11,9 +11,12 @@ EnvironmentFile=%h/workspaces/omnia-infer/deploy/omnia-infer.env
 ExecStart=%h/workspaces/omnia-infer/scripts/server/run.sh
 Restart=on-failure
 RestartSec=5
-# The gateway holds no device; the engines it spawns do, and are reaped when idle. Killing the
-# whole control group on stop is what stops a restart leaking a held card.
-KillMode=control-group
+# The gateway holds no device; the engines it spawns do, and are reaped when idle. `mixed` asks
+# only the server to stop, so it finishes the replies under way (its workers first, then its
+# models), and once it has exited (or TimeoutStopSec has passed) whatever is left of the unit is
+# killed: a restart never leaks a held card. (`control-group` would stop the engines at once,
+# cutting the replies off.)
+KillMode=mixed
 TimeoutStopSec=60
 
 [Install]

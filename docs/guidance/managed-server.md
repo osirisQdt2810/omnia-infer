@@ -107,7 +107,9 @@ no equivalent for. A setting the model's engine does not use at all is ignored i
 none of the three, and vllm-metal always stores its cache in f16, so it ignores `q8_0` and
 `q4_0`. omnia-infer still starts, logs one warning naming the model, the engine and the ignored
 settings, and lists the same warning under `warnings` in `GET /admin/status`. Remove the table
-(or the setting) to clear it. For models served by vLLM, `ctx_size` is the window of each request
+(or the setting) to clear it. A value that is not a setting at all (a `kv_cache_type` other than
+`f16`, `q8_0` or `q4_0`, a `parallel` that is not a whole number, an unknown key) still stops
+omnia-infer at start, whatever the engine. For models served by vLLM, `ctx_size` is the window of each request
 (`parallel` is how many it answers at once), and `q8_0` is its `fp8` cache.
 
 ### More than one copy of a model

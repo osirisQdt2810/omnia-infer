@@ -10,6 +10,9 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, Optional
 
+#: The bits in one element of a packed weight (mlx packs quantised weights into uint32).
+PACKED_BITS = 32
+
 
 @dataclasses.dataclass(frozen=True)
 class QuantisedLinear:
@@ -36,7 +39,7 @@ class QuantisedLinear:
         if module.bits != 4:
             return None
         w, scales, biases = module["weight"], module["scales"], module["biases"]
-        return cls((w, scales, biases), w.shape[0], w.shape[1] * 32 // module.bits,
+        return cls((w, scales, biases), w.shape[0], w.shape[1] * PACKED_BITS // module.bits,
                    module.group_size, module.bits, str(scales.dtype).rsplit(".", 1)[-1])
 
     @property

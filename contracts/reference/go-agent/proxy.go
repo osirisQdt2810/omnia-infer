@@ -26,6 +26,24 @@ const (
 // One client to every engine on loopback, its connections kept alive between requests.
 var engineTransport = &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 16}
 
+// errRunEnded: the named run is no longer this agent's ready one when the request is sent.
+var errRunEnded = errors.New("the run ended")
+
+// boundTransport sends to the engine only while the run the request named is still the one
+// that owns the port (the Python proxy rechecks the same way just before it forwards).
+type boundTransport struct {
+	proxy *Proxy
+	named string
+	run   *Run
+}
+
+func (t boundTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if t.proxy.run(t.named) != t.run {
+		return nil, errRunEnded
+	}
+	return engineTransport.RoundTrip(r)
+}
+
 type Proxy struct {
 	agent    *Agent
 	listener net.Listener
@@ -76,7 +94,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	run := p.run(r.Header.Get(replicaHeader))
+	named := r.Header.Get(replicaHeader)
+	run := p.run(named)
 	if run == nil {
 		unsent(w)
 		return
@@ -89,10 +108,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			out.Out.Header.Del(replicaHeader)
 			out.Out.Host = target.Host
 		},
-		Transport:     engineTransport,
+		Transport:     boundTransport{proxy: p, named: named, run: run},
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
-			if errors.Is(err, syscall.ECONNREFUSED) {
+			if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, errRunEnded) {
 				unsent(w)
 				return
 			}

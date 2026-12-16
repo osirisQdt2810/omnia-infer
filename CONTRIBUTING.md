@@ -346,7 +346,9 @@ generated from it, and each lock is compiled from its row.
 `used_by` names what a row reaches: `engine:<registry name>`, `model:<catalog id>`,
 `module:<dotted path>`, `test:<repository path>` or `ci:<workflow job>`. An engine implies its
 module, that module's mirrored tests and every catalog model one of whose variants names it; a
-model implies `tests/inference/catalog/`; every row implies the module it is generated into.
+model implies `tests/inference/catalog/`; every row implies the module it is generated into; and
+a module implies the mirrored tests of every package module that imports it (its real consumers).
+A change to `tool:uv` re-checks every lock in the `Deps locks` workflow.
 Platforms are `<os>-<arch>[-<accelerator>]` (no accelerator: the CPU).
 
 **Bump a pin:** edit its row (a lock row for a new target also needs the target in

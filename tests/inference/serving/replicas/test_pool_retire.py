@@ -129,6 +129,22 @@ async def test_a_replica_still_starting_on_a_draining_device_retires_and_is_not_
     assert worker is pool.workers[1] and worker.device.id == "nvidia:4"
 
 
+async def test_a_request_waiting_on_a_start_that_retires_meanwhile_is_admitted_elsewhere(
+        tmp_path, monkeypatch):
+    """Review: a request joined a start accepted before the drain; the replica retires while
+    it waits, so once the start ends the request is not admitted to it."""
+    fakes = FakeWorkers(monkeypatch)
+    pool = _pool(tmp_path)
+    fakes.hold(fakes.ready, "m")
+    picking = asyncio.ensure_future(pool.pick(CountingPlace(index=0), None, RouteRequest()))
+    await until(lambda: pool.workers and pool.workers[0].device is not None)
+    first = pool.workers[0]
+    assert pool.retire(frozenset({"nvidia:0"}), None) == 1
+    fakes.ready["m"].set()
+    worker, _queue = await picking
+    assert worker is not first and first.retiring and not worker.retiring
+
+
 async def test_a_stand_in_that_finds_no_seat_leaves_its_waiters_to_a_plain_placement(
         tmp_path, monkeypatch):
     """Review: a request that joined a retiring replica's stand-in is placed plainly when the
