@@ -15,8 +15,10 @@ on:
     types: [labeled]
     branches: [main]
 
-# One round per PR at a time, queued, never cancelled: overlapping replies must not
-# double-post, and each round judges only the replies no verdict on the head answers yet.
+# One round per PR at a time, never cancelled while it runs: overlapping replies must not
+# double-post. GitHub keeps at most one pending run per group, so a newer event replaces a
+# pending (not yet started) round; nothing is lost, because each round judges every reply no
+# verdict on the head answers yet, the replaced round's among them.
 concurrency:
   group: review-rounds-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: false

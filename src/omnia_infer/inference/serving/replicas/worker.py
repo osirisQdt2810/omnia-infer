@@ -26,7 +26,7 @@ the :class:`~omnia_infer.inference.engines.launch.WorkerLaunch` an
 :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
 
 Holds: ``WorkerLauncher``, ``LocalProcessLauncher``, ``WorkerStartFailed``, ``PortInUse``,
-``Worker``.
+``Worker`` and ``WorkerRun`` (one run of a worker, as the prompt keyer asks it).
 """
 
 from __future__ import annotations
@@ -487,3 +487,27 @@ class Worker:
                 await self.unload(f"idle for {self.idle_seconds() / 60:.1f} min")
                 return True
         return False
+
+
+class WorkerRun:
+    """One run of ``worker`` (its generation now), as the prompt keyer asks it (an ``Engine``):
+    a tokenize sent once that run has ended or retired (a deferred fallback or shadow check) is
+    refused, never sent to the worker's next run or to a port another listener may own by now."""
+
+    def __init__(self, worker: Worker) -> None:
+        self._worker, self._generation = worker, worker.generation
+
+    @property
+    def replica_id(self) -> str:
+        return self._worker.replica_id
+
+    async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
+        """``worker.send`` while this run is still its ready one.
+
+        Raises:
+            httpx.ConnectError: the run is over (or retiring): nothing was sent.
+        """
+        worker = self._worker
+        if worker.generation != self._generation or not worker.running or worker.retiring:
+            raise httpx.ConnectError(f"{worker.replica_id}'s run {self._generation} is over")
+        return await worker.send(method, path, body, headers)

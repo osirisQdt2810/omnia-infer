@@ -947,7 +947,8 @@ keeps one restart per exit, and a worker that loses its listener there exits 4 a
 again. *Merged metrics.* A
 worker's counters and histograms survive its end: a draining worker sends its metrics unasked
 just before `Bye` (`MetricsSnapshot`, call 0), what a gone worker last showed is kept and summed
-in (`RetiredSums`), and a worker that misses a scrape shows its last answer, so no merged counter
+in (`RetiredSums`; a recycled worker whose process has exited is forgotten only once its stream
+said `Bye` or closed, so that last snapshot is read first), and a worker that misses a scrape shows its last answer, so no merged counter
 goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`WorkerPool.retire`,
 section 5.2).
 
@@ -1483,8 +1484,9 @@ it at run time: `omnia-infer deps generate` renders `inference/engines/pins.py`,
 `inference/catalog/entries/weights.py` and the Kokoro worker's `workers/tts/pins.py` from it,
 and the engines, the Python provisioner and the catalog read those. `deps check` (offline, a CI
 job) keeps the generated modules, the locks' sha256s and the roots' specs in step with it, and
-`deps impact` follows `used_by` to the engines, models, modules and tests a bump touches, so a
-pin-only PR runs only those tests (D39).
+`deps impact` follows `used_by` to the engines, models, modules and tests a bump touches (and
+the tests of every module importing one of those modules), so a pin-only PR runs only those
+tests (D39).
 
 *As built in 1.1: per-machine speed.* "Worth offering here" is no longer a flag a text model
 carries. Each text variant carries its cost per token (`ModelCost`: the share of its weights one

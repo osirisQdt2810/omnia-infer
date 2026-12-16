@@ -47,7 +47,8 @@ class TranscriptionSegment:
     start: float
     end: float
     text: str
-    #: None from a backend that reports no probability (1.2).
+    #: None from a backend that reports no probability (1.2); 0.0 when the reply omits the key
+    #: (a server before 1.2).
     avg_logprob: Optional[float] = 0.0
     no_speech_prob: float = 0.0
     confidence: Optional[float] = None

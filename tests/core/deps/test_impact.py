@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.core.deps import Impact, ImpactGraph, Manifest
-from tests.core.deps.conftest import manifest_text
+from omnia_infer.core.deps import Codebase, Impact, ImpactGraph, Manifest
+from tests.core.deps.conftest import ENGINES, MODELS, manifest_text
 
 
 def test_an_engine_implies_its_module_its_tests_and_its_models(manifest, codebase):
@@ -40,6 +40,23 @@ def test_module_test_and_ci_references_are_followed(manifest, codebase):
     assert "tests/inference/catalog/test_catalog_golden.py" in graph.of(
         "cublas-linux-x86_64").tests
     assert graph.of("uv").ci_jobs == ("locks",)
+
+
+def test_the_tests_of_a_module_that_imports_an_implied_one_are_followed(repo, manifest):
+    consumer = repo / "src/omnia_infer/inference/install/env/python_provisioner.py"
+    consumer.write_text("from omnia_infer.inference.install.env import (\n"
+                        "    other,\n    python_builds,\n)\n")
+    (repo / "tests/inference/install/env/test_python_provisioner.py").write_text("")
+    bystander = repo / "src/omnia_infer/inference/install/env/bystander.py"
+    bystander.write_text("import omnia_infer.inference.install.env.python_builds_extra\n")
+    (repo / "tests/inference/install/env/test_bystander.py").write_text("")
+    codebase = Codebase(repo, ENGINES, MODELS)
+
+    assert codebase.importers_of("omnia_infer.inference.install.env.python_builds") == (
+        "omnia_infer.inference.install.env.python_provisioner",)
+    assert ImpactGraph(manifest, codebase).of("cpython-3.13-aarch64-apple-darwin").tests == (
+        "tests/inference/install/env/test_python_builds.py",
+        "tests/inference/install/env/test_python_provisioner.py")
 
 
 def test_one_name_may_stand_for_several_entries(manifest, codebase):

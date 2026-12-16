@@ -87,6 +87,18 @@ def test_generate_restores_the_modules_and_refreshes_lock_sha256s(copy, capsys):
     assert cli.main(["deps", "check", "--manifest", str(manifest)]) == 0
 
 
+def test_generate_does_not_import_the_catalog_it_may_have_to_restore(copy, capsys,
+                                                                     monkeypatch):
+    def unimportable(root):
+        raise ModuleNotFoundError("omnia_infer.inference.catalog.entries.weights")
+
+    monkeypatch.setattr(DepsCommand, "codebase", staticmethod(unimportable))
+    (copy / PinsRenderer.TTS).write_text("")
+
+    assert cli.main(["deps", "generate", "--manifest", str(copy / Manifest.DEFAULT_PATH)]) == 0
+    assert _lines(capsys)[0]["written"] == [PinsRenderer.TTS]
+
+
 def test_impact_of_a_name_as_json(capsys):
     assert cli.main(["deps", "impact", "mlx-lm", "--json", "--manifest", str(MANIFEST)]) == 0
 

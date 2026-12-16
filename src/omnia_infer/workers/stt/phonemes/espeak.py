@@ -89,8 +89,11 @@ class EspeakPhonemizer(Phonemizer):
             pointer = ctypes.pointer(text)
             parts = []
             while text.value:
+                before = text.value
                 out = lib.espeak_TextToPhonemes(pointer, CHARS_UTF8, PHONEMES_IPA_SPACED)
                 if not out:
                     break
                 parts.append(out.decode("utf-8", "replace"))
+                if text.value == before:  # a library that did not move the pointer on
+                    break
         return tuple(" ".join(parts).split())

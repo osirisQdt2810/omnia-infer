@@ -3,7 +3,7 @@
 # only checks each lock's sha256 against its [[lock]] row; this proves the row still produces
 # the file: `python -m scripts.deps.lock_engines --check` under the manifest's own uv and each row's
 # --exclude-newer. On demand (every engine, or the ones named), and on a PR whose impact holds
-# a [[lock]] entry. Informational: the merge does not wait for it.
+# a [[lock]] entry (every lock when it holds tool:uv, which generates them all). Informational: the merge does not wait for it.
 
 name: Deps locks
 
@@ -62,11 +62,21 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # tool:uv generates every lock: a change to it alone re-checks them all ("*").
           engines=$(omnia-infer deps impact --changed-from "$BASE" --json | python -c '
           import json, sys
           impact = json.loads(sys.stdin.read().splitlines()[-1])
-          print(" ".join(sorted({ref[5:].split("/")[0] for ref in impact["entries"]
-                                 if ref.startswith("lock:")})))')
+          if "tool:uv" in impact["entries"]:
+              print("*")
+          else:
+              print(" ".join(sorted({ref[5:].split("/")[0] for ref in impact["entries"]
+                                     if ref.startswith("lock:")})))')
+          if [ "$engines" = "*" ]; then
+            echo "tool:uv changed: every engine"
+            echo "engines=" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "locks touched: ${engines:-none}"
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
           echo "run=$([ -n "$engines" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

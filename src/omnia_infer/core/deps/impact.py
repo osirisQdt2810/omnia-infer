@@ -8,12 +8,15 @@
 
 An engine implies its own module, that module's mirrored tests and every catalog model one of
 whose variants names it; a model implies the catalog's tests; an entry implies the generated
-module it is rendered into, so a ``used_by`` stays short to write.
+module it is rendered into, so a ``used_by`` stays short to write. A module implies the mirrored
+tests of every package module that imports it too (its real consumers, which a ``used_by`` may
+not name).
 """
 
 from __future__ import annotations
 
 import dataclasses
+import functools
 import re
 import sys
 from pathlib import Path
@@ -60,6 +63,28 @@ class Codebase:
         found = {path for pattern in (f"test_{parts[-1]}.py", f"test_{parts[-1]}_*.py")
                  for path in folder.glob(pattern)}
         return tuple(sorted(path.relative_to(self.root).as_posix() for path in found))
+
+    def importers_of(self, dotted: str) -> tuple[str, ...]:
+        """The package's modules (dotted) whose source imports ``dotted``: ``import dotted``,
+        ``from dotted import ...`` or ``from <its package> import <it>``."""
+        parent, _, leaf = dotted.rpartition(".")
+        name, package, leaf = re.escape(dotted), re.escape(parent), re.escape(leaf)
+        pattern = re.compile(rf"^\s*(?:import\s+{name}\b|from\s+{name}\s+import\b"
+                             rf"|from\s+{package}\s+import\s+(?:\([^)]*|[^\n(]*)\b{leaf}\b)",
+                             re.M)
+        return tuple(module for module, text in self._sources.items()
+                     if module != dotted and pattern.search(text))
+
+    @functools.cached_property
+    def _sources(self) -> Mapping[str, str]:
+        """Every package module (dotted) -> its source, read once."""
+        src = self.root / "src"
+        sources = {}
+        for path in sorted((self.root / self.PACKAGE).rglob("*.py")):
+            parts = path.relative_to(src).with_suffix("").parts
+            dotted = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+            sources[dotted] = path.read_text(encoding="utf-8", errors="replace")
+        return sources
 
     def ci_jobs(self) -> frozenset[str]:
         """The job ids of every workflow (two-space keys under ``jobs:``)."""
@@ -160,6 +185,8 @@ class ImpactGraph:
                                  if engine in engines)
         for module in refs["module"]:
             refs["test"].update(codebase.tests_of(module))
+            for importer in codebase.importers_of(module):
+                refs["test"].update(codebase.tests_of(importer))
         if refs["model"]:
             refs["test"].update(codebase.model_tests)
         return Impact(entries=tuple(sorted(names)), engines=tuple(sorted(refs["engine"])),

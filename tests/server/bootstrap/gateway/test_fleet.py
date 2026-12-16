@@ -68,6 +68,8 @@ class Channel:
         self.forgotten: list[str] = []
         self.drained = 0
         self.told: list[str] = []
+        #: Workers whose stream still has frames to read (no Bye yet).
+        self.unsettled: set[str] = set()
 
     def connected(self):
         return dict(self.pongs)
@@ -79,6 +81,9 @@ class Channel:
         self.forgotten.append(worker_id)
         self.pongs.pop(worker_id, None)
         self.ready_ids.discard(worker_id)
+
+    def settled(self, worker_id):
+        return worker_id not in self.unsettled
 
     def drain_all(self):
         self.drained += 1
@@ -284,6 +289,24 @@ async def test_a_recycle_starts_each_replacement_and_drains_the_old_one_once_it_
     assert fleet.counts() == {"ready": 2, "starting": 0, "draining": 0}
     assert metrics._restarts.samples() == [({"reason": "recycled"}, 2.0)]
     fleet.begin_recycle()  # a second recycle is allowed now (the drain below stops it)
+    await _end(fleet)
+
+
+async def test_a_retired_worker_whose_last_frames_are_unread_is_left_to_its_stream(
+        monkeypatch):
+    """Review: its process reaped before the channel read its final metrics; the stream's close
+    forgets it then, not the watch now."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(1)
+    await fleet.start()
+    channel.hello("gw-0")
+    task = fleet.begin_recycle()
+    await _ready_when_started(fleet, channel, "gw-1")
+    assert await task == 1
+    channel.unsettled.add("gw-0")
+    FakeTree.launched[0].code = 0
+    fleet.check()
+    assert channel.forgotten == [] and not fleet.recycling
     await _end(fleet)
 
 
@@ -577,10 +600,13 @@ async def test_a_staged_and_an_installed_lost_listener_renew_the_socket_once(mon
     monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
     renewals: list[int] = []
 
+    started, release = asyncio.Event(), asyncio.Event()
+
     class Counted(Listener):
         async def renew(self, *, within):
             renewals.append(1)
-            await asyncio.sleep(0)
+            started.set()
+            await release.wait()  # held open: the second request meets a renewal under way
             return await super().renew(within=within)
 
     fleet, channel, _clock, _metrics = _fleet(2, rebind_on_exit=True, listener=Counted())
@@ -591,7 +617,38 @@ async def test_a_staged_and_an_installed_lost_listener_renew_the_socket_once(mon
     member = fleet._members[1]
     member.tree.code = 4
     fleet.check()  # the watch: gw-1 lost its listener, a rebind begins
-    fleet._request_rebind()  # a second request, a moment later
+    await asyncio.wait_for(started.wait(), 1.0)
+    rebind = fleet._recycling
+    fleet._request_rebind()  # a second request, while the renewal runs
+    assert fleet._recycling is rebind and not rebind.cancelled()
+    release.set()
     await _turns(8)
-    assert len(renewals) == 1
+    assert len(renewals) == 1 and rebind.done() and not rebind.cancelled()
+    await _end(fleet)
+
+
+async def test_on_windows_a_rebind_keeps_the_backoff_of_a_never_ready_exit_it_absorbs(
+        monkeypatch):
+    """Review: a ready worker's exit begins a rebind; a never-ready one's exit in the same look
+    is absorbed by it, its backoff with it (no immediate relaunch of the failing slot)."""
+    monkeypatch.setattr(GatewayWorkers, "watch_seconds", 0)
+    fleet, channel, _clock, _metrics = _fleet(2, rebind_on_exit=True)
+    slept: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds, *args):
+        if seconds > 0:
+            slept.append(seconds)
+        await real_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    await fleet.start()
+    channel.hello("gw-0")
+    fleet.check()  # gw-0 ready, gw-1 never
+    FakeTree.launched[0].code = 1
+    FakeTree.launched[1].code = 4
+    fleet.check()  # both in one look
+    await _turns(5)
+    assert slept[:1] == [GatewayWorkers.restart_seconds]
+    assert all(m.backoff == 2 * GatewayWorkers.restart_seconds for m in fleet._members)
     await _end(fleet)

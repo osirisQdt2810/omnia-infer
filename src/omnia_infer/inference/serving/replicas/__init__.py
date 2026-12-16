@@ -1,7 +1,8 @@
 """One model's running copies.
 
     worker.py         Worker, WorkerStartFailed, WorkerLauncher (Protocol), LocalProcessLauncher:
-                      one replica — begin()/started(), load(), unload(), health(), send()
+                      one replica — begin()/started(), load(), unload(), health(), send();
+                      WorkerRun: one run of it, refused once over
     pool.py           WorkerPool, Admission, Unsent: 1..N replicas of one model in one mode,
                       least-loaded; one start shared by every request waiting for it; drain
     request_queue.py  RequestQueue, QueueFull, Displaced, LoadTimeout, Slot: per worker,

@@ -25,7 +25,9 @@ updated. Your models and settings stay.
 2. Restart the service: `systemctl --user restart omnia-infer`.
 
 Requests that are being answered when it stops finish first (the server stops taking new ones,
-answers what it holds, then stops its models). Requests sent during the restart fail to connect:
+answers what it holds, then stops its models), within the unit's `TimeoutStopSec` (60 seconds in
+the shipped `deploy/systemd/omnia-infer.service`, whose `KillMode=mixed` asks only the server to
+stop; a unit of your own with `KillMode=control-group` stops the models at once instead). Requests sent during the restart fail to connect:
 Omnia shows the server as unreachable for those seconds and works again once it is back. Your
 models stay installed; each loads again when a request first asks for it.
 

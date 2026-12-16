@@ -50,6 +50,14 @@ def test_a_word_is_its_spaced_ipa(monkeypatch):
     assert g2p.inventory == "espeak-ipa" and g2p.available()
 
 
+def test_a_library_that_does_not_move_the_text_on_ends_the_word(monkeypatch):
+    lib = _FakeLib({"surf": "s ˈɜː f"})
+    lib.to_phonemes = lambda pointer, _mode, _phonemes: b"s"  # never advances the pointer
+    g2p = _phonemizer(monkeypatch, lib)
+
+    assert g2p.word("surf", "en") == ("s",)
+
+
 def test_a_language_takes_its_voice_and_an_unknown_one_falls_back_to_english(monkeypatch):
     lib = _FakeLib({"chat": "ʃ a"}, bad_voices=["xx"])
     g2p = _phonemizer(monkeypatch, lib, voices={"fr": "fr-fr"})

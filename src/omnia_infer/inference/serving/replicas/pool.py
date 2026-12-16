@@ -55,7 +55,7 @@ from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 from omnia_infer.inference.serving.prompts.keyer import PromptKeyer
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, RequestQueue, Slot
-from omnia_infer.inference.serving.replicas.worker import Worker
+from omnia_infer.inference.serving.replicas.worker import Worker, WorkerRun
 from omnia_infer.inference.serving.routing.chooser import ReplicaCount, RouteChooser
 from omnia_infer.inference.serving.routing.request import RouteRequest
 from omnia_infer.inference.serving.routing.table.routes import (
@@ -162,8 +162,7 @@ class WorkerPool:
         return sum(q.in_flight for q in self._queues)
 
     def waiting(self) -> int:
-        """Requests waiting: for a slot, for a replica's start, or at the door while it
-        drains."""
+        """Requests waiting: for a slot, for a replica's start, or at the door while it drains."""
         return sum(q.waiting + q.awaiting_start + q.held for q in self._queues)
 
     def running(self) -> bool:
@@ -331,8 +330,7 @@ class WorkerPool:
         worker, queue = (next((p for p in pairs if p[0].starting and not p[0].retiring), None)
                          or next((p for p in pairs if not p[0].running), None)
                          or self._new_replica())
-        start = worker.begin(place, self.load_wait_seconds) if not worker.starting \
-            else worker.start
+        start = worker.start if worker.starting else worker.begin(place, self.load_wait_seconds)
         began = time.perf_counter()
         try:
             await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
@@ -340,6 +338,8 @@ class WorkerPool:
             if start is None or start is not self._stand_in or not start.done() \
                     or start.cancelled() or start.exception() is None or loop.time() >= deadline:
                 raise  # else the stand-in found no seat: placed plainly (one start), in time
+            return await self._choose(place, spare, request, flow, deadline)
+        if worker.retiring and loop.time() < deadline:  # retired while it started: elsewhere
             return await self._choose(place, spare, request, flow, deadline)
         self.meter.waited("load", time.perf_counter() - began)
         return worker, queue, None
@@ -444,7 +444,7 @@ class WorkerPool:
         worker, _queue = min(pairs, key=lambda pair: self._load(*pair))
         if self.prompts is None:
             self.prompts = PromptKeyer.engine_only(self.model_id)
-        return await self.prompts.keyed(request, path, body, engine=worker,
+        return await self.prompts.keyed(request, path, body, engine=WorkerRun(worker),
                                         source=worker.launch_spec.kv_events,
                                         block_tokens=size, meter=self.meter)
 

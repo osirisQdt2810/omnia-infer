@@ -177,6 +177,12 @@ class GatewayChannel:
             session.draining = True
             session.send(Drain())
 
+    def settled(self, worker_id: str) -> bool:
+        """Whether nothing more can come from ``worker_id``: no stream held, or it said
+        ``Bye`` (every frame before it, its final metrics among them, already read)."""
+        session = self._sessions.get(worker_id)
+        return session is None or session.said_bye or session.closed
+
     def forget(self, worker_id: str) -> None:
         """``worker_id`` is gone: its stream closed, everything it held released, its quota
         holdings dropped. Nothing for a worker it does not hold."""

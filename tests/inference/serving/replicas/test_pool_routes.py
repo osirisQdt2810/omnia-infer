@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import dataclasses
 
+import pytest
+
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.engines.gauges import EngineLoad
@@ -249,3 +251,29 @@ async def test_a_retiring_replicas_engine_is_never_asked_to_tokenise(tmp_path, m
     pool.workers[0].retiring = True
     await pool.keyed(RouteRequest(chunks=(1,)), "/v1/completions", LONG)
     assert [replica for replica, *_rest in tokenizer.calls] == [pool.workers[1].replica_id]
+
+
+async def test_a_deferred_tokenize_is_bound_to_the_run_it_was_keyed_on(tmp_path, monkeypatch):
+    """Review: a fallback or shadow call that runs after its replica's run ended (retired and
+    unloaded, or started again) is refused, never sent to the next run."""
+    import httpx
+
+    FakeWorkers(monkeypatch)
+    pool = _kv_pool(tmp_path)
+    await _running(pool)
+    for worker in pool.workers:
+        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    engines = []
+
+    class Keeping(FakeTokenizer):
+        async def blocks(self, worker, source, path, body, model, block_tokens, meter):
+            engines.append(worker)
+            return await super().blocks(worker, source, path, body, model, block_tokens, meter)
+
+    _engine_only(pool, Keeping())
+    await pool.keyed(RouteRequest(chunks=(1,)), "/v1/completions", LONG)
+    (engine,) = engines
+    asked = next(w for w in pool.workers if w.replica_id == engine.replica_id)
+    asked.generation += 1  # its run ended and another began
+    with pytest.raises(httpx.ConnectError):
+        await engine.send("POST", "/tokenize", b"{}", {})

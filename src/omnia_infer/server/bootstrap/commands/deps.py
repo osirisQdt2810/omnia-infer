@@ -155,11 +155,13 @@ class DepsCommand(Command):
         return 0
 
     def _generate(self, args: argparse.Namespace, path: Path, root: Path) -> int:
-        from omnia_infer.core.deps import Manifest, PinsRenderer
+        from omnia_infer.core.deps import Codebase, Manifest, PinsRenderer
         from omnia_infer.core.deps.manifest import lock_sha256_updated
 
         manifest = Manifest.read(path)
-        codebase = self.codebase(root)
+        # The root alone (only the lock files are read): the full codebase imports the catalog,
+        # whose entries import the very modules this may have to restore.
+        codebase = Codebase(root)
         shas = {row.id: row.digest(codebase.lock_file(row).read_bytes())
                 for row in manifest.locks() if codebase.lock_file(row).is_file()}
         text = path.read_text(encoding="utf-8")

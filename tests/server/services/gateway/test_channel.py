@@ -281,6 +281,17 @@ async def test_drain_is_told_to_every_worker_and_bye_is_heard(channel):
     await _until(lambda: channel.forgotten == ["gw-0"])
 
 
+async def test_a_worker_is_settled_once_it_said_bye_or_holds_no_stream(channel):
+    """The fleet forgets a retired worker only once nothing more can come from it."""
+    assert channel.settled("gw-0")  # none held
+    worker = await Worker.connect(channel.port)
+    await worker.read()
+    assert not channel.settled("gw-0")
+    worker.send(Bye(0))
+    await _until(lambda: channel.settled("gw-0"))
+    worker.close()
+
+
 async def test_one_worker_is_told_to_drain_alone(channel):
     """A recycle drains the worker it replaced, and no other."""
     kept = await Worker.connect(channel.port, worker_id="gw-0")
