@@ -1,18 +1,25 @@
 """``AudioRouter``: ``POST /v1/audio/transcriptions``, ``/v1/audio/speech``, ``GET
-/v1/audio/voices`` (an Omnia extension; OpenAI has no voice listing)."""
+/v1/audio/voices`` (an Omnia extension; OpenAI has no voice listing), and two more Omnia
+extensions (1.3): ``POST /v1/audio/score`` (candidate transcripts scored against one clip, by a
+model with the ``score`` capability) and ``GET /v1/audio/neighbours`` (the words that sound like
+a word, from the gateway's own table)."""
 
 from __future__ import annotations
 
 import json
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar, Optional
 
 from fastapi import APIRouter, Request, Response
 
 from omnia_infer.client.codec import Codec
 from omnia_infer.client.schemas.openai.speech import SpeechRequest, VoiceList
+from omnia_infer.client.schemas.openai.transcription import SoundAlikes
 from omnia_infer.core.errors import TooLarge
 from omnia_infer.server.api.policy import MAX_BODY_BYTES, CappedBody
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall, VoiceDirectory
+
+if TYPE_CHECKING:
+    from omnia_infer.server.services.sound_alikes import SoundAlikeTable
 
 
 class AudioRouter:
@@ -41,31 +48,63 @@ class AudioRouter:
             "reference_phonemes": {"type": "array", "items": {"type": "object"}},
             "phonemes": {"type": "array", "items": {"type": "object"}}}}},
         "text/plain": {"schema": {"type": "string"}}}}}
+    #: 1.3: ``POST /v1/audio/score``, a multipart form like a transcription's, with one
+    #: ``candidates`` field per transcript to score (at most 16); each answered with its mean
+    #: log-probability per token, teacher-forced on the clip (at most 30 s).
+    SCORE_BODY: ClassVar[dict] = {"requestBody": {"required": True, "content": {
+        "multipart/form-data": {"schema": {
+            "type": "object", "required": ["file", "candidates"], "properties": {
+                "file": {"type": "string", "format": "binary"}, "model": {"type": "string"},
+                "language": {"type": "string"},
+                "candidates": {"type": "array", "maxItems": 16,
+                               "items": {"type": "string", "maxLength": 1000}}}}}}}}
+    SCORE_REPLY: ClassVar[dict] = {200: {"description": "Each candidate's score", "content": {
+        "application/json": {"schema": {"type": "object", "required": ["scores"], "properties": {
+            "model": {"type": "string"}, "language": {"type": "string"},
+            "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "scores": {"type": "array", "items": {
+                "type": "object", "required": ["text", "logprob", "tokens"], "properties": {
+                    "text": {"type": "string"}, "logprob": {"type": "number"},
+                    "tokens": {"type": "integer"}}}}}}}}}}
     SPEECH_REPLY: ClassVar[dict] = {200: {"description": "The spoken audio", "content": {
         "audio/*": {"schema": {"type": "string", "format": "binary"}}}}}
 
-    def __init__(self, inference: InferenceService, voices: VoiceDirectory) -> None:
+    def __init__(self, inference: InferenceService, voices: VoiceDirectory,
+                 sound_alikes: Optional["SoundAlikeTable"] = None) -> None:
         self.inference = inference
         self.voices_directory = voices
+        self.sound_alikes = sound_alikes
 
     def router(self) -> APIRouter:
         router = APIRouter()
         router.add_api_route("/v1/audio/transcriptions", self.transcribe, methods=["POST"],
                              openapi_extra=self.TRANSCRIPTION_BODY,
                              responses=self.TRANSCRIPTION_REPLY)
+        router.add_api_route("/v1/audio/score", self.score, methods=["POST"],
+                             openapi_extra=self.SCORE_BODY, responses=self.SCORE_REPLY)
         router.add_api_route("/v1/audio/speech", self.speak, methods=["POST"],
                              response_class=Response, responses=self.SPEECH_REPLY)
         router.add_api_route("/v1/audio/voices", self.voices, methods=["GET"],
                              response_model=VoiceList)
+        router.add_api_route("/v1/audio/neighbours", self.neighbours, methods=["GET"],
+                             response_model=SoundAlikes)
         return router
 
     async def transcribe(self, request: Request) -> Response:
+        return await self._speech_form(request, "/v1/audio/transcriptions")
+
+    async def score(self, request: Request) -> Response:
+        """A Whisper model's scores of candidate transcripts (1.3); a model without the
+        ``score`` capability answers 400."""
+        return await self._speech_form(request, "/v1/audio/score")
+
+    async def _speech_form(self, request: Request, path: str) -> Response:
+        """A speech model's multipart request at ``path``, forwarded whole."""
         body = await CappedBody().read(request)
         if body is None:
             raise TooLarge(f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB")
         response = (await self.inference.call(
-            "stt", UpstreamCall("POST", "/v1/audio/transcriptions", body,
-                                dict(request.headers)))).response
+            "stt", UpstreamCall("POST", path, body, dict(request.headers)))).response
         content_type = response.headers.get("content-type", "") or "application/json"
         return Response(content=response.content, status_code=response.status_code,
                         media_type=content_type)
@@ -81,3 +120,11 @@ class AudioRouter:
 
     async def voices(self, model: str = "") -> VoiceList:
         return self.voices_directory.voices(model)
+
+    async def neighbours(self, word: str, limit: int = 3, language: str = "en") -> SoundAlikes:
+        """The words that sound like ``word`` (at most ``limit``, up to 8), most alike and most
+        common first; none for a word the table does not hold, or a language other than
+        English."""
+        if self.sound_alikes is None:
+            return SoundAlikes(word=word, language=language)
+        return self.sound_alikes.neighbours(word, limit, language)

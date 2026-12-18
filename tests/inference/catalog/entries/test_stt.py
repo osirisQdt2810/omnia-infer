@@ -77,9 +77,12 @@ def test_the_1_2_models_are_the_decided_set_and_no_canary():
 @pytest.mark.parametrize("spec", SPEECH_MODELS, ids=lambda s: s.id)
 def test_capabilities_say_what_a_request_can_use(spec):
     if spec.family == "Whisper" or spec.id == "distil-whisper-small.en":
-        assert spec.capabilities == ("prompt", "word_timestamps")
-    elif spec.family in ("Parakeet", "Distil-Whisper"):
-        # The bench measured a prompt hurting Distil medium.en and large-v3.
+        assert spec.capabilities == ("prompt", "word_timestamps", "score")
+    elif spec.family == "Distil-Whisper":
+        # The bench measured a prompt hurting Distil medium.en and large-v3; every Whisper
+        # decoder scores candidate transcripts (1.3).
+        assert spec.capabilities == ("word_timestamps", "score")
+    elif spec.family == "Parakeet":
         assert spec.capabilities == ("word_timestamps",)
     elif spec.family == "Moonshine":
         assert spec.capabilities == ()

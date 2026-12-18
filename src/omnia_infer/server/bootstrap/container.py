@@ -85,6 +85,7 @@ from omnia_infer.server.services.installed_models import InstalledModels
 from omnia_infer.server.services.jobs import JobBoard
 from omnia_infer.server.services.metrics import GatewayMetrics
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
+from omnia_infer.server.services.sound_alikes import SoundAlikeTable
 from omnia_infer.server.services.tenancy import (
     TenantMetrics,
     TenantService,
@@ -259,6 +260,7 @@ class Container:
                                                    self.gateway_metrics, quota=self.quota_gate,
                                                    tenant_metrics=self.tenant_metrics)
         self.voice_directory = VoiceDirectory(self.catalog, self.installed_models)
+        self.sound_alikes = SoundAlikeTable()
 
         self.tokens = TokenStore(self.home.tokens_file)
         self.lockout = Lockout()

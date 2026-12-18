@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import math
 import sys
 import types
 
+import pytest
+
 from omnia_infer.workers.stt import MlxRecogniser, RecognisedSegment
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest, ScoringRequest
 
 MIB = 1024 * 1024
 
@@ -101,3 +104,103 @@ class TestLoad:
             "transcribe", SAMPLE_RATE, True, "/m")
         assert fake.calls[2] == ("dtw", ("zeros", (2, 2), "float32"))
         assert recogniser.describe() == "metal, peak 1234 MiB, greedy decoding"
+
+
+class TestScore:
+    """Teacher-forced scoring against fake MLX modules backed by numpy: a model whose logits
+    give the token at each position a fixed share."""
+
+    VOCAB = 8
+    EOT = 6
+
+    def _install(self, monkeypatch, *, multilingual: bool = True):
+        numpy = pytest.importorskip("numpy")
+        calls: dict = {"tokenizer": [], "logits": []}
+        test = self
+
+        core = types.ModuleType("mlx.core")
+        core.float16, core.float32 = numpy.float16, numpy.float32
+        core.array, core.arange = numpy.array, numpy.arange
+
+        def logsumexp(a, axis, keepdims):
+            peak = a.max(axis=axis, keepdims=True)
+            return peak + numpy.log(numpy.exp(a - peak).sum(axis=axis, keepdims=keepdims))
+
+        core.logsumexp = logsumexp
+        mlx = types.ModuleType("mlx")
+        mlx.core = core
+
+        class _Model:
+            is_multilingual = multilingual
+            num_languages = 99
+            dims = types.SimpleNamespace(n_mels=80)
+
+            def embed_audio(self, segment):
+                calls["embedded"] = segment.shape
+                return "encoded"
+
+            def logits(self, tokens, encoded):
+                calls["logits"].append(tokens[0].tolist())
+                # Every position: token 1 at logit 1, the rest at 0.
+                rows = numpy.zeros((1, tokens.shape[1], test.VOCAB))
+                rows[..., 1] = 1.0
+                return rows
+
+        class _Holder:
+            @staticmethod
+            def get_model(path, dtype):
+                calls["model"] = (path, dtype)
+                return _Model()
+
+        class _Tokenizer:
+            sot_sequence = (50, 51)
+            no_timestamps = 7
+            eot = test.EOT
+
+            def encode(self, text):
+                return [1] * len(text.strip()) if text.startswith(" ") else []
+
+        def get_tokenizer(multilingual, *, num_languages=99, language=None, task=None):
+            calls["tokenizer"].append((multilingual, language, task))
+            return _Tokenizer()
+
+        audio = types.ModuleType("mlx_whisper.audio")
+        audio.N_FRAMES, audio.N_SAMPLES = 3000, 480000
+        audio.log_mel_spectrogram = lambda samples, n_mels, padding: numpy.zeros((100, n_mels))
+        audio.pad_or_trim = lambda mel, length, axis: numpy.zeros((length, mel.shape[1]))
+        decoding = types.ModuleType("mlx_whisper.decoding")
+        decoding.detect_language = lambda model, mel, tokenizer: (None, [{"vi": 0.8, "en": 0.2}])
+        tokenizer = types.ModuleType("mlx_whisper.tokenizer")
+        tokenizer.get_tokenizer = get_tokenizer
+        transcribe = types.ModuleType("mlx_whisper.transcribe")
+        transcribe.ModelHolder = _Holder
+        whisper = types.ModuleType("mlx_whisper")
+        for name, module in (("mlx", mlx), ("mlx.core", core), ("mlx_whisper", whisper),
+                             ("mlx_whisper.audio", audio), ("mlx_whisper.decoding", decoding),
+                             ("mlx_whisper.tokenizer", tokenizer),
+                             ("mlx_whisper.transcribe", transcribe)):
+            monkeypatch.setitem(sys.modules, name, module)
+        return calls
+
+    def test_each_candidate_is_forced_after_the_start_sequence_over_the_text_tokens(
+            self, monkeypatch):
+        calls = self._install(monkeypatch)
+
+        language, scores = MlxRecogniser("/m").score([0.0], ScoringRequest(("ab",), "en"))
+
+        assert language == "en"
+        assert calls["model"][0] == "/m" and calls["embedded"] == (1, 3000, 80)
+        assert calls["logits"] == [[50, 51, 7, 1, 1]]
+        # Over the 6 text tokens (below end-of-text), token 1 has e / (e + 5).
+        expected = round(math.log(math.e / (math.e + self.EOT - 1)), 4)
+        assert [(s.text, s.logprob, s.tokens) for s in scores] == [("ab", expected, 2)]
+
+    def test_without_a_language_a_multilingual_model_detects_it(self, monkeypatch):
+        calls = self._install(monkeypatch)
+        language, _scores = MlxRecogniser("/m").score([0.0], ScoringRequest(("a",), None))
+        assert language == "vi" and calls["tokenizer"][-1] == (True, "vi", "transcribe")
+
+    def test_an_english_only_model_needs_no_detection(self, monkeypatch):
+        self._install(monkeypatch, multilingual=False)
+        language, _scores = MlxRecogniser("/m").score([0.0], ScoringRequest(("a",), None))
+        assert language == "en"

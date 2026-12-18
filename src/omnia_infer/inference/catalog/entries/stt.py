@@ -19,7 +19,8 @@ Each MLX and 1.2 variant's need is the worker's measured peak footprint on an M4
 ``phys_footprint_peak``, load, a 30 s and a 90 s clip) times 1.15, rounded up to 100 MiB
 (``scripts/bench/stt_models.py --check-fit`` fails a figure that is too low); a ``.en`` model
 needs what its multilingual twin does. ``capabilities`` says what a request can use: ``prompt``
-(Whisper's ``initial_prompt``), ``word_timestamps``, ``phonemes``.
+(Whisper's ``initial_prompt``), ``word_timestamps``, ``phonemes``, and ``score`` (1.3: every
+Whisper and Distil-Whisper model scores candidate transcripts on both of its engines).
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVarian
 #: Where the MLX variant runs: Apple silicon's GPU, nowhere else.
 _APPLE_GPU = PlatformPattern("macos", "arm64", "metal")
 #: What a Whisper model's request can use.
-_WHISPER = ("prompt", "word_timestamps")
+_WHISPER = ("prompt", "word_timestamps", "score")
 #: The CPU on a Mac with Apple silicon: the only place the 1.2 CPU engines have a build so far.
 _APPLE_CPU = PlatformPattern("macos", "arm64")
 #: The symbols espeak-ng's en-us voice gives (and the lv-60 recogniser knows): an English take
@@ -81,7 +82,7 @@ def _distil(name: str, *, cpu: ModeFit, gpu: ModeFit, mlx_mib: Optional[int],
     return ModelSpec(id=model_id, kind=Kind.STT, name=f"Distil-Whisper {name}", licence="MIT",
                      family="Distil-Whisper", size_label=name, language="en",
                      variants=tuple(variants),
-                     capabilities=_WHISPER if prompt else ("word_timestamps",))
+                     capabilities=_WHISPER if prompt else ("word_timestamps", "score"))
 
 
 def _sherpa(model_id: str, model_type: str, mib: int, *, language: str = "",

@@ -151,3 +151,33 @@ def test_an_older_reply_has_no_phonemes_and_a_null_logprob_decodes():
 
     assert (reply.phoneme_inventory, reply.reference_phonemes, reply.phonemes) == ("", (), ())
     assert reply.segments[0].avg_logprob is None
+
+
+def test_score_sends_one_candidates_part_each_and_decodes_the_scores():
+    transport = FakeTransport([(200, {"model": "whisper-base", "language": "en",
+                                      "duration": 0.68, "scores": [
+                                          {"text": "Pounce.", "logprob": -1.36, "tokens": 3},
+                                          {"text": "Pounds.", "logprob": -0.9, "tokens": 3}]})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    reply = client.score("whisper-base", b"RIFF", ["Pounce.", "Pounds."], language="en")
+
+    assert [(s.text, s.logprob) for s in reply.scores] == [("Pounce.", -1.36),
+                                                           ("Pounds.", -0.9)]
+    assert (reply.model, reply.language, reply.duration) == ("whisper-base", "en", 0.68)
+    call = transport.calls[0]
+    assert call["url"] == "http://127.0.0.1:8721/v1/audio/score"
+    assert call["body"].count(b'name="candidates"') == 2
+    assert b"Pounce." in call["body"] and b"Pounds." in call["body"]
+
+
+def test_neighbours_asks_for_a_word_and_decodes_its_sound_alikes():
+    transport = FakeTransport([(200, {"word": "pounce", "language": "en",
+                                      "neighbours": ["pounds", "bounce"]})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    reply = client.neighbours("pounce", limit=2)
+
+    assert reply.neighbours == ("pounds", "bounce")
+    assert transport.calls[0]["url"] == (
+        "http://127.0.0.1:8721/v1/audio/neighbours?word=pounce&limit=2&language=en")

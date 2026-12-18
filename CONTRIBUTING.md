@@ -97,7 +97,7 @@ below).
 
 **The repository's tools** are `scripts/`, a package grouped by job, one tool a module, each run
 from the checkout as `python -m scripts.<group>.<tool>`: `build/` (`gateway_worker`, `wheels`,
-`bundle`: the release kits), `deps/` (`lock_engines`), `bench/` (`mac_engines`, `stt_models`,
+`bundle`: the release kits; `sound_alikes`: the table `GET /v1/audio/neighbours` reads), `deps/` (`lock_engines`), `bench/` (`mac_engines`, `stt_models`,
 `memory`), `contracts/` (`record_gateway_http`,
 `record_templates`), `ci/` (`native`, `private_denylist`) and `server/` (`install.sh`, `run.sh`,
 `smoke_test.sh`). Their tests mirror them under `tests/scripts/`. None of it
@@ -189,7 +189,7 @@ src/omnia_infer/
 │                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
 │   ├── services/          L4 · failures, inference, installed_models, pool_factory, metrics,
-│   │                      agent_control; admin/; jobs/; tenancy/ (tokens, tenants, books,
+│   │                      agent_control, sound_alikes (data/: its table, 1.3); admin/; jobs/; tenancy/ (tokens, tenants, books,
 │   │                      metrics: who a request is for, and what each may use); gateway/
 │   │                      (channel: the supervisor's end of its workers' streams; resolver:
 │   │                      a worker's model resolver over the watched table)

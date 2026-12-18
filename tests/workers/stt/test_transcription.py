@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
@@ -14,7 +16,7 @@ from omnia_infer.workers.stt import (
     RequestError,
     SpeechWorker,
 )
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, CandidateScore
 
 
 class _FakeRecogniser:
@@ -227,3 +229,86 @@ class TestPhonemeReplies:
         with pytest.raises(RequestError, match="reference_text"):
             SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes()).transcribe(
                 _form(1.0, reference_text="a" * 1001))
+
+
+class _FakeScorer(_FakeRecogniser):
+    """A recogniser that scores: each candidate's probability is 1 / its length."""
+
+    scores = True
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.scored: list = []
+
+    def score(self, samples, request):
+        from omnia_infer.workers.stt.transcription import CandidateScore
+
+        self.scored.append(request)
+        return request.language or "fr", tuple(
+            CandidateScore.of(text, [1 / len(text)] * 2) for text in request.candidates)
+
+
+def _score_form(seconds: float = 1.0, candidates=("Pounce.", "Pounds."), **fields: str
+                ) -> MultipartForm:
+    return MultipartForm(fields={"candidates": list(candidates),
+                                 **{k: [v] for k, v in fields.items()}},
+                         files={"file": b"\0" * int(seconds * SAMPLE_RATE)})
+
+
+class TestScore:
+    def test_each_candidate_is_scored_in_the_order_sent(self):
+        scorer = _FakeScorer()
+        reply = SpeechWorker("whisper-base", scorer).score(_score_form(language="en"))
+
+        assert reply == {"model": "whisper-base", "language": "en", "duration": 1.0, "scores": [
+            {"text": "Pounce.", "logprob": round(math.log(1 / 7), 4), "tokens": 2},
+            {"text": "Pounds.", "logprob": round(math.log(1 / 7), 4), "tokens": 2}]}
+        assert scorer.scored[0].candidates == ("Pounce.", "Pounds.")
+
+    def test_bracketed_candidates_are_read_too_and_trimmed(self):
+        scorer = _FakeScorer()
+        form = MultipartForm(fields={"candidates[]": [" surf "], "candidates": ["stove"]},
+                             files={"file": b"\0" * SAMPLE_RATE})
+        SpeechWorker("whisper-base", scorer).score(form)
+        assert scorer.scored[0].candidates == ("stove", "surf")
+
+    def test_without_a_language_the_model_detects_it_and_says_which(self):
+        scorer = _FakeScorer()
+        reply = SpeechWorker("whisper-base", scorer).score(_score_form())
+        assert (scorer.scored[0].language, reply["language"]) == (None, "fr")
+
+    def test_an_english_only_model_scores_in_english(self):
+        scorer = _FakeScorer()
+        SpeechWorker("whisper-base.en", scorer).score(_score_form(language="fr"))
+        assert scorer.scored[0].language == "en"
+
+    def test_a_model_that_cannot_score_is_refused(self):
+        with pytest.raises(RequestError, match="cannot score"):
+            SpeechWorker("parakeet-tdt-0.6b-v2", _FakeRecogniser()).score(_score_form())
+
+    @pytest.mark.parametrize(("candidates", "message"), [
+        ((), "no candidate"), (("a",) * 17, "at most 16"), (("a", " "), "empty"),
+        (("a" * 1001,), "longer than 1000")])
+    def test_bad_candidates_are_refused(self, candidates, message):
+        with pytest.raises(RequestError, match=message):
+            SpeechWorker("whisper-base", _FakeScorer()).score(
+                _score_form(candidates=candidates))
+
+    def test_a_clip_over_one_window_is_refused(self):
+        with pytest.raises(RequestError, match="at most 30 s"):
+            SpeechWorker("whisper-base", _FakeScorer()).score(_score_form(30.5))
+
+    def test_an_empty_file_is_refused(self):
+        form = MultipartForm(fields={"candidates": ["a"]}, files={"file": b""})
+        with pytest.raises(RequestError, match="no audio"):
+            SpeechWorker("whisper-base", _FakeScorer()).score(form)
+
+
+class TestCandidateScore:
+    def test_the_mean_log_probability_over_the_tokens(self):
+        score = CandidateScore.of("Pounce.", [0.5, 0.25])
+        assert (score.logprob, score.tokens) == (round((math.log(0.5) + math.log(0.25)) / 2, 4),
+                                                 2)
+
+    def test_a_zero_probability_is_floored_not_infinite(self):
+        assert CandidateScore.of("x", [0.0]).logprob == round(math.log(1e-10), 4)
