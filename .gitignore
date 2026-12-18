@@ -15,8 +15,6 @@
 # This deployment's choices: its config and its public address (see deploy/*.example), and the
 # config `omnia-infer init` writes into a checkout.
 deploy/omnia-infer.env
-# 0.3's name for it, which a checkout updated in place still holds.
-deploy/omnia-llm.env
 # Any other env file there too: only the *.env.example templates are committed.
 deploy/*.env
 deploy/ngrok.env

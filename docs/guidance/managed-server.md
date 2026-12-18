@@ -382,7 +382,7 @@ omnia-infer can run models on the GPUs of other machines too. The server you set
 gateway) stays the one address Omnia and every client use; each other machine runs an
 omnia-infer agent that joins it, and the gateway places models on that machine's GPUs as on its
 own. The machines must reach each other on your network (a LAN or a VPN), run the same
-operating system, GPU family and omnia-infer version (the same minor version, `1.1.x`; the
+operating system, GPU family and omnia-infer version (the same minor version, such as `1.2.x`; the
 patch may differ, so the machines can be upgraded one at a time: [upgrading](upgrading.md)).
 
 1. **Make certificates.** The machines talk over TLS. Make a small certificate authority once,

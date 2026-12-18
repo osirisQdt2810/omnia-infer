@@ -97,9 +97,10 @@ below).
 
 **The repository's tools** are `scripts/`, a package grouped by job, one tool a module, each run
 from the checkout as `python -m scripts.<group>.<tool>`: `build/` (`gateway_worker`, `wheels`,
-`bundle`: the release kits), `deps/` (`lock_engines`), `contracts/` (`record_gateway_http`,
+`bundle`: the release kits), `deps/` (`lock_engines`), `bench/` (`mac_engines`, `stt_models`,
+`memory`), `contracts/` (`record_gateway_http`,
 `record_templates`), `ci/` (`native`, `private_denylist`) and `server/` (`install.sh`, `run.sh`,
-`smoke_test.sh`, `generate_auth_token`). Their tests mirror them under `tests/scripts/`. None of it
+`smoke_test.sh`). Their tests mirror them under `tests/scripts/`. None of it
 ships in the package.
 
 **What Omnia vendors:** exactly `omnia_infer/__init__.py` plus `omnia_infer/client/`, copied into
