@@ -3,6 +3,10 @@
 Registered as ``faster_whisper`` (the module is not named so: it imports that package, N3).
 faster-whisper and PyAV are imported inside the methods only: they exist in this engine's env,
 never in the other speech engines'.
+
+Scoring (1.3) encodes the clip once and teacher-forces each candidate through CTranslate2's
+``Whisper.align``: its ``text_token_probs`` are each candidate token's probability given the
+audio and the tokens before it (special tokens excluded), as word timestamps use them.
 """
 
 from __future__ import annotations
@@ -18,7 +22,13 @@ from omnia_infer.workers.stt.recognisers.base import (
     Recognition,
     register_recogniser,
 )
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest, RequestError
+from omnia_infer.workers.stt.transcription import (
+    SAMPLE_RATE,
+    CandidateScore,
+    RecognitionRequest,
+    RequestError,
+    ScoringRequest,
+)
 
 
 @register_recogniser("faster_whisper")
@@ -26,6 +36,7 @@ class FasterWhisperRecogniser(Recogniser):
     """faster-whisper on CTranslate2: Whisper on a CPU (int8), or on CUDA."""
 
     accepts_prompt = True
+    scores = True
 
     def __init__(self, model_dir: str, *, device: str = "cpu", compute_type: str = "int8",
                  cpu_threads: int = 0, beam_size: int = 5, dll_dirs: tuple[str, ...] = (),
@@ -84,3 +95,34 @@ class FasterWhisperRecogniser(Recogniser):
             options["temperature"] = request.temperature
         segments, info = self._model.transcribe(samples, **options)
         return Recognition(tuple(segments), info)
+
+    def score(self, samples: Any, request: ScoringRequest
+              ) -> tuple[str, tuple[CandidateScore, ...]]:
+        import numpy
+        from faster_whisper.tokenizer import Tokenizer
+
+        model = self._model
+        features = model.feature_extractor(samples)
+        window = model.feature_extractor.nb_max_frames
+        frames = min(int(features.shape[-1]), window)
+        segment = features[:, :window]
+        if segment.shape[-1] < window:
+            segment = numpy.pad(segment, ((0, 0), (0, window - segment.shape[-1])))
+        encoded = model.encode(segment)
+        multilingual = model.model.is_multilingual
+        language = request.language or (self._detected(encoded) if multilingual else "en")
+        tokenizer = Tokenizer(model.hf_tokenizer, multilingual, task="transcribe",
+                              language=language)
+        scores = []
+        for text in request.candidates:
+            # Whisper writes a transcript's first word after a space: score it as it would.
+            tokens = tokenizer.encode(" " + text)
+            result = model.model.align(encoded, tokenizer.sot_sequence, [tokens], frames)[0]
+            scores.append(CandidateScore.of(text, list(result.text_token_probs)))
+        return language, tuple(scores)
+
+    def _detected(self, encoded: Any) -> str:
+        """The language a multilingual model hears in ``encoded``: its likeliest language
+        token (``<|en|>`` -> ``en``)."""
+        token, _probability = self._model.model.detect_language(encoded)[0][0]
+        return str(token).strip("<|>")

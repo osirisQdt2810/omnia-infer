@@ -2,7 +2,8 @@
 
     RecognisedPhoneme    one phoneme a phoneme recogniser heard, with its time and probability
     Recognition          what one recognition returns: segments, info, and phonemes
-    Recogniser           the ABC every backend implements: load, decode, recognise
+    Recogniser           the ABC every backend implements: load, decode, recognise; a Whisper
+                         backend also scores candidate transcripts (1.3)
     RECOGNISERS, register_recogniser
                          ``--engine`` name -> Recogniser subclass
 
@@ -22,7 +23,12 @@ from typing import Any, Callable, ClassVar, Mapping, TypeVar
 
 from omnia_infer.workers.stt.audio import PcmDecoder
 from omnia_infer.workers.stt.transcript_rows import RecognisedInfo
-from omnia_infer.workers.stt.transcription import RecognitionRequest
+from omnia_infer.workers.stt.transcription import (
+    CandidateScore,
+    RecognitionRequest,
+    RequestError,
+    ScoringRequest,
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,6 +64,10 @@ class Recogniser(abc.ABC):
     #: Whether a request's ``prompt`` reaches decoding (Whisper's ``initial_prompt``); the
     #: worker drops it for a backend that cannot use it, and a phoneme recogniser never gets one.
     accepts_prompt: ClassVar[bool] = False
+    #: Whether it scores candidate transcripts against a clip (``POST /v1/audio/score``, 1.3):
+    #: a Whisper decoder, teacher-forced on each candidate. The catalog's ``score`` capability
+    #: says the same of a model.
+    scores: ClassVar[bool] = False
 
     def __init__(self, model_dir: str, tables: Mapping[str, Any] | None = None) -> None:
         self.model_dir = model_dir
@@ -112,6 +122,18 @@ class Recogniser(abc.ABC):
     @abc.abstractmethod
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         """What was said in ``samples``, as ``request`` asks."""
+
+    def score(self, samples: Any, request: ScoringRequest
+              ) -> tuple[str, tuple[CandidateScore, ...]]:
+        """``(language, scores)``: how likely each of ``request``'s candidates is as the
+        transcript of ``samples`` (at most one Whisper window), in the language asked for or,
+        without one, the one the model detects. Only a backend whose :attr:`scores` is True
+        overrides it.
+
+        Raises:
+            RequestError: this backend cannot score.
+        """
+        raise RequestError(f"the {self.name} engine cannot score transcripts")
 
     @property
     def word_timestamps(self) -> bool:

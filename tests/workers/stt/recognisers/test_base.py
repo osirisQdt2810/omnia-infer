@@ -65,3 +65,13 @@ def test_no_table_is_an_empty_one_and_a_non_table_is_ignored(capsys):
 def test_audio_is_decoded_by_pyav_unless_a_backend_says_otherwise(monkeypatch):
     monkeypatch.setattr(PcmDecoder, "decode", staticmethod(lambda audio: ("pcm", audio)))
     assert _Probe("/m").decode(b"wav") == ("pcm", b"wav")
+
+
+def test_a_backend_scores_only_when_it_says_it_can():
+    from omnia_infer.workers.stt import RequestError
+    from omnia_infer.workers.stt.transcription import ScoringRequest
+
+    assert {name for name, cls in RECOGNISERS.items() if cls.scores} == {
+        "faster_whisper", "mlx_whisper"}
+    with pytest.raises(RequestError, match="cannot score"):
+        _Probe("/m").score([0.0], ScoringRequest(("a",), "en"))

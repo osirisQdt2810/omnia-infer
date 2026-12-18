@@ -36,6 +36,7 @@ from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 if TYPE_CHECKING:
     from omnia_infer.server.bootstrap.container import Container
     from omnia_infer.server.services.inference import InferenceService, VoiceDirectory
+    from omnia_infer.server.services.sound_alikes import SoundAlikeTable
 
 
 #: What every route that reaches a model may answer while it cannot serve yet: documented once,
@@ -73,7 +74,7 @@ class ApiApp:
             ModelsRouter(c.installed_models),
         ):
             app.include_router(routes.router())
-        self.inference_routes(app, c.inference_service, c.voice_directory)
+        self.inference_routes(app, c.inference_service, c.voice_directory, c.sound_alikes)
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         app.add_api_route("/metrics", self.metrics, methods=["GET"],
                           response_class=PlainTextResponse,
@@ -98,15 +99,16 @@ class ApiApp:
 
     @staticmethod
     def inference_routes(app: FastAPI, inference: "InferenceService",
-                         voices: Optional["VoiceDirectory"]) -> None:
+                         voices: Optional["VoiceDirectory"],
+                         sound_alikes: Optional["SoundAlikeTable"] = None) -> None:
         """The ``/v1`` routes that reach a model, on ``app``: what every gateway process
-        serves (``voices``: where ``GET /v1/audio/voices`` reads, None where no GET is
-        served)."""
+        serves (``voices`` and ``sound_alikes``: where ``GET /v1/audio/voices`` and ``GET
+        /v1/audio/neighbours`` read, None where no GET is served)."""
         for routes in (
             ChatRouter(inference),
             CompletionsRouter(inference),
             EmbeddingsRouter(inference),
-            AudioRouter(inference, voices),
+            AudioRouter(inference, voices, sound_alikes),
             ImagesRouter(inference),
         ):
             app.include_router(routes.router(), responses=_RETRYABLE,

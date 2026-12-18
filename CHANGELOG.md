@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.3.0 (2026-12-18)
+
+Two hearing hints for a client that knows what a clip should say: a Whisper model scores
+candidate transcripts against the clip, and the gateway names the words that sound like a word.
+
+### Added
+
+- **`POST /v1/audio/score`** (architecture D48): a transcription's multipart form (`file`,
+  `model`, `language`) with one `candidates` field per candidate transcript (at most 16, each at
+  most 1000 characters; the clip at most 30 s) answers each candidate's mean natural-log
+  probability per token, teacher-forced through the Whisper decoder on the clip encoded once
+  (`scores[]`: `text`, `logprob`, `tokens`; plus `model`, `language`, `duration`). Without a
+  `language`, a multilingual model detects it and the reply says which. faster-whisper scores
+  through CTranslate2's alignment, mlx-whisper through the decoder's logits, both over the text
+  tokens alone, so the two engines agree. A model that cannot score answers 400.
+- **The `score` capability** on every Whisper and Distil-Whisper model's `GET /v1/models` and
+  `GET /admin/models` row.
+- **`GET /v1/audio/neighbours?word=&limit=&language=`** (architecture D48): up to 8 English
+  words that sound like a word ("pounce": "pounds", "bounce", "pounced"), for a transcription's
+  `prompt`; none for a word the table does not hold, or another language. The gateway answers
+  from a table shipped in the package (58,000 words, 0.8 MB, read on first use), built by
+  `scripts/build/sound_alikes.py` from CMUdict with a feature-weighted phoneme edit distance and
+  ranked by wordfreq's frequencies. The table is under CC BY-SA 4.0
+  (`server/services/data/NOTICE.md`).
+- **The client** gains `InferClient.score()` and `InferClient.neighbours()`, the
+  `TranscriptScore`, `TranscriptScores` and `SoundAlikes` shapes and their two paths.
+
+### Changed
+
+- **The release kits are 1.3.0's** (`omnia-infer-1.3.0-<os>-<arch>.zip`), with the Go gateway
+  worker rebuilt at 1.3.0 (it relays both new routes to the supervisor).
+
+### Compatibility
+
+- Additive only (D38): two new paths, a new listing capability and new client methods;
+  `docs/openapi.json` is a superset of the 1.0 contract. An engine env prepared by 1.2 scores
+  as it is: nothing new is installed.
+
 ## 1.2.0 (2026-12-15)
 
 Five speech-recognition model families on a Mac (its CPU and its GPU), a sounds recogniser for

@@ -1,6 +1,7 @@
 """``python -m omnia_infer.workers.stt``: the speech-recognition worker's process.
 
-Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) over the stdlib
+Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) and ``POST /v1/audio/score``
+(1.3: candidate transcripts scored against one clip, a Whisper model only) over the stdlib
 :class:`~omnia_infer.workers.server.WorkerServer`; ``GET /health`` answers 200 once the model has
 loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn (an
 engine's own venv does not install the gateway's dependencies, §2.2). ``--engine`` picks the
@@ -37,8 +38,14 @@ def _header(headers: dict, name: str) -> str:
     return next((v for k, v in headers.items() if k.lower() == name), "")
 
 
+#: The routes the worker answers, each to the :class:`SpeechWorker` method of the same job.
+TRANSCRIBE = "/v1/audio/transcriptions"
+SCORE = "/v1/audio/score"
+
+
 class SpeechApp:
-    """The worker's HTTP front: ``POST /v1/audio/transcriptions`` to the :class:`SpeechWorker`."""
+    """The worker's HTTP front: ``POST /v1/audio/transcriptions`` and ``POST /v1/audio/score``
+    to the :class:`SpeechWorker`."""
 
     def __init__(self, worker: SpeechWorker) -> None:
         self.worker = worker
@@ -48,13 +55,17 @@ class SpeechApp:
 
     def handle(self, method: str, path: str, headers: dict, body: bytes
               ) -> tuple[int, bytes, str]:
-        if method != "POST" or path.rstrip("/") != "/v1/audio/transcriptions":
+        route = path.rstrip("/")
+        if method != "POST" or route not in (TRANSCRIBE, SCORE):
             raise WorkerRequestError(f"no route for {method} {path}")
         if not self.worker.loaded:
             raise WorkerRequestError("the speech model is still loading")
         try:
             form = MultipartForm.parse(_header(headers, "Content-Type"), body)
-            response_format, reply = self.worker.transcribe(form)
+            if route == SCORE:
+                response_format, reply = "json", self.worker.score(form)
+            else:
+                response_format, reply = self.worker.transcribe(form)
         except (FormError, RequestError) as exc:
             raise WorkerRequestError(str(exc)) from exc
         if response_format == "text":

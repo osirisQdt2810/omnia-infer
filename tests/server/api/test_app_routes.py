@@ -245,3 +245,29 @@ class TestMetrics:
         assert f'omnia_infer_build_info{{version="{omnia_infer.__version__}"}} 1.0' in (
             response.text)
         assert "# TYPE omnia_infer_requests_total counter" in response.text
+
+
+def test_audio_score_with_an_unknown_model_answers_400_unknown_model(schema):
+    """1.3's ``POST /v1/audio/score`` resolves its model as a transcription does."""
+    client, container, _spec = schema
+    token = _token(container, "unknown-model-score")
+    response = client.post("/v1/audio/score", headers=_bearer(token),
+                           data={"model": "bogus", "candidates": ["pounce", "pounds"]},
+                           files={"file": ("a.wav", b"RIFF....WAVE", "audio/wav")})
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "unknown_model"
+
+
+def test_audio_neighbours_answers_from_the_gateway_s_table(schema):
+    """1.3's ``GET /v1/audio/neighbours``: no model, the shipped table."""
+    client, container, _spec = schema
+    token = _token(container, "neighbours")
+    response = client.get("/v1/audio/neighbours", headers=_bearer(token),
+                          params={"word": "Pounce", "limit": 3})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["word"], body["language"]) == ("pounce", "en")
+    assert len(body["neighbours"]) == 3 and "pounds" in body["neighbours"]
+    other = client.get("/v1/audio/neighbours", headers=_bearer(token),
+                       params={"word": "pounce", "language": "vi"}).json()
+    assert other["neighbours"] == []

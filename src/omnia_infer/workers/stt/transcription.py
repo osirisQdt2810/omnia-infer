@@ -3,13 +3,17 @@ that runs the model.
 
     RequestError        a request this worker refuses
     RecognitionRequest  what one request asks of a recogniser
+    ScoringRequest      what one ``POST /v1/audio/score`` asks: candidate transcripts (1.3)
+    CandidateScore      how likely one candidate is, as the model hears the clip (1.3)
     SpeechWorker        one model, loaded once, one transcription at a time; for a phoneme
-                        recogniser also the reference text's phonemes (D46)
+                        recogniser also the reference text's phonemes (D46); and the scores
+                        of candidate transcripts against one clip (1.3)
 """
 
 from __future__ import annotations
 
 import dataclasses
+import math
 import threading
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -25,8 +29,15 @@ VAD_MIN_SECONDS = 1.5
 FORMATS = ("json", "text", "verbose_json")
 #: What every recogniser decodes audio to: 16 kHz mono.
 SAMPLE_RATE = 16000
-#: The longest ``reference_text`` a request may send (characters).
+#: The longest ``reference_text`` a request may send (characters); a candidate transcript too.
 MAX_REFERENCE_CHARS = 1000
+#: The most candidate transcripts one ``POST /v1/audio/score`` may send.
+MAX_CANDIDATES = 16
+#: The longest clip a score is computed on: one Whisper window (seconds).
+MAX_SCORE_SECONDS = 30.0
+#: The probability a token is floored at before its log is taken: a decoder that gives a token
+#: no chance at all still scores a number, not minus infinity.
+PROBABILITY_FLOOR = 1e-10
 
 
 class RequestError(ValueError):
@@ -46,6 +57,37 @@ class RecognitionRequest:
     #: Voice-activity detection: on for clips of at least :data:`VAD_MIN_SECONDS`; a backend
     #: without VAD ignores it.
     vad: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class ScoringRequest:
+    """What one score asks of a recogniser (1.3): the candidate transcripts, each scored whole,
+    and the spoken language (None: the model detects it)."""
+
+    candidates: tuple[str, ...]
+    language: Optional[str]
+
+
+@dataclasses.dataclass(frozen=True)
+class CandidateScore:
+    """How likely the model finds one candidate transcript of a clip, teacher-forced: the mean
+    natural-log probability of its tokens (length-normalised, so a longer candidate is not
+    penalised for its length), and how many tokens that mean is over."""
+
+    text: str
+    logprob: float
+    tokens: int
+
+    @classmethod
+    def of(cls, text: str, probabilities: "list[float]") -> "CandidateScore":
+        """The score of ``text`` from its tokens' probabilities, each floored at
+        :data:`PROBABILITY_FLOOR`."""
+        logs = [math.log(max(float(p), PROBABILITY_FLOOR)) for p in probabilities]
+        mean = sum(logs) / len(logs) if logs else math.log(PROBABILITY_FLOOR)
+        return cls(text, round(mean, 4), len(logs))
+
+    def row(self) -> dict[str, Any]:
+        return {"text": self.text, "logprob": self.logprob, "tokens": self.tokens}
 
 
 class SpeechWorker:
@@ -108,6 +150,50 @@ class SpeechWorker:
             reply.update(self._phoneme_fields(response_format, recognition, reference_text,
                                               request.language or "en"))
         return response_format, reply
+
+    def score(self, form: MultipartForm) -> dict[str, Any]:
+        """The reply to one ``POST /v1/audio/score`` (1.3): each candidate's
+        :class:`CandidateScore` against the request's clip, in the order sent.
+
+        Raises:
+            RequestError: a model that cannot score, an empty file, no candidate or too many,
+                an empty or too long candidate, a clip over :data:`MAX_SCORE_SECONDS`, or audio
+                it cannot decode.
+        """
+        if not getattr(self.recogniser, "scores", False):
+            raise RequestError(f"the model {self.model_id!r} cannot score transcripts: only a "
+                               "Whisper model can")
+        audio = form.files.get("file", b"")
+        if not audio:
+            raise RequestError("no audio file in the request (the form field 'file')")
+        request = self._scoring_request(form)
+        samples = self.recogniser.decode(audio)
+        seconds = len(samples) / SAMPLE_RATE
+        if seconds > MAX_SCORE_SECONDS:
+            raise RequestError(f"the clip is {seconds:.1f} s long: a score is computed on at "
+                               f"most {MAX_SCORE_SECONDS:.0f} s")
+        with self._lock:
+            language, scores = self.recogniser.score(samples, request)
+        return {"model": self.model_id, "language": language, "duration": round(seconds, 2),
+                "scores": [score.row() for score in scores]}
+
+    def _scoring_request(self, form: MultipartForm) -> ScoringRequest:
+        """What ``form`` asks to score: ``candidates`` (or ``candidates[]``), repeated.
+
+        Raises:
+            RequestError: no candidate, too many, or one empty or too long.
+        """
+        candidates = tuple(c.strip() for c in form.all("candidates") + form.all("candidates[]"))
+        if not candidates:
+            raise RequestError("no candidate to score (the form field 'candidates', repeated)")
+        if len(candidates) > MAX_CANDIDATES:
+            raise RequestError(f"at most {MAX_CANDIDATES} candidates may be scored at once")
+        if not all(candidates):
+            raise RequestError("a candidate is empty")
+        if any(len(c) > MAX_REFERENCE_CHARS for c in candidates):
+            raise RequestError(f"a candidate is longer than {MAX_REFERENCE_CHARS} characters")
+        return ScoringRequest(candidates, self.language or (
+            "en" if self.english_only else (form.get("language") or None)))
 
     def _phoneme_fields(self, response_format: str, recognition: "Recognition",
                         reference_text: str, language: str) -> dict[str, Any]:

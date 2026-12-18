@@ -40,9 +40,10 @@ def test_python_m_runs_the_command():
     assert done.returncode == 0 and "usage: omnia-infer" in done.stdout
 
 
-def test_the_engine_locks_are_packaged():
+def test_the_engine_locks_and_the_sound_alike_table_are_packaged():
     assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == [
-        "inference/engines/locks/*/*.txt"]
+        "inference/engines/locks/*/*.txt", "server/services/data/*.tsv.gz",
+        "server/services/data/NOTICE.md"]
 
 
 @pytest.mark.parametrize("module", MODULES)

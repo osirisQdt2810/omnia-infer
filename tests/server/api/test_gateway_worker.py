@@ -42,6 +42,7 @@ def test_the_worker_serves_its_model_routes_and_health_and_relays_the_rest(tmp_p
     split = PathSplit.of(worker, relay=None)
     assert split.routes == {("POST", "/v1/chat/completions"), ("POST", "/v1/completions"),
                             ("POST", "/v1/embeddings"), ("POST", "/v1/audio/transcriptions"),
+                            ("POST", "/v1/audio/score"),
                             ("POST", "/v1/audio/speech"), ("POST", "/v1/images/generations"),
                             ("GET", "/health")}
 

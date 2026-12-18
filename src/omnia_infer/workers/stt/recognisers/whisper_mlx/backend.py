@@ -8,11 +8,17 @@ mlx-whisper decodes greedily and has no voice-activity detection: ``RecognitionR
 ignored, the previous window never conditions the next (``condition_on_previous_text=False``),
 and with word timestamps a silence longer than two seconds that looks like a hallucination is
 skipped. The words may differ from faster-whisper's; the reply's shape never does.
+
+Scoring (1.3) reuses the model ``transcribe`` loaded (mlx-whisper's ``ModelHolder``), encodes the
+clip once and teacher-forces each candidate through the decoder; each token's probability is
+taken over the text tokens only (below end-of-text), as openai-whisper's word alignment does and
+CTranslate2's ``align`` does for faster-whisper, so both engines score alike.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 from typing import Any, Mapping
 
 from omnia_infer.workers.stt.recognisers.base import (
@@ -21,7 +27,12 @@ from omnia_infer.workers.stt.recognisers.base import (
     register_recogniser,
 )
 from omnia_infer.workers.stt.transcript_rows import RecognisedInfo, RecognisedSegment
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.workers.stt.transcription import (
+    SAMPLE_RATE,
+    CandidateScore,
+    RecognitionRequest,
+    ScoringRequest,
+)
 
 #: With word timestamps: skip a silence longer than this (seconds) when it looks hallucinated.
 HALLUCINATION_SILENCE_SECONDS = 2.0
@@ -32,6 +43,7 @@ class MlxRecogniser(Recogniser):
     """One Whisper model on Metal through mlx-whisper, loaded and warmed up once."""
 
     accepts_prompt = True
+    scores = True
 
     def __init__(self, model_dir: str, *, cache_limit_mib: int = 256,
                  tables: Mapping[str, Any] | None = None) -> None:
@@ -88,6 +100,41 @@ class MlxRecogniser(Recogniser):
         segments = tuple(RecognisedSegment.from_dict(row) for row in result.get("segments") or ())
         return Recognition(segments, RecognisedInfo(str(result.get("language") or ""),
                                                     len(samples) / SAMPLE_RATE))
+
+    def score(self, samples: Any, request: ScoringRequest
+              ) -> tuple[str, tuple[CandidateScore, ...]]:
+        import mlx.core as mx
+        from mlx_whisper.audio import N_FRAMES, N_SAMPLES, log_mel_spectrogram, pad_or_trim
+        from mlx_whisper.decoding import detect_language
+        from mlx_whisper.tokenizer import get_tokenizer
+        from mlx_whisper.transcribe import ModelHolder
+
+        # transcribe()'s own dtype (fp16), so the model it already holds is the one scored.
+        model = ModelHolder.get_model(self.model_dir, mx.float16)
+        mel = log_mel_spectrogram(samples, n_mels=model.dims.n_mels, padding=N_SAMPLES)
+        segment = pad_or_trim(mel[:N_FRAMES], N_FRAMES, axis=-2).astype(mx.float16)
+        encoded = model.embed_audio(segment[None])
+        language = request.language
+        if language is None:
+            if model.is_multilingual:
+                probabilities = detect_language(model, encoded, get_tokenizer(
+                    True, num_languages=model.num_languages))[1][0]
+                language = max(probabilities, key=probabilities.get)
+            else:
+                language = "en"
+        tokenizer = get_tokenizer(model.is_multilingual, num_languages=model.num_languages,
+                                  language=language, task="transcribe")
+        start = len(tokenizer.sot_sequence)
+        scores = []
+        for text in request.candidates:
+            tokens = tokenizer.encode(" " + text)
+            sequence = [*tokenizer.sot_sequence, tokenizer.no_timestamps, *tokens]
+            logits = model.logits(mx.array(sequence)[None], encoded)[0]
+            rows = logits[start:start + len(tokens), :tokenizer.eot].astype(mx.float32)
+            logs = rows - mx.logsumexp(rows, axis=-1, keepdims=True)
+            picked = logs[mx.arange(len(tokens)), mx.array(tokens)]
+            scores.append(CandidateScore.of(text, [math.exp(float(v)) for v in picked.tolist()]))
+        return language, tuple(scores)
 
     def kwargs(self, request: RecognitionRequest) -> dict[str, Any]:
         """``request`` as ``mlx_whisper.transcribe``'s keywords: no beam size (greedy only),

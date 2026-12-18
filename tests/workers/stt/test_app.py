@@ -127,3 +127,28 @@ class TestPhonemes:
         assert (namespace.g2p, namespace.language) == ("auto", "en")
         with pytest.raises(SystemExit):
             app_module.parse_args(["--g2p", "gruut", *self._ARGV])
+
+
+class _FakeScoringWorker(_FakeWorker):
+    def score(self, form):
+        return {"model": "whisper-base", "scores": [{"text": c, "logprob": -1.0, "tokens": 1}
+                                                    for c in form.all("candidates")]}
+
+
+def test_the_score_route_reaches_the_worker_s_score_as_json():
+    request = httpx.Request("POST", "http://x/", data={"model": "whisper-base",
+                                                       "candidates": ["pounce", "pounds"]},
+                            files={"file": ("a.wav", b"RIFF....WAVE", "audio/wav")})
+    app = SpeechApp(_FakeScoringWorker())
+
+    status, payload, content_type = app.handle(
+        "POST", "/v1/audio/score", {"content-type": request.headers["content-type"]},
+        request.read())
+
+    assert (status, content_type) == (200, "application/json")
+    assert b'"pounds"' in payload and b'"pounce"' in payload
+
+
+def test_another_route_is_refused():
+    with pytest.raises(WorkerRequestError, match="no route"):
+        SpeechApp(_FakeWorker()).handle("POST", "/v1/audio/speech", {}, b"")
