@@ -3265,8 +3265,8 @@ folder, the model's id, the port, then the engine's own flags), and passes the v
 venv copies no `core/registry.py`, so the registry is a plain mapping with a decorator. *For:*
 a new runtime is one recogniser and one engine, with no switch to edit; model-specific options
 stay out of the engines' `Options` (which keep only where the weights are). *Against:* the
-recogniser modules cannot carry their key's name when they import the package of that name
-(N3): `whisper_ct2.py` is `faster_whisper`, `whisper_mlx.py` is `mlx_whisper`. *Rejected:* a
+recogniser packages cannot carry their key's name when they import the package of that name
+(N3): `whisper_ct2/` is `faster_whisper`, `whisper_mlx/` is `mlx_whisper`. *Rejected:* a
 worker package per runtime (five copies of the HTTP front and the reply), and engine-specific
 flags for every model option (the command line would grow with each model).
 

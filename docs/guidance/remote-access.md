@@ -43,8 +43,6 @@ one off without affecting the others:
 To give each client a fair turn, limits and a list of models: [sharing one server
 fairly](sharing.md).
 
-`python -m scripts.server.generate_auth_token` does the same, as `<name>`, `--list` and `--revoke <name>`.
-
 A revoked token stops working on its next request, with no restart. After ten wrong tokens within
 ten minutes, the address that sent them is locked out for fifteen minutes.
 

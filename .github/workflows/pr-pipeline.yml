@@ -190,6 +190,11 @@ jobs:
         id: native
         shell: bash
         run: python -m scripts.ci.native toolchains --os ${{ matrix.os }} --modules "$MODULES"
+      - name: Keep the pip cache folder
+        # setup-python's post step saves the pip cache and fails on Windows when the folder does
+        # not exist, which happens when no native module is selected (nothing was installed).
+        shell: bash
+        run: mkdir -p "$(python -m pip cache dir)"
       - name: Install
         if: steps.native.outputs.any == 'true'
         run: pip install -e ".[dev,kv]"
