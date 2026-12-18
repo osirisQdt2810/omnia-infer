@@ -18,11 +18,10 @@ from tests.architecture.source_tree import SourceTree, stdlib, synthetic_tree
 TREE = SourceTree()
 #: Names that say nothing about what a package or module is responsible for (N5).
 GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "lib", "shared"})
-#: ``base.py`` is only for the ABCs a package's extensions subclass (N5).
+#: ``base.py`` is only for the ABCs a package's implementations subclass, where no name for the
+#: concept fits (N1 forbids ``engines/engine.py``); elsewhere the module names it (N5).
 BASE_ALLOWED = frozenset({("inference", "engines"), ("inference", "serving", "routing"),
-                          ("server", "bootstrap", "commands"), ("server", "bootstrap", "gateway"),
-                          ("server", "bootstrap", "gateway", "implementations"),
-                          ("workers", "stt", "recognisers"), ("workers", "stt", "phonemes")})
+                          ("workers", "stt", "recognisers")})
 #: The longest a ``__main__.py`` shim may be (N4).
 MAX_MAIN_LINES = 10
 #: Registry keys whose module cannot carry the key's own name (N6), and why.
@@ -116,7 +115,8 @@ def grab_bags(tree: SourceTree) -> list[str]:
     bad = [f"{m.rel}: a grab-bag name" for m in tree.modules if m.name in GRAB_BAGS]
     bad += [f"{p.relative_to(tree.root)}/: a grab-bag name" for p in tree.packages
             if p.name in GRAB_BAGS]
-    bad += [f"{m.rel}: base.py is only for the ABCs a package's extensions subclass"
+    bad += [f"{m.rel}: base.py is only for the ABCs a package's implementations subclass, "
+            "where no name for the concept fits"
             for m in tree.modules if m.name == "base" and m.package_parts not in BASE_ALLOWED]
     return bad
 

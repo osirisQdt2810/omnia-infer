@@ -14,6 +14,7 @@ paths = [
     "contracts/**",
     "tests/contracts/test_gateway_*",
     "tests/server/bootstrap/gateway/**",
+    "tests/server/bootstrap/gateway_workers/**",
     "tests/fakes/**",
     "tests/helpers.py",
     "scripts/build/gateway_worker.py",

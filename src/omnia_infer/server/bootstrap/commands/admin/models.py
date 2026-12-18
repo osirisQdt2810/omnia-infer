@@ -8,7 +8,7 @@ import argparse
 import asyncio
 
 from omnia_infer.server.bootstrap.commands.admin.home_write import JobWait, WriteLock
-from omnia_infer.server.bootstrap.commands.base import Command, Failure
+from omnia_infer.server.bootstrap.commands.subcommand import Command, Failure
 
 
 class ModelsCommand(Command):

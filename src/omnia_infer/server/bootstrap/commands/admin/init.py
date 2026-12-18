@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 
 from omnia_infer.server.bootstrap.commands.admin.home_write import WriteLock
-from omnia_infer.server.bootstrap.commands.base import Command, Failure
+from omnia_infer.server.bootstrap.commands.subcommand import Command, Failure
 
 
 class InitCommand(Command):

@@ -108,6 +108,11 @@ class Module:
                     if isinstance(child, ast.stmt):
                         self._collect([child], where, found)
 
+    @cached_property
+    def classes(self) -> list[ast.ClassDef]:
+        """The classes defined at the module's top level."""
+        return [node for node in self.tree.body if isinstance(node, ast.ClassDef)]
+
     def omnia_imports(self, *wheres: str) -> list[str]:
         """Every ``omnia_infer`` dotted name this module imports, at the given places (all
         when none are given)."""
@@ -122,6 +127,30 @@ class Module:
 def _is_type_checking(test: ast.expr) -> bool:
     return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
         isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING")
+
+
+def last_name(node: ast.expr) -> str:
+    """The last name of a base or decorator expression (``abc.ABC`` → ``ABC``)."""
+    if isinstance(node, ast.Subscript):
+        node = node.value
+    if isinstance(node, ast.Call):
+        node = node.func
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return node.id if isinstance(node, ast.Name) else ""
+
+
+def is_abstract(node: ast.ClassDef) -> bool:
+    """An ``ABC`` subclass, an ``ABCMeta`` class or one with an abstract method; never a
+    ``Protocol`` (structural: nothing implements it by subclassing)."""
+    bases = {last_name(base) for base in node.bases}
+    if "Protocol" in bases:
+        return False
+    if "ABC" in bases or any(last_name(k.value) == "ABCMeta" for k in node.keywords):
+        return True
+    return any(last_name(decorator) == "abstractmethod"
+               for item in node.body if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+               for decorator in item.decorator_list)
 
 
 def root_name() -> str:
@@ -177,6 +206,13 @@ class SourceTree:
             if target.startswith(prefix) or target == root_name():
                 found.append(target)
         return found
+
+    def contracts(self, package: Path) -> dict[str, Module]:
+        """The abstract classes the modules directly in ``package`` define, by name, and the
+        module defining each."""
+        modules, _ = self.children(package)
+        return {node.name: module for module in modules for node in module.classes
+                if is_abstract(node)}
 
     def importers_of(self, target: Module) -> list[Module]:
         """Every module that imports ``target`` (by its dotted name, or a name from it)."""

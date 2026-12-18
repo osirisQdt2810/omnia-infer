@@ -29,8 +29,8 @@ from typing import Optional
 
 from omnia_infer.inference.engines.kv import ZmtpPublisher
 from omnia_infer.inference.serving.routing.request import RouteRequest
-from omnia_infer.server.bootstrap.commands.base import Command
 from omnia_infer.server.bootstrap.commands.node.fake_cache import FakePrefixCache
+from omnia_infer.server.bootstrap.commands.subcommand import Command
 
 #: The KV cache one request takes, as a share: the gauge follows the requests held.
 _KV_PER_REQUEST = 1 / 16

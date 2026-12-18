@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Mapping, Optional, Sequence, Union
 
-from omnia_infer.server.bootstrap.commands.base import USAGE, Command, Failure
+from omnia_infer.server.bootstrap.commands.subcommand import USAGE, Command, Failure
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout

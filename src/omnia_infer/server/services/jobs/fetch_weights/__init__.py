@@ -1,0 +1,8 @@
+"""The fetch-weights step: a model's pinned assets (fetch only).
+
+    step.py  FetchWeightsStep
+"""
+
+from omnia_infer.server.services.jobs.fetch_weights.step import FetchWeightsStep
+
+__all__ = ["FetchWeightsStep"]

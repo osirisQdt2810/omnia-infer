@@ -2,8 +2,8 @@
 and log.
 
     tree.py           ProcessTree (ABC) + ``for_platform()``: the interface a Worker uses
-    posix_group.py    PosixProcessGroup: Linux and macOS, a process group of its own
-    windows_job.py    WindowsJob, JobApi: a job object that kills its processes when closed
+    posix_group/      PosixProcessGroup: Linux and macOS, a process group of its own
+    windows_job/      WindowsJob, JobApi: a job object that kills its processes when closed
     loopback_port.py  LoopbackPort: whether a port is free, and waiting for one to answer
     library_path.py   LibraryPath: prepending runtime library folders to a child's environment
     output.py         FailureOutput, RunLog: what a run printed, and why it failed
