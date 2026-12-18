@@ -1,7 +1,7 @@
 # Installed from Omnia
 
 Omnia can install omnia-infer on the computer that runs Anki, start it, and connect to it, so that
-its AI features work without a cloud account. It does this from **AI settings → Native runtimes**
+its AI features work without a cloud account. It does this from **AI settings → Local models**
 in Omnia; Omnia's own guide shows the buttons. This page says what omnia-infer does in such an
 install.
 
