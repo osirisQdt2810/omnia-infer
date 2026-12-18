@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 
-from omnia_infer.server.bootstrap.commands.base import Command
+from omnia_infer.server.bootstrap.commands.subcommand import Command
 
 
 class EnginesCommand(Command):

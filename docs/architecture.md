@@ -356,7 +356,7 @@ directly. The split is an interface, not a deployment requirement.
 ### 5.2 The agent contract
 
 The contract is defined once, as data classes and an abstract `NodeAgent` interface, in
-`inference/agents/` (since 0.11.0: `messages.py`, `node.py`, `local.py`). It sits beside the
+`inference/agents/` (since 0.11.0: `messages.py`, `node.py`, `local/`). It sits beside the
 engines it reads, in the layer below serving, rather than beside the client contract: the
 package root already holds its six subpackages, and the vendored `omnia_infer.client`, which
 Omnia copies, must stay small. The messages are frozen dataclasses of plain values that the
@@ -956,7 +956,7 @@ section 5.2).
 starts N native workers (`native/go/gateway-worker`, Go's standard library only) in place of N
 `omnia-infer gateway` processes, through `PROCESS.md`'s argv, environment and exit codes, with
 no wire change. `MultiProcessGateway` depends only on one abstraction,
-`GatewayWorker` (`server/bootstrap/gateway/implementations/`): start, health, stop and recycle
+`GatewayWorker` (`server/bootstrap/gateway_workers/`): start, health, stop and recycle
 are `PROCESS.md`'s, run alike by the fleet over the channel, so an implementation says only what
 runs (its executable) and whether it can run here (`prepare`). `PythonGatewayWorker` is
 omnia-infer's own; `GoGatewayWorker` is the pinned binary of this platform and this exact

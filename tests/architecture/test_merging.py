@@ -24,10 +24,9 @@ EXEMPT = {
     "inference/catalog/entries/*.py": "catalog entry data, one module per kind",
     "inference/engines/*/*.py": "an engine, one module each",
     "devices/probes/*.py": "a device probe, one module each",
-    "server/bootstrap/commands/*.py": "a command, one module each",
-    "server/bootstrap/commands/admin/*.py": "an admin command, one module each",
+    "server/bootstrap/commands/*/*.py": "a command, one module each",
     "server/api/routes/*/*.py": "a router, one module each",
-    "server/services/jobs/*.py": "a job step, one module each",
+    "server/services/jobs/*/step.py": "a job step, one module each",
     "inference/serving/routing/*/*.py": "a router filter, scorer or picker, one module each",
     "workers/*/pins.py": "a worker's pin table, generated from the manifest (D39)",
 }

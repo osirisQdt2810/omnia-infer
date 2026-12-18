@@ -19,7 +19,7 @@ TREE = SourceTree()
 #: The hot path and the control loops: one event loop each, no threads.
 ONE_LOOP = ("server/api/", "server/services/", "inference/serving/", "inference/agents/",
             "inference/bench/", "server/bootstrap/listener.py", "server/bootstrap/gateway/",
-            "server/bootstrap/commands/node/gateway.py")
+            "server/bootstrap/gateway_workers/", "server/bootstrap/commands/node/gateway.py")
 #: Modules that start threads or pools of their own.
 THREADED = frozenset({"threading", "_thread", "concurrent", "multiprocessing"})
 #: The one exception, and why: CPU-bound Python (rendering a chat template, tokenising) goes to

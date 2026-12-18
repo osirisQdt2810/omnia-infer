@@ -24,7 +24,7 @@ from omnia_infer.server.bootstrap.commands.node.gateway import (
     GatewayWorkerProcess,
 )
 from omnia_infer.server.bootstrap.gateway import GatewayWorkerSpec, SharedListener
-from omnia_infer.server.bootstrap.gateway.implementations import GatewayWorkerSelector
+from omnia_infer.server.bootstrap.gateway_workers import GatewayWorkerSelector
 from omnia_infer.server.bootstrap.listener import SideListener
 from omnia_infer.server.services.agent_control import AgentControl, RunSecret
 from omnia_infer.server.services.gateway import GatewayChannel

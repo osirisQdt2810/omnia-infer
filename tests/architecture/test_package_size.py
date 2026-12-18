@@ -13,7 +13,7 @@ import ast
 
 import pytest
 
-from tests.architecture.source_tree import SourceTree, synthetic_tree
+from tests.architecture.source_tree import SourceTree, last_name, synthetic_tree
 
 TREE = SourceTree()
 #: S1: the most modules a package may hold; ``__init__.py`` is not counted, ``__main__.py`` is.
@@ -22,7 +22,8 @@ MAX_MODULES = 7
 MAX_SUBPACKAGES = 6
 #: S3: the most package levels below ``omnia_infer/``.
 MAX_DEPTH = 4
-#: S5: leaf packages that may hold one module, as one member of a family mirroring a fixed axis.
+#: S5: leaf packages that may hold one module, as one member of a family mirroring a fixed axis
+#: (an implementation of its parent's contract is one too, found by ``_implements_parent``).
 LONE_MODULE_PACKAGES = frozenset({("inference", "engines", "embeddings"),
                                   ("inference", "engines", "image")})
 #: S6: packages that only group subpackages.
@@ -63,10 +64,18 @@ def lone_modules(tree: SourceTree) -> list[str]:
     for package in tree.packages:
         modules, subpackages = tree.children(package)
         if not subpackages and len(modules) == 1 \
-                and tree.package_parts(package) not in LONE_MODULE_PACKAGES:
+                and tree.package_parts(package) not in LONE_MODULE_PACKAGES \
+                and not _implements_parent(tree, package, modules[0]):
             bad.append(f"{_rel(tree, package)}: a leaf package with one module; merge it into "
                        "its parent, or list it as one of a family mirroring a fixed axis")
     return bad
+
+
+def _implements_parent(tree: SourceTree, package, module) -> bool:
+    """``module`` subclasses an abstract class of its package's parent: the package is one
+    implementation of that contract (I1, ``test_implementations.py``)."""
+    contracts = tree.contracts(package.parent)
+    return any(last_name(base) in contracts for node in module.classes for base in node.bases)
 
 
 # --- S6, S7 ------------------------------------------------------------------------------------
@@ -132,7 +141,10 @@ _VIOLATIONS = {
     "S1/S2": _crowded(),
     "S3": {"__init__.py": "", **{"/".join("abcde"[:n]) + "/__init__.py": "" for n in
                                  range(1, 6)}},
-    "S5": {"__init__.py": "", "x/__init__.py": "", "x/only.py": ""},
+    "S5": {"__init__.py": "", "x/__init__.py": "", "x/only.py": "",
+           "y/__init__.py": "", "y/contract.py": "import abc\nclass Base(abc.ABC): ...\n",
+           "y/impl/__init__.py": "", "y/impl/one.py": "class One(Base): ...\n",
+           "y/plain/__init__.py": "", "y/plain/one.py": "class Plain: ...\n"},
     "S6/S7": {"__init__.py": '"""root: x/ inference/ server/"""\nimport os\n',
               "x/__init__.py": '"""x: lists nothing"""\n', "x/a.py": "",
               "inference/__init__.py": '"""inference: m.py"""\n', "inference/m.py": "",
@@ -140,7 +152,7 @@ _VIOLATIONS = {
     "S8": {"__init__.py": '"""root"""\n__all__ = []\n', "a.py": '__all__ = ["A"]\n',
            "b.py": "A = 1\n"},
 }
-_EXPECTED_HITS = {"S1/S2": 2, "S3": 1, "S5": 1, "S6/S7": 5, "S8": 1}
+_EXPECTED_HITS = {"S1/S2": 2, "S3": 1, "S5": 2, "S6/S7": 5, "S8": 1}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

@@ -82,7 +82,7 @@ def test_a_command_limited_to_an_os_runs_only_there(repo):
 
 @pytest.mark.parametrize("changed, affected", [
     (["native/rust/kv-keys/src/lib.rs"], ["native/rust/kv-keys"]),
-    (["src/omnia_infer/core/kv_keys/rust.py"], ["native/rust/kv-keys"]),
+    (["src/omnia_infer/core/kv_keys/rust/binding.py"], ["native/rust/kv-keys"]),
     (["extensions/vllm/src/x.py"], ["extensions/kernels", "extensions/mlx"]),
     (["native/go/worker/ci.toml"], ["native/go/worker"]),
     (["README.md", "src/omnia_infer/cli.py"], []),

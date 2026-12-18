@@ -1,5 +1,7 @@
-"""The processes a node runs under the gateway, each a subcommand of its own.
+"""The processes a node runs, each a subcommand of its own: the gateway, and those under it.
 
+    serve.py        ServeCommand, DEFAULT_PORT: ``serve``, the gateway over this home's
+                    installed models
     agent.py        AgentCommand, AgentProcess: ``agent``, one node agent process
                     (``serve --agents per-gpu`` starts one per GPU and one for the CPU)
     fake_engine.py  FakeEngineCommand, FakeEngineServer: ``fake-engine``, an engine with no
@@ -20,6 +22,7 @@ from omnia_infer.server.bootstrap.commands.node.gateway import (
     GatewayCommand,
     GatewayWorkerProcess,
 )
+from omnia_infer.server.bootstrap.commands.node.serve import DEFAULT_PORT, ServeCommand
 
-__all__ = ["AgentCommand", "AgentProcess", "FakeEngineCommand", "FakeEngineServer",
-           "FakePrefixCache", "GatewayCommand", "GatewayWorkerProcess"]
+__all__ = ["DEFAULT_PORT", "AgentCommand", "AgentProcess", "FakeEngineCommand", "FakeEngineServer",
+           "FakePrefixCache", "GatewayCommand", "GatewayWorkerProcess", "ServeCommand"]

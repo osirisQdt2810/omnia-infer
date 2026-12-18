@@ -29,7 +29,7 @@ from typing import Optional, Sequence
 
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.server.bootstrap.commands import COMMANDS, Command
-from omnia_infer.server.bootstrap.commands.base import Failure
+from omnia_infer.server.bootstrap.commands.subcommand import Failure
 
 
 class JsonErrorParser(argparse.ArgumentParser):

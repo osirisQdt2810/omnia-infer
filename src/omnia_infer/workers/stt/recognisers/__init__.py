@@ -1,14 +1,16 @@
 """The speech backends: one :class:`Recogniser` subclass per speech engine, registered under the
 engine's own name, which the worker's ``--engine`` picks (D45).
 
-    base.py         Recogniser (the ABC), Recognition, RecognisedPhoneme, RECOGNISERS,
-                    register_recogniser
-    whisper_ct2.py  FasterWhisperRecogniser: ``faster_whisper``, Whisper on CTranslate2
-    whisper_mlx.py  MlxRecogniser: ``mlx_whisper``, Whisper on Apple silicon's GPU (0.20)
-    parakeet.py     ParakeetMlxRecogniser: ``parakeet_mlx``, Parakeet TDT on Apple's GPU (1.2)
-    sherpa.py       SherpaOnnxRecogniser: ``sherpa_onnx``, Parakeet TDT int8 and Moonshine on a
-                    CPU (1.2)
-    wav2vec2.py     Wav2Vec2PhonemeRecogniser: ``wav2vec2_onnx``, phonemes on a CPU (1.2, D46)
+    base.py       Recogniser (the ABC), Recognition, RecognisedPhoneme, RECOGNISERS,
+                  register_recogniser
+    whisper_ct2/  FasterWhisperRecogniser: ``faster_whisper``, Whisper on CTranslate2
+    whisper_mlx/  MlxRecogniser: ``mlx_whisper``, Whisper on Apple silicon's GPU (0.20)
+    parakeet/     ParakeetMlxRecogniser: ``parakeet_mlx``, Parakeet TDT on Apple's GPU (1.2)
+    sherpa/       SherpaOnnxRecogniser: ``sherpa_onnx``, Parakeet TDT int8 and Moonshine on a
+                  CPU (1.2)
+    wav2vec2/     Wav2Vec2PhonemeRecogniser: ``wav2vec2_onnx``, phonemes on a CPU (1.2, D46)
+
+Each backend is a subpackage of its own, its module ``backend.py``.
 
 Importing the package registers every backend; each imports its runtime's packages inside its
 methods only, so any engine's env can import all of them.

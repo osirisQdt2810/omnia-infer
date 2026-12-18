@@ -209,7 +209,8 @@ def local_agent_outside_the_coordinator(tree: SourceTree) -> list[str]:
             for m in tree.modules
             if not m.rel.as_posix().startswith(LOCAL_AGENT_BUILDERS)
             for imp in m.imports for target in imp.targets
-            if target.endswith(".LocalAgent") or target == local]
+            if target.endswith(".LocalAgent") or target == local
+            or target.startswith(local + ".")]
 
 
 # --- L13 ---------------------------------------------------------------------------------------

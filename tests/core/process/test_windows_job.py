@@ -19,7 +19,7 @@ import time
 import pytest
 
 from omnia_infer.core.process import WindowsJob
-from omnia_infer.core.process import windows_job as windows_module
+from omnia_infer.core.process.windows_job import job_object as windows_module
 from tests.helpers import windows_only
 
 

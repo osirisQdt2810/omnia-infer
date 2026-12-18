@@ -569,7 +569,7 @@ version = "1.2.0"
 platforms = ["macos-arm64"]
 bundle = "omnia-infer-1.2.0-macos-arm64"
 path = "bin/gateway-worker-1.2.0-darwin-arm64"
-used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
+used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.2.0-linux-amd64"
@@ -580,7 +580,7 @@ version = "1.2.0"
 platforms = ["linux-x86_64"]
 bundle = "omnia-infer-1.2.0-linux-x86_64"
 path = "bin/gateway-worker-1.2.0-linux-amd64"
-used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
+used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.2.0-windows-amd64"
@@ -591,7 +591,7 @@ version = "1.2.0"
 platforms = ["windows-x86_64"]
 bundle = "omnia-infer-1.2.0-windows-x86_64"
 path = "bin/gateway-worker-1.2.0-windows-amd64.exe"
-used_by = ["module:omnia_infer.server.bootstrap.gateway.implementations.go", "ci:native"]
+used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
 # Built from this repository by scripts/build/wheels.py (reproducible: the size and sha256 are

@@ -133,13 +133,13 @@ src/omnia_infer/
 │   ├── home/              resolver, layout, lock, tables/ (document, devices, models, routing,
 │   │                      cluster: one store per [table]), hand_models, tenants ([tenants]: who
 │   │                      shares the server, on what terms)
-│   ├── process/           tree, posix_group, windows_job, loopback_port, library_path, output
+│   ├── process/           tree, loopback_port, library_path, output; posix_group/ windows_job/
 │   ├── telemetry/         instruments, exposition (MetricRegistry: Prometheus text),
 │   │                      request_context (X-Request-Id), log_format (text / JSON lines),
 │   │                      merge (MergedExposition: several processes' /metrics as one)
-│   ├── kv_keys/           contract (KvKeys, the ABC), chain, index, keyer, pure (PythonKvKeys, the
-│   │                      oracle), rust (RustKvKeys, the wheel), selector (OMNIA_INFER_KV_KEYS;
-│   │                      D43)
+│   ├── kv_keys/           contract (KvKeys, the ABC), chain, selector (OMNIA_INFER_KV_KEYS; D43);
+│   │                      pure/ (PythonKvKeys, the oracle: oracle, index, keyer), rust/
+│   │                      (RustKvKeys, the wheel)
 │   └── deps/              manifest, impact, render, checks: deploy/deps/manifest.toml read
 │                          strictly, what a pin reaches, the generated pins modules, the
 │                          offline checks (D39; a repository tool, see Dependencies)
@@ -159,7 +159,7 @@ src/omnia_infer/
 │   ├── catalog/           L2 · models; entries/ (data; weights generated, D39); offer/ (what
 │   │                      this server offers)
 │   ├── agents/            L2 · the node-agent seam: messages (wire-ready values), node
-│   │                      (NodeAgent), supervisor (SupervisingAgent), local (LocalAgent: this
+│   │                      (NodeAgent), supervisor (SupervisingAgent), local/ (LocalAgent: this
 │   │                      machine, in-process), protocol (the agent protocol v1), kv_relay
 │   │                      (KvRelay: its engines' KV events, keyed and relayed);
 │   │                      coordinator/ (directory, session, run, remote, fleet,
@@ -198,11 +198,12 @@ src/omnia_infer/
 │   │                      and routes/admin/ (one router per resource; control.py holds the
 │   │                      operator's views: status, routes, nodes)
 │   └── bootstrap/         L6 · container, runner, listener (one more app on a socket of its
-│                          own, with TLS); gateway/ (base: Gateway; single, multi: its two
-│                          shapes; fleet: the workers' lifecycle; handoff: the shared socket);
-│                          commands/ (base, serve, tokens, devices, openapi, bench; admin/:
-│                          init, models, engines, home_write; node/: agent, gateway,
-│                          fake_engine, fake_cache)
+│                          own, with TLS); gateway/ (shape: Gateway; single/, multi/: its
+│                          two shapes; fleet: the workers' lifecycle; handoff: the shared
+│                          socket); gateway_workers/ (worker: GatewayWorker; selector;
+│                          python/, go/); commands/ (subcommand, COMMANDS; admin/: init, models,
+│                          engines, home_write; node/: serve, agent, gateway, fake_engine,
+│                          fake_cache; tools/: tokens, devices, openapi, bench, deps)
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
                            each a runnable package (__main__.py → app.main())
 ```
@@ -228,14 +229,18 @@ tree, that it reports a planted violation):
   package uses a stdlib name, or the name of a third-party package it or a sibling imports; no
   `*_main.py` — a runnable package has a `__main__.py` shim of at most 10 lines calling
   `main()`, and only a `__main__.py` runs as `__main__`; no grab bags (`utils`, `helpers`,
-  `misc`, `common`, `lib`, `shared`), and `base.py` only for the ABCs a package's extensions
-  subclass; a registered extension's module is named after its key (`engines/text/llamacpp.py`
-  for `"llamacpp"`, `commands/serve.py` for `serve`; `tts/viettts.py` for `"viet_tts"` and
-  `commands/tokens.py` for `token` are the two forced exceptions).
+  `misc`, `common`, `lib`, `shared`); the module holding the ABCs a package's implementations
+  subclass is named after the concept (`gateway/shape.py`, `commands/subcommand.py`,
+  `phonemes/phonemizer.py`), and `base.py` only where no such name fits (N1 forbids
+  `engines/engine.py`); a registered extension's module is named after its key
+  (`engines/text/llamacpp.py` for `"llamacpp"`, `commands/node/serve.py` for `serve`;
+  `tts/viettts.py` for `"viet_tts"` and `commands/tools/tokens.py` for `token` are the two forced
+  exceptions).
 - **Size** (`test_package_size.py`, `test_module_length.py`). At most 7 modules per package
   (`__main__.py` counts, `__init__.py` does not) and 6 subpackages; at most 4 package levels
   below `omnia_infer/`; at most 600 lines per module; a leaf package holds a single module only
-  as one of a family mirroring a fixed axis (`inference/engines/{embeddings,image}`); the
+  as one of a family mirroring a fixed axis (`inference/engines/{embeddings,image}`, or an
+  implementation of its parent's contract, below); the
   grouping packages (`inference/`, `server/`, `server/api/routes/`) hold only subpackages; every
   `__init__.py` has a docstring listing its modules and re-exports its public names in
   `__all__` — except the root, `core/`, `server/bootstrap/`, `server/services/`, `workers/` and
@@ -247,6 +252,17 @@ tree, that it reports a planted violation):
   picker) and catalog data are exempt. Value objects,
   exceptions and small helpers of one family share the family's module, an exception beside
   the code that raises it; a module holding several public classes names them in its docstring.
+- **Implementations** (`test_implementations.py`, I1; Omnia's R17). A package that defines an
+  interface (an ABC, found by what it is, whatever its module is called) holds only that
+  contract, its registry and the modules its implementations share. Every implementation is a
+  subpackage of its own, even a small one: its `__init__.py` exports the class, its private
+  modules sit inside (`core/kv_keys/pure/`, `server/bootstrap/gateway/single/`,
+  `server/services/jobs/calibrate/`, `workers/stt/recognisers/parakeet/`). Where the depth and
+  size limits leave no room for that, the implementations sit in family packages beside the
+  contract, one module each and no contract of their own
+  (`server/bootstrap/commands/{admin,node,tools}/`, `inference/engines/text/`,
+  `inference/serving/routing/filters/`). A subclass that other classes subclass in turn is
+  shared and may stay beside the contract; a `Protocol` is no contract here.
 - **Layers** (`test_layers.py`). `core` → `devices` →
   `inference.engines`/`inference.catalog`/`inference.agents` →
   `inference.install`/`inference.serving` → `server.services` → `server.api` →
@@ -641,7 +657,7 @@ scripts/contracts/record_gateway_http.py`), review the diff, and make the Go wor
 same PR. Bumping the Go toolchain or changing the worker's code changes its binaries: `python
 scripts/build/gateway_worker.py --print <version>` gives the rows' new sizes and sha256s. On the
 Python side the gateway knows a worker only as a `GatewayWorker`
-(`server/bootstrap/gateway/implementations/`): another implementation is one subclass (its
+(`server/bootstrap/gateway_workers/`): another implementation is one subclass (its
 executable, and `prepare` if it must be fetched) plus one branch in `GatewayWorkerSelector`.
 
 ## Releasing
