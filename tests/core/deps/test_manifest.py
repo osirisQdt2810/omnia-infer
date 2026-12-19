@@ -282,10 +282,10 @@ def test_this_repository_s_kits_hold_the_gateway_worker_and_our_wheels():
     kits = {row.platform: [member.id for member in manifest.members(row.id)]
             for row in manifest.of_kind(BundleRow)}
 
-    assert kits == {"linux-x86_64": ["gateway-worker-1.4.0-linux-amd64", "omnia-ext-vllm"],
-                    "macos-arm64": ["gateway-worker-1.4.0-darwin-arm64", "omnia-ext-mlx",
+    assert kits == {"linux-x86_64": ["gateway-worker-1.5.0-linux-amd64", "omnia-ext-vllm"],
+                    "macos-arm64": ["gateway-worker-1.5.0-darwin-arm64", "omnia-ext-mlx",
                                     "omnia-kernels"],
-                    "windows-x86_64": ["gateway-worker-1.4.0-windows-amd64"]}
+                    "windows-x86_64": ["gateway-worker-1.5.0-windows-amd64"]}
 
 
 def test_our_wheel_installed_through_an_extra_is_published():

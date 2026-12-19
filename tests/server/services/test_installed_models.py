@@ -254,6 +254,7 @@ class TestListing:
         installed, _manager, _factory = _installed(tmp_path)
         [model] = installed.listing()
         assert model.capabilities == installed.catalog.get(QWEN).capabilities == ()
+        assert model.stream_languages == ()
 
     def test_a_kind_filters_it(self, tmp_path):
         installed, _manager, _factory = _installed(tmp_path)

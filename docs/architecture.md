@@ -2209,6 +2209,7 @@ contract. Version numbers are indicative.
 | **1.2 Speech models** (shipped in 1.2.0: Parakeet TDT v2 and v3, Distil-Whisper large-v3, medium.en and small.en, Moonshine tiny and base, and a wav2vec2 sounds recogniser, on a Mac first, D45; phonemes and `reference_text` in the transcription API, `capabilities` on every listing row, D46; a Mac's GPU placement sees the machine's real memory use, D47. Departures: Canary-1B-flash is not offered (no public int8 export runs on sherpa-onnx); the smaller gruut-trained sounds model was measured and left out (60% phoneme error against 40%, the same memory); the new engines build for macOS on Apple silicon only; long audio is cut at its quietest 20 ms by a numpy splitter rather than a pinned Silero VAD) | `parakeet_mlx`, `sherpa_onnx` and `wav2vec2_onnx` engines behind the `Recogniser` ABC; espeak-ng and CMU-dictionary G2P; `scripts/bench/stt_models.py` with `--check-fit` | every variant's declared need is at or above its measured peak footprint (section 6.5, "Speech models on a Mac, measured"), and each fits both a 16 GB and an 8 GB Mac's budget |
 | **1.3 Hearing hints** (shipped in 1.3.0: `POST /v1/audio/score` and the `score` capability, D48, on both Whisper engines; `GET /v1/audio/neighbours` from a CMUdict and wordfreq table, D48. Departures: neighbours ranked by closeness tier before frequency; English only) | a `Recogniser.score` on faster-whisper and mlx-whisper; `scripts/build/sound_alikes.py` and its table | a TTS "pounce" scored against "pounce" and "pounds" on a Mac's runtime; the table reproduced byte for byte from its sources |
 | **1.4 Sounds score** (shipped in 1.4.0: `POST /v1/audio/score` on the wav2vec2 sounds recogniser, the `score` capability on its row, `heard` and per-row `phonemes` in the reply, D49) | a `Recogniser.score_sounds` on `wav2vec2_onnx`, `CtcAlignment` and `PhonemeTokens` | a learner's "pounce" that every Whisper model wrote "Pounds" scores "pounce" above "pounds" on a Mac's runtime |
+| **1.5 Live transcription** (shipped in 1.5.0: `WebSocket /v1/audio/stream`, the `stream` capability with `stream_languages`, `language_unsupported`, the `nemo` engine and Nemotron Speech Streaming on CUDA, D50. Departures: on a Mac the cache-aware decoder lost to decoding the utterance again (Metal's local attention is slow), so `auto` redecodes there; no model streams Vietnamese; the `nemo` engine builds for Linux with CUDA only) | a `Streamer` per utterance in the speech worker (`RedecodeStreamer`, `NemoCacheAwareStreamer`, `ParakeetMlxStreamer`), `StreamSessions` on the worker, `TranscriptStreamSession` and `SocketGuard` on the gateway, a WebSocket tunnel in the Go worker, `scripts/bench/stt_streaming.py` | the first partial within 0.5 s of the first audio and the final within 0.3 s of `finish` on a Mac's runtime, at the whole pass's word error rate |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -3359,6 +3360,41 @@ favours a longer candidate slightly. *Rejected:* a new endpoint (the request and
 score's, and the Scoring model already picks the scorer); Viterbi best-path alone (one alignment's
 probability is noisier on short clips than the sum); scoring under the English mask (a candidate's
 symbol outside the mask would score at the floor).
+
+**D50. Live transcription: a WebSocket, a streamer per utterance, a final pass (1.5).** A
+spoken question should show its words while it is spoken, then be corrected once it ends. So
+`WebSocket /v1/audio/stream` takes a `start` frame, PCM in binary frames and `finish`, and answers
+`ready`, `partial` events (the whole text so far, tentative), one `endpoint` and one `final`. The
+gateway does not decode: a `TranscriptStreamSession` forwards the audio to the model's worker as
+`POST /v1/audio/stream` calls through the `InferenceService` (each call loaded on demand,
+admitted, counted and placed like any request; the worker takes one at a time), one feed per 320
+ms of audio, or everything that waited when the worker is behind, so a slow model costs partials,
+never audio. On the worker, `StreamSessions` holds each open utterance's audio and its `Streamer`,
+the one ABC: `RedecodeStreamer` (omnia-infer's own: the model's whole pass over the audio so far,
+any engine) or a native one that carries the model's state from chunk to chunk
+(`NemoCacheAwareStreamer`, NeMo's cache-aware FastConformer; `ParakeetMlxStreamer`, parakeet-mlx's
+local-attention stream). `OMNIA_INFER_STT_STREAMING` picks it, `auto` taking each engine's measured
+winner (`Recogniser.auto_streamer`): on a Mac the whole pass every 320 ms beat parakeet-mlx's own
+stream on both speed and words (134 ms at 2.7 % against 322 ms at 4.2 %), on CUDA Nemotron's
+cache-aware decoding won (35 ms a chunk at 0.9 %). The endpoint is the worker's: where the voice
+was last heard (a 20 ms frame at least a tenth of the loudest so far), so a long last token does
+not delay it, and the gateway sends it once that is `endpoint_ms` behind the audio. The final pass
+decodes the whole utterance again, with the streaming model's full context by default (better
+than whisper-large-v3 on both machines: 2.7 % against 3.3 % on a Mac, 0.9 % against 3.3 % on
+CUDA, at a tenth of its time), or with the start's `final_model`. A model's `stream_languages`
+(catalog data) say what it streams; a start in another language is `language_unsupported`, so a
+client falls back to a whole recording for Vietnamese, which no live model hears (99 % WER and
+more; whisper-large-v3 1.2 %). The handshake is checked by `SocketGuard`, `AccessGuard`'s twin on
+the WebSocket scope, under the `WEBSOCKET` method's scope row; a Python gateway worker serves the
+socket itself (PathSplit gives it every non-HTTP scope), the Go worker tunnels it to the
+supervisor. *For:* one request path for every model call, so placement, idle unload and tenancy
+see a stream as requests; any recogniser streams on day one; the decision of which decoder runs
+is measured per engine and switchable. *Against:* a feed is an HTTP call (about a millisecond on
+loopback); a stream's feeds count as requests against a tenant's limits; the whole-pass streamer's
+cost grows with the utterance (fine for a question, not for dictation of minutes).
+*Rejected:* a WebSocket from the gateway to the worker (the workers speak stdlib HTTP, and a
+session's calls need no more); a streaming model that only streams (the final pass would need a
+second model loaded); whisper-large-v3 as the default final pass (worse and ten times slower).
 
 ---
 

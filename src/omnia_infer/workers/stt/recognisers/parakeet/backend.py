@@ -6,14 +6,17 @@ decoder), never parakeet-mlx's own loader, which needs an ffmpeg binary. A take 
 ``chunk_seconds`` is cut at its quietest moments (``SilenceSplitter``) and each piece decoded on
 its own. Parakeet takes no prompt: a request's ``prompt`` never reaches it.
 
-Its own table, ``stt.parakeet_mlx``: ``chunk_seconds`` (30).
+Its own table, ``stt.parakeet_mlx``: ``chunk_seconds`` (30), ``stream_context`` (the live
+decoder's attention window in encoded frames, left and right: ``[256, 256]``, 1.5).
+
+It streams natively (1.5, D50): :class:`~.streamer.ParakeetMlxStreamer`, cache-aware.
 """
 
 from __future__ import annotations
 
 import argparse
 import math
-from typing import Any, Mapping
+from typing import Any, ClassVar, Mapping, Optional
 
 from omnia_infer.workers.stt.audio import SilenceSplitter
 from omnia_infer.workers.stt.recognisers.base import (
@@ -21,6 +24,7 @@ from omnia_infer.workers.stt.recognisers.base import (
     Recognition,
     register_recogniser,
 )
+from omnia_infer.workers.stt.recognisers.parakeet.streamer import ParakeetMlxStreamer
 from omnia_infer.workers.stt.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
@@ -33,13 +37,20 @@ from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionReques
 class ParakeetMlxRecogniser(Recogniser):
     """One Parakeet model on Metal, loaded in bfloat16 and warmed up once."""
 
-    table_keys = frozenset({"chunk_seconds"})
+    table_keys = frozenset({"chunk_seconds", "stream_context"})
+    #: D50's bench on an M4 (2.7 % WER whole): decoding everything again every 320 ms costs
+    #: 134 ms a feed at 2.7 %, the cache-aware decoder 322 ms a 480 ms feed at 4.2 % (its
+    #: local attention is slow on Metal; a narrower window breaks it): redecode it is.
+    auto_streamer: ClassVar[str] = "redecode"
 
     def __init__(self, model_dir: str, *, cache_limit_mib: int = 256,
                  tables: Mapping[str, Any] | None = None) -> None:
         super().__init__(model_dir, tables)
         self.cache_limit_mib = cache_limit_mib
-        self.chunk_seconds = float(self.own_table().get("chunk_seconds", 30))
+        table = self.own_table()
+        self.chunk_seconds = float(table.get("chunk_seconds", 30))
+        left, right = table.get("stream_context", (256, 256))
+        self.stream_context = (int(left), int(right))
         self._model: Any = None
         self._peak_mib = 0
 
@@ -64,6 +75,14 @@ class ParakeetMlxRecogniser(Recogniser):
         self._decode_piece(model, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
         self._peak_mib = int(mx.get_peak_memory() // (1024 * 1024))
         self._model = model
+
+    @property
+    def model(self) -> Any:
+        """The loaded parakeet-mlx model (None before :meth:`load`)."""
+        return self._model
+
+    def native_streamer(self, language: Optional[str] = None) -> ParakeetMlxStreamer:
+        return ParakeetMlxStreamer(self, self.stream_context)
 
     def describe(self) -> str:
         return f"metal, peak {self._peak_mib} MiB, bfloat16"

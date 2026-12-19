@@ -79,3 +79,13 @@ def test_the_g2p_takes_auto_espeak_or_cmudict(monkeypatch, raw, expected):
     else:
         monkeypatch.setenv("OMNIA_INFER_G2P", raw)
     assert expected == envs.OMNIA_INFER_G2P
+
+
+@pytest.mark.parametrize("raw, expected", [(None, "auto"), ("native", "native"),
+                                           (" Redecode ", "redecode"), ("fast", "auto")])
+def test_the_streaming_decoder_takes_auto_native_or_redecode(monkeypatch, raw, expected):
+    if raw is None:
+        monkeypatch.delenv("OMNIA_INFER_STT_STREAMING", raising=False)
+    else:
+        monkeypatch.setenv("OMNIA_INFER_STT_STREAMING", raw)
+    assert expected == envs.OMNIA_INFER_STT_STREAMING

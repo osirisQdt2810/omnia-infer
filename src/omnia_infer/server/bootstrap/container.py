@@ -85,7 +85,7 @@ from omnia_infer.server.services.installed_models import InstalledModels
 from omnia_infer.server.services.jobs import JobBoard
 from omnia_infer.server.services.metrics import GatewayMetrics
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
-from omnia_infer.server.services.sound_alikes import SoundAlikeTable
+from omnia_infer.server.services.speech.sound_alikes import SoundAlikeTable
 from omnia_infer.server.services.tenancy import (
     TenantMetrics,
     TenantService,

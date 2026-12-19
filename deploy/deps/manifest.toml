@@ -304,6 +304,19 @@ exclude_newer = "2026-12-15T14:00:00Z"
 lock_sha256 = "17d9101fb58fd3e210cd43fc5ce87e2731d8c8ce69bc82db3e639a12dc83934b"
 used_by = ["engine:sherpa_onnx"]
 
+# NeMo on a CUDA GPU (1.5, D50): Nemotron Speech Streaming, live and whole. torch 2.9.1 (and
+# its torchaudio) from PyTorch's CUDA 12.6 index, vLLM's torch, which a 560 driver runs; NeMo
+# 3.1's ASR extra otherwise; Python 3.12, the newest NeMo supports.
+[[lock]]
+engine = "nemo"
+target = "linux-x86_64-cuda"
+python = "3.12"
+roots = ["torch==2.9.1", "torchaudio==2.9.1", "nemo_toolkit[asr]==3.1.0"]
+extra_index = "https://download.pytorch.org/whl/cu126"
+exclude_newer = "2026-12-19T17:00:00Z"
+lock_sha256 = "fba77e7c54ce4569365d8fd452570998e8b828b43dbaf51dde252ef2e3f47b2e"
+used_by = ["engine:nemo"]
+
 # The phoneme recogniser (1.2, D46): onnxruntime, numpy and PyAV, and espeakng-loader (espeak-ng
 # for the reference phonemes, the same as Kokoro's).
 [[lock]]
@@ -532,23 +545,23 @@ used_by = ["engine:llamacpp", "engine:faster_whisper"]
 # verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
 
 [[bundle]]
-id = "omnia-infer-1.4.0-linux-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.4.0/omnia-infer-1.4.0-linux-x86_64.zip"
-version = "1.4.0"
+id = "omnia-infer-1.5.0-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.0/omnia-infer-1.5.0-linux-x86_64.zip"
+version = "1.5.0"
 platform = "linux-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.4.0-macos-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.4.0/omnia-infer-1.4.0-macos-arm64.zip"
-version = "1.4.0"
+id = "omnia-infer-1.5.0-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.0/omnia-infer-1.5.0-macos-arm64.zip"
+version = "1.5.0"
 platform = "macos-arm64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.4.0-windows-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.4.0/omnia-infer-1.4.0-windows-x86_64.zip"
-version = "1.4.0"
+id = "omnia-infer-1.5.0-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.0/omnia-infer-1.5.0-windows-x86_64.zip"
+version = "1.5.0"
 platform = "windows-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
@@ -561,36 +574,36 @@ used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 # A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
-id = "gateway-worker-1.4.0-darwin-arm64"
-size = 10996130
-sha256 = "3cbc46d7df90965fcbc171c83d62d2d74b7e8ab55c8453319a63b9bcd2c90c6b"
+id = "gateway-worker-1.5.0-darwin-arm64"
+size = 11140930
+sha256 = "dab17678ab0f4f1ffb83cd96e6c9881dde0200ef91a1d47ff66dd67caa3bca40"
 source = "native/go/gateway-worker"
-version = "1.4.0"
+version = "1.5.0"
 platforms = ["macos-arm64"]
-bundle = "omnia-infer-1.4.0-macos-arm64"
-path = "bin/gateway-worker-1.4.0-darwin-arm64"
+bundle = "omnia-infer-1.5.0-macos-arm64"
+path = "bin/gateway-worker-1.5.0-darwin-arm64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.4.0-linux-amd64"
-size = 11501742
-sha256 = "13786c1ee8fc3feb4796a16fd9eba197bc12169ea9cd4c11e66ad54986226429"
+id = "gateway-worker-1.5.0-linux-amd64"
+size = 11642452
+sha256 = "e5760806a2557b4f1cc8f4ca52c28da9d0aa18b5145e9b437ef7c9a1e8347d33"
 source = "native/go/gateway-worker"
-version = "1.4.0"
+version = "1.5.0"
 platforms = ["linux-x86_64"]
-bundle = "omnia-infer-1.4.0-linux-x86_64"
-path = "bin/gateway-worker-1.4.0-linux-amd64"
+bundle = "omnia-infer-1.5.0-linux-x86_64"
+path = "bin/gateway-worker-1.5.0-linux-amd64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.4.0-windows-amd64"
-size = 11663872
-sha256 = "ff8117a0b33fdd60b3f4f0ed4efa19a711655bb494cbc0f2491020c4765e401a"
+id = "gateway-worker-1.5.0-windows-amd64"
+size = 11810304
+sha256 = "e2ddd10ef38ea4d869616d30f33f4019927c0b4395fe29ba13477b329ee0e599"
 source = "native/go/gateway-worker"
-version = "1.4.0"
+version = "1.5.0"
 platforms = ["windows-x86_64"]
-bundle = "omnia-infer-1.4.0-windows-x86_64"
-path = "bin/gateway-worker-1.4.0-windows-amd64.exe"
+bundle = "omnia-infer-1.5.0-windows-x86_64"
+path = "bin/gateway-worker-1.5.0-windows-amd64.exe"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
@@ -610,7 +623,7 @@ source = "extensions/kernels"
 size = 67107
 sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.4.0-macos-arm64"
+bundle = "omnia-infer-1.5.0-macos-arm64"
 path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 used_by = ["test:extensions/kernels", "ci:native"]
@@ -623,7 +636,7 @@ source = "extensions/mlx"
 size = 25233
 sha256 = "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.4.0-macos-arm64"
+bundle = "omnia-infer-1.5.0-macos-arm64"
 path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
@@ -639,7 +652,7 @@ source = "extensions/vllm"
 size = 7929
 sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
 install_into = ["engine:vllm"]
-bundle = "omnia-infer-1.4.0-linux-x86_64"
+bundle = "omnia-infer-1.5.0-linux-x86_64"
 path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
 platforms = ["linux-x86_64-cuda"]
 enabled = false
@@ -1137,6 +1150,18 @@ files = [
   { path = "uncached_decode.int8.onnx", size = 122120451, sha256 = "c01f4b35093bcac20d352d23a75a539e772964579f9d024a90e5e6f09cae9987" },
   { path = "cached_decode.int8.onnx", size = 99983837, sha256 = "2db74e51cedf64a8b1be3c8192e0bb5e4923af0e90bd9e87f8e8771873f8ea03" },
   { path = "tokens.txt", size = 436688, sha256 = "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea" },
+]
+
+# Nemotron Speech Streaming 0.6B (1.5, D50; NVIDIA Open Model License): its NeMo archive, for
+# the nemo engine on a CUDA GPU.
+[[weights]]
+id = "nemotron-speech-streaming-en-0.6b/nemo"
+repo = "nvidia/nemotron-speech-streaming-en-0.6b"
+revision = "ebe59e5a817142986528bbbee5dba8db7b38ed50"
+folder = "nemo"
+used_by = ["model:nemotron-speech-streaming-en-0.6b"]
+files = [
+  { path = "nemotron-speech-streaming-en-0.6b.nemo", size = 2473041920, sha256 = "283638054c44f6794e74fe9af9048d78a6d9d6c058c12131856c7859a62ac9cd" },
 ]
 
 [[weights]]

@@ -37,6 +37,7 @@ def test_the_argv_names_its_recogniser_tables_and_language_offline(tmp_path):
         str(env.python), "-m", "omnia_infer.workers.stt", "--engine", "parakeet_mlx",
         "--model-dir", str(tmp_path / "models" / "stt" / "parakeet-tdt-0.6b-v2" / "mlx"),
         "--model-id", "parakeet-tdt-0.6b-v2", "--host", "127.0.0.1", "--port", "8123",
+        "--streaming", "auto",
         "--additional-config", '{"stt.parakeet_mlx":{"chunk_seconds":20}}',
         "--cache-limit-mib", "256", "--language", "en")
     assert dict(launch.env) == {"HF_HUB_OFFLINE": "1"}

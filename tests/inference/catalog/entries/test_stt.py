@@ -70,7 +70,7 @@ def test_large_v3_runs_eight_bit_on_the_mac():
 def test_the_1_2_models_are_the_decided_set_and_no_canary():
     assert set(BY_ID) - {s.id for s in WHISPER} == {
         "parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "moonshine-tiny", "moonshine-base",
-        "wav2vec2-phonemes-large"}
+        "wav2vec2-phonemes-large", "nemotron-speech-streaming-en-0.6b"}
     assert not any("canary" in model_id for model_id in BY_ID)
 
 
@@ -83,13 +83,21 @@ def test_capabilities_say_what_a_request_can_use(spec):
         # decoder scores candidate transcripts (1.3).
         assert spec.capabilities == ("word_timestamps", "score")
     elif spec.family == "Parakeet":
-        assert spec.capabilities == ("word_timestamps",)
+        # Both stream (1.5, D50): v2 English, v3 its 25 European languages, never Vietnamese.
+        assert spec.capabilities == ("word_timestamps", "stream")
+        assert spec.stream_languages[:1] == ("en",) or "en" in spec.stream_languages
+        assert "vi" not in spec.stream_languages
+    elif spec.family == "Nemotron Speech":
+        # Live and whole on NeMo, English only (1.5, D50).
+        assert spec.capabilities == ("word_timestamps", "stream")
+        assert spec.stream_languages == ("en",)
     elif spec.family == "Moonshine":
         assert spec.capabilities == ()
     else:
         # The sound recogniser scores candidates by their phonemes (1.4, D49).
         assert spec.capabilities == ("phonemes", "score")
     assert spec.licence
+    assert bool(spec.stream_languages) == ("stream" in spec.capabilities)
 
 
 @pytest.mark.parametrize("model_id", ["distil-whisper-large-v3", "distil-whisper-medium.en",

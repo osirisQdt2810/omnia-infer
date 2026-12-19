@@ -36,6 +36,7 @@ def test_the_argv_is_the_speech_worker_on_mlx_whisper_offline(tmp_path):
         str(env.python), "-m", "omnia_infer.workers.stt", "--engine", "mlx_whisper",
         "--model-dir", str(tmp_path / "models" / "stt" / "whisper-medium" / "mlx"),
         "--model-id", "whisper-medium", "--host", "127.0.0.1", "--port", "8123",
+        "--streaming", "auto",
         "--cache-limit-mib", "256")
     assert "--additional-config" not in launch.argv
     assert dict(launch.env) == {"HF_HUB_OFFLINE": "1"}

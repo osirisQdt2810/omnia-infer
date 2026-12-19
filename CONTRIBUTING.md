@@ -62,6 +62,11 @@ a comment; the older `os.environ` reads move there as their code is touched.
   logs a warning and runs Python.
 - `OMNIA_INFER_ARTIFACTS_DIR`: a folder of released artifacts by file name, read before any
   download (the native gateway worker's binary on an offline host).
+- `OMNIA_INFER_STT_STREAMING` = `auto` (default) | `native` | `redecode`: which `Streamer` a
+  speech model's live transcription runs (D50), put on the worker's command line as
+  `--streaming`. `auto` takes the engine's measured winner (`Recogniser.auto_streamer`:
+  redecode for parakeet-mlx, native for NeMo); `native` where an engine has none logs a line
+  and redecodes.
 
 ## Privacy
 
@@ -97,7 +102,7 @@ below).
 
 **The repository's tools** are `scripts/`, a package grouped by job, one tool a module, each run
 from the checkout as `python -m scripts.<group>.<tool>`: `build/` (`gateway_worker`, `wheels`,
-`bundle`: the release kits; `sound_alikes`: the table `GET /v1/audio/neighbours` reads), `deps/` (`lock_engines`), `bench/` (`mac_engines`, `stt_models`,
+`bundle`: the release kits; `sound_alikes`: the table `GET /v1/audio/neighbours` reads), `deps/` (`lock_engines`), `bench/` (`mac_engines`, `stt_models`, `stt_streaming`,
 `memory`), `contracts/` (`record_gateway_http`,
 `record_templates`), `ci/` (`native`, `private_denylist`) and `server/` (`install.sh`, `run.sh`,
 `smoke_test.sh`). Their tests mirror them under `tests/scripts/`. None of it
@@ -122,6 +127,7 @@ src/omnia_infer/
 │   ├── codec.py           Codec, CodecError: tolerant dataclass <-> JSON
 │   ├── errors.py          ErrorCode, ErrorBody, InferError: the stable error codes and body
 │   ├── transport.py       Transport (Protocol), UrllibTransport, JsonExchange
+│   ├── streaming/         WebSocket, TranscriptStream: a live transcription (1.5, stdlib)
 │   ├── inference.py       InferClient: the /v1 surface
 │   ├── admin.py           AdminClient: the /admin surface
 │   └── schemas/           values; openai/ and admin/ (every request/response shape)
@@ -189,7 +195,8 @@ src/omnia_infer/
 │                          endpoint, timing, runner, summary, report
 ├── server/                grouping: the gateway's application, HTTP and wiring
 │   ├── services/          L4 · failures, inference, installed_models, pool_factory, metrics,
-│   │                      agent_control, sound_alikes (data/: its table, 1.3); admin/; jobs/; tenancy/ (tokens, tenants, books,
+│   │                      agent_control; speech/ (sound_alikes with data/, its table, 1.3;
+│   │                      transcript_stream: a live transcription, 1.5); admin/; jobs/; tenancy/ (tokens, tenants, books,
 │   │                      metrics: who a request is for, and what each may use); gateway/
 │   │                      (channel: the supervisor's end of its workers' streams; resolver:
 │   │                      a worker's model resolver over the watched table)
@@ -206,7 +213,9 @@ src/omnia_infer/
 │                          engines, home_write; node/: serve, agent, gateway, fake_engine,
 │                          fake_cache; tools/: tokens, devices, openapi, bench, deps)
 └── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
-                           each a runnable package (__main__.py → app.main())
+                           each a runnable package (__main__.py → app.main()); stt/ also
+                           holds stream_sessions (a live transcription's calls, 1.5) and
+                           streaming/ (the Streamer ABC, redecode/)
 ```
 
 **`native/`** holds what omnia-infer builds in another language, one folder per language and

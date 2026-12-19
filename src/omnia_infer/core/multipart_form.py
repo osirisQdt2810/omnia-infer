@@ -88,6 +88,23 @@ class MultipartForm:
             start = end + 2
         return cls(fields, files)
 
+    def encode(self, boundary: str = "omnia-infer-form-boundary") -> tuple[str, bytes]:
+        """``(content type, body)``: this form written as ``multipart/form-data`` (each file
+        part named ``<name>.bin``), the way :meth:`parse` reads it back (1.5: the gateway's
+        live-transcription calls to a speech worker)."""
+        delimiter = f"--{boundary}".encode("latin-1")
+        parts = []
+        for name, values in self.fields.items():
+            for value in values:
+                parts.append(delimiter + f'\r\nContent-Disposition: form-data; name="{name}"'
+                             f"\r\n\r\n".encode() + value.encode("utf-8"))
+        for name, data in self.files.items():
+            parts.append(delimiter + f'\r\nContent-Disposition: form-data; name="{name}"; '
+                         f'filename="{name}.bin"\r\nContent-Type: application/octet-stream'
+                         f"\r\n\r\n".encode() + data)
+        body = b"\r\n".join(parts) + b"\r\n" + delimiter + b"--\r\n"
+        return f"multipart/form-data; boundary={boundary}", body
+
     def get(self, name: str, default: str = "") -> str:
         """The field's first value, or ``default``."""
         values = self.fields.get(name)

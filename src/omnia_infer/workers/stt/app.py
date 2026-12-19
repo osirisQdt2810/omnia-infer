@@ -10,7 +10,9 @@ recogniser from :data:`~omnia_infer.workers.stt.recognisers.RECOGNISERS` (D45):
 ``faster_whisper`` (the default; CPU, CUDA), ``mlx_whisper`` (Apple silicon's GPU, 0.20),
 ``parakeet_mlx``, ``sherpa_onnx`` and ``wav2vec2_onnx`` (1.2), each built by its own
 ``from_args``; ``--additional-config`` carries the model's tables, ``--language`` forces the
-spoken language, and ``--g2p`` picks a phoneme recogniser's reference G2P (D46).
+spoken language, and ``--g2p`` picks a phoneme recogniser's reference G2P (D46). 1.5 (D50) adds
+``POST /v1/audio/stream``, a live transcription's calls (:class:`~omnia_infer.workers.stt.
+stream_sessions.StreamSessions`), with ``--streaming`` picking its decoder.
 """
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
 from omnia_infer.workers.stt.phonemes import Phonemizer, PhonemizerSelector
 from omnia_infer.workers.stt.phonemes.selector import CHOICES as G2P_CHOICES
 from omnia_infer.workers.stt.recognisers import RECOGNISERS, Recogniser
+from omnia_infer.workers.stt.stream_sessions import StreamSessions
+from omnia_infer.workers.stt.streaming import CHOICES as STREAMING_CHOICES
 from omnia_infer.workers.stt.transcription import RequestError, SpeechWorker
 
 
@@ -42,14 +46,16 @@ def _header(headers: dict, name: str) -> str:
 #: The routes the worker answers, each to the :class:`SpeechWorker` method of the same job.
 TRANSCRIBE = "/v1/audio/transcriptions"
 SCORE = "/v1/audio/score"
+STREAM = "/v1/audio/stream"
 
 
 class SpeechApp:
     """The worker's HTTP front: ``POST /v1/audio/transcriptions`` and ``POST /v1/audio/score``
-    to the :class:`SpeechWorker`."""
+    to the :class:`SpeechWorker`, ``POST /v1/audio/stream`` to its :class:`StreamSessions`."""
 
-    def __init__(self, worker: SpeechWorker) -> None:
+    def __init__(self, worker: SpeechWorker, sessions: "StreamSessions | None" = None) -> None:
         self.worker = worker
+        self.sessions = sessions or StreamSessions(worker)
 
     def ready(self) -> bool:
         return self.worker.loaded
@@ -57,13 +63,15 @@ class SpeechApp:
     def handle(self, method: str, path: str, headers: dict, body: bytes
               ) -> tuple[int, bytes, str]:
         route = path.rstrip("/")
-        if method != "POST" or route not in (TRANSCRIBE, SCORE):
+        if method != "POST" or route not in (TRANSCRIBE, SCORE, STREAM):
             raise WorkerRequestError(f"no route for {method} {path}")
         if not self.worker.loaded:
             raise WorkerRequestError("the speech model is still loading")
         try:
             form = MultipartForm.parse(_header(headers, "Content-Type"), body)
-            if route == SCORE:
+            if route == STREAM:
+                response_format, reply = "json", self.sessions.handle(form)
+            elif route == SCORE:
                 response_format, reply = "json", self.worker.score(form)
             else:
                 response_format, reply = self.worker.transcribe(form)
@@ -95,6 +103,8 @@ def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
                         help="the spoken language, forced (an English-only model)")
     parser.add_argument("--g2p", default="auto", choices=G2P_CHOICES,
                         help="a phoneme recogniser's reference G2P (OMNIA_INFER_G2P)")
+    parser.add_argument("--streaming", default="auto", choices=STREAMING_CHOICES,
+                        help="a live transcription's decoder (OMNIA_INFER_STT_STREAMING)")
     return parser.parse_args(argv)
 
 
@@ -131,4 +141,5 @@ def main(argv: "list[str] | None" = None) -> None:
             os._exit(1)
 
     threading.Thread(target=load, name="load-model", daemon=True).start()
-    WorkerServer(SpeechApp(worker), args).serve_forever()
+    WorkerServer(SpeechApp(worker, StreamSessions(worker, namespace.streaming)),
+                 args).serve_forever()

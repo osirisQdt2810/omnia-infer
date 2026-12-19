@@ -47,6 +47,30 @@ def test_the_content_type_header_is_matched_case_insensitively(header_name):
     assert b"whisper-small.en" in payload
 
 
+def test_a_stream_call_goes_to_the_sessions():
+    """1.5: ``POST /v1/audio/stream`` reaches the worker's ``StreamSessions``."""
+
+    class _Sessions:
+        def __init__(self):
+            self.forms = []
+
+        def handle(self, form):
+            self.forms.append(form)
+            return {"session": form.get("session"), "text": "how do"}
+
+    request = httpx.Request("POST", "http://x/", data={"session": "s1", "op": "feed"},
+                            files={"file": ("a.bin", b"\x00\x00", "application/octet-stream")})
+    sessions = _Sessions()
+    app = SpeechApp(_FakeWorker(), sessions)
+
+    status, payload, content_type = app.handle(
+        "POST", "/v1/audio/stream", {"content-type": request.headers["content-type"]},
+        request.read())
+
+    assert (status, content_type) == (200, "application/json")
+    assert b'"how do"' in payload and sessions.forms[0].files["file"] == b"\x00\x00"
+
+
 def test_no_content_type_header_at_all_is_refused_not_misrouted():
     _content_type, body = _multipart_request()
     app = SpeechApp(_FakeWorker())

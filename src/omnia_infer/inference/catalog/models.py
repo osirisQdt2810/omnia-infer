@@ -135,7 +135,7 @@ class ModelVariant:
 
 
 #: Every capability a model may declare (``ModelSpec.capabilities``).
-CAPABILITIES = ("prompt", "word_timestamps", "phonemes", "score")
+CAPABILITIES = ("prompt", "word_timestamps", "phonemes", "score", "stream")
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -161,13 +161,18 @@ class ModelSpec:
     #: transcription's ``prompt`` biases what it hears), ``word_timestamps`` (its words carry
     #: times), ``phonemes`` (it hears sounds, not words, and takes a ``reference_text``),
     #: ``score`` (1.3: ``POST /v1/audio/score`` scores candidate transcripts against a clip; a
-    #: phoneme model by the candidates' phonemes, 1.4).
+    #: phoneme model by the candidates' phonemes, 1.4), ``stream`` (1.5, D50: ``WebSocket
+    #: /v1/audio/stream`` transcribes it live).
     capabilities: tuple[str, ...] = ()
+    #: The spoken languages a ``stream`` model transcribes live (ISO 639-1; 1.5).
+    stream_languages: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         unknown = sorted(set(self.capabilities) - set(CAPABILITIES))
         if unknown:
             raise ValueError(f"{self.id}: unknown capabilities {', '.join(unknown)}")
+        if self.stream_languages and "stream" not in self.capabilities:
+            raise ValueError(f"{self.id}: stream_languages without the 'stream' capability")
 
 
 class ModelCatalog:

@@ -1,5 +1,78 @@
 # Changelog
 
+## 1.5.0 (2026-12-20)
+
+Live transcription: words come back while the speaker is still talking, and a final pass over
+the whole utterance corrects them once they stop (two passes, as in Google's two-pass and
+NVIDIA's cache-aware streaming).
+
+### Added
+
+- **`WebSocket /v1/audio/stream`** (architecture D50). The client sends a `start` frame (model,
+  language, sample rate, an optional `final_model` and `endpoint_ms`), then 16-bit
+  little-endian mono PCM in binary frames, then `finish` (or `cancel`). The server answers
+  `ready` once the model listens, `partial` events (everything heard so far) as the audio
+  arrives, one `endpoint` after the speaker stops (a pause of `endpoint_ms` after the voice,
+  1200 ms by default), and after `finish` one `final`: the whole utterance decoded again with
+  the model's full context, or by `final_model`. A refusal is one `error` event with the error
+  body every route answers with. The token rides on the handshake (`Authorization`) with the
+  mode header, checked like any request (scope `infer.audio`).
+- **The `stream` capability**, and `stream_languages` on `/v1/models` rows: the languages a model
+  transcribes live. A language it cannot stream is refused with the new error code
+  `language_unsupported` (400), whose `languages` names those it can.
+- **Live models.** Parakeet TDT 0.6B v2 (English) and v3 (25 European languages) stream on a Mac;
+  **Nemotron Speech Streaming 0.6B** (`nemotron-speech-streaming-en-0.6b`, English, NVIDIA Open
+  Model License) is new, on the new **`nemo`** engine: NeMo 3.1 and torch 2.9.1 for CUDA 12.6 on
+  Linux with an NVIDIA GPU, a cache-aware FastConformer transducer that also transcribes whole
+  files.
+- **The speech worker's `POST /v1/audio/stream`**: the gateway's calls for an open stream
+  (`open`, `feed`, `finish`, `cancel`), each naming its session; the worker resamples, follows
+  where the voice was last heard, and decodes with the model's streamer: `RedecodeStreamer` (the
+  model's own pass over the audio so far, any engine) or a native one (`NemoCacheAwareStreamer`;
+  `ParakeetMlxStreamer`, parakeet-mlx's cache-aware decoding). `OMNIA_INFER_STT_STREAMING` =
+  `auto` | `native` | `redecode` picks it (auto: the one each engine's bench measured faster at
+  the same quality).
+- **The client**: `InferClient.stream_transcription(StreamStart)` returns a `TranscriptStream`
+  (`send_audio`, `finish`, `cancel`, `events()`), over a stdlib WebSocket client
+  (`omnia_infer.client.streaming`); `StreamStart`, `StreamEvent`, `StreamEventType`,
+  `ModelObject.stream_languages`, `ErrorCode.LANGUAGE_UNSUPPORTED`.
+- **`python -m scripts.bench.stt_streaming`**: streams spoken sentences through a gateway in real
+  time and reports when `ready`, the first partial, each partial's lag, the endpoint and the
+  final came, and the final's word error rate.
+
+### Changed
+
+- **The gateway depends on `wsproto`** (pure Python, on the `h11` uvicorn already uses): uvicorn's
+  WebSocket protocol.
+- **The Go gateway worker tunnels a WebSocket handshake** to its supervisor (and the bytes both
+  ways after its 101), as the Python workers serve it themselves.
+- **The sound-alike table moved** with its service into `server/services/speech/` (internal).
+- **The release kits are 1.5.0's**, with the Go gateway worker rebuilt at 1.5.0.
+
+### Measured
+
+- **Mac (M4, Parakeet TDT 0.6B v2 on MLX)**, 30 spoken questions in three voices: decoding the
+  whole utterance again every 320 ms costs 134 ms a feed (p95 237 ms) at 2.7 % WER, the first
+  partial after 0.41 s; parakeet-mlx's cache-aware decoder costs 322 ms a 480 ms feed at 4.2 %
+  (a narrower window: 131 ms at 83 %; full attention: 110 ms at 11.9 %), so `auto` redecodes on
+  MLX. The final pass: the model's full context, 157 ms at 2.7 %, against whisper-large-v3 (MLX,
+  8-bit) at 2125 ms and 3.3 %. Through the gateway (12 sentences, 20 ms chunks in real time):
+  the first partial 0.40 s after the first audio, partials 95 ms behind the audio, the final
+  146 ms after `finish`, 1.9 % WER.
+- **CUDA (RTX A5000, NeMo)**: Nemotron Speech Streaming at 160 ms chunks, 35 ms a chunk at 0.9 %
+  WER (80 ms chunks: 1.8 %; 560 ms: 1.2 %; 1120 ms: 1.5 %); the FastConformer hybrid large
+  streaming model 26 ms at 4.8 %; Parakeet TDT v2 whole 77 ms at 3.0 %. The final pass: the
+  model's full context, 52 ms at 0.9 %, against whisper-large-v3 (faster-whisper fp16) at 292
+  ms and 3.3 %. Its worker, live: a 320 ms feed in 81 ms, the final in 77 ms, 0.9 % WER.
+- **Vietnamese** (6 questions, macOS's Linh voice): no live model hears it: Parakeet v2 101 %
+  WER, v3 99 %; whisper-large-v3 1.2 %. A client transcribes Vietnamese from a whole recording.
+
+### Compatibility
+
+- Additive only (D38): a new WebSocket route, a capability, a listing field, an error code and
+  client classes; `docs/openapi.json` is a superset of 1.0's (a WebSocket has no OpenAPI entry).
+  An engine env prepared by 1.4 is re-pointed at 1.5's worker package when `serve` starts.
+
 ## 1.4.0 (2026-12-19)
 
 The sounds recogniser scores candidates too: a word Whisper's language prior keeps mishearing

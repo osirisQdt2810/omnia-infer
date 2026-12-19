@@ -22,6 +22,10 @@ needs what its multilingual twin does. ``capabilities`` says what a request can 
 (Whisper's ``initial_prompt``), ``word_timestamps``, ``phonemes``, and ``score`` (1.3: every
 Whisper and Distil-Whisper model scores candidate transcripts on both of its engines; 1.4, D49:
 the sound recogniser scores them by their phonemes).
+
+1.5 (D50) adds live transcription (``stream``, with the languages each streams): both Parakeet
+models, and Nemotron Speech Streaming on NeMo, a CUDA GPU on Linux, the bench's fastest live
+model there at the best word error rate.
 """
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ from omnia_infer.inference.catalog.models import ModeFit, ModelSpec, ModelVarian
 _APPLE_GPU = PlatformPattern("macos", "arm64", "metal")
 #: What a Whisper model's request can use.
 _WHISPER = ("prompt", "word_timestamps", "score")
+#: An NVIDIA GPU on Linux: where NeMo runs (1.5).
+_LINUX_CUDA = PlatformPattern("linux", "x86_64", "cuda")
 #: The CPU on a Mac with Apple silicon: the only place the 1.2 CPU engines have a build so far.
 _APPLE_CPU = PlatformPattern("macos", "arm64")
 #: The symbols espeak-ng's en-us voice gives (and the lv-60 recogniser knows): an English take
@@ -96,8 +102,14 @@ def _sherpa(model_id: str, model_type: str, mib: int, *, language: str = "",
                         additional_config={"stt.sherpa_onnx": {"model_type": model_type}})
 
 
+#: The languages Parakeet TDT 0.6B v3 hears (NVIDIA's model card): 25 European ones.
+_EUROPEAN = ("bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt",
+             "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk")
+
+
 def _parakeet(version: str, *, gpu_mib: int, cpu_mib: int, english: bool) -> ModelSpec:
-    """``parakeet-tdt-0.6b-<version>``: MLX on a Mac's GPU, first; int8 on its CPU."""
+    """``parakeet-tdt-0.6b-<version>``: MLX on a Mac's GPU, first; int8 on its CPU. Both stream
+    (1.5, D50): cache-aware on MLX, by decoding again on the CPU."""
     model_id = f"parakeet-tdt-0.6b-{version}"
     options = {"language": "en"} if english else {}
     mlx = ModelVariant(engine="parakeet_mlx", modes=(Mode.GPU,), platforms=(_APPLE_GPU,),
@@ -109,7 +121,25 @@ def _parakeet(version: str, *, gpu_mib: int, cpu_mib: int, english: bool) -> Mod
         size_label=f"0.6B {version}", language="en" if english else "multilingual",
         variants=(mlx, _sherpa(model_id, "nemo_transducer", cpu_mib,
                                language="en" if english else "")),
-        capabilities=("word_timestamps",))
+        capabilities=("word_timestamps", "stream"),
+        stream_languages=("en",) if english else _EUROPEAN)
+
+
+def _nemotron() -> ModelSpec:
+    """``nemotron-speech-streaming-en-0.6b`` (1.5, D50): NVIDIA's cache-aware streaming
+    FastConformer transducer on NeMo, a CUDA GPU on Linux. Its live window is 160 ms chunks
+    (``[70, 1]``): D50's bench measured 35 ms a chunk on an A5000 at 0.9 % WER, against 1.8 %
+    at 80 ms and 1.2 % at 560 ms. Its need is the worker's peak footprint (load, live and
+    whole passes) times 1.15."""
+    model_id = "nemotron-speech-streaming-en-0.6b"
+    variant = ModelVariant(engine="nemo", modes=(Mode.GPU,), platforms=(_LINUX_CUDA,),
+                           assets=WEIGHTS[f"{model_id}/nemo"], options={"language": "en"},
+                           fit={Mode.GPU: ModeFit(6200)},
+                           additional_config={"stt.nemo": {"stream_context": [70, 1]}})
+    return ModelSpec(id=model_id, kind=Kind.STT, name="Nemotron Speech Streaming 0.6B",
+                     licence="NVIDIA Open Model License", family="Nemotron Speech",
+                     language="en", variants=(variant,),
+                     capabilities=("word_timestamps", "stream"), stream_languages=("en",))
 
 
 def _moonshine(size: str, mib: int) -> ModelSpec:
@@ -151,6 +181,7 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
             gpu=ModeFit(2400), mlx_mib=2800),
     _distil("medium.en", cpu=ModeFit(1300), gpu=ModeFit(1700), mlx_mib=2200),
     _distil("small.en", cpu=ModeFit(700), gpu=ModeFit(900), mlx_mib=None, prompt=True),
+    _nemotron(),
     _moonshine("tiny", 500),
     _moonshine("base", 700),
     _phonemes("large", 1400, language="multilingual", table={

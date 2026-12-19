@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
 	"strconv"
 	"strings"
@@ -39,8 +40,13 @@ func newRelay(adminURL string) *relay {
 		}}}
 }
 
-// pass relays r; body, when not nil, is r's body already read.
+// pass relays r; body, when not nil, is r's body already read. A WebSocket handshake (1.5:
+// WebSocket /v1/audio/stream) is tunnelled instead.
 func (p *relay) pass(w http.ResponseWriter, r *http.Request, body []byte) {
+	if isUpgrade(r) {
+		p.tunnel(w, r)
+		return
+	}
 	target := p.base + (&url.URL{Path: r.URL.Path}).EscapedPath()
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery
@@ -110,6 +116,49 @@ func (p *relay) pass(w http.ResponseWriter, r *http.Request, body []byte) {
 			return
 		}
 	}
+}
+
+// tunnel passes a WebSocket handshake on to the supervisor, whose own guard checks it, and once
+// it answers 101 the connection's bytes both ways until either side closes it (a live
+// transcription, 1.5). The client's own X-Forwarded-For is passed on untouched; only where it
+// sent none is one added, as pass does.
+func (p *relay) tunnel(w http.ResponseWriter, r *http.Request) {
+	target, err := url.Parse(p.base)
+	if err != nil {
+		p.unanswered(w)
+		return
+	}
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(out *httputil.ProxyRequest) {
+			out.SetURL(target)
+			out.Out.Host = r.Host
+			if forwarded := r.Header.Values("X-Forwarded-For"); len(forwarded) > 0 {
+				out.Out.Header["X-Forwarded-For"] = forwarded
+			} else if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+				out.Out.Header.Set("X-Forwarded-For", host)
+			}
+		},
+		Transport: p.client.Transport,
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			p.unanswered(w)
+		},
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+// isUpgrade reports whether r asks to switch to the WebSocket protocol.
+func isUpgrade(r *http.Request) bool {
+	if !strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket") {
+		return false
+	}
+	for _, value := range r.Header.Values("Connection") {
+		for _, token := range strings.Split(value, ",") {
+			if strings.EqualFold(strings.TrimSpace(token), "upgrade") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // unanswered is the 502 a client gets when the supervisor did not answer.

@@ -2,24 +2,38 @@
 /v1/audio/voices`` (an Omnia extension; OpenAI has no voice listing), and two more Omnia
 extensions (1.3): ``POST /v1/audio/score`` (candidate transcripts scored against one clip, by a
 model with the ``score`` capability) and ``GET /v1/audio/neighbours`` (the words that sound like
-a word, from the gateway's own table)."""
+a word, from the gateway's own table); and ``WebSocket /v1/audio/stream`` (1.5, D50), a live
+transcription (its handshake checked by ``SocketGuard``; the session itself is
+:class:`~omnia_infer.server.services.speech.TranscriptStreamSession`'s)."""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
+import logging
 from typing import TYPE_CHECKING, ClassVar, Optional
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Request, Response, WebSocket, WebSocketDisconnect
 
-from omnia_infer.client.codec import Codec
+from omnia_infer.client.codec import Codec, CodecError
+from omnia_infer.client.errors import ErrorCode, ErrorDetail
 from omnia_infer.client.schemas.openai.speech import SpeechRequest, VoiceList
-from omnia_infer.client.schemas.openai.transcription import SoundAlikes
-from omnia_infer.core.errors import TooLarge
+from omnia_infer.client.schemas.openai.transcription import (
+    SoundAlikes,
+    StreamEvent,
+    StreamEventType,
+    StreamStart,
+)
+from omnia_infer.core.errors import InferFailure, TooLarge
 from omnia_infer.server.api.policy import MAX_BODY_BYTES, CappedBody
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall, VoiceDirectory
+from omnia_infer.server.services.speech import TranscriptStreamSession
+
+_LOG = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from omnia_infer.server.services.sound_alikes import SoundAlikeTable
+    from omnia_infer.server.services.speech.sound_alikes import SoundAlikeTable
 
 
 class AudioRouter:
@@ -92,6 +106,7 @@ class AudioRouter:
                              response_model=VoiceList)
         router.add_api_route("/v1/audio/neighbours", self.neighbours, methods=["GET"],
                              response_model=SoundAlikes)
+        router.add_api_websocket_route("/v1/audio/stream", self.stream)
         return router
 
     async def transcribe(self, request: Request) -> Response:
@@ -132,3 +147,118 @@ class AudioRouter:
         if self.sound_alikes is None:
             return SoundAlikes(word=word, language=language)
         return self.sound_alikes.neighbours(word, limit, language)
+
+    async def stream(self, websocket: WebSocket) -> None:
+        """A live transcription (1.5, D50): the start frame, then audio and events both ways
+        until ``finish`` (the final, then the close), ``cancel`` or the client going.
+
+        Two tasks: this one reads the client's frames and keeps the audio; the feeder sends it
+        to the model a feed at a time and writes every event back, so a slow model never stops
+        the audio being read (it gets more at once next time). A refusal is one ``error``
+        event, then the close.
+        """
+        await websocket.accept()
+        session: Optional[TranscriptStreamSession] = None
+        wake = asyncio.Event()
+        state = {"finish": False, "gone": False}
+        feeder: Optional[asyncio.Task] = None
+        try:
+            start = self._start(await websocket.receive_text())
+            session = TranscriptStreamSession(self.inference, start, dict(websocket.headers))
+            await self._send(websocket, await session.open())
+            feeder = asyncio.create_task(self._feed(websocket, session, wake, state))
+            while not state["finish"]:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    state["gone"] = True
+                elif message.get("bytes") is not None:
+                    session.add_audio(message["bytes"])
+                elif message.get("text") is not None:
+                    kind = self._control(message["text"])
+                    state["finish"] = kind == "finish"
+                    state["gone"] = kind == "cancel"
+                if state["gone"]:
+                    break
+                wake.set()
+            wake.set()
+            await feeder
+        except WebSocketDisconnect:
+            state["gone"] = True
+        except InferFailure as failure:
+            await self._refuse(websocket, failure.code, failure.message, **failure.extra)
+        finally:
+            if feeder is not None and not feeder.done():
+                state["gone"] = True
+                feeder.cancel()
+                await asyncio.gather(feeder, return_exceptions=True)
+            if session is not None and state["gone"]:
+                await session.cancel()
+            await self._close(websocket)
+
+    async def _feed(self, websocket: WebSocket, session: TranscriptStreamSession,
+                    wake: asyncio.Event, state: dict) -> None:
+        """The feeder: a feed whenever enough audio waits, the final after ``finish``."""
+        try:
+            while not state["gone"]:
+                await wake.wait()
+                wake.clear()
+                if state["gone"]:
+                    return
+                if state["finish"]:
+                    for event in await session.finish():
+                        await self._send(websocket, event)
+                    return
+                if session.due:
+                    for event in await session.feed():
+                        await self._send(websocket, event)
+        except InferFailure as failure:
+            state["gone"] = True
+            await self._refuse(websocket, failure.code, failure.message, **failure.extra)
+            await self._close(websocket)
+        except (WebSocketDisconnect, RuntimeError):
+            state["gone"] = True
+
+    @staticmethod
+    def _start(text: str) -> StreamStart:
+        """The first frame as a start.
+
+        Raises:
+            BadRequest: it is not one.
+        """
+        from omnia_infer.core.errors import BadRequest
+
+        try:
+            data = json.loads(text)
+            start = Codec.decode(StreamStart, data) if isinstance(data, dict) else None
+        except (ValueError, CodecError, TypeError):
+            start = None
+        if start is None or start.type != "start":
+            raise BadRequest('a live transcription starts with {"type": "start", ...}')
+        return start
+
+    @staticmethod
+    def _control(text: str) -> str:
+        """A text frame after the start: ``finish``, ``cancel``, or "" (ignored)."""
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return ""
+        kind = data.get("type") if isinstance(data, dict) else ""
+        return kind if kind in ("finish", "cancel") else ""
+
+    @staticmethod
+    async def _send(websocket: WebSocket, event: StreamEvent) -> None:
+        await websocket.send_text(json.dumps(Codec.encode(event)))
+
+    async def _refuse(self, websocket: WebSocket, code: str, message: str, **extra) -> None:
+        """One ``error`` event (the error body's ``error``), sent if the client still listens."""
+        detail = ErrorDetail(message, code or ErrorCode.ENGINE_ERROR, **extra).to_dict()
+        try:
+            await self._send(websocket, StreamEvent(StreamEventType.ERROR, error=detail))
+        except (WebSocketDisconnect, RuntimeError):
+            _LOG.debug("a live transcription's client left before its error: %s", message)
+
+    @staticmethod
+    async def _close(websocket: WebSocket) -> None:
+        with contextlib.suppress(RuntimeError):  # already closed, by either side
+            await websocket.close()

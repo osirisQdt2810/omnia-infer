@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import gzip
 
-from omnia_infer.server.services.sound_alikes import TABLE, SoundAlikeTable
+from omnia_infer.server.services.speech.sound_alikes import TABLE, SoundAlikeTable
 
 
 def _table(tmp_path, text: str):
