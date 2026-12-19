@@ -304,11 +304,63 @@ class TestScore:
             SpeechWorker("whisper-base", _FakeScorer()).score(form)
 
 
+class _FakeSoundScorer(_FakePhonemes):
+    """A phoneme recogniser that scores: each candidate's mean is minus its phoneme count."""
+
+    scores = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.scored: list = []
+
+    def score_sounds(self, samples, request):
+        from omnia_infer.workers.stt import RecognisedPhoneme
+        from omnia_infer.workers.stt.recognisers import SoundScores
+
+        self.scored.append(request)
+        heard = (RecognisedPhoneme("s", 0.0, 0.1, 0.9), RecognisedPhoneme("ɜː", 0.1, 0.2, 0.8))
+        return SoundScores(heard, tuple(
+            CandidateScore(text, -float(len(sounds)), len(sounds), sounds) if sounds
+            else CandidateScore.unscored(text)
+            for text, sounds in zip(request.candidates, request.phonemes, strict=True)))
+
+
+class TestSoundScores:
+    def test_candidates_are_scored_by_their_g2p_phonemes_with_what_was_heard(self):
+        scorer, g2p = _FakeSoundScorer(), _FakeG2p()
+        reply = SpeechWorker("wav2vec2-phonemes-large", scorer, g2p).score(
+            _score_form(candidates=("serve", "serve Anki")))
+
+        (request,) = scorer.scored
+        assert request.phonemes == (("s", "ˈɜː", "v"), ())  # "Anki": a word it does not know
+        assert request.language == "en"  # a phoneme model's G2P reads English by default
+        assert reply == {
+            "model": "wav2vec2-phonemes-large", "language": "en", "duration": 1.0,
+            "phoneme_inventory": "espeak-ipa", "heard": "s ɜː", "scores": [
+                {"text": "serve", "logprob": -3.0, "tokens": 3, "phonemes": ["s", "ˈɜː", "v"]},
+                {"text": "serve Anki", "logprob": round(math.log(1e-10), 4), "tokens": 0,
+                 "phonemes": []}]}
+        assert g2p.calls == [("serve", "en"), ("serve Anki", "en")]
+
+    def test_a_phoneme_model_without_a_g2p_cannot_score(self):
+        with pytest.raises(RequestError, match="no G2P"):
+            SpeechWorker("wav2vec2-phonemes-large", _FakeSoundScorer()).score(_score_form())
+
+    def test_a_phoneme_model_that_does_not_score_is_refused(self):
+        with pytest.raises(RequestError, match="Whisper model or a sounds model"):
+            SpeechWorker("wav2vec2-phonemes-large", _FakePhonemes(), _FakeG2p()).score(
+                _score_form())
+
+
 class TestCandidateScore:
     def test_the_mean_log_probability_over_the_tokens(self):
         score = CandidateScore.of("Pounce.", [0.5, 0.25])
         assert (score.logprob, score.tokens) == (round((math.log(0.5) + math.log(0.25)) / 2, 4),
                                                  2)
+
+    def test_a_word_model_s_row_has_no_phonemes_key(self):
+        assert "phonemes" not in CandidateScore.of("x", [0.5]).row()
+        assert CandidateScore("x", -1.0, 1, ("s",)).row()["phonemes"] == ["s"]
 
     def test_a_zero_probability_is_floored_not_infinite(self):
         assert CandidateScore.of("x", [0.0]).logprob == round(math.log(1e-10), 4)

@@ -50,7 +50,9 @@ class AudioRouter:
         "text/plain": {"schema": {"type": "string"}}}}}
     #: 1.3: ``POST /v1/audio/score``, a multipart form like a transcription's, with one
     #: ``candidates`` field per transcript to score (at most 16); each answered with its mean
-    #: log-probability per token, teacher-forced on the clip (at most 30 s).
+    #: log-probability per token, teacher-forced on the clip (at most 30 s). 1.4 (D49): a
+    #: phoneme model answers per phoneme, force-aligned, each row's ``phonemes`` the ones scored,
+    #: with ``heard`` (what it heard) and ``phoneme_inventory``.
     SCORE_BODY: ClassVar[dict] = {"requestBody": {"required": True, "content": {
         "multipart/form-data": {"schema": {
             "type": "object", "required": ["file", "candidates"], "properties": {
@@ -62,10 +64,12 @@ class AudioRouter:
         "application/json": {"schema": {"type": "object", "required": ["scores"], "properties": {
             "model": {"type": "string"}, "language": {"type": "string"},
             "duration": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "phoneme_inventory": {"type": "string"}, "heard": {"type": "string"},
             "scores": {"type": "array", "items": {
                 "type": "object", "required": ["text", "logprob", "tokens"], "properties": {
                     "text": {"type": "string"}, "logprob": {"type": "number"},
-                    "tokens": {"type": "integer"}}}}}}}}}}
+                    "tokens": {"type": "integer"},
+                    "phonemes": {"type": "array", "items": {"type": "string"}}}}}}}}}}}
     SPEECH_REPLY: ClassVar[dict] = {200: {"description": "The spoken audio", "content": {
         "audio/*": {"schema": {"type": "string", "format": "binary"}}}}}
 
@@ -94,8 +98,8 @@ class AudioRouter:
         return await self._speech_form(request, "/v1/audio/transcriptions")
 
     async def score(self, request: Request) -> Response:
-        """A Whisper model's scores of candidate transcripts (1.3); a model without the
-        ``score`` capability answers 400."""
+        """A Whisper model's scores of candidate transcripts (1.3), or a phoneme model's by
+        their phonemes (1.4, D49); a model without the ``score`` capability answers 400."""
         return await self._speech_form(request, "/v1/audio/score")
 
     async def _speech_form(self, request: Request, path: str) -> Response:

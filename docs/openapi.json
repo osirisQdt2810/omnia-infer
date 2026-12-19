@@ -1622,7 +1622,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "1.3.0"
+    "version": "1.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2580,7 +2580,7 @@
     },
     "/v1/audio/score": {
       "post": {
-        "description": "A Whisper model's scores of candidate transcripts (1.3); a model without the\n``score`` capability answers 400.",
+        "description": "A Whisper model's scores of candidate transcripts (1.3), or a phoneme model's by\ntheir phonemes (1.4, D49); a model without the ``score`` capability answers 400.",
         "operationId": "score_v1_audio_score_post",
         "parameters": [
           {
@@ -2652,10 +2652,16 @@
                         }
                       ]
                     },
+                    "heard": {
+                      "type": "string"
+                    },
                     "language": {
                       "type": "string"
                     },
                     "model": {
+                      "type": "string"
+                    },
+                    "phoneme_inventory": {
                       "type": "string"
                     },
                     "scores": {
@@ -2663,6 +2669,12 @@
                         "properties": {
                           "logprob": {
                             "type": "number"
+                          },
+                          "phonemes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
                           },
                           "text": {
                             "type": "string"

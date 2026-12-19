@@ -3,11 +3,13 @@ that runs the model.
 
     RequestError        a request this worker refuses
     RecognitionRequest  what one request asks of a recogniser
-    ScoringRequest      what one ``POST /v1/audio/score`` asks: candidate transcripts (1.3)
+    ScoringRequest      what one ``POST /v1/audio/score`` asks: candidate transcripts (1.3),
+                        and for a phoneme recogniser their phonemes (1.4)
     CandidateScore      how likely one candidate is, as the model hears the clip (1.3)
     SpeechWorker        one model, loaded once, one transcription at a time; for a phoneme
                         recogniser also the reference text's phonemes (D46); and the scores
-                        of candidate transcripts against one clip (1.3)
+                        of candidate transcripts against one clip (1.3; a phoneme recogniser's
+                        by their phonemes, with what it heard, 1.4, D49)
 """
 
 from __future__ import annotations
@@ -62,21 +64,30 @@ class RecognitionRequest:
 @dataclasses.dataclass(frozen=True)
 class ScoringRequest:
     """What one score asks of a recogniser (1.3): the candidate transcripts, each scored whole,
-    and the spoken language (None: the model detects it)."""
+    and the spoken language (None: the model detects it). For a phoneme recogniser (1.4, D49)
+    the worker adds each candidate's phonemes as its G2P gives them, in the candidates' order
+    (``()`` for a candidate holding a word the G2P does not know)."""
 
     candidates: tuple[str, ...]
     language: Optional[str]
+    phonemes: tuple[tuple[str, ...], ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
 class CandidateScore:
     """How likely the model finds one candidate transcript of a clip, teacher-forced: the mean
     natural-log probability of its tokens (length-normalised, so a longer candidate is not
-    penalised for its length), and how many tokens that mean is over."""
+    penalised for its length), and how many tokens that mean is over.
+
+    A phoneme recogniser's score (1.4, D49) is over the candidate's phonemes, listed in
+    ``phonemes`` in the recogniser's own alphabet (``()`` and ``tokens`` 0: a candidate it could
+    not turn into phonemes, scored at the floor); a word recogniser's has ``phonemes`` None, and
+    its row no such key."""
 
     text: str
     logprob: float
     tokens: int
+    phonemes: Optional[tuple[str, ...]] = None
 
     @classmethod
     def of(cls, text: str, probabilities: "list[float]") -> "CandidateScore":
@@ -86,8 +97,17 @@ class CandidateScore:
         mean = sum(logs) / len(logs) if logs else math.log(PROBABILITY_FLOOR)
         return cls(text, round(mean, 4), len(logs))
 
+    @classmethod
+    def unscored(cls, text: str) -> "CandidateScore":
+        """A phoneme recogniser's score of a candidate it has no phonemes for: the floor."""
+        return cls(text, round(math.log(PROBABILITY_FLOOR), 4), 0, ())
+
     def row(self) -> dict[str, Any]:
-        return {"text": self.text, "logprob": self.logprob, "tokens": self.tokens}
+        row: dict[str, Any] = {"text": self.text, "logprob": self.logprob,
+                               "tokens": self.tokens}
+        if self.phonemes is not None:
+            row["phonemes"] = list(self.phonemes)
+        return row
 
 
 class SpeechWorker:
@@ -153,7 +173,10 @@ class SpeechWorker:
 
     def score(self, form: MultipartForm) -> dict[str, Any]:
         """The reply to one ``POST /v1/audio/score`` (1.3): each candidate's
-        :class:`CandidateScore` against the request's clip, in the order sent.
+        :class:`CandidateScore` against the request's clip, in the order sent. A phoneme
+        recogniser (1.4, D49) scores each candidate's phonemes (the reference G2P's, as
+        ``reference_text`` gets them) and adds what it heard (``heard``, its phonemes with a
+        space between them) and its alphabet (``phoneme_inventory``).
 
         Raises:
             RequestError: a model that cannot score, an empty file, no candidate or too many,
@@ -162,7 +185,7 @@ class SpeechWorker:
         """
         if not getattr(self.recogniser, "scores", False):
             raise RequestError(f"the model {self.model_id!r} cannot score transcripts: only a "
-                               "Whisper model can")
+                               "Whisper model or a sounds model can")
         audio = form.files.get("file", b"")
         if not audio:
             raise RequestError("no audio file in the request (the form field 'file')")
@@ -172,10 +195,42 @@ class SpeechWorker:
         if seconds > MAX_SCORE_SECONDS:
             raise RequestError(f"the clip is {seconds:.1f} s long: a score is computed on at "
                                f"most {MAX_SCORE_SECONDS:.0f} s")
+        if self.hears_phonemes:
+            return self._sound_scores(samples, request, seconds)
         with self._lock:
             language, scores = self.recogniser.score(samples, request)
         return {"model": self.model_id, "language": language, "duration": round(seconds, 2),
                 "scores": [score.row() for score in scores]}
+
+    def _sound_scores(self, samples: Any, request: ScoringRequest, seconds: float
+                      ) -> dict[str, Any]:
+        """A phoneme recogniser's reply to a score (1.4, D49): the candidates' phonemes from
+        the reference G2P, each scored by the recogniser, and what it heard.
+
+        Raises:
+            RequestError: the worker has no G2P to turn the candidates into phonemes.
+        """
+        if self.phonemizer is None:
+            raise RequestError(f"the model {self.model_id!r} has no G2P to score candidates "
+                               "with")
+        language = request.language or "en"
+        request = dataclasses.replace(request, language=language, phonemes=tuple(
+            self.candidate_phonemes(candidate, language) for candidate in request.candidates))
+        with self._lock:
+            sounds = self.recogniser.score_sounds(samples, request)
+        return {"model": self.model_id, "language": language, "duration": round(seconds, 2),
+                "phoneme_inventory": self.recogniser.inventory,
+                "heard": " ".join(p.symbol for p in sounds.heard),
+                "scores": [score.row() for score in sounds.scores]}
+
+    def candidate_phonemes(self, candidate: str, language: str) -> tuple[str, ...]:
+        """``candidate``'s phonemes, its words' in order; ``()`` when it has no word, or one
+        the G2P does not know (a candidate cannot be scored on part of its sounds)."""
+        assert self.phonemizer is not None
+        words = self.phonemizer.words(candidate, language)
+        if not words or not all(row.phonemes for row in words):
+            return ()
+        return tuple(phoneme for row in words for phoneme in row.phonemes)
 
     def _scoring_request(self, form: MultipartForm) -> ScoringRequest:
         """What ``form`` asks to score: ``candidates`` (or ``candidates[]``), repeated.

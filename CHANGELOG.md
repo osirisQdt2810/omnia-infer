@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.4.0 (2026-12-19)
+
+The sounds recogniser scores candidates too: a word Whisper's language prior keeps mishearing
+("pounce" heard as "Pounds" by every Whisper model, with or without a prompt, and scored 15 %
+by Whisper's own teacher-forced score) is weighed by its sounds alone.
+
+### Added
+
+- **`POST /v1/audio/score` on a phoneme model** (architecture D49): `wav2vec2-phonemes-large`
+  now has the `score` capability. Each candidate is turned into phonemes by the same G2P that
+  answers `reference_text` (espeak-ng, else the CMU dictionary), mapped to the recogniser's
+  vocabulary (stress marks dropped), and force-aligned to the clip with the CTC forward
+  algorithm under the model's own distribution, no language model; `logprob` is the
+  log-likelihood divided by the phoneme count, `tokens` that count, and each row's new
+  `phonemes` the symbols scored. A candidate holding a word the G2P does not know is answered
+  `tokens` 0, no phonemes, at the floor. The reply adds `heard` (what the recogniser heard, its
+  phonemes with a space between them, as a transcription hears them) and `phoneme_inventory`.
+- **The client**: `TranscriptScore.phonemes`, `TranscriptScores.heard` and
+  `TranscriptScores.phoneme_inventory` (empty from a Whisper model).
+
+### Changed
+
+- **The release kits are 1.4.0's** (`omnia-infer-1.4.0-<os>-<arch>.zip`), with the Go gateway
+  worker rebuilt at 1.4.0.
+
+### Unchanged
+
+- A Whisper model's score and its reply, byte for byte (no `phonemes` key on its rows).
+
+### Measured
+
+- A learner's take of "pounce" (every Whisper model wrote "Pounds"): heard `p aʊ n s`;
+  "pounce" -0.81 and "pounds" -2.02 per phoneme, so "pounce" is 3.4 times as likely.
+
+### Compatibility
+
+- Additive only (D38): new reply fields and a new capability on one listing row;
+  `docs/openapi.json` is a superset of the 1.0 contract. An engine env prepared by 1.2 or 1.3
+  scores as it is (numpy and onnxruntime were already there).
+
 ## 1.3.0 (2026-12-18)
 
 Two hearing hints for a client that knows what a clip should say: a Whisper model scores

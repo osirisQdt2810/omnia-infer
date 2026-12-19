@@ -171,6 +171,29 @@ def test_score_sends_one_candidates_part_each_and_decodes_the_scores():
     assert b"Pounce." in call["body"] and b"Pounds." in call["body"]
 
 
+def test_a_phoneme_model_s_scores_decode_with_their_phonemes_and_what_it_heard():
+    transport = FakeTransport([(200, {
+        "model": "wav2vec2-phonemes-large", "language": "en", "duration": 0.7,
+        "phoneme_inventory": "espeak-ipa", "heard": "p aʊ n s", "scores": [
+            {"text": "pounce", "logprob": -0.4, "tokens": 4,
+             "phonemes": ["p", "aʊ", "n", "s"]},
+            {"text": "Xyzzy", "logprob": -23.0259, "tokens": 0, "phonemes": []}]})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+
+    reply = client.score("wav2vec2-phonemes-large", b"RIFF", ["pounce", "Xyzzy"])
+
+    assert (reply.heard, reply.phoneme_inventory) == ("p aʊ n s", "espeak-ipa")
+    assert reply.scores[0].phonemes == ("p", "aʊ", "n", "s")
+    assert (reply.scores[1].tokens, reply.scores[1].phonemes) == (0, ())
+
+
+def test_a_whisper_score_has_no_phonemes():
+    transport = FakeTransport([(200, {"scores": [{"text": "a", "logprob": -1.0, "tokens": 1}]})])
+    reply = InferClient("http://127.0.0.1:8721", transport=transport).score("whisper-base",
+                                                                             b"RIFF", ["a"])
+    assert (reply.heard, reply.phoneme_inventory, reply.scores[0].phonemes) == ("", "", ())
+
+
 def test_neighbours_asks_for_a_word_and_decodes_its_sound_alikes():
     transport = FakeTransport([(200, {"word": "pounce", "language": "en",
                                       "neighbours": ["pounds", "bounce"]})])

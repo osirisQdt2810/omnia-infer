@@ -72,6 +72,8 @@ def test_a_backend_scores_only_when_it_says_it_can():
     from omnia_infer.workers.stt.transcription import ScoringRequest
 
     assert {name for name, cls in RECOGNISERS.items() if cls.scores} == {
-        "faster_whisper", "mlx_whisper"}
+        "faster_whisper", "mlx_whisper", "wav2vec2_onnx"}
     with pytest.raises(RequestError, match="cannot score"):
         _Probe("/m").score([0.0], ScoringRequest(("a",), "en"))
+    with pytest.raises(RequestError, match="cannot score phonemes"):
+        _Probe("/m").score_sounds([0.0], ScoringRequest(("a",), "en", (("a",),)))

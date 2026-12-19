@@ -4,6 +4,7 @@ phonemes, padding, windows, and a language's symbol mask."""
 from __future__ import annotations
 
 import json
+import math
 import sys
 import types
 
@@ -11,7 +12,8 @@ import numpy
 import pytest
 
 from omnia_infer.workers.stt import RecognitionRequest, Wav2Vec2PhonemeRecogniser
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+from omnia_infer.workers.stt.recognisers.wav2vec2 import CtcAlignment, PhonemeTokens
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, ScoringRequest
 
 VOCAB = {"<pad>": 0, "<s>": 1, "s": 2, "ɜː": 3, "v": 4, "f": 5, "ʃ": 6}
 
@@ -124,3 +126,94 @@ def test_its_table_and_inventory(model_dir):
     assert (recogniser.inventory, dict(recogniser.g2p_voices), recogniser.model_file) == (
         "gruut-ipa", {"en": "en-gb"}, "m.onnx")
     assert not recogniser.word_timestamps
+
+
+def _log_rows(*rows):
+    """Per-frame log distributions from probability rows (each normalised)."""
+    values = numpy.asarray(rows, dtype=numpy.float64)
+    return numpy.log(values / values.sum(axis=1, keepdims=True))
+
+
+def _brute_force(log_probs, targets, blank=0):
+    """The CTC likelihood by enumerating every frame path that collapses to ``targets``."""
+    import itertools
+
+    total = 0.0
+    frames, vocab = log_probs.shape
+    for path in itertools.product(range(vocab), repeat=frames):
+        collapsed = [t for i, t in enumerate(path) if t != blank and (i == 0 or t != path[i - 1])]
+        if collapsed == list(targets):
+            total += math.exp(sum(log_probs[i][t] for i, t in enumerate(path)))
+    return math.log(total) if total else -math.inf
+
+
+class TestCtcAlignment:
+    LOG_PROBS = _log_rows([0.5, 0.3, 0.2], [0.2, 0.5, 0.3], [0.3, 0.2, 0.5], [0.6, 0.2, 0.2])
+
+    @pytest.mark.parametrize("targets", [(1,), (2,), (1, 2), (2, 1), (1, 1), (1, 2, 1)])
+    def test_it_sums_every_alignment(self, targets):
+        assert CtcAlignment(0).log_likelihood(self.LOG_PROBS, targets) == pytest.approx(
+            _brute_force(self.LOG_PROBS, targets))
+
+    def test_too_few_frames_is_impossible(self):
+        # "a a" needs a blank between them: three frames, and there are two.
+        assert CtcAlignment(0).log_likelihood(self.LOG_PROBS[:2], (1, 1)) == -math.inf
+        assert CtcAlignment(0).log_likelihood(self.LOG_PROBS, ()) == -math.inf
+
+
+class TestPhonemeTokens:
+    VOCAB = {"<pad>": 0, "p": 1, "aʊ": 2, "a": 3, "n": 4, "s": 5, "d": 6, "z": 7, "|": 8}
+
+    def test_stress_and_ties_are_dropped_and_known_symbols_kept(self):
+        tokens = PhonemeTokens(self.VOCAB, ("<pad>", "|"))
+        assert tokens.symbols(["p", "ˈaʊ", "n", "s"]) == ("p", "aʊ", "n", "s")
+        assert tokens.ids(["p", "aʊ"]) == [1, 2]
+
+    def test_an_unknown_symbol_splits_into_the_longest_known_pieces(self):
+        tokens = PhonemeTokens(self.VOCAB, ("<pad>", "|"))
+        assert tokens.symbols(["dz", "aʊn", "ʔ", "|"]) == ("d", "z", "aʊ", "n")
+
+
+def _scoring_frames():
+    """Six frames that sound like /s ɜː f/: blank, s, ɜː, ɜː, f, blank (f a near tie with v)."""
+    frames = _frames(0, 2, 3, 3, 5, 0, low=-6.0)
+    frames[4, 4] = -1.5  # "v" is second best where "f" is
+    return frames
+
+
+class TestScoreSounds:
+    def _recogniser(self, model_dir, monkeypatch, frames):
+        _FakeOrt(monkeypatch, frames)
+        recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir), tables={"stt.wav2vec2_onnx": {
+            "pad_seconds": 0}})
+        recogniser.load()
+        return recogniser
+
+    def test_it_scores(self):
+        assert Wav2Vec2PhonemeRecogniser.scores
+
+    def test_the_closer_phonemes_score_higher_per_phoneme_and_it_says_what_it_heard(
+            self, model_dir, monkeypatch):
+        recogniser = self._recogniser(model_dir, monkeypatch, _scoring_frames())
+        request = ScoringRequest(("serf", "serve", "Xyzzy"), "en",
+                                 (("s", "ˈɜː", "f"), ("s", "ˈɜː", "v"), ()))
+
+        sounds = recogniser.score_sounds(numpy.zeros(SAMPLE_RATE, numpy.float32), request)
+
+        assert [p.symbol for p in sounds.heard] == ["s", "ɜː", "f"]
+        serf, serve, unknown = sounds.scores
+        assert (serf.tokens, serf.phonemes) == (3, ("s", "ɜː", "f"))
+        assert serve.phonemes == ("s", "ɜː", "v")
+        assert serf.logprob > serve.logprob > unknown.logprob
+        assert (unknown.tokens, unknown.phonemes) == (0, ())
+        log_probs = recogniser._logits(recogniser._session, numpy.zeros(1, numpy.float32))
+        assert serf.logprob == pytest.approx(
+            CtcAlignment(0).log_likelihood(log_probs, [2, 3, 5]) / 3, abs=1e-4)
+
+    def test_the_whole_clip_is_one_window_with_its_padding(self, model_dir, monkeypatch):
+        fake = _FakeOrt(monkeypatch, _scoring_frames())
+        recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir))
+        recogniser.load()
+        recogniser.score_sounds(numpy.zeros(SAMPLE_RATE, numpy.float32),
+                                ScoringRequest(("serf",), "en", (("s", "ɜː", "f"),)))
+        assert fake.inputs[-1] == 2 * SAMPLE_RATE
