@@ -2,8 +2,11 @@
 
     RecognisedPhoneme    one phoneme a phoneme recogniser heard, with its time and probability
     Recognition          what one recognition returns: segments, info, and phonemes
+    SoundScores          what a phoneme recogniser's score returns: what it heard, and each
+                         candidate's score by its phonemes (1.4, D49)
     Recogniser           the ABC every backend implements: load, decode, recognise; a Whisper
-                         backend also scores candidate transcripts (1.3)
+                         backend also scores candidate transcripts (1.3), a phoneme one their
+                         phonemes (1.4)
     RECOGNISERS, register_recogniser
                          ``--engine`` name -> Recogniser subclass
 
@@ -52,6 +55,15 @@ class Recognition:
     phonemes: tuple[RecognisedPhoneme, ...] = ()
 
 
+@dataclasses.dataclass(frozen=True)
+class SoundScores:
+    """A phoneme recogniser's score of one clip (1.4, D49): the phonemes it heard (greedy, as a
+    transcription hears them) and each candidate's :class:`CandidateScore` by its phonemes."""
+
+    heard: tuple[RecognisedPhoneme, ...]
+    scores: tuple[CandidateScore, ...]
+
+
 class Recogniser(abc.ABC):
     """One backend running one model in a speech worker."""
 
@@ -65,8 +77,9 @@ class Recogniser(abc.ABC):
     #: worker drops it for a backend that cannot use it, and a phoneme recogniser never gets one.
     accepts_prompt: ClassVar[bool] = False
     #: Whether it scores candidate transcripts against a clip (``POST /v1/audio/score``, 1.3):
-    #: a Whisper decoder, teacher-forced on each candidate. The catalog's ``score`` capability
-    #: says the same of a model.
+    #: a Whisper decoder, teacher-forced on each candidate (:meth:`score`), or a phoneme
+    #: recogniser, each candidate's phonemes force-aligned (:meth:`score_sounds`, 1.4). The
+    #: catalog's ``score`` capability says the same of a model.
     scores: ClassVar[bool] = False
 
     def __init__(self, model_dir: str, tables: Mapping[str, Any] | None = None) -> None:
@@ -134,6 +147,16 @@ class Recogniser(abc.ABC):
             RequestError: this backend cannot score.
         """
         raise RequestError(f"the {self.name} engine cannot score transcripts")
+
+    def score_sounds(self, samples: Any, request: ScoringRequest) -> SoundScores:
+        """What a phoneme recogniser hears in ``samples`` and how likely each of ``request``'s
+        candidates is by its phonemes (``request.phonemes``, one tuple per candidate). Only a
+        phoneme backend whose :attr:`scores` is True overrides it (1.4, D49).
+
+        Raises:
+            RequestError: this backend cannot score phonemes.
+        """
+        raise RequestError(f"the {self.name} engine cannot score phonemes")
 
     @property
     def word_timestamps(self) -> bool:

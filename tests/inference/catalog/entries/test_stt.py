@@ -87,7 +87,8 @@ def test_capabilities_say_what_a_request_can_use(spec):
     elif spec.family == "Moonshine":
         assert spec.capabilities == ()
     else:
-        assert spec.capabilities == ("phonemes",)
+        # The sound recogniser scores candidates by their phonemes (1.4, D49).
+        assert spec.capabilities == ("phonemes", "score")
     assert spec.licence
 
 

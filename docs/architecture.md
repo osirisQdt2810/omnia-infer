@@ -2208,6 +2208,7 @@ contract. Version numbers are indicative.
 | **1.1 Pins, speed and native pieces** (shipped in 1.1.0: the dependency manifest, D39, with one release kit per platform; per-machine speed, D40; `extensions/kernels/` and `extensions/<engine>/`, D41; vllm-metal as a Mac engine, first on a Mac's GPU for Qwen3 4B by measurement, D42; the native KV keys and index, D43, the `omnia-infer-kv` wheel on PyPI through the `[kv]` extra; the Go gateway worker, D44. Departures: the qmv4 kernel is installed but off for every model (0.90-0.96× the stock tok/s end to end, short of its 1.03× bar); vllm-metal starts in about 25 s against llama.cpp's 5 s, and a Mac that served the model on llama.cpp must prepare again or keep it with `[backends]`; the Go gateway worker relays embeddings, speech and images to the supervisor rather than re-encoding them, cancels at the supervisor a request whose client left during admission, and falls back to the Python workers when its binary cannot be had rather than refusing to start; 0.19's absolute supervisor bar is still not shown met; the RTX 3060 and two-RTX-A5000 speed rows are not measured) | one dependency manifest (`deploy/deps/manifest.toml`) with generated locks and pins, `omnia-infer deps`, and CI that runs only the tests a pin change reaches; per-machine speed estimates; `extensions/kernels/` and `extensions/<engine>/`; vllm-metal on the Mac; native KV keys; a Go gateway worker | every lock regenerates byte for byte from the manifest (23 of 23, uv 0.12.23) and the catalog and install plans equal their pre-move snapshot; `deps check` offline in under 2 s; the Go gateway worker serves ≥ 2× N Python workers on the ceiling rig (8.3× at N = 2, 4.7× at N = 4 on the shared server) |
 | **1.2 Speech models** (shipped in 1.2.0: Parakeet TDT v2 and v3, Distil-Whisper large-v3, medium.en and small.en, Moonshine tiny and base, and a wav2vec2 sounds recogniser, on a Mac first, D45; phonemes and `reference_text` in the transcription API, `capabilities` on every listing row, D46; a Mac's GPU placement sees the machine's real memory use, D47. Departures: Canary-1B-flash is not offered (no public int8 export runs on sherpa-onnx); the smaller gruut-trained sounds model was measured and left out (60% phoneme error against 40%, the same memory); the new engines build for macOS on Apple silicon only; long audio is cut at its quietest 20 ms by a numpy splitter rather than a pinned Silero VAD) | `parakeet_mlx`, `sherpa_onnx` and `wav2vec2_onnx` engines behind the `Recogniser` ABC; espeak-ng and CMU-dictionary G2P; `scripts/bench/stt_models.py` with `--check-fit` | every variant's declared need is at or above its measured peak footprint (section 6.5, "Speech models on a Mac, measured"), and each fits both a 16 GB and an 8 GB Mac's budget |
 | **1.3 Hearing hints** (shipped in 1.3.0: `POST /v1/audio/score` and the `score` capability, D48, on both Whisper engines; `GET /v1/audio/neighbours` from a CMUdict and wordfreq table, D48. Departures: neighbours ranked by closeness tier before frequency; English only) | a `Recogniser.score` on faster-whisper and mlx-whisper; `scripts/build/sound_alikes.py` and its table | a TTS "pounce" scored against "pounce" and "pounds" on a Mac's runtime; the table reproduced byte for byte from its sources |
+| **1.4 Sounds score** (shipped in 1.4.0: `POST /v1/audio/score` on the wav2vec2 sounds recogniser, the `score` capability on its row, `heard` and per-row `phonemes` in the reply, D49) | a `Recogniser.score_sounds` on `wav2vec2_onnx`, `CtcAlignment` and `PhonemeTokens` | a learner's "pounce" that every Whisper model wrote "Pounds" scores "pounce" above "pounds" on a Mac's runtime |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -3334,6 +3335,30 @@ is English only and its ranking follows one frequency list. *Rejected:* a separa
 (another download for one number); CLEARPOND's one-phoneme neighbours ("pounds" is two edits
 from "pounce"); ranking by frequency alone (a common word that sounds further off pushed out the
 close ones); computing neighbours per request (the whole dictionary on every lookup).
+
+**D49. Candidates scored by their sounds on a phoneme recogniser (1.4).** Whisper's language
+prior wins for a rare word said alone: every Whisper model wrote a learner's "pounce" as
+"Pounds", even Longman's own recording, and D48's teacher-forced score inherits the same prior
+(15 % for "pounce"), while the wav2vec2 sounds recogniser heard the take as `p aʊ n s`, the
+dictionary's own. So `POST /v1/audio/score` also runs on a phoneme recogniser (the `score`
+capability on its row): the worker turns each candidate into phonemes with its reference G2P
+(D46: espeak-ng, else the CMU dictionary; a candidate with a word the G2P does not know is not
+scored on part of its sounds but answered `tokens` 0 at the floor), the recogniser maps them to
+its vocabulary (`PhonemeTokens`: stress and tie marks dropped, a symbol it lacks split into the
+longest ones it has) and scores each with the CTC forward algorithm (`CtcAlignment`: the sum over
+every frame alignment, no language model) on the padded clip's frames, one window, under the
+model's own distribution (the language mask applies only to `heard`), divided by the phoneme
+count, so `exp(a - b)` compares two candidates as D48's score does. The same frames give `heard`,
+the greedy phonemes a transcription would answer, and each row lists the `phonemes` it scored, in
+the recogniser's alphabet, so a client compares the two without a G2P of its own. One endpoint for
+both kinds of model: a client's Scoring model choice decides how candidates are weighed, and the
+reply shape only grows (D38). *For:* no prior over words, the model and G2P already installed, one
+forward pass for the scores and what was heard. *Against:* the score is only as right as the G2P's
+pronunciation (the first CMUdict pronunciation, General American), and per-phoneme normalisation
+favours a longer candidate slightly. *Rejected:* a new endpoint (the request and the reply are the
+score's, and the Scoring model already picks the scorer); Viterbi best-path alone (one alignment's
+probability is noisier on short clips than the sum); scoring under the English mask (a candidate's
+symbol outside the mask would score at the floor).
 
 ---
 

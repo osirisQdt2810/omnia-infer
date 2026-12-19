@@ -20,7 +20,8 @@ Each MLX and 1.2 variant's need is the worker's measured peak footprint on an M4
 (``scripts/bench/stt_models.py --check-fit`` fails a figure that is too low); a ``.en`` model
 needs what its multilingual twin does. ``capabilities`` says what a request can use: ``prompt``
 (Whisper's ``initial_prompt``), ``word_timestamps``, ``phonemes``, and ``score`` (1.3: every
-Whisper and Distil-Whisper model scores candidate transcripts on both of its engines).
+Whisper and Distil-Whisper model scores candidate transcripts on both of its engines; 1.4, D49:
+the sound recogniser scores them by their phonemes).
 """
 
 from __future__ import annotations
@@ -121,7 +122,8 @@ def _moonshine(size: str, mib: int) -> ModelSpec:
 def _phonemes(size: str, mib: int, *, table: Mapping[str, Any], language: str,
               licence: str = "Apache-2.0") -> ModelSpec:
     """``wav2vec2-phonemes-<size>``: a phoneme recogniser on a Mac's CPU, with the CMU
-    dictionary beside its weights (the fallback G2P, D46)."""
+    dictionary beside its weights (the fallback G2P, D46); it scores candidates by their
+    phonemes (1.4, D49)."""
     model_id = f"wav2vec2-phonemes-{size}"
     variant = ModelVariant(engine="wav2vec2_onnx", modes=(Mode.CPU,), platforms=(_APPLE_CPU,),
                            assets=WEIGHTS[f"{model_id}/onnx"] + WEIGHTS["cmudict/g2p"],
@@ -129,7 +131,7 @@ def _phonemes(size: str, mib: int, *, table: Mapping[str, Any], language: str,
                            additional_config={"stt.wav2vec2_onnx": dict(table)})
     return ModelSpec(id=model_id, kind=Kind.STT, name="wav2vec2 sound recogniser",
                      licence=licence, family="Sound recogniser", language=language,
-                     variants=(variant,), capabilities=("phonemes",))
+                     variants=(variant,), capabilities=("phonemes", "score"))
 
 
 SPEECH_MODELS: tuple[ModelSpec, ...] = (

@@ -11,6 +11,12 @@ with room around it) and decoded in windows of ``window_seconds``. Where its tab
 model then never answers an English word with another language's phone). It never takes a
 prompt: a sounds check must hear what was said, not what was expected.
 
+It also scores (1.4, D49): each candidate's phonemes (the worker's G2P gives them) are mapped to
+the vocabulary (:class:`PhonemeTokens`) and force-aligned to the padded clip, one window, with
+the CTC forward algorithm (:class:`CtcAlignment`) over the model's own distribution (no mask, no
+language model); the log-likelihood is divided by the phoneme count. The same frames give what
+was heard, as a transcription hears it.
+
 Its own table, ``stt.wav2vec2_onnx``: ``model_file`` (``onnx/model_quantized.onnx``),
 ``inventory`` (``espeak-ipa``), ``window_seconds`` (30), ``pad_seconds`` (0.5), ``masks``
 (language -> symbols), ``g2p_voices`` (language -> espeak voice, for the reference).
@@ -28,10 +34,18 @@ from omnia_infer.workers.stt.recognisers.base import (
     RecognisedPhoneme,
     Recogniser,
     Recognition,
+    SoundScores,
     register_recogniser,
 )
+from omnia_infer.workers.stt.recognisers.wav2vec2.alignment import CtcAlignment, PhonemeTokens
 from omnia_infer.workers.stt.transcript_rows import RecognisedInfo, RecognisedSegment
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.workers.stt.transcription import (
+    PROBABILITY_FLOOR,
+    SAMPLE_RATE,
+    CandidateScore,
+    RecognitionRequest,
+    ScoringRequest,
+)
 
 #: Tokens that are never a phoneme.
 SPECIAL_TOKENS = frozenset({"<s>", "</s>", "<unk>", "<pad>", "|", "[PAD]", "[UNK]"})
@@ -42,6 +56,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
     """One wav2vec2 CTC phoneme model on a CPU, loaded and warmed up once."""
 
     output = "phonemes"
+    scores = True
     table_keys = frozenset({"model_file", "inventory", "window_seconds", "pad_seconds",
                             "masks", "g2p_voices"})
 
@@ -59,6 +74,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
         self.cpu_threads = cpu_threads
         self._session: Any = None
         self._symbols: dict[int, str] = {}
+        self._tokens = PhonemeTokens({})
         self._blank = 0
         self._normalize = True
         #: Samples per output frame: the product of the convolution strides (20 ms).
@@ -99,6 +115,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
             raise FileNotFoundError(f"no vocab.json in {self.model_dir}")
         self._symbols = {int(i): str(token) for token, i in vocab.items()}
         self._blank = int(vocab.get("<pad>", vocab.get("[PAD]", 0)))
+        self._tokens = PhonemeTokens(vocab, tuple(SPECIAL_TOKENS))
         config = self._read("config.json")
         strides = config.get("conv_stride") or []
         if strides:
@@ -119,10 +136,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         import numpy
 
-        pad = int(self.pad_seconds * SAMPLE_RATE)
-        padded = numpy.concatenate([numpy.zeros(pad, dtype=numpy.float32),
-                                    numpy.asarray(samples, dtype=numpy.float32),
-                                    numpy.zeros(pad, dtype=numpy.float32)])
+        pad, padded = self._padded(samples)
         window = max(self.frame_samples, int(self.window_seconds * SAMPLE_RATE))
         window -= window % self.frame_samples
         mask = self._mask(request.language, numpy)
@@ -142,6 +156,38 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
                 no_speech_prob=0.0),)
         return Recognition(segments, RecognisedInfo(request.language or "", seconds),
                            tuple(phonemes))
+
+    def score_sounds(self, samples: Any, request: ScoringRequest) -> SoundScores:
+        """What ``samples`` (at most one score's clip) sound like, and each candidate's mean
+        log-likelihood per phoneme, force-aligned on the same frames (see the module)."""
+        import numpy
+
+        pad, padded = self._padded(samples)
+        log_probs = self._logits(self._session, padded)
+        mask = self._mask(request.language, numpy)
+        heard = self.collapse(log_probs + mask if mask is not None else log_probs,
+                              -pad / SAMPLE_RATE)
+        alignment = CtcAlignment(self._blank)
+        sounds = request.phonemes or ((),) * len(request.candidates)
+        scores = []
+        for text, phonemes in zip(request.candidates, sounds, strict=True):
+            symbols = self._tokens.symbols(phonemes)
+            if not symbols:
+                scores.append(CandidateScore.unscored(text))
+                continue
+            total = alignment.log_likelihood(log_probs, self._tokens.ids(symbols))
+            mean = max(total / len(symbols), math.log(PROBABILITY_FLOOR))
+            scores.append(CandidateScore(text, round(mean, 4), len(symbols), symbols))
+        return SoundScores(tuple(heard), tuple(scores))
+
+    def _padded(self, samples: Any) -> tuple[int, Any]:
+        """``(pad, samples padded)``: :attr:`pad_seconds` of silence each side."""
+        import numpy
+
+        pad = int(self.pad_seconds * SAMPLE_RATE)
+        return pad, numpy.concatenate([numpy.zeros(pad, dtype=numpy.float32),
+                                       numpy.asarray(samples, dtype=numpy.float32),
+                                       numpy.zeros(pad, dtype=numpy.float32)])
 
     @staticmethod
     def windows(total: int, window: int) -> list[tuple[int, int]]:

@@ -160,7 +160,8 @@ class ModelSpec:
     #: What a request to it can use (1.2, D46), from :data:`CAPABILITIES`: ``prompt`` (a
     #: transcription's ``prompt`` biases what it hears), ``word_timestamps`` (its words carry
     #: times), ``phonemes`` (it hears sounds, not words, and takes a ``reference_text``),
-    #: ``score`` (1.3: ``POST /v1/audio/score`` scores candidate transcripts against a clip).
+    #: ``score`` (1.3: ``POST /v1/audio/score`` scores candidate transcripts against a clip; a
+    #: phoneme model by the candidates' phonemes, 1.4).
     capabilities: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:

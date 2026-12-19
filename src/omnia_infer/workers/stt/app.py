@@ -1,7 +1,8 @@
 """``python -m omnia_infer.workers.stt``: the speech-recognition worker's process.
 
 Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) and ``POST /v1/audio/score``
-(1.3: candidate transcripts scored against one clip, a Whisper model only) over the stdlib
+(1.3: candidate transcripts scored against one clip by a Whisper model; 1.4: by their phonemes,
+a phoneme model) over the stdlib
 :class:`~omnia_infer.workers.server.WorkerServer`; ``GET /health`` answers 200 once the model has
 loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn (an
 engine's own venv does not install the gateway's dependencies, §2.2). ``--engine`` picks the
