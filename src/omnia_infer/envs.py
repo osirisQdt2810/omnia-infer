@@ -52,6 +52,14 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # Pronouncing Dictionary, pure Python, English only) or "auto" (the default: espeak when its
     # library loads, else cmudict, with one warning). Read when a phoneme model starts.
     "OMNIA_INFER_G2P": lambda: _choice("OMNIA_INFER_G2P", ("auto", "espeak", "cmudict"), "auto"),
+    # ── live transcription (1.5, D50) ── which decoder a speech model's live transcription runs
+    # (``WebSocket /v1/audio/stream``): "native" (the engine's own cache-aware streaming, e.g.
+    # parakeet-mlx's), "redecode" (omnia-infer's own: the model's offline pass over the audio
+    # so far, any engine) or "auto" (the default: native where the engine has one, else
+    # redecode). "native" where there is none says so in the model's log and redecodes. Put on
+    # the speech worker's command line as --streaming when a model starts.
+    "OMNIA_INFER_STT_STREAMING": lambda: _choice("OMNIA_INFER_STT_STREAMING",
+                                                 ("auto", "native", "redecode"), "auto"),
 }
 
 

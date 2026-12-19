@@ -93,3 +93,12 @@ def test_a_preamble_is_skipped_and_a_boundary_inside_it_is_not_taken():
     content_type, body = _raw(('Content-Disposition: form-data; name="model"', b"m"))
     form = MultipartForm.parse(content_type, b"preamble mentions --XyZ in passing\r\n" + body)
     assert form.get("model") == "m"
+
+
+def test_a_form_encodes_to_what_parse_reads_back():
+    form = MultipartForm({"op": ["feed"], "tag": ["a", "b"]}, {"file": b"\x00\r\n--x\xff"})
+
+    content_type, body = form.encode("omnia-test-boundary")
+
+    assert content_type == "multipart/form-data; boundary=omnia-test-boundary"
+    assert MultipartForm.parse(content_type, body) == form

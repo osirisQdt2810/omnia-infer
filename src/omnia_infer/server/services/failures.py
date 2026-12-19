@@ -7,7 +7,7 @@ Holds: ``UnknownModel``, ``ModelNotReady``, ``ModelNotPrepared``, ``ModelNotOffe
 ``ModelNotInstalled``, ``ModeUnsupported``, ``EngineUnusableFailure``, ``DiskFull``,
 ``FetchFailed``, ``GpuUnavailable``, ``EngineBusyFailure``, ``QueueFullFailure``,
 ``SaturatedFailure``, ``DisplacedFailure``, ``RateLimited``, ``EngineError``,
-``ExceedContextSize``.
+``ExceedContextSize``, ``LanguageUnsupported``.
 """
 
 from __future__ import annotations
@@ -60,6 +60,16 @@ class ModelNotInstalled(InferFailure):
 
     def __init__(self, message: str, *, model: str, mode: str, **extra: Any) -> None:
         super().__init__(message, model=model, mode=mode, **extra)
+
+
+class LanguageUnsupported(InferFailure):
+    """A live transcription asked for a language its model cannot stream (1.5): ``languages``
+    names those it can."""
+
+    code = ErrorCode.LANGUAGE_UNSUPPORTED
+
+    def __init__(self, message: str, *, languages: "list[str]", **extra: Any) -> None:
+        super().__init__(message, languages=languages, **extra)
 
 
 class ModeUnsupported(InferFailure):

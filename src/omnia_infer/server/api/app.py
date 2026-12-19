@@ -11,7 +11,7 @@ from fastapi.responses import PlainTextResponse
 from omnia_infer.client.schemas.values import Health
 from omnia_infer.core.telemetry import CONTENT_TYPE
 from omnia_infer.server.api.dependencies import ApiDependencies
-from omnia_infer.server.api.policy import AccessGuard
+from omnia_infer.server.api.policy import AccessGuard, SocketGuard
 from omnia_infer.server.api.policy.errors import ErrorHandlers
 from omnia_infer.server.api.routes.admin import (
     ControlRouter,
@@ -36,7 +36,7 @@ from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 if TYPE_CHECKING:
     from omnia_infer.server.bootstrap.container import Container
     from omnia_infer.server.services.inference import InferenceService, VoiceDirectory
-    from omnia_infer.server.services.sound_alikes import SoundAlikeTable
+    from omnia_infer.server.services.speech.sound_alikes import SoundAlikeTable
 
 
 #: What every route that reaches a model may answer while it cannot serve yet: documented once,
@@ -61,7 +61,9 @@ class ApiApp:
                      redoc_url=None,
                      openapi_url="/openapi.json" if c.public_docs else None)
         ErrorHandlers.register(app)
-        app.middleware("http")(AccessGuard(c.tokens, c.lockout, tenancy=c.tenancy))
+        access = AccessGuard(c.tokens, c.lockout, tenancy=c.tenancy)
+        app.middleware("http")(access)
+        app.add_middleware(SocketGuard, guard=access)
         for routes in (
             MachineRouter(c.machine_service),
             ModelLibraryRouter(c.library_service, c.environment),

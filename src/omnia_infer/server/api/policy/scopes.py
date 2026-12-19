@@ -21,6 +21,8 @@ _TABLE: tuple[tuple[str, str, Permission], ...] = (
     ("POST", "/v1/embeddings", Permission.INFER_EMBEDDINGS),
     ("POST", "/v1/audio/*", Permission.INFER_AUDIO),
     ("POST", "/v1/images/*", Permission.INFER_IMAGE),
+    # A WebSocket's handshake (1.5): checked by SocketGuard under this method.
+    ("WEBSOCKET", "/v1/audio/stream", Permission.INFER_AUDIO),
     ("GET", "/admin/*", Permission.MODELS_READ),
     ("GET", "/admin/nodes", Permission.CLUSTER_ADMIN),    # a cluster's machines
     ("GET", "/admin/routes", Permission.CLUSTER_ADMIN),   # the route table

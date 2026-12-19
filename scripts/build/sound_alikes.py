@@ -30,7 +30,7 @@ not offensive (:meth:`SoundAlikeBuilder.offerable`).
 
 The table is one ``word<TAB>neighbour neighbour ...`` line per word, gzip-compressed without a
 timestamp, so the same sources give the same bytes; it is shipped under CC BY-SA 4.0
-(wordfreq's), with the attribution in ``server/services/data/NOTICE.md``.
+(wordfreq's), with the attribution in ``server/services/speech/data/NOTICE.md``.
 """
 
 from __future__ import annotations
@@ -50,7 +50,8 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 #: Where the table goes: package data beside the service that reads it.
-OUT = ROOT / "src" / "omnia_infer" / "server" / "services" / "data" / "sound_alikes_en.tsv.gz"
+OUT = (ROOT / "src" / "omnia_infer" / "server" / "services" / "speech" / "data"
+       / "sound_alikes_en.tsv.gz")
 #: The furthest two neighbours may sound apart.
 MAX_DISTANCE = 1.2
 #: The most neighbours kept per word.

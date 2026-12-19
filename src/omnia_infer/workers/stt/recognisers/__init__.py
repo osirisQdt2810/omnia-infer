@@ -5,7 +5,10 @@ engine's own name, which the worker's ``--engine`` picks (D45).
                   RECOGNISERS, register_recogniser
     whisper_ct2/  FasterWhisperRecogniser: ``faster_whisper``, Whisper on CTranslate2
     whisper_mlx/  MlxRecogniser: ``mlx_whisper``, Whisper on Apple silicon's GPU (0.20)
-    parakeet/     ParakeetMlxRecogniser: ``parakeet_mlx``, Parakeet TDT on Apple's GPU (1.2)
+    parakeet/     ParakeetMlxRecogniser: ``parakeet_mlx``, Parakeet TDT on Apple's GPU (1.2),
+                  and ParakeetMlxStreamer, its cache-aware live decoder (1.5)
+    nemo/         NemoRecogniser: ``nemo``, NeMo models on a CUDA GPU, and NemoCacheAwareStreamer,
+                  its cache-aware live decoder (1.5)
     sherpa/       SherpaOnnxRecogniser: ``sherpa_onnx``, Parakeet TDT int8 and Moonshine on a
                   CPU (1.2)
     wav2vec2/     Wav2Vec2PhonemeRecogniser: ``wav2vec2_onnx``, phonemes on a CPU (1.2, D46),
@@ -25,12 +28,17 @@ from omnia_infer.workers.stt.recognisers.base import (
     SoundScores,
     register_recogniser,
 )
-from omnia_infer.workers.stt.recognisers.parakeet import ParakeetMlxRecogniser
+from omnia_infer.workers.stt.recognisers.nemo import NemoCacheAwareStreamer, NemoRecogniser
+from omnia_infer.workers.stt.recognisers.parakeet import (
+    ParakeetMlxRecogniser,
+    ParakeetMlxStreamer,
+)
 from omnia_infer.workers.stt.recognisers.sherpa import SherpaOnnxRecogniser
 from omnia_infer.workers.stt.recognisers.wav2vec2 import Wav2Vec2PhonemeRecogniser
 from omnia_infer.workers.stt.recognisers.whisper_ct2 import FasterWhisperRecogniser
 from omnia_infer.workers.stt.recognisers.whisper_mlx import MlxRecogniser
 
-__all__ = ["RECOGNISERS", "FasterWhisperRecogniser", "MlxRecogniser", "ParakeetMlxRecogniser",
-           "RecognisedPhoneme", "Recogniser", "Recognition", "SherpaOnnxRecogniser", "SoundScores",
+__all__ = ["RECOGNISERS", "FasterWhisperRecogniser", "MlxRecogniser", "NemoCacheAwareStreamer",
+           "NemoRecogniser", "ParakeetMlxRecogniser", "ParakeetMlxStreamer", "RecognisedPhoneme",
+           "Recogniser", "Recognition", "SherpaOnnxRecogniser", "SoundScores",
            "Wav2Vec2PhonemeRecogniser", "register_recogniser"]

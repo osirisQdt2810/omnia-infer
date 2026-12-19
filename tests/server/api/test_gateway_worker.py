@@ -47,6 +47,30 @@ def test_the_worker_serves_its_model_routes_and_health_and_relays_the_rest(tmp_p
                             ("GET", "/health")}
 
 
+def test_the_worker_and_the_gateway_serve_the_live_transcription_socket(tmp_path):
+    """1.5: ``WebSocket /v1/audio/stream`` is a hot route of the worker (PathSplit gives it every
+    WebSocket scope) and of the gateway's own app, each behind its SocketGuard: no token is
+    refused at the handshake; a token reaches the route, which refuses a model it lacks."""
+    import json
+
+    from fastapi.testclient import TestClient
+    from starlette.testclient import WebSocketDenialResponse
+
+    container = Container(tmp_path)
+    token = container.tokens.issue("u")
+    for app in _apps(container):
+        client = TestClient(app)
+        with pytest.raises(WebSocketDenialResponse) as caught:
+            with client.websocket_connect("/v1/audio/stream"):
+                pass
+        assert caught.value.status_code == 401
+        with client.websocket_connect("/v1/audio/stream",
+                                      headers={"Authorization": f"Bearer {token}"}) as socket:
+            socket.send_text(json.dumps({"type": "start", "model": "no-such-model"}))
+            event = json.loads(socket.receive_text())
+        assert event["type"] == "error" and event["error"]["code"] == "unknown_model"
+
+
 async def test_each_request_goes_to_its_app_and_is_counted():
     seen, counted = [], []
 

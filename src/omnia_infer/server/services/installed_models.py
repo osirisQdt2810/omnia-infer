@@ -405,5 +405,6 @@ class InstalledModels:
                 out.append(ModelObject(spec.id, spec.kind.value, tuple(m.value for m in usable),
                                        self.model_manager.loaded_modes(spec.id),
                                        context_tokens=context,
-                                       capabilities=spec.capabilities))
+                                       capabilities=spec.capabilities,
+                                       stream_languages=spec.stream_languages))
         return out

@@ -6,7 +6,7 @@
                          candidate's score by its phonemes (1.4, D49)
     Recogniser           the ABC every backend implements: load, decode, recognise; a Whisper
                          backend also scores candidate transcripts (1.3), a phoneme one their
-                         phonemes (1.4)
+                         phonemes (1.4); each gives a live transcription its streamer (1.5)
     RECOGNISERS, register_recogniser
                          ``--engine`` name -> Recogniser subclass
 
@@ -22,9 +22,10 @@ import argparse
 import dataclasses
 import json
 import sys
-from typing import Any, Callable, ClassVar, Mapping, TypeVar
+from typing import Any, Callable, ClassVar, Mapping, Optional, TypeVar
 
 from omnia_infer.workers.stt.audio import PcmDecoder
+from omnia_infer.workers.stt.streaming import RedecodeStreamer, Streamer
 from omnia_infer.workers.stt.transcript_rows import RecognisedInfo
 from omnia_infer.workers.stt.transcription import (
     CandidateScore,
@@ -81,6 +82,9 @@ class Recogniser(abc.ABC):
     #: recogniser, each candidate's phonemes force-aligned (:meth:`score_sounds`, 1.4). The
     #: catalog's ``score`` capability says the same of a model.
     scores: ClassVar[bool] = False
+    #: The live decoder ``--streaming auto`` picks (1.5, D50): ``native`` (the default: its own,
+    #: where it has one) or ``redecode``, as the engine's bench measured.
+    auto_streamer: ClassVar[str] = "native"
 
     def __init__(self, model_dir: str, tables: Mapping[str, Any] | None = None) -> None:
         self.model_dir = model_dir
@@ -157,6 +161,26 @@ class Recogniser(abc.ABC):
             RequestError: this backend cannot score phonemes.
         """
         raise RequestError(f"the {self.name} engine cannot score phonemes")
+
+    def streamer(self, choice: str = "auto", language: Optional[str] = None) -> Streamer:
+        """A decoder for one live utterance (1.5, D50): ``native`` this backend's own
+        (:meth:`native_streamer`), ``redecode`` the generic
+        :class:`~omnia_infer.workers.stt.streaming.RedecodeStreamer`, ``auto`` the one its
+        bench measured faster at the same quality (:attr:`auto_streamer`). ``native`` where
+        there is none says so on the model's log and redecodes."""
+        wanted = self.auto_streamer if choice == "auto" else choice
+        native = None if wanted == "redecode" else self.native_streamer(language)
+        if native is not None:
+            return native
+        if choice == "native":
+            print(f"[{self.name}] has no native streamer; streaming by decoding again",
+                  file=sys.stderr, flush=True)
+        return RedecodeStreamer(self, language=language)
+
+    def native_streamer(self, language: Optional[str] = None) -> Optional[Streamer]:
+        """A streamer that carries the model's state from chunk to chunk; None (the default)
+        where the engine has none."""
+        return None
 
     @property
     def word_timestamps(self) -> bool:

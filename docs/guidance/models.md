@@ -20,6 +20,21 @@ card, or through the admin API with an admin token (`GET /admin/models`,
 `DELETE /admin/models/<model>`; the contract is [docs/openapi.json](../openapi.json)). Any token
 may list the models; one without admin sees only those installed, in the modes they can run in.
 
+## Words while you speak
+
+Some speech models also transcribe live: the words appear while you talk, and once you stop the
+whole sentence is decoded again, so a word misheard halfway is corrected. Omnia marks them "live"
+in the Assistant's speech model picker; install one as any other model.
+
+| Your machine | Live model | Languages |
+|---|---|---|
+| Mac with Apple Silicon | Parakeet TDT 0.6B v2 (GPU mode) | English |
+| Mac with Apple Silicon | Parakeet TDT 0.6B v3 (GPU mode) | 25 European languages |
+| Linux with an NVIDIA GPU | Nemotron Speech Streaming 0.6B (GPU mode; about 6 GB of the card) | English |
+
+No live model follows Vietnamese yet: Omnia transcribes a Vietnamese question once you have
+finished it, with Whisper.
+
 ## The processor or the GPU, per request
 
 A model installed for both the processor (CPU) and the GPU can run in either, even in both at

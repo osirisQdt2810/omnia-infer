@@ -132,6 +132,12 @@ class SpeechWorker:
         return self.recogniser.loaded
 
     @property
+    def lock(self) -> threading.Lock:
+        """Held while the recogniser decodes: one request's working memory at a time (a live
+        transcription's chunks take it too)."""
+        return self._lock
+
+    @property
     def english_only(self) -> bool:
         return self.model_id.endswith(".en") or self.language == "en"
 

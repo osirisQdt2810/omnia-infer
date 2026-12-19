@@ -144,6 +144,12 @@ uncached_decode.int8.onnx 53216096 216737000dd5881a17aa043f6bbd286add33e4c3b0ae2
 cached_decode.int8.onnx 45264830 2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6
 tokens.txt 436688 1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea
 """),
+    "nemotron-speech-streaming-en-0.6b/nemo":
+        _hf(
+            "nvidia/nemotron-speech-streaming-en-0.6b",
+            "ebe59e5a817142986528bbbee5dba8db7b38ed50", "nemo", """
+nemotron-speech-streaming-en-0.6b.nemo 2473041920 283638054c44f6794e74fe9af9048d78a6d9d6c058c12131856c7859a62ac9cd
+"""),
     "parakeet-tdt-0.6b-v2/mlx":
         _hf(
             "mlx-community/parakeet-tdt-0.6b-v2",

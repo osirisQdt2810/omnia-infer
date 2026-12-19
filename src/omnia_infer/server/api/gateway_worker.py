@@ -20,7 +20,7 @@ from fastapi import FastAPI
 
 from omnia_infer.client.schemas.values import Health
 from omnia_infer.server.api.app import ApiApp
-from omnia_infer.server.api.policy import AccessGuard
+from omnia_infer.server.api.policy import AccessGuard, SocketGuard
 from omnia_infer.server.api.policy.errors import ErrorHandlers
 from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 
@@ -51,7 +51,9 @@ class GatewayWorkerApp:
         app = FastAPI(title="omnia-infer", version=self.version, docs_url=None, redoc_url=None,
                       openapi_url=None)
         ErrorHandlers.register(app)
-        app.middleware("http")(AccessGuard(self.tokens, self.lockout, tenancy=self.tenancy))
+        access = AccessGuard(self.tokens, self.lockout, tenancy=self.tenancy)
+        app.middleware("http")(access)
+        app.add_middleware(SocketGuard, guard=access)
         ApiApp.inference_routes(app, self.inference, None)
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         app.add_middleware(TelemetryMiddleware, metrics=self.metrics, routes=RouteLabel(app),

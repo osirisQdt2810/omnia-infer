@@ -36,6 +36,7 @@ def test_the_full_argv_names_its_recogniser(tmp_path):
         str(env.python), "-m", "omnia_infer.workers.stt", "--engine", "faster_whisper",
         "--model-dir", str(tmp_path / "models" / "stt" / "whisper-medium"),
         "--model-id", "whisper-medium", "--host", "127.0.0.1", "--port", "8123",
+        "--streaming", "auto",
         "--device", "cpu", "--compute-type", "int8", "--cpu-threads", "0", "--beam-size", "5")
 
 
