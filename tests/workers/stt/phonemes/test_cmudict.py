@@ -17,7 +17,8 @@ CMU_PHONES = {"AA", "AE", "AH", "AO", "AW", "AY", "B", "CH", "D", "DH", "EH", "E
 def dictionary(tmp_path):
     path = tmp_path / "cmudict.dict"
     path.write_text("surf S ER1 F\nserve S ER1 V\nserve(2) S ER0 V\nabout AH0 B AW1 T # note\n"
-                    "father F AA1 DH ER0\n\nmcdonald's M AH0 K D AA1 N AH0 L D Z\n",
+                    "father F AA1 DH ER0\n\nmcdonald's M AH0 K D AA1 N AH0 L D Z\ndoh D OW1\n"
+                    "what W AH1 T\n",
                     encoding="utf-8")
     return path
 
@@ -50,3 +51,13 @@ def test_a_missing_file_knows_no_word(tmp_path):
 
 def test_secondary_stress_and_an_unknown_phone():
     assert CmudictPhonemizer.ipa(["EY2", "QQ"]) == ("ˌeɪ", "qq")
+
+
+def test_a_word_listed_without_its_apostrophe_is_still_read(dictionary):
+    # "D'oh." heard by a speech model: the dictionary has "doh"; unknown, it scored the floor
+    # and made any other candidate look 10^8 times likelier.
+    g2p = CmudictPhonemizer(dictionary)
+    assert g2p.word("D'oh", "en") == ("d", "ˈoʊ")
+    assert g2p.word("what's", "en") == ("w", "ˈʌ", "t")
+    assert g2p.word("mcdonald's", "en")[-1] == "z"  # a listed form still wins
+    assert g2p.word("zzz'q", "en") == ()

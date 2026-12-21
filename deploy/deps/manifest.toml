@@ -545,23 +545,23 @@ used_by = ["engine:llamacpp", "engine:faster_whisper"]
 # verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
 
 [[bundle]]
-id = "omnia-infer-1.5.0-linux-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.0/omnia-infer-1.5.0-linux-x86_64.zip"
-version = "1.5.0"
+id = "omnia-infer-1.5.1-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.1/omnia-infer-1.5.1-linux-x86_64.zip"
+version = "1.5.1"
 platform = "linux-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.5.0-macos-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.0/omnia-infer-1.5.0-macos-arm64.zip"
-version = "1.5.0"
+id = "omnia-infer-1.5.1-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.1/omnia-infer-1.5.1-macos-arm64.zip"
+version = "1.5.1"
 platform = "macos-arm64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.5.0-windows-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.0/omnia-infer-1.5.0-windows-x86_64.zip"
-version = "1.5.0"
+id = "omnia-infer-1.5.1-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.1/omnia-infer-1.5.1-windows-x86_64.zip"
+version = "1.5.1"
 platform = "windows-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
@@ -578,9 +578,9 @@ id = "gateway-worker-1.5.0-darwin-arm64"
 size = 11140930
 sha256 = "dab17678ab0f4f1ffb83cd96e6c9881dde0200ef91a1d47ff66dd67caa3bca40"
 source = "native/go/gateway-worker"
-version = "1.5.0"
+version = "1.5.1"
 platforms = ["macos-arm64"]
-bundle = "omnia-infer-1.5.0-macos-arm64"
+bundle = "omnia-infer-1.5.1-macos-arm64"
 path = "bin/gateway-worker-1.5.0-darwin-arm64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
@@ -589,9 +589,9 @@ id = "gateway-worker-1.5.0-linux-amd64"
 size = 11642452
 sha256 = "e5760806a2557b4f1cc8f4ca52c28da9d0aa18b5145e9b437ef7c9a1e8347d33"
 source = "native/go/gateway-worker"
-version = "1.5.0"
+version = "1.5.1"
 platforms = ["linux-x86_64"]
-bundle = "omnia-infer-1.5.0-linux-x86_64"
+bundle = "omnia-infer-1.5.1-linux-x86_64"
 path = "bin/gateway-worker-1.5.0-linux-amd64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
@@ -600,9 +600,9 @@ id = "gateway-worker-1.5.0-windows-amd64"
 size = 11810304
 sha256 = "e2ddd10ef38ea4d869616d30f33f4019927c0b4395fe29ba13477b329ee0e599"
 source = "native/go/gateway-worker"
-version = "1.5.0"
+version = "1.5.1"
 platforms = ["windows-x86_64"]
-bundle = "omnia-infer-1.5.0-windows-x86_64"
+bundle = "omnia-infer-1.5.1-windows-x86_64"
 path = "bin/gateway-worker-1.5.0-windows-amd64.exe"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
@@ -623,7 +623,7 @@ source = "extensions/kernels"
 size = 67107
 sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.5.0-macos-arm64"
+bundle = "omnia-infer-1.5.1-macos-arm64"
 path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 used_by = ["test:extensions/kernels", "ci:native"]
@@ -636,7 +636,7 @@ source = "extensions/mlx"
 size = 25233
 sha256 = "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.5.0-macos-arm64"
+bundle = "omnia-infer-1.5.1-macos-arm64"
 path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
@@ -652,7 +652,7 @@ source = "extensions/vllm"
 size = 7929
 sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
 install_into = ["engine:vllm"]
-bundle = "omnia-infer-1.5.0-linux-x86_64"
+bundle = "omnia-infer-1.5.1-linux-x86_64"
 path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
 platforms = ["linux-x86_64-cuda"]
 enabled = false
