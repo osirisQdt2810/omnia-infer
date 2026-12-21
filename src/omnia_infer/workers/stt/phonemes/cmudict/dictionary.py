@@ -28,6 +28,9 @@ REDUCED = {"AH0": "ə", "ER0": "ɚ"}
 STRESS = {"1": "ˈ", "2": "ˌ"}
 
 
+#: Endings a word may carry after an apostrophe and still be read as the word before it.
+_CLITICS = frozenset({"s", "re", "ve", "ll", "d", "m", "t"})
+
 class CmudictPhonemizer(Phonemizer):
     """Words looked up in the CMU dictionary at ``path``, read once on first use."""
 
@@ -44,7 +47,18 @@ class CmudictPhonemizer(Phonemizer):
     def word(self, word: str, language: str) -> tuple[str, ...]:
         if not (language or "en").lower().startswith("en"):
             return ()
-        return self._dictionary().get(word.lower().replace("’", "'"), ())
+        entries = self._dictionary()
+        key = word.lower().replace("’", "'")
+        found = entries.get(key, ())
+        if found or "'" not in key:
+            return found
+        # An interjection or a dialect spelling the dictionary keeps without its apostrophe
+        # ("d'oh" is listed as "doh"): try it joined, then without a clitic ("'s", "'re", …).
+        joined = entries.get(key.replace("'", ""), ())
+        if joined:
+            return joined
+        head, _, tail = key.rpartition("'")
+        return entries.get(head, ()) if tail in _CLITICS else ()
 
     def _dictionary(self) -> dict[str, tuple[str, ...]]:
         with self._lock:

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.1 (2026-12-21)
+
+### Fixed
+
+- **A word written with an apostrophe the CMU dictionary lists without one** ("D'oh" is listed
+  as "doh") had no phonemes, so `/v1/audio/score` gave that candidate the floor score
+  (`log 1e-10`), and every other candidate looked about 10^8 times likelier. The dictionary
+  phonemizer now tries the word joined ("doh"), then without a clitic ending ("what's" → "what").
+  A listed form ("mcdonald's") still wins.
+
 ## 1.5.0 (2026-12-20)
 
 Live transcription: words come back while the speaker is still talking, and a final pass over
