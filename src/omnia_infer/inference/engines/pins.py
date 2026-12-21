@@ -171,20 +171,20 @@ GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({
     "linux-x86_64":
         BundleMember(
             BUNDLES["omnia-infer-1.5.1-linux-x86_64"],
-            "bin/gateway-worker-1.5.0-linux-amd64",
-            "e5760806a2557b4f1cc8f4ca52c28da9d0aa18b5145e9b437ef7c9a1e8347d33",
+            "bin/gateway-worker-1.5.1-linux-amd64",
+            "caea049bcc1e9d41380a62e1e7aaff736f074cb806fa52d06f897b7c99abb5f4",
             11642452),
     "macos-arm64":
         BundleMember(
             BUNDLES["omnia-infer-1.5.1-macos-arm64"],
-            "bin/gateway-worker-1.5.0-darwin-arm64",
-            "dab17678ab0f4f1ffb83cd96e6c9881dde0200ef91a1d47ff66dd67caa3bca40",
+            "bin/gateway-worker-1.5.1-darwin-arm64",
+            "9adf016ec36bcc6fe311d2d29950104c11a68f1b577767b273a77546c2e9f386",
             11140930),
     "windows-x86_64":
         BundleMember(
             BUNDLES["omnia-infer-1.5.1-windows-x86_64"],
-            "bin/gateway-worker-1.5.0-windows-amd64.exe",
-            "e2ddd10ef38ea4d869616d30f33f4019927c0b4395fe29ba13477b329ee0e599",
+            "bin/gateway-worker-1.5.1-windows-amd64.exe",
+            "c219102338f0a9da538eab62d412ff8bc4a4955c419b7de4f6607e15ef3e37ba",
             11810304),
 })
 

@@ -574,36 +574,36 @@ used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 # A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
-id = "gateway-worker-1.5.0-darwin-arm64"
+id = "gateway-worker-1.5.1-darwin-arm64"
 size = 11140930
-sha256 = "dab17678ab0f4f1ffb83cd96e6c9881dde0200ef91a1d47ff66dd67caa3bca40"
+sha256 = "9adf016ec36bcc6fe311d2d29950104c11a68f1b577767b273a77546c2e9f386"
 source = "native/go/gateway-worker"
 version = "1.5.1"
 platforms = ["macos-arm64"]
 bundle = "omnia-infer-1.5.1-macos-arm64"
-path = "bin/gateway-worker-1.5.0-darwin-arm64"
+path = "bin/gateway-worker-1.5.1-darwin-arm64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.5.0-linux-amd64"
+id = "gateway-worker-1.5.1-linux-amd64"
 size = 11642452
-sha256 = "e5760806a2557b4f1cc8f4ca52c28da9d0aa18b5145e9b437ef7c9a1e8347d33"
+sha256 = "caea049bcc1e9d41380a62e1e7aaff736f074cb806fa52d06f897b7c99abb5f4"
 source = "native/go/gateway-worker"
 version = "1.5.1"
 platforms = ["linux-x86_64"]
 bundle = "omnia-infer-1.5.1-linux-x86_64"
-path = "bin/gateway-worker-1.5.0-linux-amd64"
+path = "bin/gateway-worker-1.5.1-linux-amd64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.5.0-windows-amd64"
+id = "gateway-worker-1.5.1-windows-amd64"
 size = 11810304
-sha256 = "e2ddd10ef38ea4d869616d30f33f4019927c0b4395fe29ba13477b329ee0e599"
+sha256 = "c219102338f0a9da538eab62d412ff8bc4a4955c419b7de4f6607e15ef3e37ba"
 source = "native/go/gateway-worker"
 version = "1.5.1"
 platforms = ["windows-x86_64"]
 bundle = "omnia-infer-1.5.1-windows-x86_64"
-path = "bin/gateway-worker-1.5.0-windows-amd64.exe"
+path = "bin/gateway-worker-1.5.1-windows-amd64.exe"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
