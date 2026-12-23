@@ -12,6 +12,9 @@ your notes and recordings only go to machines you chose.
 - **Text, speech and images.** Definitions, examples and translations from a text model; spoken
   answers turned into text, with each word's timing and how sure the model is of it, from a
   speech model (Whisper); pictures for your cards from an image model.
+- **Text off a page.** A scanned book page, a photo of one or a page of a PDF comes back as its
+  text in reading order, columns and paragraphs kept, with where each word stands on the page
+  (`/v1/ocr`); on a Mac it is read by macOS's own text recognition.
 - **Words while you speak.** A live model (Parakeet on a Mac, Nemotron Speech on an NVIDIA GPU)
   writes what it hears as you talk, then decodes the whole sentence again once you stop, over
   one WebSocket (`/v1/audio/stream`); `/v1/models` names the languages each one follows live.

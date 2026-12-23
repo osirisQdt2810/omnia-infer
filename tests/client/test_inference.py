@@ -204,3 +204,33 @@ def test_neighbours_asks_for_a_word_and_decodes_its_sound_alikes():
     assert reply.neighbours == ("pounds", "bounce")
     assert transport.calls[0]["url"] == (
         "http://127.0.0.1:8721/v1/audio/neighbours?word=pounce&limit=2&language=en")
+
+
+def test_ocr_sends_the_file_and_its_fields_as_a_form_and_decodes_the_page():
+    """1.6: ``POST /v1/ocr``: a PDF's page and dpi go as form fields; the reply decodes into an
+    ``OcrPage`` of blocks, lines and words."""
+    word = {"text": "Hello", "bbox": [10, 20, 60, 40], "confidence": 0.98}
+    transport = FakeTransport([(200, {
+        "object": "ocr.page", "model": "pp-ocrv6-small", "reader": "rapidocr", "language": "en",
+        "page": 2, "pages": 3, "dpi": 300, "width": 2550, "height": 3300, "text": "Hello",
+        "blocks": [{"bbox": [10, 20, 60, 40], "confidence": 0.98, "lines": [
+            {**word, "words": [word]}]}]})])
+    client = InferClient("http://127.0.0.1:8721", transport=transport)
+    page = client.ocr("pp-ocrv6-small", b"%PDF-1.7 ...", "book.pdf", page=2, dpi=300)
+    call = transport.calls[0]
+    assert call["url"] == "http://127.0.0.1:8721/v1/ocr"
+    assert call["headers"]["Content-Type"].startswith("multipart/form-data; boundary=")
+    for part in (b'name="model"\r\n\r\npp-ocrv6-small', b'name="language"\r\n\r\nen',
+                 b'name="page"\r\n\r\n2', b'name="dpi"\r\n\r\n300', b'filename="book.pdf"',
+                 b"%PDF-1.7 ..."):
+        assert part in call["body"]
+    assert (page.text, page.page, page.pages, page.dpi, page.reader) == ("Hello", 2, 3, 300,
+                                                                         "rapidocr")
+    assert page.blocks[0].lines[0].words[0].bbox == (10, 20, 60, 40)
+
+
+def test_ocr_leaves_the_dpi_to_the_server_unless_asked():
+    transport = FakeTransport([(200, {"text": "", "blocks": []})])
+    InferClient("http://127.0.0.1:8721", transport=transport).ocr("m", b"\x89PNG")
+    assert b'name="dpi"' not in transport.calls[0]["body"]
+    assert b'name="page"\r\n\r\n0' in transport.calls[0]["body"]

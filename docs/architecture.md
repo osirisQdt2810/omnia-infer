@@ -2210,6 +2210,7 @@ contract. Version numbers are indicative.
 | **1.3 Hearing hints** (shipped in 1.3.0: `POST /v1/audio/score` and the `score` capability, D48, on both Whisper engines; `GET /v1/audio/neighbours` from a CMUdict and wordfreq table, D48. Departures: neighbours ranked by closeness tier before frequency; English only) | a `Recogniser.score` on faster-whisper and mlx-whisper; `scripts/build/sound_alikes.py` and its table | a TTS "pounce" scored against "pounce" and "pounds" on a Mac's runtime; the table reproduced byte for byte from its sources |
 | **1.4 Sounds score** (shipped in 1.4.0: `POST /v1/audio/score` on the wav2vec2 sounds recogniser, the `score` capability on its row, `heard` and per-row `phonemes` in the reply, D49) | a `Recogniser.score_sounds` on `wav2vec2_onnx`, `CtcAlignment` and `PhonemeTokens` | a learner's "pounce" that every Whisper model wrote "Pounds" scores "pounce" above "pounds" on a Mac's runtime |
 | **1.5 Live transcription** (shipped in 1.5.0: `WebSocket /v1/audio/stream`, the `stream` capability with `stream_languages`, `language_unsupported`, the `nemo` engine and Nemotron Speech Streaming on CUDA, D50. Departures: on a Mac the cache-aware decoder lost to decoding the utterance again (Metal's local attention is slow), so `auto` redecodes there; no model streams Vietnamese; the `nemo` engine builds for Linux with CUDA only) | a `Streamer` per utterance in the speech worker (`RedecodeStreamer`, `NemoCacheAwareStreamer`, `ParakeetMlxStreamer`), `StreamSessions` on the worker, `TranscriptStreamSession` and `SocketGuard` on the gateway, a WebSocket tunnel in the Go worker, `scripts/bench/stt_streaming.py` | the first partial within 0.5 s of the first audio and the final within 0.3 s of `finish` on a Mac's runtime, at the whole pass's word error rate |
+| **1.6 Text off a page** (shipped in 1.6.0: `POST /v1/ocr`, the `ocr` kind, the `rapidocr` engine with PP-OCRv6 small and Apple's Vision on macOS, D51. Departures: Vietnamese only on macOS (PP-OCRv6's small recogniser loses its diacritics); no GPU build (a page takes about a second on a CPU); a PDF's own text layer is not read, every page is recognised) | a `Reader` ABC in a new OCR worker (`RapidOcrReader`, `AppleVisionReader`), a `ReadingOrder` (straighten, XY-cut, paragraphs), `scripts/bench/ocr_engines.py`, CI's `OCR worker` legs | a scanned two-column page reads in order, every paragraph found, under 1 % CER and 2 s a page on a CPU |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -3395,6 +3396,35 @@ cost grows with the utterance (fine for a question, not for dictation of minutes
 *Rejected:* a WebSocket from the gateway to the worker (the workers speak stdlib HTTP, and a
 session's calls need no more); a streaming model that only streams (the final pass would need a
 second model loaded); whisper-large-v3 as the default final pass (worse and ten times slower).
+
+**D51. Text off a page: a new kind, one engine, a native reader where it is faster (1.6).**
+Omnia wants the words of a scanned book page (or a phone's photo of one, or a PDF's page) as text
+it can make cards of, in reading order, with where each word stands. So `ocr` is a model kind of
+its own, `POST /v1/ocr` its route: a multipart form like a transcription's (a page is a file, not
+JSON), forwarded whole to the model's worker, which answers blocks (paragraphs) of lines of words,
+each with its box and confidence, and the plain text. Engines were measured on made pages
+(public-domain text in one and two columns, clean, scanned and badly scanned, `scripts/bench/
+ocr_engines.py`): PP-OCRv6 small (RapidOCR on ONNX Runtime) was the most accurate everywhere
+(0.11 % CER, every paragraph, 1.2 s a page on an M4's CPU); Apple's Vision nearly as accurate at a
+quarter of the time (0.35 %, 0.31 s) and the only one that kept Vietnamese diacritics; Tesseract
+collapsed on bad scans (53 to 93 %) and needs a system install on every OS; docTR was slower and
+less accurate (0.95 %, 4.2 s). So one engine, `rapidocr`, with one lock per OS, whose worker holds
+a `Reader` ABC with two readers: the model one everywhere and Apple's Vision on macOS, picked by
+`OMNIA_INFER_OCR_READER` (`auto`: native where it loads; a native one that cannot load says so and
+reads with the model), the D43/D44 pattern. Reading order is the worker's own, the same for both
+readers: the median slope of the long lines undoes a scan's tilt (1.6 degrees closes a column
+gutter over a page), then a recursive XY-cut prefers a column gutter, then the widest horizontal
+gap wider than the page's usual line gap (a heading, a section, a page number), and in each leaf
+pieces of a row are joined and a paragraph starts at a wider gap or an indented first line. The
+page is decoded in the worker (Pillow, EXIF orientation applied; pypdfium2 renders a PDF's page
+at the request's dpi), at most 50 million pixels. *For:* one route, one catalog row, one place a
+model runs; the fastest reader on each machine, switchable; a reading order that does not depend
+on which reader ran. *Against:* the Mac fetches PP-OCRv6's 31 MB it normally does not read with
+(its fallback); a Vision reply's confidences are coarse (Vision rounds them); no PDF text layer is
+used, so a born-digital PDF is recognised too (exact, but slower than extracting it). *Rejected:*
+Tesseract (system dependency, bad scans); a JSON body with base64 (a third larger, and unlike the
+transcription route it sits beside); a separate engine per reader (two catalog variants of one
+model on one machine, and a second lock for what is one worker's choice).
 
 ---
 

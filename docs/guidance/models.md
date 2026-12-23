@@ -35,6 +35,33 @@ in the Assistant's speech model picker; install one as any other model.
 No live model follows Vietnamese yet: Omnia transcribes a Vietnamese question once you have
 finished it, with Whisper.
 
+## Text off a page
+
+PP-OCRv6 reads the text off a page: a scanned book page, a photo of one, or one page of a PDF. It
+gives the words back in reading order, a column at a time, with a blank line between paragraphs,
+and where each word stands on the page. Install it as any other model (`pp-ocrv6-small`, CPU
+mode, 31 MB); it needs no GPU.
+
+| Your machine | What reads the page | Languages |
+|---|---|---|
+| Mac | macOS's own text recognition (Vision), about a third of a second a page | English, Vietnamese |
+| Linux or Windows | PP-OCRv6 on the processor, about a second a page | English |
+
+What to send: a PNG or JPEG image, or a PDF and the page to read (pages count from 0). A PDF page
+is read at 200 dots per inch unless you ask for another resolution; small print reads better at
+300. A photo is turned upright by its own orientation. A page over 50 million pixels is refused:
+ask for a lower resolution.
+
+If the words come back wrong:
+
+- **Badly scanned or tilted pages** are straightened before they are read, but a blurred or
+  very dark scan loses letters: scan again at 300 dots per inch.
+- **Columns read across each other**: the gap between them was too narrow to see; crop the page
+  to one column.
+- **To read with PP-OCRv6 on a Mac too** (it is the more accurate of the two on poor scans), set
+  `OMNIA_INFER_OCR_READER=model` before starting the server; `native` (or the default, `auto`)
+  uses macOS's.
+
 ## The processor or the GPU, per request
 
 A model installed for both the processor (CPU) and the GPU can run in either, even in both at

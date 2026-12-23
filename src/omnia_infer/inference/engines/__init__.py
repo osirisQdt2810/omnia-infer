@@ -11,7 +11,8 @@
     requirements.py    Requirement and its kinds, InstallPlan: what an engine needs installed
     pins.py            BINARIES, GPU_LIBS, PYTHON_BUILDS: the upstream pins, generated from
                        ``deploy/deps/manifest.toml`` (D39)
-    text/, stt/, tts/, embeddings/, image/   the concrete engines, by kind
+    text/, stt/, tts/, embeddings/, image/   the concrete engines, by kind (image/ also
+                       holds the engine that reads text off a page, kind ``ocr``, 1.6)
     kv/                an engine's KV events, from its own wire to ``omnia.kv.v1`` (D25):
                        EngineKvEvents, BlockKeys, the ZMTP and MessagePack readers
     locks/             package data: ``<engine>/<os>-<arch>-<accel>.txt``
@@ -25,6 +26,7 @@ from omnia_infer.inference.engines.base import (
     Engine,
     EngineSupport,
     ImageEngine,
+    OcrEngine,
     SpeechToTextEngine,
     TextEngine,
     TextToSpeechEngine,
@@ -53,6 +55,6 @@ from omnia_infer.inference.engines.requirements import (
 __all__ = ["ENGINES", "Batching", "BinaryRequirement", "EmbeddingEngine", "Engine", "EngineEnv",
            "EngineGauges", "EngineKvEvents", "EngineLoad", "EngineOptions", "EngineSupport",
            "GpuLibsRequirement", "HostPaths", "ImageEngine", "InstallPlan", "InsufficientMemory",
-           "NoOptions", "PipLockRequirement", "PlatformBuild", "PythonRequirement", "Requirement",
-           "ServedModel", "SpeechToTextEngine", "TextEngine", "TextToSpeechEngine",
+           "NoOptions", "OcrEngine", "PipLockRequirement", "PlatformBuild", "PythonRequirement",
+           "Requirement", "ServedModel", "SpeechToTextEngine", "TextEngine", "TextToSpeechEngine",
            "WorkerLaunch", "register_engine"]

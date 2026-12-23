@@ -16,6 +16,7 @@ TABLE = [
     ("POST", "/v1/audio/transcriptions", Permission.INFER_AUDIO),
     ("POST", "/v1/audio/speech", Permission.INFER_AUDIO),
     ("POST", "/v1/images/generations", Permission.INFER_IMAGE),
+    ("POST", "/v1/ocr", Permission.INFER_OCR),
     ("GET", "/v1/models", Permission.MODELS_READ),
     ("GET", "/v1/audio/voices", Permission.MODELS_READ),
     ("GET", "/admin/status", Permission.MODELS_READ),

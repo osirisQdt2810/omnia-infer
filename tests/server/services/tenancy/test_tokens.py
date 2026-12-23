@@ -194,13 +194,15 @@ def test_a_rotation_inside_the_last_ones_grace_is_refused_unless_it_has_none(tmp
 
 
 class TestFinerScopes:
-    """D22: ``use`` and ``admin`` grant exactly their 0.15 rights; a permission's own name
-    grants itself; a token's tenant is its ``tenant`` field, else its name."""
+    """D22: ``use`` and ``admin`` grant exactly their 0.15 rights (``use`` also reads pages, a
+    kind 1.6 added); a permission's own name grants itself; a token's tenant is its ``tenant``
+    field, else its name."""
 
     def test_use_and_admin_keep_their_rights(self):
         assert GRANTS["use"] == {Permission.INFER_TEXT, Permission.INFER_AUDIO,
                                  Permission.INFER_IMAGE, Permission.INFER_EMBEDDINGS,
-                                 Permission.MODELS_READ, Permission.MODELS_OPERATE}
+                                 Permission.INFER_OCR, Permission.MODELS_READ,
+                                 Permission.MODELS_OPERATE}
         assert GRANTS["admin"] == set(Permission)
         assert all(GRANTS[p.value] == {p} for p in Permission)
 

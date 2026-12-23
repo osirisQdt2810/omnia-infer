@@ -67,6 +67,10 @@ a comment; the older `os.environ` reads move there as their code is touched.
   `--streaming`. `auto` takes the engine's measured winner (`Recogniser.auto_streamer`:
   redecode for parakeet-mlx, native for NeMo); `native` where an engine has none logs a line
   and redecodes.
+- `OMNIA_INFER_OCR_READER` = `auto` (default) | `native` | `model`: which `Reader` an OCR model's
+  worker reads pages with (D51), put on its command line as `--reader`. `auto` takes the native
+  one where it loads (Apple's Vision on macOS), else the model (PP-OCRv6 on ONNX Runtime);
+  `native` where there is none logs a line and reads with the model.
 
 ## Privacy
 
@@ -102,7 +106,7 @@ below).
 
 **The repository's tools** are `scripts/`, a package grouped by job, one tool a module, each run
 from the checkout as `python -m scripts.<group>.<tool>`: `build/` (`gateway_worker`, `wheels`,
-`bundle`: the release kits; `sound_alikes`: the table `GET /v1/audio/neighbours` reads), `deps/` (`lock_engines`), `bench/` (`mac_engines`, `stt_models`, `stt_streaming`,
+`bundle`: the release kits; `sound_alikes`: the table `GET /v1/audio/neighbours` reads), `deps/` (`lock_engines`), `bench/` (`mac_engines`, `stt_models`, `stt_streaming`, `ocr_engines`,
 `memory`), `contracts/` (`record_gateway_http`,
 `record_templates`), `ci/` (`native`, `private_denylist`) and `server/` (`install.sh`, `run.sh`,
 `smoke_test.sh`). Their tests mirror them under `tests/scripts/`. None of it
@@ -160,7 +164,7 @@ src/omnia_infer/
 ├── inference/             grouping: everything that turns a pinned model into a running one
 │   ├── engines/           L2 · base (Engine, the kind bases, ENGINES), launch, options,
 │   │                      platform_build, requirements, pins (generated, D39); text/ stt/
-│   │                      tts/ embeddings/ image/;
+│   │                      tts/ embeddings/ image/ (also rapidocr, the ocr kind's, 1.6);
 │   │                      kv/ (an engine's KV events to omnia.kv.v1: keys, events, the
 │   │                      MessagePack and ZMTP readers, batches, source); locks/ (package data)
 │   ├── catalog/           L2 · models; entries/ (data; weights generated, D39); offer/ (what
@@ -212,10 +216,12 @@ src/omnia_infer/
 │                          python/, go/); commands/ (subcommand, COMMANDS; admin/: init, models,
 │                          engines, home_write; node/: serve, agent, gateway, fake_engine,
 │                          fake_cache; tools/: tokens, devices, openapi, bench, deps)
-└── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/,
+└── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/ ocr/,
                            each a runnable package (__main__.py → app.main()); stt/ also
                            holds stream_sessions (a live transcription's calls, 1.5) and
-                           streaming/ (the Streamer ABC, redecode/)
+                           streaming/ (the Streamer ABC, redecode/); ocr/ (1.6) holds
+                           layout/ (reading order) and readers/ (the Reader ABC: ppocr/,
+                           apple/)
 ```
 
 **`native/`** holds what omnia-infer builds in another language, one folder per language and
@@ -348,7 +354,7 @@ among them); `serve --workers` and the `gateway` command with its `PROCESS.md`; 
 agent process contract (`contracts/`, below); the client's module paths
 (`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
 locks inside the package (`inference/engines/locks/`); and the worker packages the engines
-start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`). An engine env prepared by
+start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`, `.ocr`). An engine env prepared by
 an older version is re-pointed at the current worker package when `serve` starts.
 
 ## Dependencies

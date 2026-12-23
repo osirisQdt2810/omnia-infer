@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.6.0 (2026-12-23)
+
+Text read off a page: a scanned book page, a photo of one or a PDF's page comes back as its text
+in reading order, with every block, line and word where it stands on the page.
+
+### Added
+
+- **`POST /v1/ocr`** (architecture D51), a new model kind, `ocr`. A multipart form: `file` (a PNG
+  or JPEG image, or a PDF), `model`, `language` (`en` by default) and, for a PDF, `page` (from 0)
+  and `dpi` (72 to 600, 200 by default). The reply: `text` (a line per line, a blank line between
+  paragraphs and between columns), `blocks` (paragraphs in reading order) of `lines` of `words`,
+  each with its `bbox` (pixels of the page image, origin top left) and `confidence` (0 to 1), and
+  `page`, `pages`, `dpi`, `width`, `height`, `reader`. A language the model does not read here
+  is refused (400). Scope `infer.ocr`, granted by `use`.
+- **`pp-ocrv6-small`**: PP-OCRv6's small detector and recogniser (Apache-2.0, 31 MB), on the new
+  **`rapidocr`** engine: RapidOCR on ONNX Runtime, a CPU on macOS, Linux and Windows, with
+  pypdfium2 for a PDF's page. On macOS the worker reads with **Apple's Vision** instead, the
+  native reader, and Vietnamese there too; `OMNIA_INFER_OCR_READER` = `auto` | `native` | `model`
+  picks it (auto: native where it loads).
+- **The worker's reading order**: the page straightened by its lines' median slope, then cut
+  recursively (a column gutter first, then a heading, a section or a page number), rows joined,
+  paragraphs split at a wider gap or an indented first line.
+- **The client**: `InferClient.ocr(model, file, filename, language=, page=, dpi=)` returns an
+  `OcrPage` (`OcrBlock`, `OcrLine`, `OcrWord`); `ApiPaths.OCR`.
+- **`python -m scripts.bench.ocr_engines`**: makes book pages from public-domain text (one and
+  two columns, clean, scanned and badly scanned) and measures each engine's character and word
+  error rates, the paragraphs it found and its seconds per page.
+- **CI's `OCR worker` legs** (Linux, macOS, Windows): the engine's own lock, the model's pinned
+  files, and the worker's tests on the real readers.
+
+### Changed
+
+- **The release kits are 1.6.0's**, with the Go gateway worker rebuilt at 1.6.0 (it knows the
+  `infer.ocr` scope).
+
+### Measured
+
+- **Mac (M4)**, 6 made pages (`scripts/bench/ocr_engines.py`), the mean of each: Apple's Vision
+  0.35 % CER, 1.31 % WER, 0.31 s a page; PP-OCRv6 small on ONNX Runtime's CPU 0.11 % and 0.81 %,
+  1.18 s, every paragraph found; Tesseract 5.5 (CLI) 0.2 % on clean and scanned pages but 53 to
+  93 % on the badly scanned ones, 0.41 s; docTR (FAST and CRNN on OnnxTR's CPU) 0.95 % and 5.1 %,
+  4.2 s. So a Mac reads with Vision (four times faster, as accurate as needed) and every other
+  machine with PP-OCRv6. Vietnamese (a made page): Vision 1.6 % CER scanned, PP-OCRv6 16 % (it
+  loses the diacritics), so only Vision reads it. Peak memory while reading: PP-OCRv6 873 MiB
+  resident, Vision 255.
+
+### Compatibility
+
+- Additive only (D38): a route, a model kind, a scope (`use` grants it, as it grants every model
+  kind), an environment variable and client classes; `docs/openapi.json` is a superset of 1.0's.
+
 ## 1.5.1 (2026-12-21)
 
 ### Fixed

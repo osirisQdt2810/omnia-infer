@@ -89,3 +89,13 @@ def test_the_streaming_decoder_takes_auto_native_or_redecode(monkeypatch, raw, e
     else:
         monkeypatch.setenv("OMNIA_INFER_STT_STREAMING", raw)
     assert expected == envs.OMNIA_INFER_STT_STREAMING
+
+
+@pytest.mark.parametrize("raw, expected", [(None, "auto"), ("native", "native"),
+                                           (" Model ", "model"), ("tesseract", "auto")])
+def test_the_ocr_reader_takes_auto_native_or_model(monkeypatch, raw, expected):
+    if raw is None:
+        monkeypatch.delenv("OMNIA_INFER_OCR_READER", raising=False)
+    else:
+        monkeypatch.setenv("OMNIA_INFER_OCR_READER", raw)
+    assert expected == envs.OMNIA_INFER_OCR_READER

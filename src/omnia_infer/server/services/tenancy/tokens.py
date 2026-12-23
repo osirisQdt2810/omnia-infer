@@ -1,8 +1,8 @@
 """Named access tokens: issued by an operator on this machine, stored only as hashes, revocable.
 
     Permission    one right a route needs (``infer.text``, ``models.manage``, ...)
-    GRANTS        what each scope name grants: ``use`` and ``admin`` exactly their 0.15 rights,
-                  each permission's own name itself
+    GRANTS        what each scope name grants: ``use`` and ``admin`` exactly their 0.15 rights
+                  (and ``infer.ocr``, a kind 1.6 added), each permission's own name itself
     TokenHolder   who presented a token, what it may do (its scopes) and its tenant
     TokenStore    ``state/tokens.json``: issue, verify, rotate, revoke, adopt, set (and, over
                   ``state/node_tokens.json``, the nodes' own)
@@ -45,6 +45,8 @@ class Permission(str, enum.Enum):
     INFER_AUDIO = "infer.audio"
     INFER_IMAGE = "infer.image"
     INFER_EMBEDDINGS = "infer.embeddings"
+    #: Text read off a page (1.6).
+    INFER_OCR = "infer.ocr"
     MODELS_READ = "models.read"
     #: Warm, stop and the idle/queue settings: what ``use`` could always do to models.
     MODELS_OPERATE = "models.operate"
@@ -55,9 +57,10 @@ class Permission(str, enum.Enum):
 
 
 _USE = frozenset({Permission.INFER_TEXT, Permission.INFER_AUDIO, Permission.INFER_IMAGE,
-                  Permission.INFER_EMBEDDINGS, Permission.MODELS_READ,
+                  Permission.INFER_EMBEDDINGS, Permission.INFER_OCR, Permission.MODELS_READ,
                   Permission.MODELS_OPERATE})
-#: A scope name -> what it grants. ``use`` and ``admin`` keep exactly their 0.15 rights; each
+#: A scope name -> what it grants. ``use`` and ``admin`` keep exactly their 0.15 rights (``use``
+#: also reads pages, 1.6: a new kind's right, as its old ones were); each
 #: permission's own name grants itself; a name not here grants nothing.
 GRANTS: Mapping[str, frozenset[Permission]] = {
     Scope.USE.value: _USE,

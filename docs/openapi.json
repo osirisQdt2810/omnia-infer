@@ -1630,7 +1630,7 @@
   },
   "info": {
     "title": "omnia-infer",
-    "version": "1.5.1"
+    "version": "1.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3343,6 +3343,193 @@
           }
         },
         "summary": "One Model"
+      }
+    },
+    "/v1/ocr": {
+      "post": {
+        "operationId": "ocr_v1_ocr_post",
+        "parameters": [
+          {
+            "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+            "in": "header",
+            "name": "X-Omnia-Mode",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "cpu or gpu: the mode to run the model in. Without it: the mode it is loaded in now, else GPU where it is installed and viable, else CPU. A mode it is not installed in is 404 model_not_installed.",
+              "title": "X-Omnia-Mode"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "dpi": {
+                    "maximum": 600,
+                    "minimum": 72,
+                    "type": "integer"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "page": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "blocks": {
+                      "items": {
+                        "properties": {
+                          "bbox": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "maxItems": 4,
+                            "minItems": 4,
+                            "type": "array"
+                          },
+                          "confidence": {
+                            "type": "number"
+                          },
+                          "lines": {
+                            "items": {
+                              "properties": {
+                                "bbox": {
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "maxItems": 4,
+                                  "minItems": 4,
+                                  "type": "array"
+                                },
+                                "confidence": {
+                                  "type": "number"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "words": {
+                                  "items": {
+                                    "properties": {
+                                      "bbox": {
+                                        "items": {
+                                          "type": "integer"
+                                        },
+                                        "maxItems": 4,
+                                        "minItems": 4,
+                                        "type": "array"
+                                      },
+                                      "confidence": {
+                                        "type": "number"
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "dpi": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "language": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "object": {
+                      "type": "string"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pages": {
+                      "type": "integer"
+                    },
+                    "reader": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "blocks"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The page's text and layout"
+          },
+          "404": {
+            "description": "model_not_installed: the model is not installed in the mode asked for (X-Omnia-Mode), or in any mode it runs in here."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Not now: model_not_ready (still loading, or waiting for room to load), gpu_unavailable, engine_busy or queue_full (the error body's code). Retry-After says how many seconds to wait."
+          }
+        },
+        "summary": "Ocr"
       }
     }
   }

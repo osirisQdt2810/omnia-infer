@@ -5,7 +5,7 @@
     embeddings.py           EmbeddingsRouter     POST /v1/embeddings
     audio.py                AudioRouter  POST /v1/audio/transcriptions, /v1/audio/speech,
                                          GET /v1/audio/voices
-    images.py               ImagesRouter        POST /v1/images/generations
+    images.py               ImagesRouter        POST /v1/images/generations, /v1/ocr
     models.py               ModelsRouter        GET /v1/models, /v1/models/{id}
     stream_relay.py      StreamRelay: a streamed reply that touches its worker when it ends, and
                          feeds its usage tap (tenancy)
