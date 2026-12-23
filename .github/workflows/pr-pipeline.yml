@@ -270,6 +270,7 @@ jobs:
         run: |
           pip install -e .
           omnia-infer init --home ocr-home
+          omnia-infer models prepare pp-ocrv6-small --mode cpu --home ocr-home
           omnia-infer models fetch pp-ocrv6-small --mode cpu --home ocr-home
       - name: The engine's env
         if: steps.affected.outputs.run == 'true'
