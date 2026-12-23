@@ -119,6 +119,16 @@ def test_audio_transcriptions_with_an_unknown_model_answers_400_unknown_model(sc
     assert response.json()["error"]["code"] == "unknown_model"
 
 
+def test_ocr_with_an_unknown_model_answers_400_unknown_model(schema):
+    """1.6: ``POST /v1/ocr`` is a multipart form too; its ``model`` is read from its fields."""
+    client, container, _spec = schema
+    token = _token(container, "unknown-model-ocr")
+    response = client.post("/v1/ocr", headers=_bearer(token), data={"model": "bogus"},
+                           files={"file": ("page.png", b"\x89PNG....", "image/png")})
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "unknown_model"
+
+
 def test_a_known_model_not_installed_in_the_mode_asked_is_404_model_not_installed(schema):
     client, container, _spec = schema
     token = _token(container, "not-installed")

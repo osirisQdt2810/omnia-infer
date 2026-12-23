@@ -96,7 +96,8 @@ _WORKER_TARGETS = sorted({target for path in (SOURCE / "inference" / "engines").
 
 def test_the_engines_name_every_worker_kind():
     assert _WORKER_TARGETS == ["omnia_infer.workers.embeddings", "omnia_infer.workers.image",
-                               "omnia_infer.workers.stt", "omnia_infer.workers.tts"]
+                               "omnia_infer.workers.ocr", "omnia_infer.workers.stt",
+                               "omnia_infer.workers.tts"]
 
 
 @pytest.mark.parametrize("target", _WORKER_TARGETS)

@@ -21,6 +21,7 @@ _TABLE: tuple[tuple[str, str, Permission], ...] = (
     ("POST", "/v1/embeddings", Permission.INFER_EMBEDDINGS),
     ("POST", "/v1/audio/*", Permission.INFER_AUDIO),
     ("POST", "/v1/images/*", Permission.INFER_IMAGE),
+    ("POST", "/v1/ocr", Permission.INFER_OCR),             # text read off a page (1.6)
     # A WebSocket's handshake (1.5): checked by SocketGuard under this method.
     ("WEBSOCKET", "/v1/audio/stream", Permission.INFER_AUDIO),
     ("GET", "/admin/*", Permission.MODELS_READ),

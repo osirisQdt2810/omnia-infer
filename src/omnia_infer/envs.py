@@ -60,6 +60,13 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # the speech worker's command line as --streaming when a model starts.
     "OMNIA_INFER_STT_STREAMING": lambda: _choice("OMNIA_INFER_STT_STREAMING",
                                                  ("auto", "native", "redecode"), "auto"),
+    # ── text recognition (1.6, D51) ── which reader an OCR model's worker reads pages with:
+    # "native" (the platform's own: Apple's Vision framework on macOS), "model" (PP-OCRv6 on ONNX
+    # Runtime, every platform) or "auto" (the default: native where it loads, else model).
+    # "native" where there is none says so in the model's log and reads with the model. Put on
+    # the worker's command line as --reader when a model starts.
+    "OMNIA_INFER_OCR_READER": lambda: _choice("OMNIA_INFER_OCR_READER",
+                                              ("auto", "native", "model"), "auto"),
 }
 
 

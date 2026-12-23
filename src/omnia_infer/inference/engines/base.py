@@ -8,7 +8,8 @@
     EngineSupport     per mode: supported | viable | reason_code | backend
     ENGINES, register_engine
                       name -> Engine subclass, one registry for every kind
-    TextEngine, SpeechToTextEngine, TextToSpeechEngine, EmbeddingEngine, ImageEngine
+    TextEngine, SpeechToTextEngine, TextToSpeechEngine, EmbeddingEngine, ImageEngine,
+    OcrEngine
                       the kind bases, each with its own paths
 
 Stateless: the thing that actually runs is the serving layer's ``Worker``, constructed from what
@@ -245,7 +246,7 @@ class Engine(abc.ABC):
 
 T = TypeVar("T", bound=type)
 
-#: One registry for every kind of engine — text, stt, tts, embeddings, image alike.
+#: One registry for every kind of engine — text, stt, tts, embeddings, image, ocr alike.
 ENGINES: Registry = Registry("engine")
 
 
@@ -340,3 +341,10 @@ class EmbeddingEngine(Engine):
 class ImageEngine(Engine):
     kind: ClassVar[Kind] = Kind.IMAGE
     generations_path: ClassVar[str] = "/v1/images/generations"
+
+
+class OcrEngine(Engine):
+    """Text read off a page image, with its layout (1.6, D51)."""
+
+    kind: ClassVar[Kind] = Kind.OCR
+    ocr_path: ClassVar[str] = "/v1/ocr"

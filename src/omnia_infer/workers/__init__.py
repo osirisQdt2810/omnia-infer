@@ -13,6 +13,7 @@ gateway, fastapi, uvicorn or httpx. An engine env holds a copy of exactly that m
     tts/             Kokoro, Piper, VietTTS (``/v1/audio/speech``)
     embeddings/      sentence-transformers on ONNX (``/v1/embeddings``)
     image/           diffusers (``/v1/images/generations``)
+    ocr/             PP-OCRv6 on ONNX Runtime; Apple's Vision on macOS (``/v1/ocr``)
 
 This file imports nothing.
 """

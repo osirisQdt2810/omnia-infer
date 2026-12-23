@@ -197,6 +197,21 @@ tokens.txt 93939 d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35
                 "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
                 "vi_VN-vais1000-medium.onnx.json"),
         ),
+    "pp-ocrv6-small/onnx":
+        (
+            PinnedAsset(
+                "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/"
+                "det/PP-OCRv6_det_small.onnx",
+                9929594,
+                "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+                "detector.onnx"),
+            PinnedAsset(
+                "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/"
+                "rec/PP-OCRv6_rec_small.onnx",
+                21234383,
+                "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+                "recognizer.onnx"),
+        ),
     "qwen2.5-14b-instruct/awq":
         _hf("Qwen/Qwen2.5-14B-Instruct-AWQ", "539535859b135b0244c91f3e59816150c8056698", "", """
 config.json 841 0c174aa8d52f5dec4c2e0d4b3ec4b1ff261d16bb80b58f03c1c06528e6ed6640

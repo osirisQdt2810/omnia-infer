@@ -8,18 +8,20 @@ const (
 	InferAudio      = "infer.audio"
 	InferImage      = "infer.image"
 	InferEmbeddings = "infer.embeddings"
+	InferOcr        = "infer.ocr"
 	ModelsRead      = "models.read"
 	ModelsOperate   = "models.operate"
 	ModelsManage    = "models.manage"
 	ClusterAdmin    = "cluster.admin"
 )
 
-var everyPermission = []string{InferText, InferAudio, InferImage, InferEmbeddings, ModelsRead,
-	ModelsOperate, ModelsManage, ClusterAdmin}
+var everyPermission = []string{InferText, InferAudio, InferImage, InferEmbeddings, InferOcr,
+	ModelsRead, ModelsOperate, ModelsManage, ClusterAdmin}
 
-// use grants exactly its 0.15 rights; admin every permission; a permission's name itself.
+// use grants exactly its 0.15 rights (and infer.ocr, 1.6's new kind); admin every permission; a
+// permission's name itself.
 var use = map[string]bool{InferText: true, InferAudio: true, InferImage: true,
-	InferEmbeddings: true, ModelsRead: true, ModelsOperate: true}
+	InferEmbeddings: true, InferOcr: true, ModelsRead: true, ModelsOperate: true}
 
 func grants(scope, permission string) bool {
 	switch scope {
@@ -45,6 +47,7 @@ var scopeTable = []scopeRow{
 	{"POST", "/v1/embeddings", InferEmbeddings},
 	{"POST", "/v1/audio/*", InferAudio},
 	{"POST", "/v1/images/*", InferImage},
+	{"POST", "/v1/ocr", InferOcr},
 	{"GET", "/admin/*", ModelsRead},
 	{"GET", "/admin/nodes", ClusterAdmin},
 	{"GET", "/admin/routes", ClusterAdmin},

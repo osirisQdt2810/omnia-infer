@@ -356,8 +356,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.1/omnia-infer-1.5.1-macos-arm64.zip",
-        "version": "1.5.1"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
+        "version": "1.6.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d",
@@ -371,8 +371,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.1/omnia-infer-1.5.1-macos-arm64.zip",
-        "version": "1.5.1"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
+        "version": "1.6.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
@@ -483,6 +483,32 @@
       "arch": "x86_64",
       "download_mib": 50,
       "engine": "piper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "rapidocr": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
       "os": "linux",
       "type": "PipLockRequirement"
      }
@@ -4898,6 +4924,72 @@
     }
    ],
    "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "PP-OCR",
+   "id": "pp-ocrv6-small",
+   "kind": "ocr",
+   "language": "en",
+   "licence": "Apache-2.0",
+   "name": "PP-OCRv6",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "detector.onnx",
+       "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+       "size": 9929594,
+       "type": "PinnedAsset",
+       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx"
+      },
+      {
+       "path": "recognizer.onnx",
+       "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+       "size": 21234383,
+       "type": "PinnedAsset",
+       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "rapidocr",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
   }
  ],
  "plans": {
@@ -5523,8 +5615,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.1/omnia-infer-1.5.1-macos-arm64.zip",
-        "version": "1.5.1"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
+        "version": "1.6.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d",
@@ -5538,8 +5630,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.5.1/omnia-infer-1.5.1-macos-arm64.zip",
-        "version": "1.5.1"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
+        "version": "1.6.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
@@ -5826,6 +5918,120 @@
       "arch": "x86_64",
       "download_mib": 50,
       "engine": "piper",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "rapidocr": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
       "os": "windows",
       "type": "PipLockRequirement"
      }

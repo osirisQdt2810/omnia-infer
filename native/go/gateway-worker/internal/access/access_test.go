@@ -108,6 +108,7 @@ func TestTheScopeTableFailsClosed(t *testing.T) {
 		{"POST", "/v1/embeddings"}:           InferEmbeddings,
 		{"POST", "/v1/audio/transcriptions"}: InferAudio,
 		{"POST", "/v1/images/generations"}:   InferImage,
+		{"POST", "/v1/ocr"}:                  InferOcr,
 		{"GET", "/v1/models"}:                ModelsRead,
 		{"GET", "/metrics"}:                  ModelsRead,
 		{"GET", "/admin/routes"}:             ClusterAdmin,
