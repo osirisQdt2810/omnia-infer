@@ -62,6 +62,22 @@ If the words come back wrong:
   `OMNIA_INFER_OCR_READER=model` before starting the server; `native` (or the default, `auto`)
   uses macOS's.
 
+## Speech or just noise
+
+Silero VAD listens to a live recording and says, every 32 milliseconds, how likely the sound is
+speech. An app uses it to start on your voice and to ignore a chair, a breath, a fan or chewing,
+which are as loud as speech but are not. Omnia's Voice Answer can listen this way (its **AI** tab
+under *How noise is handled*).
+
+Install it as any other model (`silero-vad`, CPU mode, 2 MB). It runs on the processor of any Mac,
+Linux or Windows computer and needs no GPU. It knows no words and keeps no audio.
+
+Run it on the computer you speak to when you can: each answer comes about 10 milliseconds after
+the sound. On a server elsewhere, the way there and back is added to every answer.
+
+If your voice is missed or a noise is taken for it, change the threshold in the app: the model only
+says how likely speech is (0 to 1); 0.5 is a good start.
+
 ## The processor or the GPU, per request
 
 A model installed for both the processor (CPU) and the GPU can run in either, even in both at

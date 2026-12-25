@@ -272,6 +272,15 @@ unet/diffusion_pytorch_model.fp16.safetensors 5135149760 48fa46161a745f48d4054df
 vae/config.json 607 85a181424a5fd0cc292e44e467be66a5263976eee1baf36d208133f9d49d4269
 vae/diffusion_pytorch_model.fp16.safetensors 167335342 02ee4bd18e5d16e7fe5fc5b85b4aefa2cba6db28897f674226c9d6ddd2f34f06
 """),
+    "silero-vad/onnx":
+        (
+            PinnedAsset(
+                "https://raw.githubusercontent.com/snakers4/silero-vad/"
+                "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx",
+                2204103,
+                "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+                "silero_vad.onnx"),
+        ),
     "viet-tts/pt":
         _hf("dangvansam/viet-tts", "4a855522ff4bd8d3ee2c356c2fc62ef691e2102e", "", """
 config.yaml 4200 6e29bf4627dd5e5a426f2132a31f99cdb7c55fbc38355d071b31cd708e7cb69e

@@ -568,6 +568,32 @@
     "type": "InstallPlan"
    }
   ],
+  "silero": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
   "viet_tts": [
    {
     "steps": [
@@ -4990,6 +5016,65 @@
     }
    ],
    "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Silero VAD",
+   "id": "silero-vad",
+   "kind": "vad",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Silero VAD",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "silero_vad.onnx",
+       "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+       "size": 2204103,
+       "type": "PinnedAsset",
+       "url": "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "silero",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 100,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
   }
  ],
  "plans": {
@@ -6204,6 +6289,120 @@
    },
    "win_rtx3060_12gb/cpu": {
     "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "silero": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
     "type": "InstallPlan"
    },
    "win_rtx3060_12gb/gpu": {

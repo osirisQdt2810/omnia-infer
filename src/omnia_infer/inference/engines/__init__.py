@@ -12,7 +12,8 @@
     pins.py            BINARIES, GPU_LIBS, PYTHON_BUILDS: the upstream pins, generated from
                        ``deploy/deps/manifest.toml`` (D39)
     text/, stt/, tts/, embeddings/, image/   the concrete engines, by kind (image/ also
-                       holds the engine that reads text off a page, kind ``ocr``, 1.6)
+                       holds the engine that reads text off a page, kind ``ocr``, 1.6; stt/ the
+                       one that says where a recording is speech, kind ``vad``, 1.7)
     kv/                an engine's KV events, from its own wire to ``omnia.kv.v1`` (D25):
                        EngineKvEvents, BlockKeys, the ZMTP and MessagePack readers
     locks/             package data: ``<engine>/<os>-<arch>-<accel>.txt``
@@ -30,6 +31,7 @@ from omnia_infer.inference.engines.base import (
     SpeechToTextEngine,
     TextEngine,
     TextToSpeechEngine,
+    VoiceActivityEngine,
     register_engine,
 )
 from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
@@ -57,4 +59,4 @@ __all__ = ["ENGINES", "Batching", "BinaryRequirement", "EmbeddingEngine", "Engin
            "GpuLibsRequirement", "HostPaths", "ImageEngine", "InstallPlan", "InsufficientMemory",
            "NoOptions", "OcrEngine", "PipLockRequirement", "PlatformBuild", "PythonRequirement",
            "Requirement", "ServedModel", "SpeechToTextEngine", "TextEngine", "TextToSpeechEngine",
-           "WorkerLaunch", "register_engine"]
+           "VoiceActivityEngine", "WorkerLaunch", "register_engine"]

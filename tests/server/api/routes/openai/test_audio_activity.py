@@ -1,0 +1,52 @@
+"""``WebSocket /v1/audio/activity`` (1.7, D52) through ``AudioRouter``: audio in, windows'
+probabilities out, until the client goes."""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from omnia_infer.server.api.routes.openai.audio import AudioRouter
+from tests.server.services.speech.streams.test_activity import FakeWorker
+
+
+def _client(worker):
+    app = FastAPI()
+    app.include_router(AudioRouter(worker, voices=None).router())
+    return TestClient(app)
+
+
+def test_a_stream_answers_ready_then_every_window_s_probability():
+    worker = FakeWorker()
+    with _client(worker).websocket_connect("/v1/audio/activity") as socket:
+        socket.send_text(json.dumps({"type": "start", "model": "silero-vad"}))
+        ready = json.loads(socket.receive_text())
+        heard = []
+        socket.send_bytes(bytes(32000))
+        while len(heard) < 31:
+            event = json.loads(socket.receive_text())
+            assert event["type"] == "activity" and event["first"] == len(heard)
+            heard += event["probabilities"]
+        socket.send_text(json.dumps({"type": "cancel"}))
+        closed = socket.receive()
+    assert (ready["type"], ready["window_ms"]) == ("ready", 32.0)
+    assert closed["type"] == "websocket.close"
+    assert worker.calls[-1]["op"] == "cancel"
+
+
+def test_no_start_and_a_refused_feed_are_one_error_event():
+    with _client(FakeWorker()).websocket_connect("/v1/audio/activity") as socket:
+        socket.send_text('{"type": "hello"}')
+        error = json.loads(socket.receive_text())
+    assert error["error"]["code"] == "bad_request"
+    assert "voice-activity stream starts with" in error["error"]["message"]
+
+    with _client(FakeWorker(refuse="feed")).websocket_connect("/v1/audio/activity") as socket:
+        socket.send_text(json.dumps({"type": "start"}))
+        socket.receive_text()
+        socket.send_bytes(bytes(2048))
+        error = json.loads(socket.receive_text())
+        assert socket.receive()["type"] == "websocket.close"
+    assert (error["type"], error["error"]["message"]) == ("error", "feed refused")

@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from omnia_infer.server.api.routes.openai.audio import AudioRouter
-from omnia_infer.server.services.speech.transcript_stream import FEED_SECONDS
+from omnia_infer.server.services.speech.streams.transcript import FEED_SECONDS
 from tests.server.services.speech.fake_inference import FakeInference
 
 

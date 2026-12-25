@@ -10,14 +10,16 @@ aside).
                      (``--agents per-gpu``), and which app a connection reaches by its port
     gateway_worker.py  GatewayWorkerApp, PathSplit: a gateway worker process's own app (the
                      ``/v1`` routes that reach a model, ``/health``) and what it relays (0.18)
+    audio_socket.py  AudioSocket: one live audio WebSocket served, whichever stream it is
     policy/          who may call what, and how a refusal looks
     routes/          the routers: openai/ (``/v1``) and admin/ (``/admin``)
 """
 
 from omnia_infer.server.api.agent_app import AgentApp, ListenerSplit
 from omnia_infer.server.api.app import ApiApp
+from omnia_infer.server.api.audio_socket import AudioSocket
 from omnia_infer.server.api.dependencies import ApiDependencies
 from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 
-__all__ = ["AgentApp", "ApiApp", "ApiDependencies", "ListenerSplit", "RouteLabel",
+__all__ = ["AgentApp", "ApiApp", "ApiDependencies", "AudioSocket", "ListenerSplit", "RouteLabel",
            "TelemetryMiddleware"]
