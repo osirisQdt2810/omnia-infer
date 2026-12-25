@@ -20,15 +20,6 @@ chewing while the microphone is open.
 - **The client**: `InferClient.stream_activity(ActivityStart(...))` returns an `ActivityStream` of
   `ActivityEvent`s; `ApiPaths.AUDIO_ACTIVITY`; `AudioStream`, the base it shares with
   `TranscriptStream`.
-- **CI's `Voice-activity worker` legs** (Linux, macOS, Windows): the locks, the pinned file, and the
-  worker's tests on the real model.
-
-### Changed
-
-- A model running in CPU mode has no router, whatever `[replicas."<id>"] max` says: it never runs
-  a second replica, so its requests were read for a choice of one. Its picks no longer count in
-  `omnia_infer_router_picks_total`.
-- **The release kits are 1.7.0's**, with the Go gateway worker rebuilt at 1.7.0.
 
 ### Fixed
 

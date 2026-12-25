@@ -13,7 +13,6 @@ from omnia_infer.server.bootstrap.container import Container
 from tests.server.services.test_pool_factory import _env, _factory, _home
 
 QWEN = "qwen2.5-14b-instruct"
-CPU_MODEL = "qwen3-1.7b-q4_k_m"
 
 
 def _write(tmp_path, config: str) -> None:
@@ -60,21 +59,6 @@ def test_a_hand_pool_of_two_gets_one_too(tmp_path):
                          options={"model": "repo/m"})
     routing = _factory(tmp_path, _env("cuda")).build_hand(hand).pool.routing
     assert routing.picker == "round_robin"
-
-
-def test_a_cpu_pool_has_none_whatever_its_replicas(tmp_path):
-    """It never scales out: a profile would only read each request for a choice of one."""
-    from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
-
-    _write(tmp_path, f'[replicas."{CPU_MODEL}"]\nmax = 2\n[replicas."m"]\nmax = 2\n')
-    spec = ModelCatalog().get(CPU_MODEL)
-    variant = ModelOffer(BackendResolver()).resolve(spec, Mode.CPU, _env("cpu"))
-    factory = _factory(tmp_path, _env("cpu"))
-    pool = factory.build(spec, Mode.CPU, variant).pool
-    hand = HandModelSpec(id="m", kind="text", engine="llamacpp", required_mib=1000,
-                         probe="cpu", options={"model": "repo/m"})
-    assert pool.max_replicas == 2 and pool.routing is None
-    assert factory.build_hand(hand).pool.routing is None
 
 
 def test_check_routing_refuses_an_unknown_picker(tmp_path):

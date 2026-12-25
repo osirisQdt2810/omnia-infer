@@ -1307,7 +1307,7 @@ files = [
 # commit (it is not published on Hugging Face by the project).
 [[weights]]
 id = "silero-vad/onnx"
-used_by = ["model:silero-vad", "ci:vad"]
+used_by = ["model:silero-vad"]
 files = [
   { url = "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx", path = "silero_vad.onnx", size = 2204103, sha256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31" },
 ]

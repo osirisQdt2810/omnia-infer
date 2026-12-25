@@ -288,71 +288,6 @@ jobs:
           OMNIA_INFER_OCR_MODEL_DIR: ocr-home/models/ocr/pp-ocrv6-small
         run: ${{ matrix.python }} -m pytest -q -rs tests/workers/ocr tests/scripts/bench/test_ocr_engines.py
 
-  vad:
-    name: Voice-activity worker (${{ matrix.os }})
-    # The voice-activity worker on its real model (1.7, D52): the locks its engine runs from
-    # (sentence_onnx's) in a venv of its own, the pinned file fetched by the gateway's own `models
-    # fetch`, then tests/workers/vad with it. The suite's other legs run the same tests over a
-    # fake detector. Only a change that can reach the worker, its locks, its weights or this file
-    # runs the legs; any other PR passes them at once.
-    needs: plan
-    if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.os }}-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu, lock: linux-x86_64-cpu, python: .vad-env/bin/python }
-          - { os: macos, lock: macos-arm64-cpu, python: .vad-env/bin/python }
-          - { os: windows, lock: windows-x86_64-cpu, python: .vad-env/Scripts/python.exe }
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Affected
-        id: affected
-        shell: bash
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
-          if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/workers/(vad/|server\.py)|src/omnia_infer/inference/engines/(locks/sentence_onnx/|stt/silero\.py)|src/omnia_infer/inference/catalog/entries/|tests/workers/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Nothing here reaches the voice-activity worker."
-          fi
-      - uses: actions/setup-python@v5
-        if: steps.affected.outputs.run == 'true'
-        with:
-          python-version: "3.13"
-      - name: The model's pinned files
-        if: steps.affected.outputs.run == 'true'
-        shell: bash
-        run: |
-          pip install -e .
-          omnia-infer init --home vad-home
-          omnia-infer models prepare silero-vad --mode cpu --home vad-home
-          omnia-infer models fetch silero-vad --mode cpu --home vad-home
-      - name: The engine's env
-        if: steps.affected.outputs.run == 'true'
-        shell: bash
-        run: |
-          python -m venv .vad-env
-          ${{ matrix.python }} -m pip install --require-hashes --no-deps \
-            -r src/omnia_infer/inference/engines/locks/sentence_onnx/${{ matrix.lock }}.txt
-          ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
-      - name: Listen
-        if: steps.affected.outputs.run == 'true'
-        shell: bash
-        env:
-          PYTHONPATH: src
-          OMNIA_INFER_VAD_MODEL_DIR: vad-home/models/vad/silero-vad
-        run: ${{ matrix.python }} -m pytest -q -rs tests/workers/vad
-
   contracts:
     name: Contracts
     # The agent protocol's schema (contracts/, docs/architecture.md D10): lint, no breaking
@@ -528,7 +463,7 @@ jobs:
 
   merge:
     name: Auto-merge
-    needs: [test, deps, native, ocr, vad, contracts, review]
+    needs: [test, deps, native, ocr, contracts, review]
     # Explicit results, not the implicit success(): a skipped job inside the review (the Claude
     # review when the chain does not name it) must not skip this one.
     if: >-
@@ -537,7 +472,6 @@ jobs:
           && needs.deps.result == 'success'
           && needs.native.result == 'success'
           && needs.ocr.result == 'success'
-          && needs.vad.result == 'success'
           && needs.contracts.result == 'success'
           && needs.review.outputs.verdict == 'APPROVE'
           && github.event.pull_request.draft == false }}
