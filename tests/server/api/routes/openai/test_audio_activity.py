@@ -36,6 +36,19 @@ def test_a_stream_answers_ready_then_every_window_s_probability():
     assert worker.calls[-1]["op"] == "cancel"
 
 
+def test_a_finished_stream_releases_its_listen_on_the_worker():
+    worker = FakeWorker()
+    with _client(worker).websocket_connect("/v1/audio/activity") as socket:
+        socket.send_text(json.dumps({"type": "start"}))
+        socket.receive_text()
+        socket.send_bytes(bytes(2048))
+        socket.send_text(json.dumps({"type": "finish"}))
+        while socket.receive()["type"] != "websocket.close":
+            pass
+    ops = [call["op"] for call in worker.calls]
+    assert ops[0] == "open" and ops[-1] == "cancel" and ops.count("cancel") == 1
+
+
 def test_no_start_and_a_refused_feed_are_one_error_event():
     with _client(FakeWorker()).websocket_connect("/v1/audio/activity") as socket:
         socket.send_text('{"type": "hello"}')

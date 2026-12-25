@@ -81,12 +81,12 @@ class ActivityStreamSession(WorkerStream):
                 :data:`MAX_WAITING_SECONDS` waits.
         """
         second = self.sample_rate * 2
-        self._received += len(pcm)
-        if self._received > MAX_SECONDS * second:
+        if self._received + len(pcm) > MAX_SECONDS * second:
             raise BadRequest(f"a voice-activity stream takes at most {MAX_SECONDS:.0f} s of audio")
         if len(self._pending) + len(pcm) > MAX_WAITING_SECONDS * second:
             raise BadRequest(f"over {MAX_WAITING_SECONDS:.0f} s of audio waits: it is sent faster "
                              "than the model listens")
+        self._received += len(pcm)
         super().add_audio(pcm)
 
     async def feed(self) -> list[ActivityEvent]:

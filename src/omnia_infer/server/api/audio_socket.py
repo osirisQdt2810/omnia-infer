@@ -74,7 +74,7 @@ class AudioSocket:
                 self._gone = True
                 feeder.cancel()
                 await asyncio.gather(feeder, return_exceptions=True)
-            if session is not None and self._gone:
+            if session is not None:  # nothing to do when its finish closed it on the worker
                 await session.cancel()
             await self._close()
 
@@ -88,8 +88,8 @@ class AudioSocket:
                 session.add_audio(message["bytes"])
             elif message.get("text") is not None:
                 kind = self._control(message["text"])
-                self._finish = kind == "finish"
-                self._gone = kind == "cancel"
+                self._finish = self._finish or kind == "finish"
+                self._gone = self._gone or kind == "cancel"
             if not self._gone:
                 self._wake.set()
 
@@ -105,7 +105,7 @@ class AudioSocket:
                     for event in await session.finish():
                         await self._send(event)
                     return
-                while session.due and not (self._finish or self._gone):
+                if session.due:  # a feed takes all that waits; audio since then woke this again
                     for event in await session.feed():
                         await self._send(event)
         except InferFailure as failure:

@@ -21,6 +21,10 @@ chewing while the microphone is open.
   `ActivityEvent`s; `ApiPaths.AUDIO_ACTIVITY`; `AudioStream`, the base it shares with
   `TranscriptStream`.
 
+### Changed
+
+- **The release kits are 1.7.0's**, with the Go gateway worker rebuilt at 1.7.0.
+
 ### Fixed
 
 - **`events()` of a live stream ends quietly when its own side closes it** while a read waits; it
