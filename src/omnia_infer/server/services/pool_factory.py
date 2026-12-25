@@ -202,8 +202,9 @@ class WorkerPoolFactory:
                  ) -> Optional[RoutingSettings]:
         """``model_id``'s routing profile; None for a pool of one replica, which routes as
         before, and in CPU mode, which never scales out (``ModelManager`` seats a spare on a
-        GPU only): its requests are not read for a choice of one. A router is built from it once and dropped, so a profile that cannot build
-        stops the pool's build here, as before.
+        GPU only): its requests are not read for a choice of one. A router is built from the
+        profile once and dropped, so a profile that cannot build stops the pool's build here,
+        as before.
 
         Raises:
             ConfigError: its ``[routing]`` settings cannot be read or built.
