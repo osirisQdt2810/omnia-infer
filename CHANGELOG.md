@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **CI's `Voice-activity worker` legs** (Linux, macOS, Windows): the engine's own lock, the
+  model's pinned file, and the worker's tests on the real detector.
+
 ## 1.7.0 (2026-12-25)
 
 Where a live recording is speech: a small model that tells a voice from a breath, a chair or
