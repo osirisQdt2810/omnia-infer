@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 (2026-12-25)
 
 Where a live recording is speech: a small model that tells a voice from a breath, a chair or
 chewing while the microphone is open.
@@ -28,11 +28,13 @@ chewing while the microphone is open.
 - A model running in CPU mode has no router, whatever `[replicas."<id>"] max` says: it never runs
   a second replica, so its requests were read for a choice of one. Its picks no longer count in
   `omnia_infer_router_picks_total`.
+- **The release kits are 1.7.0's**, with the Go gateway worker rebuilt at 1.7.0.
 
 ### Fixed
 
 - **`events()` of a live stream ends quietly when its own side closes it** while a read waits; it
   raised `OSError` ("Bad file descriptor").
+- **A client that leaves a live socket without a word** no longer logs an exception on the server.
 
 ### Measured
 

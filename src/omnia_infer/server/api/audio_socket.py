@@ -153,5 +153,6 @@ class AudioSocket:
             _LOG.debug("%s's client left before its error: %s", self._label, failure.message)
 
     async def _close(self) -> None:
-        with contextlib.suppress(RuntimeError):  # already closed, by either side
+        # Already closed by this side (RuntimeError), or the client went without a word.
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await self._socket.close()
