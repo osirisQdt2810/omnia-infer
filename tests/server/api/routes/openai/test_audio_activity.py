@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from omnia_infer.server.api.routes.openai.audio import AudioRouter
-from tests.server.services.speech.streams.test_activity import FakeWorker
+from tests.server.services.speech.fake_worker import FakeWorker
 
 
 def _client(worker):
@@ -25,13 +25,16 @@ def test_a_stream_answers_ready_then_every_window_s_probability():
         ready = json.loads(socket.receive_text())
         heard = []
         socket.send_bytes(bytes(32000))
-        while len(heard) < 31:
+        for _ in range(31):  # an event covers at least one window
             event = json.loads(socket.receive_text())
             assert event["type"] == "activity" and event["first"] == len(heard)
             heard += event["probabilities"]
+            if len(heard) >= 31:
+                break
         socket.send_text(json.dumps({"type": "cancel"}))
         closed = socket.receive()
     assert (ready["type"], ready["window_ms"]) == ("ready", 32.0)
+    assert len(heard) == 31
     assert closed["type"] == "websocket.close"
     assert worker.calls[-1]["op"] == "cancel"
 
