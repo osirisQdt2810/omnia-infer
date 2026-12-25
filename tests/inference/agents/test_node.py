@@ -56,7 +56,8 @@ async def test_reads_return_the_declared_values(agent):
     inventory = agent.inventory("nvidia")
     assert isinstance(inventory, SliceReport) and inventory.name == "nvidia"
     assert [type(d) for d in inventory.devices] == [DeviceReport]
-    assert inventory.devices[0].device.id == "nvidia:0" and inventory.devices[0].eligibility
+    assert inventory.devices[0].device.id == "nvidia:0"
+    assert inventory.devices[0].eligibility.eligible is True
     [report] = agent.replicas()
     assert isinstance(report, ReplicaReport) and report.replica_id == replica_id
     assert report.state is ReplicaState.STOPPED and report.device is None

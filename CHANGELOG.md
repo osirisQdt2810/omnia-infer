@@ -23,6 +23,12 @@ chewing while the microphone is open.
 - **CI's `Voice-activity worker` legs** (Linux, macOS, Windows): the locks, the pinned file, and the
   worker's tests on the real model.
 
+### Changed
+
+- A model running in CPU mode has no router, whatever `[replicas."<id>"] max` says: it never runs
+  a second replica, so its requests were read for a choice of one. Its picks no longer count in
+  `omnia_infer_router_picks_total`.
+
 ### Fixed
 
 - **`events()` of a live stream ends quietly when its own side closes it** while a read waits; it

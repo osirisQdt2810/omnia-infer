@@ -141,7 +141,7 @@ class WorkerPoolFactory:
                           max_concurrency=engine.sequence_limit(served_model),
                           max_replicas=max_replicas,
                           offloadable=mode is Mode.GPU and engine.can_offload(served_model),
-                          routing=self._routing(spec.id, max_replicas),
+                          routing=self._routing(spec.id, mode, max_replicas),
                           resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
         pool.prompts = self._keyer(spec.id, served_model.options,
                                    (*served_model.server_args,
@@ -183,7 +183,7 @@ class WorkerPoolFactory:
                           max_concurrency=engine.sequence_limit(served_model),
                           max_replicas=max_replicas,
                           offloadable=mode == "gpu" and engine.can_offload(served_model),
-                          routing=self._routing(spec.id, max_replicas),
+                          routing=self._routing(spec.id, Mode(mode), max_replicas),
                           resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
         pool.prompts = self._keyer(spec.id, served_model.options,
                                    tuple(served_model.options.get("extra_args", ())))
@@ -198,15 +198,18 @@ class WorkerPoolFactory:
             return launch
         return dataclasses.replace(launch, gauges=engine.gauges)
 
-    def _routing(self, model_id: str, max_replicas: int) -> Optional[RoutingSettings]:
+    def _routing(self, model_id: str, mode: Mode, max_replicas: int
+                 ) -> Optional[RoutingSettings]:
         """``model_id``'s routing profile; None for a pool of one replica, which routes as
-        before. A router is built from it once and dropped, so a profile that cannot build
-        stops the pool's build here, as before.
+        before, and in CPU mode, which never scales out (``ModelManager`` seats a spare on a
+        GPU only): its requests are not read for a choice of one. A router is built from the
+        profile once and dropped, so a profile that cannot build stops the pool's build here,
+        as before.
 
         Raises:
             ConfigError: its ``[routing]`` settings cannot be read or built.
         """
-        if max_replicas <= 1:
+        if max_replicas <= 1 or mode is Mode.CPU:
             return None
         settings = self.routing_store.settings(model_id)
         Router.from_settings(settings, model=model_id)
