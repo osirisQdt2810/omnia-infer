@@ -2211,6 +2211,7 @@ contract. Version numbers are indicative.
 | **1.4 Sounds score** (shipped in 1.4.0: `POST /v1/audio/score` on the wav2vec2 sounds recogniser, the `score` capability on its row, `heard` and per-row `phonemes` in the reply, D49) | a `Recogniser.score_sounds` on `wav2vec2_onnx`, `CtcAlignment` and `PhonemeTokens` | a learner's "pounce" that every Whisper model wrote "Pounds" scores "pounce" above "pounds" on a Mac's runtime |
 | **1.5 Live transcription** (shipped in 1.5.0: `WebSocket /v1/audio/stream`, the `stream` capability with `stream_languages`, `language_unsupported`, the `nemo` engine and Nemotron Speech Streaming on CUDA, D50. Departures: on a Mac the cache-aware decoder lost to decoding the utterance again (Metal's local attention is slow), so `auto` redecodes there; no model streams Vietnamese; the `nemo` engine builds for Linux with CUDA only) | a `Streamer` per utterance in the speech worker (`RedecodeStreamer`, `NemoCacheAwareStreamer`, `ParakeetMlxStreamer`), `StreamSessions` on the worker, `TranscriptStreamSession` and `SocketGuard` on the gateway, a WebSocket tunnel in the Go worker, `scripts/bench/stt_streaming.py` | the first partial within 0.5 s of the first audio and the final within 0.3 s of `finish` on a Mac's runtime, at the whole pass's word error rate |
 | **1.6 Text off a page** (shipped in 1.6.0: `POST /v1/ocr`, the `ocr` kind, the `rapidocr` engine with PP-OCRv6 small and Apple's Vision on macOS, D51. Departures: Vietnamese only on macOS (PP-OCRv6's small recogniser loses its diacritics); no GPU build (a page takes about a second on a CPU); a PDF's own text layer is not read, every page is recognised) | a `Reader` ABC in a new OCR worker (`RapidOcrReader`, `AppleVisionReader`), a `ReadingOrder` (straighten, XY-cut, paragraphs), `scripts/bench/ocr_engines.py`, CI's `OCR worker` legs | a scanned two-column page reads in order, every paragraph found, under 1 % CER and 2 s a page on a CPU |
+| **1.7 Speech or noise** (shipped in 1.7.0: `WebSocket /v1/audio/activity`, the `vad` kind, the `silero` engine with Silero VAD, D52. Departures: measured on a Mac only; the worker's tests ran on the real model on Linux and Windows) | a `VoiceDetector` ABC in a new voice-activity worker (`SileroDetector`), a `WorkerStream` and an `AudioSocket` shared with live transcription | an answer within 50 ms of its sound on a Mac's runtime; no start on kept recordings where nobody spoke that a rule-based gate starts on, and no word lost |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -3425,6 +3426,32 @@ used, so a born-digital PDF is recognised too (exact, but slower than extracting
 Tesseract (system dependency, bad scans); a JSON body with base64 (a third larger, and unlike the
 transcription route it sits beside); a separate engine per reader (two catalog variants of one
 model on one machine, and a second lock for what is one worker's choice).
+
+**D52. Speech or noise, followed live: a small model beside the recognisers (1.7).** A hands-free
+answer starts when a sound looks like a voice, and by level and spectrum alone a breath, a rub of
+the microphone or chewing looks like one: of 60 kept recordings in which nobody spoke, Omnia's
+rule-based gate started a turn on 48 and Silero VAD, over this route, on 2; of the recordings with
+words, neither lost one. So `vad` is a model kind,
+and `WebSocket /v1/audio/activity` its route: an `ActivityStart`, PCM in binary frames, and back
+one `ready` and then `activity` events, each the next 32 ms windows' speech probabilities, numbered
+from the first sample so a client can lay them over its own audio. The server judges nothing more:
+the threshold, how long a word must last and when a turn ends stay the client's. It is D50's shape
+again, and its code: `AudioSocket` serves either socket, `WorkerStream` is what a session's calls
+to its worker share (`streams/transcript`, `streams/activity`), and the client's `AudioStream` is
+the base of both. A feed goes out the moment the audio that waits completes a window (the worker
+says how much its resampler holds back), with whatever else arrived meanwhile, so an answer
+follows its sound by about 11 ms on an M4 (p95 16) and a slow worker never falls further behind.
+The worker holds a `VoiceDetector` ABC and a registry (`OMNIA_INFER_VAD_DETECTOR`), one detector
+so far: Silero VAD v6.3 (MIT, 2.2 MB, its own ONNX file pinned at the release's commit), a tenth of
+a millisecond a window on one thread, each listen with its own recurrent state; its engine runs
+from `sentence_onnx`'s locks, which already hold ONNX Runtime and numpy for every platform. A
+windowed-sinc `Resampler` in numpy brings the microphone's 44.1 or 48 kHz to 16 kHz without folding
+hiss onto the voice. *For:* one small model on any CPU; the same path for placement, idle unload,
+tokens and tenancy; a native detector is one subclass. *Against:* about 30 worker calls a second
+while someone records, each a request against a tenant's limits; the first listen after an idle
+unload waits about two seconds for the process. *Rejected:* a probability per HTTP request (a
+connection a window, and no state between them); running the model in the gateway (it holds no
+engine's packages); a turn detector on the server (every client's rules differ, and Omnia's exist).
 
 ---
 

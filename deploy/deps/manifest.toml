@@ -238,7 +238,7 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "5d859c0b49aacd11c6a178c48679ff74f65d7a7d5f2d0fc970d90ae41e54f2f8"
-used_by = ["engine:sentence_onnx"]
+used_by = ["engine:sentence_onnx", "engine:silero"]
 
 [[lock]]
 engine = "sentence_onnx"
@@ -247,7 +247,7 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "fa99448898aa64567855db94080cd98e019b1da0c5848306b2a0312a058001c4"
-used_by = ["engine:sentence_onnx"]
+used_by = ["engine:sentence_onnx", "engine:silero"]
 
 [[lock]]
 engine = "sentence_onnx"
@@ -256,7 +256,7 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "e44c35a66f6f65f142d561c9d036b5c16253e8425eb33f681547bd1e240ea719"
-used_by = ["engine:sentence_onnx"]
+used_by = ["engine:sentence_onnx", "engine:silero"]
 
 # Text recognition (1.6, D51): PP-OCRv6 through RapidOCR on ONNX Runtime (opencv headless,
 # shapely and pyclipper come with it), pypdfium2 for a PDF's page; on macOS also PyObjC's Vision
@@ -575,23 +575,23 @@ used_by = ["engine:llamacpp", "engine:faster_whisper"]
 # verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
 
 [[bundle]]
-id = "omnia-infer-1.6.0-linux-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-linux-x86_64.zip"
-version = "1.6.0"
+id = "omnia-infer-1.7.0-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.0/omnia-infer-1.7.0-linux-x86_64.zip"
+version = "1.7.0"
 platform = "linux-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.6.0-macos-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip"
-version = "1.6.0"
+id = "omnia-infer-1.7.0-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.0/omnia-infer-1.7.0-macos-arm64.zip"
+version = "1.7.0"
 platform = "macos-arm64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.6.0-windows-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-windows-x86_64.zip"
-version = "1.6.0"
+id = "omnia-infer-1.7.0-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.0/omnia-infer-1.7.0-windows-x86_64.zip"
+version = "1.7.0"
 platform = "windows-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
@@ -604,36 +604,36 @@ used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 # A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
-id = "gateway-worker-1.6.0-darwin-arm64"
+id = "gateway-worker-1.7.0-darwin-arm64"
 size = 11141042
-sha256 = "0b23be472b05c42a3330f9e193530d6373acccdbd99c05b5b8a51b0f71ec1dc3"
+sha256 = "44a2e621bee3b8aee593453c07549e534b2a8c0ccac90d85ecac346689537d52"
 source = "native/go/gateway-worker"
-version = "1.6.0"
+version = "1.7.0"
 platforms = ["macos-arm64"]
-bundle = "omnia-infer-1.6.0-macos-arm64"
-path = "bin/gateway-worker-1.6.0-darwin-arm64"
+bundle = "omnia-infer-1.7.0-macos-arm64"
+path = "bin/gateway-worker-1.7.0-darwin-arm64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.6.0-linux-amd64"
+id = "gateway-worker-1.7.0-linux-amd64"
 size = 11642261
-sha256 = "3e3acf50ea820ac350280ee6cde3414bce7f62e93e35bd5ae7f08cbd8d953e9b"
+sha256 = "0e80e6ec3307999249f2ad2d6fb1a56b952e946d079b18b3120d76eb6fbac825"
 source = "native/go/gateway-worker"
-version = "1.6.0"
+version = "1.7.0"
 platforms = ["linux-x86_64"]
-bundle = "omnia-infer-1.6.0-linux-x86_64"
-path = "bin/gateway-worker-1.6.0-linux-amd64"
+bundle = "omnia-infer-1.7.0-linux-x86_64"
+path = "bin/gateway-worker-1.7.0-linux-amd64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.6.0-windows-amd64"
+id = "gateway-worker-1.7.0-windows-amd64"
 size = 11809280
-sha256 = "af9916c83d2d90a8089d3f30d49d9aa32ddd27b1ab0b1cd0688be959ed603bee"
+sha256 = "9272fd0d364862c110bf900fe9f438c62937134cd0f64b0019e1f53cb3b0d629"
 source = "native/go/gateway-worker"
-version = "1.6.0"
+version = "1.7.0"
 platforms = ["windows-x86_64"]
-bundle = "omnia-infer-1.6.0-windows-x86_64"
-path = "bin/gateway-worker-1.6.0-windows-amd64.exe"
+bundle = "omnia-infer-1.7.0-windows-x86_64"
+path = "bin/gateway-worker-1.7.0-windows-amd64.exe"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
@@ -653,7 +653,7 @@ source = "extensions/kernels"
 size = 67107
 sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.6.0-macos-arm64"
+bundle = "omnia-infer-1.7.0-macos-arm64"
 path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 used_by = ["test:extensions/kernels", "ci:native"]
@@ -666,7 +666,7 @@ source = "extensions/mlx"
 size = 25233
 sha256 = "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.6.0-macos-arm64"
+bundle = "omnia-infer-1.7.0-macos-arm64"
 path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
@@ -682,7 +682,7 @@ source = "extensions/vllm"
 size = 7929
 sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
 install_into = ["engine:vllm"]
-bundle = "omnia-infer-1.6.0-linux-x86_64"
+bundle = "omnia-infer-1.7.0-linux-x86_64"
 path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
 platforms = ["linux-x86_64-cuda"]
 enabled = false
@@ -1301,6 +1301,15 @@ used_by = ["model:pp-ocrv6-small", "ci:ocr"]
 files = [
   { url = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx", path = "detector.onnx", size = 9929594, sha256 = "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f" },
   { url = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx", path = "recognizer.onnx", size = 21234383, sha256 = "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884" },
+]
+
+# Silero VAD v6.3 (MIT; voice activity, 1.7, D52), the project's own ONNX file at its release's
+# commit (it is not published on Hugging Face by the project).
+[[weights]]
+id = "silero-vad/onnx"
+used_by = ["model:silero-vad"]
+files = [
+  { url = "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx", path = "silero_vad.onnx", size = 2204103, sha256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31" },
 ]
 
 # The 18 files AutoPipelineForText2Image.from_pretrained(..., variant="fp16") reads: never the

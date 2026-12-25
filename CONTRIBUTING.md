@@ -71,6 +71,9 @@ a comment; the older `os.environ` reads move there as their code is touched.
   worker reads pages with (D51), put on its command line as `--reader`. `auto` takes the native
   one where it loads (Apple's Vision on macOS), else the model (PP-OCRv6 on ONNX Runtime);
   `native` where there is none logs a line and reads with the model.
+- `OMNIA_INFER_VAD_DETECTOR` = `auto` (default) | `silero`: which `VoiceDetector` a
+  voice-activity model's worker listens with (D52), put on its command line as `--detector`;
+  `auto` takes the first registered one that runs on this machine.
 
 ## Privacy
 
@@ -164,7 +167,8 @@ src/omnia_infer/
 ├── inference/             grouping: everything that turns a pinned model into a running one
 │   ├── engines/           L2 · base (Engine, the kind bases, ENGINES), launch, options,
 │   │                      platform_build, requirements, pins (generated, D39); text/ stt/
-│   │                      tts/ embeddings/ image/ (also rapidocr, the ocr kind's, 1.6);
+│   │                      (also silero, the vad kind's, 1.7) tts/ embeddings/
+│   │                      image/ (also rapidocr, the ocr kind's, 1.6);
 │   │                      kv/ (an engine's KV events to omnia.kv.v1: keys, events, the
 │   │                      MessagePack and ZMTP readers, batches, source); locks/ (package data)
 │   ├── catalog/           L2 · models; entries/ (data; weights generated, D39); offer/ (what
@@ -200,13 +204,14 @@ src/omnia_infer/
 ├── server/                grouping: the gateway's application, HTTP and wiring
 │   ├── services/          L4 · failures, inference, installed_models, pool_factory, metrics,
 │   │                      agent_control; speech/ (sound_alikes with data/, its table, 1.3;
-│   │                      transcript_stream: a live transcription, 1.5); admin/; jobs/; tenancy/ (tokens, tenants, books,
+│   │                      worker_stream: a live recording's calls to its worker; streams/:
+│   │                      transcript, 1.5, and activity, 1.7); admin/; jobs/; tenancy/ (tokens, tenants, books,
 │   │                      metrics: who a request is for, and what each may use); gateway/
 │   │                      (channel: the supervisor's end of its workers' streams; resolver:
 │   │                      a worker's model resolver over the watched table)
 │   ├── api/               L5 · app, dependencies, telemetry (the outermost middleware: request
 │   │                      id, request metrics, access line), agent_app (the agents' control
-│   │                      listener), gateway_worker (a gateway worker's hot app); policy/ (access, scopes, limits, errors); routes/openai/
+│   │                      listener), gateway_worker (a gateway worker's hot app), audio_socket (one live audio WebSocket); policy/ (access, scopes, limits, errors); routes/openai/
 │   │                      and routes/admin/ (one router per resource; control.py holds the
 │   │                      operator's views: status, routes, nodes)
 │   └── bootstrap/         L6 · container, runner, listener (one more app on a socket of its
@@ -216,12 +221,14 @@ src/omnia_infer/
 │                          python/, go/); commands/ (subcommand, COMMANDS; admin/: init, models,
 │                          engines, home_write; node/: serve, agent, gateway, fake_engine,
 │                          fake_cache; tools/: tokens, devices, openapi, bench, deps)
-└── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/ ocr/,
+└── workers/               ENGINE-SIDE: server, pinned_files; stt/ tts/ embeddings/ image/ ocr/
+                           vad/,
                            each a runnable package (__main__.py → app.main()); stt/ also
                            holds stream_sessions (a live transcription's calls, 1.5) and
                            streaming/ (the Streamer ABC, redecode/); ocr/ (1.6) holds
                            layout/ (reading order) and readers/ (the Reader ABC: ppocr/,
-                           apple/)
+                           apple/); vad/ (1.7) holds sessions, resampler and detectors/ (the
+                           VoiceDetector ABC: silero/)
 ```
 
 **`native/`** holds what omnia-infer builds in another language, one folder per language and
@@ -354,7 +361,7 @@ among them); `serve --workers` and the `gateway` command with its `PROCESS.md`; 
 agent process contract (`contracts/`, below); the client's module paths
 (`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
 locks inside the package (`inference/engines/locks/`); and the worker packages the engines
-start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`, `.ocr`). An engine env prepared by
+start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`, `.ocr`, `.vad`). An engine env prepared by
 an older version is re-pointed at the current worker package when `serve` starts.
 
 ## Dependencies

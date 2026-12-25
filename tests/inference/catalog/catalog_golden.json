@@ -356,8 +356,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
-        "version": "1.6.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.0/omnia-infer-1.7.0-macos-arm64.zip",
+        "version": "1.7.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d",
@@ -371,8 +371,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
-        "version": "1.6.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.0/omnia-infer-1.7.0-macos-arm64.zip",
+        "version": "1.7.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
@@ -562,6 +562,32 @@
       "download_mib": 50,
       "engine": "sherpa_onnx",
       "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "silero": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
       "type": "PipLockRequirement"
      }
     ],
@@ -4990,6 +5016,65 @@
     }
    ],
    "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Silero VAD",
+   "id": "silero-vad",
+   "kind": "vad",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Silero VAD",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "silero_vad.onnx",
+       "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+       "size": 2204103,
+       "type": "PinnedAsset",
+       "url": "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "silero",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 100,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
   }
  ],
  "plans": {
@@ -5615,8 +5700,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
-        "version": "1.6.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.0/omnia-infer-1.7.0-macos-arm64.zip",
+        "version": "1.7.0"
        },
        "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
        "sha256": "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d",
@@ -5630,8 +5715,8 @@
       "member": {
        "bundle": {
         "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.6.0/omnia-infer-1.6.0-macos-arm64.zip",
-        "version": "1.6.0"
+        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.0/omnia-infer-1.7.0-macos-arm64.zip",
+        "version": "1.7.0"
        },
        "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
        "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
@@ -6204,6 +6289,120 @@
    },
    "win_rtx3060_12gb/cpu": {
     "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "silero": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
     "type": "InstallPlan"
    },
    "win_rtx3060_12gb/gpu": {

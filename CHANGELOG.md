@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.7.0 (2026-12-25)
+
+Where a live recording is speech: a small model that tells a voice from a breath, a chair or
+chewing while the microphone is open.
+
+### Added
+
+- **`WebSocket /v1/audio/activity`** (architecture D52), served by a new model kind, `vad`. The
+  first text frame is `{"type": "start", "model": "silero-vad", "sample_rate": 48000}`, then
+  16-bit mono PCM in binary frames (8 to 96 kHz). The server answers `ready` (`window_ms`), then
+  `activity` events: `first`, the number of the first window they cover, counted from the first
+  sample sent, and `probabilities`, how likely each window is speech (0 to 1). `cancel`, or closing
+  the socket, ends it; a refusal is one `error` event. Scope `infer.audio`, checked on the
+  handshake.
+- **`silero-vad`**: Silero VAD v6.3 (MIT, 2.2 MB) on the new **`silero`** engine: ONNX Runtime on a
+  CPU, macOS, Linux and Windows, from the locks `sentence_onnx` already has.
+  `OMNIA_INFER_VAD_DETECTOR` = `auto` | `silero` picks the worker's detector.
+- **The client**: `InferClient.stream_activity(ActivityStart(...))` returns an `ActivityStream` of
+  `ActivityEvent`s; `ApiPaths.AUDIO_ACTIVITY`; `AudioStream`, the base it shares with
+  `TranscriptStream`.
+
+### Changed
+
+- **The release kits are 1.7.0's**, with the Go gateway worker rebuilt at 1.7.0.
+
+### Fixed
+
+- **`events()` of a live stream ends quietly when its own side closes it** while a read waits; it
+  raised `OSError` ("Bad file descriptor").
+- **A client that leaves a live socket without a word** no longer logs an exception on the server.
+
+### Measured
+
+- **Mac (M4)**, a 48 kHz stream sent as it would be recorded: an answer follows the sound it judges
+  by 11 ms (median; p95 16, worst 20); a stream opens in 20 to 28 ms, or 2.0 s when the model has to
+  start. The worker holds 81 MB.
+
+### Compatibility
+
+- Additive only (D38): a route, a model kind, an environment variable and client classes.
+
 ## 1.6.0 (2026-12-23)
 
 Text read off a page: a scanned book page, a photo of one or a PDF's page comes back as its text

@@ -36,6 +36,7 @@ TABLE = [
     ("PUT", "/admin/tenants/team-a", Permission.CLUSTER_ADMIN),
     ("DELETE", "/admin/tenants/team-a", Permission.CLUSTER_ADMIN),
     ("WEBSOCKET", "/v1/audio/stream", Permission.INFER_AUDIO),
+    ("WEBSOCKET", "/v1/audio/activity", Permission.INFER_AUDIO),
     ("WEBSOCKET", "/v1/other", Permission.CLUSTER_ADMIN),
     ("PATCH", "/v1/chat/completions", Permission.CLUSTER_ADMIN),
     ("POST", "/admin/unknown", Permission.CLUSTER_ADMIN),
@@ -44,8 +45,8 @@ TABLE = [
 #: 0.15's table: what ``use`` could reach; anything else needed ``admin``.
 USE_IN_0_15 = {("GET", "/v1/*"), ("POST", "/v1/*"), ("GET", "/admin/*"), ("GET", "/metrics"),
                ("PUT", "/admin/settings"), ("POST", "/admin/warm"), ("POST", "/admin/stop")}
-#: What ``use`` reaches that 0.15 did not have: 1.5's live transcription, an audio request.
-USE_SINCE = {("WEBSOCKET", "/v1/audio/stream")}
+#: What ``use`` reaches that 0.15 did not have: the live audio sockets (1.5, 1.7), audio requests.
+USE_SINCE = {("WEBSOCKET", "/v1/audio/stream"), ("WEBSOCKET", "/v1/audio/activity")}
 
 
 @pytest.mark.parametrize(("method", "path", "permission"), TABLE)

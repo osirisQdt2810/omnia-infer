@@ -181,12 +181,12 @@ class ModelCatalog:
             from omnia_infer.inference.catalog.entries.embeddings import EMBEDDING_MODELS
             from omnia_infer.inference.catalog.entries.image import IMAGE_MODELS
             from omnia_infer.inference.catalog.entries.ocr import OCR_MODELS
-            from omnia_infer.inference.catalog.entries.stt import SPEECH_MODELS
+            from omnia_infer.inference.catalog.entries.stt import SPEECH_MODELS, VAD_MODELS
             from omnia_infer.inference.catalog.entries.text import TEXT_MODELS
             from omnia_infer.inference.catalog.entries.tts import TTS_MODELS
 
             models = (*TEXT_MODELS, *SPEECH_MODELS, *TTS_MODELS, *EMBEDDING_MODELS, *IMAGE_MODELS,
-                      *OCR_MODELS)
+                      *OCR_MODELS, *VAD_MODELS)
         self._by_id: Mapping[str, ModelSpec] = {m.id: m for m in models}
         self._by_alias: Mapping[str, ModelSpec] = {alias: m for m in models for alias in
                                                    m.aliases}

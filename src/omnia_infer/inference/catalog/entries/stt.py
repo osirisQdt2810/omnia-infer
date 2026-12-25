@@ -26,6 +26,9 @@ the sound recogniser scores them by their phonemes).
 1.5 (D50) adds live transcription (``stream``, with the languages each streams): both Parakeet
 models, and Nemotron Speech Streaming on NeMo, a CUDA GPU on Linux, the bench's fastest live
 model there at the best word error rate.
+
+1.7 (D52) adds what is not a recogniser: Silero VAD, which says where a live recording is speech
+(kind ``vad``), its own ONNX file from the project's release tag, read on any CPU.
 """
 
 from __future__ import annotations
@@ -187,4 +190,16 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
     _phonemes("large", 1400, language="multilingual", table={
         "inventory": "espeak-ipa", "masks": {"en": list(_ENGLISH_PHONES)},
         "g2p_voices": {"en": "en-us"}}),
+)
+
+#: Where a recording is speech (kind ``vad``, 1.7, D52).
+VAD_MODELS: tuple[ModelSpec, ...] = (
+    ModelSpec(
+        id="silero-vad", kind=Kind.VAD, name="Silero VAD", licence="MIT",
+        language="multilingual", family="Silero VAD",
+        variants=(ModelVariant(
+            engine="silero", modes=(Mode.CPU,),
+            assets=WEIGHTS["silero-vad/onnx"],
+            fit={Mode.CPU: ModeFit(100)}),),
+    ),
 )

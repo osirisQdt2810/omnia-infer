@@ -24,6 +24,7 @@ _TABLE: tuple[tuple[str, str, Permission], ...] = (
     ("POST", "/v1/ocr", Permission.INFER_OCR),             # text read off a page (1.6)
     # A WebSocket's handshake (1.5): checked by SocketGuard under this method.
     ("WEBSOCKET", "/v1/audio/stream", Permission.INFER_AUDIO),
+    ("WEBSOCKET", "/v1/audio/activity", Permission.INFER_AUDIO),    # speech or not (1.7)
     ("GET", "/admin/*", Permission.MODELS_READ),
     ("GET", "/admin/nodes", Permission.CLUSTER_ADMIN),    # a cluster's machines
     ("GET", "/admin/routes", Permission.CLUSTER_ADMIN),   # the route table

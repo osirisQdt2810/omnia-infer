@@ -9,7 +9,7 @@
     ENGINES, register_engine
                       name -> Engine subclass, one registry for every kind
     TextEngine, SpeechToTextEngine, TextToSpeechEngine, EmbeddingEngine, ImageEngine,
-    OcrEngine
+    OcrEngine, VoiceActivityEngine
                       the kind bases, each with its own paths
 
 Stateless: the thing that actually runs is the serving layer's ``Worker``, constructed from what
@@ -246,7 +246,7 @@ class Engine(abc.ABC):
 
 T = TypeVar("T", bound=type)
 
-#: One registry for every kind of engine — text, stt, tts, embeddings, image, ocr alike.
+#: One registry for every kind of engine — text, stt, tts, embeddings, image, ocr, vad alike.
 ENGINES: Registry = Registry("engine")
 
 
@@ -348,3 +348,10 @@ class OcrEngine(Engine):
 
     kind: ClassVar[Kind] = Kind.OCR
     ocr_path: ClassVar[str] = "/v1/ocr"
+
+
+class VoiceActivityEngine(Engine):
+    """Where a live recording is speech (1.7, D52)."""
+
+    kind: ClassVar[Kind] = Kind.VAD
+    activity_path: ClassVar[str] = "/v1/audio/activity"
