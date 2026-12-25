@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A model running in CPU mode has no router, whatever `[replicas."<id>"] max` says: it never runs
+  a second replica, so its requests were read for a choice of one. Its picks no longer count in
+  `omnia_infer_router_picks_total`.
+
 ## 1.6.0 (2026-12-23)
 
 Text read off a page: a scanned book page, a photo of one or a PDF's page comes back as its text
