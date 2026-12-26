@@ -199,14 +199,19 @@ class PiperWorker:
         self._voice = PiperVoice.load(self.model_path,
                                       espeak_data_dir=EspeakDataPath().short(ESPEAK_DATA_DIR))
 
-    def speak(self, text: str, *, length_scale: float = 1.0) -> bytes:
+    def speak(self, text: str, voice: str = "", *, speed: float = 1.0) -> bytes:
+        """``voice`` says nothing here: a Piper model is one voice. ``speed`` stretches the
+        voice's own pace, for this call only."""
         if not text.strip():
             raise RequestError("nothing to speak in this text")
-        config = getattr(self._voice, "config", None)
-        if length_scale != 1.0 and config is not None and hasattr(config, "length_scale"):
-            config.length_scale = length_scale
-        chunks = [chunk.audio_int16_bytes for chunk in self._voice.synthesize(text)]
-        return b"".join(chunks)
+        pace = None
+        if speed != 1.0:
+            from piper.config import SynthesisConfig
+
+            own = getattr(getattr(self._voice, "config", None), "length_scale", None) or 1.0
+            pace = SynthesisConfig(length_scale=own / speed)
+        return b"".join(chunk.audio_int16_bytes
+                        for chunk in self._voice.synthesize(text, syn_config=pace))
 
 
 class VietTtsWorker:

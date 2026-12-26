@@ -113,13 +113,16 @@ class NvidiaProbe(DeviceProbe):
             ])
         except Exception as exc:  # noqa: BLE001 - one clear failure for the caller
             raise DeviceError(f"could not read nvidia-smi: {exc}") from exc
-        return self.parse(rows, apps, self.owners or ProcessOwners.for_platform())
+        self.hidden_apps = hidden = {}
+        return self.parse(rows, apps, self.owners or ProcessOwners.for_platform(), hidden)
 
     @staticmethod
-    def parse(rows: str, apps: str, owners: Optional[ProcessOwners] = None) -> list[Device]:
+    def parse(rows: str, apps: str, owners: Optional[ProcessOwners] = None,
+              hidden: Optional[dict[str, frozenset[int]]] = None) -> list[Device]:
         """``--query-gpu`` rows and ``--query-compute-apps`` rows (``pid, gpu_uuid, ...``) as
         devices; with ``owners``, each card's processes are counted as ours or another's (a pid
-        that is not a number is another's)."""
+        that is not a number is another's), and those this machine does not list are put into
+        ``hidden`` by device id."""
         pids: dict[str, list[int]] = {}
         for line in apps.splitlines():
             fields = [p.strip() for p in line.split(",")]
@@ -149,4 +152,6 @@ class NvidiaProbe(DeviceProbe):
                 # another card than the one found free.
                 env=(("CUDA_DEVICE_ORDER", "PCI_BUS_ID"), ("CUDA_VISIBLE_DEVICES", index)),
             ))
+            if owners is not None and hidden is not None:
+                hidden[devices[-1].id] = owners.hidden(pids.get(uuid, []))
         return devices

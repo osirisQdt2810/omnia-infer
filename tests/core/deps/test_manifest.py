@@ -276,16 +276,17 @@ def test_an_upstream_wheel_never_ships_in_a_kit():
 def test_this_repository_s_kits_hold_the_gateway_worker_and_our_wheels():
     from pathlib import Path
 
+    from omnia_infer import __version__
     from omnia_infer.core.deps.manifest import BundleRow
 
     manifest = Manifest.read(Path(__file__).resolve().parents[3] / Manifest.DEFAULT_PATH)
     kits = {row.platform: [member.id for member in manifest.members(row.id)]
             for row in manifest.of_kind(BundleRow)}
 
-    assert kits == {"linux-x86_64": ["gateway-worker-1.7.0-linux-amd64", "omnia-ext-vllm"],
-                    "macos-arm64": ["gateway-worker-1.7.0-darwin-arm64", "omnia-ext-mlx",
+    assert kits == {"linux-x86_64": [f"gateway-worker-{__version__}-linux-amd64", "omnia-ext-vllm"],
+                    "macos-arm64": [f"gateway-worker-{__version__}-darwin-arm64", "omnia-ext-mlx",
                                     "omnia-kernels"],
-                    "windows-x86_64": ["gateway-worker-1.7.0-windows-amd64"]}
+                    "windows-x86_64": [f"gateway-worker-{__version__}-windows-amd64"]}
 
 
 def test_our_wheel_installed_through_an_extra_is_published():

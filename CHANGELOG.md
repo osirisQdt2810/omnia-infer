@@ -1,17 +1,40 @@
 # Changelog
 
-## Unreleased
+## 1.7.1 (2026-12-27)
+
+Soft words are kept, and a server recognises and ends its own models.
 
 ### Fixed
 
-- **Words said softly no longer come back empty** from Whisper on faster-whisper (Linux, Windows, a
-  CPU): its speech detector kept only what it was sure of (0.5) and dropped whole short clips. It
-  keeps likely speech now (0.15).
+- **Words said softly no longer come back empty** from Whisper on faster-whisper (every CPU build
+  and CUDA): its speech detector kept only what it was sure of (0.5) and dropped whole short clips.
+  It keeps likely speech now (0.15).
+- **A model no longer outlives a server that was killed outright** (macOS, Linux). Each of our
+  workers ends by itself within seconds once the process that launched it is gone; it used to stay,
+  its model loaded, until the next reboot. The worker's `--exit-with-parent` flag, which nothing
+  passed, is gone.
+- **A server knows its own model where the driver names it by an id this machine does not have**
+  (a container's PID namespace): its card counted as another user's, and the next model was refused
+  there. Such a process is ours only when it came with our model and nothing else can explain it; in
+  any doubt it stays another's.
+- **`he'll`, `we'll`, `she'd`** are scored by the sounds of `he`, `we` and `she`, not of `hell`,
+  `well` and `shed`.
+
+- **Piper speaks again.** The worker's front passed it a voice and a speed it did not take, so every
+  request failed; and a speed, once asked, stayed for the requests after it.
+
+### Changed
+
+- **The release kits are 1.7.1's**, with the Go gateway worker rebuilt at 1.7.1.
 
 ### Added
 
 - **CI's `Voice-activity worker` legs** (Linux, macOS, Windows): the engine's own lock, the
   model's pinned file, and the worker's tests on the real detector.
+
+### Compatibility
+
+- Nothing on the wire changes; `docs/openapi.json` differs from 1.7.0's in its version only.
 
 ## 1.7.0 (2026-12-25)
 
@@ -52,7 +75,9 @@ chewing while the microphone is open.
 
 ### Compatibility
 
-- Additive only (D38): a route, a model kind, an environment variable and client classes.
+- Additive only (D38): a route, a model kind, an environment variable and client classes;
+  `docs/openapi.json` is a superset of 1.0's. An error frame of `/v1/audio/stream` no longer spells
+  out the fields it leaves at their defaults.
 
 ## 1.6.0 (2026-12-23)
 

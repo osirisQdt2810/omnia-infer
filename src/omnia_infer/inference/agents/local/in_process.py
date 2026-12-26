@@ -17,11 +17,13 @@ in the gateway renders it yet.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, MutableMapping, Optional
 
 import httpx
 
+from omnia_infer.devices import HiddenApps
 from omnia_infer.inference.agents.messages import (
     DeviceReport,
     LoadOrder,
@@ -34,7 +36,7 @@ from omnia_infer.inference.agents.supervisor import ReplicaProcess, SupervisingA
 from omnia_infer.inference.engines.gauges import EngineLoad
 
 if TYPE_CHECKING:
-    from omnia_infer.devices import DeviceProbe
+    from omnia_infer.devices import Device, DeviceProbe
 
 _LOG = logging.getLogger(__name__)
 #: An engine's answer that its gauges path is not there at all: not worth asking that run again.
@@ -56,6 +58,7 @@ class LocalAgent(SupervisingAgent):
         ``workers()`` lists every replica process on this machine, each time it is asked."""
         super().__init__(workers, agent_id)
         self._probes = probes
+        self._hidden = HiddenApps()
         #: Made on the first scrape, then reused (one connection pool, not one per heartbeat).
         self._client: Optional[httpx.AsyncClient] = None
         #: The runs (``(replica id, generation)``) whose engine publishes no gauges.
@@ -70,8 +73,21 @@ class LocalAgent(SupervisingAgent):
 
     def inventory(self, slice_name: str) -> SliceReport:
         probe = self._probes[slice_name]
+        devices = [self._with_own(d, probe) for d in probe.effective_devices()]
         return SliceReport(slice_name, tuple(DeviceReport(d, probe.eligibility(d))
-                                             for d in probe.effective_devices()))
+                                             for d in devices))
+
+    def _with_own(self, device: "Device", probe: "DeviceProbe") -> "Device":
+        """``device`` with this server's own models counted as ours where the driver names them
+        by an id this machine does not have."""
+        running = sum(1 for w in self._workers()
+                      if w.running and w.device is not None and w.device.id == device.id)
+        hidden = probe.hidden_apps.get(device.id, frozenset())
+        ours = self._hidden.ours(device.id, hidden, running, device.own_apps)
+        if not ours:
+            return device
+        return dataclasses.replace(device, own_apps=device.own_apps + ours,
+                                   foreign_apps=device.foreign_apps - ours)
 
     def _host_for(self, order: LoadOrder) -> None:
         """Every replica of this machine starts itself, in this process."""
