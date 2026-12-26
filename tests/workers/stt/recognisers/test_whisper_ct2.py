@@ -10,6 +10,7 @@ import types
 import pytest
 
 from omnia_infer.workers.stt import FasterWhisperRecogniser, Recognition, RecognitionRequest
+from omnia_infer.workers.stt.recognisers.whisper_ct2.backend import SPEECH_THRESHOLD
 from omnia_infer.workers.stt.transcription import ScoringRequest
 
 
@@ -30,8 +31,29 @@ class TestFasterWhisperRecogniser:
 
         assert recognition == Recognition(("segment",), "info")
         assert calls == [{"beam_size": 3, "word_timestamps": True, "language": "en",
-                          "initial_prompt": None, "vad_filter": True}]
+                          "initial_prompt": None, "vad_filter": True,
+                          "vad_parameters": {"threshold": SPEECH_THRESHOLD}}]
         assert recogniser.describe() == "cpu (int8)"
+
+    def test_a_short_clip_is_heard_whole(self):
+        calls = []
+
+        class _Model:
+            def transcribe(self, samples, **options):
+                calls.append(options)
+                return iter(()), "info"
+
+        recogniser = FasterWhisperRecogniser("/models/x")
+        recogniser._model = _Model()
+        recogniser.recognise([0.0], RecognitionRequest(
+            language="en", initial_prompt=None, word_timestamps=False, temperature=0.0,
+            vad=False))
+
+        assert calls[0]["vad_filter"] is False and "vad_parameters" not in calls[0]
+
+    def test_soft_speech_is_kept(self):
+        """Below faster-whisper's own 0.5, above what a quiet room reaches."""
+        assert 0.1 <= SPEECH_THRESHOLD <= 0.25
 
     def test_it_is_built_from_the_command_line(self):
         namespace = argparse.Namespace(model_dir="/m", device="cuda", compute_type="float16",
