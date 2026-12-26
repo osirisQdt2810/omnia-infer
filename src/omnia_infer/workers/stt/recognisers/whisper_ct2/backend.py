@@ -30,6 +30,11 @@ from omnia_infer.workers.stt.transcription import (
     ScoringRequest,
 )
 
+#: How likely (0 to 1) a stretch must be speech for the detector to keep it. faster-whisper's own
+#: 0.5 dropped every one of seven short words said softly into a headset (peaks near -35 dBFS), so
+#: their clips came back empty; 0.15 keeps them, and still drops 10 of 11 clips of a quiet room.
+SPEECH_THRESHOLD = 0.15
+
 
 @register_recogniser("faster_whisper")
 class FasterWhisperRecogniser(Recogniser):
@@ -91,6 +96,8 @@ class FasterWhisperRecogniser(Recogniser):
                                    "language": request.language,
                                    "initial_prompt": request.initial_prompt,
                                    "vad_filter": request.vad}
+        if request.vad:
+            options["vad_parameters"] = {"threshold": SPEECH_THRESHOLD}
         if request.temperature is not None:
             options["temperature"] = request.temperature
         segments, info = self._model.transcribe(samples, **options)

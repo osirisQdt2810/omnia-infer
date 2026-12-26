@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Words said softly no longer come back empty** from Whisper on faster-whisper (Linux, Windows, a
+  CPU): its speech detector kept only what it was sure of (0.5) and dropped whole short clips. It
+  keeps likely speech now (0.15).
+
 ### Added
 
 - **CI's `Voice-activity worker` legs** (Linux, macOS, Windows): the engine's own lock, the
