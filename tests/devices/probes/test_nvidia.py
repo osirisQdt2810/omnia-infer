@@ -143,6 +143,15 @@ class TestOnlyOurOwnGpus:
 
         return setup
 
+    def test_a_process_this_machine_does_not_list_is_said_apart(self, smi):
+        """Another PID namespace's: another user's on its card, and named as hidden."""
+        probe = smi("100, GPU-aaa, 8000\n900, GPU-bbb, 2900\n", {100: True})
+        probe.owners.hidden = lambda pids: frozenset(pids) & {900}
+        cards = probe.list_devices()
+        assert [(c.own_apps, c.foreign_apps) for c in cards] == [(1, 0), (0, 1), (0, 0)]
+        assert probe.hidden_apps == {"nvidia:0": frozenset(), "nvidia:1": {900},
+                                     "nvidia:2": frozenset()}
+
     def test_every_card_holding_another_users_process_is_gpu_unavailable(self, smi):
         probe = smi("100, GPU-aaa, 8000\n200, GPU-bbb, 2900\n300, GPU-ccc, 40\n",
                     {100: False, 200: False, 300: False})

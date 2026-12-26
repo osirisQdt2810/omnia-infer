@@ -13,7 +13,7 @@ import urllib.request
 import httpx
 import pytest
 
-from omnia_infer.devices import Device, Eligibility
+from omnia_infer.devices import Device, Eligibility, EligibilityCode
 from omnia_infer.inference.agents import LoadOrder, LocalAgent, ReplicaState
 from omnia_infer.inference.engines import (
     EngineEnv,
@@ -67,6 +67,25 @@ class TestInventory:
         agent = LocalAgent({"nvidia": fake_probe([gpu(0), FOREIGN])})
         eligible = [d.eligibility.eligible for d in agent.inventory("nvidia").devices]
         assert eligible == [True, False]
+
+    def test_its_own_model_under_an_id_this_machine_lacks_keeps_the_card(self):
+        """nvidia-smi names it by another PID namespace's id: the next model still fits here."""
+        cards = [dataclasses.replace(gpu(0), owners_known=True)]
+        probe, replicas = fake_probe(cards), []
+        probe.list_devices = lambda: list(cards)
+        agent = LocalAgent({"nvidia": probe}, workers=lambda: replicas)
+        assert agent.inventory("nvidia").devices[0].eligibility.eligible
+
+        replicas.append(Replica())
+        cards[0] = dataclasses.replace(cards[0], has_compute_apps=True, foreign_apps=1)
+        probe.hidden_apps = {cards[0].id: frozenset({900})}
+        [card] = agent.inventory("nvidia").devices
+        assert card.eligibility == Eligibility(True, Eligibility.OURS, EligibilityCode.OURS)
+        assert (card.device.own_apps, card.device.foreign_apps) == (1, 0)
+
+        cards[0] = dataclasses.replace(cards[0], foreign_apps=2)  # and one seen as another's
+        [card] = agent.inventory("nvidia").devices
+        assert not card.eligibility.eligible
 
     def test_one_inventory_is_one_probe_read(self):
         probe = fake_probe([gpu(0), gpu(1)])

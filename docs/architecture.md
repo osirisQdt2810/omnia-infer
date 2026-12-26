@@ -3481,6 +3481,8 @@ engine's packages); a turn detector on the server (every client's rules differ, 
    pods be managed by Kubernetes directly with omnia-infer as gateway and endpoint picker only?
 10. **Pipelines in the gateway.** Do multi-model pipelines (voice turn, picture card) belong in
     the server, or should the client (Omnia) keep composing them?
+    *1.7:* answered for a voice turn's end: the client decides it from the server's probabilities
+    (D52). Still open for the rest.
 11. **Token-in, token-out.** Should the gateway render chat templates and tokenise (sending
     token ids to engines that accept them, as SGLang's gateway does), which makes precise prefix
     routing and tool-call parsing engine-independent, at the cost of carrying tokenizers and

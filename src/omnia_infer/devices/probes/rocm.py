@@ -59,16 +59,18 @@ class RocmProbe(DeviceProbe):
             ).stdout
         except Exception as exc:  # noqa: BLE001
             raise DeviceError(f"could not read rocm-smi: {exc}") from exc
-        return self.parse(raw, self.owners or ProcessOwners.for_platform())
+        self.hidden_apps = hidden = {}
+        return self.parse(raw, self.owners or ProcessOwners.for_platform(), hidden)
 
     @staticmethod
-    def parse(raw: str, owners: Optional[ProcessOwners] = None) -> list[Device]:
+    def parse(raw: str, owners: Optional[ProcessOwners] = None,
+              hidden: Optional[dict[str, frozenset[int]]] = None) -> list[Device]:
         """rocm-smi's JSON: one ``cardN`` object per GPU, VRAM in bytes, use in percent.
 
         Keys vary a little across ROCm releases, so each is read defensively; a card whose
         memory cannot be read is reported as busy rather than guessed free. With ``owners``,
         each card's processes are counted as ours or another's (a key with no pid in it is
-        another's).
+        another's), and those this machine does not list are put into ``hidden`` by device id.
         """
         data = json.loads(raw or "{}")
         pids: dict[str, list[int]] = {}
@@ -102,4 +104,6 @@ class RocmProbe(DeviceProbe):
                 foreign_apps=foreign,
                 env=(("HIP_VISIBLE_DEVICES", str(index)),),
             ))
+            if owners is not None and hidden is not None:
+                hidden[devices[-1].id] = owners.hidden(pids.get(str(index), []))
         return devices

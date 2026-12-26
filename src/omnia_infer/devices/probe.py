@@ -20,7 +20,8 @@ from __future__ import annotations
 import abc
 import dataclasses
 import enum
-from typing import ClassVar, Iterable, Optional
+from types import MappingProxyType
+from typing import ClassVar, Iterable, Mapping, Optional
 
 from omnia_infer.core.registry import Registry
 from omnia_infer.devices.machine import Host
@@ -191,6 +192,11 @@ class DeviceProbe(abc.ABC):
     user_exclusive: bool = True
     #: The device indices this server may use (``serve --gpus``); None: every one.
     indices: Optional[frozenset[int]] = None
+    #: The last read's compute processes this machine lists no process for (another PID
+    #: namespace), by device id; counted as another's on their device. They stay on this
+    #: machine: a node reports what :class:`~omnia_infer.devices.ownership.HiddenApps` made of
+    #: them.
+    hidden_apps: Mapping[str, frozenset[int]] = MappingProxyType({})
 
     @classmethod
     @abc.abstractmethod

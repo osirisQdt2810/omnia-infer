@@ -52,13 +52,12 @@ class CmudictPhonemizer(Phonemizer):
         found = entries.get(key, ())
         if found or "'" not in key:
             return found
-        # An interjection or a dialect spelling the dictionary keeps without its apostrophe
-        # ("d'oh" is listed as "doh"): try it joined, then without a clitic ("'s", "'re", …).
-        joined = entries.get(key.replace("'", ""), ())
-        if joined:
-            return joined
+        # Without its clitic ("'s", "'ll", …) first: joined, "he'll" would be read as "hell". Then
+        # joined: an interjection or a dialect spelling the dictionary keeps without its
+        # apostrophe ("d'oh" is listed as "doh").
         head, _, tail = key.rpartition("'")
-        return entries.get(head, ()) if tail in _CLITICS else ()
+        base = entries.get(head, ()) if tail in _CLITICS else ()
+        return base or entries.get(key.replace("'", ""), ())
 
     def _dictionary(self) -> dict[str, tuple[str, ...]]:
         with self._lock:

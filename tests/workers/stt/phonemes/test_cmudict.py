@@ -18,7 +18,7 @@ def dictionary(tmp_path):
     path = tmp_path / "cmudict.dict"
     path.write_text("surf S ER1 F\nserve S ER1 V\nserve(2) S ER0 V\nabout AH0 B AW1 T # note\n"
                     "father F AA1 DH ER0\n\nmcdonald's M AH0 K D AA1 N AH0 L D Z\ndoh D OW1\n"
-                    "what W AH1 T\n",
+                    "what W AH1 T\nhe HH IY1\nhell HH EH1 L\nmcdonald M AH0 K D AA1 N AH0 L D\n",
                     encoding="utf-8")
     return path
 
@@ -59,5 +59,6 @@ def test_a_word_listed_without_its_apostrophe_is_still_read(dictionary):
     g2p = CmudictPhonemizer(dictionary)
     assert g2p.word("D'oh", "en") == ("d", "ˈoʊ")
     assert g2p.word("what's", "en") == ("w", "ˈʌ", "t")
-    assert g2p.word("mcdonald's", "en")[-1] == "z"  # a listed form still wins
+    assert g2p.word("mcdonald's", "en")[-1] == "z"  # listed as it is: not "mcdonald"
+    assert g2p.word("he'll", "en") == g2p.word("he", "en")  # never "hell"
     assert g2p.word("zzz'q", "en") == ()

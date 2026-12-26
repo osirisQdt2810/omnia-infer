@@ -46,8 +46,9 @@ def test_a_finished_stream_releases_its_listen_on_the_worker():
         socket.receive_text()
         socket.send_bytes(bytes(2048))
         socket.send_text(json.dumps({"type": "finish"}))
-        while socket.receive()["type"] != "websocket.close":
-            pass
+        for _ in range(20):  # the few events left, then the close
+            if socket.receive()["type"] == "websocket.close":
+                break
     ops = [call["op"] for call in worker.calls]
     assert ops[0] == "open" and ops[-1] == "cancel" and ops.count("cancel") == 1
 

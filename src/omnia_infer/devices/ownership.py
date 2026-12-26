@@ -5,14 +5,19 @@ is this server's own user's. A probe that sees the processes on its devices (NVI
 :class:`ProcessOwners` about each pid; an owner that cannot be read is never ours, so a wrong
 answer fails towards NOT starting. Nothing here ever signals, or otherwise touches, a process.
 
-Holds: ``ProcessOwners`` (the ABC and ``for_platform()``), ``PosixOwners``, ``WindowsOwners``.
+A driver may also list a pid this machine cannot see at all (the id in another PID namespace);
+those are counted apart (:meth:`ProcessOwners.hidden`), for :class:`HiddenApps` to tell a
+server's own model among them.
+
+Holds: ``ProcessOwners`` (the ABC and ``for_platform()``), ``PosixOwners``, ``WindowsOwners``,
+``HiddenApps``.
 """
 
 from __future__ import annotations
 
 import abc
 import os
-from typing import Optional
+from typing import Iterable, Optional
 
 
 class ProcessOwners(abc.ABC):
@@ -35,6 +40,38 @@ class ProcessOwners(abc.ABC):
         return own, len(pids) - own
 
 
+    def hidden(self, pids: Iterable[int]) -> frozenset[int]:
+        """Those of ``pids`` this machine does not list at all; none where that is not known."""
+        return frozenset()
+
+
+class HiddenApps:
+    """Which hidden compute processes on a card are this server's own models.
+
+    Inside a container, or beside one, ``nvidia-smi`` can name a process by an id this machine
+    does not have. Its owner cannot be read, so it counts as another user's, and a server whose
+    own model shows up that way refuses its card to its next model.
+
+    A hidden process is ours only where nothing else explains it: it was not there when this
+    server last looked at the card with no model of its own on it, and there are no more such
+    processes than models of ours the card does not show otherwise. In any doubt all of them stay
+    another's: a card is never shared by mistake.
+    """
+
+    def __init__(self) -> None:
+        #: Per card: what was hidden there while no model of ours was.
+        self._before: dict[str, frozenset[int]] = {}
+
+    def ours(self, device_id: str, hidden: frozenset[int], running: int, shown: int) -> int:
+        """How many of ``hidden`` on ``device_id`` are ours, with ``running`` models of ours
+        there and ``shown`` compute processes read as ours."""
+        if running == 0:
+            self._before[device_id] = hidden
+            return 0
+        came = hidden - self._before.get(device_id, hidden)
+        return len(came) if len(came) <= running - shown else 0
+
+
 class PosixOwners(ProcessOwners):
     """Linux: the owner of ``/proc/<pid>``, against ``os.getuid()``."""
 
@@ -47,6 +84,13 @@ class PosixOwners(ProcessOwners):
             return os.stat(f"{self.proc}/{pid}").st_uid == self.uid
         except (OSError, ValueError):
             return False
+
+    def hidden(self, pids: Iterable[int]) -> frozenset[int]:
+        """Those with no ``/proc`` entry (none on a system without ``/proc``)."""
+        if not os.path.isdir(f"{self.proc}/self") and not os.path.isdir(f"{self.proc}/1"):
+            return frozenset()
+        return frozenset(pid for pid in pids
+                         if pid > 0 and not os.path.exists(f"{self.proc}/{pid}"))
 
 
 class WindowsOwners(ProcessOwners):

@@ -74,7 +74,7 @@ class AudioSocket:
                 self._gone = True
                 feeder.cancel()
                 await asyncio.gather(feeder, return_exceptions=True)
-            if session is not None:  # nothing to do when its finish closed it on the worker
+            if session is not None:  # safe to call again: a finish already closed it there
                 await session.cancel()
             await self._close()
 

@@ -101,8 +101,8 @@ def test_the_ocr_reader_takes_auto_native_or_model(monkeypatch, raw, expected):
     assert expected == envs.OMNIA_INFER_OCR_READER
 
 
-@pytest.mark.parametrize(("raw", "expected"), [(None, "auto"), ("SILERO", "silero"),
-                                               ("other", "auto")])
+@pytest.mark.parametrize("raw, expected", [(None, "auto"), ("silero", "silero"),
+                                           (" Silero ", "silero"), ("other", "auto")])
 def test_the_voice_detector_takes_auto_or_a_detector(monkeypatch, raw, expected):
     if raw is None:
         monkeypatch.delenv("OMNIA_INFER_VAD_DETECTOR", raising=False)

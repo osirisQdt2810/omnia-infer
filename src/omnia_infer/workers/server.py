@@ -1,10 +1,10 @@
 """The stdlib HTTP front every engine-side worker shares, and what its ``main()`` takes.
 
-    WorkerArgs     the host/port/idle-exit/exit-with-parent flags every worker takes
+    WorkerArgs     the host/port/idle-exit flags every worker takes
     RequestError   a request a worker refuses (bad input); answered 400 with the message
     WorkerApp      the Protocol :class:`WorkerServer` routes a request to
     Activity       when the worker last finished a request (idle exit)
-    WorkerServer   ``/health``, routes, idle exit, exit-with-parent
+    WorkerServer   ``/health``, routes, idle exit, exit with its parent (POSIX)
     retitle()      a neutral process title on a shared box (``setproctitle``, where installed)
 
 ENGINE-SIDE code runs inside an engine's own venv, which has none of the gateway's own
@@ -23,7 +23,6 @@ import argparse
 import dataclasses
 import json
 import os
-import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,12 +33,14 @@ try:
 except ImportError:  # Windows: not installed there
     setproctitle = None
 
+#: The process that launched this one, read before a model is loaded (:func:`exit_with_parent`).
+_PARENT = os.getppid()
+
 
 @dataclasses.dataclass(frozen=True)
 class WorkerArgs:
     host: str
     port: int
-    exit_with_parent: bool
     idle_exit_seconds: float
 
     @classmethod
@@ -47,16 +48,13 @@ class WorkerArgs:
         parser = argparse.ArgumentParser(description=description)
         parser.add_argument("--host", default="127.0.0.1")
         parser.add_argument("--port", type=int, required=True)
-        parser.add_argument("--exit-with-parent", action="store_true",
-                           help="exit once the parent's never-written stdin pipe closes")
         parser.add_argument("--idle-exit", type=float, default=0.0, dest="idle_exit_seconds",
                            help="exit after this many idle seconds (0: never)")
         return parser
 
     @classmethod
     def from_namespace(cls, namespace: argparse.Namespace) -> "WorkerArgs":
-        return cls(namespace.host, namespace.port, namespace.exit_with_parent,
-                   namespace.idle_exit_seconds)
+        return cls(namespace.host, namespace.port, namespace.idle_exit_seconds)
 
 
 class RequestError(ValueError):
@@ -161,13 +159,20 @@ def _make_handler(app: WorkerApp, activity: Activity) -> type[BaseHTTPRequestHan
     return Handler
 
 
-def exit_with_parent(stream=None, exit_now: Callable[[int], None] = os._exit) -> threading.Thread:
-    """Exit once ``stream`` (the gateway's never-written stdin pipe) reaches EOF."""
-    stream = stream if stream is not None else sys.stdin.buffer
+def exit_with_parent(parent: int = _PARENT, *, exit_now: Callable[[int], None] = os._exit,
+                     parent_now: Callable[[], int] = os.getppid, interval: float = 2.0,
+                     sleep: Callable[[float], None] = time.sleep) -> threading.Thread:
+    """Exit once ``parent``, the process that launched this worker, is gone.
+
+    A gateway killed outright stops nothing, and on POSIX a worker has a session of its own: it
+    would stay, its model loaded, until the next reboot. The orphan is given to another process
+    (``init``, a user's service manager), so its parent's id changes. ``parent`` was read as this
+    module was imported: one that died while the model loaded counts too.
+    """
 
     def watch() -> None:
-        while stream.read(65536):
-            pass
+        while parent_now() == parent:
+            sleep(interval)
         exit_now(0)
 
     thread = threading.Thread(target=watch, name="worker-parent-watch", daemon=True)
@@ -191,7 +196,8 @@ def exit_when_idle(activity: Activity, seconds: float,
 
 
 class WorkerServer:
-    """Serves ``app`` until stdin closes, the idle timeout passes, or the process is killed."""
+    """Serves ``app`` until its parent is gone (POSIX; on Windows the parent's job object ends
+    it), the idle timeout passes, or the process is killed."""
 
     def __init__(self, app: WorkerApp, args: WorkerArgs) -> None:
         self.app = app
@@ -199,7 +205,7 @@ class WorkerServer:
         self.activity = Activity()
 
     def serve_forever(self) -> None:
-        if self.args.exit_with_parent:
+        if os.name == "posix":
             exit_with_parent()
         if self.args.idle_exit_seconds > 0:
             exit_when_idle(self.activity, self.args.idle_exit_seconds)

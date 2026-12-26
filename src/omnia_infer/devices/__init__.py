@@ -3,7 +3,8 @@
     probe.py          Device, DeviceError, DeviceProbe, Eligibility, EligibilityCode,
                       DevicesInUse; DEVICE_PROBES, register_device_probe, ``detect()`` for
                       ``auto``
-    ownership.py      ProcessOwners: whether a GPU's process is this server's own user's
+    ownership.py      ProcessOwners: whether a GPU's process is this server's own user's;
+                      HiddenApps: its own models among those it cannot see
     support.py        Support, Reason: whether a managed build can run on that hardware
     machine_probe.py  MachineProbe: every registered probe -> one MachineReport
     machine/          this machine itself: host, adapters, CPU load, report, environment, checks,
@@ -14,7 +15,7 @@ Imports only ``core``.
 """
 
 from omnia_infer.devices.machine_probe import MachineProbe
-from omnia_infer.devices.ownership import ProcessOwners
+from omnia_infer.devices.ownership import HiddenApps, ProcessOwners
 from omnia_infer.devices.probe import (
     DEVICE_PROBES,
     Device,
@@ -29,5 +30,5 @@ from omnia_infer.devices.probe import (
 from omnia_infer.devices.support import Reason, Support
 
 __all__ = ["DEVICE_PROBES", "Device", "DeviceError", "DeviceProbe", "DevicesInUse",
-           "Eligibility", "EligibilityCode", "MachineProbe", "ProcessOwners", "Reason", "Support",
-           "detect", "register_device_probe"]
+           "Eligibility", "EligibilityCode", "HiddenApps", "MachineProbe", "ProcessOwners",
+           "Reason", "Support", "detect", "register_device_probe"]
