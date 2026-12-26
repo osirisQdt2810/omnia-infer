@@ -20,6 +20,9 @@ Soft words are kept, and a server recognises and ends its own models.
 - **`he'll`, `we'll`, `she'd`** are scored by the sounds of `he`, `we` and `she`, not of `hell`,
   `well` and `shed`.
 
+- **Piper speaks again.** The worker's front passed it a voice and a speed it did not take, so every
+  request failed; and a speed, once asked, stayed for the requests after it.
+
 ### Changed
 
 - **The release kits are 1.7.1's**, with the Go gateway worker rebuilt at 1.7.1.
