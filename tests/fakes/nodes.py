@@ -41,7 +41,7 @@ from omnia_infer.core.home import HomeLayout
 from omnia_infer.core.home.tokens import TokenStore
 from omnia_infer.core.process.base import ProcessTree
 from omnia_infer.library.install.state import InstallRecord, ModelLibrary
-from tests.fakes.engine import FakeEngine
+from tests.fakes.engine import FakeEngine, fake_engine
 from tests.fakes.fault_proxy import FaultProxy
 from tests.helpers import fixed_port, gpu, until
 
@@ -129,7 +129,14 @@ class NodeCluster:
                                     agent_factory=lambda workers: RemoteAgent(
                                         self.directory, slices=("nvidia",), workers=workers,
                                         agent_id="remote"))
-        self.directory.on_lost(lambda _name: self.manager.revive())
+        self.directory.on_lost(self._lost)
+
+        #: The engines of nodes that were lost: nobody else ends those of a killed agent.
+        self.left: set[int] = set()
+
+    def _lost(self, name: str) -> None:
+        self.left.update(self.directory.session(name).pids())
+        self.manager.revive()
 
     def _coordinator(self) -> None:
         """A directory and the TLS listener the nodes dial (again, after a restart)."""
@@ -189,7 +196,7 @@ class NodeCluster:
         self._coordinator()
         # The same manager (the gateway's pools) over the new directory.
         self.manager.agent.directory = self.directory
-        self.directory.on_lost(lambda _name: self.manager.revive())
+        self.directory.on_lost(self._lost)
         await self.listener.start()
         self.directory.start()
 
@@ -210,7 +217,7 @@ class NodeCluster:
             for proxy in (node.control, node.data):
                 if proxy is not None:
                     await proxy.stop()
-        ProcessTree.for_platform().end_orphans(orphans)
+        ProcessTree.for_platform().end_orphans([*orphans, *filter(fake_engine, self.left)])
         await self.listener.stop()
         await self.directory.stop()
         self.print_logs()

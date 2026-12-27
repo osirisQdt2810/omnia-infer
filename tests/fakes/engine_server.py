@@ -168,6 +168,7 @@ class FakeEngineServer:
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m tests.fakes.engine_server")
+    parser.add_argument("--owner", help="the test run it belongs to (tests/conftest.py)")
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--model", default="fake")
     parser.add_argument("--load-seconds", type=float, default=0.0)

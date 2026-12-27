@@ -5,6 +5,8 @@ ever sees it."""
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -23,6 +25,14 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def fake_engine(pid: int) -> bool:
+    """Whether ``pid`` is a replica this run started, still: a number is given away again."""
+    if os.name != "posix":
+        return False  # a Windows job ended it with its owner
+    said = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
+    return f"engine_server --owner {os.getpid()} " in said.stdout
+
+
 class FakeEngine(TextEngine):
     name: ClassVar[str] = "fake"
     label: ClassVar[str] = "fake engine"
@@ -36,7 +46,8 @@ class FakeEngine(TextEngine):
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
-        argv = (sys.executable, "-m", "tests.fakes.engine_server", "--port", str(port),
+        argv = (sys.executable, "-m", "tests.fakes.engine_server", "--owner", str(os.getpid()),
+                "--port", str(port),
                 "--model", model.id, "--load-seconds", str(self.load_seconds),
                 "--tokens", str(self.tokens), "--delay", str(self.delay))
         return WorkerLaunch(argv=argv, env={"PYTHONPATH": str(ROOT)}, health_path="/health",
