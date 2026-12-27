@@ -1,4 +1,4 @@
-"""Family rules (I1-I3): a package that holds variants of one thing has one shape, everywhere the
+"""Family rules (I1-I4): a package that holds variants of one thing has one shape, everywhere the
 same.
 
     router/                    core/devices/              engines/tts/
@@ -11,6 +11,8 @@ same.
     I3  a variant's class is in the file named for its role, the last word of the class it
         implements (``Scorer`` -> ``scorer.py``, ``DeviceProbe`` -> ``probe.py``), and no folder
         holds two of them
+    I4  a root spells no variant's name: an ``if engine == "piper"`` belongs in piper's folder, as
+        a method the root declares
 
 A package of features or steps has no ``base.py`` and nothing here applies to it. A subclass that
 other classes subclass in turn is shared by those variants and may stay beside the root. A
@@ -22,6 +24,7 @@ once on the real tree and once on a synthetic tree with a planted violation, whi
 
 from __future__ import annotations
 
+import ast
 import re
 
 import pytest
@@ -29,6 +32,8 @@ import pytest
 from tests.architecture.source_tree import SourceTree, is_abstract, last_name, synthetic_tree
 
 TREE = SourceTree()
+#: I4: what is still to go: a knob's values, listed beside the abstract class.
+SPELLED = {("engines/stt/worker/streaming/base.py", "redecode")}
 
 
 # --- I1 ----------------------------------------------------------------------------------------
@@ -97,7 +102,45 @@ def misplaced_variants(tree: SourceTree) -> list[str]:
     return bad
 
 
-CHECKS = {"I1": flat_implementations, "I2": roots_elsewhere, "I3": misplaced_variants}
+# --- I4 ----------------------------------------------------------------------------------------
+def variants(tree: SourceTree, root) -> set[str]:
+    """The names of the variants of what ``root`` declares, however deep: an engine's name for what
+    lies in an engine's folder, the folder's own elsewhere."""
+    declared, names = {node.name for node in root.classes}, set()
+    for _level in range(4):  # a root, a kind's own root, a variant built on another
+        for module in (m for m in tree.modules if m is not root):
+            for node in module.classes:
+                if declared & set(map(last_name, node.bases)):
+                    declared.add(node.name)
+                    if module.name != "base":
+                        folders = module.package_parts
+                        names.add(folders[folders.index("backends") + 1] if "backends" in folders
+                                  else folders[-1])
+    return names
+
+
+def named_variants(tree: SourceTree) -> list[tuple[str, str]]:
+    """``(root, name)`` of each variant a root's code spells; a docstring may explain one."""
+    found = []
+    for root in (m for m in tree.modules if m.name == "base"):
+        notes = {id(node.value) for node in ast.walk(root.tree) if isinstance(node, ast.Expr)}
+        spelled = {node.value for node in ast.walk(root.tree) if isinstance(node, ast.Constant)
+                   and isinstance(node.value, str) and id(node) not in notes}
+        found += [(root.rel.as_posix(), name) for name in sorted(spelled & variants(tree, root))]
+    return found
+
+
+def roots_that_name_a_variant(tree: SourceTree) -> list[str]:
+    return [f"{root}: names its variant {name!r}: declare a method, and let {name} answer"
+            for root, name in named_variants(tree) if (root, name) not in SPELLED]
+
+
+CHECKS = {"I1": flat_implementations, "I2": roots_elsewhere, "I3": misplaced_variants,
+          "I4": roots_that_name_a_variant}
+
+
+def test_a_name_still_spelled_leaves_the_list_once_it_is_gone():
+    assert sorted(SPELLED - set(named_variants(TREE))) == []
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
@@ -129,8 +172,18 @@ _VIOLATIONS = {
            "x/scorers/__init__.py": "", "x/scorers/load/__init__.py": "",
            "x/scorers/load/scorer.py": _LOAD, "x/scorers/flat/__init__.py": "",
            "x/scorers/flat/one.py": _LOAD, "x/scorers/flat/scorer.py": _LOAD},
+    "I4": {"engines/base.py": "import abc\nclass Engine(abc.ABC):\n    def f(self, name):\n"
+                              "        return 1 if name == 'piper' else 0\n",
+           "engines/tts/base.py": "from omnia_infer.engines.base import Engine\n"
+                                  "class Speech(Engine):\n    \"\"\"Not only kokoro.\"\"\"\n"
+                                  "    FAST = ('kokoro', 'other')\n",
+           "engines/tts/backends/piper/engine.py":
+               "from omnia_infer.engines.tts.base import Speech\nclass Piper(Speech):\n"
+               "    name = 'piper'\n",
+           "engines/tts/backends/kokoro/engine.py":
+               "from omnia_infer.engines.tts.base import Speech\nclass Kokoro(Speech): ...\n"},
 }
-_EXPECTED_HITS = {"I1": 3, "I2": 1, "I3": 2}
+_EXPECTED_HITS = {"I1": 3, "I2": 1, "I3": 2, "I4": 2}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
