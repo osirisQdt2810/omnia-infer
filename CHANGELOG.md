@@ -6,6 +6,8 @@
 
 - **`guidance`, an option of an image model**: how closely a picture follows its prompt. Unset, it is what
   it was: 0 for a model of at most 4 `steps`, 5 for one of more.
+- **A model of your own may be of any kind.** A `[[models]]` block took `text`, `image` and `stt`; it takes
+  `embeddings`, `tts`, `vad` and `ocr` too.
 
 ### Fixed
 
@@ -22,7 +24,8 @@
 ### Changed
 
 - **A Kokoro request that names no voice is spoken** with the model's own (its `voice` option,
-  `af_heart`); it was refused. viet-tts asks for its own default in the same way.
+  `af_heart`); it was refused. viet-tts asks for its own default in the same way. A voice Kokoro does
+  not have is the request's fault: `400`, where it was `500`.
 - **A Piper voice's WAV carries that voice's own rate.** It said 22,050 Hz whatever the voice, so one of
   16,000 Hz sounded too fast. The catalog's voice has 22,050 Hz and sounds as before.
 - **An option nobody knows is an error for every engine** when the model starts (`unknown option(s) ...;
@@ -32,9 +35,11 @@
   reads. The request, the reply and the model's id are the same. A Mac that has prepared page reading
   goes on without preparing anything. To read with PP-OCRv6 there (`OMNIA_INFER_OCR_READER=model`),
   prepare and fetch the model with that set; back on 1.7.2, prepare it again.
+- **Voice activity offers an update once.** Its pinned package list is its own now, with the versions it
+  had; until you take the update it goes on as it is. MLX offers one for its new extension.
 - **Names in the logs are new**: a line's `logger` is the module it comes from, and modules have moved; a
-  model's log says `loaded (cpu, int8)` or `loaded (KokoroSynthesizer)`, and a voice's process is titled
-  `omnia-infer: speech synthesis`.
+  model's log says `loaded (cpu, int8)` or `loaded (kokoro)`, and a voice's process is titled `omnia-infer:
+  speech synthesis`.
 
 ## 1.7.2 (2026-12-27)
 
