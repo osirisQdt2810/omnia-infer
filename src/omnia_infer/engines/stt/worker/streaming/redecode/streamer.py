@@ -44,11 +44,8 @@ class RedecodeStreamer(Streamer):
         audio = numpy.concatenate(self._chunks) if self._chunks else numpy.zeros(0, "float32")
         self._chunks = [audio]
         self._decoded_at = self._samples
-        recognition = self.recogniser.recognise(audio, RecognitionRequest(
-            language=self.language, initial_prompt=None, word_timestamps=False,
-            temperature=0.0, vad=False))
-        self._last = " ".join(t for t in (str(s.text).strip() for s in recognition.segments)
-                              if t)
+        self._last = self.recogniser.recognise(audio, RecognitionRequest(
+            language=self.language, temperature=0.0)).text
         return self._last
 
     def close(self) -> None:

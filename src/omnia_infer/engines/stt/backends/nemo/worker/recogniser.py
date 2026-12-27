@@ -15,20 +15,15 @@ import dataclasses
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
 
-from omnia_infer.engines.stt.backends.nemo.options import NemoOptions
 from omnia_infer.engines.stt.backends.nemo.worker.streamer import NemoCacheAwareStreamer
-from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, PcmDecoder
 from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSettings
-from omnia_infer.engines.stt.worker.transcript_rows import (
-    RecognisedInfo,
-    RecognisedSegment,
-    RecognisedWord,
-)
+from omnia_infer.engines.stt.worker.transcript_rows import RecognisedSegment, RecognisedWord
 from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
 
 
 @dataclasses.dataclass(frozen=True)
-class NemoSettings(SpeechSettings, NemoOptions):
+class NemoSettings(SpeechSettings):
     #: The attention window a live utterance is decoded with, in encoded frames, left and right (the
     #: catalog says it for a model trained with another). Right 1 is chunks of 160 ms.
     stream_context: tuple[int, int] = (70, 1)
@@ -62,7 +57,6 @@ class NemoRecogniser(Recogniser):
         through Triton's autotuner, which one thread at a time may run."""
         import logging
 
-        import numpy
         import torch
         from nemo.collections.asr.models import ASRModel
 
@@ -72,8 +66,8 @@ class NemoRecogniser(Recogniser):
         contexts = getattr(model.encoder, "att_context_size_all", None)
         self._full_context = list(contexts[0]) if contexts else None
         self.model = model
-        silence = numpy.zeros(SAMPLE_RATE, dtype=numpy.float32)
-        self.recognise(silence, RecognitionRequest(None, None, False, None, False))
+        silence = PcmDecoder.silence()
+        self.recognise(silence, RecognitionRequest())
         streamer = self.native_streamer()
         streamer.feed(silence)
         streamer.close()
@@ -98,9 +92,8 @@ class NemoRecogniser(Recogniser):
         if isinstance(hypothesis, list):  # a hybrid model's (best, all) pair
             hypothesis = hypothesis[0]
         text = str(getattr(hypothesis, "text", hypothesis) or "").strip()
-        seconds = len(samples) / SAMPLE_RATE
-        segments = (self.segment(text, hypothesis, seconds),) if text else ()
-        return Recognition(segments, RecognisedInfo(request.language or "", seconds))
+        return Recognition((self.segment(text, hypothesis, len(samples) / SAMPLE_RATE),)
+                           if text else ())
 
     def native_streamer(self, language: Optional[str] = None) -> NemoCacheAwareStreamer:
         return NemoCacheAwareStreamer(self, tuple(self.settings.stream_context))
@@ -114,8 +107,5 @@ class NemoRecogniser(Recogniser):
         words = tuple(RecognisedWord(str(row.get("word", "")), float(row.get("start", 0.0)),
                                      float(row.get("end", 0.0)), 1.0)
                       for row in rows if isinstance(row, Mapping) and row.get("word"))
-        start = words[0].start if words else 0.0
-        end = words[-1].end if words else seconds
-        return RecognisedSegment(id=0, seek=0, start=start, end=end, text=text, tokens=(),
-                                 temperature=0.0, avg_logprob=None, compression_ratio=0.0,
-                                 no_speech_prob=0.0, words=words)
+        return RecognisedSegment(words[0].start if words else 0.0,
+                                 words[-1].end if words else seconds, text, words)

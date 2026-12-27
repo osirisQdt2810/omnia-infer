@@ -1,11 +1,10 @@
 """What a speech recogniser implements: load one model, then say what a recording says.
 
-    SpeechSettings  what each is started with, beside its engine's options
-    Recognition     what one recognition gives: segments, and what is known of the whole
+    SpeechSettings  what each is started with, beside its engine's own options
+    Recognition     what was heard: segments, and the language where the model says it
     Scores          what a score gives: a row a candidate, and what else the reply says
-    Recogniser      the class an engine extends. Some do more: a Whisper model scores candidate
-                    transcripts (1.3), a sounds model does it by their sounds (1.4), and an
-                    engine may have a live decoder of its own (1.5)
+    Recogniser      the class an engine extends, or one of the two that extend it for a family:
+                    ``whisper/`` (Whisper models), ``pieces/`` (models that take short clips)
 """
 
 from __future__ import annotations
@@ -14,9 +13,10 @@ import abc
 import dataclasses
 from typing import Any, ClassVar, Mapping, Optional
 
+from omnia_infer.engines.stt.options import SpeechToTextOptions
 from omnia_infer.engines.stt.worker.audio import PcmDecoder
 from omnia_infer.engines.stt.worker.streaming.base import Streamer
-from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, TranscriptRows
+from omnia_infer.engines.stt.worker.transcript_rows import RecognisedSegment, TranscriptRows
 from omnia_infer.engines.stt.worker.transcription import (
     CandidateScore,
     RecognitionRequest,
@@ -24,16 +24,13 @@ from omnia_infer.engines.stt.worker.transcription import (
     ScoringRequest,
 )
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import WorkerApi
+from omnia_infer.engines.worker.server import RequestError, WorkerApi
 
 
 @dataclasses.dataclass(frozen=True)
-class SpeechSettings:
+class SpeechSettings(SpeechToTextOptions):
     """An engine's ``Settings`` is this and its own ``Options``."""
 
-    #: The spoken language, of a model that speaks one; "" where the request says, or the model
-    #: detects it.
-    language: str = ""
     #: How a live transcription is decoded (``OMNIA_INFER_STT_STREAMING``): "native", "redecode"
     #: or "auto", :attr:`Recogniser.auto_streamer`.
     streaming: str = "auto"
@@ -41,11 +38,14 @@ class SpeechSettings:
 
 @dataclasses.dataclass(frozen=True)
 class Recognition:
-    """Segments carrying faster-whisper's ``Segment`` attributes (theirs, or a
-    :class:`~omnia_infer.engines.stt.worker.transcript_rows.RecognisedSegment`), and the info."""
+    segments: tuple[RecognisedSegment, ...] = ()
+    #: The language the model heard; "" where it does not say.
+    language: str = ""
 
-    segments: tuple[Any, ...]
-    info: RecognisedInfo | Any
+    @property
+    def text(self) -> str:
+        """All that was said."""
+        return " ".join(said for said in (s.text.strip() for s in self.segments) if said)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -63,8 +63,8 @@ class Recogniser(EngineWorker):
     Settings: ClassVar[type] = SpeechSettings
     #: What it hears: "words", or "sounds" (D46), of which no live transcription is made.
     hears: ClassVar[str] = "words"
-    #: Whether a request's ``prompt`` reaches decoding (Whisper's ``initial_prompt``); it is
-    #: dropped for one that cannot use it, and a model of sounds never gets one.
+    #: Whether a request's ``prompt`` reaches decoding; it is dropped for one that cannot use it,
+    #: and a model of sounds never gets one.
     accepts_prompt: ClassVar[bool] = False
     #: Whether it has a :meth:`score` (the catalog's ``score`` capability says it of a model).
     scores: ClassVar[bool] = False
@@ -84,6 +84,13 @@ class Recogniser(EngineWorker):
         Raises:
             RequestError: audio it cannot decode.
         """
+        try:
+            return self.samples_of(audio)
+        except Exception as exc:  # noqa: BLE001 - a decoder raises many kinds for a bad file
+            raise RequestError(f"the file is not audio this server can decode: {exc}") from None
+
+    def samples_of(self, audio: bytes) -> Any:
+        """:meth:`decode`'s work, for an engine whose library has a decoder of its own."""
         return PcmDecoder.decode(audio)
 
     @abc.abstractmethod
@@ -92,8 +99,7 @@ class Recogniser(EngineWorker):
 
     def reply(self, found: Recognition, wanted: ReplyRequest) -> Any:
         """``found`` as the client gets it: a string for ``text``, else an object."""
-        return TranscriptRows.reply(self.model_id, found.segments, found.info,
-                                    wanted.response_format, wanted.words)
+        return TranscriptRows.reply(self.model_id, found, wanted)
 
     def score(self, samples: Any, request: ScoringRequest) -> Scores:
         """How likely each of ``request``'s candidates is as the transcript of ``samples`` (at most

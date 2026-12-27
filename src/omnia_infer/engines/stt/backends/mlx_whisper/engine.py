@@ -16,7 +16,7 @@ from omnia_infer.engines.stt.base import SpeechToTextEngine
 @register_engine("mlx_whisper")
 class MlxWhisperEngine(SpeechToTextEngine):
     label: ClassVar[str] = "mlx-whisper"
-    worker: ClassVar[str] = "MlxRecogniser"
+    worker: ClassVar[str] = "MlxWhisperRecogniser"
     Options = MlxWhisperOptions
     knows_the_hub: ClassVar[bool] = True
     builds: ClassVar[tuple[PlatformBuild, ...]] = (

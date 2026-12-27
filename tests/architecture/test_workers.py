@@ -122,7 +122,7 @@ def test_the_copy_holds_the_worker_side_and_what_it_may_import(tmp_path):
                or m.parts[0] == "client" or m.dotted == "omnia_infer.core.multipart_form"}
     beside = {path for path in copied - allowed
               if not path.endswith("__init__.py") and not re.fullmatch(
-                  r"engines/\w+/backends/\w+/options\.py", path)}
+                  r"engines/\w+(/backends/\w+)?/options\.py", path)}
     assert allowed <= copied and beside == set()
 
 

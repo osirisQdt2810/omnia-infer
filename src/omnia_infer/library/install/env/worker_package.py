@@ -83,14 +83,14 @@ class WorkerPackage:
     @staticmethod
     def files(source: Path) -> list[Path]:
         """What of ``source`` (the package) an engine's environment is given: ``client/``, the form
-        reader, every ``worker/`` folder under ``engines/`` with its engine's ``options.py``, and
-        each ``__init__.py`` on the way there (none of which imports anything)."""
+        reader, every ``worker/`` folder under ``engines/`` with the ``options.py`` beside it (an
+        engine's, or its kind's), and each ``__init__.py`` on the way there (none of which imports
+        anything)."""
         found = {source / "__init__.py", source / "core/__init__.py",
                  source / "core/multipart_form.py", *(source / "client").rglob("*")}
         for worker in (source / "engines").rglob("worker"):
             found.update(worker.rglob("*"))
-            if (worker.parent / "engine.py").is_file():  # an engine's own, read by both halves
-                found.add(worker.parent / "options.py")
+            found.add(worker.parent / "options.py")  # where there are any: both halves read them
             found.update(folder / "__init__.py" for folder in worker.parents
                          if folder.is_relative_to(source))
         return sorted(f for f in found if f.is_file() and "__pycache__" not in f.parts)

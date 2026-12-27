@@ -40,9 +40,9 @@ from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.sounds import (
     SoundRecognition,
     SoundScore,
 )
-from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, PcmDecoder
 from omnia_infer.engines.stt.worker.base import Recogniser, Scores, SpeechSettings
-from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, RecognisedSegment
+from omnia_infer.engines.stt.worker.transcript_rows import RecognisedSegment
 from omnia_infer.engines.stt.worker.transcription import (
     PROBABILITY_FLOOR,
     RecognitionRequest,
@@ -95,8 +95,6 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
     def load(self) -> None:
         """Read the vocabulary and the configs, find the G2P, open the session, and warm it up on
         one second of silence."""
-        import numpy
-
         self._reference = ReferenceSounds(PhonemizerSelector(
             self.settings.g2p, self.model_dir / "g2p", self.settings.g2p_voices).select(),
             self.settings.inventory)
@@ -111,7 +109,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
         self._normalize = bool(self._read("preprocessor_config.json").get("do_normalize", True))
         self._session = OnnxFile(self.file(MODEL_FILE),
                                  self.settings.cpu_threads).on_the_processor()
-        self._logits(self._session, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
+        self._logits(self._session, PcmDecoder.silence())
 
     def describe(self) -> str:
         return f"cpu, {MODEL_FILE}, {self.settings.cpu_threads or 'default'} threads"
@@ -128,17 +126,13 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
             logits = self._logits(self._session, padded[start:end])
             phonemes += self.collapse(logits + mask if mask is not None else logits,
                                       (start - pad) / SAMPLE_RATE)
-        seconds = len(samples) / SAMPLE_RATE
-        segments: tuple[RecognisedSegment, ...] = ()
-        if phonemes:
-            mean = sum(p.probability for p in phonemes) / len(phonemes)
-            segments = (RecognisedSegment(
-                id=0, seek=0, start=phonemes[0].start, end=phonemes[-1].end,
-                text=" ".join(p.symbol for p in phonemes), tokens=(), temperature=0.0,
-                avg_logprob=math.log(max(mean, 1e-9)), compression_ratio=0.0,
-                no_speech_prob=0.0),)
-        return SoundRecognition(segments, RecognisedInfo(request.language or "", seconds),
-                                tuple(phonemes))
+        if not phonemes:
+            return SoundRecognition()
+        mean = sum(p.probability for p in phonemes) / len(phonemes)
+        segment = RecognisedSegment(phonemes[0].start, phonemes[-1].end,
+                                    " ".join(p.symbol for p in phonemes),
+                                    avg_logprob=math.log(max(mean, 1e-9)))
+        return SoundRecognition((segment,), phonemes=tuple(phonemes))
 
     def reply(self, found: SoundRecognition, wanted: ReplyRequest) -> Any:
         """The symbols heard, as text; and unless text is all that is wanted, the sounds."""

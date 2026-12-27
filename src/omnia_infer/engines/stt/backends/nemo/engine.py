@@ -10,7 +10,6 @@ from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.stt.backends.nemo.options import NemoOptions
 from omnia_infer.engines.stt.base import SpeechToTextEngine
 
 
@@ -18,7 +17,6 @@ from omnia_infer.engines.stt.base import SpeechToTextEngine
 class NemoEngine(SpeechToTextEngine):
     label: ClassVar[str] = "NeMo"
     worker: ClassVar[str] = "NemoRecogniser"
-    Options = NemoOptions
     knows_the_hub: ClassVar[bool] = True
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.GPU, "nemo", accelerator="cuda", python=((3, 12), (3, 13)),

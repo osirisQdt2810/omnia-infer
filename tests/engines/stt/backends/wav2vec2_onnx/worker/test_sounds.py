@@ -15,7 +15,6 @@ from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.sounds import (
     SoundRecognition,
     SoundScore,
 )
-from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo
 from omnia_infer.engines.stt.worker.transcription import ReplyRequest
 
 
@@ -36,7 +35,7 @@ class OneWord(Phonemizer):
         return super().words(text, language)
 
 
-HEARD = SoundRecognition((), RecognisedInfo("", 0.5), tuple(
+HEARD = SoundRecognition(phonemes=tuple(
     HeardPhoneme(s, i * 0.1, i * 0.1 + 0.08, 0.9) for i, s in enumerate(["s", "t", "oʊ", "v"])))
 
 

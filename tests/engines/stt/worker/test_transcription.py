@@ -10,7 +10,6 @@ import pytest
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
 from omnia_infer.engines.stt.worker.base import Recognition, Scores
-from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo
 from omnia_infer.engines.stt.worker.transcription import (
     CandidateScore,
     RecognitionRequest,
@@ -81,7 +80,7 @@ class TestTranscribe:
     def test_a_segment_without_a_probability_gives_no_confidence(self):
         class NoProbability(FakeRecogniser):
             def recognise(self, samples, request):
-                return Recognition((segment("hi"),), RecognisedInfo("en", 1.0))
+                return Recognition((segment("hi"),))
 
         reply = Transcriber(NoProbability()).transcribe(
             _form(1.0, response_format="verbose_json"))
@@ -98,7 +97,7 @@ class TestTranscribe:
         recogniser = Reference()
         wanted = Transcriber(recogniser).transcribe(_form(reference_text="serve",
                                                           word_timestamps="1"))
-        assert wanted == ReplyRequest("json", True, "serve")
+        assert wanted == ReplyRequest("json", True, "serve", seconds=2.0)
         assert "serve" not in repr(recogniser.requests[0])
 
 

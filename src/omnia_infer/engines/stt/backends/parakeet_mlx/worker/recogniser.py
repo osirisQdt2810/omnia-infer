@@ -3,9 +3,8 @@
 methods only.
 
 Audio comes from PyAV (the default decoder), never parakeet-mlx's own loader, which needs an ffmpeg
-binary. A take longer than :data:`CHUNK_SECONDS` is cut at its quietest moments
-(``SilenceSplitter``) and each piece decoded on its own. Parakeet takes no prompt: a request's
-``prompt`` never reaches it.
+binary. Its window on the GPU is bounded, so a long take is decoded piece by piece. Parakeet names
+no language, and takes no prompt: a request's ``prompt`` never reaches it.
 """
 
 from __future__ import annotations
@@ -16,18 +15,10 @@ from typing import Any, ClassVar, Optional
 
 from omnia_infer.engines.stt.backends.parakeet_mlx.options import ParakeetMlxOptions
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.streamer import ParakeetMlxStreamer
-from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, SilenceSplitter
-from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSettings
-from omnia_infer.engines.stt.worker.transcript_rows import (
-    RecognisedInfo,
-    RecognisedSegment,
-    RecognisedWord,
-)
-from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from omnia_infer.engines.stt.worker.audio import PcmDecoder
+from omnia_infer.engines.stt.worker.base import SpeechSettings
+from omnia_infer.engines.stt.worker.pieces.base import HeardPiece, HeardToken, PieceRecogniser
 from omnia_infer.engines.worker.runtimes.metal import MetalMemory
-
-#: The longest piece decoded at once (seconds).
-CHUNK_SECONDS = 30.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -35,13 +26,13 @@ class ParakeetMlxSettings(SpeechSettings, ParakeetMlxOptions):
     """Its options, and what every recogniser is told."""
 
 
-class ParakeetMlxRecogniser(Recogniser):
+class ParakeetMlxRecogniser(PieceRecogniser):
     Settings = ParakeetMlxSettings
+    piece_seconds: ClassVar[float] = 30.0
     #: D50's bench on an M4 (2.7 % WER whole): decoding everything again every 320 ms costs
     #: 134 ms a feed at 2.7 %, the cache-aware decoder 322 ms a 480 ms feed at 4.2 % (its
     #: local attention is slow on Metal; a narrower window breaks it): redecode it is.
     auto_streamer: ClassVar[str] = "redecode"
-
     #: The loaded parakeet-mlx model.
     model: Any
 
@@ -49,12 +40,11 @@ class ParakeetMlxRecogniser(Recogniser):
         """Cap MLX's buffer cache, load the weights in bfloat16, and warm up on one second of
         silence so Metal compiles its kernels before ``/health`` says ready."""
         import mlx.core as mx
-        import numpy
         from parakeet_mlx import from_pretrained
 
         MetalMemory.cap_cache(self.settings.cache_limit_mib)
         self.model = from_pretrained(str(self.model_dir), dtype=mx.bfloat16)
-        self._decode_piece(self.model, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
+        self.hear(PcmDecoder.silence())
 
     def native_streamer(self, language: Optional[str] = None) -> ParakeetMlxStreamer:
         return ParakeetMlxStreamer(self)
@@ -62,47 +52,14 @@ class ParakeetMlxRecogniser(Recogniser):
     def describe(self) -> str:
         return f"metal, peak {MetalMemory.peak_mib()} MiB, bfloat16"
 
-    def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
-        segments = []
-        for offset, piece in SilenceSplitter(CHUNK_SECONDS).pieces(samples):
-            segment = self._segment(len(segments), self._decode_piece(self.model, piece),
-                                    offset / SAMPLE_RATE)
-            if segment is not None:
-                segments.append(segment)
-        # Parakeet names no language: the one asked for (or forced, for v2), else none.
-        return Recognition(tuple(segments), RecognisedInfo(request.language or "",
-                                                           len(samples) / SAMPLE_RATE))
-
-    @staticmethod
-    def _decode_piece(model: Any, piece: Any) -> Any:
-        """One piece's ``AlignedResult`` (its mel spectrogram from float32 samples)."""
+    def hear(self, piece: Any) -> HeardPiece:
         import mlx.core as mx
         from parakeet_mlx.audio import get_logmel
 
-        return model.generate(get_logmel(mx.array(piece), model.preprocessor_config))[0]
-
-    @staticmethod
-    def _segment(index: int, result: Any, offset: float) -> RecognisedSegment | None:
-        """One piece's result as a segment, its tokens joined into words (a token starting with
-        a space starts a word); None for a piece where nothing was said."""
-        tokens = list(getattr(result, "tokens", ()) or ())
-        text = str(getattr(result, "text", "") or "").strip()
-        if not tokens or not text:
-            return None
-        words: list[RecognisedWord] = []
-        current: list[Any] = []
-        for token in tokens + [None]:
-            if token is None or (current and str(token.text).startswith(" ")):
-                if current:
-                    words.append(RecognisedWord(
-                        "".join(str(t.text) for t in current), offset + float(current[0].start),
-                        offset + float(current[-1].start) + float(current[-1].duration),
-                        math.prod(float(t.confidence) for t in current) ** (1 / len(current))))
-                current = []
-            if token is not None:
-                current.append(token)
-        logprob = sum(math.log(max(float(t.confidence), 1e-9)) for t in tokens) / len(tokens)
-        return RecognisedSegment(
-            id=index, seek=0, start=words[0].start, end=words[-1].end, text=text, tokens=(),
-            temperature=0.0, avg_logprob=logprob, compression_ratio=0.0, no_speech_prob=0.0,
-            words=tuple(words))
+        mel = get_logmel(mx.array(piece), self.model.preprocessor_config)
+        result = self.model.generate(mel)[0]
+        return HeardPiece(str(result.text or "").strip(), tuple(
+            HeardToken(str(token.text), float(token.start),
+                       float(token.start) + float(token.duration),
+                       math.log(max(float(token.confidence), 1e-9)))
+            for token in result.tokens))

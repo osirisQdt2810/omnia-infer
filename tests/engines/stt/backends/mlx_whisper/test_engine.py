@@ -13,7 +13,6 @@ from omnia_infer.engines.base import Batching
 from omnia_infer.engines.builds.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.stt.backends.mlx_whisper.engine import MlxWhisperEngine
-from omnia_infer.engines.stt.backends.mlx_whisper.options import MlxWhisperOptions
 from tests.engines.launches import told
 
 MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
@@ -25,7 +24,6 @@ APPLE = Device(backend="apple", index=0, name="Apple M4", memory_total_mib=16384
 def _model(**options) -> ServedModel:
     return ServedModel(id="whisper-medium", kind="stt", mode="gpu",
                        options={"model": "whisper-medium/mlx", **options})
-
 
 
 def test_its_worker_is_told_the_cache_s_limit_and_downloads_nothing(tmp_path):
@@ -52,21 +50,11 @@ def test_its_plan_is_python_3_13_then_its_metal_lock():
         "mlx_whisper", "macos", "arm64", "metal")
 
 
-
 def test_one_request_at_a_time_and_no_gauges():
     engine = MlxWhisperEngine()
     assert engine.batching is Batching.NONE
     assert engine.sequence_limit(_model()) == 1
     assert engine.gauges.path == ""
-
-
-@pytest.mark.parametrize("options, message", [
-    ({"model": ""}, "no model"),
-    ({"model": "m", "cache_limit_mib": -1}, "cache_limit_mib"),
-])
-def test_bad_options_are_refused(options, message):
-    with pytest.raises(ValueError, match=message):
-        MlxWhisperOptions(**options)
 
 
 def test_bad_options_reach_the_operator_as_a_config_error(tmp_path):

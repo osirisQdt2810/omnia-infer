@@ -40,14 +40,14 @@ class RecognitionRequest:
     """What one transcription asks of a recogniser, read from the request's form."""
 
     #: The spoken language, or None to let the model detect it (``Recogniser.language_for``).
-    language: Optional[str]
-    initial_prompt: Optional[str]
-    word_timestamps: bool
-    #: None: the backend's own temperature schedule.
-    temperature: Optional[float]
-    #: Voice-activity detection: on for clips of at least :data:`VAD_MIN_SECONDS`; a backend
-    #: without VAD ignores it.
-    vad: bool
+    language: Optional[str] = None
+    initial_prompt: Optional[str] = None
+    word_timestamps: bool = False
+    #: None: the engine's own temperature schedule.
+    temperature: Optional[float] = None
+    #: Voice-activity detection: on for clips of at least :data:`VAD_MIN_SECONDS`; an engine
+    #: without it ignores this.
+    vad: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -61,6 +61,10 @@ class ReplyRequest:
     #: What was to be said, for a model of sounds to compare with (D46). It never reaches decoding:
     #: what the model hears must not depend on what was expected.
     reference_text: str = ""
+    #: The language decoded in; "" where that was left to the model.
+    language: str = ""
+    #: How long the recording is.
+    seconds: float = 0.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -119,12 +123,13 @@ class Transcriber:
             raise RequestError(f"reference_text is longer than {MAX_REFERENCE_CHARS} "
                                "characters")
         samples = self.recogniser.decode(audio)
-        request = self._request(form, len(samples) / SAMPLE_RATE)
+        seconds = len(samples) / SAMPLE_RATE
+        request = self._request(form, seconds)
         with self.lock:
             found = self.recogniser.recognise(samples, request)
         return self.recogniser.reply(found, ReplyRequest(
             response_format, request.word_timestamps and self.recogniser.word_timestamps,
-            reference_text))
+            reference_text, request.language or "", seconds))
 
     def score(self, form: MultipartForm) -> dict[str, Any]:
         """The reply to one ``POST /v1/audio/score`` (1.3): each candidate's score against the

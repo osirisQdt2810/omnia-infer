@@ -1,5 +1,5 @@
 """``ParakeetMlxRecogniser`` against a fake ``mlx``/``parakeet_mlx``: bfloat16 weights, a warm-up,
-tokens joined into words, and long takes in pieces."""
+and what is heard in a piece."""
 
 from __future__ import annotations
 
@@ -9,15 +9,12 @@ import types
 
 import numpy
 
-from omnia_infer.engines.stt.backends.parakeet_mlx.worker import recogniser as parakeet
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.recogniser import ParakeetMlxRecogniser
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
-from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from omnia_infer.engines.stt.worker.pieces.base import HeardPiece, HeardToken
 from tests.engines.stt.recognisers import made
 
 MIB = 1024 * 1024
-REQUEST = RecognitionRequest(language=None, initial_prompt="ignored", word_timestamps=True,
-                             temperature=None, vad=True)
 
 
 def _token(text, start, duration, confidence):
@@ -67,35 +64,19 @@ def test_it_loads_bfloat16_caps_the_cache_and_warms_up(monkeypatch):
     assert recogniser.describe() == "metal, peak 900 MiB, bfloat16"
 
 
-def test_tokens_join_into_words_and_the_offset_is_added(monkeypatch):
-    result = types.SimpleNamespace(text=" Serve it.", tokens=[
-        _token(" S", 0.0, 0.08, 0.9), _token("erve", 0.08, 0.16, 0.8),
-        _token(" it", 0.32, 0.08, 1.0), _token(".", 0.4, 0.08, 1.0)])
-    _FakeParakeet(monkeypatch, [types.SimpleNamespace(text="", tokens=[]), result])
+def test_a_piece_is_heard_with_the_times_of_its_tokens(monkeypatch):
+    result = types.SimpleNamespace(text=" Serve.", tokens=[
+        _token(" S", 0.0, 0.08, 0.9), _token("erve.", 0.08, 0.16, 0.0)])
+    fake = _FakeParakeet(monkeypatch, [types.SimpleNamespace(text="", tokens=[]), result])
     recogniser = made(ParakeetMlxRecogniser)
     recogniser.load()
 
-    recognition = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), REQUEST)
-
-    (segment,) = recognition.segments
-    assert segment.text == "Serve it."
-    assert [(w.word, w.start, round(w.end, 2)) for w in segment.words] == [
-        (" Serve", 0.0, 0.24), (" it.", 0.32, 0.48)]
-    assert round(segment.words[0].probability, 4) == round(math.sqrt(0.72), 4)
-    assert recognition.info.language == ""
+    assert recogniser.hear(numpy.zeros(8000, numpy.float32)) == HeardPiece("Serve.", (
+        HeardToken(" S", 0.0, 0.08, math.log(0.9)),
+        HeardToken("erve.", 0.08, 0.24, math.log(1e-9))))
+    assert fake.calls[-1] == ("generate", ("mel", 8000, "cfg"))
 
 
-def test_a_long_take_is_decoded_in_pieces(monkeypatch):
-    fake = _FakeParakeet(monkeypatch)
-    monkeypatch.setattr(parakeet, "CHUNK_SECONDS", 10.0)
-    recogniser = made(ParakeetMlxRecogniser)
-    recogniser.load()
-
-    recogniser.recognise(numpy.ones(SAMPLE_RATE * 25, numpy.float32), REQUEST)
-
-    pieces = [call[1][1] for call in fake.calls if call[0] == "generate"][1:]
-    assert len(pieces) == 3 and sum(pieces) == SAMPLE_RATE * 25
-
-
-def test_it_takes_no_prompt():
+def test_it_takes_half_a_minute_at_once_and_no_prompt():
+    assert ParakeetMlxRecogniser.piece_seconds == 30.0
     assert not ParakeetMlxRecogniser.accepts_prompt

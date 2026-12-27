@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import numpy
 
+from omnia_infer.engines.stt.worker.base import Recognition
 from omnia_infer.engines.stt.worker.streaming.redecode.streamer import RedecodeStreamer
-from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, RecognisedSegment
+from tests.engines.stt.recognisers import segment
 
 
 class _Recogniser:
@@ -14,11 +15,7 @@ class _Recogniser:
 
     def recognise(self, samples, request):
         self.calls.append((len(samples), request))
-        segment = RecognisedSegment(id=0, seek=0, start=0.0, end=1.0,
-                                    text=f" {len(samples)} heard ", tokens=(),
-                                    temperature=0.0, avg_logprob=None, compression_ratio=0.0,
-                                    no_speech_prob=0.0, words=())
-        return type("R", (), {"segments": (segment,), "info": RecognisedInfo("en", 1.0)})()
+        return Recognition((segment(f" {len(samples)} heard "),))
 
 
 def test_it_decodes_everything_so_far_at_most_once_per_interval():

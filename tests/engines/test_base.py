@@ -55,6 +55,11 @@ class TestConfigIsChecked:
         with pytest.raises(ConfigError, match=f"option {next(iter(options))!r} must be"):
             ENGINES.get("vllm")().check_options(_model(**options))
 
+    def test_a_number_below_its_own_least_is_refused(self):
+        with pytest.raises(ConfigError, match=r"\(vllm\): kv_cpu_gib must be 0 or more, not -1"):
+            ENGINES.get("vllm")().check_options(_model(kv_cpu_gib=-1))
+        assert ENGINES.get("vllm")().check_options(_model(kv_cpu_gib=0)).kv_cpu_gib == 0
+
     def test_a_switch_takes_true_or_false_only(self):
         model = ServedModel(id="m", kind="image", mode="gpu",
                             options={"model": "x", "cpu_offload": "no"})

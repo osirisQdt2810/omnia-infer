@@ -1,5 +1,5 @@
-"""``SherpaOnnxRecogniser`` against a fake ``sherpa_onnx``: its two families' files, words from
-token times, confidence from token log probabilities, and long takes cut into pieces."""
+"""``SherpaOnnxRecogniser`` against a fake ``sherpa_onnx``: its two families' files, and what is
+heard in a piece."""
 
 from __future__ import annotations
 
@@ -9,13 +9,11 @@ import types
 from pathlib import Path
 
 import numpy
-import pytest
 
-from omnia_infer.engines.stt.backends.sherpa_onnx.worker import recogniser as sherpa
 from omnia_infer.engines.stt.backends.sherpa_onnx.worker.families import FAMILIES
 from omnia_infer.engines.stt.backends.sherpa_onnx.worker.recogniser import SherpaOnnxRecogniser
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
-from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from omnia_infer.engines.stt.worker.pieces.base import HeardPiece, HeardToken
 from omnia_infer.library.catalog.models import ModelCatalog
 from tests.engines.stt.recognisers import made
 
@@ -23,10 +21,6 @@ from tests.engines.stt.recognisers import made
 def _in_w(name: str) -> str:
     """``name`` in the fake model folder ``/w``, with this OS's separator."""
     return str(Path("/w") / name)
-
-
-REQUEST = RecognitionRequest(language="en", initial_prompt=None, word_timestamps=True,
-                             temperature=None, vad=True)
 
 
 class _Result:
@@ -108,44 +102,27 @@ def test_moonshine_loads_its_five_files_and_has_no_word_times(monkeypatch):
     assert not recogniser.word_timestamps
 
 
-def test_tokens_become_words_with_times_and_probabilities(monkeypatch):
-    result = _Result(" Serve the ball.", [" S", "er", "ve", " the", " ball", "."],
-                     [0.0, 0.08, 0.24, 0.4, 0.56, 0.72], [0.08, 0.16, 0.08, 0.16, 0.16, 0.08],
-                     [-0.1, -0.1, -0.1, 0.0, -0.2, 0.0])
+def _heard(monkeypatch, result) -> HeardPiece:
     fake = _FakeSherpa(monkeypatch, [_Result(), result])
     recogniser = _recogniser()
     recogniser.load()
-
-    recognition = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), REQUEST)
-
-    (segment,) = recognition.segments
-    assert segment.text == "Serve the ball."
-    assert [(w.word, w.start, round(w.end, 2)) for w in segment.words] == [
-        (" Serve", 0.0, 0.32), (" the", 0.4, 0.56), (" ball.", 0.56, 0.8)]
-    assert round(segment.words[0].probability, 3) == round(numpy.exp(-0.1), 3)
-    assert segment.avg_logprob == pytest.approx(-0.5 / 6)
-    assert recognition.info.language == "en" and fake.pieces[-1] == SAMPLE_RATE
+    piece = recogniser.hear(numpy.zeros(8000, numpy.float32))
+    assert fake.pieces == [SAMPLE_RATE, 8000]
+    return piece
 
 
-def test_no_log_probabilities_means_no_confidence_and_silence_no_segment(monkeypatch):
-    _FakeSherpa(monkeypatch, [_Result(), _Result("Surf", [" Sur", "f"]), _Result("")])
-    recogniser = _recogniser("moonshine")
-    recogniser.load()
-
-    (segment,) = recogniser.recognise(numpy.zeros(8000, numpy.float32), REQUEST).segments
-    assert (segment.avg_logprob, segment.words) == (None, ())
-    assert recogniser.recognise(numpy.zeros(8000, numpy.float32), REQUEST).segments == ()
+def test_a_piece_is_heard_with_the_times_of_its_tokens(monkeypatch):
+    assert _heard(monkeypatch, _Result(" Serve", [" S", "erve"], [0.0, 0.08], [0.08, 0.16],
+                                       [-0.1, -0.2])) == HeardPiece("Serve", (
+        HeardToken(" S", 0.0, 0.08, -0.1), HeardToken("erve", 0.08, 0.24, -0.2)))
 
 
-def test_a_long_take_is_decoded_in_pieces(monkeypatch):
-    fake = _FakeSherpa(monkeypatch)
-    monkeypatch.setattr(sherpa, "MAX_PIECE_SECONDS", 10.0)
-    recogniser = _recogniser("moonshine")
-    recogniser.load()
-
-    recogniser.recognise(numpy.ones(SAMPLE_RATE * 25, numpy.float32), REQUEST)
-
-    assert len(fake.pieces) == 1 + 3 and sum(fake.pieces[1:]) == SAMPLE_RATE * 25
+def test_what_it_leaves_out_is_not_made_up(monkeypatch):
+    """No times, no words; no durations, a token's usual one; no probabilities, no confidence."""
+    assert _heard(monkeypatch, _Result("Surf", ["Sur", "f"])) == HeardPiece("Surf")
+    assert _heard(monkeypatch, _Result("Surf", ["Surf"], [0.4])) == HeardPiece(
+        "Surf", (HeardToken("Surf", 0.4, 0.4 + 0.08),))
+    assert _heard(monkeypatch, _Result("")) == HeardPiece("")
 
 
 def test_every_model_of_the_catalog_is_of_a_family_it_knows():
@@ -155,6 +132,6 @@ def test_every_model_of_the_catalog_is_of_a_family_it_knows():
     assert said == set(FAMILIES)
 
 
-def test_it_takes_no_prompt_and_up_to_four_threads_unless_told():
-    assert not SherpaOnnxRecogniser.accepts_prompt
+def test_it_takes_short_pieces_no_prompt_and_up_to_four_threads_unless_told():
+    assert SherpaOnnxRecogniser.piece_seconds == 25.0 and not SherpaOnnxRecogniser.accepts_prompt
     assert made(SherpaOnnxRecogniser).threads == max(1, min(4, os.cpu_count() or 1))

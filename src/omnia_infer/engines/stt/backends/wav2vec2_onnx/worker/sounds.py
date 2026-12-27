@@ -74,7 +74,7 @@ class ReferenceSounds:
             fields["reference_phonemes"] = [
                 {"word": row.word, "phonemes": list(row.phonemes)}
                 for row in self.phonemizer.words(wanted.reference_text,
-                                                 found.info.language or "en")]
+                                                 wanted.language or "en")]
             if self.phonemizer.inventory != self.inventory:
                 fields["reference_inventory"] = self.phonemizer.inventory
         if wanted.response_format == "verbose_json":

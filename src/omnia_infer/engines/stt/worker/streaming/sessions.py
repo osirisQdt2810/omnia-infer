@@ -19,9 +19,10 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.base import Recognition
 from omnia_infer.engines.stt.worker.streaming.base import Streamer
 from omnia_infer.engines.stt.worker.streaming.redecode.streamer import RedecodeStreamer
-from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from omnia_infer.engines.stt.worker.transcription import VAD_MIN_SECONDS, RecognitionRequest
 from omnia_infer.engines.worker.live_sessions import LiveSession, LiveSessions
 from omnia_infer.engines.worker.server import RequestError
 
@@ -112,19 +113,14 @@ class StreamSessions(LiveSessions[_Stream]):
 
         self.feed(stream, form)
         self.close(stream)
-        audio = (numpy.concatenate(stream.chunks) if stream.chunks
-                 else numpy.zeros(0, dtype=numpy.float32))
-        seconds = len(audio) / SAMPLE_RATE
-        text, language = "", stream.language or ""
-        if len(audio):
+        seconds, found = stream.samples / SAMPLE_RATE, Recognition()
+        if stream.chunks:
+            request = RecognitionRequest(language=stream.language, temperature=0.0,
+                                         vad=seconds >= VAD_MIN_SECONDS)
             with self.decoding:
-                recognition = self.recogniser.recognise(audio, RecognitionRequest(
-                    language=stream.language, initial_prompt=None, word_timestamps=False,
-                    temperature=0.0, vad=seconds >= 1.5))
-            text = " ".join(t for t in (str(s.text).strip() for s in recognition.segments) if t)
-            language = getattr(recognition.info, "language", "") or language
-        return {"text": text, "language": language, "model": self.recogniser.model_id,
-                "audio_seconds": round(seconds, 3)}
+                found = self.recogniser.recognise(numpy.concatenate(stream.chunks), request)
+        return {"text": found.text, "language": found.language or stream.language or "",
+                "model": self.recogniser.model_id, "audio_seconds": round(seconds, 3)}
 
     def release(self, stream: _Stream) -> None:
         stream.streamer.close()

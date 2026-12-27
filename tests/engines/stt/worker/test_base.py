@@ -8,6 +8,7 @@ from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.stt.worker.audio import PcmDecoder
 from omnia_infer.engines.stt.worker.base import Recogniser, SpeechSettings
 from omnia_infer.engines.worker.run import worker_class
+from omnia_infer.engines.worker.server import RequestError
 from omnia_infer.library.catalog.models import ModelCatalog
 from tests.engines.stt.recognisers import FakeRecogniser
 
@@ -40,3 +41,9 @@ def test_a_model_of_one_language_speaks_it_whatever_is_asked(model_id, forced, a
 def test_audio_is_decoded_by_pyav_unless_an_engine_says_otherwise(monkeypatch):
     monkeypatch.setattr(PcmDecoder, "decode", staticmethod(lambda audio: ("pcm", audio)))
     assert Recogniser.decode(FakeRecogniser(), b"wav") == ("pcm", b"wav")
+
+
+def test_what_a_decoder_cannot_read_is_refused_and_says_why(monkeypatch):
+    monkeypatch.setattr(PcmDecoder, "decode", staticmethod(lambda audio: 1 / 0))
+    with pytest.raises(RequestError, match="not audio this server can decode: division by zero"):
+        Recogniser.decode(FakeRecogniser(), b"wav")

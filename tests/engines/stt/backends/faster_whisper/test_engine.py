@@ -36,7 +36,8 @@ def test_the_folders_its_plan_filled_are_on_the_library_path():
 
 @pytest.mark.parametrize("options, said", [
     ({"compute_type": "int4"}, "compute_type must be one of auto, int8"),
-    ({"beam_size": 0}, "beam_size 1 or more"), ({"cpu_threads": -1}, "cpu_threads must be 0")])
+    ({"beam_size": 0}, "beam_size must be 1 or more"),
+    ({"cpu_threads": -1}, "cpu_threads must be 0 or more")])
 def test_bad_options_reach_the_operator_as_a_config_error(options, said):
     with pytest.raises(ConfigError, match=said):
         _launch(**options)

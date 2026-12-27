@@ -50,6 +50,11 @@ class EngineOptions:
             )
         values = {name: self._value(where, name, known[name], value)
                   for name, value in model.options.items()}
+        for option in dataclasses.fields(self.options_type):
+            least = option.metadata.get("least")  # a number's own lower bound
+            if least is not None and values.get(option.name, least) < least:
+                raise ConfigError(f"{where}: {option.name} must be {least} or more, not "
+                                  f"{values[option.name]}")
         try:
             return self.options_type(**values)
         except (TypeError, ValueError) as exc:  # a required option missing; a bad combination

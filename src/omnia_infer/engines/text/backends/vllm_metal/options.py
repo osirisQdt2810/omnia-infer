@@ -21,7 +21,7 @@ class VllmMetalOptions:
     kv_cache_gib: float = KV_CACHE_GIB
     #: What one token takes in its KV cache, keys and values (the catalog's, from the model's
     #: shape); 0: unknown, and ``kv_cache_gib`` alone sizes it.
-    kv_bytes_per_token: int = 0
+    kv_bytes_per_token: int = dataclasses.field(default=0, metadata={"least": 0})
     extra_args: tuple[str, ...] = ()
     #: Set only for a catalog pick, never by hand (as vLLM's own ``offline``).
     offline: bool = False
@@ -29,9 +29,6 @@ class VllmMetalOptions:
     def __post_init__(self) -> None:
         if self.kv_cache_gib <= 0:
             raise ValueError(f"kv_cache_gib must be above 0, not {self.kv_cache_gib}")
-        if self.kv_bytes_per_token < 0:
-            raise ValueError(f"kv_bytes_per_token must be 0 or more, not "
-                             f"{self.kv_bytes_per_token}")
         if not 0 < self.gpu_memory_utilization <= 1:
             raise ValueError("gpu_memory_utilization must be above 0 and at most 1, not "
                              f"{self.gpu_memory_utilization}")

@@ -9,13 +9,12 @@ from typing import Any, ClassVar
 from omnia_infer import envs
 from omnia_infer.client.schemas.values import Kind
 from omnia_infer.engines.base import WorkerEngine
+from omnia_infer.engines.stt.options import SpeechToTextOptions
 
 
 class SpeechToTextEngine(WorkerEngine):
-    """Each has the options ``model`` (where its weights are) and ``language`` (the one a model
-    speaks, where it speaks one)."""
-
     kind: ClassVar[Kind] = Kind.STT
+    Options: ClassVar[type] = SpeechToTextOptions
 
     def weights_dir(self, model, env) -> Path:
         """The option ``model``: a folder under ``<models>/stt``, or an absolute path."""

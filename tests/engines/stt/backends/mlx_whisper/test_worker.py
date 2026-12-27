@@ -1,4 +1,4 @@
-"""``MlxRecogniser`` against a fake ``mlx_whisper``/``mlx.core``/``numpy`` (no MLX on CI)."""
+"""``MlxWhisperRecogniser`` against a fake ``mlx_whisper``/``mlx.core``/``numpy`` (no MLX on CI)."""
 
 from __future__ import annotations
 
@@ -8,19 +8,12 @@ import types
 
 import pytest
 
-from omnia_infer.engines.stt.backends.mlx_whisper.worker.recogniser import MlxRecogniser
+from omnia_infer.engines.stt.backends.mlx_whisper.worker.recogniser import MlxWhisperRecogniser
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
-from omnia_infer.engines.stt.worker.transcript_rows import RecognisedSegment
 from omnia_infer.engines.stt.worker.transcription import RecognitionRequest, ScoringRequest
 from tests.engines.stt.recognisers import made
 
 MIB = 1024 * 1024
-
-
-def _request(**overrides) -> RecognitionRequest:
-    fields = {"language": None, "initial_prompt": None, "word_timestamps": False,
-              "temperature": None, "vad": True}
-    return RecognitionRequest(**{**fields, **overrides})
 
 
 class _FakeMlx:
@@ -54,15 +47,16 @@ class _FakeMlx:
 
 class TestKwargs:
     def test_no_beam_size_and_no_vad_and_no_conditioning(self):
-        recogniser = made(MlxRecogniser)
-        options = recogniser.kwargs(_request(language="en", initial_prompt="Anki"))
+        recogniser = made(MlxWhisperRecogniser)
+        options = recogniser.kwargs(RecognitionRequest(language="en", initial_prompt="Anki"))
 
         assert options == {"path_or_hf_repo": str(recogniser.model_dir), "verbose": None,
                            "language": "en", "initial_prompt": "Anki",
                            "word_timestamps": False, "condition_on_previous_text": False}
 
     def test_words_skip_hallucinated_silence_and_a_temperature_is_passed_on(self):
-        options = made(MlxRecogniser).kwargs(_request(word_timestamps=True, temperature=0.2))
+        options = made(MlxWhisperRecogniser).kwargs(
+            RecognitionRequest(word_timestamps=True, temperature=0.2))
 
         assert options["hallucination_silence_threshold"] == 2.0
         assert options["temperature"] == 0.2
@@ -70,32 +64,31 @@ class TestKwargs:
 
 
 class TestRecognise:
-    def test_openai_whisper_s_dicts_become_segments_and_the_duration_is_the_samples(
-            self, monkeypatch):
+    def test_what_it_heard_and_in_which_language(self, monkeypatch):
         rows = [{"id": 0, "seek": 0, "start": 0.0, "end": 1.2, "text": " Paris.",
                  "tokens": [1, 2], "temperature": 0.0, "avg_logprob": -0.2,
                  "compression_ratio": 0.8, "no_speech_prob": 0.01}]
         fake = _FakeMlx(monkeypatch, {"text": " Paris.", "segments": rows, "language": "fr"})
 
-        recognition = made(MlxRecogniser).recognise([0.0] * (SAMPLE_RATE * 2), _request())
-        segments, info = recognition.segments, recognition.info
+        recognition = made(MlxWhisperRecogniser).recognise([0.0] * (SAMPLE_RATE * 2),
+                                                           RecognitionRequest())
 
-        assert segments == (RecognisedSegment.from_dict(rows[0]),)
-        assert (info.language, info.duration) == ("fr", 2.0)
+        assert recognition.segments == (MlxWhisperRecogniser.segment(rows[0]),)
+        assert recognition.language == "fr"
         assert fake.calls[0][1][0] == SAMPLE_RATE * 2
 
     def test_no_segments_is_an_empty_transcript(self, monkeypatch):
         _FakeMlx(monkeypatch, {"text": "", "segments": [], "language": "en"})
 
-        recognition = made(MlxRecogniser).recognise([0.0], _request())
+        recognition = made(MlxWhisperRecogniser).recognise([0.0], RecognitionRequest())
 
-        assert (recognition.segments, recognition.info.language) == ((), "en")
+        assert (recognition.segments, recognition.language) == ((), "en")
 
 
 class TestLoad:
     def test_the_cache_is_capped_then_it_warms_up_on_silence_with_words(self, monkeypatch):
         fake = _FakeMlx(monkeypatch, {"text": "", "segments": [], "language": "en"})
-        recogniser = made(MlxRecogniser, cache_limit_mib=128)
+        recogniser = made(MlxWhisperRecogniser, cache_limit_mib=128)
 
         recogniser.load()
 
@@ -187,7 +180,7 @@ class TestScore:
             self, monkeypatch):
         calls = self._install(monkeypatch)
 
-        recogniser = made(MlxRecogniser)
+        recogniser = made(MlxWhisperRecogniser)
         scores = recogniser.score([0.0], ScoringRequest(("ab",), "en"))
 
         assert scores.language == "en" and calls["embedded"] == (1, 3000, 80)
@@ -199,9 +192,10 @@ class TestScore:
 
     def test_without_a_language_a_multilingual_model_detects_it(self, monkeypatch):
         calls = self._install(monkeypatch)
-        scores = made(MlxRecogniser).score([0.0], ScoringRequest(("a",), None))
+        scores = made(MlxWhisperRecogniser).score([0.0], ScoringRequest(("a",), None))
         assert scores.language == "vi" and calls["tokenizer"][-1] == (True, "vi", "transcribe")
 
     def test_an_english_only_model_needs_no_detection(self, monkeypatch):
         self._install(monkeypatch, multilingual=False)
-        assert made(MlxRecogniser).score([0.0], ScoringRequest(("a",), None)).language == "en"
+        scores = made(MlxWhisperRecogniser).score([0.0], ScoringRequest(("a",), None))
+        assert scores.language == "en"

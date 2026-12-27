@@ -25,7 +25,7 @@ class VllmOptions:
     #: offline instead of re-resolving it through the hub on every launch.
     offline: bool = False
     #: What a launch leaves free beyond vLLM's share (``[engines.vllm] memory_margin_gib``).
-    memory_margin_gib: float = MARGIN_GIB
+    memory_margin_gib: float = dataclasses.field(default=MARGIN_GIB, metadata={"least": 0})
     #: GiB of the weights kept in system RAM (``--cpu-offload-gb``); set by placement's bounded
     #: offload, 0 otherwise.
     cpu_offload_gb: float = 0.0
@@ -35,17 +35,11 @@ class VllmOptions:
     kv_events: bool = False
     #: GiB of system RAM for a CPU tier of its KV cache (vLLM's native offloading,
     #: ``--kv-offloading-size``); 0: none. The launch says it as ``host_mib``.
-    kv_cpu_gib: float = 0.0
+    kv_cpu_gib: float = dataclasses.field(default=0.0, metadata={"least": 0})
     #: With ``kv_events``: the routing process tokenises this model's prompts itself, with its
     #: own tokenizer and template (D31; the ``[kv]`` extra); False leaves it to the engine's
     #: ``/tokenize`` (0.18's way). The launch is the same either way.
     local_tokenizer: bool = True
-
-    def __post_init__(self) -> None:
-        if self.kv_cpu_gib < 0:
-            raise ValueError(f"kv_cpu_gib must be 0 or more, not {self.kv_cpu_gib}")
-        if self.memory_margin_gib < 0:
-            raise ValueError(f"memory_margin_gib must be 0 or more, not {self.memory_margin_gib}")
 
     @property
     def margin_mib(self) -> int:

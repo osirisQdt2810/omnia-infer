@@ -12,8 +12,8 @@ from omnia_infer.engines.stt.backends.faster_whisper.worker.recogniser import (
     SPEECH_THRESHOLD,
     FasterWhisperRecogniser,
 )
-from omnia_infer.engines.stt.worker.base import Recognition
 from omnia_infer.engines.stt.worker.transcription import RecognitionRequest, ScoringRequest
+from omnia_infer.engines.worker.server import RequestError
 from tests.engines.stt.recognisers import made
 
 
@@ -24,15 +24,14 @@ class TestFasterWhisperRecogniser:
         class _Model:
             def transcribe(self, samples, **options):
                 calls.append(options)
-                return iter(["segment"]), "info"
+                return iter(()), types.SimpleNamespace(language="en")
 
         recogniser = made(FasterWhisperRecogniser, beam_size=3)
         recogniser._model = _Model()
         recognition = recogniser.recognise([0.0], RecognitionRequest(
-            language="en", initial_prompt=None, word_timestamps=True, temperature=None,
-            vad=True))
+            language="en", word_timestamps=True, vad=True))
 
-        assert recognition == Recognition(("segment",), "info")
+        assert (recognition.segments, recognition.language) == ((), "en")
         assert calls == [{"beam_size": 3, "word_timestamps": True, "language": "en",
                           "initial_prompt": None, "vad_filter": True,
                           "vad_parameters": {"threshold": SPEECH_THRESHOLD}}]
@@ -43,13 +42,11 @@ class TestFasterWhisperRecogniser:
         class _Model:
             def transcribe(self, samples, **options):
                 calls.append(options)
-                return iter(()), "info"
+                return iter(()), types.SimpleNamespace(language="en")
 
         recogniser = made(FasterWhisperRecogniser)
         recogniser._model = _Model()
-        recogniser.recognise([0.0], RecognitionRequest(
-            language="en", initial_prompt=None, word_timestamps=False, temperature=0.0,
-            vad=False))
+        recogniser.recognise([0.0], RecognitionRequest(language="en", temperature=0.0))
 
         assert calls[0]["vad_filter"] is False and "vad_parameters" not in calls[0]
 
@@ -78,6 +75,20 @@ class TestFasterWhisperRecogniser:
         assert recogniser.describe() == "cuda, float16"
         assert loaded == [(str(recogniser.model_dir), {
             "device": "cuda", "compute_type": "float16", "cpu_threads": 4})]
+
+
+    def test_its_library_decodes_the_audio_and_what_it_cannot_is_refused(self, monkeypatch):
+        def decode_audio(file, sampling_rate):
+            if file.read() == b"junk":
+                raise ValueError("Invalid data")
+            return ("samples", sampling_rate)
+
+        monkeypatch.setitem(sys.modules, "faster_whisper",
+                            types.SimpleNamespace(decode_audio=decode_audio))
+        recogniser = made(FasterWhisperRecogniser)
+        assert recogniser.decode(b"wav") == ("samples", 16000)
+        with pytest.raises(RequestError, match="can decode: Invalid data"):
+            recogniser.decode(b"junk")
 
 
 class TestScore:
