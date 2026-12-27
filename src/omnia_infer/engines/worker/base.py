@@ -13,7 +13,7 @@ import dataclasses
 from pathlib import Path
 from typing import Any, ClassVar
 
-from omnia_infer.engines.worker.server import WorkerApp
+from omnia_infer.engines.worker.server import Front
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,7 +44,7 @@ class EngineWorker(abc.ABC):
         """Load the model and warm it up, once, off the serving thread."""
 
     @abc.abstractmethod
-    def front(self) -> WorkerApp:
+    def front(self) -> Front:
         """The routes this process answers: its kind's, never an engine's own."""
 
     def describe(self) -> str:

@@ -1,10 +1,11 @@
-"""The stdlib HTTP front every engine-side worker shares, and what its ``main()`` takes.
+"""The stdlib HTTP side every engine-side worker shares, and what its ``main()`` takes.
 
     WorkerArgs     the host/port/idle-exit flags every worker takes
     RequestError   a request a worker refuses (bad input); answered 400 with the message
-    WorkerApp      the Protocol :class:`WorkerServer` routes a request to
+    Front          one kind's routes: what each asks of the worker, and its reply
     Activity       when the worker last finished a request (idle exit)
-    WorkerServer   ``/health``, routes, idle exit, exit with its parent (POSIX)
+    WorkerServer   ``/health``, a :class:`Front`'s routes once the model has loaded, idle exit,
+                   exit with its parent (POSIX)
     retitle()      a neutral process title on a shared box (``setproctitle``, where installed)
 
 ENGINE-SIDE code runs inside an engine's own venv, which has none of the gateway's own
@@ -19,6 +20,7 @@ line to rewrite, and the package is not installed there, so the engine then runs
 
 from __future__ import annotations
 
+import abc
 import argparse
 import dataclasses
 import json
@@ -26,7 +28,11 @@ import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
+
+if TYPE_CHECKING:
+    from omnia_infer.core.multipart_form import MultipartForm
+    from omnia_infer.engines.worker.base import EngineWorker
 
 try:
     from setproctitle import setproctitle
@@ -61,16 +67,62 @@ class RequestError(ValueError):
     """A request this worker refuses (bad input); answered 400 with the message."""
 
 
-class WorkerApp(Protocol):
-    """What :class:`WorkerServer` routes a request to."""
+#: What a request is answered with: a status, a body, its content type.
+Reply = tuple[int, bytes, str]
+
+
+class Front(abc.ABC):
+    """One kind's HTTP side over its worker: a table of its routes, and a method for each. A
+    method refuses a request with :class:`RequestError`; anything else it raises is a 500."""
+
+    def __init__(self, worker: EngineWorker) -> None:
+        self.worker = worker
+
+    @abc.abstractmethod
+    def routes(self) -> Mapping[str, Callable[[Mapping[str, str], bytes], Reply]]:
+        """``"POST /v1/..."`` -> the method that answers it, given the headers and the body."""
 
     def ready(self) -> bool:
-        """Whether ``/health`` should answer 200 (the model has finished loading)."""
+        """Whether the model has loaded: no route is asked before."""
+        return self.worker.loaded
 
-    def handle(self, method: str, path: str, headers: dict, body: bytes
-              ) -> tuple[int, bytes, str]:
-        """``(status, body, content_type)`` for one request; never raises (caught by the
-        handler's own boundary, which turns an uncaught exception into a 500)."""
+    def handle(self, method: str, path: str, headers: Mapping[str, str], body: bytes) -> Reply:
+        answer = self.routes().get(f"{method} {path.rstrip('/')}")
+        if answer is None:
+            raise RequestError(f"no route for {method} {path}")
+        return answer(headers, body)
+
+    @staticmethod
+    def json_object(body: bytes) -> dict[str, Any]:
+        """The JSON object a request sent (none: an empty one)."""
+        try:
+            sent = json.loads(body or b"{}")
+        except ValueError as exc:
+            raise RequestError("the request body must be JSON") from exc
+        if not isinstance(sent, dict):
+            raise RequestError("the request body must be a JSON object")
+        return sent
+
+    @staticmethod
+    def form(headers: Mapping[str, str], body: bytes) -> "MultipartForm":
+        """The multipart form a request sent. The gateway forwards a header's name in the case
+        its client wrote it in."""
+        # Here, so that an engine that is sent JSON starts without the form's parser.
+        from omnia_infer.core.multipart_form import FormError, MultipartForm
+
+        content_type = next((v for k, v in headers.items() if k.lower() == "content-type"), "")
+        try:
+            return MultipartForm.parse(content_type, body)
+        except FormError as exc:
+            raise RequestError(str(exc)) from exc
+
+
+def as_json(payload: Any, status: int = 200) -> Reply:
+    return status, json.dumps(payload).encode("utf-8"), "application/json"
+
+
+def _refusal(status: int, message: str) -> Reply:
+    return as_json({"error": {"message": message}}, status)
 
 
 class Activity:
@@ -97,11 +149,7 @@ class Activity:
             return 0.0 if self._busy else self._clock() - self._last
 
 
-def _error(message: str) -> dict:
-    return {"error": {"message": message}}
-
-
-def _make_handler(app: WorkerApp, activity: Activity) -> type[BaseHTTPRequestHandler]:
+def _make_handler(front: Front, activity: Activity) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         #: A client that stalls mid-body must not wedge the worker (and pin the idle timer at
         #: zero) forever.
@@ -109,29 +157,30 @@ def _make_handler(app: WorkerApp, activity: Activity) -> type[BaseHTTPRequestHan
 
         def _reply(self, method: str) -> None:
             if self.path.rstrip("/") == "/health":
-                status, payload = (200, {"ok": True}) if app.ready() else (503, _error(
-                    "the model is still loading"))
-                self._send(status, json.dumps(payload).encode("utf-8"), "application/json")
+                self._send(*(as_json({"ok": True}) if front.ready() else self._loading()))
                 return
             length = self._content_length()
             if length is None:
-                self._send(411, json.dumps(_error("a Content-Length header is required"))
-                           .encode("utf-8"), "application/json")
+                self._send(*_refusal(411, "a Content-Length header is required"))
                 return
             body = self.rfile.read(length) if method == "POST" else b""
             with activity:
-                try:
-                    status, payload, content_type = app.handle(
-                        method, self.path.split("?", 1)[0], dict(self.headers), body)
-                except RequestError as exc:
-                    status = 400
-                    payload = json.dumps(_error(str(exc))).encode("utf-8")
-                    content_type = "application/json"
-                except Exception as exc:  # noqa: BLE001 - boundary: one clear message, no trace
-                    status = 500
-                    payload = json.dumps(_error(f"{type(exc).__name__}: {exc}")).encode("utf-8")
-                    content_type = "application/json"
-            self._send(status, payload, content_type)
+                reply = self._answer(method, body)
+            self._send(*reply)
+
+        def _answer(self, method: str, body: bytes) -> Reply:
+            if not front.ready():
+                return self._loading()
+            try:
+                return front.handle(method, self.path.split("?", 1)[0], dict(self.headers), body)
+            except RequestError as exc:
+                return _refusal(400, str(exc))
+            except Exception as exc:  # noqa: BLE001 - boundary: one clear message, no trace
+                return _refusal(500, f"{type(exc).__name__}: {exc}")
+
+        @staticmethod
+        def _loading() -> Reply:
+            return _refusal(503, "the model is still loading")
 
         def _content_length(self) -> Optional[int]:
             try:
@@ -196,11 +245,11 @@ def exit_when_idle(activity: Activity, seconds: float,
 
 
 class WorkerServer:
-    """Serves ``app`` until its parent is gone (POSIX; on Windows the parent's job object ends
+    """Serves ``front`` until its parent is gone (POSIX; on Windows the parent's job object ends
     it), the idle timeout passes, or the process is killed."""
 
-    def __init__(self, app: WorkerApp, args: WorkerArgs) -> None:
-        self.app = app
+    def __init__(self, front: Front, args: WorkerArgs) -> None:
+        self.front = front
         self.args = args
         self.activity = Activity()
 
@@ -210,7 +259,7 @@ class WorkerServer:
         if self.args.idle_exit_seconds > 0:
             exit_when_idle(self.activity, self.args.idle_exit_seconds)
         server = ThreadingHTTPServer((self.args.host, self.args.port),
-                                     _make_handler(self.app, self.activity))
+                                     _make_handler(self.front, self.activity))
         try:
             server.serve_forever()
         finally:

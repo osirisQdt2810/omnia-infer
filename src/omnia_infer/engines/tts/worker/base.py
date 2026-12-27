@@ -6,7 +6,7 @@ import abc
 from typing import ClassVar
 
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import WorkerApp
+from omnia_infer.engines.worker.server import Front
 
 
 class Synthesizer(EngineWorker):
@@ -28,7 +28,7 @@ class Synthesizer(EngineWorker):
             RequestError: an unknown voice, or nothing to speak.
         """
 
-    def front(self) -> WorkerApp:
+    def front(self) -> Front:
         from omnia_infer.engines.tts.worker.front import SpeechFront
 
         return SpeechFront(self)

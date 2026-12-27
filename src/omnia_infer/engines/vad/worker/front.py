@@ -2,34 +2,20 @@
 
 from __future__ import annotations
 
-import json
+from typing import Mapping
 
-from omnia_infer.core.multipart_form import FormError, MultipartForm
+from omnia_infer.engines.vad.worker.base import VoiceDetector
 from omnia_infer.engines.vad.worker.sessions import ActivitySessions
-from omnia_infer.engines.worker.server import RequestError
-
-#: The one route the worker answers.
-ROUTE = "/v1/audio/activity"
+from omnia_infer.engines.worker.server import Front, Reply, as_json
 
 
-class ActivityFront:
-    """The worker's HTTP front: ``POST /v1/audio/activity`` to the :class:`ActivitySessions`."""
+class ActivityFront(Front):
+    def __init__(self, worker: VoiceDetector) -> None:
+        super().__init__(worker)
+        self.sessions = ActivitySessions(worker.model_id, worker)
 
-    def __init__(self, sessions: ActivitySessions) -> None:
-        self.sessions = sessions
+    def routes(self):
+        return {"POST /v1/audio/activity": self.activity}
 
-    def ready(self) -> bool:
-        return self.sessions.detector.loaded
-
-    def handle(self, method: str, path: str, headers: dict, body: bytes
-              ) -> tuple[int, bytes, str]:
-        if method != "POST" or path.rstrip("/") != ROUTE:
-            raise RequestError(f"no route for {method} {path}")
-        if not self.ready():
-            raise RequestError("the voice-activity model is still loading")
-        content_type = next((v for k, v in headers.items() if k.lower() == "content-type"), "")
-        try:
-            reply = self.sessions.handle(MultipartForm.parse(content_type, body))
-        except FormError as exc:
-            raise RequestError(str(exc)) from exc
-        return 200, json.dumps(reply).encode("utf-8"), "application/json"
+    def activity(self, headers: Mapping[str, str], body: bytes) -> Reply:
+        return as_json(self.sessions.handle(self.form(headers, body)))
