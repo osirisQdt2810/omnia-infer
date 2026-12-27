@@ -75,7 +75,7 @@ class TextEngine(Engine):
 
     def fitted(self, model: "ServedModel", budget_mib: int) -> "ServedModel":
         """``model`` as it fits in ``budget_mib`` of the machine's memory: unchanged unless an
-        engine can serve a shorter window instead of failing to start (vllm-metal)."""
+        engine can serve a shorter window instead of failing to start."""
         return model
 
     def local_tokenizer(self, model: "ServedModel") -> str:

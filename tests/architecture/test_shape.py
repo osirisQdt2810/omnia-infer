@@ -4,14 +4,17 @@
         fewer: a new box, or a new part of one, is a decision, so it is made here first
     H2  an engine is a folder ``engines/<kind>/backends/<engine>/`` with an ``engine.py``; the
         folder's name is the engine's registered name, and the kind is one the client knows
-    H3  nothing of an engine lies outside its folder: no module elsewhere is named after one
-    H4  an engine never imports another one (:data:`EXTENDS` names the one that builds on another)
+    H3  nothing of an engine lies outside its folder: no module elsewhere is named after one, and
+        no file that engines share spells an engine's name (:data:`SOFTWARE`: what two engines run)
+    H4  an engine never imports another one: what two share, they extend
 
 Every check is a function over a :class:`~tests.architecture.source_tree.SourceTree`; each is run
 once on the real tree and once on a synthetic tree with a planted violation, which it must report.
 """
 
 from __future__ import annotations
+
+import re
 
 import pytest
 
@@ -33,10 +36,9 @@ SHAPE: dict[str, frozenset[str]] = {
     "core": frozenset({"contracts", "devices", "home", "kv_keys", "process", "telemetry"}),
     "bootstrap": frozenset({"commands", "shapes"}),
 }
-#: H3: modules that carry an engine's name outside its folder, and why.
-NAMED_ELSEWHERE: dict[str, str] = {}
-#: H4: an engine that is another one with a difference, and which.
-EXTENDS = {"vllm_metal": "vllm"}
+#: H3: what several engines run, and an engine is called after: its name where they share it.
+SOFTWARE = {"engines/text/vllm_server/": "vllm", "engines/text/__init__.py": "vllm",
+            "engines/worker/runtimes/": "mlx"}
 
 
 # --- H1 ----------------------------------------------------------------------------------------
@@ -68,10 +70,21 @@ def folders_without_an_engine(tree: SourceTree) -> list[str]:
 
 # --- H3 ----------------------------------------------------------------------------------------
 def engines_named_elsewhere(tree: SourceTree) -> list[str]:
-    names = set(engine_folders(tree))
-    return [f"{m.rel.as_posix()}: named after the engine {m.name}, outside its folder"
-            for m in tree.modules
-            if m.name in names and m.rel.as_posix() not in NAMED_ELSEWHERE]
+    names = sorted(engine_folders(tree))
+    bad = [f"{m.rel.as_posix()}: named after the engine {m.name}, outside its folder"
+           for m in tree.modules if m.name in names]
+    for module in tree.modules:
+        rel = module.rel.as_posix()
+        if module.parts[0] != "engines" or module.parts[2:3] == ("backends",):
+            continue
+        text = module.path.read_text(encoding="utf-8")
+        for name in names:  # faster_whisper, also as faster-whisper; llamacpp, also as llama.cpp
+            spelled = "[-_. ]?".join(re.escape(part) for part in name.split("_")).replace(
+                "llamacpp", r"llama\.?cpp")
+            if re.search(rf"(?<![a-z0-9]){spelled}(?![a-z0-9])", text, re.I) and not any(
+                    rel.startswith(place) and name == run for place, run in SOFTWARE.items()):
+                bad.append(f"{rel}: speaks of the engine {name}: what it says belongs there")
+    return bad
 
 
 # --- H4 ----------------------------------------------------------------------------------------
@@ -84,7 +97,7 @@ def engines_in_engines(tree: SourceTree) -> list[str]:
         for target in module.omnia_imports():
             parts = target.split(".")
             if len(parts) > 4 and parts[1] == "engines" and parts[3] == "backends" \
-                    and parts[4] not in (own, EXTENDS.get(own)):
+                    and parts[4] != own:
                 bad.append(f"{module.rel.as_posix()}: {own} imports the engine {parts[4]}")
     return sorted(set(bad))
 
@@ -119,19 +132,17 @@ _VIOLATIONS = {
     "H3": {"__init__.py": "", "engines/__init__.py": "", "engines/tts/__init__.py": "",
            "engines/tts/backends/__init__.py": "", "engines/tts/backends/piper/__init__.py": "",
            "engines/tts/backends/piper/engine.py": "",
+           "engines/tts/base.py": '"""As Piper does."""\n', "engines/tts/pipe.py": "PIPERS = 2\n",
            "gateway/__init__.py": "", "gateway/piper.py": ""},
     "H4": {"__init__.py": "", "engines/__init__.py": "", "engines/text/__init__.py": "",
            "engines/text/backends/__init__.py": "",
            "engines/text/backends/vllm/__init__.py": "",
            "engines/text/backends/vllm/engine.py": "",
-           "engines/text/backends/vllm_metal/__init__.py": "",
-           "engines/text/backends/vllm_metal/engine.py":
-               "from omnia_infer.engines.text.backends.vllm.engine import VllmEngine\n",
            "engines/text/backends/mlx/__init__.py": "",
            "engines/text/backends/mlx/engine.py":
                "from omnia_infer.engines.text.backends.vllm.engine import VllmOptions\n"},
 }
-_EXPECTED_HITS = {"H1": 2, "H2": 1, "H3": 1, "H4": 1}
+_EXPECTED_HITS = {"H1": 2, "H2": 1, "H3": 2, "H4": 1}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

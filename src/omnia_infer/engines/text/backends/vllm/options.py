@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 import math
 
+from omnia_infer.engines.text.vllm_server.options import VllmServerOptions
+
 #: What a launch leaves free on its device beyond vLLM's own share, unless configured: the CUDA
 #: context, and whatever another process allocates between the probe's reading and vLLM's own
 #: check.
@@ -12,18 +14,10 @@ MARGIN_GIB = 2.0
 
 
 @dataclasses.dataclass(frozen=True)
-class VllmOptions:
-    #: A catalog pick's local weights directory (``catalog_options``, below) or a hand config's
-    #: own HF repo id (self-fetched by vLLM, unmanaged, §7).
-    model: str
-    #: vLLM PREALLOCATES this share of the card; keep headroom on a shared GPU.
-    gpu_memory_utilization: float = 0.9
-    max_model_len: int = 4096
-    extra_args: tuple[str, ...] = ()
-    #: Set only by ``WorkerPoolFactory`` for a catalog pick, never by hand (``catalog_options``):
-    #: ``model`` is already the weights ``FetchWeightsStep`` wrote, so the worker is forced
-    #: offline instead of re-resolving it through the hub on every launch.
-    offline: bool = False
+class VllmOptions(VllmServerOptions):
+    """On CUDA vLLM PREALLOCATES ``gpu_memory_utilization`` of the card: keep headroom on a shared
+    one."""
+
     #: What a launch leaves free beyond vLLM's share (``[engines.vllm] memory_margin_gib``).
     memory_margin_gib: float = dataclasses.field(default=MARGIN_GIB, metadata={"least": 0})
     #: GiB of the weights kept in system RAM (``--cpu-offload-gb``); set by placement's bounded

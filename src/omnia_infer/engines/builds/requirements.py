@@ -3,7 +3,7 @@
     engine_folder()     an engine's name -> its folder, where its locks are too
     Requirement         the ABC: ``size_mib``, ``describe()``
     PipLockRequirement  a hashed lock file for (engine, platform, accelerator)
-    BinaryRequirement   a pinned archive (a llama.cpp build)
+    BinaryRequirement   a pinned archive with a server program in it
     GpuLibsRequirement  cuBLAS/cudart wheels (CUDA only), shared by every CUDA engine
     PythonRequirement   the interpreter range the env needs
     InstallPlan         an ordered tuple of Requirements, and its total size
@@ -80,8 +80,7 @@ class PipLockRequirement(Requirement):
 
 @dataclasses.dataclass(frozen=True)
 class BinaryRequirement(Requirement):
-    """One pinned archive (URL, size, SHA-256) unpacked into the engine's own folder — 0.5's
-    ``LlamaCppBuild`` (``managed/pins/builds.py``), carried here as a value."""
+    """One pinned archive (URL, size, SHA-256) unpacked into the engine's own folder."""
 
     url: str
     sha256: str
@@ -119,7 +118,7 @@ class GpuLibsRequirement(Requirement):
 @dataclasses.dataclass(frozen=True)
 class PythonRequirement(Requirement):
     minimum: tuple[int, int]
-    #: Exclusive upper bound; None for "any newer 3.x" (kokoro needs ``< (3, 13)``).
+    #: Exclusive upper bound; None for "any newer 3.x".
     maximum: Optional[tuple[int, int]] = None
 
     @property

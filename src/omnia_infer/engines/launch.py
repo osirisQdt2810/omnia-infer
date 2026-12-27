@@ -29,9 +29,9 @@ class ServedModel:
     mode: str
     #: Device memory it needs in this mode (0 on the CPU): from the resolved variant's ``fit``.
     required_mib: int = 0
-    #: A text model's context size (llama.cpp's ``-c``); 0 for a kind that has none.
+    #: A text model's context size; 0 for a kind that has none.
     ctx_size: int = 0
-    #: Requests a text model serves at once (llama.cpp's ``-np``); 0 leaves it to the engine.
+    #: Requests a text model serves at once; 0 leaves it to the engine.
     parallel: int = 0
     #: How its KV cache is stored (``f16``, ``q8_0``, ``q4_0``); "" for the engine's default.
     kv_cache_type: str = ""

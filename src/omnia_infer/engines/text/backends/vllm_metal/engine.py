@@ -8,14 +8,14 @@ so a catalog variant shares the MLX variant's weights (one download for both). W
 ``mlx_lm.server`` is continuous batching: the gateway admits up to ``--max-num-seqs`` at once,
 exactly as for vLLM on Linux (0.10).
 
-It is :class:`~omnia_infer.engines.text.backends.vllm.engine.VllmEngine` minus what only CUDA has:
-no KV events (it publishes none in 1.1), no CPU tier of the KV cache, no offloaded weights, no fp8
-KV cache. The Mac has one pool of memory for every model, so its KV cache is sized, not shared
-out: ``--kv-cache-memory-bytes`` is ``kv_cache_gib`` (the catalog variant's own, else
-``KV_CACHE_GIB``, in ``options.py``), or one whole window when that is more (vLLM refuses to start
-a cache smaller than one request's window, and an operator's ``[context] ctx_size`` may ask for
-one). A window is counted as vLLM counts it, in whole blocks of :data:`KV_BLOCK_TOKENS` tokens
-(``kv_bytes_per_token``, the variant's, a token), plus the null block its pool holds back, plus
+What only CUDA has it does without: KV events (it publishes none in 1.1), a CPU tier of the KV
+cache, offloaded weights, an fp8 KV cache. The Mac has one pool of memory for every model, so its
+KV cache is sized, not shared out: ``--kv-cache-memory-bytes`` is ``kv_cache_gib`` (the catalog
+variant's own, else ``KV_CACHE_GIB``, in ``options.py``), or one whole window when that is more
+(vLLM refuses to start a cache smaller than one request's window, and an operator's ``[context]
+ctx_size`` may ask for one). A window is counted as vLLM counts it, in whole blocks of
+:data:`KV_BLOCK_TOKENS` tokens (``kv_bytes_per_token``, the variant's, a token), plus the null
+block its pool holds back, plus
 :data:`KV_HEADROOM_PCT` percent: a cache of exactly ``kv_bytes_per_token x --max-model-len`` was
 refused at 32768 tokens (1.1.0). A launch holds the weights plus that: what the variant's ``fit``
 declares, adjusted by :meth:`VllmMetalEngine.kv_cache_mib` for a larger window, and what placement
@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Mode
@@ -38,8 +37,8 @@ from omnia_infer.core.devices.compatibility.checks import MacOsAtLeast
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.engines.text.backends.vllm_metal.options import VllmMetalOptions
+from omnia_infer.engines.text.vllm_server.base import VllmServerEngine
 
 if TYPE_CHECKING:
     from omnia_infer.core.devices import Device
@@ -51,13 +50,10 @@ KV_BLOCK_TOKENS = 16
 #: Headroom over one window's blocks and the null block, in percent of them: room for what vLLM
 #: or vllm-metal round up beyond the blocks themselves.
 KV_HEADROOM_PCT = 2
-#: ``--max-num-seqs`` unless ``parallel`` or its arguments say: a Mac serves a few people at
-#: most, and a KV cache of a GiB or two holds no more than this many requests of any length.
-DEFAULT_MAX_NUM_SEQS = 16
 
 
 @register_engine("vllm_metal")
-class VllmMetalEngine(VllmEngine):
+class VllmMetalEngine(VllmServerEngine):
     label: ClassVar[str] = "vLLM (Metal)"
     Options = VllmMetalOptions
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
@@ -66,28 +62,21 @@ class VllmMetalEngine(VllmEngine):
                              pattern=PlatformPattern("macos", "arm64", "metal"),
                              needs=(MacOsAtLeast("15.0"),)),
     )
-    default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS
+    #: A Mac serves a few people at most, and a KV cache of a GiB or two holds no more than this
+    #: many requests of any length.
+    default_max_num_seqs: ClassVar[int] = 16
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
-        options = self.check_options(model)
-        # ``python -m``, never the ``vllm`` console script (its shebang names the staging venv).
-        argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
-                "--host", "127.0.0.1", "--port", str(port), "--served-model-name", model.id,
-                "--max-model-len", str(self.context_tokens(model)),
-                "--max-num-seqs", str(self.sequence_limit(model)),
-                "--gpu-memory-utilization", str(options.gpu_memory_utilization),
-                "--kv-cache-memory-bytes", str(self.kv_cache_bytes(model)),
-                *model.server_args, *options.extra_args)
+        argv = self.command(
+            model, env, port,
+            "--gpu-memory-utilization", str(self.check_options(model).gpu_memory_utilization),
+            "--kv-cache-memory-bytes", str(self.kv_cache_bytes(model)))
         # Its KV commit probe makes 512 MiB resident at start and refuses the explicit budget if
         # the Mac compresses or pages anything meanwhile: on a desktop where other programs run,
         # that refused one start in three in testing. The budget is already placed (D19).
-        launch_env = {"VLLM_METAL_KV_COMMIT_PROBE": "0"}
-        if options.offline:
-            launch_env["HF_HUB_CACHE"] = str(env.model_cache / "huggingface" / "hub")
-            launch_env["HF_HUB_OFFLINE"] = "1"
-            launch_env["TRANSFORMERS_OFFLINE"] = "1"
-        return WorkerLaunch(argv=argv, env=launch_env)
+        return WorkerLaunch(argv=argv, env={"VLLM_METAL_KV_COMMIT_PROBE": "0",
+                                            **self.hub_env(model, env)})
 
     def kv_cache_bytes(self, model: "ServedModel") -> int:
         """``--kv-cache-memory-bytes``: ``kv_cache_gib``, or one whole window when larger."""
@@ -146,22 +135,7 @@ class VllmMetalEngine(VllmEngine):
             return None
         return math.ceil(self.kv_cache_bytes(model) / 1024 ** 2)
 
-    def can_offload(self, model: "ServedModel") -> bool:
-        return False
-
-    def publishes_kv_events(self, model: "ServedModel") -> bool:
-        return False
-
     def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
         """ctx_size and parallel; its KV cache is always f16, so another kv_cache_type (one meant
         for llama.cpp or vLLM) is not used."""
         return ("kv_cache_type",) if settings.kv_cache_type not in ("", "f16") else ()
-
-    def catalog_options(self, variant, mode, weights_dir) -> dict:
-        """A catalog pick's folder: MLX's export sits in a folder of the model's own (``mlx/``),
-        shared with the MLX variant."""
-        assets = getattr(variant, "assets", ())
-        if not assets:
-            return {}
-        return {"model": str(weights_dir / PurePosixPath(assets[0].path).parent),
-                "offline": True}

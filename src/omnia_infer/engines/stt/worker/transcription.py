@@ -182,7 +182,7 @@ class Transcriber:
             language=self.recogniser.language_for(form.get("language")),
             initial_prompt=(form.get("prompt") or None) if self.recogniser.accepts_prompt
             else None, word_timestamps=words, temperature=temperature,
-            # Silero VAD drops very short speech: a one-letter answer would come back empty.
+            # A detector drops very short speech: a one-letter answer would come back empty.
             vad=seconds >= VAD_MIN_SECONDS)
 
     def _scoring_request(self, form: MultipartForm) -> ScoringRequest:

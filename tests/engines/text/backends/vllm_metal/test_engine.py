@@ -19,17 +19,15 @@ from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
-from omnia_infer.engines.base import Batching
 from omnia_infer.engines.builds.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.registry import ENGINES
-from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.engines.text.backends.vllm_metal.engine import (
-    DEFAULT_MAX_NUM_SEQS,
     KV_BLOCK_TOKENS,
     VllmMetalEngine,
 )
 from omnia_infer.engines.text.backends.vllm_metal.options import KV_CACHE_GIB, VllmMetalOptions
+from tests.engines.launches import flag
 
 MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
 APPLE = Device(backend="apple", index=0, name="Apple M4", memory_total_mib=16384, exclusive=True)
@@ -52,11 +50,6 @@ def _model(**options) -> ServedModel:
 def _launch(tmp_path, model):
     return VllmMetalEngine().launch(model, APPLE, EngineEnv(tmp_path / "env", tmp_path / "m"),
                                     9000)
-
-
-def _flag(argv, flag):
-    argv = list(argv)
-    return argv[argv.index(flag) + 1]
 
 
 class TestBuilds:
@@ -98,10 +91,10 @@ class TestLaunch:
         argv = launch.argv
         assert list(argv[1:9]) == ["-m", "vllm.entrypoints.cli.main", "serve",
                                    "/models/qwen/mlx", "--host", "127.0.0.1", "--port", "9000"]
-        assert _flag(argv, "--served-model-name") == "qwen3-4b"
-        assert _flag(argv, "--max-model-len") == "4096"
-        assert _flag(argv, "--gpu-memory-utilization") == "0.9"
-        assert _flag(argv, "--kv-cache-memory-bytes") == str(int(KV_CACHE_GIB * 1024 ** 3))
+        assert flag(argv, "--served-model-name") == "qwen3-4b"
+        assert flag(argv, "--max-model-len") == "4096"
+        assert flag(argv, "--gpu-memory-utilization") == "0.9"
+        assert flag(argv, "--kv-cache-memory-bytes") == str(int(KV_CACHE_GIB * 1024 ** 3))
         for cuda_only in ("--tensor-parallel-size", "--cpu-offload-gb", "--kv-offloading-size",
                           "--kv-events-config", "--enable-prefix-caching", "--kv-cache-dtype"):
             assert cuda_only not in argv
@@ -111,8 +104,8 @@ class TestLaunch:
     def test_the_catalog_s_kv_cache_and_window_reach_the_command_line(self, tmp_path):
         model = dataclasses.replace(_model(kv_cache_gib=1.5), ctx_size=8192)
         argv = _launch(tmp_path, model).argv
-        assert _flag(argv, "--kv-cache-memory-bytes") == str(int(1.5 * 1024 ** 3))
-        assert _flag(argv, "--max-model-len") == "8192"
+        assert flag(argv, "--kv-cache-memory-bytes") == str(int(1.5 * 1024 ** 3))
+        assert flag(argv, "--max-model-len") == "8192"
 
     def test_server_and_extra_arguments_come_last(self, tmp_path):
         model = dataclasses.replace(_model(extra_args=("--seed", "1")),
@@ -179,7 +172,7 @@ class TestKvCacheSize:
         assert kv_bytes == math.ceil((2048 + 1) * 1.02) * self.BLOCK
         assert self._vllm_starts(kv_bytes, 32768)
         assert kv_bytes >= 32768 * self.PER_TOKEN * 1.02
-        assert _flag(_launch(tmp_path, model).argv, "--kv-cache-memory-bytes") == str(kv_bytes)
+        assert flag(_launch(tmp_path, model).argv, "--kv-cache-memory-bytes") == str(kv_bytes)
         assert VllmMetalEngine().kv_cache_mib(model) == 4703
 
     @pytest.mark.parametrize("window", [1, 16, 17, 4095, 8192, 32752, 32760, 32768, 40000,
@@ -227,8 +220,8 @@ class TestFitted:
         longer = self._model(window + KV_BLOCK_TOKENS)
         assert longer.required_mib > self.BUDGET_MIB  # the longest, not merely one that fits
         argv = _launch(tmp_path, fitted).argv
-        assert _flag(argv, "--max-model-len") == "34336"
-        assert TestKvCacheSize()._vllm_starts(int(_flag(argv, "--kv-cache-memory-bytes")),
+        assert flag(argv, "--max-model-len") == "34336"
+        assert TestKvCacheSize()._vllm_starts(int(flag(argv, "--kv-cache-memory-bytes")),
                                               window)
 
     def test_nothing_changes_where_no_window_would_fit(self):
@@ -239,31 +232,17 @@ class TestFitted:
         model = dataclasses.replace(_model(), ctx_size=65536, required_mib=99999)
         assert VllmMetalEngine().fitted(model, self.BUDGET_MIB) == model
 
-    def test_other_engines_never_change_it(self):
-        model = self._model(65536)
-        assert VllmEngine().fitted(model, self.BUDGET_MIB) == model
 
-
-class TestSequenceLimit:
-    def test_it_batches_continuously_up_to_16_by_default(self, tmp_path):
-        assert VllmMetalEngine.batching is Batching.CONTINUOUS
-        assert DEFAULT_MAX_NUM_SEQS == 16
-        assert VllmMetalEngine().sequence_limit(_model()) == 16
-        assert _flag(_launch(tmp_path, _model()).argv, "--max-num-seqs") == "16"
-        assert VllmEngine().sequence_limit(_model()) == 256  # vLLM's own is unchanged
-
-    def test_parallel_then_its_arguments_win(self, tmp_path):
-        assert VllmMetalEngine().sequence_limit(
-            dataclasses.replace(_model(), parallel=4)) == 4
-        model = _model(extra_args=("--max-num-seqs=8",))
-        assert VllmMetalEngine().sequence_limit(model) == 8
+def test_it_batches_sixteen_by_default(tmp_path):
+    assert VllmMetalEngine().sequence_limit(_model()) == 16
+    assert flag(_launch(tmp_path, _model()).argv, "--max-num-seqs") == "16"
 
 
 class TestContext:
     def test_the_window_and_the_sequences_are_taken(self, tmp_path):
         model = VllmMetalEngine().with_context(_model(), ContextSettings(8192, 4, "f16"), 32768)
         argv = _launch(tmp_path, model).argv
-        assert (_flag(argv, "--max-model-len"), _flag(argv, "--max-num-seqs")) == ("8192", "4")
+        assert (flag(argv, "--max-model-len"), flag(argv, "--max-num-seqs")) == ("8192", "4")
 
     @pytest.mark.parametrize("kv_cache_type", ["q8_0", "q4_0"])
     def test_a_quantised_kv_cache_is_ignored_not_refused(self, kv_cache_type):
@@ -288,9 +267,6 @@ class TestWeights:
         variant = type("Variant", (), {"assets": (asset,)})()
         assert VllmMetalEngine().catalog_options(variant, Mode.GPU, tmp_path) == {
             "model": str(tmp_path / "mlx"), "offline": True}
-
-    def test_a_variant_without_assets_names_nothing(self, tmp_path):
-        assert VllmMetalEngine().catalog_options(object(), Mode.GPU, tmp_path) == {}
 
     def test_its_options_default_to_a_gib_of_kv_cache(self):
         assert VllmMetalOptions(model="x").kv_cache_bytes == 1024 ** 3

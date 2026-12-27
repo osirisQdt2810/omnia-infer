@@ -3150,8 +3150,8 @@ process-wide switch (`OMNIA_INFER_KERNELS`, `OMNIA_KERNELS_<OP>`): it would appl
 optimisation to every model the engine serves.
 
 **D42. vllm-metal is a Mac engine behind the catalog order, placed by measurement (1.1).**
-`vllm_metal` is `VllmEngine` minus what only CUDA has (KV events, a CPU tier of the KV cache,
-offloaded weights, an fp8 cache), pinned by one lock: vLLM's own macOS wheel and vllm-metal's,
+`vllm_metal` starts the server `vllm` does (`VllmServerEngine`), without what only CUDA has (KV
+events, a CPU tier of the KV cache, offloaded weights, an fp8 cache), pinned by one lock: vLLM's own macOS wheel and vllm-metal's,
 by URL and hash at the tag vllm-metal pairs them at, with mlx-lm 0.32.2 from PyPI overriding the
 git commit vllm-metal names (no hash pins a VCS install; the 12 commits between touch no Qwen3
 code) and without its torch nightlies (they leave their index; the text path runs on MLX). Its

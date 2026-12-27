@@ -11,15 +11,10 @@ Verify on a real GPU host before the catalog prefers it over llama.cpp for a sha
 (§2.4): ``gpu_memory_utilization`` under the "one free device" rule, and the wheels on glibc
 2.35 (noted; not verifiable in CI without a GPU).
 
-An operator's ``[context."<model id>"]`` maps onto vLLM's own flags: ``ctx_size`` is
-``--max-model-len`` (each request's window: vLLM pages its cache, so no request is held to a
-share), ``parallel`` is ``--max-num-seqs``, and ``kv_cache_type`` ``q8_0`` is ``--kv-cache-dtype
-fp8``; ``q4_0`` has no vLLM equivalent and is refused.
-
-It batches continuously: ``--max-num-seqs`` is always passed (``parallel``, else the one in its
-arguments, else :data:`DEFAULT_MAX_NUM_SEQS`), so the gateway admits exactly what the engine
-batches. Its launch records what it really holds of the card, ``utilization × total``
-(``WorkerLaunch.device_mib``), so placement counts its preallocation, not its declared weights.
+An operator's ``[context."<model id>"]`` maps onto vLLM's own flags, ``kv_cache_type`` ``q8_0`` onto
+``--kv-cache-dtype fp8``; ``q4_0`` has no vLLM equivalent and is refused. Its launch records what it
+really holds of the card, ``utilization × total`` (``WorkerLaunch.device_mib``), so placement counts
+its preallocation, not its declared weights.
 """
 
 from __future__ import annotations
@@ -30,16 +25,15 @@ from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
-from omnia_infer.core.contracts.engine.gauges import EngineGauges
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.engines.base import Batching, register_engine
+from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
 from omnia_infer.engines.text.backends.vllm.options import VllmOptions
-from omnia_infer.engines.text.base import TextEngine
+from omnia_infer.engines.text.vllm_server.base import VllmServerEngine
 
 if TYPE_CHECKING:
     from omnia_infer.core.devices import Device
@@ -48,28 +42,19 @@ if TYPE_CHECKING:
 
 #: ``[context] kv_cache_type`` -> ``--kv-cache-dtype``; f16 is vLLM's own default (none passed).
 _KV_CACHE_DTYPES = {"f16": "", "q8_0": "fp8"}
-#: ``--max-num-seqs`` unless ``parallel`` or its arguments say otherwise (vLLM's own default on
-#: most cards).
-DEFAULT_MAX_NUM_SEQS = 256
 
 
 @register_engine("vllm")
-class VllmEngine(TextEngine):
+class VllmEngine(VllmServerEngine):
     label: ClassVar[str] = "vLLM"
     Options = VllmOptions
-    batching: ClassVar[Batching] = Batching.CONTINUOUS
-    #: Its Prometheus gauges; KV usage under V1's name, else V0's.
-    gauges: ClassVar[EngineGauges] = EngineGauges.prometheus(
-        running=("vllm:num_requests_running",), waiting=("vllm:num_requests_waiting",),
-        kv_usage=("vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"))
-
+    #: vLLM's own default on most cards.
+    default_max_num_seqs: ClassVar[int] = 256
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.GPU, "vllm", accelerator="cuda", python=((3, 12), (3, 13)),
                              download_mib=4200,
                              pattern=PlatformPattern("linux", "x86_64", "cuda")),
     )
-    #: ``--max-num-seqs`` when neither ``parallel`` nor its arguments say.
-    default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
@@ -79,32 +64,19 @@ class VllmEngine(TextEngine):
         kv_events = (EngineKvEvents(f"tcp://127.0.0.1:{LoopbackPort.any_free(besides=(port,))}",
                                     "vllm", "", "/tokenize")
                      if self.publishes_kv_events(model) else None)
-        # ``python -m``, never the ``vllm`` console script: pip writes that script's shebang
-        # with the staging venv's path, which is gone once the env is renamed into place.
-        argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
-               "--host", "127.0.0.1", "--port", str(port), "--served-model-name", model.id,
-               "--max-model-len", str(model.ctx_size or options.max_model_len),
-               "--max-num-seqs", str(self.sequence_limit(model)),
-               *(("--kv-cache-dtype", kv_dtype) if kv_dtype else ()),
-               "--gpu-memory-utilization", str(utilization),
-               "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
-               *(("--cpu-offload-gb", str(options.cpu_offload_gb))
-                 if options.cpu_offload_gb > 0 else ()),
-               *(self._kv_flags(kv_events) if kv_events is not None else ()),
-               *(("--kv-offloading-size", f"{options.kv_cpu_gib:g}", "--kv-offloading-backend",
-                  "native") if options.kv_cpu_gib > 0 else ()),
-               *model.server_args, *options.extra_args)
-        # Only a catalog pick (``offline``) gets an HF_HUB_CACHE of ours: a hand config's own
-        # HF repo id self-fetches exactly as before, into whatever cache (or none) the
-        # gateway's own environment already names — never overridden here.
-        launch_env = {}
-        if options.offline:
-            launch_env["HF_HUB_CACHE"] = str(env.model_cache / "huggingface" / "hub")
-            launch_env["HF_HUB_OFFLINE"] = "1"
-            launch_env["TRANSFORMERS_OFFLINE"] = "1"
+        argv = self.command(
+            model, env, port,
+            *(("--kv-cache-dtype", kv_dtype) if kv_dtype else ()),
+            "--gpu-memory-utilization", str(utilization),
+            "--tensor-parallel-size", "1",  # one device, always (the gateway's promise)
+            *(("--cpu-offload-gb", str(options.cpu_offload_gb))
+              if options.cpu_offload_gb > 0 else ()),
+            *(self._kv_flags(kv_events) if kv_events is not None else ()),
+            *(("--kv-offloading-size", f"{options.kv_cpu_gib:g}", "--kv-offloading-backend",
+               "native") if options.kv_cpu_gib > 0 else ()))
         held = math.ceil(utilization * device.memory_total_mib) if device.memory_known else 0
-        return WorkerLaunch(argv=argv, env=launch_env, device_mib=held, kv_events=kv_events,
-                            host_mib=math.ceil(options.kv_cpu_gib * 1024))
+        return WorkerLaunch(argv=argv, env=self.hub_env(model, env), device_mib=held,
+                            kv_events=kv_events, host_mib=math.ceil(options.kv_cpu_gib * 1024))
 
     @staticmethod
     def _kv_flags(source: EngineKvEvents) -> tuple[str, ...]:
@@ -123,24 +95,6 @@ class VllmEngine(TextEngine):
     def local_tokenizer(self, model: "ServedModel") -> str:
         here = model.options.get("local_tokenizer", True) is not False
         return str(model.options.get("model", "")) if here else ""
-
-    def sequence_limit(self, model: "ServedModel") -> int:
-        """``--max-num-seqs``: ``parallel``, else the one in its server or extra arguments
-        (``--max-num-seqs N`` or ``--max-num-seqs=N``; the last one, as vLLM reads them), else
-        :attr:`default_max_num_seqs`."""
-        if model.parallel:
-            return model.parallel
-        args = (*model.server_args, *model.options.get("extra_args", ()))
-        said = None
-        for index, arg in enumerate(args):
-            if arg == "--max-num-seqs":
-                said = args[index + 1] if index + 1 < len(args) else None
-            elif arg.startswith("--max-num-seqs="):
-                said = arg.partition("=")[2]
-        try:
-            return max(1, int(said)) if said is not None else self.default_max_num_seqs
-        except ValueError:
-            return self.default_max_num_seqs
 
     @staticmethod
     def utilization(options: VllmOptions, model: "ServedModel", device: "Device") -> float:
@@ -167,10 +121,6 @@ class VllmEngine(TextEngine):
     def can_offload(self, model: "ServedModel") -> bool:
         return True
 
-    def context_tokens(self, model: "ServedModel") -> int:
-        """``--max-model-len``: each request's own, prompt and output together."""
-        return model.ctx_size or self.check_options(model).max_model_len
-
     def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
         return ()
 
@@ -183,6 +133,3 @@ class VllmEngine(TextEngine):
     def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
         gib = math.ceil(model.required_mib * share / 1024 * 10) / 10
         return self._with_offload(model, share, cpu_offload_gb=gib)
-
-    def catalog_options(self, variant, mode, weights_dir) -> dict:
-        return {"model": str(weights_dir), "offline": True}

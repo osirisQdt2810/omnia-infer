@@ -15,7 +15,7 @@ from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.extension import EngineExtension
+from omnia_infer.engines.text.backends.mlx.extension import MlxExtension
 from omnia_infer.engines.text.backends.mlx.options import MlxOptions
 from omnia_infer.engines.text.base import TextEngine
 
@@ -34,15 +34,13 @@ class MlxEngine(TextEngine):
                              pattern=PlatformPattern("macos", "arm64", "metal")),
     )
 
-    extension: ClassVar[EngineExtension] = EngineExtension("mlx")
-
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> WorkerLaunch:
         options = self.check_options(model)
         server_args = ("--model", options.model, "--host", "127.0.0.1", "--port", str(port),
                        "--max-tokens", str(options.max_tokens))
-        if self.extension.installed(env):
-            argv = self.extension.command(env, model, server_args)
+        if MlxExtension.installed(env):
+            argv = MlxExtension.command(env, model, server_args)
         else:
             argv = (str(env.python), "-m", "mlx_lm.server", *server_args)
         return WorkerLaunch(argv=argv, env=env.hub(offline=False))

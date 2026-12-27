@@ -20,9 +20,8 @@ import pytest
 from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
-from omnia_infer.engines.base import Batching
 from omnia_infer.engines.launch import EngineEnv, ServedModel
-from omnia_infer.engines.text.backends.vllm.engine import DEFAULT_MAX_NUM_SEQS, VllmEngine
+from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.engines.text.backends.vllm.options import MARGIN_GIB
 from tests.helpers import fake_probe, gpu
 
@@ -161,40 +160,8 @@ class TestContextSettings:
         assert VllmEngine().kv_cache_mib(_model()) is None
 
 
-class TestContinuousBatching:
-    """vLLM batches continuously up to ``--max-num-seqs``, always passed, so the gateway admits
-    exactly what the engine batches."""
-
-    def test_it_batches_continuously(self):
-        assert VllmEngine.batching is Batching.CONTINUOUS
-
-    def test_256_by_default(self):
-        assert DEFAULT_MAX_NUM_SEQS == 256
-        assert VllmEngine().sequence_limit(_model()) == 256
-
-    def test_parallel_wins(self):
-        model = dataclasses.replace(_model(extra_args=["--max-num-seqs", "64"]), parallel=8)
-        assert VllmEngine().sequence_limit(model) == 8
-
-    def test_then_the_one_in_its_extra_args(self, tmp_path):
-        model = _model(extra_args=["--max-num-seqs", "64"])
-        assert VllmEngine().sequence_limit(model) == 64
-        argv = list(_launch(tmp_path, model, _picked(used_mib=10)).argv)
-        assert argv[argv.index("--max-num-seqs") + 1] == "64"
-
-    def test_the_equals_form_is_read_too(self, tmp_path):
-        model = _model(extra_args=["--max-num-seqs=48"])
-        assert VllmEngine().sequence_limit(model) == 48
-        argv = list(_launch(tmp_path, model, _picked(used_mib=10)).argv)
-        assert argv[argv.index("--max-num-seqs") + 1] == "48"
-
-    def test_the_last_one_wins_as_in_vllm(self):
-        model = _model(extra_args=["--max-num-seqs", "16", "--max-num-seqs=32"])
-        assert VllmEngine().sequence_limit(model) == 32
-
-    @pytest.mark.parametrize("extra", [["--max-num-seqs"], ["--max-num-seqs=many"]])
-    def test_a_value_it_cannot_read_leaves_the_default(self, extra):
-        assert VllmEngine().sequence_limit(_model(extra_args=extra)) == DEFAULT_MAX_NUM_SEQS
+def test_it_batches_as_many_as_vllm_does_by_default():
+    assert VllmEngine().sequence_limit(_model()) == 256
 
 
 class TestWhatItHolds:

@@ -68,9 +68,9 @@ class Batching(str, enum.Enum):
 
     #: One request at a time.
     NONE = "none"
-    #: A fixed number of slots, one request to a slot (llama.cpp's ``-np``).
+    #: A fixed number of slots, one request to a slot.
     SLOTS = "slots"
-    #: Continuous batching up to a sequence limit (vLLM's ``--max-num-seqs``).
+    #: Continuous batching up to a sequence limit.
     CONTINUOUS = "continuous"
 
 
@@ -80,7 +80,7 @@ class Engine(abc.ABC):
     #: Its name (``@register_engine`` sets it); persisted in ``installed.json``.
     registry_name: ClassVar[str] = ""
     kind: ClassVar[Kind]
-    #: Diagnostics-only label ("faster-whisper"); never shown to the learner (D6).
+    #: Diagnostics-only label, as its makers write its name; never shown to the learner (D6).
     label: ClassVar[str] = ""
     Options: ClassVar[type] = NoOptions
     #: How one replica serves requests at once (§6.5): none, fixed slots, or continuous batching.
