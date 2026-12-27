@@ -95,9 +95,9 @@ class PinsRenderer:
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
     #: The ``[[artifact]]`` rows rendered as ``GATEWAY_WORKER``: those built from this folder.
     GATEWAY_WORKER_SOURCE: ClassVar[str] = "native/go/gateway-worker"
-    #: The weights row ``engines/embeddings/backends/sentence_onnx/worker/pins.py`` is rendered
-    #: from.
-    MINILM: ClassVar[str] = "all-minilm-l6-v2/onnx"
+    #: The weights rows ``engines/embeddings/backends/sentence_onnx/worker/pins.py`` is rendered
+    #: from: those that name this user.
+    SENTENCE_ONNX: ClassVar[str] = "engine:sentence_onnx"
 
     def render(self, manifest: Manifest) -> Mapping[str, str]:
         """Every generated file's exact text, by repository path."""
@@ -123,7 +123,7 @@ class PinsRenderer:
             paths.append(self.WEIGHTS)
             if entry.id in (self.KOKORO_MODEL, self.KOKORO_VOICES):
                 paths.append(self.TTS)
-            if entry.id == self.MINILM:
+            if self.SENTENCE_ONNX in entry.used_by:
                 paths.append(self.EMBEDDINGS)
         return tuple(path[len("src/"):-len(".py")].replace("/", ".") for path in paths)
 
@@ -361,28 +361,32 @@ class PinsRenderer:
         return names[0]
 
     @staticmethod
-    def _pair(key: str, size: int, sha256: str) -> list[str]:
-        line = f"    {_q(key)}: ({size}, {_q(sha256)}),"
+    def _pair(key: str, size: int, sha256: str, indent: int = 4) -> list[str]:
+        line = f"{' ' * indent}{_q(key)}: ({size}, {_q(sha256)}),"
         if len(line) <= _WIDTH:
             return [line]
-        return [f"    {_q(key)}: ({size},", f"{' ' * (len(_q(key)) + 7)}{_q(sha256)}),"]
+        return [f"{' ' * indent}{_q(key)}: ({size},",
+                f"{' ' * (indent + len(_q(key)) + 3)}{_q(sha256)}),"]
 
     # -- engines/embeddings/backends/sentence_onnx/worker/pins.py ----------------------------------
 
     def _embeddings(self, manifest: Manifest) -> str:
-        row = manifest.entry(f"weights:{self.MINILM}")
-        assert isinstance(row, WeightsRow)
-        if not row.repo or row.folder:
-            raise ManifestError(f"{row.ref}: MiniLM's files come from one repo, at its model "
-                                "folder's root (no folder)")
-        lines = ['"""' + _GENERATED + " all-MiniLM-L6-v2's pin table, from the "
-                 f"``{self.MINILM}`` weights row:\nthe gateway's catalog fetches the files "
-                 "(``library/install``); the sentence worker verifies\nwhat is on disk.",
+        lines = ['"""' + _GENERATED + " The sentence models' files, from the weights rows "
+                 f"that name\n``{self.SENTENCE_ONNX}``: the gateway's catalog fetches them "
+                 "(``library/install``); the worker\nverifies what is on disk.",
                  "",
-                 "    EMBEDDING_MODEL_FILES   ``path -> (bytes, sha256)``, its own ONNX export",
+                 "    MODEL_FILES   model id -> ``path -> (bytes, sha256)``",
                  '"""', "", "from __future__ import annotations", "",
-                 "EMBEDDING_MODEL_FILES: dict[str, tuple[int, str]] = {"]
-        for file in row.files:
-            lines.extend(self._pair(file.path, file.size, file.sha256))
+                 "MODEL_FILES: dict[str, dict[str, tuple[int, str]]] = {"]
+        for row in sorted(manifest.of_kind(WeightsRow), key=lambda r: r.id):
+            if self.SENTENCE_ONNX not in row.used_by:
+                continue
+            if not row.repo or row.folder:
+                raise ManifestError(f"{row.ref}: a sentence model's files come from one repo, at "
+                                    "its model folder's root (no folder)")
+            lines.append(f"    {_q(row.id.partition('/')[0])}: {{")
+            for file in row.files:
+                lines.extend(self._pair(file.path, file.size, file.sha256, 8))
+            lines.append("    },")
         lines += ["}", ""]
         return "\n".join(lines)

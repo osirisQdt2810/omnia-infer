@@ -1,32 +1,24 @@
-"""``SentenceWorker``: sentence vectors from all-MiniLM-L6-v2 — moved from Omnia's
-``speech_server.py`` ``Embedder``; its pins are generated from the manifest (``pins.py``, D39).
+"""``SentenceEmbedder``: sentence vectors from a model's own ONNX export.
 
 Tokenise, run, mean-pool (attention-masked), L2-normalise: the same four steps the sentence-
-transformers library performs, done directly against the ONNX export so this worker needs only
+transformers library performs, done directly against the export so this worker needs only
 ``onnxruntime``, ``tokenizers`` and ``numpy``.
-
-Holds: ``RequestError``, ``SentenceWorker``.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
-from omnia_infer.engines.embeddings.backends.sentence_onnx.worker.pins import EMBEDDING_MODEL_FILES
+from omnia_infer.engines.embeddings.backends.sentence_onnx.worker.pins import MODEL_FILES
+from omnia_infer.engines.embeddings.worker.base import Embedder
+from omnia_infer.engines.worker.server import RequestError
 
 MAX_TEXTS = 256
 MAX_CHARS = 4000
 
 
-class RequestError(ValueError):
-    """A request this worker refuses (bad input shape, too many texts)."""
-
-
-class SentenceWorker:
-    def __init__(self, model_dir: str) -> None:
-        self.model_dir = Path(model_dir)
-        self._loaded: Any = None
+class SentenceEmbedder(Embedder):
+    _loaded: Any = None
 
     @property
     def loaded(self) -> bool:
@@ -35,7 +27,7 @@ class SentenceWorker:
     def load(self) -> None:
         from omnia_infer.engines.worker.assets.pinned_files import PinnedFiles
 
-        PinnedFiles(self.model_dir).verify(EMBEDDING_MODEL_FILES)
+        PinnedFiles(self.model_dir).verify(MODEL_FILES[self.model_id])
         import onnxruntime
         from tokenizers import Tokenizer
 
@@ -51,21 +43,15 @@ class SentenceWorker:
             raise RequestError(f"at most {MAX_TEXTS} texts per request")
         if not texts:
             return []
-        tokenizer, session = self._loaded
-        return self._run(tokenizer, session, [t[:MAX_CHARS] for t in texts])
-
-    @staticmethod
-    def _run(tokenizer: Any, session: Any, texts: list[str]) -> list[list[float]]:
         import numpy as np
 
-        encoded = tokenizer.encode_batch(texts)
+        tokenizer, session = self._loaded
+        encoded = tokenizer.encode_batch([text[:MAX_CHARS] for text in texts])
         ids = np.array([e.ids for e in encoded], dtype=np.int64)
         mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
-        feeds = {"input_ids": ids, "attention_mask": mask}
-        wanted = {node.name for node in session.get_inputs()}
-        if "token_type_ids" in wanted:
-            feeds["token_type_ids"] = np.zeros_like(ids)
-        hidden = session.run(None, {k: v for k, v in feeds.items() if k in wanted})[0]
+        feeds = {"input_ids": ids, "attention_mask": mask, "token_type_ids": np.zeros_like(ids)}
+        taken = {node.name for node in session.get_inputs()}
+        hidden = session.run(None, {k: v for k, v in feeds.items() if k in taken})[0]
         weights = mask[..., None].astype(np.float32)
         pooled = (hidden * weights).sum(axis=1) / np.clip(weights.sum(axis=1), 1e-9, None)
         norms = np.clip(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12, None)

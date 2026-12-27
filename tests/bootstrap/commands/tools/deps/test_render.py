@@ -76,8 +76,8 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
     assert worker.bundle.url == "https://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"
     embeddings: dict = {}
     exec(compile(rendered[PinsRenderer.EMBEDDINGS], "embeddings_pins.py", "exec"), embeddings)
-    assert embeddings["EMBEDDING_MODEL_FILES"] == {"tokenizer.json": (9, sha("9")),
-                                                   "onnx/model.onnx": (11, sha("2"))}
+    assert embeddings["MODEL_FILES"] == {"all-minilm-l6-v2": {
+        "tokenizer.json": (9, sha("9")), "onnx/model.onnx": (11, sha("2"))}}
 
 
 def test_other_artifacts_and_sources_are_listed_apart_from_the_gateway_worker():
@@ -91,10 +91,10 @@ def test_other_artifacts_and_sources_are_listed_apart_from_the_gateway_worker():
     assert engines["SOURCES"]["upstream-src"][1:] == (44, sha("8"))
 
 
-def test_minilm_s_files_sit_at_its_folder_s_root():
+def test_a_sentence_model_s_files_sit_at_its_folder_s_root():
     text = manifest_text().replace('revision = "def456"', 'revision = "def456"\nfolder = "x"')
 
-    with pytest.raises(ManifestError, match="MiniLM"):
+    with pytest.raises(ManifestError, match="a sentence model's files"):
         PinsRenderer().render(Manifest.parse(text))
 
 

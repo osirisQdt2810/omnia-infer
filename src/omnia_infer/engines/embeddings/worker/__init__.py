@@ -1,6 +1,5 @@
-"""The sentence-embedding worker (all-MiniLM-L6-v2 on ONNX Runtime), run by
-``python -m omnia_infer.engines.embeddings.worker``.
+"""What every embedding engine runs.
 
-    __main__.py  the process entry point: ``app.main()``
-    app.py       EmbeddingsApp, main(): the ``POST /v1/embeddings`` front
+    front.py  EmbeddingsFront: ``POST /v1/embeddings``
+    base.py   What such an engine implements: texts in, vectors out.
 """

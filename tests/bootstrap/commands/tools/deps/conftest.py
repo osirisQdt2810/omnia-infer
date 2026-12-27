@@ -108,7 +108,7 @@ used_by = ["ci:test"]
 id = "all-minilm-l6-v2/onnx"
 repo = "sentence-transformers/all-MiniLM-L6-v2"
 revision = "def456"
-used_by = ["model:piper-x"]
+used_by = ["model:piper-x", "engine:sentence_onnx"]
 files = [
   {{ path = "tokenizer.json", size = 9, sha256 = "{sha('9')}" }},
   {{ path = "onnx/model.onnx", size = 11, sha256 = "{sha('2')}" }},
@@ -154,13 +154,15 @@ sha256 = "{sha('1')}"
 
 
 ENGINES = {"mlx": "omnia_infer.engines.text.backends.mlx.engine",
-           "llamacpp": "omnia_infer.engines.text.backends.llamacpp.engine"}
+           "llamacpp": "omnia_infer.engines.text.backends.llamacpp.engine",
+           "sentence_onnx": "omnia_infer.engines.embeddings.backends.sentence_onnx.engine"}
 MODELS = {"kokoro-82m": ("kokoro",), "piper-x": ("piper",),
           "qwen3-4b": ("llamacpp", "vllm")}
 #: Files the references above resolve to.
 FILES = ("src/omnia_infer/library/install/env/python_builds.py",
          "src/omnia_infer/engines/text/backends/mlx/engine.py",
          "src/omnia_infer/engines/text/backends/llamacpp/engine.py",
+         "src/omnia_infer/engines/embeddings/backends/sentence_onnx/engine.py",
          "tests/engines/text/backends/mlx/test_engine.py",
          "tests/engines/text/backends/llamacpp/test_engine.py",
          "tests/engines/text/backends/llamacpp/test_engine_args.py",
