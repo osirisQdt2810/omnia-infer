@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+import json
 import re
 import subprocess
 import sys
@@ -25,6 +26,13 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.client.schemas.values import Kind
+from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
+from omnia_infer.core.devices import Device
+from omnia_infer.engines.base import WorkerEngine
+from omnia_infer.engines.worker.base import EngineWorker
+from omnia_infer.engines.worker.run import read_setup
+from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.install.env.worker_package import WorkerPackage
 from tests.architecture.source_tree import SOURCE, SourceTree, stdlib, synthetic_tree
 
@@ -112,22 +120,118 @@ def test_what_an_engine_starts_runs_as_a_package(target):
     assert (Path(package.__file__).parent / "__main__.py").is_file(), f"{target} has no __main__"
 
 
-def _defaults(options: type) -> dict:
-    return {field.name: field.default for field in dataclasses.fields(options)}
-
-
-def test_every_engine_with_a_worker_names_a_class_with_nothing_left_abstract():
-    """The class ``engine.worker`` names is in its own ``worker/`` folder and is complete; both
-    halves know the same options."""
+def _with_a_worker() -> dict:
     from omnia_infer.engines.registry import ENGINES
 
-    for name, engine in ENGINES.items():
-        if not getattr(engine, "worker", ""):
-            continue
-        module, _, cls = engine().worker_path().partition(":")
-        found = getattr(importlib.import_module(module), cls)
-        assert not found.__abstractmethods__, f"{name}: {found} lacks {found.__abstractmethods__}"
-        assert _defaults(found.Options) == _defaults(engine.Options), name
+    return {name: engine for name, engine in ENGINES.items() if getattr(engine, "worker", "")}
+
+
+def _worker_of(engine: type) -> type:
+    module, _, name = engine().worker_path().partition(":")
+    return getattr(importlib.import_module(module), name)
+
+
+def _fields(options: type) -> dict:
+    return {field.name: (field.type, field.default) for field in dataclasses.fields(options)}
+
+
+@pytest.mark.parametrize("name", sorted(_with_a_worker()))
+def test_an_engine_s_worker_is_a_class_with_nothing_left_abstract(name):
+    """The class ``engine.worker`` names, in its own ``worker/`` folder."""
+    found = _worker_of(_with_a_worker()[name])
+    assert not found.__abstractmethods__, f"{found} lacks {found.__abstractmethods__}"
+
+
+#: What a launch may be made for, and paths of this machine that must not leave it unseen.
+_DEVICES = (Device("cpu", 0, "CPU", 0), Device("nvidia", 0, "a card", 24576),
+            Device("apple", 0, "Apple", 16384))
+_ENV = EngineEnv(Path("/here/env"), Path("/here/models"), library_dirs=("/here/cuda",))
+
+
+def _launches(name: str, engine: type):
+    """``(model, device, launch)`` of every catalog model of this engine, on every device."""
+    for spec in ModelCatalog().models():
+        for variant in (v for v in spec.variants if v.engine == name):
+            weights = _ENV.model_cache / spec.kind.value / spec.id
+            options = {**engine().weights_options(weights, variant), **variant.options}
+            for device in _DEVICES:
+                mode = "cpu" if device.backend == "cpu" else "gpu"
+                model = ServedModel(id=spec.id, kind=spec.kind.value, mode=mode, options=options,
+                                    additional_config=variant.additional_config)
+                yield model, device, engine().launch(model, device, _ENV, 9000)
+
+
+def misinformed(engine: type, setup: type, launches) -> list[str]:
+    """What is wrong with what a worker is told. Its ``Setup`` is its engine's ``Options``, or
+    extends them by what ``worker_facts`` fills in: a fact is no option, so nobody can configure
+    it. ``model``, a folder of the gateway's machine, is not told: ``--model-dir`` says it, which
+    another machine can translate."""
+    options, whole = _fields(engine.Options), _fields(setup)
+    if options and not issubclass(setup, engine.Options):
+        return [f"{setup.__name__} does not extend {engine.Options.__name__}"]
+    bad = []
+    for model, device, launch in launches:
+        facts = engine().worker_facts(model, device).keys()
+        said = dict(zip(launch.argv[4::2], launch.argv[5::2], strict=True))
+        told = json.loads(said.get("--setup", "{}"))
+        bad += [f"nobody fills in {name}" for name in whole.keys() - options.keys() - facts]
+        bad += [f"{name} is told and not in the setup" for name in told.keys() - whole.keys()]
+        if "/here" in json.dumps(told):
+            bad.append(f"a path of this machine is told: {told}")
+        if not Path(said["--model-dir"]).is_relative_to(_ENV.model_cache):
+            bad.append(f"--model-dir {said['--model-dir']}")
+        if not bad:
+            configured = engine().check_options(model)
+            arrived = read_setup(type("Worker", (EngineWorker,), {"Setup": setup}), told, Path())
+            bad += [f"{name} is lost" for name in options.keys() - facts - {"model"}
+                    if getattr(arrived, name) != getattr(configured, name)]
+    return sorted(set(bad))
+
+
+@pytest.mark.parametrize("name", sorted(_with_a_worker()))
+def test_a_worker_is_told_the_options_and_what_only_the_gateway_knows(name):
+    engine = _with_a_worker()[name]
+    assert misinformed(engine, _worker_of(engine).Setup, _launches(name, engine)) == []
+
+
+@dataclasses.dataclass(frozen=True)
+class _SayOptions:
+    model: str = "/here/models/say"
+    voice: str = "own"
+
+
+@dataclasses.dataclass(frozen=True)
+class _SaySetup(_SayOptions):
+    device: str = "cpu"
+
+
+class _Say(WorkerEngine):
+    kind, worker, Options = Kind.TTS, "Say", _SayOptions
+
+    def worker_facts(self, model, device):
+        return {"device": device.backend}
+
+
+class _SayTheFolder(_Say):
+    def worker_facts(self, model, device):
+        return {"device": self.check_options(model).model}
+
+
+class _SayNothing(_Say):
+    worker_facts = WorkerEngine.worker_facts
+
+
+@pytest.mark.parametrize("engine, setup, why", [
+    (_Say, _SaySetup, []), (_Say, EngineWorker.Setup, ["NoSetup does not extend _SayOptions"]),
+    (_Say, _SayOptions, ["device is told and not in the setup"]),
+    (_SayNothing, _SaySetup, ["nobody fills in device"]),
+    (_SayTheFolder, _SaySetup, ["a path of this machine is told: {'device': '/here/x', "
+                                "'voice': 'low'}"])])
+def test_a_worker_told_too_little_or_too_much_is_reported(engine, setup, why):
+    model = ServedModel(id="say", kind="tts", mode="cpu", options={"model": "/here/x",
+                                                                    "voice": "low"})
+    launch = engine().launch(model, _DEVICES[0], _ENV, 9000)
+    assert misinformed(engine, setup, [(model, _DEVICES[0], launch)]) == why
 
 
 # --- W5 ----------------------------------------------------------------------------------------

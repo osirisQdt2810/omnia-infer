@@ -50,7 +50,6 @@ def test_a_request_reaches_the_engine_and_comes_back_as_audio():
 def test_every_speech_engine_s_worker_is_a_synthesizer_with_nothing_left_abstract(name):
     cls = worker_class(ENGINES.get(name).worker_path())
     assert issubclass(cls, Synthesizer) and not cls.__abstractmethods__
-    assert cls.Options.__name__ == ENGINES.get(name).Options.__name__
     inspect.signature(cls.speak).bind(None, "Hello", "a voice", speed=1.5)
 
 

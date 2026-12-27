@@ -258,11 +258,11 @@ class WorkerEngine(Engine):
 
         from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 
-        options = self.worker_options(model, device)
+        setup = {**self.worker_options(model), **self.worker_facts(model, device)}
         argv = (str(env.python), "-m", "omnia_infer.engines.worker", self.worker_path(),
                 "--model-id", model.id, "--model-dir", str(self.weights_dir(model, env)))
-        if options:
-            argv += ("--options", json.dumps(options, sort_keys=True, separators=(",", ":")))
+        if setup:
+            argv += ("--setup", json.dumps(setup, sort_keys=True, separators=(",", ":")))
         return WorkerLaunch(argv=(*argv, "--host", "127.0.0.1", "--port", str(port)))
 
     @classmethod
@@ -274,12 +274,18 @@ class WorkerEngine(Engine):
         """Where a fetch put ``model``'s weights (``HomeLayout.model_dir``)."""
         return env.model_cache / self.kind.value / model.id
 
-    def worker_options(self, model: "ServedModel", device: "Device") -> dict[str, Any]:
-        """What the worker is told: this model's options, checked, those left at their default
-        aside (the worker reads the same ``Options``)."""
+    def worker_options(self, model: "ServedModel") -> dict[str, Any]:
+        """This model's options, checked, as its worker is told them: those left at their default
+        aside, and ``model``, a folder of this machine, which ``--model-dir`` says (a launch
+        that goes to another machine has its paths translated there, never inside JSON)."""
         options = self.check_options(model)
         return {f.name: getattr(options, f.name) for f in dataclasses.fields(options)
-                if getattr(options, f.name) != f.default}
+                if f.name != "model" and getattr(options, f.name) != f.default}
+
+    def worker_facts(self, model: "ServedModel", device: "Device") -> dict[str, Any]:
+        """What the worker has to know and nobody configures: the device it is given, a knob of
+        this server. By the names its ``Setup`` adds to the ``Options``; nothing here."""
+        return {}
 
 
 T = TypeVar("T", bound=type)

@@ -18,7 +18,7 @@ class VietTtsSynthesizer(Synthesizer):
     ``engine_error`` rather than a crash — confirm the exact call on a real machine.
     """
 
-    Options: ClassVar[type] = VietTtsOptions
+    Setup: ClassVar[type] = VietTtsOptions
     _tts: Any = None
 
     @property
@@ -42,7 +42,7 @@ class VietTtsSynthesizer(Synthesizer):
         try:
             import numpy as np
 
-            samples = self._tts.tts(text, voice=voice or self.options.voice, speed=speed)
+            samples = self._tts.tts(text, voice=voice or self.setup.voice, speed=speed)
             array = np.asarray(samples, dtype=np.float32).reshape(-1)
             return bytes((np.clip(array, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
         except Exception as exc:  # noqa: BLE001 - a package-version mismatch, said plainly

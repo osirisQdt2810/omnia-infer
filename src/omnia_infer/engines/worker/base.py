@@ -1,5 +1,5 @@
 """``EngineWorker``: an engine's half that runs inside its own environment: one model, loaded once
-(``NoOptions``: for a model with nothing to set).
+(``NoSetup``: for one that is told nothing beside its model).
 
 A kind adds what its models do (``VoiceDetector.listen``) and the HTTP front that speaks for them;
 an engine implements that. The command line, the load, ``/health``, the idle exit and the reply to
@@ -17,21 +17,22 @@ from omnia_infer.engines.worker.server import WorkerApp
 
 
 @dataclasses.dataclass(frozen=True)
-class NoOptions:
-    """For a worker that takes none."""
+class NoSetup:
+    """For a worker that is told nothing more."""
 
 
 class EngineWorker(abc.ABC):
-    #: The engine's ``options.py``, filled on the gateway's side and read here.
-    Options: ClassVar[type] = NoOptions
+    #: What the gateway's half tells it: the engine's ``Options``, or a dataclass beside them (in
+    #: ``options.py``) that extends them with what the gateway fills in (``worker_facts``).
+    Setup: ClassVar[type] = NoSetup
     #: What a shared machine's process list shows in place of the command line.
     title: ClassVar[str] = "omnia-infer"
 
-    def __init__(self, model_id: str, model_dir: Path, options: Any = None) -> None:
+    def __init__(self, model_id: str, model_dir: Path, setup: Any = None) -> None:
         self.model_id = model_id
         #: The model's weights folder.
         self.model_dir = model_dir
-        self.options = options if options is not None else self.Options()
+        self.setup = setup if setup is not None else self.Setup()
 
     @property
     @abc.abstractmethod

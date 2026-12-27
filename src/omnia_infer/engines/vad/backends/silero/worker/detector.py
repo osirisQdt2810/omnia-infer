@@ -29,8 +29,8 @@ class SileroDetector(VoiceDetector):
     sample_rate: ClassVar[int] = 16000
     window_samples: ClassVar[int] = 512
 
-    def __init__(self, model_id: str, model_dir: Path, options: Any = None) -> None:
-        super().__init__(model_id, model_dir, options)
+    def __init__(self, model_id: str, model_dir: Path, setup: Any = None) -> None:
+        super().__init__(model_id, model_dir, setup)
         self._session: Any = None
 
     @property
