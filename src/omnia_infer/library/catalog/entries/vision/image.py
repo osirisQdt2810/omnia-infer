@@ -1,5 +1,5 @@
 """Image generation: SDXL-Turbo. Pinned the same way the GGUF text models are (§7): only the
-fp16 safetensors variant ``ImagePipeline`` actually loads (``variant="fp16"``), never the fp32
+fp16 safetensors variant ``DiffusersPainter`` loads (``variant="fp16"``), never the fp32
 duplicates or the ONNX split pipeline the worker never asks for."""
 
 from __future__ import annotations

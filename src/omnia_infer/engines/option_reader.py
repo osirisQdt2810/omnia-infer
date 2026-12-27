@@ -65,6 +65,8 @@ class EngineOptions:
         Raises:
             ConfigError: naming the option and what it takes.
         """
+        if type(None) in typing.get_args(hint):  # optional, and given: TOML has no "none"
+            hint = typing.get_args(hint)[0]
         if typing.get_origin(hint) is tuple:
             item = typing.get_args(hint)[0]
             if isinstance(value, (list, tuple)) and all(cls._fits(item, v) for v in value):

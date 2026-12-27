@@ -196,7 +196,7 @@ class TestDiffusers:
     def test_the_weights_dir_is_where_fetch_writes_it_not_a_repo_id(self, tmp_path):
         spec, _variant, launch = _launch(tmp_path, "sdxl-turbo", Mode.GPU, env=_env("cuda"))
         expected = str(_home(tmp_path).model_dir("image", spec.id))
-        assert launch.argv[launch.argv.index("--model") + 1] == expected
+        assert launch.argv[launch.argv.index("--model-dir") + 1] == expected
 
     def test_the_worker_is_forced_offline(self, tmp_path):
         _spec, _variant, launch = _launch(tmp_path, "sdxl-turbo", Mode.GPU, env=_env("cuda"))

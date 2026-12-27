@@ -153,7 +153,7 @@ list does not have, as written. Omnia lists it under its `id`, and cannot change
 | `mlx` | Mac | An MLX model from Hugging Face, such as those under `mlx-community` | `max_tokens` |
 | `vllm` | NVIDIA, AMD | A Hugging Face model | `max_model_len`, `gpu_memory_utilization`, `memory_margin_gib` |
 | `llamacpp` | Every platform | A local `.gguf` file, or `hf_repo = "<repo>:<quantization>"` instead. With both, `model` names a file in that repo | `ctx_size`, `gpu_layers`, `binary` |
-| `diffusers` | NVIDIA, AMD (Mac and CPU untried) | A Hugging Face image model | `steps`, `cpu_offload` |
+| `diffusers` | NVIDIA, AMD (Mac and CPU untried) | A Hugging Face image model | `steps`, `guidance`, `cpu_offload` |
 
 The engine runs in the environment `models prepare` installed for it when a pinned model already
 uses it; otherwise install it into omnia-infer's own environment first (for example

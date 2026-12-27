@@ -263,15 +263,17 @@ class WorkerEngine(Engine):
                 "--model-id", model.id, "--model-dir", str(self.weights_dir(model, env)))
         if setup:
             argv += ("--setup", json.dumps(setup, sort_keys=True, separators=(",", ":")))
-        return WorkerLaunch(argv=(*argv, "--host", "127.0.0.1", "--port", str(port)))
+        return WorkerLaunch(argv=(*argv, "--host", "127.0.0.1", "--port", str(port)),
+                            env=self.worker_env(model, env))
 
     @classmethod
     def worker_path(cls) -> str:
         """``<module>:<Class>`` of its worker's side: beside this engine's own module."""
         return f"{cls.__module__.rpartition('.')[0]}.worker:{cls.worker}"
 
-    def weights_dir(self, model: "ServedModel", env: "EngineEnv") -> "Path":
-        """Where a fetch put ``model``'s weights (``HomeLayout.model_dir``)."""
+    def weights_dir(self, model: "ServedModel", env: "EngineEnv") -> "Path | str":
+        """Where a fetch put ``model``'s weights (``HomeLayout.model_dir``); for an engine that can
+        fetch by itself, a repository's name as it was written."""
         return env.model_cache / self.kind.value / model.id
 
     def worker_options(self, model: "ServedModel") -> dict[str, Any]:
@@ -285,6 +287,11 @@ class WorkerEngine(Engine):
     def worker_facts(self, model: "ServedModel", device: "Device") -> dict[str, Any]:
         """What the worker has to know and nobody configures: the device it is given, a knob of
         this server. By the names its ``Setup`` adds to the ``Options``; nothing here."""
+        return {}
+
+    def worker_env(self, model: "ServedModel", env: "EngineEnv") -> dict[str, str]:
+        """Variables of its process, beside the server's own: none, unless an engine's package has
+        to be told something that way."""
         return {}
 
 

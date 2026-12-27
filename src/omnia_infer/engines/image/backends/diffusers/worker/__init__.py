@@ -1,5 +1,5 @@
-"""The part of this engine that runs inside its own environment.
+"""diffusers inside its environment: ``painter.py`` (DiffusersPainter)."""
 
-    pipeline.py  One text-to-image pipeline (diffusers), loaded on first use and kept for the
-                 process's life.
-"""
+from omnia_infer.engines.image.backends.diffusers.worker.painter import DiffusersPainter
+
+__all__ = ["DiffusersPainter"]

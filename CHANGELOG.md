@@ -2,6 +2,11 @@
 
 ## 1.8.0 (unreleased)
 
+### Added
+
+- **`guidance`, an option of an image model**: how closely a picture follows its prompt. Unset, it is what
+  it was: 0 for a model of at most 4 `steps`, 5 for one of more.
+
 ### Fixed
 
 - **A second machine's engines run this version's code after an upgrade**, as the server's own do: its
