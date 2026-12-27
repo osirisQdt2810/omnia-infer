@@ -1235,8 +1235,8 @@ files = [
 id = "piper-vi_VN-vais1000-medium/onnx"
 used_by = ["model:piper-vi_VN-vais1000-medium"]
 files = [
-  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx?download=true", path = "vi_VN-vais1000-medium.onnx", size = 63201294, sha256 = "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab" },
-  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
+  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx?download=true", path = "vi_VN-vais1000-medium.onnx", size = 63201294, sha256 = "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab" },
+  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
 ]
 
 # Kokoro's two rows also render engines/tts/backends/kokoro/worker/pins.py, which its worker verifies

@@ -144,6 +144,15 @@ def test_a_url_that_is_not_https_is_reported(repo, codebase, before, after):
     assert any("is not an https:// URL" in message for _, message in findings)
 
 
+@pytest.mark.parametrize("branch", ["resolve/main", "HEAD", "raw/master"])
+def test_an_address_on_a_branch_is_reported(repo, codebase, branch):
+    """Its file is replaced one day, and then no pin fits it any more."""
+    findings = _findings(repo, codebase, manifest_text().replace(
+        "https://example.org/x.onnx", f"https://example.org/{branch}/x.onnx"))
+
+    assert any("names a branch" in message for _, message in findings)
+
+
 @pytest.mark.parametrize("spec, version, admitted", [
     (">=1.1,<2", "1.2.0", True), (">=1.1,<2", "2.0", False), ("", "9", True),
     ("==2.9.1", "2.9.1+cu126", True), ("==4.57.*", "4.57.3", True), ("==4.57.*", "4.58.0", False),

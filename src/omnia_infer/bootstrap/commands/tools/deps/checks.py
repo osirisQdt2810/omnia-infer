@@ -8,9 +8,10 @@
 The rules: each generated module equals its render; each lock's sha256 equals its row's, its
 roots are pinned inside their specs and its ``no_emit`` packages are left out; every lock file
 has a row; every ``used_by`` reference resolves; every URL is ``https://`` (never a machine
-path); each of our wheels' ``source`` folder exists and each extra that installs it admits its
-version; each extension (``extensions/omnia_ext/<name>/extension.toml``) was tested with what its
-engine's locks pin. Sizes and sha256 shapes are the manifest's own schema (``ManifestError``).
+path) and names no branch, whose files are replaced one day; each of our wheels' ``source`` folder
+exists and each extra that installs it admits its version; each extension
+(``extensions/omnia_ext/<name>/extension.toml``) was tested with what its engine's locks pin. Sizes
+and sha256 shapes are the manifest's own schema (``ManifestError``).
 """
 
 from __future__ import annotations
@@ -95,6 +96,7 @@ class DepsCheck:
                                             re.M)
     #: A direct-URL pin, ``name @ https://...whl`` (vllm-metal's wheels: no index has them).
     _URL_PIN: ClassVar[re.Pattern] = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*) @ (\S+)", re.M)
+    _BRANCH: ClassVar[re.Pattern] = re.compile(r"/(main|master|HEAD)/")
 
     def __init__(self, renderer: Optional[PinsRenderer] = None) -> None:
         self._renderer = renderer or PinsRenderer()
@@ -200,6 +202,9 @@ class DepsCheck:
                 if not url.startswith("https://"):
                     yield Finding(entry.ref, f"{url!r} is not an https:// URL (a machine path "
                                              "or a plain-HTTP fetch never ships)")
+                if self._BRANCH.search(url):
+                    yield Finding(entry.ref, f"{url!r} names a branch, and what lies there "
+                                             "changes: name a tag or a commit")
 
     def _ours(self, manifest: Manifest, codebase: Codebase) -> Iterator[Finding]:
         for row in manifest.of_kind(WheelFile):

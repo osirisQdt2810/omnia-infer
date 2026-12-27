@@ -185,13 +185,13 @@ tokens.txt 93939 d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35
     "piper-vi_VN-vais1000-medium/onnx":
         (
             PinnedAsset(
-                "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/"
+                "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/"
                 "medium/vi_VN-vais1000-medium.onnx?download=true",
                 63201294,
                 "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
                 "vi_VN-vais1000-medium.onnx"),
             PinnedAsset(
-                "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/"
+                "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/"
                 "medium/vi_VN-vais1000-medium.onnx.json?download=true",
                 4860,
                 "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",

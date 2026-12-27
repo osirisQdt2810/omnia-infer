@@ -23,6 +23,9 @@
   promises to keep a connection, and ends it right after a streamed reply; a question sent on it in that
   moment was answered `500`, about one in a hundred with 32 at once. Each has a connection of its own
   now. As before, a question that an engine has read is never sent to it a second time.
+- **Piper's Vietnamese voice can be fetched again** (`piper-vi_VN-vais1000-medium`). Its address meant the
+  newest state of the voices' repository, where the file was replaced in December: from then on every
+  release refused it for its checksum. It names a version now, with the bytes it always had.
 - **An engine starts without waiting for the DNS.** Each of ours asked for this machine's name when it
   opened its port, which nothing used; on a network with a slow DNS a model took seconds longer to load.
 - **A second machine's engines run this version's code after an upgrade**, as the server's own do: its
