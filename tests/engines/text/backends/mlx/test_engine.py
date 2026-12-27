@@ -8,12 +8,10 @@ import os
 import types
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
+from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH, EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
-from omnia_infer.engines.builds.pins import EXTENSIONS
 from omnia_infer.engines.builds.requirements import (
-    ExtensionRequirement,
     PipLockRequirement,
     PythonRequirement,
 )
@@ -33,8 +31,12 @@ def _model(extensions=(), additional_config=None, model_id="qwen3-4b") -> Served
 
 def _env(tmp_path, *, with_extension: bool) -> EngineEnv:
     env = EngineEnv(tmp_path / "env", tmp_path / "models")
-    if with_extension:
-        (env.site_dir / MlxEngine.EXTENSION_PACKAGE).mkdir(parents=True)
+    if with_extension:  # as WorkerPackage leaves it: the environment names the copy of our code
+        copy = tmp_path / "worker-pkg"
+        (copy / "omnia_ext/mlx").mkdir(parents=True)
+        (copy / "omnia_ext/mlx/__main__.py").touch()
+        env.site_dir.mkdir(parents=True)
+        (env.site_dir / OUR_CODE_PTH).write_text(str(copy), encoding="utf-8")
     return env
 
 
@@ -43,7 +45,7 @@ def test_extensions_run_the_extension_s_launcher_with_the_stock_arguments(tmp_pa
 
     argv = MlxEngine().launch(_model(("qmv4", "other")), APPLE, env, 8123).argv
 
-    assert argv == (str(env.python), "-m", "omnia_ext_mlx", "--served-model-name",
+    assert argv == (str(env.python), "-m", "omnia_ext.mlx", "--served-model-name",
                     "qwen3-4b", "--ops", "qmv4,other", "--", *STOCK_ARGS)
 
 
@@ -78,7 +80,7 @@ def test_without_extensions_the_launcher_only_answers_to_the_model_s_id(tmp_path
 
     launch = MlxEngine().launch(_model(), APPLE, env, 8123)
 
-    assert launch.argv == (str(env.python), "-m", "omnia_ext_mlx",
+    assert launch.argv == (str(env.python), "-m", "omnia_ext.mlx",
                            "--served-model-name", "qwen3-4b", "--", *STOCK_ARGS)
     assert dict(launch.env) == {"HF_HUB_CACHE": os.path.join(str(tmp_path / "models"),
                                                              "huggingface", "hub")}
@@ -92,14 +94,11 @@ def test_an_env_without_the_extension_serves_stock(tmp_path):
     assert argv == (str(env.python), "-m", "mlx_lm.server", *STOCK_ARGS)
 
 
-def test_the_plan_installs_the_extension_wheels_after_the_lock():
+def test_the_plan_is_the_lock_alone():
+    """The extension travels with our own code, not with the engine's packages."""
     steps = MlxEngine().requirements(Mode.GPU, MAC).steps
 
-    assert [type(step) for step in steps[:2]] == [PythonRequirement, PipLockRequirement]
-    assert steps[2:] == EXTENSIONS["mlx"]
-    assert {step.package for step in steps[2:]} == {"omnia-kernels", "omnia-ext-mlx"}
-    assert all(isinstance(step, ExtensionRequirement) for step in steps[2:])
-    assert "runtime add-ons" in MlxEngine().requirements(Mode.GPU, MAC).describe()
+    assert [type(step) for step in steps] == [PythonRequirement, PipLockRequirement]
 
 
 def test_a_catalog_pick_s_weights_are_its_variant_s_folder(tmp_path):

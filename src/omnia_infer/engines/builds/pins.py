@@ -1,8 +1,7 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
 (D39). The engines' pins: llama.cpp's archives (``[[binary]]``), the shared
 CUDA libraries (upstream ``[[wheel]]`` rows), the python-build-standalone builds
-(``[[python]]``), our own wheels by the engine they are installed into (enabled ``[[wheel]]``
-rows of origin ``ours``), the native gateway worker's binaries and our other artifacts
+(``[[python]]``), the native gateway worker's binaries and our other artifacts
 (``[[artifact]]``, 1.1), the release kits they ship in (``[[bundle]]``) and the source
 tarballs (``[[source]]``).
 
@@ -11,7 +10,6 @@ tarballs (``[[source]]``).
     PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
     BUNDLES         id -> PinnedBundle, one platform's release kit
     GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember
-    EXTENSIONS      engine -> its ExtensionRequirements, by id
     ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
     SOURCES         id -> (url, size, sha256)
 """
@@ -24,7 +22,6 @@ from typing import Mapping
 from omnia_infer.engines.builds.requirements import (
     BinaryRequirement,
     BundleMember,
-    ExtensionRequirement,
     GpuLibsRequirement,
     PinnedBundle,
 )
@@ -188,22 +185,6 @@ GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({
             11809280),
 })
 
-EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = MappingProxyType({
-    "mlx": (
-        ExtensionRequirement("omnia-ext-mlx",
-            BundleMember(
-                BUNDLES["omnia-infer-1.7.2-macos-arm64"],
-                "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
-                "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d",
-                25233)),
-        ExtensionRequirement("omnia-kernels",
-            BundleMember(
-                BUNDLES["omnia-infer-1.7.2-macos-arm64"],
-                "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
-                "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
-                67107)),
-    ),
-})
 
 ARTIFACTS: Mapping[str, tuple[str, int, str]] = MappingProxyType({
 })

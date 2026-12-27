@@ -1,0 +1,18 @@
+# The Native (<os>) CI job's descriptor (scripts/ci/native, docs/architecture.md D39, D41): our code
+# inside other people's engines, tested in a venv of its own with nothing of omnia-infer installed.
+# The kernels are held to their references everywhere; on macOS the mlx lock is there too, and its
+# Metal tests skip on a runner without a Metal device (the log says whether they ran).
+toolchain = "python"
+os = ["ubuntu", "macos"]
+isolated = true
+paths = ["src/omnia_infer/engines/text/backends/mlx/locks/**"]
+
+[commands]
+setup = [
+    { run = 'pip install --require-hashes --no-deps -r "$REPO/src/omnia_infer/engines/text/backends/mlx/locks/macos-arm64-metal.txt"', os = ["macos"] },
+    "pip install numpy pytest pytest-asyncio pytest-timeout",
+]
+test = [
+    { run = """python -c "import mlx.core as mx; print('Metal tests:', 'run' if mx.metal.is_available() else 'skipped (no Metal device on this runner)')\"""", os = ["macos"] },
+    "python -m pytest -q -rs tests",
+]

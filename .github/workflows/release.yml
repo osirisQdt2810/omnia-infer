@@ -4,7 +4,7 @@
 #   omnia-infer-<version>-<os>-<arch>.zip (omnia-infer's wheel, that platform's native files and
 #   a bundle.json of their sha256s), plus SHA256SUMS: the only assets the GitHub release gets.
 #   Each member is rebuilt by its module's `bundle` commands and must be its manifest row's
-#   bytes (the gateway worker, our wheels: reproducible builds), or the job fails before
+#   bytes (the gateway worker: a reproducible build), or the job fails before
 #   publishing.
 # - A module's own tag (<tag>-v<version>, e.g. kv-keys-v0.1.0): that module's wheels (one per
 #   target) and sdist, built by maturin and published to PyPI by trusted publishing (no token;

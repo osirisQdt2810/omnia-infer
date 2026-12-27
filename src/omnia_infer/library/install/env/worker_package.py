@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
+
+from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.engine.launch import EngineEnv
-
-_PTH_NAME = "omnia_infer_worker.pth"
 
 
 class WorkerPackage:
@@ -40,6 +40,10 @@ class WorkerPackage:
             copy = dest_pkg / file.relative_to(self._server_source)
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(file, copy)
+        extensions = self.extensions(self._server_source)
+        if extensions is not None:
+            shutil.copytree(extensions, target / extensions.name,
+                            ignore=shutil.ignore_patterns("__pycache__"))
         marker.write_text(self.version, encoding="utf-8")
         return target
 
@@ -58,11 +62,18 @@ class WorkerPackage:
                          if folder.is_relative_to(source))
         return sorted(f for f in found if f.is_file() and "__pycache__" not in f.parts)
 
+    @staticmethod
+    def extensions(source: Path) -> Optional[Path]:
+        """``omnia_ext/``, our code inside other people's engines: beside the installed package, or
+        in ``extensions/`` of the checkout it runs from; None where it was left out."""
+        places = (source.parent / "omnia_ext", source.parents[1] / "extensions" / "omnia_ext")
+        return next((place for place in places if place.is_dir()), None)
+
     def install_into(self, env: "EngineEnv", runtime_dir: Path) -> None:
         """Write the ``.pth`` that makes the worker package importable inside ``env`` (left as
         it is when it already names this version's copy)."""
         package_dir = self.ensure(runtime_dir)
-        pth = env.site_dir / _PTH_NAME
+        pth = env.site_dir / OUR_CODE_PTH
         if pth.is_file() and pth.read_text(encoding="utf-8") == str(package_dir):
             return
         env.site_dir.mkdir(parents=True, exist_ok=True)

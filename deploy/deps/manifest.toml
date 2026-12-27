@@ -298,7 +298,7 @@ python = "3.13"
 roots = ["mlx-lm"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "c50dd10aa2d10c503650c60e52de3c09e9e814239f4c5e1374b478482531f317"
-used_by = ["engine:mlx", "test:extensions/mlx/tests"]
+used_by = ["engine:mlx", "test:extensions/tests/mlx"]
 
 # mlx-whisper names torch only for its weight converter, never on the transcription path (0.20):
 # no_emit leaves it out, with the packages only torch needs.
@@ -635,59 +635,6 @@ platforms = ["windows-x86_64"]
 bundle = "omnia-infer-1.7.2-windows-x86_64"
 path = "bin/gateway-worker-1.7.2-windows-amd64.exe"
 used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
-
-# ---- our own wheels: the op library and the engines' extensions (D41) ----
-# Built from this repository by scripts/build/wheels.py (reproducible: the size and sha256 are
-# the build's, and CI's Native job rebuilds and compares them), shipped in their platform's kit
-# (`bundle`, at `path`), and installed into an engine's venv after its lock (--no-deps
-# --require-hashes). A change to a wheel's sources changes its sha256: its `bundle` then names
-# the release that ships it.
-# A model turns an extension on through its catalog variant's `extensions`. tested_with is what
-# an extension's version guard admits; the engine's locks must pin exactly that.
-
-[[wheel]]
-id = "omnia-kernels"
-origin = "ours"
-version = "1.2.0"
-source = "extensions/kernels"
-size = 67107
-sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
-install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.7.2-macos-arm64"
-path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
-platforms = ["macos-arm64-metal"]
-used_by = ["test:extensions/kernels", "ci:native"]
-
-[[wheel]]
-id = "omnia-ext-mlx"
-origin = "ours"
-version = "1.2.0"
-source = "extensions/mlx"
-size = 25233
-sha256 = "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d"
-install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.7.2-macos-arm64"
-path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
-platforms = ["macos-arm64-metal"]
-tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
-used_by = ["test:extensions/mlx/tests", "ci:native"]
-
-# A skeleton: Linux CUDA only, never installed (enabled = false) until an op has a CUDA
-# implementation; vLLM then runs its stock build.
-[[wheel]]
-id = "omnia-ext-vllm"
-origin = "ours"
-version = "1.2.0"
-source = "extensions/vllm"
-size = 7929
-sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
-install_into = ["engine:vllm"]
-bundle = "omnia-infer-1.7.2-linux-x86_64"
-path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
-platforms = ["linux-x86_64-cuda"]
-enabled = false
-tested_with = ["vllm==0.16.0"]
-used_by = ["test:extensions/vllm/tests", "ci:native"]
 
 # ---- our own compiled wheel on PyPI: the native KV keys and index (D43) ----
 # native/rust/kv-keys, built by maturin and published to PyPI by release.yml on its own

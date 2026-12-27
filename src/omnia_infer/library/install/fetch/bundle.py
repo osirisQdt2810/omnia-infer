@@ -1,13 +1,13 @@
 """``BundleFetcher``: the files of ours a host needs, taken from its platform's release kit.
 
 A release publishes one kit per platform, ``omnia-infer-<version>-<os>-<arch>.zip``: omnia-infer's
-own wheel, that platform's native files (the gateway worker, our wheels) and a ``bundle.json``
+own wheel, that platform's native files (the gateway worker) and a ``bundle.json``
 (D39). On first need the kit is downloaded once per version into ``<bin>/native/<version>/`` and
 kept there; each member is then extracted (stdlib ``zipfile``, never a zip tool) beside it, on
 its own first need, and verified by its pinned size and SHA-256, the kit having no pin of its
 own. The folder ``OMNIA_INFER_ARTIFACTS_DIR`` names is read first: the kit itself, by its file
-name (one file for an offline host), or a member's own file, loose (a build of an unreleased
-wheel, ``scripts/build/wheels.py --out``).
+name (one file for an offline host), or a member's own file, loose (an unreleased
+build).
 
 Holds: ``BundleFetcher``.
 """

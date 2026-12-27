@@ -125,10 +125,10 @@ def test_an_unresolved_reference_is_reported(repo, codebase, reference):
 
 def test_an_unresolved_install_into_is_reported(repo, codebase):
     text = manifest_text() + (f'\n[[wheel]]\nid = "ours"\norigin = "ours"\nsource = "kernels/"\n'
-                              f'install_into = ["engine:nope"]\nurl = "https://x/o.whl"\n'
+                              f'install_into = ["extra:nope"]\nurl = "https://x/o.whl"\n'
                               f'size = 1\nsha256 = "{"2" * 64}"\n')
 
-    assert ("wheel:ours", "used_by 'engine:nope' names no such engine") in _findings(
+    assert ("wheel:ours", "used_by 'extra:nope' names no such extra") in _findings(
         repo, codebase, text)
 
 
@@ -164,20 +164,26 @@ def test_a_clause_that_is_not_one_is_refused():
         VersionSpec("@ https://x")
 
 
-def test_a_tested_with_pin_the_lock_does_not_pin_is_reported(repo, codebase):
-    text = manifest_text().replace('"mlx-lm==0.29.0"', '"mlx-lm==0.28.9"')
+def test_an_extension_never_tested_with_a_locks_pin_is_reported(repo, codebase):
+    listed = repo / "extensions/omnia_ext/mlx/extension.toml"
+    listed.parent.mkdir(parents=True, exist_ok=True)
+    text = ('engine = "mlx"\nplatforms = ["macos-arm64-metal"]\n[tested_with]\n'
+            'mlx = ["0.30.1"]\nmlx-lm = ["0.28.9", "0.29.0"]\n')
+    listed.write_text(text, encoding="utf-8")
+    assert _findings(repo, codebase) == []
 
-    assert _findings(repo, codebase, text)[-1:] == [
-        ("wheel:omnia-ext-mlx", "tested_with mlx-lm==0.28.9, yet lock:mlx/macos-arm64-metal pins "
-                                "mlx-lm==0.29.0: run the extension's tests with the new pin, "
-                                "then update tested_with")]
+    listed.write_text(text.replace(', "0.29.0"', ""), encoding="utf-8")
+    assert _findings(repo, codebase) == [
+        ("extensions/omnia_ext/mlx/extension.toml",
+         "lock:mlx/macos-arm64-metal pins mlx-lm==0.29.0, which it was never tested with: run "
+         "extensions/tests with that lock, then add the version to tested_with")]
 
 
 def test_our_wheel_s_source_must_have_a_pyproject(repo, codebase):
     (repo / "kernels/pyproject.toml").unlink()
 
-    assert _findings(repo, codebase) == [
-        ("wheel:omnia-kernels", "its source 'kernels' has no pyproject.toml")]
+    assert ("wheel:kv", "its source 'kernels' has no pyproject.toml") in _findings(
+        repo, codebase, manifest_text() + _kv_wheel())
 
 
 def _kv_wheel(install_into: str = "extra:kv") -> str:

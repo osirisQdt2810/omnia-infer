@@ -40,8 +40,8 @@ test = ["python -m pytest"]
 def repo(tmp_path):
     write(tmp_path, "native/rust/kv-keys", RUST)
     write(tmp_path, "native/go/worker", GO)
-    write(tmp_path, "extensions/kernels", PYTHON)
-    write(tmp_path, "extensions/mlx", PYTHON.replace('"ubuntu", ', ""))
+    write(tmp_path, "extensions", PYTHON)
+    write(tmp_path, "native/python/kernels", PYTHON.replace('"ubuntu", ', ""))
     write(tmp_path, "elsewhere/thing", GO)  # not where descriptors live: never found
     return tmp_path
 

@@ -5,12 +5,11 @@
     PipLockRequirement  a hashed lock file for (engine, platform, accelerator)
     BinaryRequirement   a pinned archive (a llama.cpp build)
     GpuLibsRequirement  cuBLAS/cudart wheels (CUDA only), shared by every CUDA engine
-    ExtensionRequirement  one of our pinned wheels installed into the engine's venv (D41)
     PythonRequirement   the interpreter range the env needs
     InstallPlan         an ordered tuple of Requirements, and its total size
     PinnedBundle        one platform's release kit (``omnia-infer-<version>-<os>-<arch>.zip``):
                         its version and URL
-    BundleMember        a file inside a kit (the native gateway worker, one of our wheels):
+    BundleMember        a file inside a kit (the native gateway worker):
                         its path there, SHA-256 and size
 """
 
@@ -158,34 +157,6 @@ class BundleMember:
     def version(self) -> str:
         """The omnia-infer release its kit is published at."""
         return self.bundle.version
-
-
-@dataclasses.dataclass(frozen=True)
-class ExtensionRequirement(Requirement):
-    """One of our own wheels (``omnia-kernels``, an engine's extension), a member of its
-    platform's release kit pinned by size and SHA-256, installed into the engine's venv after
-    its lock (``--no-deps``, ``--require-hashes``); a model switches it on through its catalog
-    ``extensions`` (D41)."""
-
-    #: The distribution's name (``omnia-ext-mlx``).
-    package: str
-    member: BundleMember
-
-    @property
-    def sha256(self) -> str:
-        return self.member.sha256
-
-    @property
-    def size_mib(self) -> int:
-        return _mib(self.member.size)
-
-    @property
-    def filename(self) -> str:
-        """The wheel's file name (pip reads it)."""
-        return self.member.name
-
-    def describe(self) -> str:
-        return "runtime add-ons"
 
 
 @dataclasses.dataclass(frozen=True)

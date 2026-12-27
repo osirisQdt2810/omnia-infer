@@ -12,4 +12,5 @@
     vad/              Engines that hear whether somebody is speaking.
     worker/           What all engines share inside their own environments.
     builds/           What an engine needs on each kind of machine.
+    extension.py      Our own code inside somebody else's engine: is it there, and how to start it.
 """

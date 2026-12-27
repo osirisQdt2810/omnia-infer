@@ -351,36 +351,6 @@
       "engine": "mlx",
       "os": "macos",
       "type": "PipLockRequirement"
-     },
-     {
-      "member": {
-       "bundle": {
-        "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip",
-        "version": "1.7.2"
-       },
-       "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
-       "sha256": "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d",
-       "size": 25233,
-       "type": "BundleMember"
-      },
-      "package": "omnia-ext-mlx",
-      "type": "ExtensionRequirement"
-     },
-     {
-      "member": {
-       "bundle": {
-        "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip",
-        "version": "1.7.2"
-       },
-       "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
-       "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
-       "size": 67107,
-       "type": "BundleMember"
-      },
-      "package": "omnia-kernels",
-      "type": "ExtensionRequirement"
      }
     ],
     "type": "InstallPlan"
@@ -5695,36 +5665,6 @@
       "engine": "mlx",
       "os": "macos",
       "type": "PipLockRequirement"
-     },
-     {
-      "member": {
-       "bundle": {
-        "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip",
-        "version": "1.7.2"
-       },
-       "path": "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl",
-       "sha256": "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d",
-       "size": 25233,
-       "type": "BundleMember"
-      },
-      "package": "omnia-ext-mlx",
-      "type": "ExtensionRequirement"
-     },
-     {
-      "member": {
-       "bundle": {
-        "type": "PinnedBundle",
-        "url": "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip",
-        "version": "1.7.2"
-       },
-       "path": "wheels/omnia_kernels-1.2.0-py3-none-any.whl",
-       "sha256": "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec",
-       "size": 67107,
-       "type": "BundleMember"
-      },
-      "package": "omnia-kernels",
-      "type": "ExtensionRequirement"
      }
     ],
     "type": "InstallPlan"

@@ -38,8 +38,7 @@ def test_check_passes_on_this_repository(capsys):
 @pytest.fixture
 def copy(tmp_path: Path) -> Path:
     """This repository's manifest, generated modules, locks and workflows, copied."""
-    generated = PinsRenderer().generated_paths(Manifest.read(MANIFEST))
-    for rel in (Manifest.DEFAULT_PATH, *generated, ".github/workflows", "extensions"):
+    for rel in (Manifest.DEFAULT_PATH, *PinsRenderer.GENERATED, ".github/workflows", "extensions"):
         source, target = ROOT / rel, tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_dir():
@@ -204,11 +203,11 @@ def test_the_codebase_names_every_engine_and_model():
 
 
 def test_generate_restores_a_deleted_module_and_its_folder(copy, capsys):
-    tested = "extensions/vllm/src/omnia_ext_vllm/patch/tested.py"
-    shutil.rmtree(copy / "extensions/vllm")
-    (copy / PinsRenderer.EMBEDDINGS).unlink()
+    folder = (copy / PinsRenderer.EMBEDDINGS).parent
+    shutil.rmtree(folder)
 
     assert cli.main(["deps", "generate", "--manifest", str(copy / Manifest.DEFAULT_PATH)]) == 0
 
-    assert _lines(capsys)[0]["written"] == [PinsRenderer.EMBEDDINGS, tested]
-    assert (copy / tested).read_text() == (ROOT / tested).read_text()
+    assert _lines(capsys)[0]["written"] == [PinsRenderer.EMBEDDINGS]
+    assert (copy / PinsRenderer.EMBEDDINGS).read_text() == (
+        ROOT / PinsRenderer.EMBEDDINGS).read_text()

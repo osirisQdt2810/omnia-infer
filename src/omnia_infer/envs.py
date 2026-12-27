@@ -44,8 +44,8 @@ environment_variables: dict[str, Callable[[], Any]] = {
     "OMNIA_INFER_GATEWAY_WORKER": lambda: _choice("OMNIA_INFER_GATEWAY_WORKER",
                                                   ("python", "go"), ""),
     # A folder holding released artifacts by file name, read before any download (an offline
-    # host): the native gateway worker's binary and our own wheels (an engine's extension,
-    # D41; also how an unreleased build is tried). "" (unset): download.
+    # host): the native gateway worker's binary (also how an unreleased build is tried).
+    # "" (unset): download.
     "OMNIA_INFER_ARTIFACTS_DIR": lambda: _str("OMNIA_INFER_ARTIFACTS_DIR"),
     # ── sounds G2P (1.2, D46) ── where a phoneme model's reference phonemes come from: "espeak"
     # (espeak-ng, the alphabet the phoneme recogniser was trained on), "cmudict" (the CMU

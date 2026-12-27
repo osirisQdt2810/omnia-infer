@@ -158,8 +158,7 @@ class ImpactGraph:
         new = {entry.ref: entry for entry in after.entries()}
         touched = [entry for ref, entry in new.items() if old.get(ref) != entry]
         touched += [entry for ref, entry in old.items() if ref not in new]
-        generated = {Manifest.DEFAULT_PATH, *self._renderer.generated_paths(before),
-                     *self._renderer.generated_paths(after)}
+        generated = {Manifest.DEFAULT_PATH, *self._renderer.GENERATED}
         generated.update(f"{Codebase.PACKAGE}/{row.lock_path}"
                          for row in (*before.locks(), *after.locks()))
         full = any(path not in generated for path in changed_files)

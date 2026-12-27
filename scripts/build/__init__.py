@@ -1,1 +1,1 @@
-"""Building what a release ships: the gateway worker, our wheels, the per-platform kits."""
+"""Building what a release ships: the gateway worker, the per-platform kits."""

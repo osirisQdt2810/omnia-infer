@@ -261,19 +261,12 @@ class WheelFile(Bundled):
     origin: str = "upstream"
     #: An upstream library set's folder name (cuBLAS ``"12.8"``), or our wheel's version.
     version: str = ""
-    #: Ours only: the folder the wheel is built from (``kernels/``).
+    #: Ours only: the folder the wheel is built from (``native/rust/kv-keys``).
     source: str = ""
-    #: Ours only: where it is installed: an engine's venv (``engine:mlx``), or the gateway's
-    #: own environment through one of omnia-infer's extras (``extra:kv``: a compiled wheel
-    #: published to PyPI on its own tag, at its ``url``).
+    #: Ours only: where it is installed: the gateway's own environment, through one of
+    #: omnia-infer's extras (``extra:kv``: a compiled wheel published to PyPI on its own tag, at
+    #: its ``url``).
     install_into: tuple[str, ...] = ()
-    #: Ours only: False keeps it out of every install plan (pinned and built, never
-    #: installed: the vLLM extension's skeleton).
-    enabled: bool = True
-    #: Ours only: ``<package>==<version>`` the wheel is tested with, each pinned by every lock
-    #: of the engines it is installed into; rendered into ``<source>/src/<import package>/
-    #: patch/tested.py``, which its version guard reads.
-    tested_with: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -282,44 +275,24 @@ class WheelFile(Bundled):
         if (self.origin == "ours") != bool(self.source and self.install_into):
             raise ManifestError("source and install_into are set for our own wheels, and "
                                 "only for them")
-        if any(not ref.startswith(("engine:", "extra:")) for ref in self.install_into):
-            raise ManifestError("install_into names engines (engine:<name>) or extras "
-                                "(extra:<name>)")
+        if any(not ref.startswith("extra:") for ref in self.install_into):
+            raise ManifestError("install_into names extras (extra:<name>)")
         if self.extras and not self.url:
             raise ManifestError("a wheel installed through an extra is published: it needs "
                                 "its url")
-        if self.origin == "upstream" and (self.tested_with or not self.enabled):
-            raise ManifestError("tested_with and enabled are for our own wheels")
-        for pin in self.tested_with:
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]*==[0-9][0-9A-Za-z.+!-]*", pin):
-                raise ManifestError(f"tested_with: {pin!r} is not <package>==<version>")
         if self.bundle and self.origin != "ours":
             raise ManifestError("only our own wheels ship in a bundle")
 
     @property
-    def engines(self) -> tuple[str, ...]:
-        """Ours: the engines whose venv it is installed into (``install_into``'s
-        ``engine:`` names)."""
-        return tuple(ref[len("engine:"):] for ref in self.install_into
-                     if ref.startswith("engine:"))
-
-    @property
     def extras(self) -> tuple[str, ...]:
-        """Ours: the omnia-infer extras that install it (``install_into``'s ``extra:``
-        names)."""
-        return tuple(ref[len("extra:"):] for ref in self.install_into
-                     if ref.startswith("extra:"))
+        """Ours: the omnia-infer extras that install it."""
+        return tuple(ref[len("extra:"):] for ref in self.install_into)
 
     @property
     def distribution(self) -> str:
         """The distribution its file name carries (``omnia_infer_kv-0.1.0-...whl`` ->
         ``omnia-infer-kv``)."""
         return package_name(self.filename.split("-", 1)[0])
-
-    @property
-    def package(self) -> str:
-        """Ours: the import package (the distribution's name, ``-`` as ``_``)."""
-        return self.id.replace("-", "_")
 
 
 @dataclasses.dataclass(frozen=True)

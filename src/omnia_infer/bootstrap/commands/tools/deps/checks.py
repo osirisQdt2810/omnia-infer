@@ -8,15 +8,16 @@
 The rules: each generated module equals its render; each lock's sha256 equals its row's, its
 roots are pinned inside their specs and its ``no_emit`` packages are left out; every lock file
 has a row; every ``used_by`` reference resolves; every URL is ``https://`` (never a machine
-path); each of our wheels' ``tested_with`` pins is what the locks of its engines pin, its
-``source`` folder exists, and each extra that installs it admits its version. Sizes and
-sha256 shapes are the manifest's own schema (``ManifestError``).
+path); each of our wheels' ``source`` folder exists and each extra that installs it admits its
+version; each extension (``extensions/omnia_ext/<name>/extension.toml``) was tested with what its
+engine's locks pin. Sizes and sha256 shapes are the manifest's own schema (``ManifestError``).
 """
 
 from __future__ import annotations
 
 import dataclasses
 import re
+import sys
 from typing import Callable, ClassVar, Iterator, Optional
 
 from omnia_infer.bootstrap.commands.tools.deps.impact import Codebase
@@ -31,6 +32,11 @@ from omnia_infer.bootstrap.commands.tools.deps.manifest import (
     package_name,
 )
 from omnia_infer.bootstrap.commands.tools.deps.render import PinsRenderer
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - 3.10 only
+    import tomli as tomllib  # type: ignore[no-redef]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -96,7 +102,7 @@ class DepsCheck:
     def run(self, manifest: Manifest, codebase: Codebase) -> tuple[Finding, ...]:
         rules: tuple[Callable[[Manifest, Codebase], Iterator[Finding]], ...] = (
             self._generated, self._locks, self._orphan_locks, self._references, self._urls,
-            self._ours)
+            self._ours, self._extensions)
         return tuple(finding for rule in rules for finding in rule(manifest, codebase))
 
     def _generated(self, manifest: Manifest, codebase: Codebase) -> Iterator[Finding]:
@@ -201,8 +207,6 @@ class DepsCheck:
                 continue
             if not (codebase.root / row.source / "pyproject.toml").is_file():
                 yield Finding(row.ref, f"its source {row.source!r} has no pyproject.toml")
-            for pin in row.tested_with:
-                yield from self._tested(manifest, codebase, row, pin)
             yield from self._extra_pins(codebase, row)
 
     @staticmethod
@@ -220,20 +224,23 @@ class DepsCheck:
                     yield Finding(row.ref, f"the [{extra}] extra asks for {requirement!r}, "
                                            f"which leaves out {row.version}")
 
-    def _tested(self, manifest: Manifest, codebase: Codebase, row: WheelFile,
-                pin: str) -> Iterator[Finding]:
-        name, _, version = pin.partition("==")
-        for engine in row.engines:
-            for lock in manifest.locks(engine):
-                if row.platforms and lock.target not in row.platforms:
+    def _extensions(self, manifest: Manifest, codebase: Codebase) -> Iterator[Finding]:
+        """Each of our extensions was tested with the versions its engine's locks pin: a change made
+        inside an engine is made on a tested version only, so a raised lock would switch it off."""
+        for path in sorted(codebase.root.glob("extensions/omnia_ext/*/extension.toml")):
+            listed = tomllib.loads(path.read_text(encoding="utf-8"))
+            name = path.relative_to(codebase.root).as_posix()
+            for lock in manifest.locks(listed["engine"]):
+                if lock.target not in listed["platforms"]:
                     continue
                 try:
                     text = codebase.lock_file(lock).read_text(encoding="utf-8")
                 except OSError:
                     continue  # _locks says the lock is missing
                 pins = {package_name(n): v for n, v in self._PIN.findall(text)}
-                pinned = pins.get(package_name(name))
-                if pinned != version:
-                    yield Finding(row.ref, f"tested_with {pin}, yet {lock.ref} pins "
-                                           f"{name}=={pinned}: run the extension's tests with "
-                                           "the new pin, then update tested_with")
+                for package, tested in listed["tested_with"].items():
+                    pinned = pins.get(package_name(package))
+                    if pinned not in tested:
+                        yield Finding(name, f"{lock.ref} pins {package}=={pinned}, which it was "
+                                            "never tested with: run extensions/tests with that "
+                                            "lock, then add the version to tested_with")

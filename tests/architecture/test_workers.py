@@ -135,7 +135,7 @@ def test_every_copied_file_imports_without_a_single_package(tmp_path):
     copy = WorkerPackage("test", SOURCE).ensure(tmp_path)
     names = sorted(
         ".".join(p.relative_to(copy).with_suffix("").parts).removesuffix(".__init__")
-        for p in copy.rglob("*.py") if p.name != "__main__.py")
+        for p in (copy / "omnia_infer").rglob("*.py") if p.name != "__main__.py")
     script = (f"import importlib, sys\nsys.path.insert(0, {str(copy)!r})\n"
               f"for name in {names!r}:\n    try:\n        importlib.import_module(name)\n"
               "    except BaseException as exc:\n"

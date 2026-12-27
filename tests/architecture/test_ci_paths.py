@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FILES = sorted([*(ROOT / ".github/workflows").glob("*.yml"), ROOT / "deploy/deps/manifest.toml",
-                *(ROOT / "native").glob("*/*/ci.toml"), *(ROOT / "extensions").glob("*/ci.toml")])
+                *(ROOT / "native").glob("*/*/ci.toml"), ROOT / "extensions/ci.toml"])
 #: Named so that they are never there: a secret the review must not read.
 NEVER = frozenset({"deploy/*.env"})
 #: A path that begins with one of the repository's folders; a pattern's ``\.`` is a dot.

@@ -79,45 +79,6 @@ sha256 = "{sha('d')}"
 platforms = ["linux-x86_64-cuda"]
 used_by = ["engine:llamacpp", "test:tests/library/catalog/test_catalog_golden.py"]
 
-[[wheel]]
-id = "omnia-kernels"
-origin = "ours"
-version = "1.1.0"
-source = "kernels"
-size = 40
-sha256 = "{sha('4')}"
-install_into = ["engine:mlx"]
-platforms = ["macos-arm64-metal"]
-bundle = "omnia-infer-1.1.0-macos-arm64"
-path = "wheels/omnia_kernels-1.1.0-py3-none-any.whl"
-used_by = ["ci:kernels"]
-
-[[wheel]]
-id = "omnia-ext-mlx"
-origin = "ours"
-version = "1.1.0"
-source = "extensions/mlx"
-size = 41
-sha256 = "{sha('5')}"
-install_into = ["engine:mlx"]
-platforms = ["macos-arm64-metal"]
-bundle = "omnia-infer-1.1.0-macos-arm64"
-path = "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl"
-tested_with = ["mlx==0.30.1", "mlx-lm==0.29.0"]
-used_by = ["ci:kernels"]
-
-[[wheel]]
-id = "omnia-ext-off"
-origin = "ours"
-version = "1.1.0"
-source = "extensions/mlx"
-url = "https://example.org/v1.1.0/omnia_ext_off-1.1.0-py3-none-any.whl"
-size = 42
-sha256 = "{sha('6')}"
-install_into = ["engine:mlx"]
-enabled = false
-used_by = ["ci:kernels"]
-
 [[source]]
 id = "upstream-src"
 url = "https://example.org/upstream-0.1.tar.gz"
@@ -205,7 +166,7 @@ FILES = ("src/omnia_infer/library/install/env/python_builds.py",
          "tests/engines/text/backends/llamacpp/test_engine_args.py",
          "tests/library/install/env/test_python_builds.py",
          "tests/library/catalog/test_catalog_golden.py",
-         "kernels/pyproject.toml", "extensions/mlx/pyproject.toml")
+         "kernels/pyproject.toml")
 WORKFLOW = ("name: x\non: push\njobs:\n  test:\n    runs-on: x\n  locks:\n    runs-on: x\n"
             "  kernels:\n    runs-on: x\n")
 

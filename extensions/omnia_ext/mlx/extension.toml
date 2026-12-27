@@ -1,0 +1,9 @@
+# The engine this runs inside, where, and the versions it was tested with. On any other version
+# mlx-lm serves as its makers wrote it. A lock that pins another one fails `omnia-infer deps check`:
+# run extensions/tests/mlx on a Mac with it, then change it here.
+engine = "mlx"
+platforms = ["macos-arm64-metal"]
+
+[tested_with]
+mlx = ["0.29.3"]
+mlx-lm = ["0.30.2"]

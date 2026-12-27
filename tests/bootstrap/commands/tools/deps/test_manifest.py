@@ -34,7 +34,7 @@ def test_the_small_manifest_reads_every_kind():
     manifest = Manifest.parse(manifest_text())
 
     assert [entry.kind for entry in manifest.entries()] == [
-        "tool", "tool", "python", "lock", "binary", "wheel", "wheel", "wheel", "wheel",
+        "tool", "tool", "python", "lock", "binary", "wheel",
         "artifact", "artifact", "bundle", "source", "weights", "weights", "weights", "weights"]
     lock = manifest.locks("mlx")[0]
     assert lock.id == "mlx/macos-arm64-metal"
@@ -114,13 +114,8 @@ def test_a_binary_row_is_checked(row, words):
 @pytest.mark.parametrize("row, words", [
     ("origin = 'mine'", "origin is"),
     ("origin = 'ours'", "only for them"),
-    ("source = 'kernels/'\ninstall_into = ['engine:mlx']", "only for them"),
-    ("origin = 'ours'\nsource = 'kernels/'\ninstall_into = ['mlx']", "names engines"),
-    ("origin = 'ours'\nsource = 'kernels/'\ninstall_into = ['wheel:x']", "or extras"),
-    ("tested_with = ['mlx==1']", "for our own wheels"),
-    ("enabled = false", "for our own wheels"),
-    ("origin = 'ours'\nsource = 'k'\ninstall_into = ['engine:mlx']\ntested_with = ['mlx>=1']",
-     "not <package>==<version>"),
+    ("source = 'kernels/'\ninstall_into = ['extra:kv']", "only for them"),
+    ("origin = 'ours'\nsource = 'kernels/'\ninstall_into = ['engine:mlx']", "names extras"),
 ])
 def test_a_wheel_row_is_checked(row, words):
     base = f"id = 'w'\nurl = 'https://x/w.whl'\nsize = 1\nsha256 = '{sha('a')}'\n"
@@ -128,21 +123,13 @@ def test_a_wheel_row_is_checked(row, words):
         _parse("\n[[wheel]]\n" + base + row + "\n")
 
 
-def test_our_own_wheel_names_its_source_and_engines():
+def test_our_own_wheel_names_its_source_and_its_extra():
     base = f"id = 'w'\nurl = 'https://x/w.whl'\nsize = 1\nsha256 = '{sha('a')}'\n"
     manifest = _parse("\n[[wheel]]\n" + base + "origin = 'ours'\nsource = 'kernels/'\n"
-                      "install_into = ['engine:mlx']\n")
+                      "install_into = ['extra:kv']\n")
 
     wheel = manifest.entry("wheel:w")
-    assert wheel.install_into == ("engine:mlx",)
-    assert (wheel.enabled, wheel.tested_with, wheel.filename) == (True, (), "w.whl")
-
-
-def test_our_wheel_s_import_package_is_its_id_with_underscores():
-    manifest = Manifest.parse(manifest_text())
-
-    assert manifest.entry("wheel:omnia-ext-mlx").package == "omnia_ext_mlx"
-    assert manifest.entry("wheel:omnia-ext-off").enabled is False
+    assert (wheel.install_into, wheel.filename) == (("extra:kv",), "w.whl")
 
 
 @pytest.mark.parametrize("row, words", [
@@ -276,7 +263,7 @@ def test_an_upstream_wheel_never_ships_in_a_kit():
         _parse(_KIT + wheel)
 
 
-def test_this_repository_s_kits_hold_the_gateway_worker_and_our_wheels():
+def test_this_repository_s_kits_hold_the_gateway_worker():
     from pathlib import Path
 
     from omnia_infer import __version__
@@ -286,9 +273,8 @@ def test_this_repository_s_kits_hold_the_gateway_worker_and_our_wheels():
     kits = {row.platform: [member.id for member in manifest.members(row.id)]
             for row in manifest.of_kind(BundleRow)}
 
-    assert kits == {"linux-x86_64": [f"gateway-worker-{__version__}-linux-amd64", "omnia-ext-vllm"],
-                    "macos-arm64": [f"gateway-worker-{__version__}-darwin-arm64", "omnia-ext-mlx",
-                                    "omnia-kernels"],
+    assert kits == {"linux-x86_64": [f"gateway-worker-{__version__}-linux-amd64"],
+                    "macos-arm64": [f"gateway-worker-{__version__}-darwin-arm64"],
                     "windows-x86_64": [f"gateway-worker-{__version__}-windows-amd64"]}
 
 
@@ -300,4 +286,4 @@ def test_our_wheel_installed_through_an_extra_is_published():
 
     wheel = _parse("\n[[wheel]]\n" + base + "url = 'https://x/omnia_infer_kv-0.1.0-cp310-abi3-"
                    "win_amd64.whl'\n").entry("wheel:kv")
-    assert (wheel.extras, wheel.engines, wheel.distribution) == (("kv",), (), "omnia-infer-kv")
+    assert (wheel.extras, wheel.distribution) == (("kv",), "omnia-infer-kv")

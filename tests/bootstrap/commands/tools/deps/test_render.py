@@ -78,34 +78,15 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
                                                    "onnx/model.onnx": (11, sha("2"))}
 
 
-def test_our_enabled_wheels_are_listed_by_the_engine_they_go_into():
+def test_other_artifacts_and_sources_are_listed_apart_from_the_gateway_worker():
     engines: dict = {}
     exec(compile(PinsRenderer().render(Manifest.parse(manifest_text()))[PinsRenderer.ENGINES],
                  "pins.py", "exec"), engines)
 
-    mlx = engines["EXTENSIONS"]["mlx"]
-    assert [(step.package, step.member.size, step.sha256, step.member.path) for step in mlx] == [
-        ("omnia-ext-mlx", 41, sha("5"), "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl"),
-        ("omnia-kernels", 40, sha("4"), "wheels/omnia_kernels-1.1.0-py3-none-any.whl")]
-    assert {step.member.bundle.version for step in mlx} == {"1.1.0"}
-    assert set(engines["EXTENSIONS"]) == {"mlx"}, "a disabled wheel is in no plan"
     assert engines["ARTIFACTS"] == {"other-artifact": (
         "https://example.org/v1.1.0/other-artifact.tar.gz", 43, sha("7"))}, (
         "the gateway worker's rows are GATEWAY_WORKER's")
     assert engines["SOURCES"]["upstream-src"][1:] == (44, sha("8"))
-
-
-def test_a_wheel_s_tested_with_is_rendered_beside_its_package():
-    manifest = Manifest.parse(manifest_text())
-    renderer = PinsRenderer()
-    path = "extensions/mlx/src/omnia_ext_mlx/patch/tested.py"
-
-    tested: dict = {}
-    exec(compile(renderer.render(manifest)[path], "tested.py", "exec"), tested)
-
-    assert tested["TESTED_WITH"] == {"mlx": frozenset({"0.30.1"}),
-                                     "mlx-lm": frozenset({"0.29.0"})}
-    assert renderer.generated_paths(manifest) == frozenset({*PinsRenderer.GENERATED, path})
 
 
 def test_minilm_s_files_sit_at_its_folder_s_root():
@@ -132,7 +113,7 @@ def test_modules_of_names_where_an_entry_is_rendered():
         "omnia_infer.library.catalog.entries.weights",
         "omnia_infer.engines.tts.backends.kokoro.worker.pins")
     assert renderer.modules_of(manifest.entry("mlx/macos-arm64-metal")) == ()
-    for ref in ("wheel:omnia-ext-mlx", "artifact:other-artifact", "source:upstream-src"):
+    for ref in ("artifact:other-artifact", "source:upstream-src"):
         assert renderer.modules_of(manifest.entry(ref)) == ("omnia_infer.engines.builds.pins",)
     assert renderer.modules_of(manifest.entry("all-minilm-l6-v2/onnx")) == (
         "omnia_infer.library.catalog.entries.weights",

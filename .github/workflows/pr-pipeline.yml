@@ -162,7 +162,7 @@ jobs:
     name: Native (${{ matrix.os }})
     needs: plan
     # Every native module on this OS, one job (docs/architecture.md D39): the Rust crates, the Go
-    # programs and the extensions (extensions/kernels/ among them) each declare their toolchain,
+    # programs and the extensions (extensions/ci.toml) each declare their toolchain,
     # OSes, paths and commands in a ci.toml beside their sources (scripts/ci/native finds them;
     # a new module is a descriptor, no edit here). Only the modules the Test plan marks as affected run, each
     # in its own log group with a row in the run's summary; one failing module fails the job

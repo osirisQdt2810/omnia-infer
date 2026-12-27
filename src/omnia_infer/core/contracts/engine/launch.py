@@ -57,6 +57,10 @@ class ServedModel:
     additional_config: Mapping[str, Any] = dataclasses.field(default_factory=dict)
 
 
+#: The file in an environment's site-packages that names the copy of our own code it imports from.
+OUR_CODE_PTH = "omnia_infer_worker.pth"
+
+
 @dataclasses.dataclass(frozen=True)
 class EngineEnv:
     #: ``<home>/engines/<engine>/env/``.
@@ -89,6 +93,13 @@ class EngineEnv:
             return self.root / "Lib" / "site-packages"
         matches = sorted((self.root / "lib").glob("python3.*/site-packages"))
         return matches[0] if matches else self.root / "lib" / "site-packages"
+
+    @property
+    def our_code(self) -> Optional[Path]:
+        """The copy of our own code this environment imports from (:data:`OUR_CODE_PTH` names it);
+        None for one never pointed at a copy."""
+        pth = self.site_dir / OUR_CODE_PTH
+        return Path(pth.read_text(encoding="utf-8").strip()) if pth.is_file() else None
 
     @property
     def installed(self) -> bool:
