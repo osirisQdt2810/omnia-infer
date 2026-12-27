@@ -1,63 +1,48 @@
-"""NVIDIA's NeMo speech models on a CUDA GPU (1.5, D50): a cache-aware streaming FastConformer
-transducer (Nemotron Speech Streaming), whole files and live.
+"""``NemoRecogniser``: NVIDIA's NeMo speech models on a CUDA GPU (1.5, D50): a cache-aware streaming
+FastConformer transducer (Nemotron Speech Streaming), whole files and live. ``NemoSetup``: what it
+is told. torch and nemo are imported inside the methods only.
 
-Registered as ``nemo`` (the module is not named so: it imports that package, N3). torch and
-nemo are imported inside the methods only. The weights are one ``.nemo`` archive in the
-model's folder, restored on the GPU (never a download: the gateway fetched it). A whole file is
-decoded in one pass with the widest attention the model was trained with (its full context);
-a live utterance by :class:`~.streamer.NemoCacheAwareStreamer`, chunk by chunk with the
-encoder's caches, at the attention window ``stream_context`` names (left, right; right 1 is
-160 ms chunks). NeMo models take no prompt: a request's ``prompt`` never reaches one.
-
-Its own table, ``stt.nemo``: ``stream_context`` (``[70, 1]``), ``file`` (the ``.nemo``
-archive's name; the only one in the folder when unset).
+The weights are one ``.nemo`` archive in the model's folder, restored on the GPU (never a download:
+the gateway fetched it). A whole file is decoded in one pass with the widest attention the model was
+trained with (its full context); a live utterance by :class:`~.streamer.NemoCacheAwareStreamer`,
+chunk by chunk with the encoder's caches. NeMo models take no prompt: a request's ``prompt`` never
+reaches one.
 """
 
 from __future__ import annotations
 
-import argparse
-import os
+import dataclasses
+from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
 
+from omnia_infer.engines.stt.backends.nemo.options import NemoOptions
 from omnia_infer.engines.stt.backends.nemo.worker.streamer import NemoCacheAwareStreamer
-from omnia_infer.engines.stt.worker.base import (
-    Recogniser,
-    Recognition,
-    register_recogniser,
-)
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSetup
 from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
     RecognisedWord,
 )
-from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
 
 
-@register_recogniser("nemo")
+@dataclasses.dataclass(frozen=True)
+class NemoSetup(SpeechSetup, NemoOptions):
+    #: The attention window a live utterance is decoded with, in encoded frames, left and right (the
+    #: catalog says it for a model trained with another). Right 1 is chunks of 160 ms.
+    stream_context: tuple[int, int] = (70, 1)
+
+
 class NemoRecogniser(Recogniser):
-    """One NeMo ASR model on a CUDA GPU, restored and warmed up once."""
-
-    table_keys = frozenset({"stream_context", "file"})
+    Setup = NemoSetup
     #: D50's bench: Nemotron's cache-aware decoding is 35 ms a 160 ms chunk on an A5000 at
     #: 0.9 % WER, against a whole pass per feed: native it is.
     auto_streamer: ClassVar[str] = "native"
 
-    def __init__(self, model_dir: str, *, device: str = "cuda",
-                 tables: Optional[Mapping[str, Any]] = None) -> None:
-        super().__init__(model_dir, tables)
-        table = self.own_table()
-        left, right = table.get("stream_context", (70, 1))
-        self.stream_context = (int(left), int(right))
-        self.file = str(table.get("file", "") or "")
-        self.device = device
-        self._model: Any = None
-        self._full_context: Optional[list] = None
-        self._warm = False
-
-    @classmethod
-    def from_args(cls, namespace: argparse.Namespace) -> "NemoRecogniser":
-        return cls(namespace.model_dir, device=namespace.device,
-                   tables=cls.tables_from(namespace))
+    _model: Any = None
+    _full_context: Optional[list] = None
+    _warm = False
 
     @property
     def loaded(self) -> bool:
@@ -71,19 +56,17 @@ class NemoRecogniser(Recogniser):
         """The restored NeMo model (None before :meth:`load`)."""
         return self._model
 
-    def archive(self) -> str:
-        """The ``.nemo`` archive's path: the table's ``file``, else the folder's only one.
+    def archive(self) -> Path:
+        """The folder's one ``.nemo`` archive.
 
         Raises:
-            SystemExit: no archive, or several and no ``file``.
+            FileNotFoundError: there is none, or more than one.
         """
-        if self.file:
-            return os.path.join(self.model_dir, self.file)
-        found = sorted(n for n in os.listdir(self.model_dir) if n.endswith(".nemo"))
+        found = sorted(self.model_dir.glob("*.nemo"))
         if len(found) != 1:
-            raise SystemExit(f"expected one .nemo archive in {self.model_dir}, found "
-                             f"{len(found)}: set stt.nemo file")
-        return os.path.join(self.model_dir, found[0])
+            raise FileNotFoundError(f"expected one .nemo archive in {self.model_dir}, found "
+                                    f"{len(found)}")
+        return found[0]
 
     def load(self) -> None:
         """Restore the archive on the GPU, read its widest attention window, and warm up on
@@ -95,7 +78,7 @@ class NemoRecogniser(Recogniser):
         from nemo.collections.asr.models import ASRModel
 
         logging.getLogger("nemo_logger").setLevel(logging.ERROR)
-        model = ASRModel.restore_from(self.archive(), map_location=torch.device(self.device))
+        model = ASRModel.restore_from(str(self.archive()), map_location=torch.device("cuda"))
         model.eval()
         contexts = getattr(model.encoder, "att_context_size_all", None)
         self._full_context = list(contexts[0]) if contexts else None
@@ -111,7 +94,7 @@ class NemoRecogniser(Recogniser):
         import torch
 
         peak = int(torch.cuda.max_memory_allocated() // (1024 * 1024)) if self.loaded else 0
-        return f"{self.device}, peak {peak} MiB, live window {list(self.stream_context)}"
+        return f"cuda, peak {peak} MiB, live window {list(self.setup.stream_context)}"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         """The whole clip in one pass, at the model's widest attention window."""
@@ -132,7 +115,7 @@ class NemoRecogniser(Recogniser):
         return Recognition(segments, RecognisedInfo(request.language or "", seconds))
 
     def native_streamer(self, language: Optional[str] = None) -> NemoCacheAwareStreamer:
-        return NemoCacheAwareStreamer(self, self.stream_context)
+        return NemoCacheAwareStreamer(self, tuple(self.setup.stream_context))
 
     @staticmethod
     def segment(text: str, hypothesis: Any, seconds: float) -> RecognisedSegment:
@@ -148,7 +131,3 @@ class NemoRecogniser(Recogniser):
         return RecognisedSegment(id=0, seek=0, start=start, end=end, text=text, tokens=(),
                                  temperature=0.0, avg_logprob=None, compression_ratio=0.0,
                                  no_speech_prob=0.0, words=words)
-
-    @property
-    def word_timestamps(self) -> bool:
-        return True

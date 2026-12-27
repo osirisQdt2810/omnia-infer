@@ -1,6 +1,6 @@
 """``ParakeetMlxStreamer``: parakeet-mlx's cache-aware stream, its attention switched to the
-local kind for each chunk only, its tokens joined; and ``auto`` picks redecode for Parakeet on
-MLX, as the 1.5 bench measured."""
+local kind for each chunk only, its tokens joined; and "auto" does not pick it, as the 1.5 bench
+measured."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import numpy
 
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.recogniser import ParakeetMlxRecogniser
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.streamer import ParakeetMlxStreamer
-from omnia_infer.engines.stt.worker.streaming.redecode.streamer import RedecodeStreamer
+from tests.engines.stt.recognisers import made
 
 
 def _token(text):
@@ -55,19 +55,18 @@ def _install(monkeypatch, calls):
 
 def test_each_chunk_switches_the_attention_for_itself_only(monkeypatch):
     calls: list = []
-    recogniser = ParakeetMlxRecogniser("/w", tables={"stt.parakeet_mlx": {
-        "stream_context": [128, 8]}})
+    recogniser = made(ParakeetMlxRecogniser)
     recogniser._model = _install(monkeypatch, calls)
 
-    streamer = recogniser.streamer("native")
+    streamer = recogniser.native_streamer("en")
     text = streamer.feed(numpy.zeros(5120, numpy.float32))
     streamer.close()
 
     assert isinstance(streamer, ParakeetMlxStreamer) and text == "How do"
-    assert calls == [("stream", (128, 8), True),
-                     ("attention", "rel_pos_local_attn", (128, 8)), ("add", ("array", 5120)),
+    assert calls == [("stream", (256, 256), True),
+                     ("attention", "rel_pos_local_attn", (256, 256)), ("add", ("array", 5120)),
                      ("attention", "rel_pos", None), ("clear",)]
 
 
 def test_auto_streams_parakeet_on_mlx_by_decoding_again():
-    assert isinstance(ParakeetMlxRecogniser("/w").streamer("auto"), RedecodeStreamer)
+    assert ParakeetMlxRecogniser.auto_streamer == "redecode"

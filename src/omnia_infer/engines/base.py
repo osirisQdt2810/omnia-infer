@@ -264,7 +264,7 @@ class WorkerEngine(Engine):
         if setup:
             argv += ("--setup", json.dumps(setup, sort_keys=True, separators=(",", ":")))
         return WorkerLaunch(argv=(*argv, "--host", "127.0.0.1", "--port", str(port)),
-                            env=self.worker_env(model, env))
+                            env=self.worker_env(model, env), library_dirs=env.library_dirs)
 
     @classmethod
     def worker_path(cls) -> str:

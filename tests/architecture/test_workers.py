@@ -6,7 +6,7 @@ environment, which holds none of the gateway's packages.
         gateway's libraries
     W2  nothing else imports a ``worker/`` folder
     W3  every ``__init__.py`` on the way to a ``worker/`` folder imports nothing: it is copied too
-    W4  what an engine starts is there, and runs
+    W4  the class an engine names as its worker is there, whole, and told what it takes
     W5  every copied file imports in an interpreter that has no packages at all
     W6  ``engines/worker/`` holds what every engine of ours runs on; what only some use is in its
         ``assets/``, names them in its first line, and has more than one
@@ -130,18 +130,6 @@ def test_the_copy_holds_the_worker_side_and_what_it_may_import(tmp_path):
 
 
 # --- W4 ----------------------------------------------------------------------------------------
-_STARTED = sorted({target for path in (SOURCE / "engines").rglob("engine.py")
-                   for target in re.findall(r'"-m",\s*"(omnia_infer\.engines[\w.]*)"',
-                                            path.read_text(encoding="utf-8"))})
-
-
-@pytest.mark.parametrize("target", _STARTED)
-def test_what_an_engine_starts_runs_as_a_package(target):
-    package = importlib.import_module(target)
-    assert Path(package.__file__).name == "__init__.py", f"{target} is not a package"
-    assert (Path(package.__file__).parent / "__main__.py").is_file(), f"{target} has no __main__"
-
-
 def _with_a_worker() -> dict:
     from omnia_infer.engines.registry import ENGINES
 

@@ -4,14 +4,14 @@
     RecognisedSegment   one segment, as faster-whisper's ``Segment`` carries it; built from
                         openai-whisper's dict (mlx-whisper's) by ``from_dict``
     RecognisedInfo      the language and duration of one transcription
-    TranscriptRows      segments and words as OpenAI-shaped rows
+    TranscriptRows      segments and words as OpenAI-shaped rows, and the reply they make
 """
 
 from __future__ import annotations
 
 import dataclasses
 import math
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence
 
 
 @dataclasses.dataclass(frozen=True)
@@ -65,6 +65,29 @@ class RecognisedInfo:
 class TranscriptRows:
     """Turns ``Segment``/``Word``-shaped objects (faster-whisper's, or a
     :class:`RecognisedSegment`) into OpenAI-shaped rows."""
+
+    @classmethod
+    def reply(cls, model_id: str, segments: Sequence[Any], info: Any, response_format: str,
+              words: bool) -> Any:
+        """One transcription: its text alone for ``text``, else an object; ``verbose_json`` adds
+        the segments and, with ``words``, their words."""
+        text = " ".join(part for part in (str(s.text).strip() for s in segments) if part)
+        if response_format == "text":
+            return text
+        duration = getattr(info, "duration", None)
+        reply: dict[str, Any] = {
+            "text": text,
+            "language": getattr(info, "language", "") or "",
+            "confidence": cls.mean_confidence([s.avg_logprob for s in segments]),
+            "model": model_id,
+            "duration": round(float(duration), 2) if duration is not None else None,
+        }
+        if response_format == "verbose_json":
+            reply = {"task": "transcribe", **reply,
+                     "segments": [cls.segment(i, s) for i, s in enumerate(segments)]}
+            if words:
+                reply["words"] = [cls.word(w) for s in segments for w in (s.words or ())]
+        return reply
 
     @staticmethod
     def mean_confidence(logprobs: list[Optional[float]]) -> Optional[float]:

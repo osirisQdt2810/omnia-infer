@@ -1,8 +1,6 @@
-"""Whisper on Apple silicon's GPU: mlx-whisper on Metal, behind the same speech worker (0.20).
-
-Registered as ``mlx_whisper`` (the module is not named so: it imports that package, N3). mlx,
-numpy and mlx_whisper are imported inside the methods only: they exist in the mlx_whisper
-engine's env, never in the other speech engines'.
+"""``MlxRecogniser``: Whisper on Apple silicon's GPU, through mlx-whisper on Metal (0.20).
+``MlxWhisperSetup``: what it is told. mlx, numpy and mlx_whisper are imported inside the methods
+only: they exist in this engine's env.
 
 mlx-whisper decodes greedily and has no voice-activity detection: ``RecognitionRequest.vad`` is
 ignored, the previous window never conditions the next (``condition_on_previous_text=False``),
@@ -17,18 +15,15 @@ CTranslate2's ``align`` does for faster-whisper, so both engines score alike.
 
 from __future__ import annotations
 
-import argparse
+import dataclasses
 import math
-from typing import Any, Mapping
+from typing import Any
 
-from omnia_infer.engines.stt.worker.base import (
-    Recogniser,
-    Recognition,
-    register_recogniser,
-)
+from omnia_infer.engines.stt.backends.mlx_whisper.options import MlxWhisperOptions
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, Scores, SpeechSetup
 from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, RecognisedSegment
 from omnia_infer.engines.stt.worker.transcription import (
-    SAMPLE_RATE,
     CandidateScore,
     RecognitionRequest,
     ScoringRequest,
@@ -38,24 +33,17 @@ from omnia_infer.engines.stt.worker.transcription import (
 HALLUCINATION_SILENCE_SECONDS = 2.0
 
 
-@register_recogniser("mlx_whisper")
-class MlxRecogniser(Recogniser):
-    """One Whisper model on Metal through mlx-whisper, loaded and warmed up once."""
+@dataclasses.dataclass(frozen=True)
+class MlxWhisperSetup(SpeechSetup, MlxWhisperOptions):
+    """Its options, and what every recogniser is told."""
 
+
+class MlxRecogniser(Recogniser):
+    Setup = MlxWhisperSetup
     accepts_prompt = True
     scores = True
-
-    def __init__(self, model_dir: str, *, cache_limit_mib: int = 256,
-                 tables: Mapping[str, Any] | None = None) -> None:
-        super().__init__(model_dir, tables)
-        self.cache_limit_mib = cache_limit_mib
-        self._loaded = False
-        self._peak_mib = 0
-
-    @classmethod
-    def from_args(cls, namespace: argparse.Namespace) -> "MlxRecogniser":
-        return cls(namespace.model_dir, cache_limit_mib=namespace.cache_limit_mib,
-                   tables=cls.tables_from(namespace))
+    _loaded = False
+    _peak_mib = 0
 
     @property
     def loaded(self) -> bool:
@@ -69,7 +57,7 @@ class MlxRecogniser(Recogniser):
         import mlx_whisper
         import numpy
 
-        mx.set_cache_limit(self.cache_limit_mib * 1024 * 1024)
+        mx.set_cache_limit(self.setup.cache_limit_mib * 1024 * 1024)
         silence = numpy.zeros(SAMPLE_RATE, dtype=numpy.float32)
         mlx_whisper.transcribe(silence, **self.kwargs(RecognitionRequest(
             language=None, initial_prompt=None, word_timestamps=True, temperature=None,
@@ -101,8 +89,7 @@ class MlxRecogniser(Recogniser):
         return Recognition(segments, RecognisedInfo(str(result.get("language") or ""),
                                                     len(samples) / SAMPLE_RATE))
 
-    def score(self, samples: Any, request: ScoringRequest
-              ) -> tuple[str, tuple[CandidateScore, ...]]:
+    def score(self, samples: Any, request: ScoringRequest) -> Scores:
         import mlx.core as mx
         from mlx_whisper.audio import N_FRAMES, N_SAMPLES, log_mel_spectrogram, pad_or_trim
         from mlx_whisper.decoding import detect_language
@@ -110,7 +97,7 @@ class MlxRecogniser(Recogniser):
         from mlx_whisper.transcribe import ModelHolder
 
         # transcribe()'s own dtype (fp16), so the model it already holds is the one scored.
-        model = ModelHolder.get_model(self.model_dir, mx.float16)
+        model = ModelHolder.get_model(str(self.model_dir), mx.float16)
         mel = log_mel_spectrogram(samples, n_mels=model.dims.n_mels, padding=N_SAMPLES)
         segment = pad_or_trim(mel[:N_FRAMES], N_FRAMES, axis=-2).astype(mx.float16)
         encoded = model.embed_audio(segment[None])
@@ -134,12 +121,12 @@ class MlxRecogniser(Recogniser):
             logs = rows - mx.logsumexp(rows, axis=-1, keepdims=True)
             picked = logs[mx.arange(len(tokens)), mx.array(tokens)]
             scores.append(CandidateScore.of(text, [math.exp(float(v)) for v in picked.tolist()]))
-        return language, tuple(scores)
+        return Scores(language, tuple(scores))
 
     def kwargs(self, request: RecognitionRequest) -> dict[str, Any]:
         """``request`` as ``mlx_whisper.transcribe``'s keywords: no beam size (greedy only),
         no VAD (it has none)."""
-        options: dict[str, Any] = {"path_or_hf_repo": self.model_dir, "verbose": None,
+        options: dict[str, Any] = {"path_or_hf_repo": str(self.model_dir), "verbose": None,
                                    "language": request.language,
                                    "initial_prompt": request.initial_prompt,
                                    "word_timestamps": request.word_timestamps,

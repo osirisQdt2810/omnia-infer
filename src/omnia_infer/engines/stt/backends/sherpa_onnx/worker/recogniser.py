@@ -1,77 +1,49 @@
-"""sherpa-onnx's offline recogniser on a CPU: Parakeet TDT (int8 transducer) and Moonshine
-(1.2, D45).
+"""``SherpaOnnxRecogniser``: sherpa-onnx's offline recogniser on a CPU (1.2, D45), for the model
+families of ``families.py``. ``SherpaOnnxSetup``: what it is told. sherpa_onnx is imported inside
+the methods only.
 
-Registered as ``sherpa_onnx`` (the module is not named so: it imports that package, N3).
-sherpa_onnx is imported inside the methods only. The model's family is its own table's
-``model_type``; each family names its files inside the weights' folder:
-
-    nemo_transducer  encoder.int8.onnx, decoder.int8.onnx, joiner.int8.onnx, tokens.txt: token
-                     times and log probabilities, so words, timings and a confidence
-    moonshine        preprocess.onnx, encode.int8.onnx, uncached_decode.int8.onnx,
-                     cached_decode.int8.onnx, tokens.txt: text only (no word timings, no
-                     confidence); trained on short clips, so a take is cut into pieces of at
-                     most ``max_segment_seconds`` at its quietest moments
-
-Neither takes a prompt (a transducer's hotwords need a BPE vocabulary the v2 export lacks):
-a request's ``prompt`` never reaches it.
-
-Its own table, ``stt.sherpa_onnx``: ``model_type`` (``nemo_transducer`` | ``moonshine``),
-``decoding`` (``greedy_search``), ``max_segment_seconds`` (25).
+A take longer than :data:`MAX_PIECE_SECONDS` is cut at its quietest moments and decoded piece by
+piece: Moonshine was trained on short clips. No family takes a prompt (a transducer's hotwords need
+a BPE vocabulary the v2 export lacks): a request's ``prompt`` never reaches it.
 """
 
 from __future__ import annotations
 
-import argparse
+import dataclasses
 import math
 import os
-from typing import Any, Mapping
+from pathlib import Path
+from typing import Any
 
-from omnia_infer.engines.stt.worker.audio import SilenceSplitter
-from omnia_infer.engines.stt.worker.base import (
-    Recogniser,
-    Recognition,
-    register_recogniser,
-)
+from omnia_infer.engines.stt.backends.sherpa_onnx.options import SherpaOnnxOptions
+from omnia_infer.engines.stt.backends.sherpa_onnx.worker.families import FAMILIES
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, SilenceSplitter
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSetup
 from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
     RecognisedWord,
 )
-from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
 
-#: Each family's files inside the weights' folder, by sherpa-onnx's keyword.
-MODEL_FILES: dict[str, dict[str, str]] = {
-    "nemo_transducer": {"encoder": "encoder.int8.onnx", "decoder": "decoder.int8.onnx",
-                        "joiner": "joiner.int8.onnx", "tokens": "tokens.txt"},
-    "moonshine": {"preprocessor": "preprocess.onnx", "encoder": "encode.int8.onnx",
-                  "uncached_decoder": "uncached_decode.int8.onnx",
-                  "cached_decoder": "cached_decode.int8.onnx", "tokens": "tokens.txt"},
-}
+#: The longest piece decoded at once (seconds).
+MAX_PIECE_SECONDS = 25.0
 
 
-@register_recogniser("sherpa_onnx")
+@dataclasses.dataclass(frozen=True)
+class SherpaOnnxSetup(SpeechSetup, SherpaOnnxOptions):
+    #: The model's family, a row of :data:`FAMILIES` (the catalog says it).
+    model_type: str = "nemo_transducer"
+
+
 class SherpaOnnxRecogniser(Recogniser):
-    """One sherpa-onnx offline model on a CPU, loaded and warmed up once."""
+    Setup = SherpaOnnxSetup
+    _recogniser: Any = None
 
-    table_keys = frozenset({"model_type", "decoding", "max_segment_seconds"})
-
-    def __init__(self, model_dir: str, *, cpu_threads: int = 0,
-                 tables: Mapping[str, Any] | None = None) -> None:
-        super().__init__(model_dir, tables)
-        table = self.own_table()
-        self.model_type = str(table.get("model_type", "nemo_transducer"))
-        if self.model_type not in MODEL_FILES:
-            raise SystemExit(f"stt.sherpa_onnx model_type must be one of "
-                             f"{', '.join(MODEL_FILES)}, not {self.model_type!r}")
-        self.decoding = str(table.get("decoding", "greedy_search"))
-        self.max_segment_seconds = float(table.get("max_segment_seconds", 25))
-        self.cpu_threads = cpu_threads or max(1, min(4, os.cpu_count() or 1))
-        self._recogniser: Any = None
-
-    @classmethod
-    def from_args(cls, namespace: argparse.Namespace) -> "SherpaOnnxRecogniser":
-        return cls(namespace.model_dir, cpu_threads=namespace.cpu_threads,
-                   tables=cls.tables_from(namespace))
+    def __init__(self, model_id: str, model_dir: Path, setup: Any = None) -> None:
+        super().__init__(model_id, model_dir, setup)
+        self.family = FAMILIES[self.setup.model_type]
+        self.threads = self.setup.cpu_threads or max(1, min(4, os.cpu_count() or 1))
 
     @property
     def loaded(self) -> bool:
@@ -79,35 +51,26 @@ class SherpaOnnxRecogniser(Recogniser):
 
     @property
     def word_timestamps(self) -> bool:
-        return self.model_type == "nemo_transducer"
-
-    def files(self) -> dict[str, str]:
-        """sherpa-onnx's keywords for this family, each a file in the weights' folder."""
-        return {key: os.path.join(self.model_dir, name)
-                for key, name in MODEL_FILES[self.model_type].items()}
+        return self.family.times_words
 
     def load(self) -> None:
         """Build the recogniser and warm it up on one second of silence."""
         import numpy
         import sherpa_onnx
 
-        build = sherpa_onnx.OfflineRecognizer
-        if self.model_type == "nemo_transducer":
-            recogniser = build.from_transducer(**self.files(), num_threads=self.cpu_threads,
-                                               model_type="nemo_transducer",
-                                               decoding_method=self.decoding)
-        else:
-            recogniser = build.from_moonshine(**self.files(), num_threads=self.cpu_threads,
-                                              decoding_method=self.decoding)
+        files = {key: str(self.model_dir / name) for key, name in self.family.files.items()}
+        recogniser = getattr(sherpa_onnx.OfflineRecognizer, self.family.builder)(
+            **files, **self.family.arguments, num_threads=self.threads,
+            decoding_method="greedy_search")
         self._decode_piece(recogniser, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
         self._recogniser = recogniser
 
     def describe(self) -> str:
-        return f"cpu ({self.model_type}, {self.cpu_threads} threads)"
+        return f"cpu, {self.setup.model_type}, {self.threads} threads"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         segments = []
-        for offset, piece in SilenceSplitter(self.max_segment_seconds).pieces(samples):
+        for offset, piece in SilenceSplitter(MAX_PIECE_SECONDS).pieces(samples):
             segment = self._segment(len(segments), self._decode_piece(self._recogniser, piece),
                                     offset / SAMPLE_RATE, len(piece) / SAMPLE_RATE)
             if segment is not None:

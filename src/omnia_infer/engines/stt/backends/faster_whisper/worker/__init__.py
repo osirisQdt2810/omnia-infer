@@ -1,7 +1,4 @@
-"""``faster_whisper``: Whisper on CTranslate2.
-
-    recogniser.py  Runs Whisper with the faster-whisper library.
-"""
+"""Whisper on CTranslate2 inside its environment: ``recogniser.py`` (FasterWhisperRecogniser)."""
 
 from omnia_infer.engines.stt.backends.faster_whisper.worker.recogniser import (
     FasterWhisperRecogniser,

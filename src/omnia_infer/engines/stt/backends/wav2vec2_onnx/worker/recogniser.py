@@ -1,92 +1,87 @@
-"""A wav2vec2 phoneme recogniser on onnxruntime: sounds, not words (1.2, D46).
+"""``Wav2Vec2PhonemeRecogniser``: a wav2vec2 model on onnxruntime that hears sounds, not words (1.2,
+D46). ``Wav2Vec2OnnxSetup``: what it is told. onnxruntime and numpy are imported inside the methods
+only.
 
-Registered as ``wav2vec2_onnx``. onnxruntime and numpy are imported inside the methods only.
-The weights' folder holds the ONNX export (``model_file``), ``vocab.json`` (token -> id) and,
-optionally, ``config.json`` (its convolution strides give the frame) and
-``preprocessor_config.json`` (``do_normalize``). Decoding is greedy CTC: the most likely token
-per frame, repeats collapsed and blanks dropped, each phoneme timed by its frames. A take is
-padded with ``pad_seconds`` of silence each side (the model hears a lone short word much better
-with room around it) and decoded in windows of ``window_seconds``. Where its table has a
-``masks`` entry for the request's language, only those symbols may be heard (a multilingual
-model then never answers an English word with another language's phone). It never takes a
-prompt: a sounds check must hear what was said, not what was expected.
+The weights' folder holds the ONNX export (:data:`MODEL_FILE`), ``vocab.json`` (token -> id), the
+G2P's dictionary (``g2p/``) and, optionally, ``config.json`` (its convolution strides give the
+frame) and ``preprocessor_config.json`` (``do_normalize``). Decoding is greedy CTC: the most likely
+token per frame, repeats collapsed and blanks dropped, each phoneme timed by its frames. A take is
+padded with :data:`PAD_SECONDS` of silence each side (the model hears a lone short word much better
+with room around it) and decoded in windows of :data:`WINDOW_SECONDS`. Where ``masks`` has the
+request's language, only those symbols may be heard (a multilingual model then never answers an
+English word with another language's phone). It never takes a prompt: a sounds check must hear what
+was said, not what was expected.
 
-It also scores (1.4, D49): each candidate's phonemes (the worker's G2P gives them) are mapped to
-the vocabulary (:class:`PhonemeTokens`) and force-aligned to the padded clip, one window, with
-the CTC forward algorithm (:class:`CtcAlignment`) over the model's own distribution (no mask, no
-language model); the log-likelihood is divided by the phoneme count. The same frames give what
-was heard, as a transcription hears it.
-
-Its own table, ``stt.wav2vec2_onnx``: ``model_file`` (``onnx/model_quantized.onnx``),
-``inventory`` (``espeak-ipa``), ``window_seconds`` (30), ``pad_seconds`` (0.5), ``masks``
-(language -> symbols), ``g2p_voices`` (language -> espeak voice, for the reference).
+It also scores (1.4, D49): each candidate's phonemes, as the G2P gives them, are mapped to the
+vocabulary (:class:`PhonemeTokens`) and force-aligned to the padded clip, one window, with the CTC
+forward algorithm (:class:`CtcAlignment`) over the model's own distribution (no mask, no language
+model); the log-likelihood is divided by the phoneme count. The same frames give what was heard, as
+a transcription hears it.
 """
 
 from __future__ import annotations
 
-import argparse
+import dataclasses
 import json
 import math
-import os
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.options import Wav2Vec2OnnxOptions
 from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.alignment import (
     CtcAlignment,
     PhonemeTokens,
 )
-from omnia_infer.engines.stt.worker.base import (
-    RecognisedPhoneme,
-    Recogniser,
-    Recognition,
-    SoundScores,
-    register_recogniser,
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.selector import (
+    PhonemizerSelector,
 )
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.sounds import (
+    HeardPhoneme,
+    ReferenceSounds,
+    SoundRecognition,
+    SoundScore,
+)
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.base import Recogniser, Scores, SpeechSetup
 from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, RecognisedSegment
 from omnia_infer.engines.stt.worker.transcription import (
     PROBABILITY_FLOOR,
-    SAMPLE_RATE,
-    CandidateScore,
     RecognitionRequest,
+    ReplyRequest,
     ScoringRequest,
 )
+
+MODEL_FILE = "onnx/model_quantized.onnx"
+#: The longest window decoded at once, and the silence laid before and after a take (seconds).
+WINDOW_SECONDS, PAD_SECONDS = 30.0, 0.5
 
 #: Tokens that are never a phoneme.
 SPECIAL_TOKENS = frozenset({"<s>", "</s>", "<unk>", "<pad>", "|", "[PAD]", "[UNK]"})
 
 
-@register_recogniser("wav2vec2_onnx")
+@dataclasses.dataclass(frozen=True)
+class Wav2Vec2OnnxSetup(SpeechSetup, Wav2Vec2OnnxOptions):
+    #: ``OMNIA_INFER_G2P``: what says how the reference text sounds.
+    g2p: str = "auto"
+    #: The alphabet the model hears in.
+    inventory: str = "espeak-ipa"
+    #: Language -> the only symbols that may be heard in it.
+    masks: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+    #: Language -> espeak voice, for the reference.
+    g2p_voices: Mapping[str, str] = dataclasses.field(default_factory=dict)
+
+
 class Wav2Vec2PhonemeRecogniser(Recogniser):
-    """One wav2vec2 CTC phoneme model on a CPU, loaded and warmed up once."""
-
-    output = "phonemes"
+    Setup = Wav2Vec2OnnxSetup
+    hears = "sounds"
     scores = True
-    table_keys = frozenset({"model_file", "inventory", "window_seconds", "pad_seconds",
-                            "masks", "g2p_voices"})
-
-    def __init__(self, model_dir: str, *, cpu_threads: int = 0,
-                 tables: Mapping[str, Any] | None = None) -> None:
-        super().__init__(model_dir, tables)
-        table = self.own_table()
-        self.model_file = str(table.get("model_file", "onnx/model_quantized.onnx"))
-        self._inventory = str(table.get("inventory", "espeak-ipa"))
-        self.window_seconds = float(table.get("window_seconds", 30))
-        self.pad_seconds = float(table.get("pad_seconds", 0.5))
-        self.masks: Mapping[str, Any] = dict(table.get("masks") or {})
-        #: Language -> espeak voice for the reference phonemes (the worker's G2P reads it).
-        self.g2p_voices: Mapping[str, str] = dict(table.get("g2p_voices") or {})
-        self.cpu_threads = cpu_threads
-        self._session: Any = None
-        self._symbols: dict[int, str] = {}
-        self._tokens = PhonemeTokens({})
-        self._blank = 0
-        self._normalize = True
-        #: Samples per output frame: the product of the convolution strides (20 ms).
-        self.frame_samples = 320
-
-    @classmethod
-    def from_args(cls, namespace: argparse.Namespace) -> "Wav2Vec2PhonemeRecogniser":
-        return cls(namespace.model_dir, cpu_threads=namespace.cpu_threads,
-                   tables=cls.tables_from(namespace))
+    _session: Any = None
+    _reference: ReferenceSounds
+    _symbols: Mapping[int, str] = {}
+    _tokens = PhonemeTokens({})
+    _blank = 0
+    _normalize = True
+    #: Samples per output frame: the product of the convolution strides (20 ms).
+    frame_samples = 320
 
     @property
     def loaded(self) -> bool:
@@ -96,23 +91,19 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
     def word_timestamps(self) -> bool:
         return False
 
-    @property
-    def inventory(self) -> str:
-        return self._inventory
-
     def _read(self, name: str) -> dict:
-        path = os.path.join(self.model_dir, name)
-        if not os.path.isfile(path):
-            return {}
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        path = self.model_dir / name
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
     def load(self) -> None:
-        """Read the vocabulary and the configs, open the session, and warm it up on one second
-        of silence."""
+        """Read the vocabulary and the configs, find the G2P, open the session, and warm it up on
+        one second of silence."""
         import numpy
         import onnxruntime
 
+        self._reference = ReferenceSounds(PhonemizerSelector(
+            self.setup.g2p, self.model_dir / "g2p", self.setup.g2p_voices).select(),
+            self.setup.inventory)
         vocab = self._read("vocab.json")
         if not vocab:
             raise FileNotFoundError(f"no vocab.json in {self.model_dir}")
@@ -125,25 +116,24 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
             self.frame_samples = math.prod(int(s) for s in strides)
         self._normalize = bool(self._read("preprocessor_config.json").get("do_normalize", True))
         options = onnxruntime.SessionOptions()
-        if self.cpu_threads:
-            options.intra_op_num_threads = self.cpu_threads
-        session = onnxruntime.InferenceSession(os.path.join(self.model_dir, self.model_file),
-                                               options, providers=["CPUExecutionProvider"])
+        if self.setup.cpu_threads:
+            options.intra_op_num_threads = self.setup.cpu_threads
+        session = onnxruntime.InferenceSession(str(self.model_dir / MODEL_FILE), options,
+                                               providers=["CPUExecutionProvider"])
         self._logits(session, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
         self._session = session
 
     def describe(self) -> str:
-        threads = self.cpu_threads or "default"
-        return f"cpu ({self.model_file}, {threads} threads)"
+        return f"cpu, {MODEL_FILE}, {self.setup.cpu_threads or 'default'} threads"
 
-    def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
+    def recognise(self, samples: Any, request: RecognitionRequest) -> SoundRecognition:
         import numpy
 
         pad, padded = self._padded(samples)
-        window = max(self.frame_samples, int(self.window_seconds * SAMPLE_RATE))
+        window = max(self.frame_samples, int(WINDOW_SECONDS * SAMPLE_RATE))
         window -= window % self.frame_samples
         mask = self._mask(request.language, numpy)
-        phonemes: list[RecognisedPhoneme] = []
+        phonemes: list[HeardPhoneme] = []
         for start, end in self.windows(len(padded), window):
             logits = self._logits(self._session, padded[start:end])
             phonemes += self.collapse(logits + mask if mask is not None else logits,
@@ -157,37 +147,45 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
                 text=" ".join(p.symbol for p in phonemes), tokens=(), temperature=0.0,
                 avg_logprob=math.log(max(mean, 1e-9)), compression_ratio=0.0,
                 no_speech_prob=0.0),)
-        return Recognition(segments, RecognisedInfo(request.language or "", seconds),
-                           tuple(phonemes))
+        return SoundRecognition(segments, RecognisedInfo(request.language or "", seconds),
+                                tuple(phonemes))
 
-    def score_sounds(self, samples: Any, request: ScoringRequest) -> SoundScores:
-        """What ``samples`` (at most one score's clip) sound like, and each candidate's mean
-        log-likelihood per phoneme, force-aligned on the same frames (see the module)."""
+    def reply(self, found: SoundRecognition, wanted: ReplyRequest) -> Any:
+        """The symbols heard, as text; and unless text is all that is wanted, the sounds."""
+        reply = super().reply(found, wanted)
+        if wanted.response_format != "text":
+            reply.update(self._reference.fields(found, wanted))
+        return reply
+
+    def score(self, samples: Any, request: ScoringRequest) -> Scores:
+        """Each candidate's mean log-likelihood per phoneme, force-aligned on the clip's frames,
+        and what the clip sounds like (see the module)."""
         import numpy
 
+        language = request.language or "en"
         pad, padded = self._padded(samples)
         log_probs = self._logits(self._session, padded)
-        mask = self._mask(request.language, numpy)
+        mask = self._mask(language, numpy)
         heard = self.collapse(log_probs + mask if mask is not None else log_probs,
                               -pad / SAMPLE_RATE)
         alignment = CtcAlignment(self._blank)
-        sounds = request.phonemes or ((),) * len(request.candidates)
         scores = []
-        for text, phonemes in zip(request.candidates, sounds, strict=True):
-            symbols = self._tokens.symbols(phonemes)
+        for text in request.candidates:
+            symbols = self._tokens.symbols(self._reference.of_candidate(text, language))
             if not symbols:
-                scores.append(CandidateScore.unscored(text))
+                scores.append(SoundScore.unscored(text))
                 continue
             total = alignment.log_likelihood(log_probs, self._tokens.ids(symbols))
             mean = max(total / len(symbols), math.log(PROBABILITY_FLOOR))
-            scores.append(CandidateScore(text, round(mean, 4), len(symbols), symbols))
-        return SoundScores(tuple(heard), tuple(scores))
+            scores.append(SoundScore(text, round(mean, 4), len(symbols), symbols))
+        return Scores(language, tuple(scores), {"phoneme_inventory": self.setup.inventory,
+                                                "heard": " ".join(p.symbol for p in heard)})
 
     def _padded(self, samples: Any) -> tuple[int, Any]:
-        """``(pad, samples padded)``: :attr:`pad_seconds` of silence each side."""
+        """``(pad, samples padded)``: :data:`PAD_SECONDS` of silence each side."""
         import numpy
 
-        pad = int(self.pad_seconds * SAMPLE_RATE)
+        pad = int(PAD_SECONDS * SAMPLE_RATE)
         return pad, numpy.concatenate([numpy.zeros(pad, dtype=numpy.float32),
                                        numpy.asarray(samples, dtype=numpy.float32),
                                        numpy.zeros(pad, dtype=numpy.float32)])
@@ -202,11 +200,12 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
             bounds[-1] = (bounds[-1][0], tail[1])
         return bounds
 
-    def _mask(self, language: str | None, numpy: Any) -> Any:
+    def _mask(self, language: Optional[str], numpy: Any) -> Any:
         """Logit offsets keeping only the symbols ``masks`` lists for ``language`` (and the
         blank); None when it lists none for it."""
         language = (language or "en").lower()
-        allowed = self.masks.get(language) or self.masks.get(language.split("-")[0])
+        masks = self.setup.masks
+        allowed = masks.get(language) or masks.get(language.split("-")[0])
         if not allowed:
             return None
         ids = {i for i, symbol in self._symbols.items() if symbol in set(allowed)}
@@ -227,19 +226,19 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
         shifted = logits - logits.max(axis=-1, keepdims=True)
         return shifted - numpy.log(numpy.exp(shifted).sum(axis=-1, keepdims=True))
 
-    def collapse(self, log_probs: Any, offset: float) -> list[RecognisedPhoneme]:
+    def collapse(self, log_probs: Any, offset: float) -> list[HeardPhoneme]:
         """Greedy CTC over ``log_probs`` (frames x vocabulary): one phoneme per run of the same
         non-blank token, from its first frame to the end of its last, its probability the mean
         of its frames' (``offset`` seconds added to every time)."""
         frame = self.frame_samples / SAMPLE_RATE
         best = log_probs.argmax(axis=-1)
-        phonemes: list[RecognisedPhoneme] = []
+        phonemes: list[HeardPhoneme] = []
         run_id, run_start, run_probs = -1, 0, []
         for index, token in enumerate([int(t) for t in best] + [-1]):
             if token != run_id:
                 symbol = self._symbols.get(run_id, "")
                 if run_id not in (-1, self._blank) and symbol and symbol not in SPECIAL_TOKENS:
-                    phonemes.append(RecognisedPhoneme(
+                    phonemes.append(HeardPhoneme(
                         symbol, round(max(0.0, offset + run_start * frame), 3),
                         round(max(0.0, offset + index * frame), 3),
                         round(sum(run_probs) / len(run_probs), 3)))

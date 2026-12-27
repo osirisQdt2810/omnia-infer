@@ -1,5 +1,5 @@
-"""The speech worker's live transcriptions (1.5, D50): ``POST /v1/audio/stream``, one call per
-chunk the gateway forwards, each naming its session.
+"""A recogniser's live transcriptions (1.5, D50): ``POST /v1/audio/stream``, one call per chunk the
+gateway forwards, each naming its session.
 
     StreamSessions  the open sessions, by id: ``open``, ``feed``, ``finish`` and ``cancel``
                     calls, each a multipart form (``session``, ``op``, ``sample_rate``,
@@ -25,15 +25,14 @@ import time
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.engines.stt.worker.streaming.base import CHOICES, Streamer
-from omnia_infer.engines.stt.worker.transcription import (
-    SAMPLE_RATE,
-    RecognitionRequest,
-    RequestError,
-)
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.streaming.base import Streamer
+from omnia_infer.engines.stt.worker.streaming.redecode.streamer import RedecodeStreamer
+from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from omnia_infer.engines.worker.server import RequestError
 
 if TYPE_CHECKING:
-    from omnia_infer.engines.stt.worker.transcription import SpeechWorker
+    from omnia_infer.engines.stt.worker.transcription import Transcriber
 
 #: A session no call has reached for this long is closed by the next call (seconds).
 IDLE_SECONDS = 60.0
@@ -84,13 +83,13 @@ class _Session:
 
 
 class StreamSessions:
-    """The worker's open live transcriptions (see the module docstring)."""
+    """The recogniser's open live transcriptions (see the module docstring)."""
 
-    def __init__(self, worker: "SpeechWorker", choice: str = "auto", *,
+    def __init__(self, transcriber: "Transcriber", choice: str = "auto", *,
                  clock: Callable[[], float] = time.monotonic) -> None:
-        if choice not in CHOICES:
-            raise ValueError(f"--streaming must be one of {', '.join(CHOICES)}, not {choice!r}")
-        self.worker = worker
+        self.recogniser = transcriber.recogniser
+        #: What decodes takes it: these sessions, and the other requests of the same model.
+        self.decoding = transcriber.lock
         self.choice = choice
         self.clock = clock
         self._sessions: dict[str, _Session] = {}
@@ -133,9 +132,9 @@ class StreamSessions:
         return len(self._sessions)
 
     def _open(self, session_id: str, form: MultipartForm) -> dict[str, Any]:
-        if self.worker.hears_phonemes:
-            raise RequestError(f"the model {self.worker.model_id!r} hears sounds, not words: "
-                               "it cannot transcribe live")
+        if self.recogniser.hears != "words":
+            raise RequestError(f"the model {self.recogniser.model_id!r} hears "
+                               f"{self.recogniser.hears}, not words: it cannot transcribe live")
         if session_id in self._sessions:
             raise RequestError(f"the stream {session_id!r} is already open")
         if len(self._sessions) >= MAX_SESSIONS:
@@ -146,14 +145,26 @@ class StreamSessions:
             raise RequestError("sample_rate must be a whole number of Hz") from None
         if not MIN_RATE <= rate <= MAX_RATE:
             raise RequestError(f"sample_rate must be {MIN_RATE} to {MAX_RATE} Hz")
-        language = self.worker.language or ("en" if self.worker.english_only
-                                            else (form.get("language") or None))
-        with self.worker.lock:
-            streamer = self.worker.recogniser.streamer(self.choice, language)
+        language = self.recogniser.language_for(form.get("language"))
+        with self.decoding:
+            streamer = self._streamer(language)
         self._sessions[session_id] = _Session(streamer, language, rate, self._resampler(rate),
                                               self.clock())
         return {"session": session_id, "streamer": type(streamer).__name__,
                 "audio_seconds": 0.0}
+
+    def _streamer(self, language: Optional[str]) -> Streamer:
+        """A decoder for one utterance: "native", the recogniser's own (where there is none, the
+        model's log says so); "redecode", the generic one; "auto", the one its bench measured
+        faster at the same quality."""
+        wanted = self.recogniser.auto_streamer if self.choice == "auto" else self.choice
+        own = None if wanted == "redecode" else self.recogniser.native_streamer(language)
+        if own is not None:
+            return own
+        if self.choice == "native":
+            print(f"[{self.recogniser.model_id}] has no native streamer; streaming by decoding "
+                  "again", file=sys.stderr, flush=True)
+        return RedecodeStreamer(self.recogniser, language=language)
 
     def _feed(self, session: _Session, pcm: bytes) -> str:
         """``pcm`` resampled, measured, kept, and fed; the text heard so far."""
@@ -165,7 +176,7 @@ class StreamSessions:
             session.measure(samples)
             session.chunks.append(samples)
             session.samples += len(samples)
-        with self.worker.lock:
+        with self.decoding:
             return session.streamer.feed(samples)
 
     def _finish(self, session_id: str, session: _Session) -> dict[str, Any]:
@@ -178,14 +189,14 @@ class StreamSessions:
         self._close(session_id)
         text, language = "", session.language or ""
         if len(audio):
-            with self.worker.lock:
-                recognition = self.worker.recogniser.recognise(audio, RecognitionRequest(
+            with self.decoding:
+                recognition = self.recogniser.recognise(audio, RecognitionRequest(
                     language=session.language, initial_prompt=None, word_timestamps=False,
                     temperature=0.0, vad=seconds >= 1.5))
             text = " ".join(t for t in (str(s.text).strip() for s in recognition.segments) if t)
             language = getattr(recognition.info, "language", "") or language
         return {"session": session_id, "text": text, "language": language,
-                "model": self.worker.model_id, "audio_seconds": round(seconds, 3)}
+                "model": self.recogniser.model_id, "audio_seconds": round(seconds, 3)}
 
     def _close(self, session_id: str) -> None:
         session = self._sessions.pop(session_id, None)
@@ -193,7 +204,7 @@ class StreamSessions:
             try:
                 session.streamer.close()
             except Exception as exc:  # noqa: BLE001 - a session's own cleanup, logged
-                print(f"[{self.worker.model_id}] closing a stream failed: {exc}",
+                print(f"[{self.recogniser.model_id}] closing a stream failed: {exc}",
                       file=sys.stderr, flush=True)
 
     def _expire(self) -> None:

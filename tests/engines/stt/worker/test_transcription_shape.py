@@ -11,8 +11,10 @@ import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.engines.stt.backends.mlx_whisper.worker.recogniser import MlxRecogniser
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
 from omnia_infer.engines.stt.worker.base import Recognition
-from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, SpeechWorker
+from omnia_infer.engines.stt.worker.transcription import Transcriber
+from tests.engines.stt.recognisers import FakeRecogniser, made
 
 SECONDS = 4
 WORDS = [[(" The", 0.0, 0.4, 0.98), (" capital", 0.4, 1.1, 0.91)], [(" Paris.", 2.0, 2.9, 0.87)]]
@@ -26,16 +28,8 @@ SEGMENTS = [
 ]
 
 
-class _FasterWhisperLike:
+class _FasterWhisperLike(FakeRecogniser):
     """Answers as faster-whisper does: attribute objects, words ``None`` when not asked."""
-
-    loaded = True
-    output = "text"
-    accepts_prompt = True
-    word_timestamps = True
-
-    def decode(self, audio: bytes) -> list[float]:
-        return [0.0] * len(audio)
 
     def recognise(self, samples, request):
         segments = [types.SimpleNamespace(
@@ -55,7 +49,7 @@ def _mlx_recogniser(monkeypatch) -> MlxRecogniser:
         return {"text": "".join(r["text"] for r in rows), "segments": rows, "language": "en"}
 
     monkeypatch.setitem(sys.modules, "mlx_whisper", types.SimpleNamespace(transcribe=transcribe))
-    recogniser = MlxRecogniser("/models/stt/whisper-medium/mlx")
+    recogniser = made(MlxRecogniser, model_id="whisper-medium")
     monkeypatch.setattr(recogniser, "decode", lambda audio: [0.0] * len(audio))
     return recogniser
 
@@ -77,10 +71,10 @@ def test_both_backends_give_the_same_reply(monkeypatch, response_format, words):
         fields["timestamp_granularities[]"] = ["word"]
     form = MultipartForm(fields=fields, files={"file": b"\0" * (SECONDS * SAMPLE_RATE)})
 
-    faster = SpeechWorker("whisper-medium", _FasterWhisperLike()).transcribe(form)
-    mlx = SpeechWorker("whisper-medium", _mlx_recogniser(monkeypatch)).transcribe(form)
+    faster = Transcriber(_FasterWhisperLike("whisper-medium")).transcribe(form)
+    mlx = Transcriber(_mlx_recogniser(monkeypatch)).transcribe(form)
 
     assert mlx == faster
-    assert _shape(mlx[1]) == _shape(faster[1])
+    assert _shape(mlx) == _shape(faster)
     if response_format == "verbose_json":
-        assert ("words" in mlx[1]) is words
+        assert ("words" in mlx) is words

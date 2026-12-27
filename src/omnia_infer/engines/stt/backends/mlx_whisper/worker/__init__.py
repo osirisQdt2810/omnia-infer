@@ -1,7 +1,4 @@
-"""``mlx_whisper``: Whisper on Apple silicon's GPU (0.20).
-
-    recogniser.py  Runs Whisper with MLX.
-"""
+"""Whisper on Apple silicon's GPU, inside its environment: ``recogniser.py`` (MlxRecogniser)."""
 
 from omnia_infer.engines.stt.backends.mlx_whisper.worker.recogniser import MlxRecogniser
 

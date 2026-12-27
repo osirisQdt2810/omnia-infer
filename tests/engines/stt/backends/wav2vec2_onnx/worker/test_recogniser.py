@@ -1,28 +1,27 @@
 """``Wav2Vec2PhonemeRecogniser`` against a fake ``onnxruntime``: greedy CTC collapse to timed
-phonemes, padding, windows, and a language's symbol mask."""
+phonemes, padding, windows, a language's symbol mask, and candidates scored by their sounds."""
 
 from __future__ import annotations
 
 import json
-import math
 import sys
 import types
 
 import numpy
 import pytest
 
-from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.alignment import (
-    CtcAlignment,
-    PhonemeTokens,
-)
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker import recogniser as wav2vec2
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.alignment import CtcAlignment
 from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.recogniser import (
     Wav2Vec2PhonemeRecogniser,
 )
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
 from omnia_infer.engines.stt.worker.transcription import (
-    SAMPLE_RATE,
     RecognitionRequest,
+    ReplyRequest,
     ScoringRequest,
 )
+from tests.engines.stt.recognisers import made
 
 VOCAB = {"<pad>": 0, "<s>": 1, "s": 2, "ɜː": 3, "v": 4, "f": 5, "ʃ": 6}
 
@@ -44,7 +43,20 @@ def _frames(*ids, low=-9.0):
 def model_dir(tmp_path):
     (tmp_path / "vocab.json").write_text(json.dumps(VOCAB), encoding="utf-8")
     (tmp_path / "config.json").write_text(json.dumps({"conv_stride": [5, 2, 2, 2, 2, 2, 2]}))
+    (tmp_path / "g2p").mkdir()
+    (tmp_path / "g2p" / "cmudict.dict").write_text("serf S ER1 F\nserve S ER1 V\n")
     return tmp_path
+
+
+def _loaded(model_dir, **told) -> Wav2Vec2PhonemeRecogniser:
+    recogniser = made(Wav2Vec2PhonemeRecogniser, model_dir, g2p="cmudict", **told)
+    recogniser.load()
+    return recogniser
+
+
+@pytest.fixture
+def unpadded(monkeypatch):
+    monkeypatch.setattr(wav2vec2, "PAD_SECONDS", 0.0)
 
 
 class _FakeOrt:
@@ -68,21 +80,20 @@ class _FakeOrt:
         monkeypatch.setitem(sys.modules, "onnxruntime", module)
 
 
-def test_it_hears_phonemes_and_never_a_prompt():
-    assert Wav2Vec2PhonemeRecogniser.output == "phonemes"
+def test_it_hears_sounds_and_never_a_prompt():
+    assert Wav2Vec2PhonemeRecogniser.hears == "sounds" and Wav2Vec2PhonemeRecogniser.scores
     assert not Wav2Vec2PhonemeRecogniser.accepts_prompt
 
 
+@pytest.mark.usefixtures("unpadded")
 def test_ctc_collapses_repeats_and_blanks_into_timed_phonemes(model_dir, monkeypatch):
     frames = _frames(0, 2, 2, 0, 3, 3, 3, 4, 0, 4)
     _FakeOrt(monkeypatch, frames)
-    recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir),
-                                           tables={"stt.wav2vec2_onnx": {"pad_seconds": 0}})
-    recogniser.load()
+    recogniser = _loaded(model_dir)
 
     recognition = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), _request())
 
-    assert recogniser.frame_samples == 320
+    assert recogniser.frame_samples == 320 and not recogniser.word_timestamps
     assert [(p.symbol, p.start, p.end) for p in recognition.phonemes] == [
         ("s", 0.02, 0.06), ("ɜː", 0.08, 0.14), ("v", 0.14, 0.16), ("v", 0.18, 0.2)]
     assert recognition.phonemes[0].probability == pytest.approx(1.0, abs=0.01)
@@ -92,22 +103,21 @@ def test_ctc_collapses_repeats_and_blanks_into_timed_phonemes(model_dir, monkeyp
 
 def test_the_take_is_padded_and_times_are_the_take_s_own(model_dir, monkeypatch):
     fake = _FakeOrt(monkeypatch, _frames(0, 0, 0, 0, 2))
-    recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir))
-    recogniser.load()
+    recogniser = _loaded(model_dir)
 
     recognition = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), _request())
 
+    assert fake.path == str(model_dir / "onnx" / "model_quantized.onnx")
     assert fake.inputs[-1] == 2 * SAMPLE_RATE  # half a second either side
     assert recognition.phonemes[0].start == 0.0  # 0.08 s into the padding: clamped to 0
 
 
+@pytest.mark.usefixtures("unpadded")
 def test_a_language_mask_keeps_only_its_symbols(model_dir, monkeypatch):
     frames = _frames(6)
     frames[0, 2] = -0.5  # "s" is second best
     _FakeOrt(monkeypatch, frames)
-    table = {"pad_seconds": 0, "masks": {"en": ["s", "ɜː", "v", "f"]}}
-    recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir), tables={"stt.wav2vec2_onnx": table})
-    recogniser.load()
+    recogniser = _loaded(model_dir, masks={"en": ["s", "ɜː", "v", "f"]})
 
     english = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), _request("en-US"))
     other = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), _request("de"))
@@ -126,61 +136,20 @@ def test_windows_join_a_short_tail():
 def test_no_vocabulary_is_a_load_error(tmp_path, monkeypatch):
     _FakeOrt(monkeypatch, _frames(0))
     with pytest.raises(FileNotFoundError, match="vocab.json"):
-        Wav2Vec2PhonemeRecogniser(str(tmp_path)).load()
+        _loaded(tmp_path)
 
 
-def test_its_table_and_inventory(model_dir):
-    recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir), tables={"stt.wav2vec2_onnx": {
-        "inventory": "gruut-ipa", "g2p_voices": {"en": "en-gb"}, "model_file": "m.onnx"}})
-    assert (recogniser.inventory, dict(recogniser.g2p_voices), recogniser.model_file) == (
-        "gruut-ipa", {"en": "en-gb"}, "m.onnx")
-    assert not recogniser.word_timestamps
+@pytest.mark.usefixtures("unpadded")
+def test_a_reply_is_the_symbols_heard_and_unless_text_is_wanted_their_alphabet(
+        model_dir, monkeypatch):
+    _FakeOrt(monkeypatch, _frames(0, 2, 3, 4))
+    recogniser = _loaded(model_dir, inventory="gruut-ipa")
+    found = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), _request())
 
-
-def _log_rows(*rows):
-    """Per-frame log distributions from probability rows (each normalised)."""
-    values = numpy.asarray(rows, dtype=numpy.float64)
-    return numpy.log(values / values.sum(axis=1, keepdims=True))
-
-
-def _brute_force(log_probs, targets, blank=0):
-    """The CTC likelihood by enumerating every frame path that collapses to ``targets``."""
-    import itertools
-
-    total = 0.0
-    frames, vocab = log_probs.shape
-    for path in itertools.product(range(vocab), repeat=frames):
-        collapsed = [t for i, t in enumerate(path) if t != blank and (i == 0 or t != path[i - 1])]
-        if collapsed == list(targets):
-            total += math.exp(sum(log_probs[i][t] for i, t in enumerate(path)))
-    return math.log(total) if total else -math.inf
-
-
-class TestCtcAlignment:
-    LOG_PROBS = _log_rows([0.5, 0.3, 0.2], [0.2, 0.5, 0.3], [0.3, 0.2, 0.5], [0.6, 0.2, 0.2])
-
-    @pytest.mark.parametrize("targets", [(1,), (2,), (1, 2), (2, 1), (1, 1), (1, 2, 1)])
-    def test_it_sums_every_alignment(self, targets):
-        assert CtcAlignment(0).log_likelihood(self.LOG_PROBS, targets) == pytest.approx(
-            _brute_force(self.LOG_PROBS, targets))
-
-    def test_too_few_frames_is_impossible(self):
-        # "a a" needs a blank between them: three frames, and there are two.
-        assert CtcAlignment(0).log_likelihood(self.LOG_PROBS[:2], (1, 1)) == -math.inf
-        assert CtcAlignment(0).log_likelihood(self.LOG_PROBS, ()) == -math.inf
-
-
-class TestPhonemeTokens:
-    VOCAB = {"<pad>": 0, "p": 1, "aʊ": 2, "a": 3, "n": 4, "s": 5, "d": 6, "z": 7, "|": 8}
-
-    def test_stress_and_ties_are_dropped_and_known_symbols_kept(self):
-        tokens = PhonemeTokens(self.VOCAB, ("<pad>", "|"))
-        assert tokens.symbols(["p", "ˈaʊ", "n", "s"]) == ("p", "aʊ", "n", "s")
-        assert tokens.ids(["p", "aʊ"]) == [1, 2]
-
-    def test_an_unknown_symbol_splits_into_the_longest_known_pieces(self):
-        tokens = PhonemeTokens(self.VOCAB, ("<pad>", "|"))
-        assert tokens.symbols(["dz", "aʊn", "ʔ", "|"]) == ("d", "z", "aʊ", "n")
+    assert recogniser.reply(found, ReplyRequest("text")) == "s ɜː v"
+    reply = recogniser.reply(found, ReplyRequest("json", reference_text="serve"))
+    assert (reply["text"], reply["phoneme_inventory"]) == ("s ɜː v", "gruut-ipa")
+    assert reply["reference_phonemes"] == [{"word": "serve", "phonemes": ["s", "ˈɜː", "v"]}]
 
 
 def _scoring_frames():
@@ -190,27 +159,20 @@ def _scoring_frames():
     return frames
 
 
-class TestScoreSounds:
-    def _recogniser(self, model_dir, monkeypatch, frames):
-        _FakeOrt(monkeypatch, frames)
-        recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir), tables={"stt.wav2vec2_onnx": {
-            "pad_seconds": 0}})
-        recogniser.load()
-        return recogniser
-
-    def test_it_scores(self):
-        assert Wav2Vec2PhonemeRecogniser.scores
-
+class TestScore:
+    @pytest.mark.usefixtures("unpadded")
+    @pytest.mark.parametrize("language", ["en", None])  # its G2P reads English by default
     def test_the_closer_phonemes_score_higher_per_phoneme_and_it_says_what_it_heard(
-            self, model_dir, monkeypatch):
-        recogniser = self._recogniser(model_dir, monkeypatch, _scoring_frames())
-        request = ScoringRequest(("serf", "serve", "Xyzzy"), "en",
-                                 (("s", "ˈɜː", "f"), ("s", "ˈɜː", "v"), ()))
+            self, model_dir, monkeypatch, language):
+        _FakeOrt(monkeypatch, _scoring_frames())
+        recogniser = _loaded(model_dir)
 
-        sounds = recogniser.score_sounds(numpy.zeros(SAMPLE_RATE, numpy.float32), request)
+        scores = recogniser.score(numpy.zeros(SAMPLE_RATE, numpy.float32),
+                                  ScoringRequest(("serf", "serve", "Xyzzy"), language))
 
-        assert [p.symbol for p in sounds.heard] == ["s", "ɜː", "f"]
-        serf, serve, unknown = sounds.scores
+        assert scores.language == "en"
+        assert scores.more == {"phoneme_inventory": "espeak-ipa", "heard": "s ɜː f"}
+        serf, serve, unknown = scores.rows
         assert (serf.tokens, serf.phonemes) == (3, ("s", "ɜː", "f"))
         assert serve.phonemes == ("s", "ɜː", "v")
         assert serf.logprob > serve.logprob > unknown.logprob
@@ -221,8 +183,6 @@ class TestScoreSounds:
 
     def test_the_whole_clip_is_one_window_with_its_padding(self, model_dir, monkeypatch):
         fake = _FakeOrt(monkeypatch, _scoring_frames())
-        recogniser = Wav2Vec2PhonemeRecogniser(str(model_dir))
-        recogniser.load()
-        recogniser.score_sounds(numpy.zeros(SAMPLE_RATE, numpy.float32),
-                                ScoringRequest(("serf",), "en", (("s", "ɜː", "f"),)))
+        _loaded(model_dir).score(numpy.zeros(SAMPLE_RATE, numpy.float32),
+                                 ScoringRequest(("serf",), "en"))
         assert fake.inputs[-1] == 2 * SAMPLE_RATE

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import math
 import sys
 import types
@@ -15,6 +14,7 @@ from omnia_infer.engines.stt.backends.faster_whisper.worker.recogniser import (
 )
 from omnia_infer.engines.stt.worker.base import Recognition
 from omnia_infer.engines.stt.worker.transcription import RecognitionRequest, ScoringRequest
+from tests.engines.stt.recognisers import made
 
 
 class TestFasterWhisperRecogniser:
@@ -26,7 +26,7 @@ class TestFasterWhisperRecogniser:
                 calls.append(options)
                 return iter(["segment"]), "info"
 
-        recogniser = FasterWhisperRecogniser("/models/x", beam_size=3)
+        recogniser = made(FasterWhisperRecogniser, beam_size=3)
         recogniser._model = _Model()
         recognition = recogniser.recognise([0.0], RecognitionRequest(
             language="en", initial_prompt=None, word_timestamps=True, temperature=None,
@@ -36,7 +36,6 @@ class TestFasterWhisperRecogniser:
         assert calls == [{"beam_size": 3, "word_timestamps": True, "language": "en",
                           "initial_prompt": None, "vad_filter": True,
                           "vad_parameters": {"threshold": SPEECH_THRESHOLD}}]
-        assert recogniser.describe() == "cpu (int8)"
 
     def test_a_short_clip_is_heard_whole(self):
         calls = []
@@ -46,7 +45,7 @@ class TestFasterWhisperRecogniser:
                 calls.append(options)
                 return iter(()), "info"
 
-        recogniser = FasterWhisperRecogniser("/models/x")
+        recogniser = made(FasterWhisperRecogniser)
         recogniser._model = _Model()
         recogniser.recognise([0.0], RecognitionRequest(
             language="en", initial_prompt=None, word_timestamps=False, temperature=0.0,
@@ -58,18 +57,28 @@ class TestFasterWhisperRecogniser:
         """Below faster-whisper's own 0.5, above what a quiet room reaches."""
         assert 0.1 <= SPEECH_THRESHOLD <= 0.25
 
-    def test_it_is_built_from_the_command_line(self):
-        namespace = argparse.Namespace(model_dir="/m", device="cuda", compute_type="float16",
-                                       cpu_threads=4, beam_size=2, dll_dir=["/cuda"],
-                                       additional_config='{"stt.faster_whisper": {}}')
+    def test_it_loads_the_model_as_it_was_told_and_mends_pyav_first(self, monkeypatch):
+        loaded = []
 
-        recogniser = FasterWhisperRecogniser.from_args(namespace)
+        def whisper(path, **told):
+            assert av.open is not opened
+            loaded.append((path, told))
+            return "model"
 
-        assert (recogniser.model_dir, recogniser.device, recogniser.compute_type,
-                recogniser.cpu_threads, recogniser.beam_size, recogniser.dll_dirs,
-                dict(recogniser.tables)) == (
-            "/m", "cuda", "float16", 4, 2, ("/cuda",), {"stt.faster_whisper": {}})
-        assert FasterWhisperRecogniser.name == "faster_whisper"
+        opened = object()
+        av = types.SimpleNamespace(open=opened)
+        monkeypatch.setitem(sys.modules, "av", av)
+        monkeypatch.setitem(sys.modules, "faster_whisper",
+                            types.SimpleNamespace(WhisperModel=whisper))
+        recogniser = made(FasterWhisperRecogniser, "/w", device="cuda", compute_type="float16",
+                          cpu_threads=4)
+        assert not recogniser.loaded
+
+        recogniser.load()
+
+        assert recogniser.loaded and recogniser.describe() == "cuda, float16"
+        assert loaded == [(str(recogniser.model_dir), {
+            "device": "cuda", "compute_type": "float16", "cpu_threads": 4})]
 
 
 class TestScore:
@@ -119,7 +128,7 @@ class TestScore:
         tokenizer = types.ModuleType("faster_whisper.tokenizer")
         tokenizer.Tokenizer = _Tokenizer
         monkeypatch.setitem(sys.modules, "faster_whisper.tokenizer", tokenizer)
-        recogniser = FasterWhisperRecogniser("/models/x")
+        recogniser = made(FasterWhisperRecogniser)
         recogniser._model = _Model()
         return recogniser, calls
 
@@ -127,22 +136,21 @@ class TestScore:
             self, monkeypatch):
         recogniser, calls = self._recogniser(monkeypatch)
 
-        language, scores = recogniser.score([0.0], ScoringRequest(("ab", "abc"), "en"))
+        scores = recogniser.score([0.0], ScoringRequest(("ab", "abc"), "en"))
 
-        assert language == "en"
+        assert scores.language == "en" and not scores.more
         assert calls["encode"] == [(80, 3000)]
         assert calls["tokenizer"] == (True, "transcribe", "en")
         assert calls["align"] == [((1, 2, 3), [[32, 97, 98]], 70),
                                   ((1, 2, 3), [[32, 97, 98, 99]], 70)]
-        assert [(s.text, s.logprob, s.tokens) for s in scores] == [
+        assert [(s.text, s.logprob, s.tokens) for s in scores.rows] == [
             ("ab", round(math.log(0.5), 4), 3), ("abc", round(math.log(0.5), 4), 4)]
 
     def test_a_multilingual_model_detects_the_language_without_one(self, monkeypatch):
         recogniser, calls = self._recogniser(monkeypatch)
-        language, _scores = recogniser.score([0.0], ScoringRequest(("a",), None))
-        assert language == "fr" and calls["tokenizer"][2] == "fr"
+        scores = recogniser.score([0.0], ScoringRequest(("a",), None))
+        assert scores.language == "fr" and calls["tokenizer"][2] == "fr"
 
     def test_an_english_only_model_scores_in_english(self, monkeypatch):
         recogniser, calls = self._recogniser(monkeypatch, multilingual=False)
-        language, _scores = recogniser.score([0.0], ScoringRequest(("a",), None))
-        assert language == "en"
+        assert recogniser.score([0.0], ScoringRequest(("a",), None)).language == "en"

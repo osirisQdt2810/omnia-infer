@@ -123,10 +123,9 @@ def test_refresh_environment_points_an_older_env_at_this_versions_worker_package
 
     package = tmp_path / "runtime" / "worker-pkg" / container.version
     assert pth.read_text(encoding="utf-8") == str(package)
-    assert (package / "omnia_infer/engines/worker/__main__.py").is_file()
-    for kind in ("stt",):  # not folded yet
-        assert (package / "omnia_infer" / "engines" / kind / "worker" / "__main__.py").is_file()
-    assert (package / "omnia_infer" / "core" / "multipart_form.py").is_file()
+    for needed in ("engines/worker/__main__.py", "core/multipart_form.py",
+                   "engines/stt/backends/faster_whisper/worker/recogniser.py"):
+        assert (package / "omnia_infer" / needed).is_file()
     before = pth.stat().st_mtime_ns
     container.refresh_environment()
     assert pth.stat().st_mtime_ns == before  # idempotent: nothing rewritten the second time

@@ -1,63 +1,47 @@
-"""Parakeet TDT on Apple silicon's GPU through parakeet-mlx (1.2, D45).
+"""``ParakeetMlxRecogniser``: Parakeet TDT on Apple silicon's GPU through parakeet-mlx (1.2, D45).
+``ParakeetMlxSetup``: what it is told. mlx and parakeet_mlx are imported inside the methods only.
 
-Registered as ``parakeet_mlx`` (the module is not named so: it imports that package, N3). mlx
-and parakeet_mlx are imported inside the methods only. Audio comes from PyAV (the default
-decoder), never parakeet-mlx's own loader, which needs an ffmpeg binary. A take longer than
-``chunk_seconds`` is cut at its quietest moments (``SilenceSplitter``) and each piece decoded on
-its own. Parakeet takes no prompt: a request's ``prompt`` never reaches it.
-
-Its own table, ``stt.parakeet_mlx``: ``chunk_seconds`` (30), ``stream_context`` (the live
-decoder's attention window in encoded frames, left and right: ``[256, 256]``, 1.5).
-
-It streams natively (1.5, D50): :class:`~.streamer.ParakeetMlxStreamer`, cache-aware.
+Audio comes from PyAV (the default decoder), never parakeet-mlx's own loader, which needs an ffmpeg
+binary. A take longer than :data:`CHUNK_SECONDS` is cut at its quietest moments
+(``SilenceSplitter``) and each piece decoded on its own. Parakeet takes no prompt: a request's
+``prompt`` never reaches it.
 """
 
 from __future__ import annotations
 
-import argparse
+import dataclasses
 import math
-from typing import Any, ClassVar, Mapping, Optional
+from typing import Any, ClassVar, Optional
 
+from omnia_infer.engines.stt.backends.parakeet_mlx.options import ParakeetMlxOptions
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.streamer import ParakeetMlxStreamer
-from omnia_infer.engines.stt.worker.audio import SilenceSplitter
-from omnia_infer.engines.stt.worker.base import (
-    Recogniser,
-    Recognition,
-    register_recogniser,
-)
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, SilenceSplitter
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSetup
 from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
     RecognisedWord,
 )
-from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+
+#: The longest piece decoded at once (seconds).
+CHUNK_SECONDS = 30.0
 
 
-@register_recogniser("parakeet_mlx")
+@dataclasses.dataclass(frozen=True)
+class ParakeetMlxSetup(SpeechSetup, ParakeetMlxOptions):
+    """Its options, and what every recogniser is told."""
+
+
 class ParakeetMlxRecogniser(Recogniser):
-    """One Parakeet model on Metal, loaded in bfloat16 and warmed up once."""
-
-    table_keys = frozenset({"chunk_seconds", "stream_context"})
+    Setup = ParakeetMlxSetup
     #: D50's bench on an M4 (2.7 % WER whole): decoding everything again every 320 ms costs
     #: 134 ms a feed at 2.7 %, the cache-aware decoder 322 ms a 480 ms feed at 4.2 % (its
     #: local attention is slow on Metal; a narrower window breaks it): redecode it is.
     auto_streamer: ClassVar[str] = "redecode"
 
-    def __init__(self, model_dir: str, *, cache_limit_mib: int = 256,
-                 tables: Mapping[str, Any] | None = None) -> None:
-        super().__init__(model_dir, tables)
-        self.cache_limit_mib = cache_limit_mib
-        table = self.own_table()
-        self.chunk_seconds = float(table.get("chunk_seconds", 30))
-        left, right = table.get("stream_context", (256, 256))
-        self.stream_context = (int(left), int(right))
-        self._model: Any = None
-        self._peak_mib = 0
-
-    @classmethod
-    def from_args(cls, namespace: argparse.Namespace) -> "ParakeetMlxRecogniser":
-        return cls(namespace.model_dir, cache_limit_mib=namespace.cache_limit_mib,
-                   tables=cls.tables_from(namespace))
+    _model: Any = None
+    _peak_mib = 0
 
     @property
     def loaded(self) -> bool:
@@ -70,8 +54,8 @@ class ParakeetMlxRecogniser(Recogniser):
         import numpy
         from parakeet_mlx import from_pretrained
 
-        mx.set_cache_limit(self.cache_limit_mib * 1024 * 1024)
-        model = from_pretrained(self.model_dir, dtype=mx.bfloat16)
+        mx.set_cache_limit(self.setup.cache_limit_mib * 1024 * 1024)
+        model = from_pretrained(str(self.model_dir), dtype=mx.bfloat16)
         self._decode_piece(model, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
         self._peak_mib = int(mx.get_peak_memory() // (1024 * 1024))
         self._model = model
@@ -82,14 +66,14 @@ class ParakeetMlxRecogniser(Recogniser):
         return self._model
 
     def native_streamer(self, language: Optional[str] = None) -> ParakeetMlxStreamer:
-        return ParakeetMlxStreamer(self, self.stream_context)
+        return ParakeetMlxStreamer(self)
 
     def describe(self) -> str:
         return f"metal, peak {self._peak_mib} MiB, bfloat16"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         segments = []
-        for offset, piece in SilenceSplitter(self.chunk_seconds).pieces(samples):
+        for offset, piece in SilenceSplitter(CHUNK_SECONDS).pieces(samples):
             segment = self._segment(len(segments), self._decode_piece(self._model, piece),
                                     offset / SAMPLE_RATE)
             if segment is not None:

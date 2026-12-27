@@ -3,21 +3,27 @@ token times, confidence from token log probabilities, and long takes cut into pi
 
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 import types
+from pathlib import Path
 
 import numpy
 import pytest
 
+from omnia_infer.engines.stt.backends.sherpa_onnx.worker import recogniser as sherpa
+from omnia_infer.engines.stt.backends.sherpa_onnx.worker.families import FAMILIES
 from omnia_infer.engines.stt.backends.sherpa_onnx.worker.recogniser import SherpaOnnxRecogniser
-from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from omnia_infer.library.catalog.models import ModelCatalog
+from tests.engines.stt.recognisers import made
 
 
 def _in_w(name: str) -> str:
     """``name`` in the fake model folder ``/w``, with this OS's separator."""
-    return os.path.join("/w", name)
+    return str(Path("/w") / name)
+
 
 REQUEST = RecognitionRequest(language="en", initial_prompt=None, word_timestamps=True,
                              temperature=None, vad=True)
@@ -68,9 +74,8 @@ class _FakeSherpa:
                             types.SimpleNamespace(OfflineRecognizer=OfflineRecognizer))
 
 
-def _recogniser(model_type="nemo_transducer", **table):
-    return SherpaOnnxRecogniser("/w", cpu_threads=2,
-                                tables={"stt.sherpa_onnx": {"model_type": model_type, **table}})
+def _recogniser(model_type="nemo_transducer"):
+    return made(SherpaOnnxRecogniser, cpu_threads=2, model_type=model_type)
 
 
 def test_a_transducer_loads_its_four_files_and_warms_up(monkeypatch):
@@ -87,7 +92,7 @@ def test_a_transducer_loads_its_four_files_and_warms_up(monkeypatch):
         2, "nemo_transducer", "greedy_search")
     assert fake.pieces == [SAMPLE_RATE]
     assert recogniser.word_timestamps
-    assert recogniser.describe() == "cpu (nemo_transducer, 2 threads)"
+    assert recogniser.describe() == "cpu, nemo_transducer, 2 threads"
 
 
 def test_moonshine_loads_its_five_files_and_has_no_word_times(monkeypatch):
@@ -99,6 +104,7 @@ def test_moonshine_loads_its_five_files_and_has_no_word_times(monkeypatch):
     assert kind == "moonshine"
     assert kwargs["preprocessor"] == _in_w("preprocess.onnx")
     assert kwargs["cached_decoder"] == _in_w("cached_decode.int8.onnx")
+    assert "model_type" not in kwargs and kwargs["decoding_method"] == "greedy_search"
     assert not recogniser.word_timestamps
 
 
@@ -133,7 +139,8 @@ def test_no_log_probabilities_means_no_confidence_and_silence_no_segment(monkeyp
 
 def test_a_long_take_is_decoded_in_pieces(monkeypatch):
     fake = _FakeSherpa(monkeypatch)
-    recogniser = _recogniser("moonshine", max_segment_seconds=10)
+    monkeypatch.setattr(sherpa, "MAX_PIECE_SECONDS", 10.0)
+    recogniser = _recogniser("moonshine")
     recogniser.load()
 
     recogniser.recognise(numpy.ones(SAMPLE_RATE * 25, numpy.float32), REQUEST)
@@ -141,14 +148,13 @@ def test_a_long_take_is_decoded_in_pieces(monkeypatch):
     assert len(fake.pieces) == 1 + 3 and sum(fake.pieces[1:]) == SAMPLE_RATE * 25
 
 
-def test_an_unknown_family_stops_the_worker():
-    with pytest.raises(SystemExit, match="model_type"):
-        _recogniser("nemo_canary")
+def test_every_model_of_the_catalog_is_of_a_family_it_knows():
+    said = {variant.additional_config["stt.sherpa_onnx"]["model_type"]
+            for spec in ModelCatalog().models() for variant in spec.variants
+            if variant.engine == "sherpa_onnx"}
+    assert said == set(FAMILIES)
 
 
-def test_it_is_built_from_the_command_line():
-    namespace = argparse.Namespace(model_dir="/w", cpu_threads=3, additional_config="")
-    recogniser = SherpaOnnxRecogniser.from_args(namespace)
-    assert (recogniser.model_dir, recogniser.cpu_threads, recogniser.model_type) == (
-        "/w", 3, "nemo_transducer")
+def test_it_takes_no_prompt_and_up_to_four_threads_unless_told():
     assert not SherpaOnnxRecogniser.accepts_prompt
+    assert made(SherpaOnnxRecogniser).threads == max(1, min(4, os.cpu_count() or 1))

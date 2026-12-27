@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from omnia_infer.engines.registry import ENGINES
 from scripts.bench.memory import MemorySampler, PeakFootprint
 
 
@@ -58,9 +59,11 @@ def test_a_gone_process_has_no_peak():
 
 
 def test_the_worker_is_found_by_its_command_line(monkeypatch):
-    listing = (f"  {os.getpid()} /x/python -m omnia_infer.engines.stt.worker --engine sherpa_onnx "
-               "--model-dir /m --model-id moonshine-base --host 127.0.0.1 --port 4100\n"
-               "  7 /x/python -m omnia_infer.engines.tts.worker --model-id moonshine-base\n")
+    speech = f"omnia_infer.engines.worker {ENGINES.get('sherpa_onnx').worker_path()}"
+    voice = f"omnia_infer.engines.worker {ENGINES.get('piper').worker_path()}"
+    listing = (f"  7 /x/python -m {voice} --model-id moonshine-base --port 4100\n"
+               f"  {os.getpid()} /x/python -m {speech} --model-id moonshine-base --model-dir /m "
+               "--host 127.0.0.1 --port 4100\n")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: type("R", (), {"stdout": listing}))
     assert PeakFootprint.worker_pid("moonshine-base") == os.getpid()
     assert PeakFootprint.worker_pid("moonshine-base", port=4100) == os.getpid()

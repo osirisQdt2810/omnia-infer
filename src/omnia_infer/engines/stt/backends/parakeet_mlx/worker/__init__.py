@@ -1,11 +1,9 @@
-"""Parakeet TDT on Apple silicon's GPU: the ``parakeet_mlx`` recogniser (1.2, D45), and its
-live decoder (1.5, D50).
+"""Parakeet TDT on Apple silicon's GPU, inside its environment (1.2, D45).
 
-    streamer.py    ParakeetMlxStreamer: cache-aware live decoding
     recogniser.py  Runs Parakeet on a whole recording.
+    streamer.py    ParakeetMlxStreamer: cache-aware live decoding (1.5, D50)
 """
 
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.recogniser import ParakeetMlxRecogniser
-from omnia_infer.engines.stt.backends.parakeet_mlx.worker.streamer import ParakeetMlxStreamer
 
-__all__ = ["ParakeetMlxRecogniser", "ParakeetMlxStreamer"]
+__all__ = ["ParakeetMlxRecogniser"]

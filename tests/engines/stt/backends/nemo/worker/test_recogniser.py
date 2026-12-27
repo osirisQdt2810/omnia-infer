@@ -1,9 +1,7 @@
 """``NemoRecogniser`` against a fake ``torch``/``nemo``: the archive found, restored on the GPU
-and warmed up; a whole clip at the widest window, its words timed; built from the command line."""
+and warmed up; a whole clip at the widest window, its words timed."""
 
 from __future__ import annotations
-
-import argparse
 
 import numpy
 import pytest
@@ -11,25 +9,28 @@ import pytest
 from omnia_infer.engines.stt.backends.nemo.worker.recogniser import NemoRecogniser
 from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
 from tests.engines.stt.backends.nemo.worker.fakes import FakeNemo
+from tests.engines.stt.recognisers import made
 
 REQUEST = RecognitionRequest(language=None, initial_prompt="ignored", word_timestamps=True,
                              temperature=None, vad=True)
 
 
-def test_the_archive_is_the_folder_s_only_one_or_the_table_s(tmp_path):
-    (tmp_path / "m.nemo").write_bytes(b"")
-    assert NemoRecogniser(str(tmp_path)).archive() == str(tmp_path / "m.nemo")
-    (tmp_path / "n.nemo").write_bytes(b"")
-    with pytest.raises(SystemExit, match="expected one .nemo"):
-        NemoRecogniser(str(tmp_path)).archive()
-    named = NemoRecogniser(str(tmp_path), tables={"stt.nemo": {"file": "n.nemo"}})
-    assert named.archive() == str(tmp_path / "n.nemo")
+def test_the_archive_is_the_folder_s_only_one(tmp_path):
+    recogniser = made(NemoRecogniser, tmp_path)
+    for name, found in (("", "found 0"), ("m.nemo", ""), ("n.nemo", "found 2")):
+        if name:
+            (tmp_path / name).write_bytes(b"")
+        if found:
+            with pytest.raises(FileNotFoundError, match=f"expected one .nemo archive.*{found}"):
+                recogniser.archive()
+        else:
+            assert recogniser.archive() == tmp_path / name
 
 
 def test_it_restores_on_the_gpu_and_decodes_whole_at_the_widest_window(monkeypatch, tmp_path):
     (tmp_path / "m.nemo").write_bytes(b"")
     fake = FakeNemo(monkeypatch)
-    recogniser = NemoRecogniser(str(tmp_path))
+    recogniser = made(NemoRecogniser, tmp_path)
     recogniser.load()
 
     recognition = recogniser.recognise(numpy.zeros(32000, numpy.float32), REQUEST)
@@ -45,9 +46,5 @@ def test_it_restores_on_the_gpu_and_decodes_whole_at_the_widest_window(monkeypat
     assert fake.model.transcribed[-1] == {"timestamps": True}
 
 
-def test_it_is_built_from_the_command_line():
-    namespace = argparse.Namespace(model_dir="/w", device="cuda", additional_config=(
-        '{"stt.nemo": {"stream_context": [70, 6]}}'))
-    recogniser = NemoRecogniser.from_args(namespace)
-    assert recogniser.stream_context == (70, 6) and recogniser.device == "cuda"
+def test_it_streams_with_its_own_decoder_and_takes_no_prompt():
     assert NemoRecogniser.auto_streamer == "native" and not NemoRecogniser.accepts_prompt

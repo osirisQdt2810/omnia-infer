@@ -22,8 +22,7 @@ TREE = SourceTree()
 MAX_MODULES = 5
 #: S1: what is over it, and why. ``client/`` is copied by other programs, which import these modules
 #: by name: it is frozen (CONTRIBUTING.md, "Compatibility promise").
-WHOLE = {("client",): 6, ("client", "schemas", "admin"): 6, ("client", "schemas", "openai"): 7,
-         ("engines", "stt", "worker"): 6}  # its HTTP side and its live side, still apart
+WHOLE = {("client",): 6, ("client", "schemas", "admin"): 6, ("client", "schemas", "openai"): 7}
 #: S3: the most package levels below ``omnia_infer/``.
 MAX_DEPTH = 7
 #: S5: leaf packages that may hold one module, as one member of a family mirroring a fixed axis

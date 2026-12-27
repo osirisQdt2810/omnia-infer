@@ -56,15 +56,15 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # (``WebSocket /v1/audio/stream``): "native" (the engine's own cache-aware streaming, e.g.
     # parakeet-mlx's), "redecode" (omnia-infer's own: the model's offline pass over the audio
     # so far, any engine) or "auto" (the default: native where the engine has one, else
-    # redecode). "native" where there is none says so in the model's log and redecodes. Put on
-    # the speech worker's command line as --streaming when a model starts.
+    # redecode). "native" where there is none says so in the model's log and redecodes. The
+    # model's worker is told it when it starts.
     "OMNIA_INFER_STT_STREAMING": lambda: _choice("OMNIA_INFER_STT_STREAMING",
                                                  ("auto", "native", "redecode"), "auto"),
     # ── text recognition (1.6, D51) ── which reader an OCR model's worker reads pages with:
     # "native" (the platform's own: Apple's Vision framework on macOS), "model" (PP-OCRv6 on ONNX
     # Runtime, every platform) or "auto" (the default: native where it loads, else model).
-    # "native" where there is none says so in the model's log and reads with the model. Put on
-    # the worker's command line as --reader when a model starts.
+    # "native" where there is none says so in the model's log and reads with the model. The
+    # model's worker is told it when it starts.
     "OMNIA_INFER_OCR_READER": lambda: _choice("OMNIA_INFER_OCR_READER",
                                               ("auto", "native", "model"), "auto"),
     # ── voice activity (1.7, D52) ── retired in 1.8: a detector is an engine now

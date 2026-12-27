@@ -1,14 +1,12 @@
-"""The speech-recognition worker, run by ``python -m omnia_infer.engines.stt.worker --engine
-<name>``: one model behind one :class:`~omnia_infer.engines.stt.worker.Recogniser` (D45).
+"""What every speech recogniser runs.
 
-    __main__.py         the process entry point: ``app.main()``
-    app.py              SpeechApp, main(), parse_args(), recogniser_for(): a WorkerServer front for
-                        ``POST /v1/audio/...``; ``--engine`` picks the recogniser
-    transcription.py    SpeechWorker, RecognitionRequest, RequestError: one model, loaded once
-    audio.py            PcmDecoder, PyAvCompat, SilenceSplitter: a request's audio as 16 kHz mono
-                        samples, and a long take in pieces
+    front.py            TranscriptionFront: ``POST /v1/audio/transcriptions``, ``.../score`` and
+                        ``.../stream``
+    transcription.py    Transcriber: a request's form, checked; the recogniser asked; its reply
     transcript_rows.py  TranscriptRows, RecognisedSegment, RecognisedWord, RecognisedInfo: segments
                         and words as OpenAI-shaped rows
-    streaming/          a live transcription's decoder: the Streamer ABC, the generic one
+    audio.py            PcmDecoder, PyAvCompat, SilenceSplitter: a request's audio as 16 kHz mono
+                        samples, and a long take in pieces
+    streaming/          the live transcriptions that are open, and what decodes one
     base.py             What such an engine implements: sound in, words out.
 """

@@ -1,6 +1,7 @@
-"""``sherpa_onnx``: Parakeet TDT int8 and Moonshine on a CPU (1.2).
+"""sherpa-onnx inside its environment (1.2).
 
-    recogniser.py  Runs one of these models, a long recording piece by piece.
+    recogniser.py  Runs one of its models, a long recording piece by piece.
+    families.py    The model families it runs, a row each.
 """
 
 from omnia_infer.engines.stt.backends.sherpa_onnx.worker.recogniser import SherpaOnnxRecogniser

@@ -22,8 +22,8 @@
 - **An option nobody knows is an error for every engine** when the model starts (`unknown option(s) ...;
   known: ...`). Kokoro, Silero and viet-tts ignored one written under `[engines.<name>]`.
 - **Names in the logs are new**: a line's `logger` is the module it comes from, and modules have moved; a
-  model's log says `loaded (KokoroSynthesizer)`, and a voice's process is titled `omnia-infer: speech
-  synthesis`.
+  model's log says `loaded (cpu, int8)` or `loaded (KokoroSynthesizer)`, and a voice's process is titled
+  `omnia-infer: speech synthesis`.
 
 ## 1.7.2 (2026-12-27)
 

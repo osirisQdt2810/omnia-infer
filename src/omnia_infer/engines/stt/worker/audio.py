@@ -1,5 +1,6 @@
 """Audio in, samples out: what every recogniser decodes a request's file with.
 
+    SAMPLE_RATE     the one rate they all take
     PcmDecoder      any audio PyAV opens, as 16 kHz mono float32 samples
     PyAvCompat      faster-whisper's ``av.open`` call on PyAV 19
     SilenceSplitter a long take cut into pieces a model takes, each cut at its quietest moment
@@ -13,7 +14,10 @@ from __future__ import annotations
 import io
 from typing import Any, Iterator
 
-from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, RequestError
+from omnia_infer.engines.worker.server import RequestError
+
+#: What every recogniser decodes audio to: 16 kHz mono.
+SAMPLE_RATE = 16000
 
 
 class PcmDecoder:

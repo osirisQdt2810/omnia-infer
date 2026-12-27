@@ -32,8 +32,6 @@ import pytest
 from tests.architecture.source_tree import SourceTree, is_abstract, last_name, synthetic_tree
 
 TREE = SourceTree()
-#: I4: what is still to go: a knob's values, listed beside the abstract class.
-SPELLED = {("engines/stt/worker/streaming/base.py", "redecode")}
 
 
 # --- I1 ----------------------------------------------------------------------------------------
@@ -82,9 +80,14 @@ def role(name: str) -> str:
     return re.findall(r"[A-Z][a-z0-9]*", name)[-1].lower()
 
 
+def _is_a_value(node: ast.ClassDef) -> bool:
+    """A dataclass: what is passed around, not what somebody implements."""
+    return any("dataclass" in ast.unparse(mark) for mark in node.decorator_list)
+
+
 def misplaced_variants(tree: SourceTree) -> list[str]:
     roots = {node.name for module in tree.modules if module.name == "base"
-             for node in module.classes}
+             for node in module.classes if not _is_a_value(node)}
     bad, held = [], {}
     for module in tree.modules:
         if module.is_init or module.name == "base":
@@ -119,28 +122,20 @@ def variants(tree: SourceTree, root) -> set[str]:
     return names
 
 
-def named_variants(tree: SourceTree) -> list[tuple[str, str]]:
-    """``(root, name)`` of each variant a root's code spells; a docstring may explain one."""
+def roots_that_name_a_variant(tree: SourceTree) -> list[str]:
+    """What a root's code spells; a docstring may explain a variant."""
     found = []
     for root in (m for m in tree.modules if m.name == "base"):
         notes = {id(node.value) for node in ast.walk(root.tree) if isinstance(node, ast.Expr)}
         spelled = {node.value for node in ast.walk(root.tree) if isinstance(node, ast.Constant)
                    and isinstance(node.value, str) and id(node) not in notes}
-        found += [(root.rel.as_posix(), name) for name in sorted(spelled & variants(tree, root))]
+        found += [f"{root.rel.as_posix()}: names its variant {name!r}: declare a method, and let "
+                  f"{name} answer" for name in sorted(spelled & variants(tree, root))]
     return found
-
-
-def roots_that_name_a_variant(tree: SourceTree) -> list[str]:
-    return [f"{root}: names its variant {name!r}: declare a method, and let {name} answer"
-            for root, name in named_variants(tree) if (root, name) not in SPELLED]
 
 
 CHECKS = {"I1": flat_implementations, "I2": roots_elsewhere, "I3": misplaced_variants,
           "I4": roots_that_name_a_variant}
-
-
-def test_a_name_still_spelled_leaves_the_list_once_it_is_gone():
-    assert sorted(SPELLED - set(named_variants(TREE))) == []
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

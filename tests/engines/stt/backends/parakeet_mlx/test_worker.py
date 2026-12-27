@@ -3,15 +3,17 @@ tokens joined into words, and long takes in pieces."""
 
 from __future__ import annotations
 
-import argparse
 import math
 import sys
 import types
 
 import numpy
 
+from omnia_infer.engines.stt.backends.parakeet_mlx.worker import recogniser as parakeet
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.recogniser import ParakeetMlxRecogniser
-from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, RecognitionRequest
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
+from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from tests.engines.stt.recognisers import made
 
 MIB = 1024 * 1024
 REQUEST = RecognitionRequest(language=None, initial_prompt="ignored", word_timestamps=True,
@@ -57,10 +59,10 @@ class _FakeParakeet:
 
 def test_it_loads_bfloat16_caps_the_cache_and_warms_up(monkeypatch):
     fake = _FakeParakeet(monkeypatch)
-    recogniser = ParakeetMlxRecogniser("/w/mlx", cache_limit_mib=64)
+    recogniser = made(ParakeetMlxRecogniser, cache_limit_mib=64)
     recogniser.load()
 
-    assert fake.calls[:3] == [("cache", 64 * MIB), ("load", "/w/mlx", "bf16"),
+    assert fake.calls[:3] == [("cache", 64 * MIB), ("load", str(recogniser.model_dir), "bf16"),
                               ("generate", ("mel", SAMPLE_RATE, "cfg"))]
     assert recogniser.loaded and recogniser.describe() == "metal, peak 900 MiB, bfloat16"
 
@@ -70,7 +72,7 @@ def test_tokens_join_into_words_and_the_offset_is_added(monkeypatch):
         _token(" S", 0.0, 0.08, 0.9), _token("erve", 0.08, 0.16, 0.8),
         _token(" it", 0.32, 0.08, 1.0), _token(".", 0.4, 0.08, 1.0)])
     _FakeParakeet(monkeypatch, [types.SimpleNamespace(text="", tokens=[]), result])
-    recogniser = ParakeetMlxRecogniser("/w")
+    recogniser = made(ParakeetMlxRecogniser)
     recogniser.load()
 
     recognition = recogniser.recognise(numpy.zeros(SAMPLE_RATE, numpy.float32), REQUEST)
@@ -85,7 +87,8 @@ def test_tokens_join_into_words_and_the_offset_is_added(monkeypatch):
 
 def test_a_long_take_is_decoded_in_pieces(monkeypatch):
     fake = _FakeParakeet(monkeypatch)
-    recogniser = ParakeetMlxRecogniser("/w", tables={"stt.parakeet_mlx": {"chunk_seconds": 10}})
+    monkeypatch.setattr(parakeet, "CHUNK_SECONDS", 10.0)
+    recogniser = made(ParakeetMlxRecogniser)
     recogniser.load()
 
     recogniser.recognise(numpy.ones(SAMPLE_RATE * 25, numpy.float32), REQUEST)
@@ -94,8 +97,5 @@ def test_a_long_take_is_decoded_in_pieces(monkeypatch):
     assert len(pieces) == 3 and sum(pieces) == SAMPLE_RATE * 25
 
 
-def test_it_takes_no_prompt_and_is_built_from_the_command_line():
-    namespace = argparse.Namespace(model_dir="/w", cache_limit_mib=128, additional_config="")
-    recogniser = ParakeetMlxRecogniser.from_args(namespace)
-    assert (recogniser.cache_limit_mib, recogniser.chunk_seconds) == (128, 30.0)
+def test_it_takes_no_prompt():
     assert not ParakeetMlxRecogniser.accepts_prompt

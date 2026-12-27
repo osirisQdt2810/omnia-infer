@@ -8,20 +8,16 @@ import numpy
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
+from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE as RATE
 from omnia_infer.engines.stt.worker.streaming.base import Streamer
 from omnia_infer.engines.stt.worker.streaming.sessions import (
     IDLE_SECONDS,
     MAX_SESSIONS,
     StreamSessions,
 )
-from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, RecognisedSegment
-from omnia_infer.engines.stt.worker.transcription import (
-    RecognitionRequest,
-    RequestError,
-    SpeechWorker,
-)
-
-RATE = 16000
+from omnia_infer.engines.stt.worker.transcription import Transcriber
+from omnia_infer.engines.worker.server import RequestError
+from tests.engines.stt.recognisers import FakeRecogniser
 
 
 class _Streamer(Streamer):
@@ -39,29 +35,21 @@ class _Streamer(Streamer):
         self.closed = True
 
 
-class _Recogniser:
-    output = "text"
-    loaded = True
-    accepts_prompt = False
+class _Recogniser(FakeRecogniser):
+    """Has a live decoder of its own."""
 
-    def __init__(self):
+    def __init__(self, model_id="parakeet-tdt-0.6b-v2", **told):
+        super().__init__(model_id, **told)
         self.streamers: list[_Streamer] = []
-        self.choices: list[str] = []
-        self.requests: list[tuple[int, RecognitionRequest]] = []
+        self.heard: list[int] = []
 
-    def streamer(self, choice="auto", language=None):
-        self.choices.append(choice)
-        streamer = _Streamer(self, language)
-        self.streamers.append(streamer)
-        return streamer
+    def native_streamer(self, language=None):
+        self.streamers.append(_Streamer(self, language))
+        return self.streamers[-1]
 
     def recognise(self, samples, request):
-        self.requests.append((len(samples), request))
-        segment = RecognisedSegment(id=0, seek=0, start=0.0, end=1.0, text=" How do I? ",
-                                    tokens=(), temperature=0.0, avg_logprob=None,
-                                    compression_ratio=0.0, no_speech_prob=0.0, words=())
-        return type("R", (), {"segments": (segment,),
-                              "info": RecognisedInfo("en", len(samples) / RATE)})()
+        self.heard.append(len(samples))
+        return super().recognise(samples, request)
 
 
 def _form(op, session="s1", pcm=b"", **fields):
@@ -73,11 +61,10 @@ def _pcm(seconds, level=0.0):
     return (numpy.full(int(seconds * RATE), level * 32767)).astype("<i2").tobytes()
 
 
-def _sessions(**kwargs):
-    recogniser = _Recogniser()
+def _sessions(**told):
+    recogniser = _Recogniser(**told)
     clock = {"now": 0.0}
-    sessions = StreamSessions(SpeechWorker("parakeet-tdt-0.6b-v2", recogniser, **kwargs),
-                              "redecode", clock=lambda: clock["now"])
+    sessions = StreamSessions(Transcriber(recogniser), clock=lambda: clock["now"])
     return sessions, recogniser, clock
 
 
@@ -89,13 +76,14 @@ def test_open_feed_and_finish_decode_the_whole_utterance_again():
     final = sessions.handle(_form("finish", pcm=_pcm(0.16)))
 
     assert opened == {"session": "s1", "streamer": "_Streamer", "audio_seconds": 0.0}
-    assert recogniser.choices == ["redecode"] and recogniser.streamers[0].language == "en"
+    assert recogniser.streamers[0].language == "en"
     assert fed == {"session": "s1", "text": "5120 samples", "speech_end": 0.32,
                    "audio_seconds": 0.32}
-    assert final == {"session": "s1", "text": "How do I?", "language": "en",
+    assert final == {"session": "s1", "text": "Hello.", "language": "en",
                      "model": "parakeet-tdt-0.6b-v2", "audio_seconds": 0.48}
-    (samples, request), = recogniser.requests
-    assert samples == 7680 and request.language == "en" and request.initial_prompt is None
+    (request,) = recogniser.requests
+    assert recogniser.heard == [7680]
+    assert request.language == "en" and request.initial_prompt is None
     assert recogniser.streamers[0].closed and sessions.open_count == 0
 
 
@@ -163,12 +151,25 @@ def test_odd_pcm_and_a_sounds_model_are_refused():
     sessions.handle(_form("open"))
     with pytest.raises(RequestError, match="even number of bytes"):
         sessions.handle(_form("feed", pcm=b"\x00"))
-    phonemes = StreamSessions(SpeechWorker("wav2vec2", type("P", (_Recogniser,),
-                                                            {"output": "phonemes"})()))
-    with pytest.raises(RequestError, match="hears sounds"):
-        phonemes.handle(_form("open"))
+    sounds = type("Sounds", (_Recogniser,), {"hears": "sounds"})("wav2vec2")
+    with pytest.raises(RequestError, match="'wav2vec2' hears sounds, not words: it cannot "
+                                           "transcribe live"):
+        StreamSessions(Transcriber(sounds)).handle(_form("open"))
 
 
-def test_an_unknown_streaming_choice_is_refused():
-    with pytest.raises(ValueError, match="--streaming"):
-        StreamSessions(SpeechWorker("m", _Recogniser()), "fastest")
+class _MeasuredSlower(_Recogniser):
+    auto_streamer = "redecode"
+
+
+@pytest.mark.parametrize("recogniser, choice, streamer", [
+    (_Recogniser, "auto", "_Streamer"), (_Recogniser, "native", "_Streamer"),
+    (_Recogniser, "redecode", "RedecodeStreamer"),
+    (_MeasuredSlower, "auto", "RedecodeStreamer"), (_MeasuredSlower, "native", "_Streamer"),
+    (FakeRecogniser, "auto", "RedecodeStreamer"), (FakeRecogniser, "native", "RedecodeStreamer")])
+def test_which_decoder_a_stream_gets(recogniser, choice, streamer, capsys):
+    """"auto" is what the engine's bench measured faster; "native" where there is none says so."""
+    sessions = StreamSessions(Transcriber(recogniser()), choice)
+    assert sessions.handle(_form("open", language="en"))["streamer"] == streamer
+    assert sessions._sessions["s1"].streamer.language == "en"
+    missed = choice == "native" and recogniser is FakeRecogniser
+    assert ("no native streamer" in capsys.readouterr().err) is missed

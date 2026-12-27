@@ -1,9 +1,7 @@
-"""``ParakeetMlxEngine``: Parakeet on Apple silicon's GPU (1.2). Its one build, its argv, its
-plan, where its weights are found, and its options."""
+"""``ParakeetMlxEngine``: Parakeet on Apple silicon's GPU (1.2). Its one build, its plan, and its
+options."""
 
 from __future__ import annotations
-
-import types
 
 import pytest
 
@@ -14,6 +12,7 @@ from omnia_infer.core.devices.compatibility.environment import Environment, Memo
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines.builds.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.engines.stt.backends.parakeet_mlx.engine import ParakeetMlxEngine
+from tests.engines.launches import told
 
 MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
 INTEL_MAC = Environment(Platform("macos", "x86_64", "cpu"), MemoryModel("unified", 16384))
@@ -22,25 +21,13 @@ LINUX = Environment(Platform("linux", "x86_64", "cuda"),
 APPLE = Device(backend="apple", index=0, name="Apple M4", memory_total_mib=16384)
 
 
-def _model(**options):
-    return ServedModel(id="parakeet-tdt-0.6b-v2", kind="stt", mode="gpu",
-                       options={"model": "parakeet-tdt-0.6b-v2/mlx", **options},
-                       additional_config={"stt.parakeet_mlx": {"chunk_seconds": 20}})
-
-
-def test_the_argv_names_its_recogniser_tables_and_language_offline(tmp_path):
-    env = EngineEnv(tmp_path / "env", tmp_path / "models")
-
-    launch = ParakeetMlxEngine().launch(_model(language="en"), APPLE, env, 8123)
-
-    assert launch.argv == (
-        str(env.python), "-m", "omnia_infer.engines.stt.worker", "--engine", "parakeet_mlx",
-        "--model-dir", str(tmp_path / "models" / "stt" / "parakeet-tdt-0.6b-v2" / "mlx"),
-        "--model-id", "parakeet-tdt-0.6b-v2", "--host", "127.0.0.1", "--port", "8123",
-        "--streaming", "auto",
-        "--additional-config", '{"stt.parakeet_mlx":{"chunk_seconds":20}}',
-        "--cache-limit-mib", "256", "--language", "en")
+def test_its_worker_is_told_the_cache_s_limit_and_downloads_nothing(tmp_path):
+    model = ServedModel(id="p", kind="stt", mode="gpu", options={"model": "p/mlx",
+                                                                 "cache_limit_mib": 64})
+    launch = ParakeetMlxEngine().launch(model, APPLE, EngineEnv(tmp_path / "e", tmp_path / "m"), 1)
+    assert told(launch)[1]["cache_limit_mib"] == 64
     assert dict(launch.env) == {"HF_HUB_OFFLINE": "1"}
+
 
 
 def test_gpu_on_apple_silicon_is_its_only_build():
@@ -55,11 +42,6 @@ def test_its_plan_is_python_3_13_then_its_metal_lock():
     assert [type(s) for s in steps] == [PythonRequirement, PipLockRequirement]
     assert (steps[1].engine, steps[1].accelerator) == ("parakeet_mlx", "metal")
 
-
-def test_the_weights_are_its_variant_s_folder(tmp_path):
-    variant = types.SimpleNamespace(assets=(types.SimpleNamespace(path="mlx/config.json"),))
-    assert ParakeetMlxEngine().weights_options(tmp_path / "parakeet-tdt-0.6b-v2", variant) == {
-        "model": "parakeet-tdt-0.6b-v2/mlx"}
 
 
 @pytest.mark.parametrize("options", [{"model": ""}, {"model": "m", "cache_limit_mib": -1}])

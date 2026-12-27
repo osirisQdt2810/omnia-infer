@@ -1,83 +1,42 @@
-"""The ``Recogniser`` ABC: its registry, its default decoder and its own ``additional_config``
-table (each backend reads only ``stt.<name>`` and warns about keys it does not know)."""
+"""``Recogniser``: what every engine's has, and which engines do more."""
 
 from __future__ import annotations
 
 import pytest
 
+from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.stt.worker.audio import PcmDecoder
-from omnia_infer.engines.stt.worker.base import (
-    RECOGNISERS,
-    Recogniser,
-    Recognition,
-    register_recogniser,
-)
+from omnia_infer.engines.stt.worker.base import Recogniser, SpeechSetup
+from omnia_infer.engines.worker.run import worker_class
+from omnia_infer.library.catalog.models import ModelCatalog
+from tests.engines.stt.recognisers import FakeRecogniser
+
+ENGINES_OF_SPEECH = {name: engine for name, engine in ENGINES.items()
+                     if engine.kind.value == "stt"}
 
 
-class _Probe(Recogniser):
-    name = "probe"
-    table_keys = frozenset({"chunk_seconds"})
-
-    @classmethod
-    def from_args(cls, namespace):
-        return cls(namespace.model_dir, cls.tables_from(namespace))
-
-    @property
-    def loaded(self):
-        return True
-
-    def load(self):
-        pass
-
-    def describe(self):
-        return "probe"
-
-    def recognise(self, samples, request):
-        return Recognition((), None)
+@pytest.mark.parametrize("name", sorted(ENGINES_OF_SPEECH))
+def test_every_speech_engine_s_worker_is_a_recogniser_with_nothing_left_abstract(name):
+    cls = worker_class(ENGINES_OF_SPEECH[name].worker_path())
+    assert issubclass(cls, Recogniser) and not cls.__abstractmethods__
+    assert issubclass(cls.Setup, SpeechSetup)
 
 
-def test_every_whisper_engine_has_a_recogniser():
-    assert {"faster_whisper", "mlx_whisper"} <= set(RECOGNISERS)
-    assert all(cls.name == name for name, cls in RECOGNISERS.items())
+def test_an_engine_scores_exactly_where_the_catalog_says_its_models_do():
+    said = {variant.engine for spec in ModelCatalog().models() for variant in spec.variants
+            if "score" in spec.capabilities and spec.kind.value == "stt"}
+    can = {name for name, engine in ENGINES_OF_SPEECH.items()
+           if worker_class(engine.worker_path()).scores}
+    assert can == said == {"faster_whisper", "mlx_whisper", "wav2vec2_onnx"}
 
 
-def test_a_name_is_taken_once(monkeypatch):
-    monkeypatch.setattr("omnia_infer.engines.stt.worker.base.RECOGNISERS", {})
-    from omnia_infer.engines.stt.worker import base
-
-    first = type("First", (_Probe,), {})
-    register_recogniser("x")(first)
-    register_recogniser("x")(first)  # the same class again is fine
-    assert {"x": first} == base.RECOGNISERS and first.name == "x"
-    with pytest.raises(ValueError, match="already registered"):
-        register_recogniser("x")(type("Second", (_Probe,), {}))
+@pytest.mark.parametrize("model_id, forced, asked, spoken", [
+    ("whisper-small", "", "vi", "vi"), ("whisper-small", "", "", None),
+    ("whisper-small.en", "", "fr", "en"), ("distil-whisper-large-v3", "en", "fr", "en")])
+def test_a_model_of_one_language_speaks_it_whatever_is_asked(model_id, forced, asked, spoken):
+    assert FakeRecogniser(model_id, language=forced).language_for(asked) == spoken
 
 
-def test_it_reads_only_its_own_table_and_warns_about_unknown_keys(capsys):
-    recogniser = _Probe("/m", {"stt.probe": {"chunk_seconds": 30, "typo": 1},
-                               "stt.other": {"anything": True}})
-
-    assert recogniser.own_table() == {"chunk_seconds": 30}
-    assert "unknown additional_config keys ignored: typo" in capsys.readouterr().err
-
-
-def test_no_table_is_an_empty_one_and_a_non_table_is_ignored(capsys):
-    assert _Probe("/m").own_table() == {}
-    assert _Probe("/m", {"stt.probe": [1]}).own_table() == {}
-    assert "is not a table" in capsys.readouterr().err
-
-
-def test_audio_is_decoded_by_pyav_unless_a_backend_says_otherwise(monkeypatch):
+def test_audio_is_decoded_by_pyav_unless_an_engine_says_otherwise(monkeypatch):
     monkeypatch.setattr(PcmDecoder, "decode", staticmethod(lambda audio: ("pcm", audio)))
-    assert _Probe("/m").decode(b"wav") == ("pcm", b"wav")
-
-
-def test_a_backend_scores_only_when_it_says_it_can():
-    from omnia_infer.engines.stt.worker.transcription import RequestError, ScoringRequest
-
-    assert {name for name, cls in RECOGNISERS.items() if cls.scores} == {
-        "faster_whisper", "mlx_whisper", "wav2vec2_onnx"}
-    with pytest.raises(RequestError, match="cannot score"):
-        _Probe("/m").score([0.0], ScoringRequest(("a",), "en"))
-    with pytest.raises(RequestError, match="cannot score phonemes"):
-        _Probe("/m").score_sounds([0.0], ScoringRequest(("a",), "en", (("a",),)))
+    assert Recogniser.decode(FakeRecogniser(), b"wav") == ("pcm", b"wav")
