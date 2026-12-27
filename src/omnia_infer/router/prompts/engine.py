@@ -117,7 +117,7 @@ class TokenizeCall:
 
 
 class Engine(Protocol):
-    """Where a prompt is sent to be tokenised: a replica (``Replica.send``)."""
+    """Where a prompt is sent to be tokenised: one run of a replica (``CurrentRun``)."""
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> Any:
         """The engine's reply, read whole."""

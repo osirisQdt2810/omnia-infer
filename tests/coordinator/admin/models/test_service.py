@@ -41,6 +41,7 @@ from omnia_infer.library.install.model import ModelInstaller
 from omnia_infer.library.install.state import CalibrationBook
 from omnia_infer.library.install.state.engines import InstallRecord
 from omnia_infer.library.install.state.models import ModelLibrary
+from tests.fakes.asking import to_model
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu, until
 
@@ -395,7 +396,7 @@ class TestWhatAListingSays:
         service = self._installed_small(tmp_path)
         ref = ModelRef("whisper-small", Mode.CPU)
         service.installed_models.ensure(ref)
-        await service.model_manager.forward(ref, "POST", "/x", b"{}", {})
+        await to_model(service.model_manager, ref, "POST", "/x", b"{}", {})
         cpu = service.model("whisper-small", _env()).modes["cpu"]
         assert (cpu.loaded, cpu.device, cpu.offload) == (True, "cpu:0", 0.0)
 
@@ -428,7 +429,11 @@ def _costed_catalog():
 
 def _calibration(tmp_path):
     book = CalibrationBook(tmp_path / "calibration.json")
-    return SpeedCalibration(book, SpeedEstimator(calibrated=book.efficiency))
+
+    async def forward(*_request):
+        raise AssertionError("nothing is measured here")
+
+    return SpeedCalibration(book, SpeedEstimator(calibrated=book.efficiency), forward)
 
 
 def _submitted(service):

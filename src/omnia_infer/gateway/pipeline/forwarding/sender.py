@@ -1,27 +1,26 @@
-"""``ReplicaSender``: a gateway worker process sends each admitted request to its replica itself
-(D3): straight to the engine's loopback port, or through the node agent's proxy for a run on
-another machine, with the grant's headers. What reaches the engine, and how a reply is read, is
-what ``Replica.send`` does in one process: the same headers dropped (``ForwardedRequest``), the
-model rewritten, a streamed reply passed on as it comes, any other read whole.
+"""``ReplicaSender``: one request sent to the replica it has a place in: straight to the engine's
+loopback port, or through its node agent's proxy. What the engine sees of it, and how its reply is
+read, is written here once, for one process and for a gateway worker.
 
 A request that never reached the engine (a connection refused, or a proxy's unsent marker) is
-:class:`NotDelivered`: the worker releases it unsent, and may send it again.
+:class:`NotDelivered`: it may be sent again, by who sent it. Any other failure may have come after
+the engine read it.
 
 Holds: ``NotDelivered`` and ``ReplicaSender``.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar, Mapping, Optional, Union
+import json
+from typing import TYPE_CHECKING, ClassVar, Mapping
 
 import httpx
 
-from omnia_infer.core.contracts.admission.forwarding import ForwardedRequest
+from omnia_infer.client.schemas.values import MODE_HEADER
+from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
 
 if TYPE_CHECKING:
-    import ssl
-
-    from omnia_infer.core.contracts.gateway.messages import Admitted
+    from omnia_infer.core.contracts.admission.grant import Target
 
 
 class NotDelivered(Exception):
@@ -34,48 +33,65 @@ class NotDelivered(Exception):
 
 
 class ReplicaSender:
-    """One client to this machine's engines, one to other machines' proxies."""
+    #: Hop-by-hop headers (RFC 7230 §6.1), plus ``Host`` and ``Content-Length``: framing of the
+    #: INBOUND request, never to be replayed onto the outbound one. httpx computes its own
+    #: Content-Length from the (possibly rewritten, so differently sized) body; Host/Connection
+    #: belong to the client's own connection, not this loopback one to the replica. The mode
+    #: header is the gateway's own: it chose this replica, and an engine never sees it. Nor does
+    #: an engine, or a node, ever see the caller's credentials: its gateway token was checked
+    #: here, and is no one else's to read (0.14; before, it reached a loopback engine, which
+    #: never used it). Names are compared lowercased.
+    DROP_HEADERS: ClassVar[frozenset] = frozenset({
+        "content-length", "host", "connection", "keep-alive", "proxy-authenticate",
+        "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade",
+        "authorization", "cookie", "x-api-key", MODE_HEADER.lower()})
 
-    #: A node proxy's word that nothing reached the engine (``omnia.agent.v1``'s
-    #: ``X-Omnia-Unsent``; pinned equal by the sender's test).
-    UNSENT_HEADER: ClassVar[str] = "X-Omnia-Unsent"
+    @classmethod
+    def headers(cls, headers: Mapping[str, str], target: "Target") -> httpx.Headers:
+        """``headers`` without those an engine never sees, in their order; ``target``'s in place
+        of any of the same name, whatever its case: one ``Authorization``, the node's."""
+        sent = httpx.Headers([(k, v) for k, v in headers.items()
+                              if k.lower() not in cls.DROP_HEADERS])
+        for name, value in target.headers.items():
+            sent[name] = value
+        return sent
 
-    def __init__(self, *, verify: Union["ssl.SSLContext", bool] = True,
-                 transport: Optional[httpx.AsyncBaseTransport] = None) -> None:
-        """``verify``: what a node proxy's certificate is checked against; ``transport``: what
-        carries the requests (a test's; the network's when None)."""
-        self._local = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0),
-                                        transport=transport)
-        self._nodes = httpx.AsyncClient(verify=verify, trust_env=False,
-                                        timeout=httpx.Timeout(600.0, connect=5.0),
-                                        transport=transport)
+    @staticmethod
+    def body(body: bytes, model_id: str) -> bytes:
+        """Set the request's ``model`` to ``model_id``, the replica's own: an unknown id reaches
+        the engine under a name it knows, instead of the engine's own 404. Anything but a JSON
+        object is sent as it came."""
+        if not model_id or body[:256].lstrip()[:1] != b"{":
+            return body
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            return body
+        if not isinstance(payload, dict):
+            return body
+        payload["model"] = model_id
+        return json.dumps(payload).encode()
 
-    async def send(self, grant: "Admitted", model: str, method: str, path: str, body: bytes,
+    @classmethod
+    async def send(cls, target: "Target", model: str, method: str, path: str, body: bytes,
                    headers: Mapping[str, str]) -> httpx.Response:
-        """One request to ``grant``'s replica: a streamed reply as it begins, any other whole.
+        """One request for ``model`` to ``target``: a streamed reply as it begins, any other whole.
 
         Raises:
             NotDelivered: nothing of it reached the engine.
             httpx.HTTPError: the send failed once it may have.
         """
-        forwarded = httpx.Headers(ForwardedRequest.headers(headers))
-        for name, value in grant.headers.items():
-            forwarded[name] = value
-        client = self._nodes if grant.proxied else self._local
-        request = client.build_request(method, grant.base_url + path,
-                                       content=ForwardedRequest.body(body, model),
-                                       headers=forwarded)
-        replica = grant.key.rpartition("/")[0] or grant.key
+        request = target.client.build_request(method, target.base_url + path,
+                                              content=cls.body(body, model),
+                                              headers=cls.headers(headers, target))
         try:
-            response = await client.send(request, stream=True)
+            response = await target.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-            raise NotDelivered(f"{replica} refused it: {exc!r}",
-                               unreachable=grant.proxied) from exc
-        if grant.proxied and response.headers.get(self.UNSENT_HEADER) == "1":
+            raise NotDelivered(repr(exc), unreachable=target.proxied) from exc
+        if target.proxied and response.headers.get(UNSENT_HEADER) == "1":
             await response.aclose()
-            raise NotDelivered(f"{replica} refused it: its node did not forward the request "
-                               f"({response.status_code})")
-        if "text/event-stream" in response.headers.get("content-type", ""):
+            raise NotDelivered(f"its node did not forward the request ({response.status_code})")
+        if cls.streams(response):
             return response
         try:
             await response.aread()
@@ -83,13 +99,7 @@ class ReplicaSender:
             await response.aclose()
         return response
 
-    async def post(self, base_url: str, path: str, body: bytes,
-                   headers: Mapping[str, str]) -> httpx.Response:
-        """One request to an engine on this machine, read whole (the router's ``/tokenize``)."""
-        response = await self._local.post(base_url + path, content=body, headers=dict(headers))
-        await response.aclose()
-        return response
-
-    async def aclose(self) -> None:
-        await self._local.aclose()
-        await self._nodes.aclose()
+    @staticmethod
+    def streams(response: httpx.Response) -> bool:
+        """Whether ``response`` is server-sent events, passed on piece by piece."""
+        return "text/event-stream" in response.headers.get("content-type", "")

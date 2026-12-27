@@ -14,6 +14,7 @@ from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteChooser, RouteRequest
 from tests.coordinator.replicas.test_pool import CountingPlace
+from tests.fakes.asking import to_pool
 from tests.helpers import FakeRuns, until
 
 
@@ -38,11 +39,11 @@ async def test_the_router_sends_a_prefix_back_to_the_replica_holding_it(tmp_path
     FakeRuns(monkeypatch)
     pool = _pool(tmp_path, max_concurrency=8)
     await _two_running(pool)
-    _response, first = await pool.forward(CountingPlace(), "POST", "/x", _body("a"), {})
+    _response, first = await to_pool(pool, CountingPlace(), "POST", "/x", _body("a"), {})
     assert first is pool.replicas[0]
     first.streams = 2  # busier than the other now
-    _response, again = await pool.forward(CountingPlace(), "POST", "/x", _body("a"), {})
-    _response, other = await pool.forward(CountingPlace(), "POST", "/x", _body("b"), {})
+    _response, again = await to_pool(pool, CountingPlace(), "POST", "/x", _body("a"), {})
+    _response, other = await to_pool(pool, CountingPlace(), "POST", "/x", _body("b"), {})
     assert again is pool.replicas[0] and other is pool.replicas[1]
 
 
@@ -53,7 +54,7 @@ async def test_scale_out_still_starts_a_spare_when_the_router_picks_a_busier_rep
     pool.scale_out_after_seconds = 0.0
     await _two_running(pool)
     request = RouteChooser.read(_body("a"), {})
-    pool.chooser.memory.prefixes.add(pool._key(pool.replicas[0]), request.chunks)
+    pool.chooser.memory.prefixes.add(pool.run_key(pool.replicas[0]), request.chunks)
     pool.replicas[0].streams, pool.replicas[1].streams = 2, 1
     spare = CountingPlace(index=2)
     for _ in range(2):
@@ -96,10 +97,10 @@ async def test_forward_hands_the_chooser_what_it_read(tmp_path, monkeypatch):
     pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, routing=RoutingSettings())
     pool.chooser = spy
-    await pool.forward(CountingPlace(), "POST", "/x", b"cold", {})  # starts it: not read
+    await to_pool(pool, CountingPlace(), "POST", "/x", b"cold", {})  # starts it: not read
     assert spy.seen == []
-    await pool.forward(CountingPlace(), "POST", "/x", b"body", {"h": "v"})
-    key = pool._key(pool.replicas[0])
+    await to_pool(pool, CountingPlace(), "POST", "/x", b"body", {"h": "v"})
+    key = pool.run_key(pool.replicas[0])
     assert spy.seen == [("read", b"body", {"h": "v"}), ("route", read, [key])]
     assert key.endswith("/1")
 
@@ -113,5 +114,5 @@ async def test_without_a_router_the_body_is_never_read(tmp_path, monkeypatch):
     monkeypatch.setattr(RouteRequest, "of", classmethod(never))
     pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None)
     for _ in range(2):
-        response, _replica = await pool.forward(CountingPlace(), "POST", "/x", _body("a"), {})
+        response, _replica = await to_pool(pool, CountingPlace(), "POST", "/x", _body("a"), {})
         assert response == "m on nvidia:0"

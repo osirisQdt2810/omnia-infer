@@ -58,12 +58,14 @@ class _Pool:
         return True
 
 
-class _Replica:
-    def __init__(self) -> None:
-        self.finished = 0
+class _Place:
+    """Where the model runs, as the step gives it back."""
 
-    def finish_stream(self) -> None:
-        self.finished += 1
+    def __init__(self) -> None:
+        self.ended = 0
+
+    def stream_ended(self) -> None:
+        self.ended += 1
 
 
 class _Manager:
@@ -78,7 +80,7 @@ class _Manager:
         self.registered_refs = set(registered)
         self.unregistered: list[ModelRef] = []
         self.pools: dict[ModelRef, _Pool] = {}
-        self.replica = _Replica()
+        self.place = _Place()
         self.sent: list[dict] = []
         self.hang = False
 
@@ -108,7 +110,7 @@ class _Manager:
         if "text/event-stream" not in response.headers.get("content-type", ""):
             await response.aread()
             await response.aclose()
-        return response, self.replica
+        return response, self.place
 
 
 class _Installed:
@@ -156,7 +158,7 @@ def _step(installed, tmp_path, *, mode="gpu", **kwargs):
     metrics = CalibrationMetrics(MetricRegistry())
     step = CalibrateStep("llamacpp", mode, ENV, installed,
                          CalibrationBook(tmp_path / "calibration.json"), SpeedEstimator(),
-                         metrics=metrics, **kwargs)
+                         installed.model_manager.forward, metrics=metrics, **kwargs)
     return step, metrics
 
 
@@ -183,7 +185,7 @@ async def test_the_measured_rate_is_the_fake_engine_s_within_10_percent(engine, 
     assert [m["stream"] for m in manager.sent] == [False, True]
     assert manager.sent[1]["max_tokens"] == 16 and manager.sent[1]["ignore_eos"] is True
     assert manager.pools[ref].stopped == ["calibrated"] and manager.unregistered == [ref]
-    assert manager.replica.finished == 1
+    assert manager.place.ended == 1
     ideal = SpeedEstimator().ideal(ModelCatalog().get(SMALL).variants[0], Mode.GPU, ENV)
     efficiency = step.book.efficiency("llamacpp", "gpu", "nvidia geforce rtx 3060")
     assert efficiency == pytest.approx(step.timing.tokens_per_second / ideal, rel=1e-3)
@@ -311,7 +313,7 @@ async def test_a_reply_that_is_not_a_stream_measures_nothing(engine, tmp_path):
     manager.forward = plain
     step, _metrics = _step(_Installed(manager), tmp_path)
     await step.run(MonotonicProgress(), CancelToken())
-    assert step.outcome == "failed" and manager.replica.finished == 0
+    assert step.outcome == "failed" and step.book.read() == {}
 
 
 async def _lines(*lines):

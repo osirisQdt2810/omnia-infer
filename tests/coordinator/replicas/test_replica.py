@@ -166,5 +166,5 @@ async def test_status_shows_its_port_and_its_masked_argv_while_running():
 async def test_its_run_says_where_its_requests_go():
     replica = _replica()
     await replica.load(FakeHost(), gpu(0))
-    assert replica.address() == (f"http://127.0.0.1:{replica.port}", False)
-    assert isinstance(replica._run, FakeRun) and replica.route_headers() == {}
+    assert isinstance(replica._run, FakeRun)
+    assert replica.target.base_url == f"http://127.0.0.1:{replica.port}"

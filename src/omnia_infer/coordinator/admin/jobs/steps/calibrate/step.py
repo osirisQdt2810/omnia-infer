@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
     from omnia_infer.coordinator.metrics import CalibrationMetrics
     from omnia_infer.coordinator.models.installed import InstalledModels
+    from omnia_infer.core.contracts.admission.grant import Forward
     from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.library.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.library.catalog.offer import SpeedEstimator
@@ -87,16 +88,19 @@ class CalibrateStep(JobStep):
 
     def __init__(self, engine: str, mode: str, env: "Environment",
                  installed: "InstalledModels", book: "CalibrationBook",
-                 estimator: "SpeedEstimator", *, metrics: Optional["CalibrationMetrics"] = None,
+                 estimator: "SpeedEstimator", forward: "Forward", *,
+                 metrics: Optional["CalibrationMetrics"] = None,
                  model_id: str = "", refresh: bool = True) -> None:
-        """``model_id``: the model to load ("" for the smallest installed); ``refresh`` False
-        skips an engine, mode and device already measured (a fetch's)."""
+        """``forward``: how a model is asked, as any request is. ``model_id``: the model to load
+        ("" for the smallest installed); ``refresh`` False skips an engine, mode and device
+        already measured (a fetch's)."""
         self.engine = engine
         self.mode = mode
         self.env = env
         self.installed = installed
         self.book = book
         self.estimator = estimator
+        self._forward = forward
         self.metrics = metrics
         self.model_id = model_id
         self.refresh = refresh
@@ -199,26 +203,23 @@ class CalibrateStep(JobStep):
 
     async def _measure(self, ref: ModelRef) -> tuple[StreamTiming, str]:
         """One warm-up (the load), then the timed request; where it ran."""
-        manager = self.installed.model_manager
         headers = {"content-type": "application/json"}
         warm = {"model": ref.id, "messages": [{"role": "user", "content": "Hello"}],
                 "max_tokens": 1, "stream": False}
-        await manager.forward(ref, "POST", "/v1/chat/completions",
-                              json.dumps(warm).encode("utf-8"), dict(headers))
+        await self._forward(ref, "POST", "/v1/chat/completions",
+                            json.dumps(warm).encode("utf-8"), headers)
         timed = {"model": ref.id, "messages": [{"role": "user", "content": _PROMPT}],
                  "max_tokens": self.max_tokens, "stream": True, "ignore_eos": True,
                  "temperature": 0}
         began = time.perf_counter()
-        response, replica = await manager.forward(ref, "POST", "/v1/chat/completions",
-                                                 json.dumps(timed).encode("utf-8"),
-                                                 dict(headers))
+        response, grant = await self._forward(ref, "POST", "/v1/chat/completions",
+                                              json.dumps(timed).encode("utf-8"), headers)
         streamed = "text/event-stream" in response.headers.get("content-type", "")
         try:
             timing = (await StreamTiming.read(response.aiter_lines(), began)
                       if streamed and response.status_code == 200 else StreamTiming(0.0, 0.0, 0))
         finally:
             await response.aclose()
-            if streamed:
-                replica.finish_stream()
-        device_id, _offload = manager.seat_of(ref)
+            grant.stream_ended()
+        device_id, _offload = self.installed.model_manager.seat_of(ref)
         return timing, device_id

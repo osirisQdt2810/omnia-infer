@@ -11,7 +11,7 @@ once a streamed reply it relays is over. ``Resolve`` and ``Ensure`` ask the supe
 worker's route table cannot answer. The supervisor pulls metrics (``MetricsPull`` /
 ``MetricsSnapshot``), pings (``Ping`` / ``Pong``) and drains (``Drain`` / ``Bye``).
 
-Holds: ``GATEWAY_PROTOCOL``, ``Outcome``, ``FlowTerms``,
+Holds: ``GATEWAY_PROTOCOL``, ``FlowTerms``,
 ``PromptInput``, ``Admit``, ``Admitted``, ``Refused``, ``Release``, ``StreamEnded``, ``Cancel``,
 ``Resolve``, ``Failure``, ``Resolved``, ``Ensure``, ``Ensured``, ``Hello``, ``Welcome``, ``Ready``,
 ``MetricsPull``, ``MetricsSnapshot``, ``Drain``, ``Bye``, ``Ping``, ``Pong``, ``Frame``,
@@ -21,11 +21,11 @@ Holds: ``GATEWAY_PROTOCOL``, ``Outcome``, ``FlowTerms``,
 from __future__ import annotations
 
 import dataclasses
-import enum
 import json
 from typing import Any, ClassVar, Mapping, Optional
 
 from omnia_infer.core.contracts.admission.flow import Flow
+from omnia_infer.core.contracts.admission.grant import Outcome
 from omnia_infer.core.contracts.admission.refusals import RefusalReason
 from omnia_infer.core.contracts.routing.digest import RouteDigest
 from omnia_infer.core.contracts.wire import ProtoJson, WireError, WireSchema
@@ -33,22 +33,6 @@ from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
 
 #: The channel's protocol version, said in ``Hello``.
 GATEWAY_PROTOCOL = 1
-
-
-class Outcome(enum.Enum):
-    """How an admitted request's send ended, as its ticket is released."""
-
-    UNSPECIFIED = 0
-    #: A whole reply was read.
-    DONE = 1
-    #: A streamed reply began: the ticket's stream ends with ``StreamEnded``.
-    STREAMING = 2
-    #: Nothing reached the engine (a refused connection, or a node's unsent marker).
-    UNSENT = 3
-    #: A node's proxy could not be reached.
-    UNREACHABLE = 4
-    #: The send failed after the engine may have had the request.
-    FAILED = 5
 
 
 @dataclasses.dataclass(frozen=True)

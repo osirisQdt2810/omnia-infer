@@ -24,6 +24,7 @@ import logging
 import os
 from typing import Any, Callable, ClassVar, Optional
 
+from omnia_infer.core.contracts.admission.grant import Outcome
 from omnia_infer.core.contracts.admission.refusals import REFUSALS, RefusalReason
 from omnia_infer.core.contracts.envelope import Envelope, EnvelopeError, FrameTooLarge
 from omnia_infer.core.contracts.gateway.frames import HotFrames
@@ -41,7 +42,6 @@ from omnia_infer.core.contracts.gateway.messages import (
     Hello,
     MetricsPull,
     MetricsSnapshot,
-    Outcome,
     Ping,
     Pong,
     Ready,

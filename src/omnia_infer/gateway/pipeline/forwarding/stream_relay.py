@@ -21,8 +21,7 @@ if TYPE_CHECKING:
 
 
 class _Ending:
-    """A relayed stream's end, done once: the replica told (its ``ReplicaHandle``), the usage
-    tap closed."""
+    """A relayed stream's end, done once: its place told (``Grant``), the usage tap closed."""
 
     def __init__(self, forwarded: "Forwarded") -> None:
         self.forwarded = forwarded
@@ -32,7 +31,7 @@ class _Ending:
         if self.done:
             return
         self.done = True
-        self.forwarded.replica.finish_stream()
+        self.forwarded.grant.stream_ended()
         if self.forwarded.usage is not None:
             self.forwarded.usage.close()
 

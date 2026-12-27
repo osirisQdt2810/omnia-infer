@@ -110,6 +110,12 @@ def cpu(load, cpus=48, busy_from=0.7):
     return CpuLoad(load=load, cpus=cpus, busy_from=busy_from)
 
 
+class Reply(str):
+    """An engine's reply that is only read by the test, whole (``headers``: a stream's)."""
+
+    headers: dict[str, str] = {}
+
+
 class FakeRuns:
     """No engine runs in this test: a run on this machine is a :class:`~tests.fakes.runs.FakeRun`.
     A load "launches" at once and is ready when its model's ``ready`` gate is open; a request
@@ -119,22 +125,21 @@ class FakeRuns:
 
     def __init__(self, monkeypatch):
         from omnia_infer.agent.processes.engine_process import ProcessHost
-        from omnia_infer.coordinator.replicas.replica import Replica
+        from omnia_infer.gateway.pipeline.forwarding.sender import ReplicaSender
 
         host = self.host = FakeHost()
         self.unloaded, self.ready = host.stopped, host.ready
         self.reply: dict[str, asyncio.Event] = collections.defaultdict(open_gate)
         fakes = self
 
-        async def send(replica, method, path, body, headers):
-            replica._last_used = time.monotonic()
-            device = replica._device.id
-            await fakes.reply[replica.model_id].wait()
-            replica._last_used = time.monotonic()
-            return f"{replica.model_id} on {device}"
+        async def send(target, model, method, path, body, headers):
+            port = int(target.base_url.rpartition(":")[2])
+            device = next(o.device for o in reversed(host.orders) if o.port == port)
+            await fakes.reply[model].wait()
+            return Reply(f"{model} on {device.id}")
 
         monkeypatch.setattr(ProcessHost, "start", lambda _here, *order: host.start(*order))
-        monkeypatch.setattr(Replica, "send", send)
+        monkeypatch.setattr(ReplicaSender, "send", send)
 
     @property
     def launched(self) -> list[tuple[str, str, float]]:

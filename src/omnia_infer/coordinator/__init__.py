@@ -1,5 +1,6 @@
 """Decides what runs where: loading, queues, graphics cards, unloading.
 
+    admission.py      The door: gives each request its place, whoever asks.
     kv_feed.py        Tells the router what each engine has in its prompt cache.
     metrics.py        Counts waiting times, loads and cache hits.
     model_manager.py  Knows every model in use, and brings each request to that model's copies.

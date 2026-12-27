@@ -4,11 +4,9 @@ It starts through the seat placement found (``Seat.take``): the seat's agent car
 and calls :meth:`Replica.load` here with the ``ReplicaHost`` its device lives on. The run
 (``ReplicaRun``) is a process of that host: in this process, in an agent process of this machine,
 or on another machine; this class never touches a process itself. It keeps what is the same for
-all three: the launch, the port, the generation, the meter, :meth:`send`, idle time and status.
-
-A run on another machine has a ``target``, its node agent's proxy: :meth:`send` goes there with
-the run's headers, and a request the proxy says never reached the engine (or that could not
-connect) is :class:`NotForwarded`, which the pool may send again.
+all three: the launch, the port, the generation, the meter, where its requests go
+(:attr:`Replica.target`: its engine on loopback, or its node agent's proxy), idle time and status.
+It sends none itself: who has a place in it does.
 
 Holds: ``Replica`` and ``CurrentRun`` (one run of a replica, as the prompt keyer asks it).
 """
@@ -24,16 +22,16 @@ from typing import TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional
 import httpx
 
 from omnia_infer.coordinator.metrics import RefMeter
-from omnia_infer.core.contracts.admission.forwarding import ForwardedRequest
+from omnia_infer.core.contracts.admission.grant import Target
 from omnia_infer.core.contracts.admission.refusals import InsufficientMemory, LoadTimeout
 from omnia_infer.core.contracts.agent.messages import LoadOrder
-from omnia_infer.core.contracts.agent.node import NotForwarded, PortTaken, ReplicaStartFailed
-from omnia_infer.core.contracts.agent.protocol import ENGINE_CONNECTION_HEADER, UNSENT_HEADER
+from omnia_infer.core.contracts.agent.node import PortTaken, ReplicaStartFailed
+from omnia_infer.core.contracts.agent.protocol import ENGINE_CONNECTION_HEADER
 from omnia_infer.core.process.loopback_port import LoopbackPort
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.placement.placement import Seat
-    from omnia_infer.core.contracts.agent.supervising import ReplicaHost, ReplicaRun, ReplicaTarget
+    from omnia_infer.core.contracts.agent.supervising import ReplicaHost, ReplicaRun
     from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.devices import Device
 
@@ -41,7 +39,7 @@ _LOG = logging.getLogger(__name__)
 
 
 class Replica:
-    """Load it, forward requests to it, unload it."""
+    """Load it, say where its requests go, unload it."""
 
     startup_timeout_seconds: ClassVar[float] = 900.0
     #: Numbers every replica this process makes, so each one's id is unique here.
@@ -95,17 +93,16 @@ class Replica:
         return self._device if self.running else None
 
     @property
-    def _target(self) -> Optional["ReplicaTarget"]:
-        """Where its requests go, for a run on another machine."""
-        return self._run.target if self._run is not None else None
-
-    def address(self) -> tuple[str, bool]:
-        """Where its requests go: ``(base URL, proxied)``, its node agent's proxy for a run on
-        another machine, else its loopback port."""
-        target = self._target
-        if target is not None:
-            return target.url(""), True
-        return f"http://127.0.0.1:{self.port}", False
+    def target(self) -> Target:
+        """Where its requests go, and what each carries besides the client's own headers: its
+        engine's loopback port; or its node agent's proxy, with the data token and the run's name.
+        An engine that keeps no connection is told that each is the only one."""
+        door = self._run.target if self._run is not None else None
+        if door is None:
+            return Target(f"http://127.0.0.1:{self.port}", self._client, headers={}
+                          if self._keeps_connections else {"Connection": "close"})
+        ours = {} if self._keeps_connections else {ENGINE_CONNECTION_HEADER: "close"}
+        return Target(door.base_url, door.client, True, {**door.headers, **ours})
 
     @property
     def pid(self) -> int:
@@ -257,89 +254,24 @@ class Replica:
         if self._last is not None:
             await self._last.end(reason)
 
-    async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
-        """Forward one request; the idle clock resets on the way in AND out.
-
-        Raises:
-            NotForwarded: its node's proxy could not be reached, or says nothing reached the
-                engine (a run on another machine only).
-            httpx.ConnectError: it has no run now (unloaded meanwhile, by a drain or the idle
-                reaper): never its old loopback port, which another listener may own by now.
-        """
-        if self._run is None:
-            raise httpx.ConnectError(f"{self.replica_id} is not running")
-        self._last_used = time.monotonic()
-        try:
-            forwarded = httpx.Headers(ForwardedRequest.headers(headers))
-            for name, value in self.route_headers().items():
-                forwarded[name] = value  # ours, whatever its case: one ``Authorization``
-            target = self._target
-            if target is None:
-                request = self._client.build_request(
-                    method, f"http://127.0.0.1:{self.port}{path}",
-                    content=ForwardedRequest.body(body, self.model_id), headers=forwarded)
-                response = await self._client.send(request, stream=True)
-            else:
-                response = await self._send_to(target, method, path, body, forwarded)
-            if "text/event-stream" in response.headers.get("content-type", ""):
-                self.streams += 1
-                return response
-            try:
-                await response.aread()
-            finally:
-                await response.aclose()
-            return response
-        finally:
-            self._last_used = time.monotonic()
-
-    async def _send_to(self, target: "ReplicaTarget", method: str, path: str, body: bytes,
-                       forwarded: httpx.Headers) -> httpx.Response:
-        """One request through its node's proxy; :class:`NotForwarded` when nothing reached the
-        engine."""
-        request = target.client.build_request(method, target.url(path),
-                                              content=ForwardedRequest.body(body, self.model_id),
-                                              headers=forwarded)
-        try:
-            response = await target.client.send(request, stream=True)
-        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-            target.unreachable()
-            raise NotForwarded(f"{self.model_id!r}: its node could not be reached: {exc}") \
-                from exc
-        target.reached()
-        if response.headers.get(UNSENT_HEADER) == "1":
-            await response.aclose()
-            raise NotForwarded(f"{self.model_id!r}: its node did not forward the request "
-                               f"({response.status_code})")
-        return response
-
     def touch(self) -> None:
-        """A request it served (sent from elsewhere: a gateway worker process) began or ended:
-        the idle clock restarts from now, as :meth:`send` restarts it."""
+        """A request it serves began or ended: the idle clock restarts from now."""
         self._last_used = time.monotonic()
-
-    def route_headers(self) -> dict[str, str]:
-        """What each request carries beside the client's own: to its node's proxy, the data token
-        and the run's name; and the word that this connection to the engine is its only one."""
-        target = self._target
-        if target is None:
-            return {} if self._keeps_connections else {"Connection": "close"}
-        ours = {} if self._keeps_connections else {ENGINE_CONNECTION_HEADER: "close"}
-        return {**target.headers(), **ours}
 
     def answered(self, reached: bool) -> None:
-        """A request sent from elsewhere to this run's node proxy reached it, or could not
-        connect (counted toward losing the node, as :meth:`send` counts it)."""
-        target = self._target
-        if target is None:
+        """A request to this run's node proxy reached it, or could not connect (counted toward
+        losing the node); nothing for a run on this machine."""
+        door = self._run.target if self._run is not None else None
+        if door is None:
             return
         if reached:
-            target.reached()
+            door.reached()
         else:
-            target.unreachable()
+            door.unreachable()
 
     def finish_stream(self) -> None:
-        """A streamed reply :meth:`send` returned has ended: no longer in flight, and the idle
-        clock restarts from now."""
+        """A streamed reply of its has ended: no longer in flight, and the idle clock restarts
+        from now."""
         self.streams = max(0, self.streams - 1)
         self._last_used = time.monotonic()
         self.on_release()
@@ -367,7 +299,8 @@ class CurrentRun:
         return self._replica.replica_id
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
-        """``replica.send`` while this run is still its ready one.
+        """One small request of the coordinator's own (a prompt's tokens), read whole, while this
+        run is still its ready one.
 
         Raises:
             httpx.ConnectError: the run is over (or retiring): nothing was sent.
@@ -375,4 +308,13 @@ class CurrentRun:
         replica = self._replica
         if replica.generation != self._generation or not replica.running or replica.retiring:
             raise httpx.ConnectError(f"{replica.replica_id}'s run {self._generation} is over")
-        return await replica.send(method, path, body, headers)
+        replica.touch()
+        target = replica.target
+        try:
+            response = await target.client.request(method, target.base_url + path, content=body,
+                                                   headers={**headers, **target.headers})
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            replica.answered(reached=False)
+            raise
+        replica.answered(reached=True)
+        return response

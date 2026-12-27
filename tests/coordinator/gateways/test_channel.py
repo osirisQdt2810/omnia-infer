@@ -12,6 +12,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.channel import GatewayChannel
+from omnia_infer.core.contracts.admission.grant import Outcome
 from omnia_infer.core.contracts.envelope import Envelope
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
@@ -25,7 +26,6 @@ from omnia_infer.core.contracts.gateway.messages import (
     Hello,
     MetricsPull,
     MetricsSnapshot,
-    Outcome,
     Ping,
     Pong,
     Ready,
@@ -47,13 +47,10 @@ VERSION = "0.18.0"
 class FakeBroker:
     def __init__(self) -> None:
         self.seen: list[tuple] = []
-        self.gate = asyncio.Event()
-        self.gate.set()
 
-    async def admit(self, worker_id, admit):
+    def admit(self, worker_id, admit, answer):
         self.seen.append(("admit", worker_id, admit.call))
-        await self.gate.wait()
-        return Admitted(admit.call, 7, "m#1/1", "http://127.0.0.1:9")
+        answer(Admitted(admit.call, 7, "m#1/1", "http://127.0.0.1:9"))
 
     def release(self, worker_id, ticket, outcome):
         self.seen.append(("release", worker_id, ticket, outcome))

@@ -1,5 +1,5 @@
 """``ModelManager``: every model registered to run here, each in a mode (a ``ModelRef``) — one
-model may run on the CPU and on the GPU at once, each its own pool. It forwards a request to
+model may run on the CPU and on the GPU at once, each its own pool. It gives a request a place in
 the right pool, and shares devices between them through one ``Placement`` per slice.
 
 It is the coordinator over one node agent (§5.1, phase 1): it reads devices and running
@@ -24,12 +24,12 @@ Holds: ``Occupancy`` (one pool's load, as the gateway counts it), ``ModelManager
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import dataclasses
 import logging
-from typing import TYPE_CHECKING, AsyncIterator, Callable, Iterator, Mapping, Optional
+from typing import TYPE_CHECKING, Callable, Iterator, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.coordinator.admission import PoolAdmission
 from omnia_infer.coordinator.kv_feed import KvFeed
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.placement.agent_views import (
@@ -44,7 +44,8 @@ from omnia_infer.core.telemetry import MetricRegistry
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.placement.placement import Seat
-    from omnia_infer.coordinator.replicas.pool import Admission, Place, ReplicaPool
+    from omnia_infer.coordinator.replicas.grant import PoolGrant
+    from omnia_infer.coordinator.replicas.pool import Place, ReplicaPool
     from omnia_infer.coordinator.replicas.replica import Replica
     from omnia_infer.core.contracts.admission.flow import Flow
     from omnia_infer.core.devices import Device, DeviceProbe
@@ -100,6 +101,8 @@ class ModelManager:
         self._entries: dict[ModelRef, _Entry] = {}
         #: This machine in this process, or the agents of every machine: ``bootstrap/`` decides.
         self.agent: NodeAgent = agent_factory(self._replicas)
+        #: Where a request asks for a place in one of its pools.
+        self.admission = PoolAdmission(self)
         #: The route table (D20): every registered pool's row, built live; what each pool
         #: chooses over, and what ``Watch`` serves.
         self.routes = RoutePublisher(self._entries, loads=self.agent.last_loads)
@@ -215,36 +218,18 @@ class ModelManager:
         return replica.device.id, replica.offload
 
     # --- traffic -----------------------------------------------------------------------------
-    async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
-                      headers: dict, *, flow: Optional["Flow"] = None):
-        """``(response, replica)``; the replica is started first if it is not running.
-        ``flow``: who it is for (tenancy: its pool's rooms are fair).
+    async def admit(self, ref: ModelRef, request: Optional["RouteRequest"] = None,
+                    flow: Optional["Flow"] = None) -> "PoolGrant":
+        """A place for one request for ``ref`` in one of its replicas, started first if none runs
+        (:meth:`ReplicaPool.admit`); ``request``: what its router reads of it, ``flow``: who it is
+        for (tenancy: its pool's rooms are fair).
 
         Raises:
             KeyError: ``ref`` is not registered.
         """
         entry = self._entries[ref]
-        return await entry.pool.forward(self._place_for(entry), method, path, body, headers,
-                                        spare=self._spare_for(entry), flow=flow)
-
-    @contextlib.asynccontextmanager
-    async def admitted(self, ref: ModelRef, request: Optional["RouteRequest"],
-                       flow: Optional["Flow"]) -> AsyncIterator["Admission"]:
-        """One request for ``ref`` admitted to a replica (started first if none runs), its
-        slot held while the context lasts; the pool told it may be idle once it ends. What a
-        gateway worker process's request is admitted through (0.18): it sends the request
-        itself.
-
-        Raises:
-            KeyError: ``ref`` is not registered.
-        """
-        entry = self._entries[ref]
-        try:
-            async with entry.pool.admitted(self._place_for(entry), self._spare_for(entry),
-                                           request, flow) as admission:
-                yield admission
-        finally:
-            entry.pool.changed()
+        return await entry.pool.admit(self._place_for(entry), self._spare_for(entry), request,
+                                      flow)
 
     def pool(self, ref: ModelRef) -> "ReplicaPool":
         """``ref``'s pool.

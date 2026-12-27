@@ -74,6 +74,6 @@ def test_a_launch_that_names_its_own_gauges_keeps_them(tmp_path, monkeypatch):
 def test_a_request_to_llama_server_has_a_connection_of_its_own(tmp_path):
     """It ends a connection after a streamed reply, though it promised to keep it."""
     pool = _catalog_pool(tmp_path, "qwen3-1.7b-q4_k_m", Mode.CPU, "cpu")
-    assert pool._new_replica()[0].route_headers() == {"Connection": "close"}
+    assert pool._new_replica()[0].target.headers == {"Connection": "close"}
     pool = _catalog_pool(tmp_path, "qwen2.5-14b-instruct", Mode.GPU, "cuda")
-    assert pool._new_replica()[0].route_headers() == {}
+    assert pool._new_replica()[0].target.headers == {}

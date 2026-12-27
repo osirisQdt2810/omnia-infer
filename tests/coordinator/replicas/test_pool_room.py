@@ -16,6 +16,7 @@ from omnia_infer.core.contracts.admission.refusals import QueueFull
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteChooser
 from tests.coordinator.replicas.test_pool import CountingPlace
+from tests.fakes.asking import to_pool
 from tests.helpers import FakeRuns, until
 
 #: One prompt every request shares: the prefix scorer pulls all of them to one replica.
@@ -55,7 +56,7 @@ async def test_a_request_is_refused_only_when_every_replica_is_full(tmp_path, mo
     capacity = _capacity(pool)
     held = []
     for _ in range(capacity):
-        held.append(asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", BODY, {})))
+        held.append(asyncio.create_task(to_pool(pool, CountingPlace(), "POST", "/x", BODY, {})))
         # Before 3.12, wait_for takes a slot in a task of its own: one turn of the loop lets a
         # request with a free slot leave the room before the next one counts it.
         await asyncio.sleep(0)
@@ -64,7 +65,7 @@ async def test_a_request_is_refused_only_when_every_replica_is_full(tmp_path, mo
     assert not any(task.done() for task in held), [t.exception() for t in held if t.done()]
     assert all(q.full for q in pool._queues)
     with pytest.raises(QueueFull):
-        await pool.forward(CountingPlace(), "POST", "/x", BODY, {})
+        await to_pool(pool, CountingPlace(), "POST", "/x", BODY, {})
     fakes.reply["m"].set()
     assert len(await asyncio.gather(*held)) == capacity
 
@@ -77,7 +78,7 @@ async def test_a_replica_with_a_full_room_is_passed_over_for_one_with_room(tmp_p
     await _two_running(pool)
     first, second = pool._queues
     request = RouteChooser.read(BODY, {})
-    pool.chooser.memory.prefixes.add(pool._key(pool.replicas[0]), request.chunks)
+    pool.chooser.memory.prefixes.add(pool.run_key(pool.replicas[0]), request.chunks)
     first._waiting = first.depth  # its room is full; the other is busier, but has room
     pool.replicas[1].streams = 12
     replica, queue = await pool.pick(CountingPlace(), None, request)
@@ -88,13 +89,13 @@ async def test_one_replica_is_unchanged_its_full_room_refuses(tmp_path, monkeypa
     fakes = FakeRuns(monkeypatch)
     fakes.hold(fakes.reply, "m")
     pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None)
-    first = asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
+    first = asyncio.create_task(to_pool(pool, CountingPlace(), "POST", "/x", b"", {}))
     await until(lambda: pool.in_flight() == 1)
-    held = [asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
+    held = [asyncio.create_task(to_pool(pool, CountingPlace(), "POST", "/x", b"", {}))
             for _ in range(pool._queues[0].depth)]
     await until(lambda: pool.waiting() == pool._queues[0].depth)
     with pytest.raises(QueueFull):
-        await pool.forward(CountingPlace(), "POST", "/x", b"", {})
+        await to_pool(pool, CountingPlace(), "POST", "/x", b"", {})
     fakes.reply["m"].set()
     await asyncio.gather(first, *held)
 
@@ -114,7 +115,7 @@ async def test_a_room_full_for_one_tenant_is_open_to_another_under_its_share(tmp
     await _two_running(pool)
     first = pool._queues[0]
     request = RouteChooser.read(BODY, {})
-    pool.chooser.memory.prefixes.add(pool._key(pool.replicas[0]), request.chunks)
+    pool.chooser.memory.prefixes.add(pool.run_key(pool.replicas[0]), request.chunks)
     noisy = Flow("noisy")
     first._waiting = first.depth  # the noisy tenant fills the first room
     first._places.update({Place(noisy, i): None for i in range(first.depth)})
@@ -125,33 +126,3 @@ async def test_a_room_full_for_one_tenant_is_open_to_another_under_its_share(tmp
     replica, _queue = await pool.pick(CountingPlace(), None, request, Flow("quiet"))
     assert replica is pool.replicas[0]
     fakes.reply["m"].set()
-
-
-class _StreamReply:
-    headers = {"content-type": "text/event-stream"}
-
-
-async def test_a_fair_pool_s_stream_holds_its_slot_until_it_ends(tmp_path, monkeypatch):
-    """Tenancy (D23): a streamed reply keeps its slot in a fair room until the stream ends, so
-    the engine never holds more streams than the pool admits and the room's order decides when
-    a stream starts; a FIFO pool frees it at the reply's headers, as before."""
-    from omnia_infer.coordinator.replicas.replica import Replica
-    from omnia_infer.core.contracts.admission.flow import Flow
-
-    FakeRuns(monkeypatch)
-
-    async def send(replica, method, path, body, headers):
-        replica.streams += 1
-        return _StreamReply()
-
-    monkeypatch.setattr(Replica, "send", send)
-    for fair, held in ((True, 1), (False, 0)):
-        pool = ReplicaPool("m", 1000, launch_factory=lambda p, d, o: None,
-                          fair_queues=fair)
-        _reply, replica = await pool.forward(CountingPlace(), "POST", "/x", b"", {},
-                                            flow=Flow("a") if fair else None)
-        queue = pool._queues[0]
-        assert queue._streams == held and queue.in_flight == 0
-        assert queue._free == (0 if fair else 1)
-        replica.finish_stream()
-        assert queue._streams == 0 and queue._free == 1

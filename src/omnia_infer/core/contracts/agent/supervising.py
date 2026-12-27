@@ -36,13 +36,10 @@ class ReplicaTarget(Protocol):
     """Where one run's requests go when it is on another machine: its node agent's proxy, with
     the headers that name the run and carry the node's data token."""
 
+    base_url: str
     client: "httpx.AsyncClient"
-
-    def url(self, path: str) -> str: ...
-
-    def headers(self) -> Mapping[str, str]:
-        """The bearer data token and ``X-Omnia-Replica``."""
-        ...
+    #: The bearer data token and ``X-Omnia-Replica``.
+    headers: Mapping[str, str]
 
     def reached(self) -> None:
         """An answer came back from the node."""

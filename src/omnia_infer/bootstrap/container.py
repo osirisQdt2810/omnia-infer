@@ -76,6 +76,7 @@ from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
 from omnia_infer.gateway.api.policy import Lockout
 from omnia_infer.gateway.metrics import GatewayMetrics
+from omnia_infer.gateway.pipeline.dispatch import Dispatch
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.gateway.quota.gate import QuotaGate
 from omnia_infer.gateway.quota.metrics import TenantMetrics
@@ -248,11 +249,12 @@ class Container:
                                        self.model_filter)
         engine_installation = EngineInstallation(self.engine_installer, self.install_record,
                                                  self.model_installer, self.version)
+        dispatch = Dispatch(self.model_manager.admission)
         self.library_service = ModelLibraryService(
             catalog_lookup, engine_installation, self.model_library, self.home, self.job_board,
             self.engine_service, self.model_manager, self.installed_models,
             calibration=SpeedCalibration(self.calibration_book, self.speed_estimator,
-                                         self.calibration_metrics))
+                                         dispatch.forward, self.calibration_metrics))
         self.settings_service = SettingsService(self.home.settings_file)
         self.control_service = ControlService(self.model_manager, self.installed_models,
                                               self.job_board, self.version,
@@ -261,9 +263,9 @@ class Container:
         self.node_service = NodeService(self.agent_directory)
 
         self.model_resolver = ModelResolver(self.installed_models)
-        self.inference_service = InferenceService(self.model_manager, self.model_resolver,
-                                                   self.gateway_metrics, quota=self.quota_gate,
-                                                   tenant_metrics=self.tenant_metrics)
+        self.inference_service = InferenceService(
+            dispatch, self.model_resolver, self.gateway_metrics, self.serving_metrics,
+            quota=self.quota_gate, tenant_metrics=self.tenant_metrics)
         self.voice_directory = VoiceDirectory(self.catalog, self.installed_models)
         self.sound_alikes = SoundAlikeTable()
 
@@ -302,7 +304,7 @@ class Container:
         self.process_metrics = GatewayProcessMetrics(self.metrics, "supervisor",
                                                      supervisor=True)
         self.gateway_channel = GatewayChannel(
-            AdmissionBroker(self.model_manager), self.installed_models, self.run_secret,
+            AdmissionBroker(self.model_manager.admission), self.installed_models, self.run_secret,
             version=self.version, welcome=self._welcome, on_forget=self._forget_gateway,
             metrics=self.process_metrics)
 

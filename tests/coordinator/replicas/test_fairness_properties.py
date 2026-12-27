@@ -14,6 +14,7 @@ from omnia_infer.coordinator.replicas.fairness import FairOrder, FairShare, Plac
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
 from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import QueueFull
+from tests.coordinator.replicas.in_slot import in_slot
 
 CASES = 500
 
@@ -87,7 +88,7 @@ async def _script(queue: RequestQueue, ops: list[tuple[str, int]], flows) -> lis
     tasks: dict[int, asyncio.Task] = {}
 
     async def request(i: int) -> None:
-        async with queue.admit(flows(i)):
+        async with in_slot(queue, flows(i)):
             granted.append(i)
             await releases[i].wait()
 
@@ -166,7 +167,7 @@ async def test_no_slot_is_idle_while_a_ticket_waits(seed):
 
     async def request(flow: Flow, hold: asyncio.Event) -> None:
         try:
-            async with queue.admit(flow) as slot:
+            async with in_slot(queue, flow) as slot:
                 await hold.wait()
                 if rng.random() < 0.3:
                     slot.keep()  # a stream: its slot held until it ends

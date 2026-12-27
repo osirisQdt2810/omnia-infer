@@ -75,7 +75,8 @@ class WorkerSession:
         self.draining = False
         self.said_bye = False
         self.closed = False
-        #: Calls being answered (admits, ensures), cancelled when it is forgotten.
+        #: Calls being answered (ensures), cancelled when it is forgotten; its admits are the
+        #: broker's to forget.
         self.tasks: set[asyncio.Task] = set()
         #: Metrics pulls waiting for its snapshot: call -> future.
         self.pulls: dict[int, asyncio.Future] = {}
@@ -297,7 +298,7 @@ class GatewayChannel:
         ignored."""
         worker_id = session.worker_id
         if isinstance(message, Admit):
-            self._spawn(session, self._admitted(session, message))
+            self._broker.admit(worker_id, message, session.send)
         elif isinstance(message, Release):
             self._broker.release(worker_id, message.ticket, message.outcome)
         elif isinstance(message, StreamEnded):
@@ -331,9 +332,6 @@ class GatewayChannel:
         task = asyncio.ensure_future(call)
         session.tasks.add(task)
         task.add_done_callback(session.tasks.discard)
-
-    async def _admitted(self, session: WorkerSession, admit: Admit) -> None:
-        session.send(await self._broker.admit(session.worker_id, admit))
 
     def _resolved(self, resolve: Resolve) -> Resolved:
         """The model and mode a request runs on, as the resolver answers it here."""

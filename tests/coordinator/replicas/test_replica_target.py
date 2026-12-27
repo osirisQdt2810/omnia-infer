@@ -1,32 +1,31 @@
-"""``Replica`` whose run is on another machine (a ``target``): a request goes to the node's proxy
-with the run's headers over the caller's; the unsent marker is ``NotForwarded`` (the response
-closed), and so is a failed connection, which the target is told of, as it is of an answer; with
-no target the request goes to the loopback port as before; a port the node finds taken is
-tried once more on another, and only once."""
+"""Where a ``Replica``'s requests go: its engine's loopback port, or, for a run on another machine,
+its node's proxy, with the run's headers; what the coordinator itself asks a run (a prompt's tokens)
+goes there too, and never to a run that is over. A port the node finds taken is tried once more on
+another, and only once."""
 
 from __future__ import annotations
 
 import httpx
 import pytest
 
-from omnia_infer.coordinator.replicas.replica import Replica
-from omnia_infer.core.contracts.agent.node import NotForwarded, PortTaken
-from omnia_infer.core.contracts.agent.protocol import REPLICA_HEADER, UNSENT_HEADER
+from omnia_infer.coordinator.replicas.replica import CurrentRun, Replica
+from omnia_infer.core.contracts.agent.node import PortTaken
+from omnia_infer.core.contracts.agent.protocol import ENGINE_CONNECTION_HEADER, REPLICA_HEADER
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from tests.fakes.runs import FakeRun, serves
 from tests.helpers import gpu
 
+NODE = {"Authorization": "Bearer d4ta", REPLICA_HEADER: "m#1/2"}
 
-class Target:
-    def __init__(self, answer):
+
+class Door:
+    """A node's proxy, as its replica reaches it."""
+
+    base_url, headers = "https://gpu-b.example:8724", NODE
+
+    def __init__(self, answer=lambda request: httpx.Response(200, json={})):
         self.client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
         self.told: list[str] = []
-
-    def url(self, path):
-        return "https://gpu-b.example:8724" + path
-
-    def headers(self):
-        return {"Authorization": "Bearer d4ta", REPLICA_HEADER: "m#1/2"}
 
     def reached(self):
         self.told.append("reached")
@@ -39,104 +38,71 @@ def _launch(port, device, offload):
     return WorkerLaunch(("engine",))
 
 
-def _replica(target=None):
-    replica = Replica("m", _launch)
-    serves(replica, 4100).target = target
+def _replica(door=None, **kwargs):
+    replica = Replica("m", _launch, **kwargs)
+    serves(replica, 4100).target = door
     return replica
 
 
-async def test_a_request_goes_to_the_proxy_with_the_runs_headers():
-    seen = []
-
-    def answer(request):
-        seen.append((str(request.url), dict(request.headers), request.content))
-        return httpx.Response(200, json={"ok": True})
-
-    target = Target(answer)
-    replica = _replica(target)
-    response = await replica.send("POST", "/v1/chat/completions", b'{"model": "x"}',
-                                 {"Authorization": "Bearer user", "X-Request-Id": "r-1",
-                                  "Host": "gw.example"})
-    [(url, headers, body)] = seen
-    assert url == "https://gpu-b.example:8724/v1/chat/completions"
-    assert headers["authorization"] == "Bearer d4ta" and headers[REPLICA_HEADER.lower()] == "m#1/2"
-    assert headers["x-request-id"] == "r-1" and headers["host"] == "gpu-b.example:8724"
-    assert body == b'{"model": "m"}' and response.json() == {"ok": True}
-    assert target.told == ["reached"]
-    await target.client.aclose()
-
-
-@pytest.mark.parametrize("name", ["authorization", "Authorization", "AUTHORIZATION"])
-async def test_the_callers_credentials_never_reach_the_node(name):
-    """The gateway lowercases header names: the caller's token, whatever its case, is dropped,
-    and exactly one Authorization goes out, the node's data token."""
-    seen = []
-
-    def answer(request):
-        seen.append(request.headers)
-        return httpx.Response(200, json={})
-
-    target = Target(answer)
-    await _replica(target).send("POST", "/x", b"", {
-        name: "Bearer the-callers-gateway-token", "cookie": "session=1",
-        "x-api-key": "k", "x-request-id": "r-1"})
-    [headers] = seen
-    assert headers.get_list("authorization") == ["Bearer d4ta"]
-    assert "cookie" not in headers and "x-api-key" not in headers
-    assert headers["x-request-id"] == "r-1"
-    await target.client.aclose()
-
-
-async def test_the_unsent_marker_is_not_forwarded():
-    target = Target(lambda request: httpx.Response(503, headers={UNSENT_HEADER: "1"}))
-    with pytest.raises(NotForwarded, match="503"):
-        await _replica(target).send("POST", "/x", b"", {})
-    assert target.told == ["reached"]
-    await target.client.aclose()
-
-
-@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
-async def test_no_connection_is_not_forwarded_and_said(error):
-    def answer(request):
-        raise error("no route", request=request)
-
-    target = Target(answer)
-    with pytest.raises(NotForwarded, match="could not be reached"):
-        await _replica(target).send("POST", "/x", b"", {})
-    assert target.told == ["unreachable"]
-    await target.client.aclose()
-
-
-async def test_a_503_without_the_marker_is_passed_on():
-    target = Target(lambda request: httpx.Response(503, json={"error": "busy"}))
-    response = await _replica(target).send("POST", "/x", b"", {})
-    assert response.status_code == 503
-    await target.client.aclose()
-
-
-async def test_without_a_target_it_is_the_loopback_port():
-    seen = []
+def test_an_engine_on_this_machine_is_asked_at_its_port():
     replica = _replica()
-    await replica._client.aclose()
-    replica._client = httpx.AsyncClient(transport=httpx.MockTransport(
-        lambda request: seen.append(str(request.url)) or httpx.Response(200, json={})))
-    await replica.send("POST", "/v1/x", b"", {})
-    await replica._client.aclose()
-    assert seen == ["http://127.0.0.1:4100/v1/x"]
+    target = replica.target
+    assert (target.base_url, target.proxied, dict(target.headers)) == (
+        "http://127.0.0.1:4100", False, {})
+    assert target.client is replica._client
 
 
-async def test_on_loopback_the_callers_credentials_stay_behind_too():
-    seen = []
-    replica = _replica()
-    await replica._client.aclose()
-    replica._client = httpx.AsyncClient(transport=httpx.MockTransport(
-        lambda request: seen.append(request.headers) or httpx.Response(200, json={})))
-    await replica.send("POST", "/v1/x", b"", {"authorization": "Bearer t", "cookie": "c=1",
-                                             "x-request-id": "r-1"})
-    await replica._client.aclose()
-    [headers] = seen
-    assert "authorization" not in headers and "cookie" not in headers
-    assert headers["x-request-id"] == "r-1"
+def test_one_on_another_machine_through_its_nodes_proxy():
+    door = Door()
+    target = _replica(door).target
+    assert (target.base_url, target.proxied, dict(target.headers)) == (door.base_url, True, NODE)
+    assert target.client is door.client
+
+
+def test_an_engine_that_keeps_no_connection_is_told_each_is_the_only_one():
+    assert _replica(keeps_connections=False).target.headers == {"Connection": "close"}
+    assert _replica(Door(), keeps_connections=False).target.headers == {
+        **NODE, ENGINE_CONNECTION_HEADER: "close"}
+
+
+class TestWhatTheCoordinatorAsksItself:
+    """A prompt's tokens (``CurrentRun``, the prompt keyer's ``Engine``)."""
+
+    async def test_it_goes_where_the_replicas_requests_go(self):
+        seen = []
+        door = Door(lambda request: seen.append(request) or httpx.Response(200, json=[1]))
+        replica = _replica(door)
+        response = await CurrentRun(replica).send("POST", "/tokenize", b"{}",
+                                                  {"Content-Type": "application/json"})
+        [request] = seen
+        assert str(request.url) == door.base_url + "/tokenize" and response.json() == [1]
+        assert request.headers["authorization"] == "Bearer d4ta" and request.content == b"{}"
+        assert request.headers["content-type"] == "application/json"
+        assert door.told == ["reached"] and replica.idle_seconds() < 5
+
+    async def test_a_proxy_that_cannot_be_reached_is_counted(self):
+        def refuse(request):
+            raise httpx.ConnectError("no route", request=request)
+
+        door = Door(refuse)
+        with pytest.raises(httpx.ConnectError):
+            await CurrentRun(_replica(door)).send("POST", "/tokenize", b"{}", {})
+        assert door.told == ["unreachable"]
+
+    @pytest.mark.parametrize("over", [
+        lambda replica: setattr(replica, "_run", None),
+        lambda replica: setattr(replica, "generation", 9),
+        lambda replica: setattr(replica, "retiring", True)], ids=["ended", "next-run", "retiring"])
+    async def test_a_run_that_is_over_is_never_asked(self, over):
+        """1.0 (review): a run unloaded (by a drain, or the idle reaper) while a prompt was being
+        keyed: another listener may own its old port by now."""
+        seen = []
+        replica = _replica(Door(lambda request: seen.append(request) or httpx.Response(200)))
+        run = CurrentRun(replica)
+        over(replica)
+        with pytest.raises(httpx.ConnectError, match="is over"):
+            await run.send("POST", "/tokenize", b"{}", {})
+        assert seen == []
 
 
 class Host:
@@ -170,21 +136,3 @@ async def test_a_second_taken_port_fails_the_start():
     with pytest.raises(PortTaken, match="again"):
         await Replica("m", _launch).load(host, gpu(0))
     assert len(host.ports) == 2
-
-
-async def test_a_worker_whose_run_ended_refuses_to_send():
-    """1.0 (review): a send that comes after the run ended (unloaded by a drain or the idle
-    reaper while a prompt was being keyed) is refused, never sent to the old loopback port,
-    which another listener may own by now; its callers take it as not sent."""
-    sent: list[str] = []
-    replica = _replica(Target(lambda request: sent.append(str(request.url))
-                                      or httpx.Response(200)))
-    # The loopback client answers too: only the ended run's own refusal can raise below.
-    await replica._client.aclose()
-    replica._client = httpx.AsyncClient(transport=httpx.MockTransport(
-        lambda request: sent.append(str(request.url)) or httpx.Response(200)))
-    replica._run = None
-    with pytest.raises(httpx.ConnectError, match="is not running"):
-        await replica.send("POST", "/tokenize", b"{}", {})
-    await replica._client.aclose()
-    assert sent == []

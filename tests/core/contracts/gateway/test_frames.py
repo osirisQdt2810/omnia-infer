@@ -10,13 +10,13 @@ import random
 
 import pytest
 
+from omnia_infer.core.contracts.admission.grant import Outcome
 from omnia_infer.core.contracts.gateway.frames import HotFrames
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
     Admitted,
     FlowTerms,
     Frame,
-    Outcome,
     Ping,
     PromptInput,
     Release,

@@ -38,8 +38,8 @@ async def test_one_client_per_node_without_the_environments_proxy(monkeypatch):
 def test_a_target_names_the_run_and_carries_the_token():
     routes, _lost = _routes()
     target = routes.target(_session(), LoadOrder("m#1", gpu(0), generation=2))
-    assert target.url("/v1/chat/completions") == "https://gpu-b.example:8724/v1/chat/completions"
-    assert target.headers() == {"Authorization": "Bearer d4ta", REPLICA_HEADER: "m#1/2"}
+    assert target.base_url == "https://gpu-b.example:8724"
+    assert target.headers == {"Authorization": "Bearer d4ta", REPLICA_HEADER: "m#1/2"}
 
 
 def test_the_ca_makes_the_verification(tmp_path):

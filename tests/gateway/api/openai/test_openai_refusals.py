@@ -38,7 +38,7 @@ class Engine:
         self.reply = reply
 
     async def call(self, kind, call) -> Forwarded:
-        return Forwarded(self.reply, replica=None)
+        return Forwarded(self.reply, grant=None)
 
 
 def _client(reply: httpx.Response) -> TestClient:

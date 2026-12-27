@@ -13,12 +13,12 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, ClassVar, Mapping, Optional
 
+from omnia_infer.core.contracts.admission.grant import Outcome
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
     Admitted,
     FlowTerms,
     Frame,
-    Outcome,
     PromptInput,
     Release,
     StreamEnded,

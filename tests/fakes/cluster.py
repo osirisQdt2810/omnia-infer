@@ -16,6 +16,7 @@ from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE
 from omnia_infer.engines.launch import EngineEnv, ServedModel
+from tests.fakes.asking import to_model
 from tests.fakes.coordinator import FakeCoordinator
 from tests.fakes.engine import FakeEngine
 from tests.helpers import gpu, until
@@ -104,8 +105,8 @@ class FakeCluster:
     async def chat(self, model_id: str, max_tokens: Optional[int] = None) -> str:
         body = json.dumps({"model": model_id, "messages": [{"role": "user", "content": "hi"}],
                            **({"max_tokens": max_tokens} if max_tokens else {})}).encode()
-        response, _replica = await self.manager.forward(
-            ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions", body,
+        response, _replica = await to_model(
+            self.manager, ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions", body,
             {"content-type": "application/json"})
         assert response.status_code == 200, response.text
         return response.json()["choices"][0]["message"]["content"]

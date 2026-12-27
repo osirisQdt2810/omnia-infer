@@ -9,6 +9,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from tests.fakes.agent import FakeAgent
+from tests.fakes.asking import to_model
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu, until
 
@@ -48,7 +49,7 @@ async def test_revive_starts_every_pools_ended_replicas_again(tmp_path, monkeypa
     for name, pool in pools.items():
         manager.register(ModelRef(name, Mode.GPU), "text", pool, "nvidia", "vllm")
     for name in ("a", "b"):
-        await manager.forward(ModelRef(name, Mode.GPU), "POST", "/x", b"", {})
+        await to_model(manager, ModelRef(name, Mode.GPU), "POST", "/x", b"", {})
     assert manager.agent.agent_id == "given" and manager.revive() == 0
     for name in ("a", "b"):
         pools[name].replicas[0]._run.code = -1  # their agent was lost

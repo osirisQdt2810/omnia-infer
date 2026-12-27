@@ -106,10 +106,10 @@ async def test_every_refusal_is_answered_as_the_gateways_own_app_answers_it(tmp_
     monkeypatch.setattr(container.installed_models, "resolve", lambda kind, model, mode: REF)
     monkeypatch.setattr(container.installed_models, "ensure", lambda ref: None)
 
-    async def forward(ref, method, path, body, headers, flow=None):
+    async def admit(ask):
         raise raised
 
-    monkeypatch.setattr(container.model_manager, "forward", forward)
+    monkeypatch.setattr(container.model_manager.admission, "admit", admit)
     token = container.tokens.issue("parity")
     api, worker = _apps(container)
     headers = {"Authorization": f"Bearer {token}", "X-Request-Id": "same-id"}

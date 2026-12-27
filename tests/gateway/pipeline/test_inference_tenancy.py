@@ -30,8 +30,9 @@ from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
-from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, UpstreamCall
+from omnia_infer.gateway.pipeline.inference import InferenceService, UpstreamCall
 from omnia_infer.gateway.quota.gate import QuotaGate
+from tests.fakes.asking import service
 from tests.fakes.managers import local_manager
 from tests.fakes.runs import serves
 
@@ -83,14 +84,12 @@ def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, Repli
     manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
     pool = ReplicaPool("fake", 0, launch_factory=lambda port, device, offload: None,
                       max_concurrency=2, fair_queues=tenancy)
-    worker, _queue = pool._new_replica()
-    serves(worker, port)
+    replica, _queue = pool._new_replica()
+    serves(replica, port)
     ref = ModelRef("fake", Mode.CPU)
     manager.register(ref, "text", pool, "cpu", "fake-engine")
     gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy()))) if tenancy else None
-    installed = _OneModel(ref)
-    return InferenceService(manager, ModelResolver(installed), GatewayMetrics(registry, "t"),
-                            quota=gate), pool
+    return service(manager, _OneModel(ref), GatewayMetrics(registry, "t"), quota=gate), pool
 
 
 async def _as(tenant: str, call):

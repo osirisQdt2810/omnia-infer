@@ -10,6 +10,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.home.tables import RoutingSettings
 from tests.coordinator.replicas.test_pool import CountingPlace
+from tests.fakes.asking import to_pool
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, until
 
@@ -51,7 +52,7 @@ async def test_unregistered_mid_wait_it_still_serves_from_its_own_row(tmp_path, 
         replica.begin(CountingPlace(index=index), pool.load_wait_seconds)
         await replica.started()
     pool.drain()
-    held = asyncio.ensure_future(pool.forward(CountingPlace(), "POST", "/x", b"{}", {}))
+    held = asyncio.ensure_future(to_pool(pool, CountingPlace(), "POST", "/x", b"{}", {}))
     await until(lambda: pool.waiting() == 1)
     manager.unregister(REF)
     assert manager.routes.routes(REF) is None

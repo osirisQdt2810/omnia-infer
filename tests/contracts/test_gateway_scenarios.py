@@ -81,7 +81,7 @@ class Replay:
                 self._keyed(pool, spec["kv_block_tokens"])
             self.pools[str(ref)] = pool
             refs.append(ref)
-        self.channel = GatewayChannel(AdmissionBroker(manager), Resolver(refs), SECRET,
+        self.channel = GatewayChannel(AdmissionBroker(manager.admission), Resolver(refs), SECRET,
                                       version=VERSION, welcome=lambda pid: WELCOME)
         self.port = await self.channel.start()
 

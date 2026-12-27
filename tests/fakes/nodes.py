@@ -42,6 +42,7 @@ from omnia_infer.core.home.tokens import TokenStore
 from omnia_infer.core.process.base import ProcessTree
 from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.library.install.state import InstallRecord, ModelLibrary
+from tests.fakes.asking import to_model
 from tests.fakes.engine import FakeEngine, fake_engine
 from tests.fakes.fault_proxy import FaultProxy
 from tests.helpers import fixed_port, gpu, until
@@ -255,15 +256,15 @@ class NodeCluster:
                            **({"max_tokens": max_tokens} if max_tokens else {})}).encode()
 
     async def chat(self, model_id: str, max_tokens: Optional[int] = None) -> str:
-        response, _replica = await self.manager.forward(
-            ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
+        response, _replica = await to_model(
+            self.manager, ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
             self._body(model_id, max_tokens=max_tokens), {"content-type": "application/json"})
         assert response.status_code == 200, response.text
         return response.json()["choices"][0]["message"]["content"]
 
     async def stream(self, model_id: str, max_tokens: Optional[int] = None):
         """A streamed chat: ``(response, replica)``, its body still to read."""
-        return await self.manager.forward(
-            ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
+        return await to_model(
+            self.manager, ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
             self._body(model_id, stream=True, max_tokens=max_tokens),
             {"content-type": "application/json"})

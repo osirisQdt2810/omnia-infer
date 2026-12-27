@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Callable, Optional, Sequence
 
 from omnia_infer.client.codec import Codec
 from omnia_infer.client.schemas.admin.status import DeviceStatus, ServerStatus, WorkerStatus
+from omnia_infer.core.contracts.admission.grant import Ask, Outcome
 from omnia_infer.core.contracts.routing.routes import ROUTING_WIRE
 from omnia_infer.core.errors import BadRequest, Busy, NotConfigured
 
@@ -67,7 +68,7 @@ class ControlService:
             with contextlib.suppress(Exception):
                 ref = self.installed_models.resolve("", model_id)
                 self.installed_models.ensure(ref)
-                await self.model_manager.forward(ref, "GET", "/health", b"", {})
+                (await self.model_manager.admission.admit(Ask(ref))).settle(Outcome.DONE)
         return list(model_ids)
 
     async def stop(self, device: Optional[str] = None) -> list[str]:

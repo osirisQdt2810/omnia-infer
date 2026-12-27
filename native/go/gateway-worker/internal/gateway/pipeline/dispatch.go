@@ -18,7 +18,7 @@ import (
 // resendPause is the pause before a request that was not sent is sent again.
 const resendPause = 100 * time.Millisecond
 
-// forward is BrokeredForwarder.forward: admitted at the supervisor (the request's digest when
+// forward is Dispatch over a LineAdmission: admitted at the supervisor (the request's digest when
 // its row routes on it, its body when the row's replicas stream KV events, its tenant's flow),
 // sent to the grant's replica, the ticket released with the send's outcome. A pool the
 // supervisor no longer has is ensured and asked once more; with resend_unsent a request that

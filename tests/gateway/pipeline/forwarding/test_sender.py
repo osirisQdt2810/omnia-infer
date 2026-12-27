@@ -1,6 +1,6 @@
-"""``ReplicaSender``: what a gateway worker sends to an engine (or a node's proxy) is what one
-process sends: the same headers dropped, the model rewritten, a stream passed on as it comes,
-and nothing-reached-the-engine said as ``NotDelivered``."""
+"""``ReplicaSender``: what an engine sees of a client's request, straight or through a node's proxy;
+a stream returned as it begins, any other reply whole; and nothing-reached-the-engine said as
+``NotDelivered``."""
 
 from __future__ import annotations
 
@@ -9,57 +9,69 @@ import json
 import httpx
 import pytest
 
+from omnia_infer.core.contracts.admission.grant import Target
 from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
-from omnia_infer.core.contracts.gateway.messages import Admitted
 from omnia_infer.gateway.pipeline.forwarding.sender import NotDelivered, ReplicaSender
-
-LOCAL = Admitted(1, 2, "m#1/1", "http://127.0.0.1:9001")
-PROXIED = Admitted(1, 3, "m#2/4", "https://node-b.example:8724", True,
-                   {"Authorization": "Bearer data", "X-Omnia-Replica": "m#2/4"})
 
 
 class Engine:
     def __init__(self, response: httpx.Response | Exception) -> None:
         self.response = response
         self.seen: list[httpx.Request] = []
+        self.client = httpx.AsyncClient(transport=httpx.MockTransport(self._answer))
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    def _answer(self, request: httpx.Request) -> httpx.Response:
         self.seen.append(request)
         if isinstance(self.response, Exception):
             raise self.response
         return self.response
 
+    @property
+    def local(self) -> Target:
+        return Target("http://127.0.0.1:9001", self.client)
 
-def test_the_unsent_header_is_the_agent_protocols():
-    assert ReplicaSender.UNSENT_HEADER == UNSENT_HEADER
+    @property
+    def proxied(self) -> Target:
+        return Target("https://node-b.example:8724", self.client, True,
+                      {"Authorization": "Bearer data", "X-Omnia-Replica": "m#2/4"})
 
 
-async def test_a_local_send_drops_what_an_engine_never_sees_and_rewrites_the_model():
+async def test_an_engine_sees_the_request_without_what_was_the_gateways():
     engine = Engine(httpx.Response(200, json={"ok": True}))
-    sender = ReplicaSender(transport=httpx.MockTransport(engine))
-    response = await sender.send(LOCAL, "m", "POST", "/v1/chat/completions",
-                                 b'{"model": "alias"}', {"Authorization": "Bearer t",
-                                                         "X-Omnia-Mode": "gpu",
-                                                         "X-Request-Id": "r1"})
-    await sender.aclose()
+    response = await ReplicaSender.send(engine.local, "m", "POST", "/v1/chat/completions",
+                                        b'{"model": "alias"}', {
+        "Content-Type": "application/json", "Host": "gw", "Content-Length": "9",
+        "Authorization": "Bearer t", "X-Api-Key": "t", "Cookie": "c", "X-Omnia-Mode": "gpu",
+        "Connection": "close", "X-Request-Id": "r1"})
     [request] = engine.seen
     assert str(request.url) == "http://127.0.0.1:9001/v1/chat/completions"
     assert json.loads(request.content) == {"model": "m"}
-    assert "authorization" not in request.headers and "x-omnia-mode" not in request.headers
-    assert request.headers["x-request-id"] == "r1"
-    assert response.json() == {"ok": True}
+    assert not {"authorization", "x-api-key", "cookie", "x-omnia-mode"} & set(request.headers)
+    assert (request.headers["host"], request.headers["connection"]) == ("127.0.0.1:9001",
+                                                                        "keep-alive")
+    assert request.headers["content-length"] == str(len(request.content))
+    assert request.headers["content-type"] == "application/json"
+    assert request.headers["x-request-id"] == "r1" and response.json() == {"ok": True}
 
 
-async def test_a_proxied_send_carries_the_grants_headers():
+@pytest.mark.parametrize("name", ["authorization", "Authorization", "AUTHORIZATION"])
+async def test_a_proxy_gets_the_nodes_token_never_the_callers(name):
+    """Whatever the case of the caller's: exactly one Authorization goes out."""
     engine = Engine(httpx.Response(200, json={}))
-    sender = ReplicaSender(transport=httpx.MockTransport(engine))
-    await sender.send(PROXIED, "m", "POST", "/v1/embeddings", b"{}",
-                      {"Authorization": "Bearer client"})
-    await sender.aclose()
+    await ReplicaSender.send(engine.proxied, "m", "POST", "/v1/embeddings", b"{}",
+                             {name: "Bearer client"})
     [request] = engine.seen
     assert str(request.url) == "https://node-b.example:8724/v1/embeddings"
     assert request.headers.get_list("authorization") == ["Bearer data"]
     assert request.headers["x-omnia-replica"] == "m#2/4"
+
+
+def test_a_json_object_gets_the_replicas_model_and_anything_else_goes_as_it_came():
+    assert json.loads(ReplicaSender.body(b'{"model": "alias", "n": 1}', "real")) == {
+        "model": "real", "n": 1}
+    for body in (b"[1, 2]", b"not json {", b"", b'  {"broken": '):
+        assert ReplicaSender.body(body, "real") == body
+    assert ReplicaSender.body(b'{"model": "x"}', "") == b'{"model": "x"}'
 
 
 async def _events():
@@ -69,37 +81,32 @@ async def _events():
 async def test_a_stream_is_returned_as_it_begins():
     engine = Engine(httpx.Response(200, headers={"content-type": "text/event-stream"},
                                    content=_events()))
-    sender = ReplicaSender(transport=httpx.MockTransport(engine))
-    response = await sender.send(LOCAL, "m", "POST", "/v1/chat/completions", b"{}", {})
+    response = await ReplicaSender.send(engine.local, "m", "POST", "/v1/chat/completions",
+                                        b"{}", {})
+    assert ReplicaSender.streams(response)
     assert not response.is_closed  # left open: the relay reads it chunk by chunk
     assert await response.aread() == b"data: 1\n\n"
     await response.aclose()
-    await sender.aclose()
 
 
-@pytest.mark.parametrize("grant, unreachable", [(LOCAL, False), (PROXIED, True)])
-async def test_a_refused_connection_is_not_delivered(grant, unreachable):
-    sender = ReplicaSender(transport=httpx.MockTransport(Engine(httpx.ConnectError("refused"))))
-    with pytest.raises(NotDelivered, match=r"m#\d refused it") as caught:
-        await sender.send(grant, "m", "POST", "/x", b"", {})
-    assert caught.value.unreachable is unreachable
-    assert isinstance(caught.value.__cause__, httpx.ConnectError)
-    await sender.aclose()
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
+@pytest.mark.parametrize("proxied", [False, True])
+async def test_a_refused_connection_is_not_delivered(error, proxied):
+    engine = Engine(error("refused"))
+    with pytest.raises(NotDelivered, match="refused") as caught:
+        await ReplicaSender.send(engine.proxied if proxied else engine.local, "m", "POST", "/x",
+                                 b"", {})
+    assert caught.value.unreachable is proxied and isinstance(caught.value.__cause__, error)
 
 
 async def test_a_proxys_unsent_marker_is_not_delivered():
     engine = Engine(httpx.Response(503, headers={UNSENT_HEADER: "1"}, json={}))
-    sender = ReplicaSender(transport=httpx.MockTransport(engine))
-    with pytest.raises(NotDelivered, match="its node did not forward the request") as caught:
-        await sender.send(PROXIED, "m", "POST", "/x", b"", {})
+    with pytest.raises(NotDelivered, match=r"did not forward the request \(503\)") as caught:
+        await ReplicaSender.send(engine.proxied, "m", "POST", "/x", b"", {})
     assert not caught.value.unreachable
-    await sender.aclose()
 
 
-async def test_post_reads_an_engines_answer_whole():
-    engine = Engine(httpx.Response(200, json={"tokens": [1, 2]}))
-    sender = ReplicaSender(transport=httpx.MockTransport(engine))
-    response = await sender.post("http://127.0.0.1:9", "/tokenize", b"{}",
-                                 {"Content-Type": "application/json"})
-    await sender.aclose()
-    assert response.json() == {"tokens": [1, 2]}
+async def test_an_answer_of_the_engines_own_is_passed_on_whatever_it_says():
+    engine = Engine(httpx.Response(503, json={"error": "busy"}))
+    response = await ReplicaSender.send(engine.proxied, "m", "POST", "/x", b"", {})
+    assert response.status_code == 503 and response.json() == {"error": "busy"}

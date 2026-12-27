@@ -12,6 +12,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.messages import ReplicaState
+from tests.fakes.asking import to_model
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu, until
 
@@ -69,7 +70,7 @@ class Card:
         return next(r.state for r in self.manager.agent.replicas() if r.replica_id == replica_id)
 
     def ask(self, model_id: str) -> asyncio.Task:
-        return asyncio.create_task(self.manager.forward(_ref(model_id), "POST", "/x", b"{}", {}))
+        return asyncio.create_task(to_model(self.manager, _ref(model_id), "POST", "/x", b"{}", {}))
 
 
 def test_the_manager_builds_the_local_agent_over_its_own_probes():

@@ -6,16 +6,15 @@ counted and the path is the one before."""
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.metrics import RefMeter
+from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
 from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
-from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, UpstreamCall
+from omnia_infer.gateway.pipeline.inference import UpstreamCall
 from omnia_infer.gateway.quota.gate import QuotaGate
+from tests.fakes.asking import over
 from tests.gateway.pipeline.test_inference import OneModel
 from tests.gateway.pipeline.test_inference_quota import Reply
 
@@ -31,17 +30,16 @@ class Predicting:
     def __init__(self, reply, predicted=(32, 64)):
         self.reply = reply
         self.predicted = predicted
-        self.replica = SimpleNamespace(meter=RefMeter.detached("qwen3"))
+        self.meters = ServingMetrics(MetricRegistry())
 
     async def forward(self, ref, method, path, body, headers, **kwargs):
         if self.predicted is not None:
             RequestContext.current().note_prefix(*self.predicted)
-        return self.reply, self.replica
+        return self.reply, "its place"
 
 
 def _service(forwarder, quota=None):
-    return InferenceService(forwarder, ModelResolver(OneModel(REF)),
-                            GatewayMetrics(MetricRegistry(), "test"), quota=quota)
+    return over(forwarder, OneModel(REF), meters=forwarder.meters, quota=quota)
 
 
 async def _call(service, kind="text"):
@@ -53,7 +51,7 @@ async def _call(service, kind="text"):
 
 
 def _counted(forwarder) -> str:
-    return forwarder.replica.meter._metrics.registry.render()
+    return forwarder.meters.registry.render()
 
 
 async def test_a_json_reply_is_paired_at_once():

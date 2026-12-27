@@ -1,7 +1,7 @@
 """``AdmissionBroker``'s property over seeded random interleavings (500 cases): several simulated
 gateway workers' admits, releases, streams, cancels and losses, with random tenants and weights,
 give exactly the decisions and refusals one process gives fed the same global order (its own
-``ReplicaPool`` admission, a send's outcome settled as ``Worker.send`` and the relay settle it).
+``PoolAdmission``, a send's outcome settled as ``Dispatch`` and the relay settle it).
 After every step both sides hold the same counts: per replica in flight at most its sequence
 limit, waiting at most its depth, the streams still relayed, and in a fair room the same virtual
 time and free slots (the SFQ tags); once a worker is lost, only what the others hold."""
@@ -18,13 +18,9 @@ from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.flow import Flow
+from omnia_infer.core.contracts.admission.grant import Ask, Outcome
 from omnia_infer.core.contracts.admission.refusals import Displaced, QueueFull
-from omnia_infer.core.contracts.gateway.messages import (
-    Admit,
-    Admitted,
-    FlowTerms,
-    Outcome,
-)
+from omnia_infer.core.contracts.gateway.messages import Admit, Admitted, FlowTerms
 from omnia_infer.core.home.tables import RoutingSettings
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu
@@ -73,17 +69,16 @@ class Oracle:
 
     async def _hold(self, key, flow) -> None:
         try:
-            async with self.manager.admitted(REF, None, flow) as admission:
-                if key in self.withdrawn:  # cancelled as its slot came (3.10 may not say so)
-                    raise asyncio.CancelledError
-                self.decisions[key] = self.pool.replicas.index(admission.replica)
-                send = self.sends[key] = asyncio.get_running_loop().create_future()
-                outcome = await send
-                if outcome is Outcome.STREAMING:  # as Worker.send, then _attempt, settle it
-                    if admission.slot is not None:
-                        admission.slot.keep()
-                    admission.replica.streams += 1
-                    self.streams[key] = admission.replica
+            grant = await self.manager.admission.admit(Ask(REF, flow=flow))
+            if key in self.withdrawn:  # cancelled as its slot came (3.10 may not say so)
+                grant.settle(Outcome.FAILED)
+                raise asyncio.CancelledError
+            self.decisions[key] = self.pool.replicas.index(grant.replica)
+            send = self.sends[key] = asyncio.get_running_loop().create_future()
+            outcome = await send
+            grant.settle(outcome)
+            if outcome is Outcome.STREAMING:
+                self.streams[key] = grant
         except (QueueFull, Displaced) as exc:
             self.decisions[key] = type(exc).__name__
         except asyncio.CancelledError:
@@ -93,7 +88,7 @@ class Oracle:
         self.sends.pop(key).set_result(outcome)
 
     def end_stream(self, key) -> None:
-        self.streams.pop(key).finish_stream()
+        self.streams.pop(key).stream_ended()
 
     def cancel(self, key) -> None:
         self.withdrawn.add(key)
@@ -115,19 +110,17 @@ class Brokered:
     """The supervisor: each request admitted by the broker, its ticket released by the test."""
 
     def __init__(self, manager: ModelManager, pool: ReplicaPool) -> None:
-        self.broker, self.pool = AdmissionBroker(manager), pool
+        self.broker, self.pool = AdmissionBroker(manager.admission), pool
         self.decisions: dict[tuple[str, int], object] = {}
         self.tickets: dict[tuple[str, int], int] = {}
         self.streams: set[tuple[str, int]] = set()
 
     def admit(self, worker: str, call: int, flow) -> None:
         terms = FlowTerms.of(flow) if flow is not None else None
-        asyncio.ensure_future(self._admit(worker, Admit(call, "m", "gpu", digest=None,
-                                                         flow=terms)))
+        self.broker.admit(worker, Admit(call, "m", "gpu", digest=None, flow=terms),
+                          lambda answer: self._answered((worker, call), answer))
 
-    async def _admit(self, worker: str, admit: Admit) -> None:
-        answer = await self.broker.admit(worker, admit)
-        key = (worker, admit.call)
+    def _answered(self, key: tuple[str, int], answer) -> None:
         if isinstance(answer, Admitted):
             self.tickets[key] = answer.ticket
             self.decisions[key] = next(

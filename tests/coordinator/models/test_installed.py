@@ -28,6 +28,7 @@ from omnia_infer.library.catalog.offer import (
     ModelFilter,
     ModelOffer,
 )
+from tests.fakes.asking import to_model
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu
 
@@ -136,7 +137,7 @@ class TestTheModePolicy:
         FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
         installed.ensure(ModelRef(QWEN, Mode.CPU))
-        await manager.forward(ModelRef(QWEN, Mode.CPU), "POST", "/x", b"{}", {})
+        await to_model(manager, ModelRef(QWEN, Mode.CPU), "POST", "/x", b"{}", {})
         assert installed.resolve("text", QWEN) == ModelRef(QWEN, Mode.CPU)
 
     def test_installed_nowhere_prepared_is_model_not_prepared(self, tmp_path):

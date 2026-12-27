@@ -51,7 +51,8 @@ THIRD_PARTY: dict[str, tuple[str, ...]] = {
     "starlette": ("gateway.api", "coordinator.agents", "bootstrap"),
     "uvicorn": ("bootstrap",),
     "httpx": ("gateway.pipeline", "gateway.link", "coordinator.agents", "coordinator.replicas",
-              "agent", "core.contracts.agent.supervising", "library.install.fetch"),
+              "agent", "core.contracts.admission.grant", "core.contracts.agent.supervising",
+              "library.install.fetch"),
     # 0.19 (D31, D32): the [kv] extra, in a tokenizer lane only.
     "tokenizers": ("router.prompts.lanes.local",),
     "jinja2": ("router.prompts.lanes.render",),

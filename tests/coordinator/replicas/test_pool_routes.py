@@ -16,6 +16,7 @@ from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteRequest
 from tests.coordinator.replicas.test_pool import CountingPlace
+from tests.fakes.asking import to_pool
 from tests.helpers import FakeRuns, until
 
 REF = ModelRef("m", Mode.GPU)
@@ -69,7 +70,7 @@ async def test_one_replica_never_reads_the_body(tmp_path, monkeypatch):
     monkeypatch.setattr(RouteRequest, "of", classmethod(never))
     pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None)
     for _ in range(2):
-        response, _replica = await pool.forward(CountingPlace(), "POST", "/x", b'{"a": 1}', {})
+        response, _replica = await to_pool(pool, CountingPlace(), "POST", "/x", b'{"a": 1}', {})
         assert response == "m on nvidia:0"
 
 
@@ -86,9 +87,9 @@ async def test_its_own_row(tmp_path, monkeypatch):
     assert (row.limits.sequence_limit, row.limits.queue_depth,
             row.limits.load_wait_seconds) == (4, 16, 60.0)
     [replica] = row.replicas
-    assert replica.key == pool._key(first) and replica.state is RouteState.READY
+    assert replica.key == pool.run_key(first) and replica.state is RouteState.READY
     assert (replica.device, replica.device_kind) == ("nvidia:0", "nvidia")
-    assert (replica.base_url, replica.proxied) == first.address()
+    assert replica.base_url == first.target.base_url
     assert replica.base_url == f"http://127.0.0.1:{first.port}" and not replica.proxied
     assert replica.gauges.requests_running == 2 and replica.gauges.kv_usage is None
     pool.drain()
@@ -120,12 +121,12 @@ async def test_a_fair_pool_writes_fair_queuing_and_hands_the_flow_to_its_rooms(t
     assert plain.model_routes(ModelRef("m", Mode.GPU)).limits.fair_queuing is False
     seen = []
     flow = Flow("team-a", 2.0, 0)
-    await pool.forward(CountingPlace(), "POST", "/x", b"", {}, flow=flow)
+    await to_pool(pool, CountingPlace(), "POST", "/x", b"", {}, flow=flow)
     queue = pool._queues[0]
     assert queue.fair
-    original = queue.admit
-    queue.admit = lambda f=None: (seen.append(f), original(f))[1]
-    await pool.forward(CountingPlace(), "POST", "/x", b"", {}, flow=flow)
+    original = queue.take_slot
+    queue.take_slot = lambda f=None: (seen.append(f), original(f))[1]
+    await to_pool(pool, CountingPlace(), "POST", "/x", b"", {}, flow=flow)
     assert seen == [flow] and fakes is not None
 
 
@@ -171,7 +172,7 @@ async def test_a_long_prompt_is_tokenised_once_the_engines_stream(tmp_path, monk
     pool = _kv_pool(tmp_path)
     await _running(pool)
     tokenizer = _engine_only(pool, FakeTokenizer())
-    await pool.forward(CountingPlace(), "POST", "/v1/completions", LONG, {})
+    await to_pool(pool, CountingPlace(), "POST", "/v1/completions", LONG, {})
     assert tokenizer.calls == []  # nothing live yet: approximate, no call
     kv = pool.chooser.memory.kv
     for replica in pool.replicas:
@@ -179,7 +180,7 @@ async def test_a_long_prompt_is_tokenised_once_the_engines_stream(tmp_path, monk
     kv.stored(f"{pool.replicas[1].replica_id}/{pool.replicas[1].generation}", [1, 2], 1)
     context, token = RequestContext.begin(None)
     try:
-        _response, replica = await pool.forward(CountingPlace(), "POST", "/v1/completions",
+        _response, replica = await to_pool(pool, CountingPlace(), "POST", "/v1/completions",
                                                LONG, {})
     finally:
         RequestContext.end(token)
@@ -197,11 +198,11 @@ async def test_a_short_prompt_or_no_answer_routes_as_before(tmp_path, monkeypatc
     for replica in pool.replicas:
         pool.chooser.memory.kv.reset(f"{replica.replica_id}/{replica.generation}", 16)
     tokenizer = _engine_only(pool, FakeTokenizer(found=None))
-    await pool.forward(CountingPlace(), "POST", "/v1/completions", b'{"prompt": "hi"}', {})
+    await to_pool(pool, CountingPlace(), "POST", "/v1/completions", b'{"prompt": "hi"}', {})
     assert tokenizer.calls == []
     context, token = RequestContext.begin(None)
     try:
-        await pool.forward(CountingPlace(), "POST", "/v1/completions", LONG, {})
+        await to_pool(pool, CountingPlace(), "POST", "/v1/completions", LONG, {})
     finally:
         RequestContext.end(token)
     assert len(tokenizer.calls) == 1 and context.prefix is None
@@ -229,7 +230,7 @@ async def test_a_completion_of_token_ids_is_keyed_too(tmp_path, monkeypatch):
     tokenizer = _engine_only(pool, FakeTokenizer())
     context, token = RequestContext.begin(None)
     try:
-        await pool.forward(CountingPlace(), "POST", "/v1/completions",
+        await to_pool(pool, CountingPlace(), "POST", "/v1/completions",
                            b'{"prompt": [' + b", ".join(b"7" for _ in range(32)) + b"]}", {})
     finally:
         RequestContext.end(token)

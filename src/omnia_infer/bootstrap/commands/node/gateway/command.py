@@ -4,7 +4,7 @@ when ``[gateway] workers`` is above 1; its contract is
 
 Holds: ``GatewayCommand`` (the command, and the argv ``serve`` starts it with) and
 ``GatewayWorkerProcess`` (the worker's composition root: its channel to the supervisor, the
-route table it watches, its quota gate, its ``InferenceService`` over a ``BrokeredForwarder``
+route table it watches, its quota gate, its ``InferenceService`` over a ``LineAdmission``
 and a ``TableResolver``, its hot app beside the relay, and uvicorn on the shared socket).
 
 The run's secret comes in ``OMNIA_INFER_GATEWAY_SECRET``, never in argv, and is removed from the
@@ -28,7 +28,6 @@ from omnia_infer.bootstrap.commands.base import USAGE, Command, Failure
 from omnia_infer.gateway.workers.base import SECRET_ENV
 
 if TYPE_CHECKING:
-    from omnia_infer.client.schemas.values import ModelRef
     from omnia_infer.core.contracts.gateway.messages import Welcome
     from omnia_infer.core.contracts.routing.source import RouteTableSource
     from omnia_infer.core.home import HomeLayout
@@ -148,12 +147,12 @@ class GatewayWorkerProcess:
         from omnia_infer.core.telemetry.merge import MetricFamilies
         from omnia_infer.gateway.api.policy import Lockout
         from omnia_infer.gateway.api.worker_app import GatewayWorkerApp, PathSplit
+        from omnia_infer.gateway.link.admission import EngineConnections, LineAdmission
         from omnia_infer.gateway.link.copies import LeasedQuotaSource
-        from omnia_infer.gateway.link.forwarder import BrokeredForwarder
         from omnia_infer.gateway.link.relay import SupervisorRelay
         from omnia_infer.gateway.link.resolver import TableResolver
         from omnia_infer.gateway.metrics import GatewayMetrics, GatewayProcessMetrics
-        from omnia_infer.gateway.pipeline.forwarding.sender import ReplicaSender
+        from omnia_infer.gateway.pipeline.dispatch import Dispatch
         from omnia_infer.gateway.pipeline.inference import InferenceService
         from omnia_infer.gateway.quota.gate import QuotaGate
         from omnia_infer.gateway.quota.metrics import TenantMetrics
@@ -171,18 +170,13 @@ class GatewayWorkerProcess:
             quota = QuotaGate(leases, gateway_id=self.worker_id)
             tenants = TenantMetrics(registry, quota)
             flushing = asyncio.ensure_future(quota.run())
-        sender = ReplicaSender(verify=self._verify(welcome.nodes_ca))
-        default_wait = QueueStore(self.home.config_file).load_wait_seconds()
-
-        def load_wait(ref: "ModelRef") -> float:
-            row = routes.routes(ref)
-            return row.limits.load_wait_seconds if row is not None \
-                and row.limits.load_wait_seconds else default_wait
-
-        forwarder = BrokeredForwarder(channel, routes, sender, ServingMetrics(registry),
-                                      load_wait_seconds=load_wait, on_admit=process.admitted)
-        inference = InferenceService(forwarder, TableResolver(routes, channel), gateway,
-                                     quota=quota, tenant_metrics=tenants)
+        connections = EngineConnections(verify=self._verify(welcome.nodes_ca))
+        admission = LineAdmission(
+            channel, routes, connections, on_admit=process.admitted,
+            default_wait_seconds=QueueStore(self.home.config_file).load_wait_seconds())
+        inference = InferenceService(Dispatch(admission), TableResolver(routes, channel), gateway,
+                                     ServingMetrics(registry), quota=quota,
+                                     tenant_metrics=tenants)
         hot = GatewayWorkerApp(inference, TokenStore(self.home.tokens_file), Lockout(), gateway,
                                version=version, tenancy=welcome.tenancy,
                                tenant_metrics=tenants).build()
@@ -233,7 +227,7 @@ class GatewayWorkerProcess:
             with contextlib.suppress(Exception):
                 listening.close()
             await relay.aclose()
-            await sender.aclose()
+            await connections.aclose()
             if quota is not None:
                 await self._last_report(quota)
             if leases is not None:

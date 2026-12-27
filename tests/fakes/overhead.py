@@ -1,24 +1,23 @@
 """The gateway's overhead rig (architecture §6.13): ``python -m tests.fakes.overhead``.
 
-It serves the gateway's ``/v1`` surface (the chat router, the inference service and the
-telemetry middleware, over a uvicorn socket) with one model whose replicas are ``omnia-infer
-fake-engine`` processes, then runs ``omnia-infer bench --baseline-url`` as a subprocess: the
-same plan straight to an engine, then through the gateway. It prints one JSON line: what the
-gateway adds (bench's ``overhead`` line, both summaries) and the gateway's CPU seconds per
-1000 requests (this process's ``time.process_time()`` over the gateway's run alone; bench is
-another process). With ``--replicas`` above 1 the pool has a routing profile, so every request
-is routed. The same file runs on 0.14 (its pools take a router) and on 0.15 (a profile), so
-the two can be compared on one machine. With ``--tenants N`` (0.16) tenancy is on: requests are
-spread over N tenants, round robin, each admitted through the in-process quota gate into fair
-waiting rooms. With ``--kv`` (0.17) the fake engines keep a prefix cache that publishes vLLM's
-KV events, relayed in process into the router's index, so every request with a full chunk of
-prompt (``--prompt-chars``) is tokenised by an engine first: the line adds that call's p50 and
-p99, and the rate at which KV events are keyed and applied to an index. With ``--kv-local``
-(0.19, D31) the gateway tokenises the prompts itself, in its tokenizer lanes, with the files in
+It serves the gateway's ``/v1`` surface (the chat router, the inference service and the telemetry
+middleware, over a uvicorn socket) with one model whose replicas are ``omnia-infer fake-engine``
+processes, then runs ``omnia-infer bench --baseline-url`` as a subprocess: the same plan straight
+to an engine, then through the gateway. It prints one JSON line: what the gateway adds (bench's
+``overhead`` line, both summaries) and the gateway's CPU seconds per 1000 requests (this process's
+``time.process_time()`` over the gateway's run alone; bench is another process). With
+``--replicas`` above 1 the pool has a routing profile, so every request is routed. To compare two
+versions, run each one's own rig, turn by turn. With ``--tenants N`` (0.16) tenancy is on:
+requests are spread over N tenants, round robin, each admitted through the in-process quota gate
+into fair waiting rooms. With ``--kv`` (0.17) the fake engines keep a prefix cache that publishes
+vLLM's KV events, relayed in process into the router's index, so every request with a full chunk
+of prompt (``--prompt-chars``) is tokenised by an engine first: the line adds that call's p50 and
+p99, and the rate at which KV events are keyed and applied to an index. With ``--kv-local`` (0.19,
+D31) the gateway tokenises the prompts itself, in its tokenizer lanes, with the files in
 ``--tokenizer-dir`` (else a synthetic byte-level tokenizer built for the run), and the engines
-tokenise with the same files: the line adds each lane round trip's p50 and p99, for a prompt
-found in the lane's PrefixStore (``hit``) and for one encoded (``miss``), and the lanes'
-answers by status. ``--bench-args`` passes more arguments to bench (its shared-prefix workload).
+tokenise with the same files: the line adds each lane round trip's p50 and p99, for a prompt found
+in the lane's PrefixStore (``hit``) and for one encoded (``miss``), and the lanes' answers by
+status. ``--bench-args`` passes more arguments to bench (its shared-prefix workload).
 """
 
 from __future__ import annotations
@@ -34,6 +33,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from tests.fakes.asking import service
 from tests.fakes.managers import local_manager
 from tests.fakes.runs import serves
 
@@ -108,7 +108,6 @@ async def run(args: argparse.Namespace) -> dict:
     from omnia_infer.gateway.api.openai.language.chat import ChatRouter
     from omnia_infer.gateway.api.telemetry import RouteLabel, TelemetryMiddleware
     from omnia_infer.gateway.metrics import GatewayMetrics
-    from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver
 
     model = "fake"
     ports = [_free_port() for _ in range(args.replicas)]
@@ -157,9 +156,7 @@ async def run(args: argparse.Namespace) -> dict:
             tenancy = {"quota": gate, "tenant_metrics": TenantMetrics(registry, gate)}
             telemetry = {"tenants": tenancy["tenant_metrics"]}
         app = FastAPI()
-        app.include_router(ChatRouter(_inference(InferenceService, manager,
-                                                 ModelResolver(installed), installed, gateway,
-                                                 tenancy)).router())
+        app.include_router(ChatRouter(service(manager, installed, gateway, **tenancy)).router())
         if args.tenants:
             app.add_middleware(_Tenants, count=args.tenants)
         app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app),
@@ -219,15 +216,6 @@ async def run(args: argparse.Namespace) -> dict:
         for engine in engines:
             engine.terminate()
             await engine.wait()
-
-
-def _inference(service, manager, resolver, installed, gateway, tenancy: dict):
-    """The inference service, built as this version's takes it: 0.18 resolves and ensures
-    through its resolver alone; up to 0.17 it took the installed models too."""
-    try:
-        return service(manager, resolver, gateway, **tenancy)
-    except TypeError:
-        return service(manager, resolver, installed, gateway, **tenancy)
 
 
 def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:

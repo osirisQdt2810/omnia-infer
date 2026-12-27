@@ -10,6 +10,7 @@ from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.model_manager import ModelManager, Occupancy
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.telemetry import MetricRegistry
+from tests.fakes.asking import to_model
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu, until
 
@@ -60,7 +61,7 @@ async def test_loaded_modes_and_seat_follow_what_runs(monkeypatch, tmp_path):
     assert manager.loaded_modes("qwen") == ()
     assert manager.seat_of(GPU) == ("", 0.0)
 
-    response, _worker = await manager.forward(GPU, "POST", "/v1/chat/completions", b"{}", {})
+    response, _worker = await to_model(manager, GPU, "POST", "/v1/chat/completions", b"{}", {})
 
     assert response == "qwen on nvidia:0"
     assert manager.loaded_modes("qwen") == ("gpu",)
@@ -76,7 +77,7 @@ async def test_stop_all_on_one_device_kind_leaves_the_other(monkeypatch, tmp_pat
     manager.register(CPU, "text", _pool("qwen", logs=tmp_path), "cpu", "llamacpp")
     manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
     for ref in (CPU, GPU):
-        await manager.forward(ref, "POST", "/x", b"{}", {})
+        await to_model(manager, ref, "POST", "/x", b"{}", {})
 
     assert await manager.stop_all("asked to stop", device="gpu") == ["qwen"]
     assert manager.loaded_modes("qwen") == ("cpu",)
@@ -90,7 +91,7 @@ async def test_occupancy_counts_each_pools_load(monkeypatch, tmp_path):
     manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
     assert manager.occupancy() == [Occupancy(CPU, 0, 0, 0, 0), Occupancy(GPU, 0, 0, 0, 0)]
 
-    sending = asyncio.create_task(manager.forward(GPU, "POST", "/x", b"{}", {}))
+    sending = asyncio.create_task(to_model(manager, GPU, "POST", "/x", b"{}", {}))
     await until(lambda: manager.occupancy()[1].in_flight == 1)
 
     assert manager.occupancy()[1] == Occupancy(GPU, 1, 0, 1, 0)
@@ -108,7 +109,7 @@ async def test_its_placements_and_pools_record_into_its_metrics(monkeypatch, tmp
     manager.register(GPU, "text", pool, "nvidia", "llamacpp")
     assert (pool.meter.model, pool.meter.mode) == ("qwen", "gpu")
 
-    await manager.forward(GPU, "POST", "/x", b"{}", {})
+    await to_model(manager, GPU, "POST", "/x", b"{}", {})
 
     assert metrics.placements.samples() == [({"probe": "nvidia", "step": "new_gpu"}, 1.0)]
     assert metrics.loads.samples() == [({"model": "qwen", "mode": "gpu", "outcome": "ok"}, 1.0)]
@@ -121,11 +122,10 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
                                                                                 tmp_path):
     handed = {}
 
-    async def forward(pool, place, method, path, body, headers, *, spare=None, flow=None):
+    async def admit(pool, place, spare, request, flow=None):
         handed[pool.model_id] = spare
-        return "ok", None
 
-    monkeypatch.setattr(ReplicaPool, "forward", forward)
+    monkeypatch.setattr(ReplicaPool, "admit", admit)
     manager = _manager()
     pools = {"cpu2": (ReplicaPool("cpu2", 0, launch_factory=lambda *a: None,
                                  max_replicas=2), CPU, "cpu"),
@@ -135,7 +135,7 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
                                  max_replicas=2), GPU, "nvidia")}
     for model_id, (pool, ref, probe) in pools.items():
         manager.register(ModelRef(model_id, ref.mode), "text", pool, probe, "vllm")
-        await manager.forward(ModelRef(model_id, ref.mode), "POST", "/x", b"{}", {})
+        await manager.admit(ModelRef(model_id, ref.mode))
     assert handed["cpu2"] is None and handed["gpu1"] is None and callable(handed["gpu2"])
 
 
@@ -145,7 +145,7 @@ async def test_status_rows_list_each_replica(monkeypatch, tmp_path):
     manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
     [row] = manager.status()
     assert row["replicas"] == []
-    await manager.forward(GPU, "POST", "/x", b"{}", {})
+    await to_model(manager, GPU, "POST", "/x", b"{}", {})
     [row] = manager.status()
     [replica] = row["replicas"]
     assert replica["device"] == "nvidia:0" and replica["running"] and replica["in_flight"] == 0

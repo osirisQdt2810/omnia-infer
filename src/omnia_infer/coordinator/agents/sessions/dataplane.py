@@ -37,17 +37,12 @@ class NodeTarget:
     def __init__(self, routes: NodeRoutes, client: httpx.AsyncClient, session: "AgentSession",
                  order: "LoadOrder") -> None:
         self.client = client
+        self.base_url = session.data_url.rstrip("/")
+        self.headers: Mapping[str, str] = {
+            "Authorization": f"Bearer {session.data_token}",
+            REPLICA_HEADER: f"{order.replica_id}/{order.generation}"}
         self._routes = routes
         self._node, self._epoch = session.node, session.epoch
-        self._base = session.data_url.rstrip("/")
-        self._headers = {"Authorization": f"Bearer {session.data_token}",
-                         REPLICA_HEADER: f"{order.replica_id}/{order.generation}"}
-
-    def url(self, path: str) -> str:
-        return self._base + path
-
-    def headers(self) -> Mapping[str, str]:
-        return self._headers
 
     def reached(self) -> None:
         self._routes.reached(self._node, self._epoch)

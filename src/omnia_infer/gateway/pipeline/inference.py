@@ -7,10 +7,7 @@
     ModelResolver     a request -> the model and mode it runs on (its ``model``, its mode
                       header), over this server's installed models
     VoiceDirectory    voices of a TTS model, from the catalog
-    Forwarder         what a request is forwarded through (the coordinator's ModelManager in
-                      process): the gateway never names the coordinator (L1)
-    ReplicaHandle     the replica a reply came from, as the relay tells it its stream ended
-    Forwarded         what a forwarded request came back with: the reply, its replica, and
+    Forwarded         what a forwarded request came back with: the reply, its place, and
                       (under tenancy, or after a precise route, for a stream) the tap that
                       charges what it used and pairs the predicted cached tokens with it
     InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a replica, with
@@ -37,8 +34,10 @@ from omnia_infer.gateway.quota.usage import Usage, UsageTap
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.admission.directory import ModelDirectory
-    from omnia_infer.core.contracts.admission.metering import RequestMeter
+    from omnia_infer.core.contracts.admission.grant import Grant
+    from omnia_infer.core.contracts.admission.metering import MeterSource
     from omnia_infer.gateway.metrics import GatewayMetrics
+    from omnia_infer.gateway.pipeline.dispatch import Dispatch
     from omnia_infer.gateway.quota.gate import QuotaGate
     from omnia_infer.gateway.quota.metrics import TenantMetrics
     from omnia_infer.library.catalog import ModelCatalog
@@ -164,49 +163,30 @@ class VoiceDirectory:
         return VoiceList(model=spec.id, voices=voices)
 
 
-class Forwarder(Protocol):
-    """Forwards one request to a replica of ``ref``, starting one first if none runs."""
-
-    async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
-                      headers: dict, *, flow: Optional[Flow] = None) -> tuple:
-        """``(response, replica)``: the replica a :class:`ReplicaHandle`; ``flow``: who it is
-        for (tenancy only)."""
-        ...
-
-
-class ReplicaHandle(Protocol):
-    """The replica a reply came from: what its cached tokens are recorded into, and how it is
-    told a streamed reply has ended."""
-
-    meter: "RequestMeter"
-
-    def finish_stream(self) -> None:
-        """A streamed reply from it has ended."""
-        ...
-
-
 @dataclasses.dataclass(frozen=True)
 class Forwarded:
-    """A forwarded request's reply and the replica it ran on (told once a streamed reply ends);
+    """A forwarded request's reply and the place it has (told once a streamed reply ends);
     under tenancy or after a precise route (D25), a streamed reply's :class:`UsageTap`, fed and
     closed by the relay."""
 
     response: Any
-    replica: ReplicaHandle
+    grant: "Grant"
     usage: Optional[UsageTap] = None
 
 
 class InferenceService:
-    def __init__(self, model_manager: Forwarder, resolver: RequestResolver,
-                metrics: "GatewayMetrics", *, quota: Optional["QuotaGate"] = None,
+    def __init__(self, dispatch: "Dispatch", resolver: RequestResolver,
+                metrics: "GatewayMetrics", meters: "MeterSource", *,
+                quota: Optional["QuotaGate"] = None,
                 tenant_metrics: Optional["TenantMetrics"] = None) -> None:
-        """``model_manager``: what requests are forwarded through (the coordinator in process,
-        or a gateway worker's broker link); ``resolver``: where their models are resolved.
+        """``dispatch``: what requests are forwarded through; ``resolver``: where their models are
+        resolved; ``meters``: each model's, for the cached tokens its replies report.
         ``quota``: tenancy's gate (``[tenants]``); None, every request goes straight on, as
         before tenancy."""
-        self.model_manager = model_manager
+        self.dispatch = dispatch
         self.resolver = resolver
         self.metrics = metrics
+        self.meters = meters
         self.quota = quota
         self.tenant_metrics = tenant_metrics
 
@@ -224,7 +204,7 @@ class InferenceService:
         by its tap, when the relay ends).
 
         Returns:
-            The reply and its replica (told once a streamed reply ends), with a streamed reply's
+            The reply and its place (told once a streamed reply ends), with a streamed reply's
             usage tap under tenancy.
 
         Raises:
@@ -255,24 +235,23 @@ class InferenceService:
         if self.quota is not None:
             return await self._admitted(kind, ref, call, context)
         try:
-            response, replica = await self.model_manager.forward(
+            response, grant = await self.dispatch.forward(
                 ref, call.method, call.path, call.body, self._forwarded(call.headers, context))
         except NotNow as refusal:
             failure = refusal.failure(ref)
             self.metrics.refused(ref, failure.code)
             raise failure from refusal
-        pairs = self._pairs(kind, replica, context)
+        pairs = self._pairs(kind, ref, context)
         if not pairs:
-            return Forwarded(response, replica)
+            return Forwarded(response, grant)
         if "text/event-stream" in response.headers.get("content-type", ""):
-            return Forwarded(response, replica, UsageTap(len(call.body), ends=pairs))
+            return Forwarded(response, grant, UsageTap(len(call.body), ends=pairs))
         usage = UsageTap.of_body(response.content, len(call.body))
         for pair in pairs:
             pair(usage)
-        return Forwarded(response, replica)
+        return Forwarded(response, grant)
 
-    @staticmethod
-    def _pairs(kind: str, replica: ReplicaHandle,
+    def _pairs(self, kind: str, ref: ModelRef,
                context: Optional[RequestContext]) -> list[Callable[[Usage], None]]:
         """What a precise route's prediction (D25) is paired with the reply's usage by: the
         predicted and the reported cached tokens counted together, when the engine reports
@@ -283,8 +262,8 @@ class InferenceService:
 
         def paired(usage: Usage) -> None:
             if usage.cached_tokens is not None and not usage.estimated:
-                replica.meter.cached_tokens(predicted, usage.cached_tokens,
-                                           usage.prompt_tokens)
+                self.meters.for_ref(ref).cached_tokens(predicted, usage.cached_tokens,
+                                                       usage.prompt_tokens)
 
         return [paired]
 
@@ -308,7 +287,7 @@ class InferenceService:
         handed_over = False
         try:
             try:
-                response, replica = await self.model_manager.forward(
+                response, grant = await self.dispatch.forward(
                     ref, call.method, call.path, call.body,
                     self._forwarded(call.headers, context), flow=flow)
             except NotNow as refusal:
@@ -319,10 +298,10 @@ class InferenceService:
                 self.metrics.refused(ref, failure.code)
                 raise failure from refusal
             streamed = "text/event-stream" in response.headers.get("content-type", "")
-            pairs = self._pairs(kind, replica, context)
+            pairs = self._pairs(kind, ref, context)
             if streamed and kind in _TOKEN_KINDS:
                 handed_over = True
-                return Forwarded(response, replica, UsageTap(len(call.body),
+                return Forwarded(response, grant, UsageTap(len(call.body),
                                                             ends=[admission.end, *pairs]))
             handed_over = True
             usage = (UsageTap.of_body(response.content, len(call.body))
@@ -330,7 +309,7 @@ class InferenceService:
             admission.end(usage)
             for pair in pairs if usage is not None else ():
                 pair(usage)
-            return Forwarded(response, replica)
+            return Forwarded(response, grant)
         finally:
             if not handed_over:
                 admission.end(None)

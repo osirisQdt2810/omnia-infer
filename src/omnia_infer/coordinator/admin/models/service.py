@@ -3,7 +3,7 @@ fetch, remove.
 
     CatalogLookup        the catalog, its offer and availability, and the model filter
     EngineInstallation   the engine installer, install record, model installer and version
-    SpeedCalibration     the calibration book, the speed estimator and the metrics (1.1)
+    SpeedCalibration     the calibration book, the speed estimator, and how a model is asked (1.1)
     ModelLibraryService  catalog x mode -> support/env/weights/disk/loaded/speed;
                          prepare/fetch/remove/calibrate -> Job
 
@@ -52,6 +52,7 @@ if TYPE_CHECKING:
     from omnia_infer.coordinator.metrics import CalibrationMetrics
     from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.models.installed import InstalledModels
+    from omnia_infer.core.contracts.admission.grant import Forward
     from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.library.catalog import ModelCatalog
@@ -88,10 +89,12 @@ class EngineInstallation:
 
 @dataclasses.dataclass(frozen=True)
 class SpeedCalibration:
-    """Where calibration writes what it measured, what it divides by, and what counts it."""
+    """Where calibration writes what it measured, what it divides by, how it asks a model, and
+    what counts it."""
 
     book: "CalibrationBook"
     estimator: "SpeedEstimator"
+    forward: "Forward"
     metrics: Optional["CalibrationMetrics"] = None
 
 
@@ -281,7 +284,8 @@ class ModelLibraryService:
         if self.calibration is None:
             return []
         return [CalibrateStep(engine, mode, env, self.installed_models, self.calibration.book,
-                              self.calibration.estimator, metrics=self.calibration.metrics,
+                              self.calibration.estimator, self.calibration.forward,
+                              metrics=self.calibration.metrics,
                               model_id=model_id, refresh=refresh)]
 
     def remove(self, model_id: str, env: "Environment", *, mode: Optional[str] = None,

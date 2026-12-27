@@ -17,10 +17,10 @@ def test_a_saturated_pool_answers_429_queue_full_with_retry_after(tmp_path, monk
     monkeypatch.setattr(container.installed_models, "resolve", lambda kind, model, mode: ref)
     monkeypatch.setattr(container.installed_models, "ensure", lambda ref: None)
 
-    async def forward(ref, method, path, body, headers):
+    async def admit(ask):
         raise Saturated("every replica of 'busy-model' has 8 or more requests waiting")
 
-    monkeypatch.setattr(container.model_manager, "forward", forward)
+    monkeypatch.setattr(container.model_manager.admission, "admit", admit)
     token = container.tokens.issue("saturation-check")
     with TestClient(ApiApp(container).build()) as client:
         response = client.post("/v1/chat/completions",

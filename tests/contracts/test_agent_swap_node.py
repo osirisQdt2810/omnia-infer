@@ -146,18 +146,17 @@ async def test_a_node_agent_keeps_the_protocol(coordinator, tmp_path):
         order, run = _place(coordinator, session, port)
         await asyncio.wait_for(run.ready(), START)
         target = run.target
-        response = await target.client.get(target.url("/v1/models"),
-                                           headers=dict(target.headers()))
+        models = target.base_url + "/v1/models"
+        response = await target.client.get(models, headers=dict(target.headers))
         node_models = HomeLayout(tmp_path / "node").model_cache
         assert response.status_code == 200
         assert response.json()["data"][0]["id"] == f"{node_models}{os.sep}m"
 
         # Its proxy takes only this epoch's data token, and says unsent for a run it lacks.
-        wrong = {**target.headers(), "Authorization": "Bearer not-the-token"}
-        assert (await target.client.get(target.url("/v1/models"),
-                                        headers=wrong)).status_code == 401
-        other = {**target.headers(), REPLICA_HEADER: "x#9/1"}
-        refused = await target.client.get(target.url("/v1/models"), headers=other)
+        wrong = {**target.headers, "Authorization": "Bearer not-the-token"}
+        assert (await target.client.get(models, headers=wrong)).status_code == 401
+        other = {**target.headers, REPLICA_HEADER: "x#9/1"}
+        refused = await target.client.get(models, headers=other)
         assert refused.status_code == 503 and refused.headers[UNSENT_HEADER] == "1"
 
         # Cut off for three leases: it unloads everything and keeps registering.

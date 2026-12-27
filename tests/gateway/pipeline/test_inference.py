@@ -27,10 +27,11 @@ from omnia_infer.core.failures import (
 )
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, UpstreamCall
+from omnia_infer.gateway.pipeline.inference import ModelResolver, UpstreamCall
 from tests.coordinator.models.test_installed import QWEN, _installed
+from tests.fakes.asking import over, service, to_model
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeRuns, fake_probe, gpu, until
+from tests.helpers import FakeRuns, Reply, fake_probe, gpu, until
 
 CHAT = "/v1/chat/completions"
 QWEN_BODY = b'{"model": "qwen3-1.7b-q4_k_m"}'
@@ -51,7 +52,7 @@ class OneModel:
 
 def _service(manager, installed, metrics=None):
     metrics = metrics or GatewayMetrics(MetricRegistry(), "test")
-    return InferenceService(manager, ModelResolver(installed), metrics)
+    return (over if isinstance(manager, Recording) else service)(manager, installed, metrics)
 
 
 def _one_gpu_model(manager, pool, model_id="qwen"):
@@ -219,45 +220,28 @@ async def test_turned_off_a_shared_card_is_used_as_before(tmp_path):
     manager.register(ref, "text", ReplicaPool("qwen", 15000,
                                              launch_factory=launch_factory), "nvidia", "vllm")
     with pytest.raises(Placed):
-        await manager.forward(ref, "POST", CHAT, b"{}", {})
+        await to_model(manager, ref, "POST", CHAT, b"{}", {})
     assert [d.id for d in placed] == ["nvidia:1"]
 
 
-async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(tmp_path):
+async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(monkeypatch):
     """Exclusive placement decides where a model STARTS: one already running is left alone,
     and never refused per request."""
-    from omnia_infer.coordinator.replicas.request_queue import RequestQueue
-
-    class RunningReplica:
-        running = True
-        starting = False
-        retiring = False
-        streams = 0
-        replica_id = "qwen#1"
-        generation = 1
-        device = None
-
-        def address(self):
-            return "http://127.0.0.1:1", False
-
-        async def send(self, method, path, body, headers):
-            return "answered"
-
+    fakes = FakeRuns(monkeypatch)
     manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
     pool = ReplicaPool("qwen", 15000,
                       launch_factory=lambda port, device, offload: None)
-    pool._replicas.append(RunningReplica())
-    pool._queues.append(RequestQueue(max_concurrency=1))
+    await pool._new_replica()[0].load(fakes.host, gpu(0))
     ref = ModelRef("qwen", Mode.GPU)
     manager.register(ref, "text", pool, "nvidia", "vllm")
 
-    response, _replica = await manager.forward(ref, "POST", CHAT, b"{}", {})
+    response, _replica = await to_model(manager, ref, "POST", CHAT, b"{}", {})
 
-    assert response == "answered"
+    assert response == "qwen on nvidia:0"
 
 
 class Recording:
-    """``ModelManager.forward`` as the service calls it: the headers it was handed."""
+    """The dispatch as the service calls it: the headers it was handed."""
 
     def __init__(self, error=None):
         self.headers = None
@@ -267,7 +251,7 @@ class Recording:
         self.headers = headers
         if self.error is not None:
             raise self.error
-        return "answered", None
+        return Reply("answered"), None
 
 
 GPU_QWEN = ModelRef("qwen", Mode.GPU)

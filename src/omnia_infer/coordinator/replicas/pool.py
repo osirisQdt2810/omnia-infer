@@ -1,4 +1,5 @@
-"""``ReplicaPool``: 1..N replicas of one model in one mode; dispatches to one of them.
+"""``ReplicaPool``: 1..N replicas of one model in one mode; gives each request a place in one of
+them (:meth:`ReplicaPool.admit`). Who asked sends the request, and settles the grant.
 
 A replica starts when a request needs it, on the seat ``Placement`` finds; every request
 arriving while it starts waits for that one start. A request goes to the replica its
@@ -15,44 +16,38 @@ request starts it again; a spare still waiting for its seat is given up.
 
 With agent processes a replica can also end because its agent was lost: the pool starts it
 again at once (:meth:`ReplicaPool.revive`), and with ``resend_unsent`` a request that had not
-reached an engine (never one begun) is sent again until ``load_wait_seconds``. A replica whose
+reached an engine (never one begun) may ask for a place again. A replica whose
 agent drains (1.0) retires (:meth:`ReplicaPool.retire`): listed DRAINING, never chosen, one more
 started elsewhere, and unloaded once idle.
 
-With ``fair_queues`` (tenancy, D23) every replica's room orders requests across tenants (each
-request's ``Flow`` passed down from :meth:`ReplicaPool.forward`); the router sets aside a room
-full for that request, so D17 holds per request; a streamed reply keeps its slot to its end.
+With ``fair_queues`` (tenancy, D23) every replica's room orders requests across tenants (by each
+request's ``Flow``); the router sets aside a room full for that request, so D17 holds per request;
+a streamed reply keeps its slot to its end.
 
 Where its replicas' engines stream their KV events (vLLM, D25), a request with a full chunk of
 prompt is first keyed (:meth:`ReplicaPool.keyed`: this process's tokenizer lanes, D31, else the
-least-loaded replica's engine, D26), so the router reads the engines' index; the predicted
-cached tokens are noted on the request's context for the reply's reported ones.
+least-loaded replica's engine, D26), so the router reads the engines' index, and the grant says
+the cached tokens it predicts.
 
-A request is admitted (:meth:`ReplicaPool.admitted`) and sent in two steps: ``forward`` does both;
-a gateway worker process (0.18) is admitted here by the broker and sends itself.
-
-Holds: ``Unsent``, ``Admission``, ``ReplicaPool``.
+Holds: ``Unsent``, ``ReplicaPool``.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import dataclasses
 import logging
 import math
 import time
-from typing import TYPE_CHECKING, AsyncIterator, Awaitable, Callable, ClassVar, Mapping, Optional
-
-import httpx
+from typing import TYPE_CHECKING, Awaitable, Callable, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import RefMeter
+from omnia_infer.coordinator.replicas.grant import PoolGrant
 from omnia_infer.coordinator.replicas.replica import CurrentRun, Replica
-from omnia_infer.coordinator.replicas.request_queue import RequestQueue, Slot
+from omnia_infer.coordinator.replicas.request_queue import RequestQueue
 from omnia_infer.core.contracts.admission.flow import Flow
-from omnia_infer.core.contracts.admission.refusals import LoadTimeout
-from omnia_infer.core.contracts.agent.node import AgentLost, NotForwarded
+from omnia_infer.core.contracts.agent.node import AgentLost
 from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,
@@ -61,7 +56,6 @@ from omnia_infer.core.contracts.routing.routes import (
     RouteReplica,
     RouteState,
 )
-from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.router.chooser import ReplicaCount, RouteChooser
 from omnia_infer.router.prompts.engine import TokenizeCall
 from omnia_infer.router.prompts.keyer import PromptKeyer
@@ -78,28 +72,10 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 #: What finds a replica a seat: placement's own ``place()``, or ``place_spare()``.
 Place = Callable[[], Awaitable["Seat"]]
-#: A request's connection to its engine failed before a byte reached it, or its node's proxy
-#: says nothing reached the engine: safe to send again.
-_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, NotForwarded)
 
 
 class Unsent(Exception):
-    """A request that never reached an engine, and why: it may be sent again."""
-
-
-@dataclasses.dataclass(frozen=True)
-class Admission:
-    """One request admitted to a replica: the replica, its room, the slot it holds there (a
-    fair room's; None in a FIFO one), the cached tokens the route predicted (a precise route;
-    else None), whether a try that never reaches the engine may be sent again, and the
-    replica's run as the router keys it (``<replica id>/<generation>``)."""
-
-    replica: Replica
-    queue: RequestQueue
-    slot: Optional[Slot]
-    predicted: Optional[int]
-    resend_unsent: bool = False
-    key: str = ""
+    """A request whose replica was lost before it had a place there, and why: it may ask again."""
 
 
 class ReplicaPool:
@@ -107,8 +83,6 @@ class ReplicaPool:
     load_wait_seconds: float = 300.0
     #: Seconds every running replica must stay full before another one starts.
     scale_out_after_seconds: float = 10.0
-    #: The pause before a request that was not sent is sent again.
-    resend_pause_seconds: ClassVar[float] = 0.1
 
     def __init__(self, model_id: str, required_mib: int, *,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
@@ -248,20 +222,20 @@ class ReplicaPool:
             if not (replica.running or replica.starting):
                 continue
             device = replica.device
-            base_url, proxied = replica.address()
+            target = replica.target
             load = loads.get(replica.replica_id)
             launch = getattr(replica, "launch_spec", None)  # a test's stand-in may have none
             kv = launch.kv_events if launch is not None else None
             replicas.append(RouteReplica(
-                self._key(replica),
+                self.run_key(replica),
                 RouteState.STARTING if replica.starting else
                 RouteState.DRAINING if replica.retiring else RouteState.READY,
                 device.node if device is not None else "",
                 device.id if device is not None else "",
-                device.backend if device is not None else "", base_url, proxied,
+                device.backend if device is not None else "", target.base_url, target.proxied,
                 ReplicaGauges(load.requests_running, load.requests_waiting, load.kv_usage)
                 if load is not None else None,
-                self.chooser.memory.kv.stream(self._key(replica)) or 0,
+                self.chooser.memory.kv.stream(self.run_key(replica)) or 0,
                 kv.tokenize_path if kv is not None else ""))
         queue = self._queues[0] if self._queues else RequestQueue(self.max_concurrency)
         return ModelRoutes(ref.id, ref.mode.value, kind, engine, self.max_replicas,
@@ -289,7 +263,7 @@ class ReplicaPool:
         once the replicas have stayed full; ``flow``: who it is for (tenancy).
 
         Raises:
-            QueueFull, LoadTimeout, Saturated: as :meth:`forward`.
+            QueueFull, LoadTimeout, Saturated: as :meth:`admit`.
         """
         replica, queue, _predicted = await self._choose(place, spare, request, flow)
         return replica, queue
@@ -316,15 +290,15 @@ class ReplicaPool:
             else:
                 self._saturated_since = None
             routes = self._routes()
-            counts = {self._key(r): ReplicaCount(load, q.waiting, q.full_for(flow))
+            counts = {self.run_key(r): ReplicaCount(load, q.waiting, q.full_for(flow))
                       for (r, q), load in zip(running, loads, strict=True)}
-            self.chooser.memory.kv.retain({self._key(r) for r in self._replicas
+            self.chooser.memory.kv.retain({self.run_key(r) for r in self._replicas
                                            if r.running or r.starting})
             # It has waited at its door already: a drain begun since holds the next request.
             key = self.chooser.choose(dataclasses.replace(routes, draining=False), counts,
                                       request or RouteRequest(), self.meter)
             if key is not None:
-                replica, queue = next(pair for pair in running if self._key(pair[0]) == key)
+                replica, queue = next(pair for pair in running if self.run_key(pair[0]) == key)
                 return replica, queue, self._predicted(request)
         replica, queue = (next((p for p in pairs if p[0].starting and not p[0].retiring), None)
                          or next((p for p in pairs if not p[0].running), None)
@@ -352,15 +326,7 @@ class ReplicaPool:
         return router.last_predicted_tokens
 
     @staticmethod
-    def _note_prefix(admission: Admission, request: Optional[RouteRequest]) -> None:
-        """The request's predicted cached tokens beside its prompt's (a precise route), for
-        the reply's reported ones."""
-        context = RequestContext.current()
-        if context is not None and request is not None and admission.predicted is not None:
-            context.note_prefix(admission.predicted, request.prompt_tokens)
-
-    @staticmethod
-    def _key(replica: Replica) -> str:
+    def run_key(replica: Replica) -> str:
         """One run of ``replica``, as the router remembers it: a restarted replica inherits
         nothing."""
         return f"{replica.replica_id}/{replica.generation}"
@@ -400,36 +366,18 @@ class ReplicaPool:
             _LOG.info("[%s] no second replica: %s", self.model_id, error)
         self.changed()
 
-    async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
-                      *, spare: Optional[Place] = None, flow: Optional[Flow] = None) -> tuple:
-        """One request: admitted through the replica's queue and forwarded (its body read only
-        when its row has a profile and a replica runs). Returns ``(response, replica)``: the
-        caller tells ``replica`` once a streamed reply ends. With :attr:`resend_unsent`, one
-        that never reached an engine is sent again until :attr:`load_wait_seconds`.
-
-        Raises:
-            QueueFull: every room is full, or its wait for a slot timed out (``Displaced``).
-            LoadTimeout: it did not start, or could not take the request, in time.
-            Saturated: its profile refuses a saturated pool (``saturation = "enforce"``).
-        """
-        try:
-            routes = self._routes()
-            request = await self.keyed(
-                self.chooser.read(body, headers)
-                if RouteChooser.reads_body(routes) and self.running() else None, path, body)
-            if not self.resend_unsent:
-                return await self._attempt(place, spare, request, method, path, body, headers,
-                                           flow)
-            return await self._resending(place, spare, request, method, path, body, headers,
-                                         flow)
-        finally:
-            self.changed()
+    def read(self, body: bytes, headers: Mapping[str, str]) -> Optional[RouteRequest]:
+        """What the router reads of a request; None where it reads none: no replica runs, or its
+        row has no profile."""
+        if not self.running() or not RouteChooser.reads_body(self._routes()):
+            return None
+        return self.chooser.read(body, headers)
 
     async def keyed(self, request: Optional[RouteRequest], path: str,
                     body: bytes) -> Optional[RouteRequest]:
         """``request`` with its block keys (D25) through :attr:`prompts`, while its running
         replicas' KV streams agree on a block size and it has a full chunk (or token ids); else
-        as it was. ``forward`` and the broker (a gateway worker's ``Admit``) key here."""
+        as it was: the one place a prompt is keyed (``PoolAdmission``)."""
         if request is None or not self.chooser.memory.kv.any_live() or not (
                 request.chunks or TokenizeCall.given_tokens(path, body) is not None):
             return request
@@ -437,7 +385,7 @@ class ReplicaPool:
                  if r.running and not r.starting and not r.retiring and r.launch_spec is not None
                  and r.launch_spec.kv_events is not None
                  and r.launch_spec.kv_events.tokenize_path]
-        size = self.chooser.memory.kv.block_tokens([self._key(r) for r, _q in pairs])
+        size = self.chooser.memory.kv.block_tokens([self.run_key(r) for r, _q in pairs])
         if not pairs or size is None:
             return request
         replica, _queue = min(pairs, key=lambda pair: self._load(*pair))
@@ -447,67 +395,35 @@ class ReplicaPool:
                                         source=replica.launch_spec.kv_events,
                                         block_tokens=size, meter=self.meter)
 
-    @contextlib.asynccontextmanager
-    async def admitted(self, place: Place, spare: Optional[Place],
-                       request: Optional[RouteRequest],
-                       flow: Optional[Flow] = None) -> AsyncIterator[Admission]:
-        """One request admitted: its replica chosen (:meth:`pick`) and a slot taken in its
-        room, held while the context lasts.
+    async def admit(self, place: Place, spare: Optional[Place], request: Optional[RouteRequest],
+                    flow: Optional[Flow] = None) -> PoolGrant:
+        """One request admitted: its replica chosen (:meth:`pick`) and a slot taken in its room,
+        held until the grant is settled.
 
         Raises:
-            QueueFull, Displaced, LoadTimeout, Saturated: as :meth:`forward`.
+            QueueFull: every room is full, or its wait for a slot timed out (``Displaced``).
+            LoadTimeout: no replica started in time.
+            Saturated: its profile refuses a saturated pool (``saturation = "enforce"``).
             Unsent: (``resend_unsent``) its agent was lost, or its replica ended while it
                 waited.
         """
         try:
             replica, queue, predicted = await self._choose(place, spare, request, flow)
+            began = time.perf_counter()
+            await queue.take_slot(flow)
+            self.meter.waited("slot", time.perf_counter() - began)
+            if self.resend_unsent and not replica.running:
+                queue.free_slot()
+                raise Unsent(f"{replica.replica_id} ended while the request waited")
+            return PoolGrant(self, replica, queue, predicted)
         except AgentLost as exc:
+            self.changed()
             if self.resend_unsent:
                 raise Unsent(str(exc)) from exc
             raise
-        began = time.perf_counter()
-        async with queue.admit(flow) as slot:
-            self.meter.waited("slot", time.perf_counter() - began)
-            if self.resend_unsent and not replica.running:
-                raise Unsent(f"{replica.replica_id} ended while the request waited")
-            yield Admission(replica, queue, slot, predicted, self.resend_unsent,
-                            self._key(replica))
-
-    async def _attempt(self, place: Place, spare: Optional[Place],
-                       request: Optional[RouteRequest], method: str, path: str, body: bytes,
-                       headers: dict, flow: Optional[Flow] = None) -> tuple:
-        """One try: admitted (:meth:`admitted`), then sent. With :attr:`resend_unsent`, a try
-        that never reached an engine raises ``Unsent``."""
-        async with self.admitted(place, spare, request, flow) as admission:
-            self._note_prefix(admission, request)
-            replica = admission.replica
-            try:
-                response = await replica.send(method, path, body, headers)
-            except _NOT_SENT as exc:
-                if self.resend_unsent:
-                    raise Unsent(f"{replica.replica_id} refused it: {exc!r}") from exc
-                raise
-            if admission.slot is not None and "text/event-stream" in getattr(
-                    response, "headers", {}).get("content-type", ""):
-                admission.slot.keep()  # a fair room: the stream holds the slot until it ends
-        return response, replica
-
-    async def _resending(self, place: Place, spare: Optional[Place],
-                         request: Optional[RouteRequest], method: str, path: str, body: bytes,
-                         headers: dict, flow: Optional[Flow] = None) -> tuple:
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.load_wait_seconds
-        while True:
-            try:
-                return await self._attempt(place, spare, request, method, path, body, headers,
-                                           flow)
-            except Unsent as exc:
-                if loop.time() + self.resend_pause_seconds >= deadline:
-                    raise LoadTimeout(f"{self.model_id!r} could not take the request within "
-                                      f"{self.load_wait_seconds:.0f}s: {exc}") from exc
-                _LOG.info("[%s] a request that was not sent is sent again: %s",
-                          self.model_id, exc)
-                await asyncio.sleep(self.resend_pause_seconds)
+        except BaseException:
+            self.changed()
+            raise
 
     # --- replicas whose agent drains (1.0) ------------------------------------------------------
     def retire(self, devices: frozenset[str], spare: Optional[Place]) -> int:

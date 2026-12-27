@@ -66,7 +66,7 @@ async def test_a_row_is_live_and_shows_a_death_at_once(tmp_path, fakes):
     assert (row.model, row.mode, row.kind, row.engine, row.max_replicas) == ("m", "gpu", "text",
                                                                            "vllm", 2)
     pool.replicas[0]._run.code = -9
-    assert [r.key for r in publisher.routes(REF).replicas] == [pool._key(pool.replicas[1])]
+    assert [r.key for r in publisher.routes(REF).replicas] == [pool.run_key(pool.replicas[1])]
     assert publisher.routes(ModelRef("m", Mode.CPU)) is None
 
 

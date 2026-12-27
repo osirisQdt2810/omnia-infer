@@ -10,6 +10,7 @@ import pytest
 
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
+from tests.coordinator.replicas.in_slot import in_slot
 
 
 async def test_requests_against_a_one_slot_queue_serialize():
@@ -17,7 +18,7 @@ async def test_requests_against_a_one_slot_queue_serialize():
     order = []
 
     async def one(name):
-        async with queue.admit():
+        async with in_slot(queue):
             order.append(f"{name}-start")
             await asyncio.sleep(0.01)
             order.append(f"{name}-end")
@@ -35,13 +36,13 @@ async def test_two_models_cpu_and_gpu_run_in_parallel_different_queues():
     order = []
 
     async def cpu():
-        async with cpu_queue.admit():
+        async with in_slot(cpu_queue):
             order.append("cpu-start")
             await asyncio.sleep(0.02)
             order.append("cpu-end")
 
     async def gpu():
-        async with gpu_queue.admit():
+        async with in_slot(gpu_queue):
             order.append("gpu-start")
             await asyncio.sleep(0.02)
             order.append("gpu-end")
@@ -57,11 +58,11 @@ async def test_request_past_depth_plus_concurrency_gets_queue_full():
     release = asyncio.Event()
 
     async def holder():
-        async with queue.admit():
+        async with in_slot(queue):
             await release.wait()
 
     async def waiter():
-        async with queue.admit():
+        async with in_slot(queue):
             pass
 
     held = asyncio.create_task(holder())
@@ -70,7 +71,7 @@ async def test_request_past_depth_plus_concurrency_gets_queue_full():
     await asyncio.sleep(0.01)  # let them all reach the waiting room
 
     with pytest.raises(QueueFull, match="full"):
-        async with queue.admit():
+        async with in_slot(queue):
             pass
 
     release.set()
@@ -87,7 +88,7 @@ async def test_a_burst_on_free_slots_takes_them_and_never_waits():
     waited = []
 
     async def one():
-        async with queue.admit():
+        async with in_slot(queue):
             waited.append(queue.waiting)
             await release.wait()
 
@@ -103,13 +104,13 @@ async def test_a_timed_out_wait_raises_queue_full():
     release = asyncio.Event()
 
     async def holder():
-        async with queue.admit():
+        async with in_slot(queue):
             await release.wait()
 
     held = asyncio.create_task(holder())
     await asyncio.sleep(0.01)
     with pytest.raises(QueueFull, match="timed out"):
-        async with queue.admit():
+        async with in_slot(queue):
             pass
     release.set()
     await held
@@ -121,7 +122,7 @@ async def test_waiting_for_a_start_counts_toward_the_depth():
     waiting = asyncio.create_task(queue.wait_for_start(started.wait(), 5.0))
     await asyncio.sleep(0.01)
     with pytest.raises(QueueFull):
-        async with queue.admit():
+        async with in_slot(queue):
             pass
     assert queue.awaiting_start == 1 and queue.waiting == 0
     started.set()
@@ -132,7 +133,7 @@ async def test_a_start_longer_than_the_timeout_is_a_load_timeout():
     queue = RequestQueue()
     with pytest.raises(LoadTimeout, match="not loaded within"):
         await queue.wait_for_start(asyncio.Event().wait(), 0.02)
-    async with queue.admit():  # its place in the room is given back
+    async with in_slot(queue):  # its place in the room is given back
         pass
 
 

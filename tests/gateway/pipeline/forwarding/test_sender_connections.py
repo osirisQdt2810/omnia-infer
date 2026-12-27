@@ -1,7 +1,7 @@
 """An engine that ends its connection after a streamed reply although it promised to keep it
 (``ClosingEngine``, llama-server): no request is lost on such a connection, whoever sends it: the
-one process (``Replica.send``), a gateway worker (``ReplicaSender``), or a node's proxy. And one
-that such an engine did read is never sent to it again, answered or not."""
+one process, a gateway worker, or a node's proxy. And one that such an engine did read is never sent
+to it again, answered or not."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from omnia_infer.coordinator.replicas.replica import Replica
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.protocol import REPLICA_HEADER, UNSENT_HEADER
 from omnia_infer.core.contracts.gateway.messages import Admitted
+from omnia_infer.gateway.link.admission import EngineConnections
 from omnia_infer.gateway.pipeline.forwarding.sender import ReplicaSender
 from tests.fakes.closing_engine import ClosingEngine
 from tests.fakes.runs import serves
@@ -33,38 +34,29 @@ class OneProcess:
         serves(self.replica, engine.port)
 
     async def send(self, body):
-        return await self.replica.send("POST", PATH, body, {})
+        return await ReplicaSender.send(self.replica.target, "m", "POST", PATH, body, {})
 
 
 class GatewayWorker:
-    """A gateway worker, told by the grant."""
+    """A gateway worker: what the supervisor's grant says of the way."""
 
     def __init__(self, engine, keeps_connections=False):
-        self.grant = OneProcess(engine, keeps_connections).replica
-        self.sender = ReplicaSender()
+        there = OneProcess(engine, keeps_connections).replica.target
+        self.target = EngineConnections().target(Admitted(
+            1, 2, "m#1/1", there.base_url, there.proxied, there.headers))
 
     async def send(self, body):
-        url, proxied = self.grant.address()
-        admitted = Admitted(1, 2, "m#1/1", url, proxied, self.grant.route_headers())
-        return await self.sender.send(admitted, "m", "POST", PATH, body, {})
+        return await ReplicaSender.send(self.target, "m", "POST", PATH, body, {})
 
 
-class Target:
+class Door:
     """A node's proxy, as a run on it is reached."""
+
+    base_url = "http://node"
+    headers = {"Authorization": "Bearer data", REPLICA_HEADER: "m#1/1"}
 
     def __init__(self, client):
         self.client = client
-
-    def url(self, path):
-        return f"http://node{path}"
-
-    def headers(self):
-        return {"Authorization": "Bearer data", REPLICA_HEADER: "m#1/1"}
-
-    def reached(self):
-        pass
-
-    unreachable = reached
 
 
 class AnotherMachine:
@@ -74,10 +66,10 @@ class AnotherMachine:
         book = ReplicaBook(lambda order, launch: FakeRunning(engine.port))
         book.adopt(LoadOrder("m#1", gpu(0), generation=1), None)
         proxy = ReplicaProxy(book, lambda: "data")
-        self.sender = OneProcess(engine, keeps_connections)
-        self.sender.replica._run.target = Target(
+        there = OneProcess(engine, keeps_connections)
+        there.replica._run.target = Door(
             httpx.AsyncClient(transport=httpx.ASGITransport(proxy)))
-        self.send = self.sender.send
+        self.send = there.send
 
 
 class FakeRunning:

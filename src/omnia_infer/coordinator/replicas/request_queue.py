@@ -15,16 +15,13 @@ first come, and a request arriving at a full room may take the place of one a
 (:meth:`RequestQueue.end_stream`), not only until its headers: the room's order then governs
 when a stream may start on the engine. Without ``fair`` the room is exactly the FIFO it always
 was.
-
-Holds: ``Slot``, ``RequestQueue``.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import dataclasses
-from typing import AsyncIterator, Awaitable, Optional
+from typing import Awaitable, Optional
 
 from omnia_infer.coordinator.replicas.fairness import FairOrder, FairShare, Place, Ticket
 from omnia_infer.core.contracts.admission.flow import Flow
@@ -32,17 +29,6 @@ from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout
 
 #: A request that names no tenant in a fair room.
 _ANONYMOUS = Flow("")
-
-
-class Slot:
-    """A fair room's slot, held by one admitted request: :meth:`keep` passes it to the
-    request's stream, which frees it when it ends (``RequestQueue.end_stream``)."""
-
-    def __init__(self) -> None:
-        self.kept = False
-
-    def keep(self) -> None:
-        self.kept = True
 
 
 @dataclasses.dataclass(eq=False)
@@ -116,19 +102,17 @@ class RequestQueue:
             if self.full:
                 raise QueueFull("the queue is full; try again shortly")
 
-    @contextlib.asynccontextmanager
-    async def admit(self, flow: Optional[Flow] = None) -> AsyncIterator[Optional[Slot]]:
-        """One request's slot: counted in flight for its life. FIFO over the semaphore (asyncio's
-        own ``Semaphore`` already wakes waiters in the order they asked); in a fair room, in
-        ``flow``'s fair turn, yielding its :class:`Slot` (None in a FIFO room).
+    async def take_slot(self, flow: Optional[Flow] = None) -> None:
+        """One request's slot, counted in flight until :meth:`free_slot`. FIFO over the semaphore
+        (asyncio's own ``Semaphore`` already wakes waiters in the order they asked); in a fair
+        room, in ``flow``'s fair turn.
 
         Raises:
             QueueFull: the waiting room is full, or the wait timed out.
             Displaced: (fair) its place went to another tenant's request.
         """
         if self.fair:
-            async with self._fair_admit(flow or _ANONYMOUS) as slot:
-                yield slot
+            await self._take_fair_slot(flow or _ANONYMOUS)
             return
         await self._enter()
         if not self._semaphore.locked():
@@ -147,11 +131,18 @@ class RequestQueue:
             finally:
                 self._waiting -= 1
         self._in_flight += 1
-        try:
-            yield
-        finally:
+
+    def free_slot(self, *, streaming: bool = False) -> None:
+        """The request's send is over. In a fair room a ``streaming`` reply holds the slot until
+        it ends (:meth:`end_stream`)."""
+        if not self.fair:
             self._in_flight -= 1
             self._semaphore.release()
+        elif streaming:
+            self._in_flight -= 1
+            self._streams += 1
+        else:
+            self._release()
 
     async def wait_for_start(self, started: Awaitable[object], timeout: float, *,
                              held: bool = False, flow: Optional[Flow] = None) -> None:
@@ -220,8 +211,7 @@ class RequestQueue:
         else:
             self._held += step
 
-    @contextlib.asynccontextmanager
-    async def _fair_admit(self, flow: Flow) -> AsyncIterator[Slot]:
+    async def _take_fair_slot(self, flow: Flow) -> None:
         if self._free > 0 and not self._order:
             # A free slot and nobody waiting: taken at once, its tag still charged.
             self._order.arrive(flow)
@@ -230,15 +220,6 @@ class RequestQueue:
             self._in_flight += 1
         else:
             await self._wait_for_slot(flow)
-        slot = Slot()
-        try:
-            yield slot
-        finally:
-            if slot.kept:
-                self._in_flight -= 1
-                self._streams += 1
-            else:
-                self._release()
 
     def end_stream(self) -> None:
         """A stream that kept its slot has ended: the slot goes to the next request in fair

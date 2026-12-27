@@ -5,14 +5,14 @@ import (
 	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/router"
 )
 
-// dropHeaders never reach an engine (ForwardedRequest.DROP_HEADERS): hop-by-hop ones, the
+// dropHeaders never reach an engine (ReplicaSender.DROP_HEADERS): hop-by-hop ones, the
 // inbound framing, the caller's credentials and the mode header.
 var dropHeaders = map[string]bool{"content-length": true, "host": true, "connection": true,
 	"keep-alive": true, "proxy-authenticate": true, "proxy-authorization": true, "te": true,
 	"trailer": true, "transfer-encoding": true, "upgrade": true, "authorization": true,
 	"cookie": true, "x-api-key": true, "x-omnia-mode": true}
 
-// Body is ForwardedRequest.body: the request's model set to the replica's own, the
+// Body is ReplicaSender.body: the request's model set to the replica's own, the
 // body written as json.dumps writes it; anything but a JSON object sent as it came.
 func Body(body []byte, parsed *pyjson.Value, model string) []byte {
 	if model == "" || !router.Sniff(body) {

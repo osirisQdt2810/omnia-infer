@@ -23,15 +23,11 @@ from omnia_infer.core.failures import (
 from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.inference import (
-    Forwarded,
-    InferenceService,
-    ModelResolver,
-    UpstreamCall,
-)
+from omnia_infer.gateway.pipeline.inference import Forwarded, UpstreamCall
 from omnia_infer.gateway.quota.gate import QuotaGate
 from omnia_infer.gateway.quota.metrics import TenantMetrics
 from omnia_infer.gateway.quota.usage import UsageTap
+from tests.fakes.asking import over
 from tests.gateway.pipeline.test_inference import OneModel
 
 REF = ModelRef("qwen3", Mode.GPU)
@@ -57,7 +53,7 @@ class Forwarder:
         self.calls.append(kwargs)
         if self.raises is not None:
             raise self.raises
-        return self.reply, "worker"
+        return self.reply, "its place"
 
 
 def _service(forwarder, policy=None, quota=True):
@@ -66,9 +62,8 @@ def _service(forwarder, policy=None, quota=True):
     ledger = QuotaLedger(TenancySettings(TenantPolicy(), {"team-a": policy}))
     gate = QuotaGate(ledger) if quota else None
     tenants = TenantMetrics(registry, gate) if gate is not None else None
-    service = InferenceService(forwarder, ModelResolver(OneModel(REF)),
-                               GatewayMetrics(registry, "t"), quota=gate,
-                               tenant_metrics=tenants)
+    service = over(forwarder, OneModel(REF), GatewayMetrics(registry, "t"), quota=gate,
+                   tenant_metrics=tenants)
     return service, ledger, gate, registry
 
 
@@ -84,7 +79,7 @@ async def test_without_a_gate_it_is_today_s_path(tenant):
     forwarder = Forwarder()
     service, *_ = _service(forwarder, quota=False)
     forwarded = await service.call("text", CHAT)
-    assert forwarded == Forwarded(forwarder.reply, "worker")
+    assert forwarded == Forwarded(forwarder.reply, "its place")
     assert forwarder.calls == [{}]
 
 

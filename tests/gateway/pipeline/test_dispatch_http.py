@@ -1,13 +1,12 @@
 """A real HTTP request through the gateway proxy to a real replica process — the bug every mock
-missed: ``Replica.send()`` forwarded the inbound ``Content-Length``, ``Host`` and ``Connection``
-headers verbatim, so a body ``Replica._rewritten()`` grew (adding ``"model"``) reached the real
+missed: ``ReplicaSender`` forwarded the inbound ``Content-Length``, ``Host`` and ``Connection``
+headers verbatim, so a body ``ReplicaSender.body`` grew (adding ``"model"``) reached the real
 replica under a now-stale, too-small ``Content-Length`` — exactly what broke every ``/v1/*`` call
 on a real deployment.
 
 The replica here is a REAL stdlib ``http.server`` in a background thread (a real socket, a real
 ``httpx`` client, no mocks of either), reached through the actual FastAPI routers
-(``ChatRouter``, ``SpeechRouter``) a real request hits — ``ModelManager.forward`` ->
-``ReplicaPool.forward`` -> ``Replica.send()``, unchanged.
+(``ChatRouter``, ``SpeechRouter``) a real request hits.
 """
 
 from __future__ import annotations
@@ -31,7 +30,7 @@ from omnia_infer.gateway.api.openai.audio.speech import SpeechRouter
 from omnia_infer.gateway.api.openai.audio.transcription import TranscriptionRouter
 from omnia_infer.gateway.api.openai.language.chat import ChatRouter
 from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver
+from tests.fakes.asking import service
 from tests.fakes.listener import Listener
 from tests.fakes.managers import local_manager
 from tests.fakes.runs import serves
@@ -83,8 +82,7 @@ def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: st
 
 def _app(model_manager: ModelManager, ref: ModelRef) -> FastAPI:
     installed = _OneModel(ref)
-    inference = InferenceService(model_manager, ModelResolver(installed),
-                                 GatewayMetrics(MetricRegistry(), "test"))
+    inference = service(model_manager, installed, GatewayMetrics(MetricRegistry(), "test"))
     app = FastAPI()
     app.include_router(ChatRouter(inference).router())
     app.include_router(TranscriptionRouter(inference).router())
@@ -101,7 +99,7 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
         ref = _register_a_real_worker(model_manager, "echo-model", "text",
                                       server.server_address[1], tmp_path)
         app = _app(model_manager, ref)
-        # "model" must match the registered id exactly (routing), so Replica._rewritten()'s own
+        # "model" must match the registered id exactly (routing), so ReplicaSender.body's own
         # overwrite is a same-value no-op; a non-ASCII character still forces the rewritten
         # body to GROW (json.dumps() escapes it to "\\uXXXX", httpx's own encoder does not) —
         # past what TestClient's Content-Length (computed for the body as SENT) declared,
@@ -175,8 +173,7 @@ def test_a_streamed_chat_carries_its_request_id_to_the_engine_and_into_the_metri
         ref = _register_a_real_worker(model_manager, "echo-model", "text", port, tmp_path)
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "test")
         app = FastAPI()
-        app.include_router(ChatRouter(InferenceService(
-            model_manager, ModelResolver(installed), gateway)).router())
+        app.include_router(ChatRouter(service(model_manager, installed, gateway)).router())
         app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app))
         with TestClient(app) as client:
             response = client.post("/v1/chat/completions",

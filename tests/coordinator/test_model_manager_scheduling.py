@@ -12,6 +12,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+from tests.fakes.asking import to_model
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu, until
 
@@ -42,7 +43,7 @@ class Gpu:
                    for w in pool.replicas if w.running)
 
     def ask(self, model_id: str) -> asyncio.Task:
-        return asyncio.create_task(self.manager.forward(_ref(model_id), "POST",
+        return asyncio.create_task(to_model(self.manager, _ref(model_id), "POST",
                                                         "/v1/chat/completions", b"{}", {}))
 
 
@@ -132,9 +133,9 @@ async def test_with_two_gpus_allowed_the_third_model_takes_the_second_at_once(tm
         pool = ReplicaPool(model_id, 20000,
                           launch_factory=lambda port, device, offload: None)
         manager.register(_ref(model_id), "text", pool, "nvidia", "llamacpp")
-    await manager.forward(_ref("a"), "POST", "/x", b"{}", {})
+    await to_model(manager, _ref("a"), "POST", "/x", b"{}", {})
     probe.devices = [gpu(0), gpu(1, used=20000)]  # what "a" now holds, as the probe reads it
-    await manager.forward(_ref("z"), "POST", "/x", b"{}", {})
+    await to_model(manager, _ref("z"), "POST", "/x", b"{}", {})
     assert fakes.launched == [("a", "nvidia:1", 0.0), ("z", "nvidia:0", 0.0)]
 
 
@@ -171,7 +172,7 @@ class TrueCard:
         return used
 
     def ask(self, model_id: str) -> asyncio.Task:
-        return asyncio.create_task(self.manager.forward(_ref(model_id), "POST",
+        return asyncio.create_task(to_model(self.manager, _ref(model_id), "POST",
                                                         "/v1/chat/completions", b"{}", {}))
 
 
@@ -239,7 +240,7 @@ class TwoCards:
                         if w.running and w.device is not None and w.device.id == device_id)
 
     def ask(self) -> asyncio.Task:
-        return asyncio.create_task(self.manager.forward(_ref("m"), "POST", "/x", b"{}", {}))
+        return asyncio.create_task(to_model(self.manager, _ref("m"), "POST", "/x", b"{}", {}))
 
     async def saturate(self) -> list[asyncio.Task]:
         """Full for longer than the window: the third request asks for a spare."""

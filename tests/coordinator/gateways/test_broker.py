@@ -5,14 +5,17 @@ process settles after its own send."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
+from omnia_infer.coordinator.admission import PoolAdmission
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.placement import EngineBusy
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
+from omnia_infer.core.contracts.admission.grant import Outcome
 from omnia_infer.core.contracts.admission.refusals import (
     DevicesInUse,
     Displaced,
@@ -23,15 +26,10 @@ from omnia_infer.core.contracts.admission.refusals import (
     Saturated,
 )
 from omnia_infer.core.contracts.agent.node import AgentLost
-from omnia_infer.core.contracts.gateway.messages import (
-    Admit,
-    Admitted,
-    FlowTerms,
-    Outcome,
-    Refused,
-)
+from omnia_infer.core.contracts.gateway.messages import Admit, Admitted, FlowTerms, Refused
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteChooser
+from tests.fakes.asking import to_model
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu, until
 
@@ -65,6 +63,13 @@ def _index(pool: ReplicaPool, key: str) -> int:
     return next(i for i, w in enumerate(pool.replicas) if key == f"{w.replica_id}/{w.generation}")
 
 
+def _asked(broker: AdmissionBroker, worker_id: str, admit: Admit) -> asyncio.Future:
+    """``admit``, as the channel passes it on: its answer."""
+    answer = asyncio.get_running_loop().create_future()
+    broker.admit(worker_id, admit, answer.set_result)
+    return answer
+
+
 @pytest.fixture
 def fakes(monkeypatch):
     return FakeRuns(monkeypatch)
@@ -78,36 +83,36 @@ async def test_the_grant_is_the_replica_forward_would_choose(tmp_path, fakes):
     broker_side, oracle_side = _manager(tmp_path, replicas=2), _manager(tmp_path, replicas=2)
     for manager, pool in (broker_side, oracle_side):
         await _running(manager, pool, 2)
-    broker, pool = AdmissionBroker(broker_side[0]), broker_side[1]
-    first = await broker.admit("gw-0", _admit(1, a))
-    second = await broker.admit("gw-1", _admit(1, b))
+    broker, pool = AdmissionBroker(broker_side[0].admission), broker_side[1]
+    first = await _asked(broker, "gw-0", _admit(1, a))
+    second = await _asked(broker, "gw-1", _admit(1, b))
     for answer, worker in ((first, "gw-0"), (second, "gw-1")):
         broker.release(worker, answer.ticket, Outcome.DONE)
     granted = [_index(pool, first.key), _index(pool, second.key)]
     for call, body in ((2, a), (3, b)):
-        answer = await broker.admit("gw-0", _admit(call, body))
+        answer = await _asked(broker, "gw-0", _admit(call, body))
         broker.release("gw-0", answer.ticket, Outcome.DONE)
         granted.append(_index(pool, answer.key))
 
     manager, pool = oracle_side
     fakes.hold(fakes.reply, "m")
-    held = [asyncio.ensure_future(manager.forward(REF, "POST", "/x", body, {}))
+    held = [asyncio.ensure_future(to_model(manager, REF, "POST", "/x", body, {}))
             for body in (a,)]
     await until(lambda: pool.in_flight() == 1)
-    held.append(asyncio.ensure_future(manager.forward(REF, "POST", "/x", b, {})))
+    held.append(asyncio.ensure_future(to_model(manager, REF, "POST", "/x", b, {})))
     await until(lambda: pool.in_flight() == 2)
     fakes.reply["m"].set()
     forwarded = [pool.replicas.index(replica) for _response, replica in await asyncio.gather(*held)]
     for body in (a, b):
-        _response, replica = await manager.forward(REF, "POST", "/x", body, {})
+        _response, replica = await to_model(manager, REF, "POST", "/x", body, {})
         forwarded.append(pool.replicas.index(replica))
     assert granted == forwarded == [0, 1, 0, 1]
 
 
 async def test_the_grant_names_the_replica_and_done_frees_the_slot(tmp_path, fakes):
     manager, pool = _manager(tmp_path)
-    broker = AdmissionBroker(manager)
-    answer = await broker.admit("gw-0", _admit(1))
+    broker = AdmissionBroker(manager.admission)
+    answer = await _asked(broker, "gw-0", _admit(1))
     replica = pool.replicas[0]
     assert isinstance(answer, Admitted) and answer.call == 1 and answer.ticket >= 1
     assert answer.key == f"{replica.replica_id}/{replica.generation}"
@@ -122,8 +127,8 @@ async def test_the_grant_names_the_replica_and_done_frees_the_slot(tmp_path, fak
 
 async def test_the_grant_carries_what_its_engine_says_of_its_connections(tmp_path, fakes):
     manager, _pool = _manager(tmp_path, keeps_connections=False)
-    broker = AdmissionBroker(manager)
-    answer = await broker.admit("gw-0", _admit(1))
+    broker = AdmissionBroker(manager.admission)
+    answer = await _asked(broker, "gw-0", _admit(1))
     assert answer.headers == {"Connection": "close"} and not answer.proxied
     broker.release("gw-0", answer.ticket, Outcome.DONE)
 
@@ -131,14 +136,14 @@ async def test_the_grant_carries_what_its_engine_says_of_its_connections(tmp_pat
 @pytest.mark.parametrize("fair", [True, False])
 async def test_a_stream_keeps_its_slot_in_a_fair_room_until_it_ends(tmp_path, fakes, fair):
     manager, pool = _manager(tmp_path, fair_queues=fair)
-    broker = AdmissionBroker(manager)
+    broker = AdmissionBroker(manager.admission)
     flow = FlowTerms("team-a", 1.0, 1) if fair else None
-    answer = await broker.admit("gw-0", _admit(1, flow=flow))
+    answer = await _asked(broker, "gw-0", _admit(1, flow=flow))
     broker.release("gw-0", answer.ticket, Outcome.STREAMING)
     replica, room = pool.replicas[0], pool._queues[0]
     await until(lambda: replica.streams == 1)
     assert pool.in_flight() == 0 and room._streams == (1 if fair else 0)
-    waiting = asyncio.ensure_future(broker.admit("gw-1", _admit(2, flow=flow)))
+    waiting = _asked(broker, "gw-1", _admit(2, flow=flow))
     if fair:
         await until(lambda: room.waiting == 1)  # the stream still holds the one slot
         assert not waiting.done()
@@ -152,9 +157,9 @@ async def test_a_stream_keeps_its_slot_in_a_fair_room_until_it_ends(tmp_path, fa
 
 async def test_a_cancelled_admit_leaves_its_room(tmp_path, fakes):
     manager, pool = _manager(tmp_path)
-    broker = AdmissionBroker(manager)
-    first = await broker.admit("gw-0", _admit(1))
-    waiting = asyncio.ensure_future(broker.admit("gw-0", _admit(2)))
+    broker = AdmissionBroker(manager.admission)
+    first = await _asked(broker, "gw-0", _admit(1))
+    waiting = _asked(broker, "gw-0", _admit(2))
     await until(lambda: pool._queues[0].waiting == 1)
     broker.cancel("gw-0", 2)
     answer = await waiting
@@ -165,28 +170,50 @@ async def test_a_cancelled_admit_leaves_its_room(tmp_path, fakes):
     broker.release("gw-0", first.ticket, Outcome.DONE)
 
 
+async def test_an_admit_withdrawn_as_its_slot_is_handed_to_it_gives_it_back(
+        tmp_path, fakes, monkeypatch):
+    """Python 3.10's ``wait_for`` may swallow a cancel that comes with the slot."""
+    manager, pool = _manager(tmp_path)
+    admit, never = manager.admit, asyncio.Event()
+
+    async def deaf(*args):
+        grant = await admit(*args)
+        with contextlib.suppress(asyncio.CancelledError):
+            await never.wait()
+        return grant
+
+    monkeypatch.setattr(manager, "admit", deaf)
+    broker = AdmissionBroker(manager.admission)
+    waiting = _asked(broker, "gw-0", _admit(1))
+    await until(lambda: pool.in_flight() == 1)
+    broker.cancel("gw-0", 1)
+    answer = await waiting
+    assert isinstance(answer, Refused) and answer.reason is RefusalReason.UNAVAILABLE
+    assert (pool.in_flight(), broker.held(), pool._queues[0]._semaphore._value) == (0, 0, 1)
+
+
 async def test_a_stream_ended_in_the_same_read_as_its_release_frees_its_slot(tmp_path, fakes):
-    """Review: ``Release(STREAMING)`` and ``StreamEnded`` read in one buffer both reach the
-    broker before the hold resumes; the end must not be lost (a fair room's slot kept)."""
+    """Review: ``Release(STREAMING)`` and ``StreamEnded`` read in one buffer reach the broker
+    with nothing in between; the end must not be lost (a fair room's slot kept)."""
     manager, pool = _manager(tmp_path, concurrency=1, fair_queues=True)
-    broker = AdmissionBroker(manager)
+    broker = AdmissionBroker(manager.admission)
     flow = FlowTerms("t", 1.0, 1)
-    first = await broker.admit("gw-0", _admit(1, flow=flow))
+    first = await _asked(broker, "gw-0", _admit(1, flow=flow))
     broker.release("gw-0", first.ticket, Outcome.STREAMING)
-    broker.stream_ended("gw-0", first.ticket)  # same tick: not yet settled
+    broker.stream_ended("gw-0", first.ticket)
     await until(lambda: broker.held() == 0 and pool.in_flight() == 0)
     room = pool._queues[0]
     assert (room._streams, pool.replicas[0].streams) == (0, 0)
-    second = await asyncio.wait_for(broker.admit("gw-0", _admit(2, flow=flow)), 5)
+    second = await asyncio.wait_for(_asked(broker, "gw-0", _admit(2, flow=flow)), 5)
     assert isinstance(second, Admitted)  # the one slot is free
     broker.release("gw-0", second.ticket, Outcome.DONE)
 
 
 async def test_a_worker_forgotten_before_its_stream_settled_leaves_no_stream(tmp_path, fakes):
     manager, pool = _manager(tmp_path, concurrency=1, fair_queues=True)
-    broker = AdmissionBroker(manager)
+    broker = AdmissionBroker(manager.admission)
     flow = FlowTerms("t", 1.0, 1)
-    first = await broker.admit("gw-0", _admit(1, flow=flow))
+    first = await _asked(broker, "gw-0", _admit(1, flow=flow))
     broker.release("gw-0", first.ticket, Outcome.STREAMING)
     broker.forget("gw-0")  # its stream's EOF read with the release
     await until(lambda: broker.held() == 0 and pool.in_flight() == 0)
@@ -195,13 +222,13 @@ async def test_a_worker_forgotten_before_its_stream_settled_leaves_no_stream(tmp
 
 async def test_forget_releases_everything_a_worker_held(tmp_path, fakes):
     manager, pool = _manager(tmp_path, concurrency=2, fair_queues=True)
-    broker = AdmissionBroker(manager)
+    broker = AdmissionBroker(manager.admission)
     flow = FlowTerms("t", 1.0, 1)
-    streaming = await broker.admit("gw-0", _admit(1, flow=flow))
+    streaming = await _asked(broker, "gw-0", _admit(1, flow=flow))
     broker.release("gw-0", streaming.ticket, Outcome.STREAMING)
     await until(lambda: pool.replicas[0].streams == 1)
-    held = await broker.admit("gw-0", _admit(2, flow=flow))
-    waiting = asyncio.ensure_future(broker.admit("gw-0", _admit(3, flow=flow)))
+    held = await _asked(broker, "gw-0", _admit(2, flow=flow))
+    waiting = _asked(broker, "gw-0", _admit(3, flow=flow))
     await until(lambda: pool._queues[0].waiting == 1)
     assert isinstance(held, Admitted)
     assert broker.forget("gw-0") == 2
@@ -234,20 +261,20 @@ async def test_each_not_now_maps_to_its_reason_with_its_own_words(tmp_path, fake
         raise raised
 
     monkeypatch.setattr(pool, "_choose", refuse)
-    answer = await AdmissionBroker(manager).admit("gw-0", _admit(5))
+    answer = await _asked(AdmissionBroker(manager.admission), "gw-0", _admit(5))
     assert answer == Refused(5, reason, str(raised), retry_after, reason_code)
 
 
 async def test_an_unregistered_model_is_not_registered(tmp_path, fakes):
     manager, _pool = _manager(tmp_path)
-    answer = await AdmissionBroker(manager).admit("gw-0", Admit(1, "other", "gpu"))
+    answer = await _asked(AdmissionBroker(manager.admission), "gw-0", Admit(1, "other", "gpu"))
     assert answer.reason is RefusalReason.NOT_REGISTERED
     assert "other" in answer.message and not answer.message.startswith('"')
 
 
 async def test_a_lost_agent_is_admitted_again_with_resend(tmp_path, fakes, monkeypatch):
     manager, pool = _manager(tmp_path, resend_unsent=True)
-    monkeypatch.setattr(AdmissionBroker, "resend_pause_seconds", 0.01)
+    monkeypatch.setattr(PoolAdmission, "resend_pause_seconds", 0.01)
     original, tries = pool._choose, []
 
     async def lost_once(*args):
@@ -257,19 +284,19 @@ async def test_a_lost_agent_is_admitted_again_with_resend(tmp_path, fakes, monke
         return await original(*args)
 
     monkeypatch.setattr(pool, "_choose", lost_once)
-    answer = await AdmissionBroker(manager).admit("gw-0", _admit(1))
+    answer = await _asked(AdmissionBroker(manager.admission), "gw-0", _admit(1))
     assert isinstance(answer, Admitted) and answer.resend_unsent and len(tries) == 2
 
 
 async def test_a_lost_agent_past_the_wait_is_a_load_timeout(tmp_path, fakes, monkeypatch):
     manager, pool = _manager(tmp_path, resend_unsent=True)
-    monkeypatch.setattr(AdmissionBroker, "resend_pause_seconds", 0.01)
+    monkeypatch.setattr(PoolAdmission, "resend_pause_seconds", 0.01)
 
     async def lost(*args):
         raise AgentLost("gpu-0 was lost")
 
     monkeypatch.setattr(pool, "_choose", lost)
-    answer = await AdmissionBroker(manager).admit("gw-0", _admit(1, wait_seconds=0.05))
+    answer = await _asked(AdmissionBroker(manager.admission), "gw-0", _admit(1, wait_seconds=0.05))
     assert answer.reason is RefusalReason.LOAD_TIMEOUT
     assert answer.message == "'m' could not take the request within 300s: gpu-0 was lost"
 
@@ -283,7 +310,7 @@ async def test_a_precise_route_says_its_predicted_tokens(tmp_path, fakes, monkey
         return replica, queue, 32
 
     monkeypatch.setattr(pool, "_choose", predicted)
-    answer = await AdmissionBroker(manager).admit("gw-0", _admit(1))
+    answer = await _asked(AdmissionBroker(manager.admission), "gw-0", _admit(1))
     assert answer.predicted_tokens == 32
 
 
@@ -320,13 +347,11 @@ async def test_a_prompt_is_keyed_by_the_pool_before_it_is_admitted(tmp_path, fak
     await _running(manager, pool, 1)
     keying = Keying()
     monkeypatch.setattr(pool, "keyed", keying)
-    seen = []
-    admitted = manager.admitted
-    monkeypatch.setattr(manager, "admitted",
-                        lambda ref, request, flow: (seen.append(request), admitted(
-                            ref, request, flow))[1])
-    broker = AdmissionBroker(manager)
-    answer = await broker.admit("gw-0", _prompted(1, BODY))
+    seen, admit = [], manager.admit
+    monkeypatch.setattr(manager, "admit", lambda ref, request, flow: (
+        seen.append(request), admit(ref, request, flow))[1])
+    broker = AdmissionBroker(manager.admission)
+    answer = await _asked(broker, "gw-0", _prompted(1, BODY))
     broker.release("gw-0", answer.ticket, Outcome.DONE)
     assert keying.calls == [("/v1/chat/completions", BODY)]
     assert seen[0].blocks == (1, 2, 3) and seen[0].chunks
@@ -345,8 +370,8 @@ async def test_blocks_a_worker_sent_are_used_as_given(tmp_path, fakes, monkeypat
                                  blocks=("00000000000000ff",), block_tokens=16)
     admit = Admit(1, "m", "gpu", "r", digest, None, 0.0,
                   PromptInput("/v1/chat/completions", BODY.decode()))
-    broker = AdmissionBroker(manager)
-    answer = await broker.admit("gw-0", admit)
+    broker = AdmissionBroker(manager.admission)
+    answer = await _asked(broker, "gw-0", admit)
     broker.release("gw-0", answer.ticket, Outcome.DONE)
     assert keying.calls == []
 
@@ -357,8 +382,8 @@ async def test_a_cancel_while_keying_withdraws_the_admit(tmp_path, fakes, monkey
     keying = Keying()
     keying.gate.clear()
     monkeypatch.setattr(pool, "keyed", keying)
-    broker = AdmissionBroker(manager)
-    waiting = asyncio.ensure_future(broker.admit("gw-0", _prompted(1, BODY)))
+    broker = AdmissionBroker(manager.admission)
+    waiting = _asked(broker, "gw-0", _prompted(1, BODY))
     await until(lambda: keying.calls)
     broker.cancel("gw-0", 1)
     answer = await waiting
