@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any
 from omnia_infer.client.errors import STATUS_OF, ErrorBody, ErrorCode, ErrorDetail
 from omnia_infer.core.home.tokens import refusal
 from omnia_infer.core.telemetry import RequestContext
-from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
 if TYPE_CHECKING:
     from fastapi import Request
@@ -22,6 +21,7 @@ if TYPE_CHECKING:
 
     from omnia_infer.core.home.tokens import TokenStore
     from omnia_infer.gateway.api.policy.limits import Lockout
+    from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
 
 class ClientAddress:
@@ -45,10 +45,11 @@ class AccessGuard:
 
     OPEN_PATHS = frozenset({"/health", "/openapi.json", "/docs"})
 
-    def __init__(self, tokens: "TokenStore", lockout: "Lockout", *,
+    def __init__(self, tokens: "TokenStore", lockout: "Lockout", scopes: "ScopePolicy", *,
                  tenancy: bool = False) -> None:
         self.tokens = tokens
         self.lockout = lockout
+        self.scopes = scopes
         self.tenancy = tenancy
 
     async def __call__(self, request: "Request", call_next):
@@ -71,7 +72,7 @@ class AccessGuard:
                                  ErrorCode.UNAUTHORIZED, {"WWW-Authenticate": "Bearer"})
         self.lockout.succeeded(client)
         request.state.holder = holder
-        needed = ScopePolicy.scope_for(request.method, request.url.path)
+        needed = self.scopes.scope_for(request.method, request.url.path)
         if not holder.permits(needed):
             return ErrorResponse(STATUS_OF[ErrorCode.FORBIDDEN], refusal(holder.name, needed),
                                  ErrorCode.FORBIDDEN)
@@ -128,7 +129,7 @@ class SocketGuard:
                              "invalid or missing API key", {"WWW-Authenticate": "Bearer"})
             return
         guard.lockout.succeeded(client)
-        needed = ScopePolicy.scope_for("WEBSOCKET", scope.get("path", ""))
+        needed = guard.scopes.scope_for("WEBSOCKET", scope.get("path", ""))
         if not holder.permits(needed):
             await self._deny(scope, receive, send, ErrorCode.FORBIDDEN,
                              refusal(holder.name, needed))

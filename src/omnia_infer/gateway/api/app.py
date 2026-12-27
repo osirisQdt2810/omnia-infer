@@ -1,10 +1,14 @@
-"""``add_inference_routes``: the ``/v1`` routes that reach a model, the same in every gateway
-process: ``bootstrap/app.py`` puts them beside the admin routes of one process, ``worker_app.py``
-serves them alone."""
+"""The ``/v1`` routes that reach a model, the same in every gateway process: ``bootstrap/app.py``
+puts them beside the admin routes of one process, ``worker_app.py`` serves them alone.
+
+    ROUTERS                 each in a file of its own, which says all there is to know of its paths
+    permissions()           what a token must allow, path by path
+    add_inference_routes()  the routes, on an app
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from fastapi import Depends, FastAPI, Header
 from fastapi.params import Depends as DependsType
@@ -19,11 +23,18 @@ from omnia_infer.gateway.api.openai.language.completions import CompletionsRoute
 from omnia_infer.gateway.api.openai.language.embeddings import EmbeddingsRouter
 from omnia_infer.gateway.api.openai.vision.images import ImagesRouter
 from omnia_infer.gateway.api.openai.vision.ocr import OcrRouter
+from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
 if TYPE_CHECKING:
     from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
     from omnia_infer.gateway.pipeline.inference import InferenceService, VoiceDirectory
 
+
+#: Every route that reaches a model: each says its ``endpoints`` and gives its ``router()``. A new
+#: one is one more here.
+ROUTERS = (
+    ChatRouter, CompletionsRouter, EmbeddingsRouter, TranscriptionRouter, SpeechRouter,
+    LiveAudioRouter, ImagesRouter, OcrRouter)
 
 #: What every route that reaches a model may answer while it cannot serve yet: documented once,
 #: in the contract, for the clients that retry.
@@ -52,22 +63,20 @@ def mode_header() -> DependsType:
     return Depends(documented)
 
 
+def permissions() -> ScopePolicy:
+    """What a token must allow, for these routes and the coordinator's own."""
+    return ScopePolicy(endpoint for router in ROUTERS for endpoint in router.endpoints)
+
+
 def add_inference_routes(app: FastAPI, inference: "InferenceService",
                      voices: Optional["VoiceDirectory"],
                      sound_alikes: Optional["SoundAlikeTable"] = None) -> None:
     """The ``/v1`` routes that reach a model, on ``app``: what every gateway process
     serves (``voices`` and ``sound_alikes``: where ``GET /v1/audio/voices`` and ``GET
     /v1/audio/neighbours`` read, None where no GET is served)."""
-    for routes in (
-        ChatRouter(inference),
-        CompletionsRouter(inference),
-        EmbeddingsRouter(inference),
-        TranscriptionRouter(inference),
-        SpeechRouter(inference),
-        VoicesRouter(voices, sound_alikes),
-        LiveAudioRouter(inference),
-        ImagesRouter(inference),
-        OcrRouter(inference),
-    ):
+    routers: list[Any] = [router(inference) for router in ROUTERS]
+    # Beside the speech it is for: the published contract lists the paths in this order.
+    routers.insert(ROUTERS.index(SpeechRouter) + 1, VoicesRouter(voices, sound_alikes))
+    for routes in routers:
         app.include_router(routes.router(), responses=_RETRYABLE,
                            dependencies=[mode_header()])

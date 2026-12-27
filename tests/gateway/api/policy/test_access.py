@@ -12,6 +12,7 @@ from starlette.testclient import WebSocketDenialResponse
 
 from omnia_infer.core.home.tokens import TokenStore
 from omnia_infer.core.telemetry import RequestContext
+from omnia_infer.gateway.api.app import permissions
 from omnia_infer.gateway.api.policy import AccessGuard, Lockout, SocketGuard
 
 ADMIN_ONLY = ("this token may use the server but not change it; an admin token can "
@@ -31,7 +32,7 @@ def _client(tmp_path, *, tenancy: bool = False):
     for method, path in (("POST", "/v1/chat/completions"), ("POST", "/v1/audio/speech"),
                          ("GET", "/admin/nodes"), ("DELETE", "/admin/models/{m}")):
         app.add_api_route(path, echo, methods=[method])
-    app.middleware("http")(AccessGuard(store, Lockout(), tenancy=tenancy))
+    app.middleware("http")(AccessGuard(store, Lockout(), permissions(), tenancy=tenancy))
 
     class _Context:
         """What the telemetry middleware does outermost: a context for each request."""
@@ -135,7 +136,8 @@ def _socket_client(tmp_path, *, tenancy: bool = False):
 
     app.add_api_websocket_route("/v1/audio/stream", stream)
     app.add_api_websocket_route("/v1/other", stream)
-    app.add_middleware(SocketGuard, guard=AccessGuard(store, lockout, tenancy=tenancy))
+    app.add_middleware(SocketGuard, guard=AccessGuard(store, lockout, permissions(),
+                                                      tenancy=tenancy))
     return store, TestClient(app), seen
 
 

@@ -3,18 +3,24 @@ multipart form like a transcription's, forwarded whole to a model of kind ``ocr`
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from fastapi import APIRouter, Request, Response
 
-from omnia_infer.core.errors import TooLarge
-from omnia_infer.gateway.api.policy import MAX_BODY_BYTES, CappedBody
-from omnia_infer.gateway.pipeline.inference import InferenceService, UpstreamCall
+from omnia_infer.core.home.tokens import Permission
+from omnia_infer.gateway.api.endpoint import Endpoint
+from omnia_infer.gateway.api.openai.passthrough import Passthrough
+
+if TYPE_CHECKING:
+    from omnia_infer.gateway.pipeline.inference import InferenceService
 
 _BOX = {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}
 
 
 class OcrRouter:
+    OCR = Endpoint("ocr", "/v1/ocr", Permission.INFER_OCR)
+    endpoints = (OCR,)
+
     #: What OpenAPI says of ``POST /v1/ocr``'s body and reply, which FastAPI cannot see (the
     #: form is forwarded as it came).
     OCR_BODY: ClassVar[dict] = {"requestBody": {"required": True, "content": {
@@ -38,21 +44,14 @@ class OcrRouter:
                         "text": {"type": "string"}, "bbox": _BOX,
                         "confidence": {"type": "number"}}}}}}}}}}}}}}}}
 
-    def __init__(self, inference: InferenceService) -> None:
-        self.inference = inference
+    def __init__(self, inference: "InferenceService") -> None:
+        self._through = Passthrough(inference)
 
     def router(self) -> APIRouter:
         router = APIRouter()
-        router.add_api_route("/v1/ocr", self.ocr, methods=["POST"],
+        router.add_api_route(self.OCR.path, self.ocr, methods=["POST"],
                              openapi_extra=self.OCR_BODY, responses=self.OCR_REPLY)
         return router
 
     async def ocr(self, request: Request) -> Response:
-        body = await CappedBody().read(request)
-        if body is None:
-            raise TooLarge(f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB")
-        response = (await self.inference.call(
-            "ocr", UpstreamCall("POST", "/v1/ocr", body, dict(request.headers)))).response
-        return Response(content=response.content, status_code=response.status_code,
-                        media_type=response.headers.get("content-type", "") or
-                        "application/json")
+        return await self._through.reply(self.OCR, request, await self._through.form(request))

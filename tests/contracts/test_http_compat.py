@@ -262,11 +262,11 @@ def emitted_statuses() -> dict[str, set[int]]:
 def scopes_of(spec: dict) -> dict[str, str]:
     """Each operation of ``spec`` -> the permission a token needs for it (``public``: none,
     the guard lets it through without a token)."""
+    from omnia_infer.gateway.api.app import permissions
     from omnia_infer.gateway.api.policy.access import AccessGuard
-    from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
     return {f"{method.upper()} {path}": "public" if path in AccessGuard.OPEN_PATHS
-            else ScopePolicy.scope_for(method, path).value
+            else permissions().scope_for(method, path).value
             for path, methods in spec.get("paths", {}).items()
             for method, _operation, _params in _operations(methods)}
 

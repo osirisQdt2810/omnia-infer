@@ -18,7 +18,7 @@ from omnia_infer.coordinator.admin.nodes.routes import NodesRouter
 from omnia_infer.coordinator.admin.settings.routes import SettingsRouter
 from omnia_infer.coordinator.admin.tenants.routes import TenantsRouter
 from omnia_infer.core.telemetry import CONTENT_TYPE
-from omnia_infer.gateway.api.app import add_inference_routes
+from omnia_infer.gateway.api.app import add_inference_routes, permissions
 from omnia_infer.gateway.api.openai.models import ModelsRouter
 from omnia_infer.gateway.api.policy import AccessGuard, SocketGuard
 from omnia_infer.gateway.api.policy.errors import ErrorHandlers
@@ -39,7 +39,7 @@ class ApiApp:
                      redoc_url=None,
                      openapi_url="/openapi.json" if c.public_docs else None)
         ErrorHandlers.register(app)
-        access = AccessGuard(c.tokens, c.lockout, tenancy=c.tenancy)
+        access = AccessGuard(c.tokens, c.lockout, permissions(), tenancy=c.tenancy)
         app.middleware("http")(access)
         app.add_middleware(SocketGuard, guard=access)
         for routes in (

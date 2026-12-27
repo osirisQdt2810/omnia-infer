@@ -1,30 +1,26 @@
 """``ScopePolicy``: ``(method, route) -> Permission`` — one table (§2.8, D22).
 
 Checked in order; a later, more specific row overrides an earlier, more general one for the
-same request. An unmatched route needs ``cluster.admin`` (fails closed): a new route added here
-without an entry would otherwise be reachable by any token. ``use`` grants every permission
-its 0.15 rows named ``use``, and ``admin`` all of them, so an old token can do exactly what it
-could.
+same request. A path that reaches a model says its own row (``Endpoint``). An unmatched route needs
+``cluster.admin`` (fails closed): a new route added here without an entry would otherwise be
+reachable by any token. ``use`` grants every permission its 0.15 rows named ``use``, and ``admin``
+all of them, so an old token can do exactly what it could.
 """
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from omnia_infer.core.home.tokens import Permission
+
+if TYPE_CHECKING:
+    from omnia_infer.gateway.api.endpoint import Endpoint
 
 #: ``(method, pattern, permission)``. ``*`` matches exactly one path segment; a pattern ending
 #: in ``/*`` matches that segment and everything after it.
 _TABLE: tuple[tuple[str, str, Permission], ...] = (
     ("GET", "/v1/*", Permission.MODELS_READ),
-    ("POST", "/v1/*", Permission.INFER_TEXT),
-    ("POST", "/v1/embeddings", Permission.INFER_EMBEDDINGS),
-    ("POST", "/v1/audio/*", Permission.INFER_AUDIO),
-    ("POST", "/v1/images/*", Permission.INFER_IMAGE),
-    ("POST", "/v1/ocr", Permission.INFER_OCR),             # text read off a page (1.6)
-    # A WebSocket's handshake (1.5): checked by SocketGuard under this method.
-    ("WEBSOCKET", "/v1/audio/stream", Permission.INFER_AUDIO),
-    ("WEBSOCKET", "/v1/audio/activity", Permission.INFER_AUDIO),    # speech or not (1.7)
+    ("POST", "/v1/*", Permission.INFER_TEXT),             # a path nobody serves: 404 behind it
     ("GET", "/admin/*", Permission.MODELS_READ),
     ("GET", "/admin/nodes", Permission.CLUSTER_ADMIN),    # a cluster's machines
     ("GET", "/admin/routes", Permission.CLUSTER_ADMIN),   # the route table
@@ -44,11 +40,13 @@ _TABLE: tuple[tuple[str, str, Permission], ...] = (
 
 
 class ScopePolicy:
-    @classmethod
-    def scope_for(cls, method: str, path: str) -> Permission:
+    def __init__(self, endpoints: "Iterable[Endpoint]") -> None:
+        self.rows = (*_TABLE, *((e.method, e.path, e.permission) for e in endpoints))
+
+    def scope_for(self, method: str, path: str) -> Permission:
         matched: Optional[Permission] = None
-        for row_method, pattern, permission in _TABLE:
-            if row_method == method.upper() and cls._matches(pattern, path):
+        for row_method, pattern, permission in self.rows:
+            if row_method == method.upper() and self._matches(pattern, path):
                 matched = permission
         return matched if matched is not None else Permission.CLUSTER_ADMIN
 

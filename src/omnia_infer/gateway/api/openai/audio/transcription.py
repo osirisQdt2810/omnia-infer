@@ -4,16 +4,23 @@ capability). Both take a recording as a multipart form, forwarded whole to a spe
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from fastapi import APIRouter, Request, Response
 
-from omnia_infer.core.errors import TooLarge
-from omnia_infer.gateway.api.policy import MAX_BODY_BYTES, CappedBody
-from omnia_infer.gateway.pipeline.inference import InferenceService, UpstreamCall
+from omnia_infer.core.home.tokens import Permission
+from omnia_infer.gateway.api.endpoint import Endpoint
+from omnia_infer.gateway.api.openai.passthrough import Passthrough
+
+if TYPE_CHECKING:
+    from omnia_infer.gateway.pipeline.inference import InferenceService
 
 
 class TranscriptionRouter:
+    TRANSCRIPTIONS = Endpoint("stt", "/v1/audio/transcriptions", Permission.INFER_AUDIO)
+    SCORE = Endpoint("stt", "/v1/audio/score", Permission.INFER_AUDIO)
+    endpoints = (TRANSCRIPTIONS, SCORE)
+
     #: What OpenAPI says of the bodies FastAPI cannot see (1.0): a transcription is sent as a
     #: multipart form and answers JSON (``text`` always; ``segments`` and ``words`` for
     #: ``verbose_json``) or plain text (``response_format=text``); speech answers in audio.
@@ -62,33 +69,24 @@ class TranscriptionRouter:
                     "tokens": {"type": "integer"},
                     "phonemes": {"type": "array", "items": {"type": "string"}}}}}}}}}}}
 
-    def __init__(self, inference: InferenceService) -> None:
-        self.inference = inference
+    def __init__(self, inference: "InferenceService") -> None:
+        self._through = Passthrough(inference)
 
     def router(self) -> APIRouter:
         router = APIRouter()
-        router.add_api_route("/v1/audio/transcriptions", self.transcribe, methods=["POST"],
+        router.add_api_route(self.TRANSCRIPTIONS.path, self.transcribe, methods=["POST"],
                              openapi_extra=self.TRANSCRIPTION_BODY,
                              responses=self.TRANSCRIPTION_REPLY)
-        router.add_api_route("/v1/audio/score", self.score, methods=["POST"],
+        router.add_api_route(self.SCORE.path, self.score, methods=["POST"],
                              openapi_extra=self.SCORE_BODY, responses=self.SCORE_REPLY)
         return router
 
     async def transcribe(self, request: Request) -> Response:
-        return await self._speech_form(request, "/v1/audio/transcriptions")
+        return await self._through.reply(self.TRANSCRIPTIONS, request,
+                                         await self._through.form(request))
 
     async def score(self, request: Request) -> Response:
         """A Whisper model's scores of candidate transcripts (1.3), or a phoneme model's by
         their phonemes (1.4, D49); a model without the ``score`` capability answers 400."""
-        return await self._speech_form(request, "/v1/audio/score")
-
-    async def _speech_form(self, request: Request, path: str) -> Response:
-        """A speech model's multipart request at ``path``, forwarded whole."""
-        body = await CappedBody().read(request)
-        if body is None:
-            raise TooLarge(f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB")
-        response = (await self.inference.call(
-            "stt", UpstreamCall("POST", path, body, dict(request.headers)))).response
-        content_type = response.headers.get("content-type", "") or "application/json"
-        return Response(content=response.content, status_code=response.status_code,
-                        media_type=content_type)
+        return await self._through.reply(self.SCORE, request,
+                                         await self._through.form(request))

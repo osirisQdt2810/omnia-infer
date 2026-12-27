@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.core.home.tokens import GRANTS, Permission
+from omnia_infer.gateway.api.app import permissions
 from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
 TABLE = [
@@ -51,7 +52,7 @@ USE_SINCE = {("WEBSOCKET", "/v1/audio/stream"), ("WEBSOCKET", "/v1/audio/activit
 
 @pytest.mark.parametrize(("method", "path", "permission"), TABLE)
 def test_every_route_needs_its_permission(method, path, permission):
-    assert ScopePolicy.scope_for(method, path) is permission
+    assert permissions().scope_for(method, path) is permission
 
 
 @pytest.mark.parametrize(("method", "path", "permission"), TABLE)
