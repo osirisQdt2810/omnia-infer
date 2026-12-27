@@ -7,4 +7,5 @@
     sherpa_onnx/     Small, fast speech models, on a processor.
     wav2vec2_onnx/   Hears sounds instead of words, to check pronunciation.
     worker/          What all speech-to-text engines share inside their own environments.
+    base.py          What all speech-to-text engines have in common.
 """

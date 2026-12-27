@@ -26,10 +26,11 @@ from omnia_infer.core.contracts.agent.gauges import EngineGauges
 from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.devices.machine import GlibcAtLeast, PlatformPattern
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.engines.base import Batching, TextEngine, register_engine
+from omnia_infer.engines.base import Batching, register_engine
 from omnia_infer.engines.pins import BINARIES, GPU_LIBS
 from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.requirements import BinaryRequirement, InstallPlan
+from omnia_infer.engines.text.base import TextEngine
 from omnia_infer.engines.text.llamacpp.gguf_header import GgufError, GgufHeader
 from omnia_infer.engines.text.llamacpp.kv_cache import KvCacheLayout
 

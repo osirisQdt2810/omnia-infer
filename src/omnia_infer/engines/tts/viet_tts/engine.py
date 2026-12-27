@@ -11,13 +11,14 @@ from typing import TYPE_CHECKING, ClassVar
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.devices.machine import PlatformPattern
-from omnia_infer.engines.base import TextToSpeechEngine, register_engine
+from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.requirements import (
     InstallPlan,
     PipLockRequirement,
     PythonRequirement,
 )
+from omnia_infer.engines.tts.base import TextToSpeechEngine
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel

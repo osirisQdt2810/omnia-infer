@@ -1,5 +1,5 @@
-"""``SileroEngine`` (1.7, D52): the voice-activity worker's command line, its detector from
-``OMNIA_INFER_VAD_DETECTOR``, and a CPU build on every platform from ``sentence_onnx``'s lock."""
+"""``SileroEngine`` (1.7, D52): the voice-activity worker's command line, and a CPU build on every
+platform from ``sentence_onnx``'s lock."""
 
 from __future__ import annotations
 
@@ -34,17 +34,13 @@ def test_it_is_the_vad_kind_s_engine_and_the_catalog_s_model_runs_on_it():
     assert (model.id, model.licence, model.variants[0].engine) == ("silero-vad", "MIT", "silero")
 
 
-def test_the_worker_listens_with_the_weights_where_a_fetch_puts_them(tmp_path, monkeypatch):
-    monkeypatch.delenv("OMNIA_INFER_VAD_DETECTOR", raising=False)
+def test_the_worker_listens_with_the_weights_where_a_fetch_puts_them(tmp_path):
     env, launch = _launch(tmp_path)
     assert launch.argv == (
-        str(env.python), "-m", "omnia_infer.engines.vad.worker",
+        str(env.python), "-m", "omnia_infer.engines.worker",
+        "omnia_infer.engines.vad.silero.worker:SileroDetector", "--model-id", "silero-vad",
         "--model-dir", str(tmp_path / "models" / "vad" / "silero-vad"),
-        "--model-id", "silero-vad", "--detector", "auto",
         "--host", "127.0.0.1", "--port", "8123")
-    monkeypatch.setenv("OMNIA_INFER_VAD_DETECTOR", "silero")
-    argv = _launch(tmp_path)[1].argv
-    assert argv[argv.index("--detector") + 1] == "silero"
 
 
 @pytest.mark.parametrize("profile", [mac_m4_16gb, win_rtx3060_12gb, linux_a5000x8_glibc235])

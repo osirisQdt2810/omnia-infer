@@ -1,8 +1,5 @@
-"""``silero``: Silero VAD on ONNX Runtime, every platform's CPU.
+"""Silero VAD inside its environment: ``detector.py`` (SileroDetector, SileroState)."""
 
-    backend.py  SileroDetector, SileroState
-"""
-
-from omnia_infer.engines.vad.silero.worker.backend import SileroDetector, SileroState
+from omnia_infer.engines.vad.silero.worker.detector import SileroDetector, SileroState
 
 __all__ = ["SileroDetector", "SileroState"]

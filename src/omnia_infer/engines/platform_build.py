@@ -32,6 +32,26 @@ class PlatformBuild:
     #: False: the build exists but is not worth offering (too slow, §2.4).
     viable: bool = True
 
+    @classmethod
+    def locked(cls, mode: Mode, lock: str, *, accelerator: str = "cpu", download_mib: int = 0,
+               pattern: PlatformPattern = PlatformPattern.ANY,
+               python: tuple = ((3, 13), (3, 14)), needs: tuple[EnvCheck, ...] = (),
+               viable: bool = True) -> "PlatformBuild":
+        """The usual build: a venv of ``lock``'s pinned packages (the lock file for this machine
+        and ``accelerator``), under the interpreter the lock was resolved for."""
+        from omnia_infer.engines.requirements import (
+            InstallPlan,
+            PipLockRequirement,
+            PythonRequirement,
+        )
+
+        def plan(env: "Environment") -> InstallPlan:
+            return InstallPlan((PythonRequirement(*python), PipLockRequirement(
+                lock, env.platform.os, env.platform.arch, accelerator,
+                download_mib=download_mib)))
+
+        return cls(mode, plan, pattern, needs, viable=viable)
+
     def matches(self, mode: Mode, platform) -> bool:
         return self.mode == mode and platform.matches(self.pattern)
 

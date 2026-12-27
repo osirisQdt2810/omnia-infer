@@ -26,7 +26,7 @@ class FakeDetector(VoiceDetector):
     name = "fake"
 
     def __init__(self) -> None:
-        super().__init__(Path("."))
+        super().__init__("fake", Path("."))
         self.done = False
         self.states: list[FakeState] = []
 

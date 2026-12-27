@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer.core.contracts.agent.gauges import EngineGauges
 from omnia_infer.core.contracts.agent.launch import WorkerLaunch
-from omnia_infer.engines.base import Batching, TextEngine
+from omnia_infer.engines.base import Batching
+from omnia_infer.engines.text.base import TextEngine
 from omnia_infer.engines.text.vllm.engine import VllmEngine
 
 if TYPE_CHECKING:

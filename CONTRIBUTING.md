@@ -71,9 +71,8 @@ a comment; the older `os.environ` reads move there as their code is touched.
   worker reads pages with (D51), put on its command line as `--reader`. `auto` takes the native
   one where it loads (Apple's Vision on macOS), else the model (PP-OCRv6 on ONNX Runtime);
   `native` where there is none logs a line and reads with the model.
-- `OMNIA_INFER_VAD_DETECTOR` = `auto` (default) | `silero`: which `VoiceDetector` a
-  voice-activity model's worker listens with (D52), put on its command line as `--detector`;
-  `auto` takes the first registered one that runs on this machine.
+- `OMNIA_INFER_VAD_DETECTOR` = `auto` (default) | `silero`: retired in 1.8, accepted until 2.0. A
+  detector is an engine now (`engines/vad/`), so a model's engine says which one listens.
 
 ## Privacy
 

@@ -1,5 +1,6 @@
-"""Silero: a tiny model for any processor.
+"""Silero VAD (MIT) on ONNX Runtime, every platform's CPU: a window takes a tenth of a
+millisecond, so a GPU has nothing to give.
 
-    engine.py  What the gateway knows of it: where it runs, how it is installed and started.
-    worker/    The part of this engine that runs inside its own environment.
+    engine.py   what it offers, how it installs
+    worker/     SileroDetector, which runs in its environment
 """

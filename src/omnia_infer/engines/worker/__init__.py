@@ -1,5 +1,8 @@
-"""What all engines share inside their own environments.
+"""What every engine-side process shares; it runs inside an engine's own environment.
 
-    pinned_files.py  Checks that a model's files are exactly the expected ones.
-    server.py        A small web server that needs no extra package.
+    __main__.py      ``python -m omnia_infer.engines.worker <module>:<Class>``: the one entry point
+    base.py          EngineWorker: one model in one process, the base of every kind's own
+    run.py           the command line, the load, the server
+    server.py        WorkerServer, RequestError: the stdlib HTTP front
+    pinned_files.py  a pinned file fetched where a library would fetch its own
 """

@@ -38,13 +38,14 @@ from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from omnia_infer.core.devices.machine import PlatformPattern
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.engines.base import Batching, TextEngine, register_engine
+from omnia_infer.engines.base import Batching, register_engine
 from omnia_infer.engines.platform_build import PlatformBuild
 from omnia_infer.engines.requirements import (
     InstallPlan,
     PipLockRequirement,
     PythonRequirement,
 )
+from omnia_infer.engines.text.base import TextEngine
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel

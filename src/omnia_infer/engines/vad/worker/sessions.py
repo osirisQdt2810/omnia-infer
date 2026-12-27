@@ -4,7 +4,6 @@ gateway forwards, each naming its session.
     ActivitySessions  the open listens, by id: ``open``, ``feed`` and ``cancel`` calls, each a
                       multipart form (``session``, ``op``, ``sample_rate``, and for ``feed`` the
                       ``file``: 16-bit little-endian mono PCM)
-    RequestError      a call this worker refuses
 
 ``open`` makes the listen (its detector state and resampler) and says what a window covers
 (``window_ms``) and how much more audio the resampler needs to finish one (``delay_ms``); each
@@ -24,6 +23,7 @@ from typing import Any, Callable
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.engines.vad.worker.detector import DetectorState, VoiceDetector
 from omnia_infer.engines.vad.worker.resampler import Resampler
+from omnia_infer.engines.worker.server import RequestError
 
 #: A listen no call has reached for this long is closed by the next call (seconds).
 IDLE_SECONDS = 60.0
@@ -32,10 +32,6 @@ MAX_SESSIONS = 32
 #: The rates a client may send (Hz).
 MIN_RATE, MAX_RATE = 8000, 96000
 OPS = ("open", "feed", "cancel")
-
-
-class RequestError(ValueError):
-    """A call this worker refuses (an unknown op or session, a bad rate, too many listens)."""
 
 
 @dataclasses.dataclass

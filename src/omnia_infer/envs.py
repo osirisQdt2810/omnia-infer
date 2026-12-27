@@ -67,10 +67,9 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # the worker's command line as --reader when a model starts.
     "OMNIA_INFER_OCR_READER": lambda: _choice("OMNIA_INFER_OCR_READER",
                                               ("auto", "native", "model"), "auto"),
-    # ── voice activity (1.7, D52) ── which detector a voice-activity model's worker listens with:
-    # "silero" (Silero VAD on ONNX Runtime, every platform) or "auto" (the default: the first
-    # that runs on this machine). Put on the worker's command line as --detector when a model
-    # starts.
+    # ── voice activity (1.7, D52) ── retired in 1.8: a detector is an engine now
+    # (engines/vad/), and "silero" was the only one this could name. Nothing reads it; it is
+    # accepted until 2.0, as an environment variable's promise says (D38).
     "OMNIA_INFER_VAD_DETECTOR": lambda: _choice("OMNIA_INFER_VAD_DETECTOR",
                                                 ("auto", "silero"), "auto"),
 }

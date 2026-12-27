@@ -11,10 +11,7 @@ import pytest
 
 numpy = pytest.importorskip("numpy")
 
-from omnia_infer.engines.vad.silero.worker.backend import (  # noqa: E402
-    SileroDetector,
-    SileroState,
-)
+from omnia_infer.engines.vad.silero.worker import SileroDetector, SileroState
 
 MODEL_DIR = os.environ.get("OMNIA_INFER_VAD_MODEL_DIR", "")
 
@@ -45,7 +42,7 @@ def test_a_listen_carries_its_state_and_the_end_of_the_last_window():
 
 @pytest.mark.skipif(not MODEL_DIR, reason="needs the engine's env and the pinned model")
 def test_the_real_model_hears_no_speech_in_silence_noise_or_a_tone():
-    detector = SileroDetector(Path(MODEL_DIR))
+    detector = SileroDetector("silero-vad", Path(MODEL_DIR))
     assert not detector.loaded
     detector.load()
     noise = numpy.random.default_rng(0).normal(0, 0.05, 16000).astype(numpy.float32)

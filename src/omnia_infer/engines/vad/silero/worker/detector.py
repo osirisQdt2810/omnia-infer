@@ -12,11 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, ClassVar
 
-from omnia_infer.engines.vad.worker.detector import (
-    DetectorState,
-    VoiceDetector,
-    register_detector,
-)
+from omnia_infer.engines.vad.worker.detector import DetectorState, VoiceDetector
 
 #: The weights' file, as the catalog names it.
 MODEL_FILE = "silero_vad.onnx"
@@ -26,15 +22,15 @@ CONTEXT_SAMPLES = 64
 _STATE_SHAPE = (2, 1, 128)
 
 
-@register_detector("silero")
 class SileroDetector(VoiceDetector):
     """Silero VAD (see the module docstring)."""
 
+    name: ClassVar[str] = "silero"
     sample_rate: ClassVar[int] = 16000
     window_samples: ClassVar[int] = 512
 
-    def __init__(self, model_dir: Path) -> None:
-        super().__init__(model_dir)
+    def __init__(self, model_id: str, model_dir: Path, options: Any = None) -> None:
+        super().__init__(model_id, model_dir, options)
         self._session: Any = None
 
     @property

@@ -4,12 +4,16 @@ default and never raises; stdlib only, so every layer may import it."""
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 
 import pytest
 
 from omnia_infer import envs
+
+#: Accepted until the next major version, and read by nothing any more (``envs.py`` says why).
+RETIRED = {"OMNIA_INFER_VAD_DETECTOR"}
 
 
 def test_a_knob_is_read_at_every_access(monkeypatch):
@@ -109,3 +113,10 @@ def test_the_voice_detector_takes_auto_or_a_detector(monkeypatch, raw, expected)
     else:
         monkeypatch.setenv("OMNIA_INFER_VAD_DETECTOR", raw)
     assert expected == envs.OMNIA_INFER_VAD_DETECTOR
+
+
+def test_every_knob_is_read_somewhere_or_retired():
+    source = Path(envs.__file__).parent
+    read = {name for path in source.rglob("*.py") if path != Path(envs.__file__)
+            for name in re.findall(r"envs\.(OMNIA_INFER_\w+)", path.read_text(encoding="utf-8"))}
+    assert set(envs.environment_variables) - read == RETIRED
