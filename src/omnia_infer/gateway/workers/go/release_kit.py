@@ -1,4 +1,4 @@
-"""``BundleFetcher``: the files of ours a host needs, taken from its platform's release kit.
+"""Our own program out of its platform's release kit.
 
 A release publishes one kit per platform, ``omnia-infer-<version>-<os>-<arch>.zip``: omnia-infer's
 own wheel, that platform's native files (the gateway worker) and a ``bundle.json``
@@ -9,17 +9,18 @@ own. The folder ``OMNIA_INFER_ARTIFACTS_DIR`` names is read first: the kit itsel
 name (one file for an offline host), or a member's own file, loose (an unreleased
 build).
 
-Holds: ``BundleFetcher``.
+Holds: ``PinnedBundle``, ``BundleMember``, ``BundleFetcher``.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import os
 import shutil
 import zipfile
-from pathlib import Path
-from typing import TYPE_CHECKING, Callable, ClassVar, Optional
+from pathlib import Path, PurePosixPath
+from typing import Callable, ClassVar, Optional
 
 from omnia_infer import envs
 from omnia_infer.library.install.fetch.pinned import (
@@ -29,11 +30,46 @@ from omnia_infer.library.install.fetch.pinned import (
     no_progress,
 )
 
-if TYPE_CHECKING:
-    from omnia_infer.engines.builds.requirements import BundleMember, PinnedBundle
-
 #: How much is read and hashed at a time.
 _CHUNK = 1024 * 1024
+
+
+@dataclasses.dataclass(frozen=True)
+class PinnedBundle:
+    """One platform's release kit (``[[bundle]]``, D39): the zip a release publishes per
+    platform, holding omnia-infer's wheel and that platform's native files. It has no SHA-256
+    of its own (it holds the wheel these pins are generated into): each member taken from it
+    is verified instead (``BundleMember``)."""
+
+    #: The omnia-infer release it is published at.
+    version: str
+    url: str
+
+    @property
+    def name(self) -> str:
+        """Its file name, the URL's last part."""
+        return self.url.split("?")[0].rsplit("/", 1)[-1]
+
+
+@dataclasses.dataclass(frozen=True)
+class BundleMember:
+    """A file of ours inside a release kit, pinned by its path there, SHA-256 and size: built
+    reproducibly, so they are known before the release publishes it."""
+
+    bundle: PinnedBundle
+    path: str
+    sha256: str
+    size: int
+
+    @property
+    def name(self) -> str:
+        """Its file name, the path's last part."""
+        return PurePosixPath(self.path).name
+
+    @property
+    def version(self) -> str:
+        """The omnia-infer release its kit is published at."""
+        return self.bundle.version
 
 
 class BundleFetcher:
@@ -57,7 +93,7 @@ class BundleFetcher:
         """Where version ``version``'s kit and members are kept."""
         return self._bin_dir / self.FOLDER / version
 
-    def member(self, member: "BundleMember", progress: FetchProgress = no_progress,
+    def member(self, member: BundleMember, progress: FetchProgress = no_progress,
                cancelled: Callable[[], bool] = lambda: False) -> Path:
         """``member``'s file, verified: kept from an earlier call, else taken from the offline
         folder, else extracted from its kit (downloaded first when not kept).
@@ -90,7 +126,7 @@ class BundleFetcher:
             raise
         return target
 
-    def _download(self, bundle: "PinnedBundle", progress: FetchProgress,
+    def _download(self, bundle: PinnedBundle, progress: FetchProgress,
                   cancelled: Callable[[], bool]) -> Path:
         kit = self.folder(bundle.version) / bundle.name
         if kit.is_file():
@@ -103,7 +139,7 @@ class BundleFetcher:
                              f"folder {self.ARTIFACTS_ENV} names") from exc
 
     @staticmethod
-    def _extract(kit: Path, member: "BundleMember", target: Path) -> None:
+    def _extract(kit: Path, member: BundleMember, target: Path) -> None:
         """``member`` out of ``kit`` into ``target``, kept only when it is the pinned file."""
         part = target.with_name(target.name + ".part")
         try:
@@ -133,7 +169,7 @@ class BundleFetcher:
         return path if path.is_file() else None
 
     @staticmethod
-    def _verified(path: Path, member: "BundleMember") -> bool:
+    def _verified(path: Path, member: BundleMember) -> bool:
         """Whether ``path`` is the pinned file: its size, then its SHA-256."""
         try:
             if path.stat().st_size != member.size:

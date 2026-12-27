@@ -1,5 +1,5 @@
-"""The gateway's live audio streams, one module per stream over the :class:`~omnia_infer.server.
-services.speech.worker_stream.WorkerStream` they share.
+"""The gateway's live audio streams, one folder each, over the :class:`~omnia_infer.gateway.live.
+base.WorkerStream` they all use.
 
     activity/    Live speech or silence.
     transcript/  Live words.

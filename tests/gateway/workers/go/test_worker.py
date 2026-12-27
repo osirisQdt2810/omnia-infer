@@ -15,9 +15,9 @@ import pytest
 from omnia_infer import __version__
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import HomeLayout
-from omnia_infer.engines.builds.requirements import BundleMember, PinnedBundle
 from omnia_infer.gateway.workers import GatewayWorker, GoGatewayWorker
 from omnia_infer.gateway.workers.fleet import GatewayWorkerSpec
+from omnia_infer.gateway.workers.go.release_kit import BundleMember, PinnedBundle
 from omnia_infer.library.install.fetch.pinned import FetchError, PinnedFetch
 
 BINARY = b"\x7fELF a native gateway worker"
@@ -156,7 +156,7 @@ def test_the_platform_key_is_the_manifests_spelling():
 
 
 def test_the_generated_pins_name_only_this_releases_kits():
-    from omnia_infer.engines.builds.pins import GATEWAY_WORKER
+    from omnia_infer.gateway.workers.go.pins import GATEWAY_WORKER
 
     assert {pinned.version for pinned in GATEWAY_WORKER.values()} <= {VERSION}
     assert all(pinned.bundle.url.startswith("https://github.com/") and

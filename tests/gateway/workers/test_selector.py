@@ -18,7 +18,7 @@ from omnia_infer.gateway.workers import (
     GoGatewayWorker,
     PythonGatewayWorker,
 )
-from tests.gateway.workers.test_go import Fetcher, go_worker
+from tests.gateway.workers.go.test_worker import Fetcher, go_worker
 
 GO = GatewaySettings(workers=4, worker="go")
 PYTHON = GatewaySettings(workers=4)

@@ -7,17 +7,13 @@
     GpuLibsRequirement  cuBLAS/cudart wheels (CUDA only), shared by every CUDA engine
     PythonRequirement   the interpreter range the env needs
     InstallPlan         an ordered tuple of Requirements, and its total size
-    PinnedBundle        one platform's release kit (``omnia-infer-<version>-<os>-<arch>.zip``):
-                        its version and URL
-    BundleMember        a file inside a kit (the native gateway worker):
-                        its path there, SHA-256 and size
 """
 
 from __future__ import annotations
 
 import abc
 import dataclasses
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Optional
 
 #: Bytes in one ``*_mib`` unit: the same 1,000,000 the catalog's sizes and the disk check use.
@@ -118,45 +114,6 @@ class GpuLibsRequirement(Requirement):
 
     def describe(self) -> str:
         return "GPU libraries"
-
-
-@dataclasses.dataclass(frozen=True)
-class PinnedBundle:
-    """One platform's release kit (``[[bundle]]``, D39): the zip a release publishes per
-    platform, holding omnia-infer's wheel and that platform's native files. It has no SHA-256
-    of its own (it holds the wheel these pins are generated into): each member taken from it
-    is verified instead (``BundleMember``)."""
-
-    #: The omnia-infer release it is published at.
-    version: str
-    url: str
-
-    @property
-    def name(self) -> str:
-        """Its file name, the URL's last part."""
-        return self.url.split("?")[0].rsplit("/", 1)[-1]
-
-
-@dataclasses.dataclass(frozen=True)
-class BundleMember:
-    """A file of ours inside a release kit, pinned by its path there, SHA-256 and size: built
-    reproducibly, so they are known before the release publishes it. The gateway fetches the
-    native worker this way, an engine install its extension wheels (``BundleFetcher``)."""
-
-    bundle: PinnedBundle
-    path: str
-    sha256: str
-    size: int
-
-    @property
-    def name(self) -> str:
-        """Its file name, the path's last part (pip reads a wheel's)."""
-        return PurePosixPath(self.path).name
-
-    @property
-    def version(self) -> str:
-        """The omnia-infer release its kit is published at."""
-        return self.bundle.version
 
 
 @dataclasses.dataclass(frozen=True)

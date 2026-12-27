@@ -56,7 +56,7 @@ def copy(tmp_path: Path) -> Path:
                 "src/omnia_infer/core/kv_keys/__init__.py",
                 "src/omnia_infer/library/install/env/python_builds.py",
                 "src/omnia_infer/gateway/workers/go/__init__.py",
-                "src/omnia_infer/library/install/fetch/bundle.py"):
+                "src/omnia_infer/gateway/workers/go/release_kit.py"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, tmp_path / rel)
     return tmp_path

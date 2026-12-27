@@ -66,11 +66,13 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
     assert tts["VOICE_FILES"] == {"af_heart": (6, sha("f"))}
     assert tts["MODEL_FILES"] == {"config.json": (5, sha("e")), "kokoro.pth": (8, sha("3"))}
     assert (tts["CONFIG_FILE"], tts["CHECKPOINT_FILE"]) == ("config.json", "kokoro.pth")
-    worker = engines["GATEWAY_WORKER"]["macos-arm64"]
+    gateway: dict = {}
+    exec(compile(rendered[PinsRenderer.GATEWAY_WORKER], "gateway_pins.py", "exec"), gateway)
+    worker = gateway["GATEWAY_WORKER"]["macos-arm64"]
     assert (worker.version, worker.path, worker.sha256, worker.size) == (
         "1.1.0", "bin/gateway-worker-1.1.0-darwin-arm64", sha("2"), 9)
     assert worker.name == "gateway-worker-1.1.0-darwin-arm64"
-    assert worker.bundle is engines["BUNDLES"]["omnia-infer-1.1.0-macos-arm64"]
+    assert worker.bundle is gateway["BUNDLES"]["omnia-infer-1.1.0-macos-arm64"]
     assert worker.bundle.url == "https://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"
     embeddings: dict = {}
     exec(compile(rendered[PinsRenderer.EMBEDDINGS], "embeddings_pins.py", "exec"), embeddings)
@@ -118,8 +120,9 @@ def test_modules_of_names_where_an_entry_is_rendered():
     assert renderer.modules_of(manifest.entry("all-minilm-l6-v2/onnx")) == (
         "omnia_infer.library.catalog.entries.weights",
         "omnia_infer.engines.embeddings.backends.sentence_onnx.worker.pins")
-    assert renderer.modules_of(manifest.entry("gateway-worker-1.1.0-darwin-arm64")) == (
-        "omnia_infer.engines.builds.pins",)
+    for ref in ("gateway-worker-1.1.0-darwin-arm64", "bundle:omnia-infer-1.1.0-macos-arm64"):
+        assert renderer.modules_of(manifest.entry(ref)) == (
+            "omnia_infer.gateway.workers.go.pins",)
 
 
 @pytest.mark.parametrize("before, after, words", [

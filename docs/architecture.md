@@ -1481,9 +1481,10 @@ takes from outside, each with what uses it (`used_by`): the engine locks' pip ro
 and target (with the `--exclude-newer` time that makes `scripts/deps/lock_engines.py` reproduce each
 lock byte for byte under the manifest's own `uv`), llama.cpp's archives, the shared cuBLAS
 wheels, the python-build-standalone builds and every catalog variant's weights. Nothing reads
-it at run time: `omnia-infer deps generate` renders `engines/builds/pins.py`,
-`library/catalog/entries/weights.py` and the Kokoro worker's `engines/tts/worker/pins.py` from it,
-and the engines, the Python provisioner and the catalog read those. `deps check` (offline, a CI
+it at run time: `omnia-infer deps generate` renders `engines/builds/pins.py`, the native gateway
+worker's `gateway/workers/go/pins.py`, `library/catalog/entries/weights.py` and the Kokoro worker's
+`engines/tts/backends/kokoro/worker/pins.py` from it, and the engines, the Python provisioner, the
+gateway and the catalog read those. `deps check` (offline, a CI
 job) keeps the generated modules, the locks' sha256s and the roots' specs in step with it, and
 `deps impact` follows `used_by` to the engines, models, modules and tests a bump touches (and
 the tests of every module importing one of those modules), so a pin-only PR runs only those

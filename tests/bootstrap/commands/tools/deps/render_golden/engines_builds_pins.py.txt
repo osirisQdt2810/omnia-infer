@@ -1,15 +1,12 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
 (D39). The engines' pins: llama.cpp's archives (``[[binary]]``), the shared
 CUDA libraries (upstream ``[[wheel]]`` rows), the python-build-standalone builds
-(``[[python]]``), the native gateway worker's binaries and our other artifacts
-(``[[artifact]]``, 1.1), the release kits they ship in (``[[bundle]]``) and the source
-tarballs (``[[source]]``).
+(``[[python]]``), our other artifacts (``[[artifact]]``) and the source tarballs
+(``[[source]]``).
 
     BINARIES        id -> BinaryRequirement
     GPU_LIBS        id -> GpuLibsRequirement
     PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
-    BUNDLES         id -> PinnedBundle, one platform's release kit
-    GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember
     ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
     SOURCES         id -> (url, size, sha256)
 """
@@ -19,12 +16,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Mapping
 
-from omnia_infer.engines.builds.requirements import (
-    BinaryRequirement,
-    BundleMember,
-    GpuLibsRequirement,
-    PinnedBundle,
-)
+from omnia_infer.engines.builds.requirements import BinaryRequirement, GpuLibsRequirement
 
 BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({
     "llamacpp-macos-arm64":
@@ -54,21 +46,6 @@ PYTHON_BUILDS: Mapping[tuple[int, int], tuple[str, Mapping[str, tuple[str, int, 
         })),
     })
 )
-
-BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({
-    "omnia-infer-1.1.0-macos-arm64":
-        PinnedBundle("1.1.0", "https://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"),
-})
-
-GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({
-    "macos-arm64":
-        BundleMember(
-            BUNDLES["omnia-infer-1.1.0-macos-arm64"],
-            "bin/gateway-worker-1.1.0-darwin-arm64",
-            "2222222222222222222222222222222222222222222222222222222222222222",
-            9),
-})
-
 
 ARTIFACTS: Mapping[str, tuple[str, int, str]] = MappingProxyType({
     "other-artifact": (

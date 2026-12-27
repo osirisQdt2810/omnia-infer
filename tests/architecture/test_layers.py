@@ -32,7 +32,7 @@ MAY: dict[str, set[str]] = {
     "engines": _LOW,
     "library": _LOW | {"engines"},
     "router": _LOW,
-    "gateway": _LOW | {"engines", "library", "router"},
+    "gateway": _LOW | {"library", "router"},
     "coordinator": _LOW | {"engines", "library", "router"},
     "agent": _LOW | {"library"},
     "bootstrap": _LOW | {"agent", "coordinator", "engines", "gateway", "library", "router"},

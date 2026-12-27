@@ -1,8 +1,9 @@
 # The one place every pin lives (docs/architecture.md D39, §6.7): each file omnia-infer takes
 # from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
 # says what uses it. Nothing reads this file at run time: `omnia-infer deps generate` renders it
-# into engines/builds/pins.py, library/catalog/entries/weights.py and engines/tts/worker/pins.py,
-# and scripts/deps/lock_engines.py compiles the [[lock]] rows into each engine's locks/.
+# into a pins.py beside each user (engines/builds/, gateway/workers/go/, the workers of kokoro and
+# sentence_onnx) and library/catalog/entries/weights.py, and scripts/deps/lock_engines.py compiles
+# the [[lock]] rows into each engine's locks/.
 #
 # Bump a pin: edit its row; for a lock, run `python -m scripts.deps.lock_engines <engine>` (with the
 # [[tool]] uv below); then `omnia-infer deps generate`, and `omnia-infer deps check` must pass.
@@ -579,21 +580,21 @@ id = "omnia-infer-1.7.2-linux-x86_64"
 url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-linux-x86_64.zip"
 version = "1.7.2"
 platform = "linux-x86_64"
-used_by = ["module:omnia_infer.library.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 [[bundle]]
 id = "omnia-infer-1.7.2-macos-arm64"
 url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip"
 version = "1.7.2"
 platform = "macos-arm64"
-used_by = ["module:omnia_infer.library.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 [[bundle]]
 id = "omnia-infer-1.7.2-windows-x86_64"
 url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-windows-x86_64.zip"
 version = "1.7.2"
 platform = "windows-x86_64"
-used_by = ["module:omnia_infer.library.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 # ---- our own binaries: the native gateway worker (D44), one per platform and release ----
 # Built from native/go/gateway-worker with the [[tool]] go above:
@@ -1168,7 +1169,8 @@ files = [
   { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
 ]
 
-# Kokoro's two rows also render engines/tts/worker/pins.py, which the worker verifies its files with.
+# Kokoro's two rows also render engines/tts/backends/kokoro/worker/pins.py, which its worker verifies
+# its files with.
 [[weights]]
 id = "kokoro-82m/model"
 repo = "hexgrad/Kokoro-82M"

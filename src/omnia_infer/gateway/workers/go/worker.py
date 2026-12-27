@@ -25,7 +25,7 @@ from omnia_infer.gateway.workers.base import GatewayWorker
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
-    from omnia_infer.engines.builds.requirements import BundleMember
+    from omnia_infer.gateway.workers.go.release_kit import BundleMember
     from omnia_infer.library.install.fetch.pinned import PinnedFetch
 
 
@@ -76,7 +76,7 @@ class GoGatewayWorker(GatewayWorker):
             ConfigError: none is pinned for this platform or version, or it could not be had
                 (offline, or not the pinned file).
         """
-        from omnia_infer.library.install.fetch.bundle import BundleFetcher
+        from omnia_infer.gateway.workers.go.release_kit import BundleFetcher
         from omnia_infer.library.install.fetch.pinned import FetchError
 
         member = self.artifact()
@@ -97,7 +97,7 @@ class GoGatewayWorker(GatewayWorker):
         """
         pins = self._pins
         if pins is None:
-            from omnia_infer.engines.builds.pins import GATEWAY_WORKER
+            from omnia_infer.gateway.workers.go.pins import GATEWAY_WORKER
 
             pins = GATEWAY_WORKER
         platform = self._platform or self.platform_key()

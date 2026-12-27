@@ -1,9 +1,9 @@
 """``PinsRenderer``: the Python source of the modules generated from the manifest (D39).
 
 Each module is the exact text ``omnia-infer deps generate`` writes and ``deps check`` compares:
-the engines' pins (``engines/builds/pins.py``: upstream archives and wheels, the native gateway
-worker's binaries and our other artifacts, the source tarballs), every model's weights
-(``library/catalog/entries/weights.py``), Kokoro's and MiniLM's pin tables
+the engines' pins (``engines/builds/pins.py``: upstream archives and wheels, our other artifacts,
+the source tarballs), the native gateway worker's (``gateway/workers/go/pins.py``), every model's
+weights (``library/catalog/entries/weights.py``), Kokoro's and MiniLM's pin tables
 (``engines/tts/backends/kokoro/worker/pins.py``,
 ``engines/embeddings/backends/sentence_onnx/worker/pins.py``, where a worker can read them), and
 the Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``, D43). Deterministic:
@@ -79,15 +79,17 @@ class PinsRenderer:
     """The generated modules' text, from a manifest."""
 
     ENGINES: ClassVar[str] = "src/omnia_infer/engines/builds/pins.py"
+    GATEWAY_WORKER: ClassVar[str] = "src/omnia_infer/gateway/workers/go/pins.py"
     WEIGHTS: ClassVar[str] = "src/omnia_infer/library/catalog/entries/weights.py"
     TTS: ClassVar[str] = "src/omnia_infer/engines/tts/backends/kokoro/worker/pins.py"
     EMBEDDINGS: ClassVar[str] = ("src/omnia_infer/engines/embeddings/backends/sentence_onnx/"
                                  "worker/pins.py")
     RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
     #: Every generated file (repository path) -> what it holds.
-    GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines", WEIGHTS: "weights",
-                                              TTS: "tts", EMBEDDINGS: "embeddings",
-                                              RUST: "rust"}
+    GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines",
+                                              GATEWAY_WORKER: "gateway_worker",
+                                              WEIGHTS: "weights", TTS: "tts",
+                                              EMBEDDINGS: "embeddings", RUST: "rust"}
     #: The weights rows ``engines/tts/backends/kokoro/worker/pins.py`` is rendered from.
     KOKORO_MODEL: ClassVar[str] = "kokoro-82m/model"
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
@@ -100,8 +102,9 @@ class PinsRenderer:
     def render(self, manifest: Manifest) -> Mapping[str, str]:
         """Every generated file's exact text, by repository path."""
         sections: dict[str, Callable[[Manifest], str]] = {
-            "engines": self._engines, "weights": self._weights, "tts": self._tts,
-            "embeddings": self._embeddings, "rust": self._rust}
+            "engines": self._engines, "gateway_worker": self._gateway_worker,
+            "weights": self._weights, "tts": self._tts, "embeddings": self._embeddings,
+            "rust": self._rust}
         rendered = {path: sections[section](manifest)
                     for path, section in self.GENERATED.items()}
         return rendered
@@ -110,8 +113,11 @@ class PinsRenderer:
         """The generated modules (dotted) of the package ``entry`` is rendered into; none for a
         lock or a tool."""
         paths: list[str] = []
-        if isinstance(entry, (PythonBuild, BinaryArchive, WheelFile, ArtifactFile,
-                              SourceTarball, BundleRow)):
+        if isinstance(entry, BundleRow) or getattr(entry, "source", "") == \
+                self.GATEWAY_WORKER_SOURCE:
+            paths.append(self.GATEWAY_WORKER)
+        elif isinstance(entry, (PythonBuild, BinaryArchive, WheelFile, ArtifactFile,
+                                SourceTarball)):
             paths.append(self.ENGINES)
         if isinstance(entry, WeightsRow):
             paths.append(self.WEIGHTS)
@@ -139,24 +145,19 @@ class PinsRenderer:
     def _engines(self, manifest: Manifest) -> str:
         lines = ['"""' + _GENERATED + " The engines' pins: llama.cpp's archives "
                  "(``[[binary]]``), the shared\nCUDA libraries (upstream ``[[wheel]]`` rows), "
-                 "the python-build-standalone builds\n(``[[python]]``), the native gateway "
-                 "worker's binaries and our other artifacts\n"
-                 "(``[[artifact]]``, 1.1), the release kits they ship in (``[[bundle]]``) and "
-                 "the source\ntarballs (``[[source]]``).",
+                 "the python-build-standalone builds\n(``[[python]]``), our other artifacts "
+                 "(``[[artifact]]``) and the source tarballs\n(``[[source]]``).",
                  "",
                  "    BINARIES        id -> BinaryRequirement",
                  "    GPU_LIBS        id -> GpuLibsRequirement",
                  "    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, "
                  "size, sha256)})",
-                 "    BUNDLES         id -> PinnedBundle, one platform's release kit",
-                 "    GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember",
                  "    ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]",
                  "    SOURCES         id -> (url, size, sha256)",
                  '"""', "", "from __future__ import annotations", "",
                  "from types import MappingProxyType", "from typing import Mapping", "",
-                 "from omnia_infer.engines.builds.requirements import (",
-                 "    BinaryRequirement,", "    BundleMember,",
-                 "    GpuLibsRequirement,", "    PinnedBundle,", ")", "",
+                 "from omnia_infer.engines.builds.requirements import BinaryRequirement, "
+                 "GpuLibsRequirement", "",
                  "BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({"]
         for row in sorted(manifest.of_kind(BinaryArchive), key=lambda r: r.id):
             lines.append(f"    {_q(row.id)}:")
@@ -179,15 +180,7 @@ class PinsRenderer:
                 lines.extend(_literal(row.url, 16))
                 lines.append(f"                {row.size}, {_q(row.sha256)}),")
             lines.append("        })),")
-        lines += ["    })", ")", "", "BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({"]
-        for bundle in sorted(manifest.of_kind(BundleRow), key=lambda r: r.id):
-            lines.append(f"    {_q(bundle.id)}:")
-            lines.extend(_call("PinnedBundle", [_q(bundle.version), _q(bundle.url)], 8))
-        lines += ["})", "", "GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({"]
-        for platform, row in self._gateway_workers(manifest):
-            lines.append(f"    {_q(platform)}:")
-            lines.extend(self._member(row, 8))
-        lines += ["})", ""]
+        lines += ["    })", ")"]
         others = [row for row in manifest.of_kind(ArtifactFile)
                   if row.source != self.GATEWAY_WORKER_SOURCE and not row.bundle]
         for name, rows in (("ARTIFACTS", others), ("SOURCES", manifest.of_kind(SourceTarball))):
@@ -196,6 +189,30 @@ class PinsRenderer:
                 lines += self._pinned(row)
             lines.append("})")
         lines.append("")
+        return "\n".join(lines)
+
+    # -- gateway/workers/go/pins.py ------------------------------------------------------
+
+    def _gateway_worker(self, manifest: Manifest) -> str:
+        lines = ['"""' + _GENERATED + " The native gateway worker's binaries "
+                 "(``[[artifact]]``, 1.1) and the release kits they\nship in "
+                 "(``[[bundle]]``).",
+                 "",
+                 "    BUNDLES         id -> PinnedBundle, one platform's release kit",
+                 "    GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember",
+                 '"""', "", "from __future__ import annotations", "",
+                 "from types import MappingProxyType", "from typing import Mapping", "",
+                 "from omnia_infer.gateway.workers.go.release_kit import BundleMember, "
+                 "PinnedBundle", "",
+                 "BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({"]
+        for bundle in sorted(manifest.of_kind(BundleRow), key=lambda r: r.id):
+            lines.append(f"    {_q(bundle.id)}:")
+            lines.extend(_call("PinnedBundle", [_q(bundle.version), _q(bundle.url)], 8))
+        lines += ["})", "", "GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({"]
+        for platform, row in self._gateway_workers(manifest):
+            lines.append(f"    {_q(platform)}:")
+            lines.extend(self._member(row, 8))
+        lines += ["})", ""]
         return "\n".join(lines)
 
     def _gateway_workers(self, manifest: Manifest) -> list[tuple[str, ArtifactFile]]:
