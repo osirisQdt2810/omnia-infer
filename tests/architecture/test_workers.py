@@ -1,4 +1,4 @@
-"""Worker rules (W1-W5): an engine's folder has two halves, and one of them runs in the engine's own
+"""Worker rules (W1-W6): an engine's folder has two halves, and one of them runs in the engine's own
 environment, which holds none of the gateway's packages.
 
     W1  the worker side (every ``worker/`` folder under ``engines/``) imports only itself,
@@ -8,6 +8,8 @@ environment, which holds none of the gateway's packages.
     W3  every ``__init__.py`` on the way to a ``worker/`` folder imports nothing: it is copied too
     W4  what an engine starts is there, and runs
     W5  every copied file imports in an interpreter that has no packages at all
+    W6  ``engines/worker/`` holds what every engine of ours runs on; what only some use is in its
+        ``assets/``, names them in its first line, and has more than one
 
 What is copied is one rule, ``WorkerPackage.files``: these tests read it, they do not repeat it.
 W1 to W3 are functions over a :class:`~tests.architecture.source_tree.SourceTree`; each is run once
@@ -41,6 +43,8 @@ TREE = SourceTree()
 SHARED = ("omnia_infer.client", "omnia_infer.core.multipart_form")
 #: W1: what a worker never imports, wherever the statement sits.
 GATEWAY_ONLY = frozenset({"fastapi", "httpx", "starlette", "uvicorn"})
+#: W6: a part that a kind's own ``worker/`` keeps for one of its engines.
+KEPT_FOR = {"omnia_infer.engines.stt.worker.phonemes.": "wav2vec2_onnx"}
 
 
 def _on_the_worker_side(dotted: str) -> bool:
@@ -82,7 +86,29 @@ def inits_on_the_way(tree: SourceTree) -> list[str]:
             and not (len(m.package_parts) == 5 and m.package_parts[-1] == "worker")]
 
 
-CHECKS = {"W1": worker_reach, "W2": reaching_into_workers, "W3": inits_on_the_way}
+
+
+# --- W6 ----------------------------------------------------------------------------------------
+def assets_and_users(tree: SourceTree) -> list[str]:
+    """Each module of ``engines/worker/assets/``: do its first words name the engines whose worker
+    reaches it, and are there more than one?"""
+    bad = []
+    for asset in (m for m in tree.modules if m.parts[:3] == ("engines", "worker", "assets")
+                  and not m.is_init):
+        reaching = [m for m in tree.modules if asset.dotted in tree.reached(m)]
+        users = {m.parts[3] for m in reaching if m.parts[2] == "backends"} | {
+            engine for m in reaching for part, engine in KEPT_FOR.items()
+            if m.dotted.startswith(part)}
+        said = re.match(r"Used by: ([\w, ]+)\.", asset.docstring)
+        if not said or set(said[1].split(", ")) != users:
+            bad.append(f"{asset.rel}: is used by {', '.join(sorted(users)) or 'no engine'}")
+        elif len(users) < 2:
+            bad.append(f"{asset.rel}: the folder of its one user is its place")
+    return bad
+
+
+CHECKS = {"W1": worker_reach, "W2": reaching_into_workers, "W3": inits_on_the_way,
+          "W6": assets_and_users}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
@@ -270,8 +296,19 @@ _VIOLATIONS = {
            "engines/tts/backends/say/__init__.py": "",
            "engines/tts/backends/say/worker/__init__.py":
                "from omnia_infer.engines.tts.backends.say.worker.synthesizer import Say\n"},
+    "W6": {f"engines/{path}": text for path, text in {
+        "worker/assets/two.py": '"""Used by: hum, say.\\n"""\n',
+        "worker/assets/one.py": '"""Used by: say."""\n',
+        "worker/assets/wrong.py": '"""Used by: hum, shout."""\n',
+        "worker/assets/silent.py": '"""A file."""\n',
+        "tts/backends/say/worker/a.py":
+            "def f():\n    from omnia_infer.engines.worker.assets import one, silent, two\n"
+            "    from omnia_infer.engines.worker.assets.two import T\n",
+        "tts/backends/hum/worker/b.py":
+            "from omnia_infer.engines.worker.assets.two import T\n"
+            "from omnia_infer.engines.worker.assets.wrong import W\n"}.items()},
 }
-_EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2}
+_EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2, "W6": 3}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

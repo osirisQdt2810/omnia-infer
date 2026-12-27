@@ -1,4 +1,6 @@
-"""``PinnedFiles``: verify a model's weights are the exact pinned bytes before loading them.
+"""Used by: kokoro, sentence_onnx.
+
+``PinnedFiles``: verify a model's weights are the exact pinned bytes before loading them.
 
 Ported from Omnia's ``kokoro_server.AssetStore``/``speech_server.ModelStore`` (ADR-029): a
 worker never trusts a byte count alone — weights are fetched by the gateway's own

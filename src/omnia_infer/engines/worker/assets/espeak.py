@@ -1,4 +1,6 @@
-"""``EspeakDataPath``: a short path to espeak-ng's data, for the engines that phonemize with it."""
+"""Used by: kokoro, piper, wav2vec2_onnx.
+
+``EspeakDataPath``: a short path to espeak-ng's data, for the engines that phonemize with it."""
 
 from __future__ import annotations
 
