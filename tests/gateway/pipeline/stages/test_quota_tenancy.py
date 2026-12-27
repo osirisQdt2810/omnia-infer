@@ -8,7 +8,7 @@ request waits for its first chunk (an order, not a wall-clock time: a busy runne
 p99 bound over); with tenancy off (the control) it is refused or waits behind 8 or more (so
 the test is not vacuous); noisy is still served meanwhile; and the fair room ends with every slot
 back (none lost to a stream). That no slot idles while a request waits is the fair rooms'
-property test (``tests/core/contracts/admission/test_fairness_properties.py``), not a throughput
+property test (``tests/coordinator/replicas/test_fairness_properties.py``), not a throughput
 measured here, which depends on the runner's timers."""
 
 from __future__ import annotations

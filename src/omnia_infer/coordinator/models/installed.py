@@ -189,7 +189,7 @@ class InstalledModels:
 
     def context_warnings(self) -> list[str]:
         """One line per installed text model and engine whose context settings name a key that
-        engine does not use (``Engine.unused_context``): the key is ignored, not refused, so a
+        engine does not use (``TextEngine.unused_context``): the key is ignored, not refused, so a
         stale or another engine's setting never stops the gateway. Read afresh each call; a
         model whose settings cannot be read at all is left to :meth:`check_context`."""
         store = self.pool_factory.context_store

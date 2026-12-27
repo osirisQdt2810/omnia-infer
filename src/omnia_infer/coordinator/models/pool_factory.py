@@ -21,7 +21,7 @@ A catalog text model's ``[context."<id>"]`` (``ctx_size``, ``parallel``, ``kv_ca
 placement asks of it then follows its KV cache: the catalog's figure, less the cache of the
 catalog's own window, plus the cache of the configured one, wherever the engine can tell both;
 an engine that can serve a shorter window where that is beyond the machine's budget does so
-(``Engine.fitted``, vllm-metal).
+(``TextEngine.fitted``, vllm-metal).
 
 A pool admits what its engine batches (``Engine.sequence_limit``: llama.cpp's ``-np`` slots,
 vLLM's ``--max-num-seqs``; one request for an engine that does not batch), and runs as many

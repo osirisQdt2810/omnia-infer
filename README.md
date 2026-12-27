@@ -69,10 +69,10 @@ use the admin API (`/admin/*`, its contract in [docs/openapi.json](docs/openapi.
 |---|---|
 | `configs/` | Ready-made `[[models]]` blocks for models of your own ([change or add models](docs/guidance/models.md#a-model-of-your-own)) |
 | `scripts/` | Install and run (`scripts/server/`), and the repository's build, release and CI tools |
-| `native/`, `extensions/` | The native pieces (the Go gateway worker, the Rust KV keys) and our wheels (the kernels, the engines' extensions) |
+| `native/`, `extensions/` | The native pieces (the Go gateway worker, the Rust KV keys), and our code inside other engines (faster kernels for MLX) |
 | `deploy/` | Run it as a background service, and publish it over HTTPS |
-| `docs/` | The guides above, and the API contract (`openapi.json`) |
-| `src/`, `tests/` | The server, its Python client and their tests; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
+| `docs/` | The guides above, [how it works](docs/architecture.md#the-flow), and the API contract (`openapi.json`) |
+| `src/`, `tests/` | The server, its Python client and their tests: one folder for each station on the way of a request; the whole tree, and how to add a model or an engine, is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
 
 ## The Python client
 

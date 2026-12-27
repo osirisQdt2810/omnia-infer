@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
 
 class Models(abc.ABC):
+    """Which model a request means, and whether it can run."""
+
     @abc.abstractmethod
     async def resolve(self, kind: str, model_id: str, mode: Optional[Mode]) -> ModelRef:
         """The model and mode a request for ``kind`` naming ``model_id`` ("" for none) and ``mode``

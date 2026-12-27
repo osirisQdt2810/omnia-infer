@@ -49,6 +49,8 @@ def test_a_finished_stream_releases_its_listen_on_the_worker():
         for _ in range(20):  # the few events left, then the close
             if socket.receive()["type"] == "websocket.close":
                 break
+        else:
+            raise AssertionError("the finished stream was not closed")
     ops = [call["op"] for call in model.calls]
     assert ops[0] == "open" and ops[-1] == "cancel" and ops.count("cancel") == 1
 

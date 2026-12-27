@@ -49,6 +49,8 @@ class PortTaken(ReplicaStartFailed):
 
 
 class NodeAgent(abc.ABC):
+    """What a machine has and what runs on it, and the hands that start and stop it there."""
+
     #: Whether an agent of it may be told to stop while the coordinator goes on (:meth:`draining`).
     can_drain: ClassVar[bool] = True
 

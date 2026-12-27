@@ -90,6 +90,8 @@ class Grant(abc.ABC):
 
 
 class Admission(abc.ABC):
+    """Who gives a request its place, once a replica has room for it."""
+
     @abc.abstractmethod
     async def admit(self, ask: Ask) -> Grant:
         """A place for ``ask``: its replica chosen (started first if none runs), and a slot there.
