@@ -65,7 +65,7 @@ def test_one_name_may_stand_for_several_entries(manifest, codebase):
 
     assert impact.entries == ("weights:kokoro-82m/model", "weights:kokoro-82m/voices")
     assert impact.models == ("kokoro-82m",)
-    assert "omnia_infer.engines.tts.worker.pins" in impact.modules
+    assert "omnia_infer.engines.tts.kokoro.worker.pins" in impact.modules
 
 
 def test_an_unknown_name_is_a_key_error(manifest, codebase):

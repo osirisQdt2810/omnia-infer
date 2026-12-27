@@ -1,4 +1,6 @@
-"""Piper: small, fast voices, one per model.
+"""Piper: CPU, offline, one voice per model.
 
-    engine.py  What the gateway knows of it: where it runs, how it is installed and started.
+    engine.py    what it offers, how it installs
+    options.py   what a model may set, read by both halves
+    worker/      PiperSynthesizer, which runs in its environment
 """

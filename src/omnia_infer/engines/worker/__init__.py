@@ -5,4 +5,5 @@
     run.py           the command line, the load, the server
     server.py        WorkerServer, RequestError: the stdlib HTTP front
     pinned_files.py  a pinned file fetched where a library would fetch its own
+    espeak.py        Gives the espeak voice library a short enough path to its data.
 """

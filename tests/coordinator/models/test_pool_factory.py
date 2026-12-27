@@ -150,7 +150,8 @@ class TestPiper:
     def test_the_onnx_path_is_where_fetch_writes_it(self, tmp_path):
         spec, variant, launch = _launch(tmp_path, "piper-vi_VN-vais1000-medium", Mode.CPU)
         asset = next(a for a in variant.assets if a.path.endswith(".onnx"))
-        expected = _home(tmp_path).model_dir("tts", spec.id) / (asset.path or asset.name)
+        expected = _home(tmp_path).model_dir("tts", spec.id)
+        assert (asset.path or asset.name).endswith(f"{spec.id.removeprefix('piper-')}.onnx")
         assert "--model-dir" in launch.argv
         assert launch.argv[launch.argv.index("--model-dir") + 1] == str(expected)
 

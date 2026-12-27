@@ -129,7 +129,7 @@ def test_modules_of_names_where_an_entry_is_rendered():
     assert renderer.modules_of(manifest.entry("llamacpp-macos-arm64")) == (
         "omnia_infer.engines.pins",)
     assert renderer.modules_of(manifest.entry("kokoro-82m/voices")) == (
-        "omnia_infer.library.catalog.entries.weights", "omnia_infer.engines.tts.worker.pins")
+        "omnia_infer.library.catalog.entries.weights", "omnia_infer.engines.tts.kokoro.worker.pins")
     assert renderer.modules_of(manifest.entry("mlx/macos-arm64-metal")) == ()
     for ref in ("wheel:omnia-ext-mlx", "artifact:other-artifact", "source:upstream-src"):
         assert renderer.modules_of(manifest.entry(ref)) == ("omnia_infer.engines.pins",)

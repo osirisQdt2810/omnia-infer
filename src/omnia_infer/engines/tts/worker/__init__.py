@@ -1,9 +1,6 @@
-"""The TTS workers: piper, kokoro, viet-tts — each a synthesizer behind one common front, run by
-``python -m omnia_infer.engines.tts.worker --engine piper|kokoro|viet_tts``.
+"""What every text-to-speech engine runs.
 
-    __main__.py       the process entry point: ``app.main()``
-    app.py            TtsApp, Synthesizer, main(): the ``POST /v1/audio/speech`` front
-    encoder.py        AudioEncoder: PCM -> wav/mp3/opus/flac (``wave`` always; ``av`` lazily)
-    synthesizers.py   KokoroWorker, PiperWorker, VietTtsWorker, RequestError, EspeakDataPath
-    pins.py           Kokoro's pin tables (data, generated from deploy/deps/manifest.toml)
+    synthesizer.py  Synthesizer: what an engine implements
+    front.py        SpeechFront: ``POST /v1/audio/speech``, ``GET /v1/audio/voices``
+    encoder.py      AudioEncoder: raw samples as mp3, wav, ...
 """

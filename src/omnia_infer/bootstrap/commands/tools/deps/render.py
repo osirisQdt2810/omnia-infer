@@ -83,7 +83,7 @@ class PinsRenderer:
 
     ENGINES: ClassVar[str] = "src/omnia_infer/engines/pins.py"
     WEIGHTS: ClassVar[str] = "src/omnia_infer/library/catalog/entries/weights.py"
-    TTS: ClassVar[str] = "src/omnia_infer/engines/tts/worker/pins.py"
+    TTS: ClassVar[str] = "src/omnia_infer/engines/tts/kokoro/worker/pins.py"
     EMBEDDINGS: ClassVar[str] = "src/omnia_infer/engines/embeddings/sentence_onnx/worker/pins.py"
     RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
     #: Every generated file (repository path) -> what it holds; each of our wheels with

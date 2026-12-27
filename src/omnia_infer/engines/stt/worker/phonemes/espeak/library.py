@@ -55,7 +55,7 @@ class EspeakPhonemizer(Phonemizer):
         try:
             import espeakng_loader
 
-            from omnia_infer.engines.tts.worker.synthesizers import EspeakDataPath
+            from omnia_infer.engines.worker.espeak import EspeakDataPath
 
             lib = ctypes.cdll.LoadLibrary(espeakng_loader.get_library_path())
             lib.espeak_Initialize.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_char_p,

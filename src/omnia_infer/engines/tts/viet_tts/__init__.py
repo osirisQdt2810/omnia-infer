@@ -1,4 +1,6 @@
-"""viet-tts: Vietnamese voices. No package list yet, so it cannot be installed.
+"""viet-tts: open Vietnamese voices.
 
-    engine.py  What the gateway knows of it: where it runs, how it is installed and started.
+    engine.py    what it offers, how it installs
+    options.py   what a model may set, read by both halves
+    worker/      VietTtsSynthesizer, which runs in its environment
 """

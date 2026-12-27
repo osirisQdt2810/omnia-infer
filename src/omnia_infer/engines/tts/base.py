@@ -1,20 +1,18 @@
-"""``TextToSpeechEngine``: what every engine of this kind offers the gateway. Text in, speech
-out."""
+"""``TextToSpeechEngine``: text in, speech out."""
 
 from __future__ import annotations
 
 from typing import Any, ClassVar
 
 from omnia_infer.client.schemas.values import Kind
-from omnia_infer.engines.base import Engine
+from omnia_infer.engines.base import WorkerEngine
 
 
-class TextToSpeechEngine(Engine):
+class TextToSpeechEngine(WorkerEngine):
     kind: ClassVar[Kind] = Kind.TTS
     speech_path: ClassVar[str] = "/v1/audio/speech"
     formats: ClassVar[tuple[str, ...]] = ("mp3", "wav")
 
     def voices(self, spec: Any) -> list:
-        """Every voice this model's catalog entry declares; an engine that narrows it (a
-        single-speaker Piper voice already is one) overrides this."""
+        """Every voice this model's catalog entry declares."""
         return list(getattr(spec, "voices", ()))
