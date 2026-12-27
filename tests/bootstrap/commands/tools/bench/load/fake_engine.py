@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+
+from tests.fakes.listener import Listener
 
 
 class FakeStreamingEngine:
@@ -33,7 +35,7 @@ class FakeStreamingEngine:
         self.received: list[dict[str, str]] = []
         self.connections = 0
         self._lock = threading.Lock()
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        self._server = Listener(("127.0.0.1", 0), self._handler())
         self._server.daemon_threads = True
 
     @property

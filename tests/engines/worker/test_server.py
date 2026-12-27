@@ -6,6 +6,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import textwrap
@@ -48,7 +49,7 @@ def ask():
     """``ask(method, path, body, **headers)`` of a server over an :class:`EchoApi`."""
     activity = Activity(clock=lambda: 0.0)
     api = EchoApi(Model())
-    serving = ThreadingHTTPServer(("127.0.0.1", 0), server._make_handler(api, activity))
+    serving = server._Listener(("127.0.0.1", 0), server._make_handler(api, activity))
     threading.Thread(target=serving.serve_forever, daemon=True).start()
 
     def ask(method, path, body=b"", **headers):
@@ -127,6 +128,17 @@ def test_asking_after_its_health_keeps_no_worker_from_idling(ask):
     assert ask.activity._last == 0.0
     ask("GET", "/v1/list")
     assert ask.activity._last == 5.0
+
+
+def test_a_start_does_not_ask_the_dns_for_this_machine_s_name(monkeypatch):
+    """Python's own server does, and a network without an answer makes a model wait for it."""
+    monkeypatch.setattr(socket, "getfqdn", lambda *_host: pytest.fail("asked the DNS"))
+    monkeypatch.setattr(server, "exit_with_parent", lambda: None)
+    served = []
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", lambda self: served.append(
+        (self.server_name, self.server_port) == self.server_address))
+    server.WorkerServer(EchoApi(Model()), server.WorkerArgs("127.0.0.1", 0, 0.0)).serve_forever()
+    assert served == [True]
 
 
 def test_it_stays_while_its_parent_does_and_exits_once_that_changes():

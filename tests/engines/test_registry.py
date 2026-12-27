@@ -147,7 +147,8 @@ class MadeUpEngine(TextEngine):
 """, "server.py": """
 import json
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import TCPServer
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -167,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+TCPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
 """}
 
 

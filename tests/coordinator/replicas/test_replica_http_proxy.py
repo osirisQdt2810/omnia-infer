@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import httpx
 from fastapi import FastAPI
@@ -32,6 +32,7 @@ from omnia_infer.gateway.api.openai.audio.transcription import TranscriptionRout
 from omnia_infer.gateway.api.openai.language.chat import ChatRouter
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver
+from tests.fakes.listener import Listener
 from tests.fakes.managers import local_manager
 
 
@@ -99,7 +100,7 @@ def _app(model_manager: ModelManager, ref: ModelRef) -> FastAPI:
 
 def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_body_whole(
         tmp_path):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _RecordingHandler)
+    server = Listener(("127.0.0.1", 0), _RecordingHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         model_manager = local_manager({"cpu": CpuProbe()})
@@ -137,7 +138,7 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
 
 
 def test_audio_transcriptions_forwards_a_multipart_body_intact(tmp_path):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _RecordingHandler)
+    server = Listener(("127.0.0.1", 0), _RecordingHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         model_manager = local_manager({"cpu": CpuProbe()})

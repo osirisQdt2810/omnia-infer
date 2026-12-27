@@ -28,6 +28,7 @@ import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
 
 if TYPE_CHECKING:
@@ -244,6 +245,15 @@ def exit_when_idle(activity: Activity, seconds: float,
     return thread
 
 
+class _Listener(ThreadingHTTPServer):
+    """The standard library's asks the DNS for this machine's name at every start. Nobody here uses
+    the name, and where the DNS is slow a model would wait seconds for it."""
+
+    def server_bind(self) -> None:
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class WorkerServer:
     """Serves ``api`` until its parent is gone (POSIX; on Windows the parent's job object ends
     it), the idle timeout passes, or the process is killed."""
@@ -258,8 +268,8 @@ class WorkerServer:
             exit_with_parent()
         if self.args.idle_exit_seconds > 0:
             exit_when_idle(self.activity, self.args.idle_exit_seconds)
-        server = ThreadingHTTPServer((self.args.host, self.args.port),
-                                     _make_handler(self.api, self.activity))
+        server = _Listener((self.args.host, self.args.port),
+                           _make_handler(self.api, self.activity))
         try:
             server.serve_forever()
         finally:

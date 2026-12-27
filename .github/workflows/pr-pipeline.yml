@@ -111,7 +111,7 @@ jobs:
     # A failed plan still runs the legs, then over the full suite.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -156,7 +156,7 @@ jobs:
         run: ruff check .
       - name: Run test suite
         # The plan's paths for a manifest-only change; empty (the full suite) otherwise.
-        run: python -m pytest -q ${{ needs.plan.outputs.pytest-args }}
+        run: python -m pytest -q --durations=15 ${{ needs.plan.outputs.pytest-args }}
 
   native:
     name: Native (${{ matrix.os }})

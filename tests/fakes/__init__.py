@@ -3,6 +3,7 @@
     engine.py         FakeEngine: an engine whose replica is a fake engine server process
     engine_server.py  FakeEngineServer: a stdlib OpenAI-compatible server with vLLM's gauges,
                       in a thread or as a process (``python -m tests.fakes.engine_server``)
+    listener.py       Listener: the HTTP server under it, which asks no DNS when it starts
     agent.py          FakeAgent: a NodeAgent in memory that records every command
     nodes.py          NodeCluster, Certificates: other machines' agents over TLS, each a real
                       process with its own home, token and fault proxies (trustme's CA)
