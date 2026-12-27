@@ -19,6 +19,8 @@ from omnia_infer.core.contracts.admission.refusals import (
     InsufficientMemory,
     LoadTimeout,
     QueueFull,
+    RefusalReason,
+    Saturated,
 )
 from omnia_infer.core.contracts.agent.node import AgentLost
 from omnia_infer.core.contracts.gateway.messages import (
@@ -26,11 +28,10 @@ from omnia_infer.core.contracts.gateway.messages import (
     Admitted,
     FlowTerms,
     Outcome,
-    RefusalReason,
     Refused,
 )
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.router import RouteChooser, Saturated
+from omnia_infer.router import RouteChooser
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, fake_probe, gpu, until
 

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.core.contracts.admission.refusals import RefusalReason
 from omnia_infer.core.contracts.gateway.messages import (
     GATEWAY_WIRE,
     Admit,
@@ -33,7 +34,6 @@ from omnia_infer.core.contracts.gateway.messages import (
     Pong,
     PromptInput,
     Ready,
-    RefusalReason,
     Refused,
     Release,
     Resolve,

@@ -24,13 +24,7 @@ import logging
 import os
 from typing import Any, Callable, ClassVar, Optional
 
-from omnia_infer.core.contracts.admission.refusals import (
-    DevicesInUse,
-    Displaced,
-    InsufficientMemory,
-    LoadTimeout,
-    QueueFull,
-)
+from omnia_infer.core.contracts.admission.refusals import REFUSALS, RefusalReason
 from omnia_infer.core.contracts.envelope import Envelope, EnvelopeError, FrameTooLarge
 from omnia_infer.core.contracts.gateway.frames import HotFrames
 from omnia_infer.core.contracts.gateway.messages import (
@@ -51,7 +45,6 @@ from omnia_infer.core.contracts.gateway.messages import (
     Ping,
     Pong,
     Ready,
-    RefusalReason,
     Refused,
     Release,
     Resolve,
@@ -59,11 +52,9 @@ from omnia_infer.core.contracts.gateway.messages import (
     StreamEnded,
     Welcome,
 )
-from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.contracts.wire import UINT32_MAX, WireError
 from omnia_infer.core.errors import InferFailure
 from omnia_infer.core.telemetry.merge import MetricFamilies
-from omnia_infer.router.saturation import Saturated
 
 _LOG = logging.getLogger(__name__)
 
@@ -165,8 +156,7 @@ class AdmissionChannel:
         meanwhile, released unsent).
 
         Raises:
-            QueueFull, Displaced, LoadTimeout, Saturated, EnsureRefused, InsufficientMemory,
-                DevicesInUse: the supervisor's refusal, in its words.
+            NotNow: the supervisor's refusal, in its words.
             NotRegistered: the supervisor has no pool of the model.
             ChannelLost: the stream ended first.
         """
@@ -334,22 +324,9 @@ class AdmissionChannel:
     @staticmethod
     def refusal(refused: Refused) -> Exception:
         """The coordinator's exception ``refused`` stands for, in the supervisor's words."""
-        message = refused.message
-        reason = refused.reason
-        if reason is RefusalReason.QUEUE_FULL:
-            return QueueFull(message)
-        if reason is RefusalReason.DISPLACED:
-            return Displaced(message)
-        if reason is RefusalReason.LOAD_TIMEOUT:
-            return LoadTimeout(message)
-        if reason is RefusalReason.SATURATED:
-            return Saturated(message, retry_after=refused.retry_after)
-        if reason is RefusalReason.ENGINE_BUSY:
-            return EnsureRefused(message)
-        if reason is RefusalReason.INSUFFICIENT_MEMORY:
-            return InsufficientMemory(message)
-        if reason is RefusalReason.IN_USE_BY_ANOTHER_USER:
-            return DevicesInUse(message)
-        if reason is RefusalReason.NOT_REGISTERED:
-            return NotRegistered(message)
-        return ChannelLost(f"the supervisor could not admit the request: {message}")
+        not_now = REFUSALS.get(refused.reason)
+        if not_now is not None:
+            return not_now(refused.message, refused.retry_after)
+        if refused.reason is RefusalReason.NOT_REGISTERED:
+            return NotRegistered(refused.message)
+        return ChannelLost(f"the supervisor could not admit the request: {refused.message}")

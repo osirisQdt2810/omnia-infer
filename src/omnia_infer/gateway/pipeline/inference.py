@@ -27,46 +27,25 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Protocol
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
 from omnia_infer.core.contracts.admission.flow import Flow
-from omnia_infer.core.contracts.admission.refusals import (
-    DevicesInUse,
-    Displaced,
-    InsufficientMemory,
-    LoadTimeout,
-    QueueFull,
-)
+from omnia_infer.core.contracts.admission.refusals import Displaced, NotNow
 from omnia_infer.core.contracts.quota.source import ModelNotAllowed, OverQuota
-from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.errors import BadRequest, Forbidden, NotConfigured
-from omnia_infer.core.failures import (
-    DisplacedFailure,
-    EngineBusyFailure,
-    GpuUnavailable,
-    ModelNotReady,
-    QueueFullFailure,
-    RateLimited,
-    SaturatedFailure,
-)
+from omnia_infer.core.failures import RateLimited
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.gateway.quota.usage import Usage, UsageTap
-from omnia_infer.router.saturation import Saturated
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.admission.directory import ModelDirectory
     from omnia_infer.core.contracts.admission.metering import RequestMeter
-    from omnia_infer.core.errors import InferFailure
     from omnia_infer.gateway.metrics import GatewayMetrics
     from omnia_infer.gateway.quota.gate import QuotaGate
     from omnia_infer.gateway.quota.metrics import TenantMetrics
     from omnia_infer.library.catalog import ModelCatalog
 
-#: Seconds a client is told to wait before asking again for a model still loading.
-_LOADING_RETRY_AFTER = 15
 #: The kinds whose replies say (or let the gate estimate) what they used; any other kind is
 #: counted as requests only.
 _TOKEN_KINDS = frozenset({"text", "embeddings"})
-#: What serving answers when it cannot take a request now.
-_NOT_NOW = (Saturated, LoadTimeout, QueueFull, InsufficientMemory, DevicesInUse, EnsureRefused)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -278,10 +257,10 @@ class InferenceService:
         try:
             response, replica = await self.model_manager.forward(
                 ref, call.method, call.path, call.body, self._forwarded(call.headers, context))
-        except _NOT_NOW as exc:
-            failure = self._refusal(ref, exc)
+        except NotNow as refusal:
+            failure = refusal.failure(ref)
             self.metrics.refused(ref, failure.code)
-            raise failure from exc
+            raise failure from refusal
         pairs = self._pairs(kind, replica, context)
         if not pairs:
             return Forwarded(response, replica)
@@ -332,13 +311,13 @@ class InferenceService:
                 response, replica = await self.model_manager.forward(
                     ref, call.method, call.path, call.body,
                     self._forwarded(call.headers, context), flow=flow)
-            except _NOT_NOW as exc:
+            except NotNow as refusal:
                 admission.refund()
-                failure = self._refusal(ref, exc)
-                if isinstance(exc, Displaced):
+                failure = refusal.failure(ref)
+                if isinstance(refusal, Displaced):
                     self._decided(tenant, "displaced")
                 self.metrics.refused(ref, failure.code)
-                raise failure from exc
+                raise failure from refusal
             streamed = "text/event-stream" in response.headers.get("content-type", "")
             pairs = self._pairs(kind, replica, context)
             if streamed and kind in _TOKEN_KINDS:
@@ -370,20 +349,3 @@ class InferenceService:
         forwarded = {k: v for k, v in headers.items() if k.lower() != wanted}
         forwarded[REQUEST_ID_HEADER] = context.request_id
         return forwarded
-
-    @staticmethod
-    def _refusal(ref: ModelRef, exc: Exception) -> "InferFailure":
-        """The coordinator's "not now", as the failure the client is answered with."""
-        if isinstance(exc, Saturated):
-            return SaturatedFailure(str(exc), retry_after=exc.retry_after)
-        if isinstance(exc, Displaced):
-            return DisplacedFailure(str(exc))
-        if isinstance(exc, LoadTimeout):
-            return ModelNotReady(f"{ref.id!r} is still loading: {exc}", model=ref.id,
-                                 mode=ref.mode.value, missing="load",
-                                 retry_after=_LOADING_RETRY_AFTER)
-        if isinstance(exc, QueueFull):
-            return QueueFullFailure(str(exc))
-        if isinstance(exc, (InsufficientMemory, DevicesInUse)):
-            return GpuUnavailable(str(exc), reason_code=exc.reason_code)
-        return EngineBusyFailure(f"{ref.id!r} cannot start right now: {exc}")

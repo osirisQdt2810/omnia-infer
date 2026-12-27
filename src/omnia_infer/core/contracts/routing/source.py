@@ -2,8 +2,7 @@
 it is the coordinator's own publisher, whose rows are built live (never stale); a test or an
 out-of-process reader replays recorded snapshots (:class:`RecordedRouteTableSource`).
 
-Holds: ``EnsureRefused`` (the coordinator could not start a replica), ``RouteTableSource`` (the
-ABC) and ``RecordedRouteTableSource``.
+Holds: ``RouteTableSource`` (the ABC) and ``RecordedRouteTableSource``.
 """
 
 from __future__ import annotations
@@ -17,10 +16,6 @@ from omnia_infer.core.contracts.routing.routes import ModelRoutes, RouteTableSna
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
-
-
-class EnsureRefused(RuntimeError):
-    """The coordinator could not start a replica for the request (``engine_busy``)."""
 
 
 class RouteTableSource(abc.ABC):

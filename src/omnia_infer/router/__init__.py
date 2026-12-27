@@ -7,7 +7,7 @@ own counts, and imports only the stdlib, ``core``, ``client`` and itself (L1).
                    SCORERS, PICKERS and their register_* decorators
     request.py     RouteRequest, SESSION_HEADER: the prompt's chained chunk hashes, the session's
                    digest
-    saturation.py  Saturated, SaturationDetector: every replica with too many waiting
+    saturation.py  SaturationDetector: every replica with too many waiting
     router.py      Router: one pool's pipeline, its memory and its detector
     chooser.py     ReplicaCount, RouteChooser: one model's choice over its route-table row
     filters/       First step: rule out copies that should not get the request.
@@ -40,10 +40,10 @@ from omnia_infer.router.memory.affinity import (
 from omnia_infer.router.memory.kv_index import KvBlockIndex, ReplicaBlocks
 from omnia_infer.router.request import SESSION_HEADER, RouteRequest
 from omnia_infer.router.router import Router
-from omnia_infer.router.saturation import Saturated, SaturationDetector
+from omnia_infer.router.saturation import SaturationDetector
 
 __all__ = ["FILTERS", "NEUTRAL", "PICKERS", "SCORERS", "SESSION_HEADER", "AffinityMemory",
            "Candidate", "Filter", "KvBlockIndex", "Picker", "PrefixIndex", "ReplicaBlocks",
-           "ReplicaCount", "RouteChooser", "RouteMeter", "RouteRequest", "Router", "Saturated",
+           "ReplicaCount", "RouteChooser", "RouteMeter", "RouteRequest", "Router",
            "SaturationDetector", "Scorer", "SessionTable", "register_filter", "register_picker",
            "register_scorer"]

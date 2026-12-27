@@ -10,8 +10,9 @@ import json
 import pytest
 
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.router import RouteChooser, RouteRequest, Saturated
+from omnia_infer.router import RouteChooser, RouteRequest
 from tests.coordinator.replicas.test_pool import CountingPlace
 from tests.helpers import FakeRuns, until
 

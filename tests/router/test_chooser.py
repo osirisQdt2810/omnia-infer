@@ -9,6 +9,7 @@ import logging
 
 import pytest
 
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,
@@ -18,12 +19,7 @@ from omnia_infer.core.contracts.routing.routes import (
     ScorerWeight,
 )
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.router import (
-    ReplicaCount,
-    RouteChooser,
-    RouteRequest,
-    Saturated,
-)
+from omnia_infer.router import ReplicaCount, RouteChooser, RouteRequest
 from tests.router.test_router import SpyMeter
 
 PROFILE = RouteProfile.of(RoutingSettings())

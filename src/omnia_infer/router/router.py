@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Mapping, Optional, Sequence
 
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.registry import Registry
 from omnia_infer.router.base import (
@@ -29,7 +30,7 @@ from omnia_infer.router.base import (
 )
 from omnia_infer.router.memory.affinity import AffinityMemory
 from omnia_infer.router.request import RouteRequest
-from omnia_infer.router.saturation import Saturated, SaturationDetector
+from omnia_infer.router.saturation import SaturationDetector
 from omnia_infer.router.scorers.prefix.scorer import PrefixScorer
 
 if TYPE_CHECKING:

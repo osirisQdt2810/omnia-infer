@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from omnia_infer.bootstrap.app import ApiApp
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.router.saturation import Saturated
+from omnia_infer.core.contracts.admission.refusals import Saturated
 
 
 def test_a_saturated_pool_answers_429_queue_full_with_retry_after(tmp_path, monkeypatch):

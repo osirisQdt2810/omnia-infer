@@ -7,9 +7,10 @@ import logging
 
 import pytest
 
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.router.base import Candidate
-from omnia_infer.router.saturation import Saturated, SaturationDetector
+from omnia_infer.router.saturation import SaturationDetector
 
 
 def _waiting(*counts):

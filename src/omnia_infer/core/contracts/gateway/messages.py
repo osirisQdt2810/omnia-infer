@@ -11,7 +11,7 @@ once a streamed reply it relays is over. ``Resolve`` and ``Ensure`` ask the supe
 worker's route table cannot answer. The supervisor pulls metrics (``MetricsPull`` /
 ``MetricsSnapshot``), pings (``Ping`` / ``Pong``) and drains (``Drain`` / ``Bye``).
 
-Holds: ``GATEWAY_PROTOCOL``, ``RefusalReason``, ``Outcome``, ``FlowTerms``,
+Holds: ``GATEWAY_PROTOCOL``, ``Outcome``, ``FlowTerms``,
 ``PromptInput``, ``Admit``, ``Admitted``, ``Refused``, ``Release``, ``StreamEnded``, ``Cancel``,
 ``Resolve``, ``Failure``, ``Resolved``, ``Ensure``, ``Ensured``, ``Hello``, ``Welcome``, ``Ready``,
 ``MetricsPull``, ``MetricsSnapshot``, ``Drain``, ``Bye``, ``Ping``, ``Pong``, ``Frame``,
@@ -26,27 +26,13 @@ import json
 from typing import Any, ClassVar, Mapping, Optional
 
 from omnia_infer.core.contracts.admission.flow import Flow
+from omnia_infer.core.contracts.admission.refusals import RefusalReason
 from omnia_infer.core.contracts.routing.digest import RouteDigest
 from omnia_infer.core.contracts.wire import ProtoJson, WireError, WireSchema
 from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
 
 #: The channel's protocol version, said in ``Hello``.
 GATEWAY_PROTOCOL = 1
-
-
-class RefusalReason(enum.Enum):
-    """Why the supervisor would not admit a request: each the coordinator's "not now"."""
-
-    UNSPECIFIED = 0
-    QUEUE_FULL = 1
-    DISPLACED = 2
-    LOAD_TIMEOUT = 3
-    SATURATED = 4
-    ENGINE_BUSY = 5
-    INSUFFICIENT_MEMORY = 6
-    IN_USE_BY_ANOTHER_USER = 7
-    NOT_REGISTERED = 8
-    UNAVAILABLE = 9
 
 
 class Outcome(enum.Enum):

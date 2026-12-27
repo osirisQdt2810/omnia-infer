@@ -16,9 +16,9 @@ from omnia_infer.core.contracts.admission.refusals import (
     InsufficientMemory,
     LoadTimeout,
     QueueFull,
+    Saturated,
 )
 from omnia_infer.gateway.api.worker_app import GatewayWorkerApp, PathSplit
-from omnia_infer.router.saturation import Saturated
 
 REF = ModelRef("busy-model", Mode.GPU)
 CHAT = {"model": "busy-model", "messages": [{"role": "user", "content": "hi"}]}

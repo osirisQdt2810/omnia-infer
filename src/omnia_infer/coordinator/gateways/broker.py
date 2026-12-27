@@ -29,24 +29,10 @@ from typing import TYPE_CHECKING, ClassVar, Optional, Union
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import Unsent
-from omnia_infer.core.contracts.admission.refusals import (
-    DevicesInUse,
-    Displaced,
-    InsufficientMemory,
-    LoadTimeout,
-    QueueFull,
-)
-from omnia_infer.core.contracts.gateway.messages import (
-    Admit,
-    Admitted,
-    Outcome,
-    RefusalReason,
-    Refused,
-)
-from omnia_infer.core.contracts.routing.source import EnsureRefused
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout, NotNow, RefusalReason
+from omnia_infer.core.contracts.gateway.messages import Admit, Admitted, Outcome, Refused
 from omnia_infer.core.contracts.wire import UINT32_MAX
 from omnia_infer.router.request import RouteRequest
-from omnia_infer.router.saturation import Saturated
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.model_manager import ModelManager
@@ -266,29 +252,11 @@ class AdmissionBroker:
         if hold.cancelled():
             return Refused(admit.call, RefusalReason.UNAVAILABLE, "the request was withdrawn")
         exc: Optional[BaseException] = hold.exception()
-        reason, retry_after, reason_code = AdmissionBroker._reason(exc)
-        if reason is RefusalReason.UNAVAILABLE:
-            _LOG.error("admitting request %s for %s failed", admit.request_id or "?",
-                       admit.model, exc_info=exc)
-        message = (str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc))
-        return Refused(admit.call, reason, message, retry_after, reason_code)
-
-    @staticmethod
-    def _reason(exc: Optional[BaseException]) -> tuple[RefusalReason, int, str]:
-        if isinstance(exc, Displaced):
-            return RefusalReason.DISPLACED, 0, ""
-        if isinstance(exc, QueueFull):
-            return RefusalReason.QUEUE_FULL, 0, ""
-        if isinstance(exc, LoadTimeout):
-            return RefusalReason.LOAD_TIMEOUT, 0, ""
-        if isinstance(exc, Saturated):
-            return RefusalReason.SATURATED, exc.retry_after, ""
-        if isinstance(exc, InsufficientMemory):
-            return RefusalReason.INSUFFICIENT_MEMORY, 0, exc.reason_code
-        if isinstance(exc, DevicesInUse):
-            return RefusalReason.IN_USE_BY_ANOTHER_USER, 0, exc.reason_code
-        if isinstance(exc, EnsureRefused):
-            return RefusalReason.ENGINE_BUSY, 0, ""
+        if isinstance(exc, NotNow):
+            return Refused(admit.call, exc.reason, str(exc), exc.retry_after, exc.reason_code)
         if isinstance(exc, KeyError):
-            return RefusalReason.NOT_REGISTERED, 0, ""
-        return RefusalReason.UNAVAILABLE, 0, ""
+            return Refused(admit.call, RefusalReason.NOT_REGISTERED,
+                           str(exc.args[0]) if exc.args else str(exc))
+        _LOG.error("admitting request %s for %s failed", admit.request_id or "?", admit.model,
+                   exc_info=exc)
+        return Refused(admit.call, RefusalReason.UNAVAILABLE, str(exc))

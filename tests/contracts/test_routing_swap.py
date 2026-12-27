@@ -24,6 +24,7 @@ from omnia_infer.coordinator.agents import AgentDirectory
 from omnia_infer.coordinator.agents.listener.app import AgentApp
 from omnia_infer.coordinator.agents.listener.control import AgentControl, RunSecret
 from omnia_infer.coordinator.publisher import RoutePublisher
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,
@@ -32,7 +33,7 @@ from omnia_infer.core.contracts.routing.routes import (
     RouteState,
 )
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.router import ReplicaCount, RouteChooser, Saturated
+from omnia_infer.router import ReplicaCount, RouteChooser
 
 READER_COMMAND_ENV = "OMNIA_INFER_ROUTE_READER_COMMAND"
 SECRET_ENV = "OMNIA_INFER_ROUTE_SECRET"

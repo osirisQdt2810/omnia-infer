@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import pytest
 
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.failures import QueueFullFailure, SaturatedFailure
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import UpstreamCall
-from omnia_infer.router.saturation import Saturated
 from tests.gateway.pipeline.test_inference import (
     CHAT,
     GPU_QWEN,

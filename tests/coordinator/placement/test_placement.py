@@ -11,7 +11,7 @@ import pytest
 
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.placement.placement import EngineBusy, Placement, Resident
-from omnia_infer.core.contracts.admission.refusals import DevicesInUse
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse, EnsureRefused
 from omnia_infer.core.telemetry import MetricRegistry
 from tests.fakes.agent import FakeAgent
 from tests.helpers import fake_probe, gpu
@@ -252,6 +252,10 @@ class TestExclusive:
         probe.user_exclusive = False
         seat = await _place(Placement(probe, AGENT), 8000, lambda: [])
         assert seat.device.id == "nvidia:0"
+
+
+def test_no_room_is_a_refusal_the_gateway_knows():
+    assert issubclass(EngineBusy, EnsureRefused)
 
 
 async def test_a_model_on_the_cpu_only_takes_a_place_at_once():

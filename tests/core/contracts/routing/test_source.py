@@ -1,6 +1,5 @@
 """``RecordedRouteTableSource``: replays snapshots in order, answers a stale watcher at once and
-wakes a current one on ``advance``; ``EnsureRefused`` is what the coordinator's own refusal
-(``EngineBusy``) is, so the gateway maps it without knowing the coordinator."""
+wakes a current one on ``advance``."""
 
 from __future__ import annotations
 
@@ -9,12 +8,8 @@ import asyncio
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.placement.placement import EngineBusy
 from omnia_infer.core.contracts.routing.routes import ModelRoutes, RouteTableSnapshot
-from omnia_infer.core.contracts.routing.source import (
-    EnsureRefused,
-    RecordedRouteTableSource,
-)
+from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
 
 ROW = ModelRoutes("qwen3-4b", "gpu")
 FIRST = RouteTableSnapshot(9, 1, (ROW,))
@@ -44,7 +39,3 @@ async def test_a_watch_answers_at_once_when_stale_and_on_advance_otherwise():
     source.advance()
     assert await asyncio.wait_for(waiting, 1.0) is SECOND
     assert await source.watch(9, 2, 0.01) is SECOND
-
-
-def test_engine_busy_is_an_ensure_refused():
-    assert issubclass(EngineBusy, EnsureRefused)

@@ -98,8 +98,7 @@ class BrokeredForwarder:
         """``(response, replica)``: the replica a :class:`GrantHandle`.
 
         Raises:
-            QueueFull, Displaced, LoadTimeout, Saturated, EnsureRefused, InsufficientMemory,
-                DevicesInUse: the supervisor's refusal.
+            NotNow: the supervisor's refusal.
             KeyError: (``NotRegistered``) no pool of the model, even once ensured.
             ChannelLost: the supervisor is gone.
             httpx.HTTPError: the send failed once it may have reached the engine.

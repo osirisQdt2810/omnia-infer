@@ -13,6 +13,7 @@ import random
 
 import pytest
 
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.contracts.routing.routes import (
     ROUTING_WIRE,
     AdmissionLimits,
@@ -23,14 +24,7 @@ from omnia_infer.core.contracts.routing.routes import (
     RouteState,
 )
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.router import (
-    Candidate,
-    ReplicaCount,
-    RouteChooser,
-    Router,
-    RouteRequest,
-    Saturated,
-)
+from omnia_infer.router import Candidate, ReplicaCount, RouteChooser, Router, RouteRequest
 from tests.router.test_router import SpyMeter
 
 CASES = 500

@@ -1,8 +1,7 @@
 """Shedding load when a model's every replica is saturated (§6.2's saturation detector), as the
 gateway counts it (D11): every candidate has :attr:`SaturationDetector.waiting` or more requests
-waiting for a slot. ``shadow`` (the default) counts and logs; ``enforce`` refuses (429).
-
-Holds: ``Saturated`` (the refusal, raised by the router) and ``SaturationDetector``.
+waiting for a slot. ``shadow`` (the default) counts and logs; ``enforce`` has the router refuse
+(``Saturated``, 429).
 """
 
 from __future__ import annotations
@@ -18,14 +17,6 @@ if TYPE_CHECKING:
     from omnia_infer.router.base import Candidate
 
 _LOG = logging.getLogger(__name__)
-
-
-class Saturated(RuntimeError):
-    """Every replica of the model has too many requests waiting; try again shortly."""
-
-    def __init__(self, message: str, retry_after: int = 5) -> None:
-        super().__init__(message)
-        self.retry_after = retry_after
 
 
 class SaturationDetector:

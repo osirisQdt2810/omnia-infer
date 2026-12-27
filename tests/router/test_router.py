@@ -9,9 +9,10 @@ import random
 
 import pytest
 
+from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.router import Candidate, Router, RouteRequest, Saturated
+from omnia_infer.router import Candidate, Router, RouteRequest
 from omnia_infer.router.base import FILTERS, PICKERS, SCORERS
 
 DEFAULTS = RoutingSettings()
