@@ -17,8 +17,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/logline"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/pyjson"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/core/pyjson"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/core/telemetry"
 )
 
 // Version is the omnia-infer release this worker was built for, set at build time
@@ -78,7 +78,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if format != "json" {
 		format = "text"
 	}
-	w.log = logline.New(stderr, w.id, format)
+	w.log = telemetry.NewLogger(stderr, w.id, format)
 	if w.secret == "" {
 		return w.failure(secretEnv+" is not set: a gateway worker is started by serve "+
 			"([gateway] workers)", "gateway_secret", exitRefused)

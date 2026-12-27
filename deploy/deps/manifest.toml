@@ -605,8 +605,8 @@ used_by = ["module:omnia_infer.library.install.fetch.bundle", "ci:bundles"]
 
 [[artifact]]
 id = "gateway-worker-1.7.2-darwin-arm64"
-size = 11141042
-sha256 = "6d7d68f5f2fc4d6463c92ac01fc0061ddef9f23e805592f8ee3e8bfe8ea0a276"
+size = 11145106
+sha256 = "8a7ffd6480dc4d8f6a5292fc5847f127f079d6a568cd2fa1e03e16e83c61c2a6"
 source = "native/go/gateway-worker"
 version = "1.7.2"
 platforms = ["macos-arm64"]
@@ -616,8 +616,8 @@ used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.7.2-linux-amd64"
-size = 11642261
-sha256 = "55b7782308f441b488dace3547257c37eb7f9cda4735ec4da2f6691e90533820"
+size = 11663381
+sha256 = "19a56edc3b6ea783ed0d892a7f0b0fd7594d15f833e685a30b2b4c4e3140e9be"
 source = "native/go/gateway-worker"
 version = "1.7.2"
 platforms = ["linux-x86_64"]
@@ -627,8 +627,8 @@ used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.7.2-windows-amd64"
-size = 11809280
-sha256 = "b3a330438a2448044e62e1507c47139703bf37f7dc87fd8748c3b14867b5cfae"
+size = 11826176
+sha256 = "113121f186d99a1b7738b115318f244bdd3e840802e856ccdc5dd9149df08e51"
 source = "native/go/gateway-worker"
 version = "1.7.2"
 platforms = ["windows-x86_64"]

@@ -1,4 +1,4 @@
-"""The same rules for our code outside ``src/omnia_infer`` (E1-E4): ``extensions/omnia_ext`` and the
+"""The same rules for our code outside ``src/omnia_infer`` (E1-E5): ``extensions/omnia_ext`` and the
 native parts.
 
     E1  omnia_infer and omnia_ext never import each other: they meet in a command line
@@ -7,6 +7,7 @@ native parts.
     E3  at most five source files beside each other and seven folders deep, as in ``src/``
     E4  an extension an engine names has its folder, with an ``extension.toml`` that names that
         engine and the platforms of its locks
+    E5  the Go worker's packages import downwards only: ``gateway`` > ``router`` > ``core``
 
 Each check is a function over a folder; it is run on the real one and on a planted violation.
 """
@@ -14,6 +15,7 @@ Each check is a function over a folder; it is run on the real one and on a plant
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from pathlib import Path
 
@@ -29,10 +31,14 @@ else:  # pragma: no cover - 3.10 only
 ROOT = Path(__file__).resolve().parents[2]
 EXTENSIONS = ROOT / "extensions" / "omnia_ext"
 #: E3: where our code is, outside ``src/``, and what a source file is there.
-PLACES: dict[str, str] = {"extensions/omnia_ext": ".py"}
+PLACES: dict[str, str] = {"extensions/omnia_ext": ".py",
+                          "native/go/gateway-worker/internal": ".go",
+                          "native/rust/kv-keys/src": ".rs"}
 MAX_FILES, MAX_DEPTH = 5, 7
 #: What an engine's own name for its extension may import of the frame: all of it.
 FRAME = frozenset({"base", "registry", "guard"})
+#: E5: the Go worker's folders are named as the Python boxes they mirror, and import down only.
+GO_ORDER = ("core", "router", "gateway")
 
 
 def imported(path: Path) -> set[str]:
@@ -98,6 +104,24 @@ def undescribed(engines, folder: Path) -> list[str]:
         if about["engine"] != name or not set(about["platforms"]) <= locks:
             bad.append(f"{name}: extension.toml names {about['engine']} on {about['platforms']}")
     return bad
+
+
+# --- E5 ----------------------------------------------------------------------------------------
+def go_upwards(folder: Path) -> list[str]:
+    bad = []
+    for path in sorted(folder.rglob("*.go")):
+        own = path.relative_to(folder).parts[0]
+        for box in re.findall(r'"[^"]*/internal/(\w+)', path.read_text(encoding="utf-8")):
+            if GO_ORDER.index(box) > GO_ORDER.index(own):
+                bad.append(f"{path.relative_to(folder).as_posix()}: {own} imports {box}")
+    return bad
+
+
+def test_the_go_worker_imports_downwards_only(tmp_path):
+    assert go_upwards(ROOT / "native/go/gateway-worker/internal") == []
+    (tmp_path / "core").mkdir()
+    (tmp_path / "core/x.go").write_text('import "example.org/internal/router"\n')
+    assert go_upwards(tmp_path) == ["core/x.go: core imports router"]
 
 
 def test_our_code_in_other_engines_and_the_gateway_never_import_each_other():

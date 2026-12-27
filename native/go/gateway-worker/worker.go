@@ -10,17 +10,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/access"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/channel"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/control"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/listen"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/logline"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/metrics"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/serve"
-	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/wire"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/core/contracts"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/core/home"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/core/telemetry"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/gateway/api"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/gateway/api/policy"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/gateway/handoff"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/gateway/link"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/gateway/metrics"
+	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/gateway/quota"
 )
-
-type wireWelcome = wire.Welcome
 
 // discardLog swallows net/http's own error lines (a client's bad request, say): the access
 // line and the worker's own lines say what matters.
@@ -39,13 +38,13 @@ type worker struct {
 	listenFD                          int
 	secret                            string
 	stdout, stderr                    io.Writer
-	log                               *logline.Logger
+	log                               *telemetry.Logger
 }
 
 // run is the worker until drained, or its supervisor gone: its exit code.
 func (w *worker) run() int {
-	ch, welcome, err := channel.Dial(w.channel, w.id, w.secret, Version, w.log)
-	if errors.Is(err, channel.ErrRefused) {
+	ch, welcome, err := link.Dial(w.channel, w.id, w.secret, Version, w.log)
+	if errors.Is(err, link.ErrNotWelcome) {
 		return w.failure("gateway "+w.id+": "+err.Error(), "gateway_refused", exitRefused)
 	}
 	if err != nil {
@@ -57,7 +56,7 @@ func (w *worker) run() int {
 	// supervisor has already put its handle in this process (WSADuplicateSocket), and other
 	// sockets opened and closed meanwhile (the route table's watch) were seen to leave that
 	// handle unusable; a worker that adopted it late accepted nothing.
-	listener, err := listen.Adopt(w.listenFD, welcome.ListenShare)
+	listener, err := handoff.Adopt(w.listenFD, welcome.ListenShare)
 	if err != nil {
 		return w.failure("gateway "+w.id+": the shared socket cannot be adopted: "+err.Error(),
 			"gateway_failed", exitFailed)
@@ -69,14 +68,14 @@ func (w *worker) run() int {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	routes := control.NewRoutes(controlURL, w.secret, w.id, w.log)
+	routes := link.NewRoutes(controlURL, w.secret, w.id, w.log)
 	watched := make(chan error, 1)
 	go func() { watched <- routes.Run(ctx) }()
 	select {
 	case <-waitFirst(routes):
 	case err := <-watched:
 		watched <- err
-		if errors.Is(err, control.ErrRefused) {
+		if errors.Is(err, link.ErrRefused) {
 			return w.failure("gateway "+w.id+": no route table within 5s", "gateway_refused",
 				exitRefused)
 		}
@@ -89,7 +88,7 @@ func (w *worker) run() int {
 	return w.serve(ctx, ch, welcome, listener, routes, watched, controlURL)
 }
 
-func waitFirst(routes *control.Routes) <-chan struct{} {
+func waitFirst(routes *link.Routes) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		if routes.First(firstTable + time.Second) {
@@ -99,28 +98,28 @@ func waitFirst(routes *control.Routes) <-chan struct{} {
 	return done
 }
 
-func (w *worker) serve(ctx context.Context, ch *channel.Channel, welcome *wireWelcome,
-	listener net.Listener, routes *control.Routes, watched chan error, controlURL string) int {
-	var gate *control.Gate
-	var leases *control.Leases
+func (w *worker) serve(ctx context.Context, ch *link.Channel, welcome *contracts.Welcome,
+	listener net.Listener, routes *link.Routes, watched chan error, controlURL string) int {
+	var gate *quota.Gate
+	var leases *link.Leases
 	var inFlight func() map[string]int64
 	if welcome.Tenancy {
-		leases = control.NewLeases(controlURL, w.secret)
-		gate = control.NewGate(leases, w.id, w.log)
+		leases = link.NewLeases(controlURL, w.secret)
+		gate = quota.NewGate(leases, w.id, w.log)
 		inFlight = gate.InFlight
 	}
-	m := metrics.NewWorker(w.id, Version, cpuSeconds, inFlight)
+	m := metrics.NewWorker(w.id, Version, telemetry.CPUSeconds, inFlight)
 	if gate != nil {
-		gate.OnUsage = func(tenant string, u control.Usage) {
+		gate.OnUsage = func(tenant string, u quota.Usage) {
 			m.TenantUsed(tenant, u.PromptTokens, u.CompletionTokens, u.Estimated)
 		}
 	}
-	wait, err := loadWait(w.home)
+	wait, err := home.LoadWait(w.home)
 	if err != nil {
 		return w.failure("gateway "+w.id+": "+err.Error(), "config", exitFailed)
 	}
-	handler := serve.New(serve.Config{Version: Version, Channel: ch, Routes: routes, Gate: gate,
-		Tokens: access.NewTokens(tokensFile(w.home)), Metrics: m, AdminURL: adminURL(welcome,
+	handler := api.New(api.Config{Version: Version, Channel: ch, Routes: routes, Gate: gate,
+		Tokens: policy.NewTokens(home.TokensFile(w.home)), Metrics: m, AdminURL: adminURL(welcome,
 			w.admin), NodesCA: welcome.NodesCA, DefaultWait: wait, Log: w.log})
 	ch.OnMetrics(m.Registry.Families)
 	server := &http.Server{Handler: handler, ErrorLog: discardLog(),
@@ -186,7 +185,7 @@ func (w *worker) serve(ctx context.Context, ch *channel.Channel, welcome *wireWe
 	case listenerLost:
 		return w.failure("gateway "+w.id+": an accept failed on the shared socket; it is bound "+
 			"again by the supervisor", "gateway_listener_lost", exitListenerLost)
-	case errors.Is(watchErr, control.ErrRefused) || isClosed(refused):
+	case errors.Is(watchErr, link.ErrRefused) || isClosed(refused):
 		return w.failure("gateway "+w.id+": the supervisor refuses its route table or leases",
 			"gateway_refused", exitRefused)
 	case watchErr != nil:
@@ -208,7 +207,7 @@ func isClosed(c <-chan struct{}) bool {
 	}
 }
 
-func adminURL(welcome *wireWelcome, fallback string) string {
+func adminURL(welcome *contracts.Welcome, fallback string) string {
 	if welcome.AdminURL != "" {
 		return welcome.AdminURL
 	}
