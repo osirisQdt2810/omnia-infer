@@ -16,6 +16,7 @@ from omnia_infer.core.home import ContextStore, HomeLayout
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import BackendResolver, ModelOffer
 from omnia_infer.library.install.state.engines import InstallRecord
+from tests.fakes.agent import FakeAgent
 from tests.helpers import GEMMA4_GGUF, QWEN3_4B_GGUF, fake_probe, gpu, write_gguf
 
 QWEN = "qwen3-4b-instruct-2507-q4_k_m"
@@ -132,7 +133,7 @@ class TestTheMemoryPlacementAsksFor:
         """A 24 GB card with 2 GB already taken by the desktop."""
         probe = fake_probe([gpu(0, used=2000, total=24564)])
         probe.exclusive = True
-        placement = Placement(probe, max_offload=0.0)
+        placement = Placement(probe, FakeAgent({}), max_offload=0.0)
         f16 = Server(tmp_path, _table(GEMMA, ctx_size=262144)).build(GEMMA).pool
         with pytest.raises(EngineBusy):
             await placement.place(f16.required_mib, lambda: [])

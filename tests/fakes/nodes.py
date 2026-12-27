@@ -242,7 +242,7 @@ class NodeCluster:
         def launch(port, device, offload):
             return engine.launch(served, device, env, port)
 
-        pool = WorkerPool(model_id, mib, self.folder / "logs", launch_factory=launch,
+        pool = WorkerPool(model_id, mib, launch_factory=launch,
                           max_concurrency=max_concurrency, max_replicas=max_replicas,
                           resend_unsent=True)
         pool.resend_pause_seconds = 0.05

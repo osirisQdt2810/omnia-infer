@@ -22,7 +22,7 @@ def _body(prefix: str) -> bytes:
 
 
 def _pool(tmp_path, settings=None, **kwargs) -> WorkerPool:
-    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=3, routing=settings or RoutingSettings(), **kwargs)
 
 
@@ -92,7 +92,7 @@ async def test_forward_hands_the_chooser_what_it_read(tmp_path, monkeypatch):
             return super().choose(routes, counts, request, meter)
 
     spy = SpyChooser()
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, routing=RoutingSettings())
     pool.chooser = spy
     await pool.forward(CountingPlace(), "POST", "/x", b"cold", {})  # starts it: not read
@@ -110,7 +110,7 @@ async def test_without_a_router_the_body_is_never_read(tmp_path, monkeypatch):
         raise AssertionError("read without a router")
 
     monkeypatch.setattr(RouteRequest, "of", classmethod(never))
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None)
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None)
     for _ in range(2):
         response, _worker = await pool.forward(CountingPlace(), "POST", "/x", _body("a"), {})
         assert response == "m on nvidia:0"

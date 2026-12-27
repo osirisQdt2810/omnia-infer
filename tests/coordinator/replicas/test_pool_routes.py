@@ -22,7 +22,7 @@ REF = ModelRef("m", Mode.GPU)
 
 
 def _pool(tmp_path, **kwargs) -> WorkerPool:
-    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, max_concurrency=4, **kwargs)
 
 
@@ -67,7 +67,7 @@ async def test_one_replica_never_reads_the_body(tmp_path, monkeypatch):
         raise AssertionError("read with no profile")
 
     monkeypatch.setattr(RouteRequest, "of", classmethod(never))
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None)
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None)
     for _ in range(2):
         response, _worker = await pool.forward(CountingPlace(), "POST", "/x", b'{"a": 1}', {})
         assert response == "m on nvidia:0"
@@ -93,7 +93,7 @@ async def test_its_own_row(tmp_path, monkeypatch):
     assert replica.gauges.requests_running == 2 and replica.gauges.kv_usage is None
     pool.drain()
     assert pool.model_routes(REF).draining
-    assert WorkerPool("m", 1, tmp_path, launch_factory=None).model_routes(REF).profile is None
+    assert WorkerPool("m", 1, launch_factory=None).model_routes(REF).profile is None
 
 
 async def test_a_starting_replica_is_listed_as_starting(tmp_path, monkeypatch):
@@ -113,10 +113,10 @@ async def test_a_fair_pool_writes_fair_queuing_and_hands_the_flow_to_its_rooms(t
     from omnia_infer.core.contracts.admission.flow import Flow
 
     fakes = FakeWorkers(monkeypatch)
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       fair_queues=True)
     assert pool.model_routes(ModelRef("m", Mode.GPU)).limits.fair_queuing is True
-    plain = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None)
+    plain = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None)
     assert plain.model_routes(ModelRef("m", Mode.GPU)).limits.fair_queuing is False
     seen = []
     flow = Flow("team-a", 2.0, 0)
@@ -155,7 +155,7 @@ def _kv_pool(tmp_path):
     from omnia_infer.core.contracts.kv.source import EngineKvEvents
 
     source = EngineKvEvents("tcp://127.0.0.1:9", "vllm", "", "/tokenize")
-    return WorkerPool("m", 1000, tmp_path, max_replicas=2, max_concurrency=4,
+    return WorkerPool("m", 1000, max_replicas=2, max_concurrency=4,
                       routing=RoutingSettings(),
                       launch_factory=lambda port, device, offload: WorkerLaunch(
                           ("engine",), kv_events=source))

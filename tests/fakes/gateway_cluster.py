@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -31,6 +30,7 @@ from omnia_infer.bootstrap.shapes.multi.gateway import MultiProcessGateway
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.gateway.workers.handoff import SharedListener
+from tests.fakes.runs import serves
 
 
 class ClusterEngine(FakeEngineServer):
@@ -73,29 +73,6 @@ class ClusterEngine(FakeEngineServer):
             self.held_by[user] -= 1
 
 
-class _Run:
-    """A replica's run that ends only when stopped: its engine is served in this loop."""
-
-    pid = 0
-
-    def __init__(self) -> None:
-        self.code: Optional[int] = None
-
-    def poll(self) -> Optional[int]:
-        return self.code
-
-    def terminate(self) -> None:
-        self.code = 0
-
-    kill = terminate
-
-    async def exited(self, within: float) -> bool:
-        return True
-
-    async def gone(self, within: float) -> bool:
-        return True
-
-
 async def seed_pool(container: Container, model: str, engines: list[ClusterEngine], *,
                     sequence_limit: int = 2, depth: int = 4,
                     routing: Optional[RoutingSettings] = None) -> Any:
@@ -103,8 +80,7 @@ async def seed_pool(container: Container, model: str, engines: list[ClusterEngin
     rooms of ``depth`` places, fair under tenancy; a request naming ``model`` resolves to it."""
     from omnia_infer.coordinator.replicas.pool import WorkerPool
 
-    logs = Path(tempfile.mkdtemp(prefix="cluster-"))
-    pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool(model, 0, launch_factory=lambda port, device, offload: None,
                       max_concurrency=sequence_limit, max_replicas=len(engines),
                       routing=routing if routing is not None else (
                           RoutingSettings() if len(engines) > 1 else None),
@@ -114,7 +90,7 @@ async def seed_pool(container: Container, model: str, engines: list[ClusterEngin
         engine.task = asyncio.ensure_future(engine.serve(started))
         await started.wait()
         worker, queue = pool._new_replica()
-        worker.port, worker._group = engine.port, _Run()
+        serves(worker, engine.port)
         queue.depth = depth
     ref = ModelRef(model, Mode.CPU)
     container.model_manager.register(ref, "text", pool, "cpu", "fake")

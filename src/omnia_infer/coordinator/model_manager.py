@@ -105,11 +105,10 @@ class ModelManager:
         self.routes = RoutePublisher(self._entries, loads=self.agent.last_loads)
         self.load_wait_seconds = load_wait_seconds
         self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
-        self._placements = {name: Placement(SliceView(self.agent, name), max_gpus=max_gpus,
-                                            max_offload=max_offload,
+        self._placements = {name: Placement(SliceView(self.agent, name), self.agent,
+                                            max_gpus=max_gpus, max_offload=max_offload,
                                             host_ram_free=self._host_ram_free,
-                                            metrics=self._metrics, probe_name=name,
-                                            agent=self.agent)
+                                            metrics=self._metrics, probe_name=name)
                            for name in self.agent.slices()}
         self._metrics.track(self.occupancy)
         #: Its engines' KV events, applied to its pools' routers (D25): fed in process by

@@ -32,7 +32,7 @@ class Gpu:
                                     load_wait_seconds=load_wait_seconds, exclusive=True)
         self.pools = {}
         for model_id, mib in sizes.items():
-            pool = WorkerPool(model_id, mib, tmp_path,
+            pool = WorkerPool(model_id, mib,
                               launch_factory=lambda port, device, offload: None)
             self.manager.register(_ref(model_id), "text", pool, "nvidia", "llamacpp")
             self.pools[model_id] = pool
@@ -129,7 +129,7 @@ async def test_with_two_gpus_allowed_the_third_model_takes_the_second_at_once(tm
     probe = fake_probe([gpu(0), gpu(1)])
     manager = local_manager({"nvidia": probe}, max_gpus=2, exclusive=True)
     for model_id in ("a", "z"):
-        pool = WorkerPool(model_id, 20000, tmp_path,
+        pool = WorkerPool(model_id, 20000,
                           launch_factory=lambda port, device, offload: None)
         manager.register(_ref(model_id), "text", pool, "nvidia", "llamacpp")
     await manager.forward(_ref("a"), "POST", "/x", b"{}", {})
@@ -152,9 +152,9 @@ class TrueCard:
         self.manager = local_manager({"nvidia": probe}, max_gpus=1, load_wait_seconds=5.0,
                                     exclusive=True)
         self.pools = {
-            "vllm": WorkerPool("vllm", 10000, tmp_path, launch_factory=lambda port, device,
+            "vllm": WorkerPool("vllm", 10000, launch_factory=lambda port, device,
                                offload: WorkerLaunch(argv=("vllm",), device_mib=21600)),
-            "llama": WorkerPool("llama", llama_mib, tmp_path,
+            "llama": WorkerPool("llama", llama_mib,
                                 launch_factory=lambda port, device, offload: None),
         }
         for model_id, pool in self.pools.items():
@@ -229,7 +229,7 @@ class TwoCards:
                                       for i in (0, 1)]
         self.manager = local_manager({"nvidia": probe}, max_gpus=max_gpus, load_wait_seconds=5.0,
                                     exclusive=True)
-        self.pool = WorkerPool("m", 10000, tmp_path, max_concurrency=1, max_replicas=2,
+        self.pool = WorkerPool("m", 10000, max_concurrency=1, max_replicas=2,
                                launch_factory=lambda port, device, offload: None)
         self.pool.scale_out_after_seconds = 0.05
         self.manager.register(_ref("m"), "text", self.pool, "nvidia", "vllm")

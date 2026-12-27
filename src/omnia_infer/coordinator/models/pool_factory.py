@@ -158,7 +158,7 @@ class WorkerPoolFactory:
             placed = engine.offloaded(model, offload) if offload else model
             return self._gauged(engine.launch(placed, device, env, port), engine)
 
-        pool = WorkerPool(model.id, model.required_mib, self.home.logs_dir,
+        pool = WorkerPool(model.id, model.required_mib,
                           launch_factory=launch_factory,
                           max_concurrency=engine.sequence_limit(model),
                           max_replicas=model.max_replicas,

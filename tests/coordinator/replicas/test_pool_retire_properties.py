@@ -31,7 +31,7 @@ async def test_never_routed_to_a_retiring_replica_and_unloaded_only_when_idle(tm
     rng = random.Random(5)
     for _case in range(CASES):
         count = rng.randint(2, 4)
-        pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda *_: None,
+        pool = WorkerPool("m", 1000, launch_factory=lambda *_: None,
                           max_replicas=count, max_concurrency=8, routing=RoutingSettings())
         for index in range(count):
             worker, _queue = pool._new_replica()

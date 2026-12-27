@@ -66,7 +66,7 @@ class Replay:
         manager = local_manager({"nvidia": fake_probe(probes)}, max_gpus=len(probes))
         for spec in self.header["pools"]:
             ref = ModelRef(spec["model"], Mode(spec["mode"]))
-            pool = WorkerPool(spec["model"], 0, self.tmp_path,
+            pool = WorkerPool(spec["model"], 0,
                               launch_factory=lambda port, device, offload: None,
                               max_concurrency=spec["sequence_limit"],
                               max_replicas=spec["replicas"], fair_queues=spec["fair"],

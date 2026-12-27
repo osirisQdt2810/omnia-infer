@@ -46,7 +46,7 @@ class Replica:
     def idle_seconds(self):
         return 0.0
 
-    async def load(self, device, *, offload=0.0, launched=None, host=None):
+    async def load(self, host, device, *, offload=0.0, launched=None):
         self.hosts.append(host)
         self.running, self.device = True, device
 

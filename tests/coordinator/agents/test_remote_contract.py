@@ -24,7 +24,7 @@ from tests.fakes.echo_agent import EchoAgent
 @pytest.fixture
 async def agent(tmp_path):
     directory = AgentDirectory(poll_seconds=0.05)
-    worker = Worker("m", lambda port, device, offload: None, 0, tmp_path)
+    worker = Worker("m", lambda port, device, offload: None)
     async with EchoAgent(directory, [CARD], agent_id="nvidia-0"):
         yield (RemoteAgent(directory, slices=("nvidia",), workers=lambda: [worker]),
                worker.replica_id)

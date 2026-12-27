@@ -1,13 +1,18 @@
 """``ReplicaBook``: one process per replica id, the newest generation ordered; a duplicate or
-older generation is refused; ``forget`` and ``generation``."""
+older generation is refused; ``forget`` and ``generation``. ``PlacedReplica``: one order's run."""
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 
-from omnia_infer.agent.host import ReplicaBook
+import pytest
+
+from omnia_infer.agent.host import PlacedReplica, ReplicaBook
 from omnia_infer.core.contracts.agent.messages import LoadOrder
-from tests.helpers import gpu
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+from tests.fakes.runs import FakeHost
+from tests.helpers import gpu, until
 
 
 def _book():
@@ -65,3 +70,38 @@ def test_a_new_epoch_never_makes_an_order_a_duplicate():
     assert book.adopt(_order(generation=1), "launch"), "another coordinator counts from 1"
     assert not book.adopt(_order(generation=1), "launch")
     assert made == [("m#1", 2), ("m#1", 1)] and book.generation("m#1") == 1
+
+
+class TestAPlacedReplica:
+    def _placed(self):
+        return PlacedReplica(LoadOrder("m#1", gpu(0), model="m", generation=3, port=4100),
+                             WorkerLaunch(("engine",)))
+
+    async def test_it_is_loaded_as_ordered_and_says_launched_before_it_serves(self):
+        host, placed, launched = FakeHost(), self._placed(), []
+        host.hold("m")
+        loading = asyncio.ensure_future(placed.load(
+            host, gpu(0), offload=0.5, launched=lambda: launched.append(placed.running)))
+        await until(lambda: launched)
+        assert launched == [True] and placed.loading and placed.device == gpu(0)
+        host.ready["m"].set()
+        await loading
+        [order] = host.orders
+        assert (order.generation, order.port) == (3, 4100)
+        assert placed.running and not placed.loading and placed.offload == 0.5
+
+    async def test_a_start_that_fails_or_is_given_up_leaves_nothing(self):
+        host, placed = FakeHost(), self._placed()
+        host.hold("m")
+        loading = asyncio.ensure_future(placed.load(host, gpu(0)))
+        await until(lambda: placed.running)
+        loading.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await loading
+        assert host.stopped == ["m"] and not placed.running and placed.device is None
+
+    async def test_an_unload_asked_for_twice_waits_for_the_one_end(self):
+        host, placed = FakeHost(), self._placed()
+        await placed.load(host, gpu(0))
+        await asyncio.gather(placed.unload("idle"), placed.unload("the agent is stopping"))
+        assert host.stopped == ["m"] and placed.pid == 0

@@ -24,7 +24,7 @@ BODY = json.dumps({"model": "m", "messages": [{"role": "system", "content": "a" 
 
 
 def _pool(tmp_path, settings=None, max_concurrency=1) -> WorkerPool:
-    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=max_concurrency, max_replicas=2,
                       routing=settings or RoutingSettings())
 
@@ -87,7 +87,7 @@ async def test_a_replica_with_a_full_room_is_passed_over_for_one_with_room(tmp_p
 async def test_one_replica_is_unchanged_its_full_room_refuses(tmp_path, monkeypatch):
     fakes = FakeWorkers(monkeypatch)
     fakes.hold(fakes.reply, "m")
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None)
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None)
     first = asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
     await until(lambda: pool.in_flight() == 1)
     held = [asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
@@ -108,7 +108,7 @@ async def test_a_room_full_for_one_tenant_is_open_to_another_under_its_share(tmp
 
     fakes = FakeWorkers(monkeypatch)
     fakes.hold(fakes.reply, "m")
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=4, max_replicas=2, routing=RoutingSettings(),
                       fair_queues=True)
     await _two_running(pool)
@@ -146,7 +146,7 @@ async def test_a_fair_pool_s_stream_holds_its_slot_until_it_ends(tmp_path, monke
 
     monkeypatch.setattr(Worker, "send", send)
     for fair, held in ((True, 1), (False, 0)):
-        pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda p, d, o: None,
+        pool = WorkerPool("m", 1000, launch_factory=lambda p, d, o: None,
                           fair_queues=fair)
         _reply, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {},
                                             flow=Flow("a") if fair else None)

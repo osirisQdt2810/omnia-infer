@@ -40,7 +40,7 @@ REF = ModelRef("m", Mode.GPU)
 def _manager(tmp_path, *, replicas: int = 1, concurrency: int = 1, **kwargs):
     manager = local_manager({"nvidia": fake_probe([gpu(i) for i in range(replicas)])},
                            max_gpus=replicas)
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=concurrency, max_replicas=replicas,
                       routing=RoutingSettings() if replicas > 1 else None, **kwargs)
     manager.register(REF, "text", pool, "nvidia", "vllm")

@@ -19,6 +19,7 @@ from omnia_infer.core.devices import Device, DeviceProbe
 from omnia_infer.core.devices.machine.cpu_load import CpuLoad
 from omnia_infer.core.home import ModelSpec
 from scripts.deps import lock_engines
+from tests.fakes.runs import FakeHost, open_gate
 
 #: What only Linux and macOS have: process groups and their signals, file modes, SIGHUP.
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX only")
@@ -109,52 +110,21 @@ def cpu(load, cpus=48, busy_from=0.7):
     return CpuLoad(load=load, cpus=cpus, busy_from=busy_from)
 
 
-class FakeGroup:
-    """Stands in for a model's processes: alive until something ends them."""
-
-    def __init__(self):
-        self.code = None
-
-    def poll(self):
-        return self.code
-
-
-def _open_gate() -> asyncio.Event:
-    gate = asyncio.Event()
-    gate.set()
-    return gate
-
-
 class FakeWorkers:
-    """Patches :class:`~omnia_infer.coordinator.replicas.replica.Worker` for one test: no
-    process ever starts. A load "launches" at once and is ready when its model's ``ready`` gate
-    is open; a request waits for its model's ``reply`` gate, then answers ``"<model> on
-    <device>"``. Every gate starts open; close one to hold a model loading or busy. Records each
-    launch ``(model, device, offload)`` and each unload, in order."""
+    """No engine runs in this test: a run on this machine is a :class:`~tests.fakes.runs.FakeRun`.
+    A load "launches" at once and is ready when its model's ``ready`` gate is open; a request
+    waits for its model's ``reply`` gate, then answers ``"<model> on <device>"``. Every gate
+    starts open; close one to hold a model loading or busy. Records each launch ``(model, device,
+    offload)`` and each unload, in order."""
 
     def __init__(self, monkeypatch):
+        from omnia_infer.agent.processes.engine_process import ProcessHost
         from omnia_infer.coordinator.replicas.replica import Worker
 
-        self.launched: list[tuple[str, str, float]] = []
-        self.unloaded: list[str] = []
-        self.ready: dict[str, asyncio.Event] = collections.defaultdict(_open_gate)
-        self.reply: dict[str, asyncio.Event] = collections.defaultdict(_open_gate)
+        host = self.host = FakeHost()
+        self.unloaded, self.ready = host.stopped, host.ready
+        self.reply: dict[str, asyncio.Event] = collections.defaultdict(open_gate)
         fakes = self
-
-        def launch(worker, device):
-            fakes.launched.append((worker.model_id, device.id, worker.offload))
-            worker.launch_spec = worker._launch_factory(worker.port, device, worker.offload)
-            worker._group, worker._device = FakeGroup(), device
-            worker._started_at = worker._last_used = time.monotonic()
-            return worker._group
-
-        async def wait_until_ready(worker, group):
-            await fakes.ready[worker.model_id].wait()
-
-        async def unload(worker, reason):
-            if worker._group is not None:
-                fakes.unloaded.append(worker.model_id)
-            worker._group = worker._device = None
 
         async def send(worker, method, path, body, headers):
             worker._last_used = time.monotonic()
@@ -163,10 +133,12 @@ class FakeWorkers:
             worker._last_used = time.monotonic()
             return f"{worker.model_id} on {device}"
 
-        monkeypatch.setattr(Worker, "_launch", launch)
-        monkeypatch.setattr(Worker, "_wait_until_ready", wait_until_ready)
-        monkeypatch.setattr(Worker, "unload", unload)
+        monkeypatch.setattr(ProcessHost, "start", lambda _here, *order: host.start(*order))
         monkeypatch.setattr(Worker, "send", send)
+
+    @property
+    def launched(self) -> list[tuple[str, str, float]]:
+        return [(order.model, order.device.id, order.offload) for order in self.host.orders]
 
     def hold(self, gates: dict, model_id: str) -> None:
         """Close ``model_id``'s gate in ``gates`` (``ready`` or ``reply``)."""

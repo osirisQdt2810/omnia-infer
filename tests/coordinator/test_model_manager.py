@@ -18,7 +18,7 @@ GPU = ModelRef("qwen", Mode.GPU)
 
 
 def _pool(model_id: str, required_mib: int = 0, logs=None) -> WorkerPool:
-    return WorkerPool(model_id, required_mib, logs,
+    return WorkerPool(model_id, required_mib,
                       launch_factory=lambda port, device, offload: None)
 
 
@@ -127,11 +127,11 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
 
     monkeypatch.setattr(WorkerPool, "forward", forward)
     manager = _manager()
-    pools = {"cpu2": (WorkerPool("cpu2", 0, tmp_path, launch_factory=lambda *a: None,
+    pools = {"cpu2": (WorkerPool("cpu2", 0, launch_factory=lambda *a: None,
                                  max_replicas=2), CPU, "cpu"),
-             "gpu1": (WorkerPool("gpu1", 0, tmp_path, launch_factory=lambda *a: None), GPU,
+             "gpu1": (WorkerPool("gpu1", 0, launch_factory=lambda *a: None), GPU,
                       "nvidia"),
-             "gpu2": (WorkerPool("gpu2", 0, tmp_path, launch_factory=lambda *a: None,
+             "gpu2": (WorkerPool("gpu2", 0, launch_factory=lambda *a: None,
                                  max_replicas=2), GPU, "nvidia")}
     for model_id, (pool, ref, probe) in pools.items():
         manager.register(ModelRef(model_id, ref.mode), "text", pool, probe, "vllm")

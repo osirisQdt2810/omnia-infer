@@ -36,7 +36,8 @@ import httpx
 import omnia_infer
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from tests.fakes.gateway_cluster import FakeGatewayCluster
-from tests.fakes.identity import GatedEngine, _Running
+from tests.fakes.identity import GatedEngine
+from tests.fakes.runs import serves
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1" / \
     "http"
@@ -102,7 +103,7 @@ class HttpSession:
         from omnia_infer.coordinator.replicas.pool import WorkerPool
 
         container = self.cluster.container
-        built = WorkerPool(ref.id, 0, logs, launch_factory=lambda port, device, offload: None,
+        built = WorkerPool(ref.id, 0, launch_factory=lambda port, device, offload: None,
                            max_concurrency=1, fair_queues=container.tenancy)
         worker, queue = built._new_replica()
         if pool["answers"] == "model_not_ready":
@@ -113,7 +114,7 @@ class HttpSession:
             self._serving.append(asyncio.ensure_future(engine.serve(started)))
             await started.wait()
             self._engines.append(engine)
-            worker.port, worker._group = engine.port, _Running()
+            serves(worker, engine.port)
             if pool["answers"] == "queue_full":
                 queue.depth = 0
         container.model_manager.register(ref, pool.get("kind", "text"), built, "cpu", "fake")

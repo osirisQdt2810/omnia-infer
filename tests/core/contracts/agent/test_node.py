@@ -17,7 +17,8 @@ from omnia_infer.core.contracts.agent.messages import (
 )
 from omnia_infer.core.contracts.agent.node import NodeAgent, UnknownReplica
 from tests.fakes.agent import FakeAgent
-from tests.helpers import FakeWorkers, fake_probe, gpu
+from tests.fakes.runs import FakeHost
+from tests.helpers import fake_probe, gpu
 
 CARD = gpu(0)
 
@@ -33,20 +34,19 @@ def test_an_agent_that_keeps_no_loads_has_none_to_give(agent):
     assert agent.last_loads() == {}
 
 
-def _local(monkeypatch, tmp_path):
-    FakeWorkers(monkeypatch)
-    worker = Worker("m", lambda port, device, offload: None, 0, tmp_path)
-    agent = LocalAgent({"nvidia": fake_probe([CARD])}, workers=lambda: [worker])
+def _local():
+    worker = Worker("m", lambda port, device, offload: None)
+    agent = LocalAgent({"nvidia": fake_probe([CARD])}, FakeHost(), workers=lambda: [worker])
     return agent, worker.replica_id
 
 
-def _fake(monkeypatch, tmp_path):
+def _fake():
     return FakeAgent({"nvidia": [CARD]}, [ReplicaReport("m#1", "m", ReplicaState.STOPPED)]), "m#1"
 
 
 @pytest.fixture(params=[_local, _fake], ids=["LocalAgent", "FakeAgent"])
-def agent(request, monkeypatch, tmp_path):
-    return request.param(monkeypatch, tmp_path)
+def agent(request):
+    return request.param()
 
 
 async def test_reads_return_the_declared_values(agent):

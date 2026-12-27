@@ -234,7 +234,7 @@ async def test_removing_the_env_unprepares_every_size_and_stops_a_served_sibling
     await until(lambda: job.state in ("done", "failed"))
     (service.home.engine_dir("faster_whisper") / "env").mkdir(parents=True)
     service.model_manager.register(ModelRef("whisper-small", Mode.CPU), "stt", WorkerPool(
-        "whisper-small", 0, None, launch_factory=lambda port, device, offload: None), "cpu",
+        "whisper-small", 0, launch_factory=lambda port, device, offload: None), "cpu",
         "faster_whisper")
 
     job = service.remove("whisper-large-v3", _env(), mode="cpu", part="env")
@@ -319,7 +319,7 @@ def _registered(service, model_id, *modes):
 
     for mode in modes:
         service.model_manager.register(ModelRef(model_id, mode), "stt", WorkerPool(
-            model_id, 0, None, launch_factory=lambda port, device, offload: None), "cpu",
+            model_id, 0, launch_factory=lambda port, device, offload: None), "cpu",
             "faster_whisper")
 
 

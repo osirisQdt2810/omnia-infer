@@ -1,4 +1,4 @@
-"""``Worker`` loaded on a host (phase 2): ``launched`` between ``SPAWNED`` and ``READY``, a fresh
+"""``Worker`` loaded on an agent process: ``launched`` between ``SPAWNED`` and ``READY``, a fresh
 port and the next generation for each run, the agent's failures raised as the coordinator's
 refusals and metered, an unload sent as ``unload`` and waited for, at once when the agent was
 lost, ``ended``, and ``ready`` bounded by the startup timeout."""
@@ -12,7 +12,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.agents import AgentSession
 from omnia_infer.coordinator.metrics import ServingMetrics
-from omnia_infer.coordinator.replicas.replica import Worker, WorkerStartFailed
+from omnia_infer.coordinator.replicas.replica import Worker
 from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
 from omnia_infer.core.contracts.agent.node import AgentLost, ReplicaStartFailed
 from omnia_infer.core.contracts.agent.protocol import (
@@ -22,6 +22,7 @@ from omnia_infer.core.contracts.agent.protocol import (
     Registration,
     Report,
 )
+from omnia_infer.core.contracts.agent.supervising import ReplicaRun
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.telemetry import MetricRegistry
 from tests.helpers import gpu, until
@@ -51,11 +52,11 @@ def _unloads(host):
 def _worker(tmp_path, registry=None):
     meter = ServingMetrics(registry).for_ref(ModelRef("m", Mode.GPU)) if registry else None
     return Worker("m", lambda port, device, offload: WorkerLaunch(argv=("engine", str(port))),
-                  0, tmp_path, meter=meter)
+                  meter)
 
 
 async def _loading(worker, host, launched=None):
-    task = asyncio.ensure_future(worker.load(gpu(0), offload=0.1, launched=launched, host=host))
+    task = asyncio.ensure_future(worker.load(host, gpu(0), offload=0.1, launched=launched))
     await until(lambda: host.orders)
     return task
 
@@ -112,10 +113,6 @@ async def test_a_failure_is_raised_as_its_refusal_and_metered(tmp_path, code, re
     assert f'outcome="{outcome}"' in registry.render()
 
 
-def test_a_worker_start_failure_is_a_replica_start_failure():
-    assert issubclass(WorkerStartFailed, ReplicaStartFailed)
-
-
 async def test_an_unload_is_sent_and_waited_for(tmp_path):
     host, worker = Host(), _worker(tmp_path)
     task = await _loading(worker, host)
@@ -153,21 +150,11 @@ async def test_a_start_whose_agent_is_lost_raises_agent_lost(tmp_path):
 
 async def test_ready_is_bounded_by_the_startup_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(Worker, "startup_timeout_seconds", 0.05)
-    monkeypatch.setattr(Worker, "shutdown_grace_seconds", 0.05)
-    monkeypatch.setattr(Worker, "kill_wait_seconds", 0.05)
+    monkeypatch.setattr(ReplicaRun, "shutdown_grace_seconds", 0.05)
+    monkeypatch.setattr(ReplicaRun, "kill_wait_seconds", 0.05)
     host, worker = Host(), _worker(tmp_path)
     task = await _loading(worker, host)
     host.event(EventKind.SPAWNED, pid=1)
-    with pytest.raises(WorkerStartFailed, match="did not become ready"):
+    with pytest.raises(ReplicaStartFailed, match="did not become ready"):
         await task
     assert len(_unloads(host)) == 1, "the run it gave up on is told to stop"
-
-
-async def test_without_a_host_nothing_changes(tmp_path, monkeypatch):
-    from tests.helpers import FakeWorkers
-
-    FakeWorkers(monkeypatch)
-    worker = _worker(tmp_path)
-    port = worker.port
-    await worker.load(gpu(0))
-    assert worker.port == port and worker.generation == 1 and worker.pid == 0

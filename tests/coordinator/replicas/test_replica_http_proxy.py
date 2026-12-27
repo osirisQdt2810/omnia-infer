@@ -34,6 +34,7 @@ from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver
 from tests.fakes.listener import Listener
 from tests.fakes.managers import local_manager
+from tests.fakes.runs import serves
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):
@@ -55,13 +56,6 @@ class _RecordingHandler(BaseHTTPRequestHandler):
         return  # silent: this is a test fixture, not a real worker's own log
 
 
-class _RunningGroup:
-    """Stands in for a real process tree: already running, never exits on its own."""
-
-    def poll(self):
-        return None
-
-
 class _OneModel:
     """``InstalledModels`` resolving every request to the one model registered here."""
 
@@ -77,9 +71,9 @@ class _OneModel:
 
 def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: str,
                             worker_port: int, tmp_path) -> ModelRef:
-    pool = WorkerPool(model_id, 0, tmp_path, launch_factory=lambda port, device, offload: None)
-    worker = Worker(model_id, lambda port, device, offload: None, worker_port, tmp_path)
-    worker._group = _RunningGroup()  # "already running": send() never has to start it
+    pool = WorkerPool(model_id, 0, launch_factory=lambda port, device, offload: None)
+    worker = Worker(model_id, lambda port, device, offload: None)
+    serves(worker, worker_port)  # "already running": send() never has to start it
     pool._workers.append(worker)
     pool._queues.append(RequestQueue())
     ref = ModelRef(model_id, Mode.CPU)

@@ -148,7 +148,7 @@ class TestTheGpuRefusals:
             started.append(launch)
             return launch
 
-        service = _one_gpu_model(manager, WorkerPool("qwen", 15000, tmp_path / "logs",
+        service = _one_gpu_model(manager, WorkerPool("qwen", 15000,
                                                      launch_factory=launch_factory))
         with pytest.raises(GpuUnavailable) as raised:
             await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
@@ -161,7 +161,7 @@ class TestTheGpuRefusals:
         (503, Retry-After), never an uncaught ``EngineBusy``."""
         manager = local_manager({"nvidia": fake_probe([gpu(0, used=20000, busy=True)])})
         service = _one_gpu_model(manager, WorkerPool(
-            "qwen", 15000, tmp_path / "logs", launch_factory=lambda port, device, offload: None))
+            "qwen", 15000, launch_factory=lambda port, device, offload: None))
         with pytest.raises(EngineBusyFailure) as raised:
             await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
         assert raised.value.code == "engine_busy" and raised.value.status == 503
@@ -172,7 +172,7 @@ class TestTheGpuRefusals:
         manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
         started = []
         service = _one_gpu_model(manager, WorkerPool(
-            "qwen", 15000, tmp_path / "logs",
+            "qwen", 15000,
             launch_factory=lambda port, device, offload: started.append(device)))
         with pytest.raises(GpuUnavailable, match="every GPU is in use by another user") as raised:
             await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
@@ -212,7 +212,7 @@ async def test_turned_off_a_shared_card_is_used_as_before(tmp_path):
         raise Placed
 
     ref = ModelRef("qwen", Mode.GPU)
-    manager.register(ref, "text", WorkerPool("qwen", 15000, tmp_path / "logs",
+    manager.register(ref, "text", WorkerPool("qwen", 15000,
                                              launch_factory=launch_factory), "nvidia", "vllm")
     with pytest.raises(Placed):
         await manager.forward(ref, "POST", CHAT, b"{}", {})
@@ -240,7 +240,7 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
             return "answered"
 
     manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
-    pool = WorkerPool("qwen", 15000, tmp_path / "logs",
+    pool = WorkerPool("qwen", 15000,
                       launch_factory=lambda port, device, offload: None)
     pool._workers.append(RunningWorker())
     pool._queues.append(RequestQueue(max_concurrency=1))

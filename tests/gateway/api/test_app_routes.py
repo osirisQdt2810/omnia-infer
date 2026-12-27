@@ -218,8 +218,8 @@ def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema, monkeypa
     manager.probes["busy"] = probe = fake_probe([gpu(0, used=20000, busy=True)])
     from omnia_infer.coordinator.placement.placement import Placement
 
-    manager._placements["busy"] = Placement(probe)
-    pool = WorkerPool("busy-model", 15000, container.home.logs_dir,
+    manager._placements["busy"] = Placement(probe, manager.agent)
+    pool = WorkerPool("busy-model", 15000,
                       launch_factory=lambda port, device, offload: None)
     manager.register(ref, "text", pool, "busy", "vllm")
     container.lockout._failures.clear()

@@ -35,11 +35,7 @@ import time
 from pathlib import Path
 
 from tests.fakes.managers import local_manager
-
-
-class _RunningGroup:
-    def poll(self):
-        return None
+from tests.fakes.runs import serves
 
 
 class _Tenants:
@@ -77,20 +73,14 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _pool(model: str, replicas: int, concurrency: int, logs: Path, tenants: int = 0):
+def _pool(model: str, replicas: int, concurrency: int, tenants: int = 0):
     from omnia_infer.coordinator.replicas.pool import WorkerPool
     from omnia_infer.core.home.tables import RoutingSettings
 
     kwargs = {"fair_queues": True} if tenants else {}
     if replicas > 1:
-        try:  # 0.15: a profile
-            WorkerPool(model, 0, logs, launch_factory=None, routing=RoutingSettings())
-            kwargs["routing"] = RoutingSettings()
-        except TypeError:  # 0.14: a router
-            from omnia_infer.router import Router
-
-            kwargs["router"] = Router.from_settings(RoutingSettings(), model=model)
-    return WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None,
+        kwargs["routing"] = RoutingSettings()
+    return WorkerPool(model, 0, launch_factory=lambda port, device, offload: None,
                       max_replicas=replicas, max_concurrency=concurrency, **kwargs)
 
 
@@ -137,19 +127,17 @@ async def run(args: argparse.Namespace) -> dict:
     try:
         for port in ports:
             await _wait_for(port)
-        logs = Path(tempfile.mkdtemp(prefix="overhead-"))
         registry = MetricRegistry()
         manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
-        pool = _pool(model, args.replicas, args.concurrency, logs, args.tenants)
+        pool = _pool(model, args.replicas, args.concurrency, args.tenants)
         for port in ports:
-            if args.tenants:  # 0.16: the pool wires its own replica (a stream frees its slot)
+            if args.tenants:  # the pool wires its own replica: a stream frees its slot
                 worker, _queue = pool._new_replica()
-                worker.port = port
             else:
-                worker = Worker(model, lambda port, device, offload: None, port, logs)
+                worker = Worker(model, lambda port, device, offload: None)
                 pool._workers.append(worker)
                 pool._queues.append(RequestQueue(max_concurrency=args.concurrency))
-            worker._group = _RunningGroup()
+            serves(worker, port)
         ref = ModelRef(model, Mode.CPU)
         manager.register(ref, "text", pool, "cpu", "fake-engine")
         if args.kv:

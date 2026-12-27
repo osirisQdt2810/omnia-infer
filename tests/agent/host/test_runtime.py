@@ -1,5 +1,5 @@
-"""``AgentRuntime`` over an in-memory link, its ``LocalAgent`` supervising ``Worker``s with no
-process behind them (``FakeWorkers``): one ordered stream (``SPAWNED`` before ``READY``), the
+"""``AgentRuntime`` over an in-memory link, its ``LocalAgent``'s runs with no process behind them
+(``FakeHost``): one ordered stream (``SPAWNED`` before ``READY``), the
 agent's own look before a start, unloads (one during a start too), duplicate commands, a new
 registration when told, and the ways it stops: told to, cut off for three leases, refused. As a
 node agent: it never stops when cut off, registers with its proxy, platform and holdings, takes
@@ -13,11 +13,16 @@ import dataclasses
 
 import pytest
 
-from omnia_infer.agent.host import AgentRuntime, LinkDown, LinkRefused, ReplicaBook
+from omnia_infer.agent.host import (
+    AgentRuntime,
+    LinkDown,
+    LinkRefused,
+    PlacedReplica,
+    ReplicaBook,
+)
 from omnia_infer.agent.kv.unpacker import MsgPacker
 from omnia_infer.agent.kv.zmtp import ZmtpPublisher
 from omnia_infer.agent.local.in_process import LocalAgent
-from omnia_infer.coordinator.replicas.replica import Worker
 from omnia_infer.core.contracts.agent.messages import LoadOrder, ReplicaState
 from omnia_infer.core.contracts.agent.node import PortTaken
 from omnia_infer.core.contracts.agent.protocol import (
@@ -35,7 +40,8 @@ from omnia_infer.core.contracts.agent.protocol import (
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.contracts.kv.events import KvAck
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
-from tests.helpers import FakeGroup, FakeWorkers, fake_probe, gpu, until
+from tests.fakes.runs import FakeRun
+from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 LEASE = Lease(0, 0.3, 0.05, 0.05)
 LAUNCH = WorkerLaunch(argv=("engine",), device_mib=1000)
@@ -101,20 +107,11 @@ class Link:
                 if e.kind is EventKind.FAILED]
 
 
-def _make(tmp_path):
-    def make(order, launch):
-        worker = Worker(order.model, lambda *_: launch, order.port, tmp_path)
-        worker.replica_id, worker.generation = order.replica_id, order.generation - 1
-        return worker
-
-    return make
-
-
 def _runtime(monkeypatch, tmp_path, **node):
     fakes = FakeWorkers(monkeypatch)
-    book = ReplicaBook(_make(tmp_path))
-    agent = LocalAgent({"nvidia": fake_probe([gpu(0), FOREIGN])}, workers=book.processes,
-                       agent_id="nvidia-0")
+    book = ReplicaBook(PlacedReplica)
+    agent = LocalAgent({"nvidia": fake_probe([gpu(0), FOREIGN])}, fakes.host,
+                       workers=book.processes, agent_id="nvidia-0")
     link = Link()
     runtime = AgentRuntime(agent, book, link, agent_id="nvidia-0", version="test", **node)
     return runtime, link, book, fakes
@@ -370,7 +367,7 @@ async def test_a_taken_port_is_said_as_such(runtime, monkeypatch):
 
 async def test_its_engines_are_written_down_while_they_run(monkeypatch, tmp_path):
     ledger = Ledger()
-    monkeypatch.setattr(FakeGroup, "pid", 4242, raising=False)
+    monkeypatch.setattr(FakeRun, "pid", 4242)
     runtime, link, book, _fakes = _runtime(monkeypatch, tmp_path, remote=True, ledger=ledger)
     task = await _running(runtime)
     link.queue.append(_place(1))

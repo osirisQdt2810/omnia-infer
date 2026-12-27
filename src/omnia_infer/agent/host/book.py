@@ -1,14 +1,83 @@
-"""``ReplicaBook``: the replicas an agent process runs, one process per replica id, each with the
-generation it was ordered as."""
+"""What the coordinator ordered this agent process to run.
+
+    PlacedReplica  one ``place`` order: its run on this machine, as the agent reports it
+    ReplicaBook    all of them, one per replica id
+"""
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import TYPE_CHECKING, Callable, Optional
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.agent.messages import LoadOrder
-    from omnia_infer.core.contracts.agent.supervising import ReplicaProcess
+    from omnia_infer.core.contracts.agent.supervising import (
+        ReplicaHost,
+        ReplicaProcess,
+        ReplicaRun,
+    )
     from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+    from omnia_infer.core.devices import Device
+
+_LOG = logging.getLogger(__name__)
+
+
+class PlacedReplica:
+    """One generation of a replica (a ``ReplicaProcess``): loaded once, as ordered. The next
+    generation is another one."""
+
+    def __init__(self, order: "LoadOrder", launch: "WorkerLaunch") -> None:
+        self._order = order
+        self.replica_id, self.model_id = order.replica_id, order.model
+        self.generation, self.port = order.generation, order.port
+        self.launch_spec = launch
+        self.offload = 0.0
+        #: Whether it is started and does not serve yet.
+        self.loading = False
+        self._run: Optional["ReplicaRun"] = None
+        #: The run being stopped, or the last one that was.
+        self._last: Optional["ReplicaRun"] = None
+        self._started_at = 0.0
+
+    @property
+    def running(self) -> bool:
+        return self._run is not None and self._run.poll() is None
+
+    @property
+    def device(self) -> Optional["Device"]:
+        return self._order.device if self.running else None
+
+    @property
+    def pid(self) -> int:
+        return self._run.pid if self._run is not None else 0
+
+    def idle_seconds(self) -> float:
+        """Since it started: its requests are not seen here."""
+        return time.monotonic() - self._started_at if self._started_at else 0.0
+
+    async def load(self, host: "ReplicaHost", device: "Device", *, offload: float = 0.0,
+                   launched: Optional[Callable[[], None]] = None) -> None:
+        _LOG.info("[%s] starting on %s", self.model_id, device.id)
+        self.loading, self.offload = True, offload
+        try:
+            run = self._run = host.start(self._order, self.launch_spec)
+            self._started_at = time.monotonic()
+            await run.spawned()
+            if launched is not None:
+                launched()
+            await run.ready()
+        except BaseException:
+            await self.unload("startup failed")
+            raise
+        finally:
+            self.loading = False
+
+    async def unload(self, reason: str) -> None:
+        if self._run is not None:
+            self._run, self._last = None, self._run
+        if self._last is not None:
+            await self._last.end(reason)
 
 
 class ReplicaBook:

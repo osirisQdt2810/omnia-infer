@@ -5,13 +5,13 @@ agent's mark, and a seat that orders its load through the agent."""
 from __future__ import annotations
 
 import dataclasses
+from types import SimpleNamespace
 
 from omnia_infer.coordinator.placement import (
     Placement,
     PoolDrain,
     ReplicaView,
     Resident,
-    Seat,
     SliceView,
 )
 from omnia_infer.core.contracts.agent.messages import LoadOrder, ReplicaReport, ReplicaState
@@ -101,28 +101,15 @@ class TestPoolDrain:
         assert PoolDrain(door, agent, "a#1") != PoolDrain(Door([]), agent, "a#1")
 
 
-class Replica:
-    """What a seat starts: a replica id, and a load of its own for a seat with no agent."""
-
-    def __init__(self, replica_id):
-        self.replica_id = replica_id
-        self.loaded = []
-
-    async def load(self, device, *, offload=0.0, launched=None):
-        self.loaded.append((device.id, offload))
-        launched()
-
-
 class TestSeats:
     async def test_placement_over_an_agent_hands_out_a_seat_that_orders_one_load(self):
         agent = FakeAgent({"nvidia": [gpu(0), gpu(1)]},
                           [ReplicaReport("z#1", "z", ReplicaState.STOPPED)])
-        placement = Placement(SliceView(agent, "nvidia"), agent=agent)
+        placement = Placement(SliceView(agent, "nvidia"), agent)
         seat = await placement.place(8000, lambda: [])
-        replica = Replica("z#1")
-        await seat.take(replica)
+        await seat.take(SimpleNamespace(replica_id="z#1"))
         assert agent.commands == [("load", LoadOrder("z#1", gpu(1), 0.0))]
-        assert replica.loaded == [] and not placement._turn.locked()
+        assert not placement._turn.locked()
 
     async def test_room_is_made_through_the_agent(self):
         class Card(FakeAgent):
@@ -133,7 +120,7 @@ class TestSeats:
                 self.devices["nvidia"] = [gpu(0, total=24000)]
 
         agent = Card({"nvidia": [gpu(0, used=20000, total=24000)]}, [_report("a#1", idle=600.0)])
-        placement = Placement(SliceView(agent, "nvidia"), agent=agent)
+        placement = Placement(SliceView(agent, "nvidia"), agent)
         resident = Resident("a", ReplicaView(agent, "a#1", agent.replicas()[0]), 20000,
                             PoolDrain(Door(agent.commands), agent, "a#1"))
         listed = [resident]
@@ -147,12 +134,6 @@ class TestSeats:
 
     async def test_a_cpu_model_takes_its_place_through_the_agent_too(self):
         agent = FakeAgent({"cpu": [gpu(0, backend="cpu")]})
-        seat = await Placement(SliceView(agent, "cpu"), agent=agent).place(
+        seat = await Placement(SliceView(agent, "cpu"), agent).place(
             0, lambda: [], computes=False)
         assert seat.agent is agent and seat.device.id == "cpu:0"
-
-    async def test_a_seat_made_by_hand_starts_the_replica_in_place(self):
-        released = []
-        replica = Replica("m#1")
-        await Seat(gpu(3), 0.1, release=lambda: released.append(True)).take(replica)
-        assert replica.loaded == [("nvidia:3", 0.1)] and released == [True]

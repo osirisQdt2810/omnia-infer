@@ -10,11 +10,11 @@ import asyncio
 import httpx
 import pytest
 
-from omnia_infer.coordinator.placement.placement import Seat
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.coordinator.replicas.replica import Worker
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.node import AgentLost, NotForwarded
+from tests.fakes.runs import SeatByHand
 from tests.helpers import FakeWorkers, gpu, until
 
 
@@ -29,11 +29,11 @@ class Place:
         self.calls += 1
         if self.errors:
             raise self.errors.pop(0)
-        return Seat(gpu(0))
+        return SeatByHand(gpu(0))
 
 
 def _pool(tmp_path, resend=True, **kwargs):
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       resend_unsent=resend, **kwargs)
     pool.resend_pause_seconds = 0.01
     return pool
@@ -78,7 +78,7 @@ async def test_a_replica_that_ended_while_a_request_waited_for_its_slot(tmp_path
     await until(lambda: pool.in_flight() == 1)
     second = asyncio.ensure_future(pool.forward(place, "POST", "/x", b"", {}))
     await until(lambda: pool.waiting() == 1)
-    pool.workers[0]._group.code = -1  # its agent was lost
+    pool.workers[0]._run.code = -1  # its agent was lost
     fakes.reply["m"].set()
     assert (await first)[0] == "m on nvidia:0", "it had started: it finishes"
     assert (await asyncio.wait_for(second, 2.0))[0] == "m on nvidia:0"

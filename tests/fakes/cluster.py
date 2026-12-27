@@ -95,7 +95,7 @@ class FakeCluster:
         def launch(port, device, offload):
             return engine.launch(served, device, env, port)
 
-        pool = WorkerPool(model_id, mib, self.home / "logs", launch_factory=launch,
+        pool = WorkerPool(model_id, mib, launch_factory=launch,
                           max_concurrency=max_concurrency, resend_unsent=True)
         pool.resend_pause_seconds = 0.05
         self.manager.register(ModelRef(model_id, Mode.GPU), "text", pool, "nvidia", "fake")

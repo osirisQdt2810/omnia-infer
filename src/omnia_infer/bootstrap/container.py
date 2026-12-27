@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 import omnia_infer
 from omnia_infer.agent.local.in_process import LocalAgent
+from omnia_infer.agent.processes.engine_process import ProcessHost
 from omnia_infer.coordinator.admin.control.service import ControlService
 from omnia_infer.coordinator.admin.engines.service import EngineService
 from omnia_infer.coordinator.admin.jobs import JobBoard
@@ -209,7 +210,8 @@ class Container:
         self.node_tokens: Optional[TokenStore] = None
         agent_factory = (
             self._agent_side(probes, gpu_probe_name) if agents != "local" else
-            lambda workers: LocalAgent(probes, exclusive=not shared_gpus,
+            lambda workers: LocalAgent(probes, ProcessHost(self.home.logs_dir),
+                                       exclusive=not shared_gpus,
                                        user_exclusive=user_exclusive, workers=workers))
         self.model_manager = ModelManager(
             probes, max_gpus=self.devices_store.max_gpus(),

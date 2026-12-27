@@ -11,7 +11,9 @@ started), ``ReplicaProcess`` (one replica, as an agent supervises it), ``Supervi
 from __future__ import annotations
 
 import abc
-from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Protocol
+import asyncio
+import logging
+from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Mapping, Optional, Protocol
 
 from omnia_infer.core.contracts.agent.messages import (
     LoadOrder,
@@ -26,6 +28,8 @@ if TYPE_CHECKING:
 
     from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.devices import Device
+
+_LOG = logging.getLogger(__name__)
 
 
 class ReplicaTarget(Protocol):
@@ -49,44 +53,93 @@ class ReplicaTarget(Protocol):
         ...
 
 
-class ReplicaRun(Protocol):
-    """One run of a replica: its process tree, on this machine (a ``ProcessTree`` satisfies the
-    first half) or on an agent process (``RemoteRun``). A run on another machine also has a
-    ``target`` (a :class:`ReplicaTarget`); any other's requests go to its loopback port."""
+class ReplicaRun(abc.ABC):
+    """One run of a replica: a process tree on this machine (``EngineProcess``) or on an agent
+    process (``RemoteRun``). :meth:`end` stops either."""
 
-    @property
-    def pid(self) -> int: ...
+    #: How long it may take to stop once asked to, and once it is killed.
+    shutdown_grace_seconds: ClassVar[float] = 20.0
+    kill_wait_seconds: ClassVar[float] = 5.0
+    #: Its process tree's leader (on POSIX its group's id); 0 before there is one.
+    pid: int = 0
+    #: Where its requests go when it is on another machine; None: its loopback port.
+    target: Optional[ReplicaTarget] = None
 
-    def poll(self) -> Optional[int]: ...
+    def __init__(self, order: LoadOrder) -> None:
+        self.order = order
+        self._ending: Optional[asyncio.Future] = None
 
-    def terminate(self) -> None: ...
+    @abc.abstractmethod
+    def poll(self) -> Optional[int]:
+        """None while it runs; else the code it ended with."""
 
-    def kill(self) -> None: ...
-
-    async def exited(self, within: float) -> bool: ...
-
-    async def gone(self, within: float) -> bool: ...
-
+    @abc.abstractmethod
     async def spawned(self) -> None:
         """Once its process exists; raises as :meth:`ready` does."""
-        ...
 
+    @abc.abstractmethod
     async def ready(self) -> None:
         """Once it serves. Raises InsufficientMemory, DevicesInUse, ReplicaStartFailed, or
         AgentLost when its agent went away first."""
-        ...
+
+    @abc.abstractmethod
+    def terminate(self) -> None:
+        """Ask it to stop."""
+
+    @abc.abstractmethod
+    def kill(self) -> None:
+        """End it now."""
+
+    @abc.abstractmethod
+    async def exited(self, within: float) -> bool:
+        """Whether it is over within ``within`` seconds."""
+
+    @abc.abstractmethod
+    async def gone(self, within: float) -> bool:
+        """Whether nothing of it is left within ``within`` seconds, once it is over."""
+
+    @property
+    def ending(self) -> bool:
+        """Whether it has been told to stop (:meth:`end`)."""
+        return self._ending is not None
+
+    async def end(self, reason: str) -> None:
+        """Stop it; returns once nothing of it is left. Everyone who asks waits for the one end,
+        which goes on when a caller gives up."""
+        if self._ending is None:
+            self._ending = asyncio.ensure_future(self._end(reason))
+        await asyncio.shield(self._ending)
+
+    async def _end(self, reason: str) -> None:
+        try:
+            self.terminate()
+            _LOG.info("[%s] stopping (%s): %s", self.order.model, self.order.device.id, reason)
+            if not await self.exited(within=self.shutdown_grace_seconds):
+                self.kill()
+                await self.exited(within=self.kill_wait_seconds)
+            await self.gone(within=self.kill_wait_seconds)
+        except asyncio.CancelledError:
+            self.kill()
+            raise
 
 
 class ReplicaHost(Protocol):
-    """Where a run of a replica is started: one agent process, as the coordinator holds it."""
+    """Where a run of a replica is started: this machine, or one agent process."""
 
-    def start(self, order: LoadOrder, launch: Optional["WorkerLaunch"]) -> ReplicaRun:
-        """Order the run (synchronous: it is queued, not awaited); its handle."""
+    def start(self, order: LoadOrder, launch: "WorkerLaunch") -> ReplicaRun:
+        """Order the run (synchronous: nothing is awaited); its handle.
+
+        Raises:
+            PortTaken: its port is taken on this machine: nothing was started. (An agent
+                process says so later, from :meth:`ReplicaRun.spawned`.)
+            AgentLost: the agent process is gone.
+        """
         ...
 
 
 class ReplicaProcess(Protocol):
-    """One replica, as an agent supervises it (the serving layer's ``Worker`` satisfies it)."""
+    """One replica, as an agent supervises it: the coordinator's handle on it, or, in an agent
+    process, what an order became."""
 
     replica_id: str
     model_id: str
@@ -109,9 +162,10 @@ class ReplicaProcess(Protocol):
 
     def idle_seconds(self) -> float: ...
 
-    async def load(self, device: "Device", *, offload: float = 0.0,
-                   launched: Optional[Callable[[], None]] = None,
-                   host: Optional[ReplicaHost] = None) -> None: ...
+    async def load(self, host: ReplicaHost, device: "Device", *, offload: float = 0.0,
+                   launched: Optional[Callable[[], None]] = None) -> None:
+        """Run it on ``host``; returns once it serves. ``launched()``: once its process exists."""
+        ...
 
     async def unload(self, reason: str) -> None: ...
 
@@ -173,10 +227,8 @@ class SupervisingAgent(NodeAgent, abc.ABC):
         worker = self._find(order.replica_id)
         if worker is None:
             raise UnknownReplica(f"no replica {order.replica_id!r} on agent {self.agent_id!r}")
-        host = self._host_for(order)
-        # Where it runs is passed only when it is elsewhere: an in-process replica starts itself.
-        where = {"host": host} if host is not None else {}
-        await worker.load(order.device, offload=order.offload, launched=launched, **where)
+        await worker.load(self._host_for(order), order.device, offload=order.offload,
+                          launched=launched)
         return self._report(worker)
 
     async def unload(self, replica_id: str, reason: str) -> None:
@@ -193,8 +245,8 @@ class SupervisingAgent(NodeAgent, abc.ABC):
         self._draining.discard(replica_id)
 
     @abc.abstractmethod
-    def _host_for(self, order: LoadOrder) -> Optional[ReplicaHost]:
-        """Where ``order`` runs: None for a replica that starts itself, in this process.
+    def _host_for(self, order: LoadOrder) -> ReplicaHost:
+        """Where ``order`` runs.
 
         Raises:
             AgentLost: the agent holding its device is gone.

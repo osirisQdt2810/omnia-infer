@@ -5,15 +5,15 @@ coordinator, reports, and carries out its commands on its own ``LocalAgent``; a 
 
     runtime.py   AgentRuntime: register, the ordered report stream, the command long-poll
     link.py      CoordinatorLink, LinkDown, LinkRefused: the HTTP calls to the coordinator
-    book.py      ReplicaBook: the replicas it runs, one process per (replica id, generation)
+    book.py      ReplicaBook: what it was ordered to run, a PlacedReplica for each order
     proxy.py     ReplicaProxy: a node agent's data port, its runs' engines behind it
     holdings.py  Which engines and models are installed on this machine.
 """
 
-from omnia_infer.agent.host.book import ReplicaBook
+from omnia_infer.agent.host.book import PlacedReplica, ReplicaBook
 from omnia_infer.agent.host.link import CoordinatorLink, LinkDown, LinkRefused
 from omnia_infer.agent.host.proxy import ReplicaProxy
 from omnia_infer.agent.host.runtime import AgentRuntime
 
-__all__ = ["AgentRuntime", "CoordinatorLink", "LinkDown", "LinkRefused", "ReplicaBook",
-           "ReplicaProxy"]
+__all__ = ["AgentRuntime", "CoordinatorLink", "LinkDown", "LinkRefused", "PlacedReplica",
+           "ReplicaBook", "ReplicaProxy"]

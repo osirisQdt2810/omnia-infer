@@ -33,17 +33,13 @@ from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, UpstreamCall
 from omnia_infer.gateway.quota.gate import QuotaGate
 from tests.fakes.managers import local_manager
+from tests.fakes.runs import serves
 
 SERVICE_SECONDS = 0.1
 TOKENS = 10
 NOISY_CLIENTS = 40
 QUIET_REQUESTS = 30
 CHAT = "/v1/chat/completions"
-
-
-class _Running:
-    def poll(self):
-        return None
 
 
 class _OneModel:
@@ -85,11 +81,10 @@ async def engine(tmp_path):
 def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, WorkerPool]:
     registry = MetricRegistry()
     manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
-    pool = WorkerPool("fake", 0, logs, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool("fake", 0, launch_factory=lambda port, device, offload: None,
                       max_concurrency=2, fair_queues=tenancy)
     worker, _queue = pool._new_replica()
-    worker.port = port
-    worker._group = _Running()
+    serves(worker, port)
     ref = ModelRef("fake", Mode.CPU)
     manager.register(ref, "text", pool, "cpu", "fake-engine")
     gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy()))) if tenancy else None

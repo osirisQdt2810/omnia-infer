@@ -4,9 +4,8 @@ listener (phase 3); its contract is ``contracts/omnia/agent/v1/PROCESS.md``.
 
 Holds: ``AgentCommand`` (the command, and the argv ``serve`` starts it with), ``NodeRole`` (what
 makes an agent another machine's: its data port, its TLS, its token file) and ``AgentProcess``
-(the agent process's composition root: its probes, its ``LocalAgent`` over a ``ReplicaBook`` of
-``Worker``s, and the ``AgentRuntime`` that speaks the protocol; a node agent's proxy, ledger and
-holdings too).
+(the agent process's composition root: its probes, its ``LocalAgent`` over a ``ReplicaBook``, and
+the ``AgentRuntime`` that speaks the protocol; a node agent's proxy, ledger and holdings too).
 
 The run's secret (or a node's token) comes in ``OMNIA_INFER_AGENT_SECRET``, never in argv, and is
 removed from the environment once read, so no engine inherits it; a node agent may read its
@@ -32,10 +31,9 @@ from typing import TYPE_CHECKING, Callable, Mapping, Optional, Sequence, Union
 from omnia_infer.bootstrap.commands.base import USAGE, Command, Failure
 
 if TYPE_CHECKING:
-    from omnia_infer.agent.host import AgentRuntime, ReplicaBook
+    from omnia_infer.agent.host import AgentRuntime, PlacedReplica, ReplicaBook
     from omnia_infer.agent.local.in_process import LocalAgent
     from omnia_infer.coordinator.agents import AgentSpec
-    from omnia_infer.coordinator.replicas.replica import Worker
     from omnia_infer.core.contracts.agent.messages import LoadOrder
     from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.devices import DeviceProbe
@@ -245,22 +243,18 @@ class AgentProcess:
             probes[name] = probe
         return probes
 
-    def replica(self, order: "LoadOrder", launch: "WorkerLaunch") -> "Worker":
-        """The process a ``place`` becomes: a ``Worker`` on the order's port, with the order's
-        replica id, counting the order's generation once it is launched. On another machine
-        its launch names this machine's folders, and carries the ledger's mark."""
+    def replica(self, order: "LoadOrder", launch: "WorkerLaunch") -> "PlacedReplica":
+        """What a ``place`` becomes. On another machine its launch names this machine's folders,
+        and carries the ledger's mark."""
+        from omnia_infer.agent.host import PlacedReplica
         from omnia_infer.agent.processes.orphans import OrphanLedger
-        from omnia_infer.coordinator.replicas.replica import Worker
         from omnia_infer.core.contracts.engine.launch import HostPaths
 
         if self.role is not None and self.home is not None:
             placed = launch.placed(HostPaths(str(self.home.root), str(self.home.model_cache)))
             launch = dataclasses.replace(placed, env={**placed.env,
                                                       OrphanLedger.MARK_ENV: self.agent_id})
-        worker = Worker(order.model, lambda port, device, offload: launch, order.port,
-                        self.logs_dir)
-        worker.replica_id, worker.generation = order.replica_id, max(0, order.generation - 1)
-        return worker
+        return PlacedReplica(order, launch)
 
     def run(self) -> int:
         """Until stopped (SIGTERM, CTRL_BREAK), orphaned or refused; the exit code."""
@@ -270,8 +264,9 @@ class AgentProcess:
         """The agent over its slices, supervising what ``book`` holds; its probes' flags set as
         the gateway's own would be."""
         from omnia_infer.agent.local.in_process import LocalAgent
+        from omnia_infer.agent.processes.engine_process import ProcessHost
 
-        return LocalAgent(self.probes, exclusive=self.exclusive,
+        return LocalAgent(self.probes, ProcessHost(self.logs_dir), exclusive=self.exclusive,
                           user_exclusive=self.user_exclusive, workers=book.processes,
                           agent_id=self.agent_id)
 

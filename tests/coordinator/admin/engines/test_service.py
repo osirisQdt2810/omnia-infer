@@ -25,7 +25,7 @@ def _service(tmp_path, model_manager, modes=("cpu",)):
 
 
 def _pool() -> WorkerPool:
-    return WorkerPool("m", 0, None, launch_factory=lambda port, device, offload: None)
+    return WorkerPool("m", 0, launch_factory=lambda port, device, offload: None)
 
 
 def test_remove_env_never_deletes_an_env_a_live_hand_config_pool_still_uses(tmp_path):

@@ -1,9 +1,8 @@
 """``LocalAgent``: this whole machine as one in-process node agent (§5.5, phase 1).
 
 It owns the machine's device probes (and sets their ``exclusive`` flags), reports their
-devices with each one's eligibility, and starts, stops and marks the replica processes on it
-(``SupervisingAgent``'s part). It supervises those through the ``ReplicaProcess`` protocol,
-which the serving layer's ``Worker`` satisfies; it never imports serving. Reads are live
+devices with each one's eligibility, and starts, stops and marks the replicas on it
+(``SupervisingAgent``'s part), each run through its :class:`ReplicaHost`. Reads are live
 in-process: one inventory is one probe read, as placement always made. An agent process
 (``omnia-infer agent``) runs one over its own device, under ``AgentRuntime``.
 
@@ -41,7 +40,11 @@ from omnia_infer.core.contracts.agent.messages import (
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.core.contracts.agent.supervising import ReplicaProcess, SupervisingAgent
+from omnia_infer.core.contracts.agent.supervising import (
+    ReplicaHost,
+    ReplicaProcess,
+    SupervisingAgent,
+)
 from omnia_infer.core.contracts.engine.gauges import EngineLoad
 from omnia_infer.core.devices import HiddenApps
 
@@ -62,15 +65,17 @@ class LocalAgent(SupervisingAgent):
     #: How long one engine's gauges may take to answer before its load counts as unknown.
     scrape_timeout_seconds: ClassVar[float] = 2.0
 
-    def __init__(self, probes: MutableMapping[str, "DeviceProbe"], *, exclusive: bool = False,
-                 user_exclusive: bool = True,
+    def __init__(self, probes: MutableMapping[str, "DeviceProbe"], host: ReplicaHost, *,
+                 exclusive: bool = False, user_exclusive: bool = True,
                  workers: Callable[[], Iterable[ReplicaProcess]] = tuple,
                  agent_id: str = "local") -> None:
         """Keeps ``probes`` by reference (one slice each) and sets each probe's ``exclusive``
-        (its busy signals waived) and ``user_exclusive`` (``[devices] exclusive``).
-        ``workers()`` lists every replica process on this machine, each time it is asked."""
+        (its busy signals waived) and ``user_exclusive`` (``[devices] exclusive``). ``host``:
+        what starts a run on this machine. ``workers()`` lists every replica process on it, each
+        time it is asked."""
         super().__init__(workers, agent_id)
         self._probes = probes
+        self._host = host
         self._hidden = HiddenApps()
         #: Made on the first scrape, then reused (one connection pool, not one per heartbeat).
         self._client: Optional[httpx.AsyncClient] = None
@@ -105,9 +110,8 @@ class LocalAgent(SupervisingAgent):
     def kv_relay(self, publish: Callable[..., Any]) -> Coroutine[Any, Any, None]:
         return KvRelay(self.kv_runs, publish, agent_id=self.agent_id).run()
 
-    def _host_for(self, order: LoadOrder) -> None:
-        """Every replica of this machine starts itself, in this process."""
-        return None
+    def _host_for(self, order: LoadOrder) -> ReplicaHost:
+        return self._host
 
     # --- engine load -------------------------------------------------------------------------
     async def engine_load(self) -> LoadSnapshot:

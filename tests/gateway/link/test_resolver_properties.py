@@ -13,15 +13,9 @@ from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
 from omnia_infer.gateway.link.resolver import TableResolver
 from omnia_infer.gateway.pipeline.inference import ModelResolver
+from tests.fakes.runs import serves
 
 CASES = 500
-
-
-class _Running:
-    pid = 0
-
-    def poll(self):
-        return None
 
 
 def _seed(container: Container, rng: random.Random, models: list[tuple[str, str]],
@@ -36,11 +30,11 @@ def _seed(container: Container, rng: random.Random, models: list[tuple[str, str]
             state = rng.choice(("none", "idle", "starting", "loading", "running"))
             if state == "none":
                 continue
-            pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None)
+            pool = WorkerPool(model, 0, launch_factory=lambda port, device, offload: None)
             if state != "idle":
                 worker, _queue = pool._new_replica()
                 if state in ("loading", "running"):
-                    worker._group = _Running()
+                    serves(worker)
                 if state in ("starting", "loading"):
                     worker._start = loop.create_future()
             manager.register(ModelRef(model, mode), kind, pool, "cpu", "fake")

@@ -1,6 +1,6 @@
-"""``SupervisingAgent``: the part every supervising agent shares. Where a load runs
-(``_host_for``) reaches the replica only when it is elsewhere; the state mapping is the same for
-every subclass; an unknown replica is refused."""
+"""``SupervisingAgent``: the part every supervising agent shares. A replica is loaded on the host
+its agent names (``_host_for``); the state mapping is the same for every subclass; an unknown
+replica is refused."""
 
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ class Replica:
         self.generation, self.pid, self.launch_spec = 0, 0, None
         self.running = self.loading = False
         self.device = None
-        self.loads: list[dict] = []
+        self.hosts: list[object] = []
 
     def idle_seconds(self):
         return 1.0
 
-    async def load(self, device, *, offload=0.0, launched=None, **where):
-        self.loads.append(where)
+    async def load(self, host, device, *, offload=0.0, launched=None):
+        self.hosts.append(host)
         self.running, self.device, self.offload = True, device, offload
         self.generation, self.pid = self.generation + 1, 777
         if launched is not None:
@@ -54,11 +54,10 @@ class Agent(SupervisingAgent):
         return self.host
 
 
-@pytest.mark.parametrize("host, passed", [(HOST, [{"host": HOST}]), (None, [{}])])
-async def test_the_host_reaches_the_replica_only_when_there_is_one(host, passed):
+async def test_a_replica_is_loaded_on_the_host_its_agent_names():
     replica = Replica()
-    report = await Agent(lambda: [replica], host).load(LoadOrder("m#1", gpu(0), 0.5))
-    assert replica.loads == passed
+    report = await Agent(lambda: [replica], HOST).load(LoadOrder("m#1", gpu(0), 0.5))
+    assert replica.hosts == [HOST]
     assert (report.state, report.offload, report.generation, report.pid) == (
         ReplicaState.READY, 0.5, 1, 777)
 

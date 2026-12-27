@@ -33,6 +33,7 @@ import omnia_infer
 from omnia_infer.bootstrap.commands.node.fake_engine.command import FakeEngineServer
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
+from tests.fakes.runs import serves
 
 #: The tenancy session's table: one tenant held to a request a minute.
 TENANTS_TOML = '[tenants]\n\n[tenants."limited"]\nrequests_per_minute = 1\n'
@@ -71,30 +72,6 @@ class GatedEngine(FakeEngineServer):
                 "usage": {"prompt_tokens": 1, "total_tokens": 1}})
             return
         await super()._answer(writer, method, path, body)
-
-
-class _Running:
-    """A replica's run that ends only when it is stopped: the engine is served in this
-    process."""
-
-    pid = 0
-
-    def __init__(self) -> None:
-        self.code: Optional[int] = None
-
-    def poll(self) -> Optional[int]:
-        return self.code
-
-    def terminate(self) -> None:
-        self.code = 0
-
-    kill = terminate
-
-    async def exited(self, within: float) -> bool:
-        return True
-
-    async def gone(self, within: float) -> bool:
-        return True
 
 
 class IdentitySession:
@@ -148,12 +125,11 @@ class IdentitySession:
         started = asyncio.Event()
         self._serving.append(asyncio.ensure_future(engine.serve(started)))
         await started.wait()
-        pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None,
+        pool = WorkerPool(model, 0, launch_factory=lambda port, device, offload: None,
                           max_concurrency=concurrency, routing=routing,
                           fair_queues=self.tenancy)
         worker, _queue = pool._new_replica()
-        worker.port = engine.port
-        worker._group = _Running()
+        serves(worker, engine.port)
         self.container.model_manager.register(ModelRef(model, Mode.CPU), kind, pool, "cpu",
                                               "fake")
         self.engines[model] = engine
@@ -165,7 +141,7 @@ class IdentitySession:
         start for a fifth of a second, then is answered ``model_not_ready``."""
         from omnia_infer.coordinator.replicas.pool import WorkerPool
 
-        pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None)
+        pool = WorkerPool(model, 0, launch_factory=lambda port, device, offload: None)
         worker, _queue = pool._new_replica()
         worker._start = asyncio.get_running_loop().create_future()
         self.container.model_manager.register(ModelRef(model, Mode.CPU), "text", pool, "cpu",

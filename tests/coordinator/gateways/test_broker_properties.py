@@ -39,7 +39,7 @@ TENANTS = ("a", "b", "c")
 async def _manager(tmp_path, replicas: int, limit: int, depth: int, fair: bool):
     manager = local_manager({"nvidia": fake_probe([gpu(i) for i in range(replicas)])},
                            max_gpus=replicas)
-    pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=limit, max_replicas=replicas, fair_queues=fair,
                       routing=RoutingSettings() if replicas > 1 else None)
     manager.register(REF, "text", pool, "nvidia", "vllm")

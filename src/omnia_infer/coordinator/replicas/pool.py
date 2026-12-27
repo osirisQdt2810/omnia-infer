@@ -61,7 +61,6 @@ from omnia_infer.core.contracts.routing.routes import (
     RouteReplica,
     RouteState,
 )
-from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.router.chooser import ReplicaCount, RouteChooser
 from omnia_infer.router.prompts.engine import TokenizeCall
@@ -69,8 +68,6 @@ from omnia_infer.router.prompts.keyer import PromptKeyer
 from omnia_infer.router.request import RouteRequest
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from omnia_infer.coordinator.placement.placement import Seat
     from omnia_infer.core.contracts.engine.gauges import EngineLoad
     from omnia_infer.core.contracts.engine.launch import WorkerLaunch
@@ -113,7 +110,7 @@ class WorkerPool:
     #: The pause before a request that was not sent is sent again.
     resend_pause_seconds: ClassVar[float] = 0.1
 
-    def __init__(self, model_id: str, required_mib: int, logs_dir: "Path", *,
+    def __init__(self, model_id: str, required_mib: int, *,
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
                 max_concurrency: int = 1, max_replicas: int = 1,
                 offloadable: bool = False, routing: Optional["RoutingSettings"] = None,
@@ -123,7 +120,6 @@ class WorkerPool:
         what never reached an engine (agents only); ``fair_queues``: fair rooms (tenancy)."""
         self.model_id = model_id
         self.required_mib = required_mib
-        self._logs_dir = logs_dir
         self._launch_factory = launch_factory
         self.max_concurrency = max_concurrency
         self.max_replicas = max_replicas
@@ -216,9 +212,7 @@ class WorkerPool:
 
     # --- traffic ---------------------------------------------------------------------------------
     def _new_replica(self) -> tuple[Worker, RequestQueue]:
-        port = LoopbackPort.any_free()
-        worker = Worker(self.model_id, self._launch_factory, port, self._logs_dir,
-                        meter=self.meter)
+        worker = Worker(self.model_id, self._launch_factory, meter=self.meter)
         queue = RequestQueue(max_concurrency=self.max_concurrency, fair=self.fair_queues)
         worker.on_release = self._stream_ended(queue)
         self._workers.append(worker)

@@ -50,7 +50,7 @@ class Card:
                                     load_wait_seconds=load_wait_seconds, exclusive=True)
         self.pools = {}
         for model_id, mib in sizes.items():
-            pool = WorkerPool(model_id, mib, tmp_path, offloadable=offloadable,
+            pool = WorkerPool(model_id, mib, offloadable=offloadable,
                               launch_factory=lambda port, device, offload: None)
             self.manager.register(_ref(model_id), "text", pool, "nvidia", "llamacpp")
             self.pools[model_id] = pool

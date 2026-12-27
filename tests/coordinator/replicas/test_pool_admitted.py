@@ -15,7 +15,7 @@ from tests.helpers import FakeWorkers
 
 
 def _pool(tmp_path, **kwargs) -> WorkerPool:
-    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=2, **kwargs)
 
 
@@ -57,12 +57,12 @@ async def test_a_replica_ended_while_waiting_is_unsent_only_where_resent(tmp_pat
     FakeWorkers(monkeypatch)
     pool = _pool(tmp_path, resend_unsent=True)
     await pool.forward(CountingPlace(), "POST", "/x", b"{}", {})
-    pool.workers[0]._group = None  # it ended: the pool starts it again, then it has ended
+    pool.workers[0]._run = None  # it ended: the pool starts it again, then it has ended
     original = pool._choose
 
     async def ended(*args):
         worker, queue, predicted = await original(*args)
-        worker._group = None
+        worker._run = None
         return worker, queue, predicted
 
     monkeypatch.setattr(pool, "_choose", ended)

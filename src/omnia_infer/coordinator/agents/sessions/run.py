@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 from omnia_infer.core.contracts.admission.refusals import DevicesInUse, InsufficientMemory
 from omnia_infer.core.contracts.agent.node import AgentLost, PortTaken, ReplicaStartFailed
 from omnia_infer.core.contracts.agent.protocol import ReasonCode, UnloadCommand
+from omnia_infer.core.contracts.agent.supervising import ReplicaRun
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.agents.sessions.session import AgentSession
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from omnia_infer.core.contracts.agent.supervising import ReplicaTarget
 
 
-class RemoteRun:
+class RemoteRun(ReplicaRun):
     """Run ``order.generation`` of ``order.replica_id`` on one agent session.
 
     :meth:`poll` is None until the run ends: 0 once its agent reports it stopped, 1 once it
@@ -40,11 +41,9 @@ class RemoteRun:
     def __init__(self, session: "AgentSession", order: "LoadOrder",
                  target: Optional["ReplicaTarget"] = None) -> None:
         """``target``: where its requests go, on another machine; None: its loopback port."""
+        super().__init__(order)
         self._session = session
-        self.order = order
         self.target = target
-        #: Its process tree's leader, once spawned.
-        self.pid = 0
         self._code: Optional[int] = None
         self._failure: Optional[Exception] = None
         self._spawned = asyncio.Event()
@@ -69,22 +68,23 @@ class RemoteRun:
 
     def on_failed(self, reason_code: ReasonCode, detail: str) -> None:
         refusal = self.FAILURES.get(reason_code, ReplicaStartFailed)
-        self._end(1, refusal(detail or f"{self.order.replica_id} failed to start"))
+        self._ended_with(1, refusal(detail or f"{self.order.replica_id} failed to start"))
 
     def on_stopped(self) -> None:
         """Its agent stopped it, and nothing of it is left."""
-        self._end(0, ReplicaStartFailed(f"{self.order.replica_id} was stopped while starting"))
+        self._ended_with(0, ReplicaStartFailed(
+            f"{self.order.replica_id} was stopped while starting"))
 
     def on_ended(self) -> None:
         """A snapshot after it spawned no longer shows it: it exited by itself."""
-        self._end(1, ReplicaStartFailed(f"{self.order.replica_id} exited during startup"))
+        self._ended_with(1, ReplicaStartFailed(f"{self.order.replica_id} exited during startup"))
 
     def on_lost(self, reason: str) -> None:
-        self._end(self.LOST, AgentLost(
+        self._ended_with(self.LOST, AgentLost(
             f"agent {self._session.agent_id} was lost ({reason}) before "
             f"{self.order.replica_id} was ready"))
 
-    def _end(self, code: int, failure: Exception) -> None:
+    def _ended_with(self, code: int, failure: Exception) -> None:
         if self._code is not None:
             return
         self._code, self._failure = code, failure

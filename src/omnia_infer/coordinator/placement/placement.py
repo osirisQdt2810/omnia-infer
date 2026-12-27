@@ -126,21 +126,16 @@ class Seat:
     started, or its start failed): the next load then sees it on its device. A seat carries the
     agent whose device it is (§2: "seat = an agent, a device, an offload")."""
 
-    def __init__(self, device: "Device", offload: float = 0.0,
-                release: Optional[Callable[[], None]] = None,
-                agent: Optional["NodeAgent"] = None) -> None:
+    def __init__(self, device: "Device", agent: "NodeAgent", offload: float = 0.0,
+                 release: Optional[Callable[[], None]] = None) -> None:
         self.device = device
-        self.offload = offload
         self.agent = agent
+        self.offload = offload
         self._release = release
 
     async def take(self, worker: "Worker") -> None:
-        """Start ``worker`` here: ordered through the seat's agent (every seat the coordinator
-        hands out), else in place (a seat made by hand). Once its process has started, the
-        turn is released."""
-        if self.agent is None:
-            await worker.load(self.device, offload=self.offload, launched=self.release)
-            return
+        """Start ``worker`` here, through the seat's agent. Once its process has started, the turn
+        is released."""
         await self.agent.load(LoadOrder(worker.replica_id, self.device, self.offload),
                               launched=self.release)
 
@@ -151,16 +146,15 @@ class Seat:
 
 
 class Placement:
-    def __init__(self, devices: SliceDevices, *, max_gpus: int = 1, max_offload: float = 0.25,
-                host_ram_free: Optional[Callable[["Device"], Optional[int]]] = None,
-                metrics: Optional[ServingMetrics] = None, probe_name: str = "",
-                agent: Optional["NodeAgent"] = None) -> None:
-        """``devices``: what it chooses from, read again at each step. ``host_ram_free(device)``:
-        the system RAM free right now in MiB on ``device``'s machine, None when it cannot be
-        read (then it never stops an offload). ``metrics``: where each seat found is counted,
-        by its step and as ``probe_name``'s (a registry nobody renders when None). ``agent``:
-        the one that starts a replica on each seat handed out (None: the replica starts
-        itself, in place)."""
+    def __init__(self, devices: SliceDevices, agent: "NodeAgent", *, max_gpus: int = 1,
+                 max_offload: float = 0.25,
+                 host_ram_free: Optional[Callable[["Device"], Optional[int]]] = None,
+                 metrics: Optional[ServingMetrics] = None, probe_name: str = "") -> None:
+        """``devices``: what it chooses from, read again at each step. ``agent``: what starts a
+        replica on each seat handed out. ``host_ram_free(device)``: the system RAM free right
+        now in MiB on ``device``'s machine, None when it cannot be read (then it never stops an
+        offload). ``metrics``: where each seat found is counted, by its step and as
+        ``probe_name``'s (a registry nobody renders when None)."""
         self.devices = devices
         self.agent = agent
         self._metrics = metrics if metrics is not None else ServingMetrics(MetricRegistry())
@@ -207,7 +201,7 @@ class Placement:
             if not chosen:
                 raise EngineBusy("there is no device to hold its place")
             self._metrics.placed(self._probe_name, "cpu", time.perf_counter() - began)
-            return Seat(chosen[0], agent=self.agent)
+            return Seat(chosen[0], self.agent)
         await self._turn.acquire()
         try:
             device, offload, step = await self._find(need_mib, residents, offloadable, accepts)
@@ -215,7 +209,7 @@ class Placement:
             self._turn.release()
             raise
         self._metrics.placed(self._probe_name, step, time.perf_counter() - began)
-        return Seat(device, offload, self._turn.release, self.agent)
+        return Seat(device, self.agent, offload, self._turn.release)
 
     async def place_spare(self, need_mib: int, residents: Callable[[], Sequence[Resident]], *,
                           accepts: Optional[Callable[["Device"], bool]] = None) -> Seat:
@@ -248,7 +242,7 @@ class Placement:
             self._turn.release()
             raise
         self._metrics.placed(self._probe_name, "scale_out", time.perf_counter() - began)
-        return Seat(max(free, key=lambda d: d.index), 0.0, self._turn.release, self.agent)
+        return Seat(max(free, key=lambda d: d.index), self.agent, release=self._turn.release)
 
     async def _find(self, need: int, residents: Callable[[], Sequence[Resident]],
                     offloadable: bool, accepts: Optional[Callable[["Device"], bool]] = None

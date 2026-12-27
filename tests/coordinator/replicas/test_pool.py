@@ -9,11 +9,12 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import ServingMetrics
-from omnia_infer.coordinator.placement.placement import EngineBusy, Seat
+from omnia_infer.coordinator.placement.placement import EngineBusy
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.telemetry import MetricRegistry
+from tests.fakes.runs import FakeHost, SeatByHand
 from tests.helpers import FakeWorkers, gpu, until
 
 
@@ -30,11 +31,11 @@ class CountingPlace:
         self.calls += 1
         if self.error is not None:
             raise self.error
-        return Seat(gpu(self.index))
+        return SeatByHand(gpu(self.index))
 
 
 def _pool(tmp_path, **kwargs):
-    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       **kwargs)
 
 
@@ -202,14 +203,14 @@ class TestWhatAReplicaHolds:
 
     async def test_its_launch_wins(self, tmp_path, monkeypatch):
         FakeWorkers(monkeypatch)
-        pool = WorkerPool("m", 10000, tmp_path, launch_factory=lambda port, device, offload:
+        pool = WorkerPool("m", 10000, launch_factory=lambda port, device, offload:
                           WorkerLaunch(argv=("vllm",), device_mib=21600))
         _response, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {})
         assert pool.on_device_mib(worker) == 21600
 
     async def test_else_the_need_less_its_offload(self, tmp_path, monkeypatch):
         FakeWorkers(monkeypatch)
-        pool = WorkerPool("m", 10000, tmp_path, launch_factory=lambda port, device, offload:
+        pool = WorkerPool("m", 10000, launch_factory=lambda port, device, offload:
                           WorkerLaunch(argv=("llama-server",)))
         _response, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {})
         worker.offload = 0.25
@@ -236,8 +237,8 @@ class TestReplicas:
         pool = _pool(tmp_path, max_replicas=2, max_concurrency=4)
         first, _ = pool._new_replica()
         second, _ = pool._new_replica()
-        await first.load(gpu(0))
-        await second.load(gpu(1))
+        await first.load(FakeHost(), gpu(0))
+        await second.load(FakeHost(), gpu(1))
         first.streams = 2
         assert (await pool.forward(CountingPlace(), "POST", "/x", b"", {}))[0] == "m on nvidia:1"
         second.streams = 3
@@ -318,8 +319,8 @@ class TestReplicas:
         pool, spare = self._scaling(tmp_path), CountingPlace(index=1)
         first, _ = pool._new_replica()
         second, _ = pool._new_replica()
-        await first.load(gpu(0))
-        await second.load(gpu(1))
+        await first.load(FakeHost(), gpu(0))
+        await second.load(FakeHost(), gpu(1))
         pool._saturated_since = -1e9  # full for long, at max_replicas
         pool._scale_out(spare)
         assert pool._saturated_since is None
@@ -341,7 +342,7 @@ class TestReplicas:
 
         async def spare():
             await turn.wait()
-            return Seat(gpu(1))
+            return SeatByHand(gpu(1))
 
         pool._saturated_since = -1e9
         pool._scale_out(spare)
@@ -371,7 +372,7 @@ class TestReplicas:
     async def test_status_lists_each_replica_with_its_load_port_and_argv(self, tmp_path,
                                                                          monkeypatch):
         FakeWorkers(monkeypatch)
-        pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload:
+        pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload:
                           WorkerLaunch(argv=("serve", "--api-key", "s3cret")))
         _response, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {})
         worker.streams = 1

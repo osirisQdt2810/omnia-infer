@@ -99,15 +99,15 @@ def test_its_probe_flags_equal_the_gateways_for_the_same_home(tmp_path):
                                                            gateway.user_exclusive)
 
 
-def test_a_place_becomes_a_worker_counting_the_orders_generation(tmp_path):
+def test_a_place_becomes_the_replica_it_orders(tmp_path):
     process = AgentProcess({}, coordinator="", agent_id="cpu", secret="", logs_dir=tmp_path,
                            user_exclusive=True)
     launch = WorkerLaunch(argv=("engine",))
-    worker = process.replica(LoadOrder("m#7", gpu(0), model="m", generation=3, port=4100),
-                             launch)
-    assert (worker.replica_id, worker.model_id, worker.port) == ("m#7", "m", 4100)
-    assert worker.generation == 2, "its launch counts it up to the order's"
-    assert worker._launch_factory(4100, gpu(0), 0.0) is launch
+    replica = process.replica(LoadOrder("m#7", gpu(0), model="m", generation=3, port=4100),
+                              launch)
+    assert (replica.replica_id, replica.model_id, replica.generation, replica.port) == (
+        "m#7", "m", 3, 4100)
+    assert replica.launch_spec is launch and not replica.running
 
 
 NODE = ["agent", "--coordinator", "https://gw.example:8723", "--agent-id", "gpu-b",
@@ -191,9 +191,8 @@ def test_a_node_agents_place_runs_with_its_own_folders_and_the_mark(tmp_path):
     process = AgentProcess({}, coordinator="", agent_id="gpu-b", secret="", logs_dir=tmp_path,
                            user_exclusive=True, role=NodeRole("127.0.0.1", 0), home=home)
     launch = WorkerLaunch(argv=("${OMNIA_HOME}/engines/x/bin/x", "${OMNIA_MODELS}/text/m"))
-    worker = process.replica(LoadOrder("m#7", gpu(0), model="m", generation=1, port=4100),
-                             launch)
-    placed = worker._launch_factory(4100, gpu(0), 0.0)
+    placed = process.replica(LoadOrder("m#7", gpu(0), model="m", generation=1, port=4100),
+                             launch).launch_spec
     assert placed.argv == (f"{home.root}/engines/x/bin/x", f"{home.model_cache}/text/m")
     assert placed.env["OMNIA_INFER_AGENT_RUN"] == "gpu-b"
 

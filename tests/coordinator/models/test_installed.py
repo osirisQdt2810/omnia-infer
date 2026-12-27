@@ -66,7 +66,7 @@ class Factory:
 
     def build(self, spec, mode, variant):
         self.built.append(ModelRef(spec.id, mode))
-        pool = WorkerPool(spec.id, 0, self.logs, launch_factory=lambda p, d, o: None)
+        pool = WorkerPool(spec.id, 0, launch_factory=lambda p, d, o: None)
         probe = "nvidia" if mode is Mode.GPU else "cpu"
         return PendingRegistration(ModelRef(spec.id, mode), spec.kind.value, pool, probe,
                                    variant.engine)
@@ -80,7 +80,7 @@ class Factory:
     def build_hand(self, spec):
         if spec.engine == "no-such-engine":
             raise KeyError(spec.engine)
-        pool = WorkerPool(spec.id, 0, self.logs, launch_factory=lambda p, d, o: None)
+        pool = WorkerPool(spec.id, 0, launch_factory=lambda p, d, o: None)
         return PendingRegistration(ModelRef(spec.id, Mode.GPU), spec.kind, pool, "nvidia",
                                    spec.engine)
 

@@ -13,6 +13,7 @@ from omnia_infer.coordinator.placement.placement import Placement
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.devices import Device
 from tests.fakes.agent import FakeAgent
+from tests.fakes.runs import FakeHost
 from tests.helpers import fake_probe, gpu
 
 
@@ -32,7 +33,7 @@ class Agent(FakeAgent):
 
 def _manager(tmp_path, agent):
     manager = ModelManager({}, agent_factory=lambda workers: agent)
-    pool = WorkerPool("m", 8000, tmp_path, max_replicas=2,
+    pool = WorkerPool("m", 8000, max_replicas=2,
                       launch_factory=lambda port, device, offload: None)
     manager.register(ModelRef("m", Mode.GPU), "text", pool, "nvidia", "vllm")
     return manager, manager._entries[ModelRef("m", Mode.GPU)]
@@ -60,7 +61,8 @@ async def test_a_load_and_a_spare_take_the_agents_accepts(tmp_path, monkeypatch)
 
 
 def test_a_local_agent_accepts_every_device():
-    assert LocalAgent({"nvidia": fake_probe([gpu(0)])}).accepts("vllm", "m", "gpu") is None
+    agent = LocalAgent({"nvidia": fake_probe([gpu(0)])}, FakeHost())
+    assert agent.accepts("vllm", "m", "gpu") is None
 
 
 def test_the_ram_is_the_seats_own_machines(tmp_path):

@@ -41,7 +41,7 @@ class Clock:
 
 
 def _pool(tmp_path, **kwargs) -> WorkerPool:
-    return WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
+    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, routing=RoutingSettings(), **kwargs)
 
 
@@ -65,7 +65,7 @@ async def test_a_row_is_live_and_shows_a_death_at_once(tmp_path, fakes):
     assert [r.state for r in row.replicas] == [RouteState.READY, RouteState.READY]
     assert (row.model, row.mode, row.kind, row.engine, row.max_replicas) == ("m", "gpu", "text",
                                                                            "vllm", 2)
-    pool.workers[0]._group.code = -9
+    pool.workers[0]._run.code = -9
     assert [r.key for r in publisher.routes(REF).replicas] == [pool._key(pool.workers[1])]
     assert publisher.routes(ModelRef("m", Mode.CPU)) is None
 
@@ -128,7 +128,7 @@ async def test_the_tick_catches_a_death_no_signal_reports(tmp_path, fakes):
     known = publisher.current()
     waiting = asyncio.ensure_future(publisher.watch(5, known.version, 30.0))
     await asyncio.sleep(0.01)
-    pool.workers[0]._group.code = 1
+    pool.workers[0]._run.code = 1
     snapshot = await asyncio.wait_for(waiting, 1.0)
     assert snapshot.models[0].replicas == ()
 
