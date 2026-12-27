@@ -142,7 +142,7 @@ list does not have, as written. Omnia lists it under its `id`, and cannot change
 | Setting | Meaning |
 |---|---|
 | `id` | The name Omnia shows, and sends back when it asks for this model. Up to 64 letters, digits, `.`, `_` and `-`, starting with a letter or digit |
-| `kind` | `text`, `image` or `stt` (speech recognition) |
+| `kind` | `text`, `image`, `embeddings`, `stt` (speech recognition), `tts` (speech), `vad` (voice activity) or `ocr` (text off a page) |
 | `engine` | What runs the model (see below) |
 | `required_mib` | GPU memory the model needs, so it only starts where there is room |
 | `probe` | `cpu` runs it on the processor while the other models use the GPU |

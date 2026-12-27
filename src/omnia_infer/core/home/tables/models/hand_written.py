@@ -16,10 +16,11 @@ import dataclasses
 import re
 from typing import Any, Optional
 
+from omnia_infer.client.schemas.values import Kind
 from omnia_infer.core.errors import ConfigError
 
 #: What a model may be for.
-KINDS = ("text", "image", "stt")
+KINDS = tuple(kind.value for kind in Kind)
 
 
 @dataclasses.dataclass(frozen=True)

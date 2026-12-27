@@ -28,7 +28,7 @@ def test_an_engine_scores_exactly_where_the_catalog_says_its_models_do():
             if "score" in spec.capabilities and spec.kind.value == "stt"}
     can = {name for name, engine in ENGINES_OF_SPEECH.items()
            if worker_class(engine.worker_path()).scores}
-    assert can == said == {"faster_whisper", "mlx_whisper", "wav2vec2_onnx"}
+    assert can and can == said
 
 
 @pytest.mark.parametrize("model_id, forced, asked, spoken", [

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer import engines
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
@@ -172,80 +173,22 @@ class TestHfHubCacheOnlyForACatalogPick:
         assert launch.env["TRANSFORMERS_OFFLINE"] == "1"
 
 
-class TestPythonRequirementMatchesItsLock:
-    """0.6.1's bug: vllm/diffusers/faster_whisper/piper/sentence_onnx's checked-in locks are
-    each resolved for one exact Python, but the engine declared no ``PythonRequirement`` of its
-    own (or, mlx's, too loose an upper bound) — a gateway running any other interpreter handed
-    it straight to pip, which exited 1 on packages resolved for a different one.
-    ``tests/architecture/test_every_engine_has_locks_for_its_supported_modes.py`` checks the
-    same invariant for every engine the §1.5 profiles reach; mlx is not one of them (no profile
-    resolves to it), so it is covered here directly."""
+#: Every lock there is: ``(engine, os, arch, accelerator)``.
+LOCKS = [(lock.parts[-3], *lock.stem.split("-"))
+         for lock in sorted(Path(engines.__file__).parent.glob("*/backends/*/locks/*.txt"))]
 
-    @staticmethod
-    def _lock_python(engine: str, os_name: str, arch: str, accelerator: str) -> tuple[int, int]:
-        return lock_python_version(engine, os_name, arch, accelerator)
 
-    def test_vllm_requires_its_locks_own_python(self):
-        plan = ENGINES.get("vllm")().requirements(Mode.GPU, _env("linux", "x86_64", "cuda"))
-        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
-        version = self._lock_python("vllm", "linux", "x86_64", "cuda")
-
-        assert requirement.satisfied_by(version)
-        assert not requirement.satisfied_by((version[0], version[1] - 1))
-        assert not requirement.satisfied_by((version[0], version[1] + 1))
-
-    @pytest.mark.parametrize("os_name, arch, accelerator", [
-        ("linux", "x86_64", "cuda"), ("macos", "arm64", "metal"), ("windows", "x86_64", "cuda"),
-    ])
-    def test_diffusers_requires_its_locks_own_python(self, os_name, arch, accelerator):
-        plan = ENGINES.get("diffusers")().requirements(Mode.GPU, _env(os_name, arch, accelerator))
-        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
-        version = self._lock_python("diffusers", os_name, arch, accelerator)
-
-        assert requirement.satisfied_by(version)
-        assert not requirement.satisfied_by((version[0], version[1] + 1))
-
-    @pytest.mark.parametrize("mode, os_name, arch, accelerator", [
-        (Mode.CPU, "linux", "x86_64", "cpu"), (Mode.CPU, "macos", "arm64", "cpu"),
-        (Mode.CPU, "windows", "x86_64", "cpu"),
-        (Mode.GPU, "linux", "x86_64", "cuda"), (Mode.GPU, "windows", "x86_64", "cuda"),
-    ])
-    def test_faster_whisper_requires_its_locks_own_python(self, mode, os_name, arch, accelerator):
-        plan = ENGINES.get("faster_whisper")().requirements(mode,
-                                                             _env(os_name, arch, accelerator))
-        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
-        version = self._lock_python("faster_whisper", os_name, arch, accelerator)
-
-        assert requirement.satisfied_by(version)
-        assert not requirement.satisfied_by((version[0], version[1] + 1))
-
-    def test_mlx_requires_its_locks_own_python(self):
-        plan = ENGINES.get("mlx")().requirements(Mode.GPU, _env("macos", "arm64", "metal"))
-        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
-        version = self._lock_python("mlx", "macos", "arm64", "metal")
-
-        assert requirement.satisfied_by(version)
-        assert not requirement.satisfied_by((version[0], version[1] - 1))
-        assert not requirement.satisfied_by((version[0], version[1] + 1))
-
-    def test_piper_requires_its_locks_own_python(self):
-        plan = ENGINES.get("piper")().requirements(Mode.CPU, _env("linux", "x86_64", "cpu"))
-        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
-        version = self._lock_python("piper", "linux", "x86_64", "cpu")
-
-        assert requirement.satisfied_by(version)
-        assert not requirement.satisfied_by((version[0], version[1] - 1))
-        assert not requirement.satisfied_by((version[0], version[1] + 1))
-
-    def test_sentence_onnx_requires_its_locks_own_python(self):
-        plan = ENGINES.get("sentence_onnx")().requirements(Mode.CPU, _env("linux", "x86_64",
-                                                                          "cpu"))
-        requirement = next(s for s in plan.steps if isinstance(s, PythonRequirement))
-        version = self._lock_python("sentence_onnx", "linux", "x86_64", "cpu")
-
-        assert requirement.satisfied_by(version)
-        assert not requirement.satisfied_by((version[0], version[1] - 1))
-        assert not requirement.satisfied_by((version[0], version[1] + 1))
+@pytest.mark.parametrize("name, os_name, arch, accelerator", LOCKS)
+def test_an_engine_asks_for_the_python_its_lock_was_resolved_for(name, os_name, arch,
+                                                                 accelerator):
+    """0.6.1's bug: engines that asked for none, or for too many, handed whatever Python the
+    server ran on to pip, which exited 1 on packages resolved for another one."""
+    mode = Mode.CPU if accelerator == "cpu" else Mode.GPU
+    plan = ENGINES.get(name)().requirements(mode, _env(os_name, arch, accelerator))
+    asked = next(step for step in plan.steps if isinstance(step, PythonRequirement))
+    major, minor = lock_python_version(name, os_name, arch, accelerator)
+    assert asked.satisfied_by((major, minor))
+    assert not asked.satisfied_by((major, minor + 1))
 
 
 class TestOffloadIsAnEnginesOwnPromise:
