@@ -281,6 +281,25 @@ vae/diffusion_pytorch_model.fp16.safetensors 167335342 02ee4bd18e5d16e7fe5fc5b85
                 "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
                 "silero_vad.onnx"),
         ),
+    "vieneu-tts-v3-turbo/codec":
+        _hf(
+            "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX",
+            "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae", "codec", """
+codec_browser_onnx_meta.json 17036 3e291c883bb7d11ff2fe8e964e3e495519760358859f35c951254c7741592731
+moss_audio_tokenizer_decode_full.onnx 681902 0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac
+moss_audio_tokenizer_decode_shared.data 44198912 e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad
+moss_audio_tokenizer_decode_step.onnx 351400 9527c86a29e1837edec1f74db57d5eeaadb3a715af3382703566460afed25855
+"""),
+    "vieneu-tts-v3-turbo/onnx":
+        _hf("pnnbao-ump/VieNeu-TTS-v3-Turbo", "b5daee790bf7f94da74232259b4d8388dd2b80a7", "", """
+onnx_update/config.json 2152 17d89d414ee302a82db7b330bf57b4cdf8541569392119c81f552178cafcb79b
+onnx_update/tokenizer.json 22320 6cc6bcbe380b8c37bd9f2514e37c5dfa3e00e122c6e3125dae5c4afe48e39158
+onnx_update/vieneu_acoustic_cached.onnx 7207223 f631e3387c788c3d8b9a5ac5df94952af5bc4c4d1049ff8a751e76a246fff2d4
+onnx_update/vieneu_backbone_shared.data 415319040 c7c072193db33d0542457e2612c7272c44c4279d1cafaf0aa4c379964911db2f
+onnx_update/vieneu_decode_step.onnx 306134 bedc379cea61ea5d616312750d95ad3924e055856662d19187a889a5edc24ceb
+onnx_update/vieneu_prefill.onnx 324499 27f8b064f6b57b5448e95d095f1959588c005d614678045c2b97ecccf3b7a0f7
+onnx_update/vieneu_v3_heads.npz 52219622 fb22484baa424bbb775133a6e5f0d00d6299b2b256fbe3312a864b85b9aed01e
+"""),
     "viet-tts/pt":
         _hf("dangvansam/viet-tts", "4a855522ff4bd8d3ee2c356c2fc62ef691e2102e", "", """
 config.yaml 4200 6e29bf4627dd5e5a426f2132a31f99cdb7c55fbc38355d071b31cd708e7cb69e

@@ -12,6 +12,8 @@ your notes and recordings only go to machines you chose.
 - **Text, speech and images.** Definitions, examples and translations from a text model; spoken
   answers turned into text, with each word's timing and how sure the model is of it, from a
   speech model (Whisper); pictures for your cards from an image model.
+- **Texts read aloud.** English in 54 voices (Kokoro) and Vietnamese in 25, from the North, the
+  Centre and the South (VieNeu-TTS), on the processor alone (`/v1/audio/speech`).
 - **Text off a page.** A scanned book page, a photo of one or a page of a PDF comes back as its
   text in reading order, columns and paragraphs kept, with where each word stands on the page
   (`/v1/ocr`); on a Mac it is read by macOS's own text recognition.

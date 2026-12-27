@@ -1,4 +1,4 @@
-"""TTS: piper voices, kokoro-82m, viet-tts. Pins moved from Omnia's
+"""TTS: piper voices, kokoro-82m, VieNeu-TTS, viet-tts. Pins moved from Omnia's
 ``core/providers/tts/local/voice_models.py`` (piper) and ``kokoro_server.py`` (kokoro); their
 files are the manifest's ``[[weights]]`` rows (``WEIGHTS``, D39), which also generate the Kokoro
 worker's own pin tables (``engines/tts/backends/kokoro/worker/pins.py``).
@@ -61,8 +61,46 @@ def _viet_tts() -> ModelSpec:
     )
 
 
+#: VieNeu-TTS' preset voices: ``(id, name, where it is from, gender)``; the id is the name in ASCII.
+_VIENEU_VOICES = (
+    ("pham-tuyen", "Phạm Tuyên", "North", "Male"), ("quynh-anh", "Quỳnh Anh", "North", "Female"),
+    ("minh-duc", "Minh Đức", "North", "Male"), ("doan-trang", "Đoan Trang", "North", "Female"),
+    ("truc-ly", "Trúc Ly", "North", "Female"), ("mai-anh", "Mai Anh", "North", "Female"),
+    ("ngoc-huyen", "Ngọc Huyền", "North", "Female"), ("hai-dang", "Hải Đăng", "North", "Male"),
+    ("adam-bua", "Adam bựa", "North", "Male"), ("ngoc-linh", "Ngọc Linh", "North", "Female"),
+    ("quoc-tuan", "Quốc Tuấn", "North", "Male"), ("thanh-binh", "Thanh Bình", "North", "Male"),
+    ("thien-minh", "Thiện Minh", "North", "Male"),
+    ("thien-tam-duc", "Thiền Tâm Đức", "North", "Male"),
+    ("xuan-vinh", "Xuân Vĩnh", "North", "Male"),
+    ("ngoc-tran", "Ngọc Trân", "Central", "Female"),
+    ("quang-son", "Quang Sơn", "Central", "Male"),
+    ("adam", "Adam", "South", "Male"), ("duc-tri", "Đức Trí", "South", "Male"),
+    ("kim-thanh", "Kim Thanh", "South", "Female"), ("minh-triet", "Minh Triết", "South", "Male"),
+    ("my-duyen", "Mỹ Duyên", "South", "Female"), ("thai-son", "Thái Sơn", "South", "Male"),
+    ("thuc-doan", "Thục Đoan", "South", "Female"), ("thuy-dung", "Thùy Dung", "South", "Female"),
+)
+
+
+def _vieneu() -> ModelSpec:
+    """VieNeu-TTS v3 Turbo. Its card, at the pinned revision, puts the weights and the preset voices
+    under Apache-2.0 and says that the people behind the voices agreed to it; the codec it decodes
+    with and its phonemizer have the same licence. Its package marks the sound it makes only where
+    ``resemble-perth`` is installed, which this engine's locks leave out."""
+    assets = WEIGHTS["vieneu-tts-v3-turbo/onnx"] + WEIGHTS["vieneu-tts-v3-turbo/codec"]
+    return ModelSpec(
+        id="vieneu-tts-v3-turbo", kind=Kind.TTS,
+        name=f"VieNeu-TTS v3 Turbo · {len(_VIENEU_VOICES)} Vietnamese voices",
+        licence="Apache-2.0", language="vi", family="VieNeu-TTS",
+        voices=tuple(VoiceSpec(voice, name=f"{name} ({region})", language="vi", gender=gender)
+                     for voice, name, region, gender in _VIENEU_VOICES),
+        variants=(ModelVariant(engine="vieneu", modes=(Mode.CPU,), assets=assets,
+                               fit={Mode.CPU: ModeFit(1500)}),),
+    )
+
+
 TTS_MODELS: tuple[ModelSpec, ...] = (
     _piper_voice("vi_VN-vais1000-medium", language="vi", name="vais1000", gender="Female"),
     _kokoro(),
+    _vieneu(),
     _viet_tts(),
 )

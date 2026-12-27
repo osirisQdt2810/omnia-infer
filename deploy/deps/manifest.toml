@@ -232,6 +232,40 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "0eb642ec8fcf3e120d9aeeaa666038dd8bc5e56ddfee6b993348873e3f7c41b2"
 used_by = ["engine:piper"]
 
+# vieneu's own requirements reach as far as a web interface (gradio) and what clones a voice from a
+# recording (librosa, soundfile, soxr, kaldi-native-fbank): none of it is imported to speak with a
+# preset voice, nor is anything that asks the Hugging Face hub. The overrides leave them out, each by a
+# marker no Python meets. av: the compressed formats, and another pace.
+[[lock]]
+engine = "vieneu"
+target = "macos-arm64"
+python = "3.13"
+roots = ["vieneu==3.9.2", "av"]
+overrides = ["gradio ; python_version < '3'", "librosa ; python_version < '3'", "soundfile ; python_version < '3'", "soxr ; python_version < '3'", "kaldi-native-fbank ; python_version < '3'", "huggingface-hub ; python_version < '3'", "pyyaml ; python_version < '3'"]
+exclude_newer = "2026-12-27T17:00:00Z"
+lock_sha256 = "d416c3e2ae15e1ee1f89d4a504d699f9a6d3a234270e4a589a725950ecbe341a"
+used_by = ["engine:vieneu", "ci:tts"]
+
+[[lock]]
+engine = "vieneu"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["vieneu==3.9.2", "av"]
+overrides = ["gradio ; python_version < '3'", "librosa ; python_version < '3'", "soundfile ; python_version < '3'", "soxr ; python_version < '3'", "kaldi-native-fbank ; python_version < '3'", "huggingface-hub ; python_version < '3'", "pyyaml ; python_version < '3'"]
+exclude_newer = "2026-12-27T17:00:00Z"
+lock_sha256 = "50e0683efdf2270bf6791c51c34af092c87c75bcf216570879c30fb252c2cb5b"
+used_by = ["engine:vieneu", "ci:tts"]
+
+[[lock]]
+engine = "vieneu"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["vieneu==3.9.2", "av"]
+overrides = ["gradio ; python_version < '3'", "librosa ; python_version < '3'", "soundfile ; python_version < '3'", "soxr ; python_version < '3'", "kaldi-native-fbank ; python_version < '3'", "huggingface-hub ; python_version < '3'", "pyyaml ; python_version < '3'"]
+exclude_newer = "2026-12-27T17:00:00Z"
+lock_sha256 = "50e0683efdf2270bf6791c51c34af092c87c75bcf216570879c30fb252c2cb5b"
+used_by = ["engine:vieneu", "ci:tts"]
+
 [[lock]]
 engine = "sentence_onnx"
 target = "macos-arm64"
@@ -1253,6 +1287,37 @@ files = [
   { path = "voices/bm_fable.pt", size = 523425, sha256 = "d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c" },
   { path = "voices/bm_george.pt", size = 523430, sha256 = "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b" },
   { path = "voices/bm_lewis.pt", size = 523425, sha256 = "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e" },
+]
+
+# VieNeu-TTS v3 Turbo: its fp32 graphs, and the sound codec it decodes with (another repository). Left
+# out: what takes a voice from a recording (speaker_encoder, denoiser, the codec's encoder), and int8,
+# which needs a processor with VNNI.
+[[weights]]
+id = "vieneu-tts-v3-turbo/onnx"
+repo = "pnnbao-ump/VieNeu-TTS-v3-Turbo"
+revision = "b5daee790bf7f94da74232259b4d8388dd2b80a7"
+used_by = ["model:vieneu-tts-v3-turbo", "ci:tts"]
+files = [
+  { path = "onnx_update/config.json", size = 2152, sha256 = "17d89d414ee302a82db7b330bf57b4cdf8541569392119c81f552178cafcb79b" },
+  { path = "onnx_update/tokenizer.json", size = 22320, sha256 = "6cc6bcbe380b8c37bd9f2514e37c5dfa3e00e122c6e3125dae5c4afe48e39158" },
+  { path = "onnx_update/vieneu_acoustic_cached.onnx", size = 7207223, sha256 = "f631e3387c788c3d8b9a5ac5df94952af5bc4c4d1049ff8a751e76a246fff2d4" },
+  { path = "onnx_update/vieneu_backbone_shared.data", size = 415319040, sha256 = "c7c072193db33d0542457e2612c7272c44c4279d1cafaf0aa4c379964911db2f" },
+  { path = "onnx_update/vieneu_decode_step.onnx", size = 306134, sha256 = "bedc379cea61ea5d616312750d95ad3924e055856662d19187a889a5edc24ceb" },
+  { path = "onnx_update/vieneu_prefill.onnx", size = 324499, sha256 = "27f8b064f6b57b5448e95d095f1959588c005d614678045c2b97ecccf3b7a0f7" },
+  { path = "onnx_update/vieneu_v3_heads.npz", size = 52219622, sha256 = "fb22484baa424bbb775133a6e5f0d00d6299b2b256fbe3312a864b85b9aed01e" },
+]
+
+[[weights]]
+id = "vieneu-tts-v3-turbo/codec"
+repo = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX"
+revision = "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae"
+folder = "codec"
+used_by = ["model:vieneu-tts-v3-turbo", "ci:tts"]
+files = [
+  { path = "codec_browser_onnx_meta.json", size = 17036, sha256 = "3e291c883bb7d11ff2fe8e964e3e495519760358859f35c951254c7741592731" },
+  { path = "moss_audio_tokenizer_decode_full.onnx", size = 681902, sha256 = "0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac" },
+  { path = "moss_audio_tokenizer_decode_shared.data", size = 44198912, sha256 = "e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad" },
+  { path = "moss_audio_tokenizer_decode_step.onnx", size = 351400, sha256 = "9527c86a29e1837edec1f74db57d5eeaadb3a715af3382703566460afed25855" },
 ]
 
 # The six files viettts.tts.TTS requires (its own required_files list).

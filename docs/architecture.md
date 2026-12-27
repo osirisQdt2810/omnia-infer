@@ -1181,6 +1181,7 @@ flowchart LR
     Wav2Vec2OnnxEngine(["<b>Wav2Vec2OnnxEngine</b><br/>catalog_options, worker_settings"])
     KokoroEngine(["<b>KokoroEngine</b>"])
     PiperEngine(["<b>PiperEngine</b>"])
+    VieneuEngine(["<b>VieneuEngine</b>"])
     VietTtsEngine(["<b>VietTtsEngine</b>"])
     SentenceOnnxEngine(["<b>SentenceOnnxEngine</b>"])
     DiffusersEngine(["<b>DiffusersEngine</b><br/>catalog_options, weights_dir, worker_settings, worker_env"])
@@ -1208,6 +1209,7 @@ flowchart LR
     WorkerEngine --- VoiceActivityEngine
     TextToSpeechEngine --- KokoroEngine
     TextToSpeechEngine --- PiperEngine
+    TextToSpeechEngine --- VieneuEngine
     TextToSpeechEngine --- VietTtsEngine
     EmbeddingEngine --- SentenceOnnxEngine
     ImageEngine --- DiffusersEngine
@@ -1238,6 +1240,7 @@ flowchart LR
     Wav2Vec2PhonemeRecogniser(["<b>Wav2Vec2PhonemeRecogniser</b><br/>word_timestamps, describe, reply, score"])
     KokoroSynthesizer(["<b>KokoroSynthesizer</b>"])
     PiperSynthesizer(["<b>PiperSynthesizer</b>"])
+    VieneuSynthesizer(["<b>VieneuSynthesizer</b><br/>voice_for"])
     VietTtsSynthesizer(["<b>VietTtsSynthesizer</b>"])
     SentenceEmbedder(["<b>SentenceEmbedder</b>"])
     DiffusersGenerator(["<b>DiffusersGenerator</b><br/>describe"])
@@ -1260,6 +1263,7 @@ flowchart LR
     PieceRecogniser --- SherpaOnnxRecogniser
     Synthesizer --- KokoroSynthesizer
     Synthesizer --- PiperSynthesizer
+    Synthesizer --- VieneuSynthesizer
     Synthesizer --- VietTtsSynthesizer
     Embedder --- SentenceEmbedder
     ImageGenerator --- DiffusersGenerator
@@ -3589,10 +3593,10 @@ to its worker share (`streams/transcript`, `streams/activity`), and the client's
 the base of both. A feed goes out the moment the audio that waits completes a window (the worker
 says how much its resampler holds back), with whatever else arrived meanwhile, so an answer
 follows its sound by about 11 ms on an M4 (p95 16) and a slow worker never falls further behind.
-The worker holds a `VoiceDetector` ABC and a registry (`OMNIA_INFER_VAD_DETECTOR`), one detector
-so far: Silero VAD v6.3 (MIT, 2.2 MB, its own ONNX file pinned at the release's commit), a tenth of
-a millisecond a window on one thread, each listen with its own recurrent state; its engine runs
-from `sentence_onnx`'s locks, which already hold ONNX Runtime and numpy for every platform. A
+A detector is an engine (`VoiceDetector` is what its worker extends), one so far: Silero VAD v6.3
+(MIT, 2.2 MB, its own ONNX file pinned at the release's commit), a tenth of a millisecond a window
+on one thread, each listen with its own recurrent state. (Until 1.8 the choice was a registry inside
+one worker, `OMNIA_INFER_VAD_DETECTOR`, and Silero ran from `sentence_onnx`'s locks.) A
 windowed-sinc `Resampler` in numpy brings the microphone's 44.1 or 48 kHz to 16 kHz without folding
 hiss onto the voice. *For:* one small model on any CPU; the same path for placement, idle unload,
 tokens and tenancy; a native detector is one subclass. *Against:* about 30 worker calls a second
@@ -3600,6 +3604,26 @@ while someone records, each a request against a tenant's limits; the first liste
 unload waits about two seconds for the process. *Rejected:* a probability per HTTP request (a
 connection a window, and no state between them); running the model in the gateway (it holds no
 engine's packages); a turn detector on the server (every client's rules differ, and Omnia's exist).
+
+**D53. Vietnamese speech: VieNeu-TTS from its engine up, with its preset voices only (1.8).**
+VietTTS could no longer be installed (a release it pins no longer builds), and Piper has one
+Vietnamese voice, a plain one. VieNeu-TTS v3 Turbo speaks at 48 kHz on ONNX Runtime, in 25 voices
+from three regions. Its code, its weights, its codec and its preset voices are under Apache-2.0,
+and its card says that the people behind the voices agreed. In a listening test on 40 dictionary
+meanings, heard by Whisper large-v3, nine of its voices were understood better than the online
+voices they were compared with (likeness 0.89 to 0.94, against 0.69). The package's entry fetches
+its model and takes a voice from any recording, so the worker starts one layer lower: the engine on
+the pinned folder, the package's own rules for cutting a text and saying it, and one of the
+presets. The locks leave out what that layer never imports (gradio, librosa, the hub's client), so
+an environment is 100 MB to fetch and holds no PyTorch, and nothing in it can reach the hub. A
+voice is named as it is written or in ASCII, in any case. The model has one pace: another one is
+`atempo`, in the PyAV that also writes the compressed formats. *For:* one folder and one catalog
+entry; a short text in under half a second on an M4. *Against:* the layer used is private to the
+package, so a new version is to be read, not only pinned; 1.5 GB of memory while it runs; on a
+machine whose processors are all busy it is slower than speech. *Rejected:* the int8 graphs (they
+need VNNI, and were understood less well); the PyTorch build for a graphics card (gigabytes, for
+texts that take a second); a voice taken from a recording, which is a person's to give; keeping
+`viet-tts` as another name for it (its two voices are other people's).
 
 ---
 

@@ -601,6 +601,32 @@
     "type": "InstallPlan"
    }
   ],
+  "vieneu": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
   "viet_tts": [
    {
     "steps": [
@@ -4586,6 +4612,336 @@
   {
    "aliases": [],
    "capabilities": [],
+   "family": "VieNeu-TTS",
+   "id": "vieneu-tts-v3-turbo",
+   "kind": "tts",
+   "language": "vi",
+   "licence": "Apache-2.0",
+   "name": "VieNeu-TTS v3 Turbo \u00b7 25 Vietnamese voices",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "onnx_update/config.json",
+       "sha256": "17d89d414ee302a82db7b330bf57b4cdf8541569392119c81f552178cafcb79b",
+       "size": 2152,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/config.json"
+      },
+      {
+       "path": "onnx_update/tokenizer.json",
+       "sha256": "6cc6bcbe380b8c37bd9f2514e37c5dfa3e00e122c6e3125dae5c4afe48e39158",
+       "size": 22320,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/tokenizer.json"
+      },
+      {
+       "path": "onnx_update/vieneu_acoustic_cached.onnx",
+       "sha256": "f631e3387c788c3d8b9a5ac5df94952af5bc4c4d1049ff8a751e76a246fff2d4",
+       "size": 7207223,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_acoustic_cached.onnx"
+      },
+      {
+       "path": "onnx_update/vieneu_backbone_shared.data",
+       "sha256": "c7c072193db33d0542457e2612c7272c44c4279d1cafaf0aa4c379964911db2f",
+       "size": 415319040,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_backbone_shared.data"
+      },
+      {
+       "path": "onnx_update/vieneu_decode_step.onnx",
+       "sha256": "bedc379cea61ea5d616312750d95ad3924e055856662d19187a889a5edc24ceb",
+       "size": 306134,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_decode_step.onnx"
+      },
+      {
+       "path": "onnx_update/vieneu_prefill.onnx",
+       "sha256": "27f8b064f6b57b5448e95d095f1959588c005d614678045c2b97ecccf3b7a0f7",
+       "size": 324499,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_prefill.onnx"
+      },
+      {
+       "path": "onnx_update/vieneu_v3_heads.npz",
+       "sha256": "fb22484baa424bbb775133a6e5f0d00d6299b2b256fbe3312a864b85b9aed01e",
+       "size": 52219622,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_v3_heads.npz"
+      },
+      {
+       "path": "codec/codec_browser_onnx_meta.json",
+       "sha256": "3e291c883bb7d11ff2fe8e964e3e495519760358859f35c951254c7741592731",
+       "size": 17036,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/codec_browser_onnx_meta.json"
+      },
+      {
+       "path": "codec/moss_audio_tokenizer_decode_full.onnx",
+       "sha256": "0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac",
+       "size": 681902,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_full.onnx"
+      },
+      {
+       "path": "codec/moss_audio_tokenizer_decode_shared.data",
+       "sha256": "e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad",
+       "size": 44198912,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_shared.data"
+      },
+      {
+       "path": "codec/moss_audio_tokenizer_decode_step.onnx",
+       "sha256": "9527c86a29e1837edec1f74db57d5eeaadb3a715af3382703566460afed25855",
+       "size": 351400,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_step.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "vieneu",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": [
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "pham-tuyen",
+     "language": "vi",
+     "name": "Ph\u1ea1m Tuy\u00ean (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "quynh-anh",
+     "language": "vi",
+     "name": "Qu\u1ef3nh Anh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "minh-duc",
+     "language": "vi",
+     "name": "Minh \u0110\u1ee9c (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "doan-trang",
+     "language": "vi",
+     "name": "\u0110oan Trang (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "truc-ly",
+     "language": "vi",
+     "name": "Tr\u00fac Ly (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "mai-anh",
+     "language": "vi",
+     "name": "Mai Anh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "ngoc-huyen",
+     "language": "vi",
+     "name": "Ng\u1ecdc Huy\u1ec1n (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "hai-dang",
+     "language": "vi",
+     "name": "H\u1ea3i \u0110\u0103ng (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "adam-bua",
+     "language": "vi",
+     "name": "Adam b\u1ef1a (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "ngoc-linh",
+     "language": "vi",
+     "name": "Ng\u1ecdc Linh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "quoc-tuan",
+     "language": "vi",
+     "name": "Qu\u1ed1c Tu\u1ea5n (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thanh-binh",
+     "language": "vi",
+     "name": "Thanh B\u00ecnh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thien-minh",
+     "language": "vi",
+     "name": "Thi\u1ec7n Minh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thien-tam-duc",
+     "language": "vi",
+     "name": "Thi\u1ec1n T\u00e2m \u0110\u1ee9c (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "xuan-vinh",
+     "language": "vi",
+     "name": "Xu\u00e2n V\u0129nh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "ngoc-tran",
+     "language": "vi",
+     "name": "Ng\u1ecdc Tr\u00e2n (Central)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "quang-son",
+     "language": "vi",
+     "name": "Quang S\u01a1n (Central)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "adam",
+     "language": "vi",
+     "name": "Adam (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "duc-tri",
+     "language": "vi",
+     "name": "\u0110\u1ee9c Tr\u00ed (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "kim-thanh",
+     "language": "vi",
+     "name": "Kim Thanh (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "minh-triet",
+     "language": "vi",
+     "name": "Minh Tri\u1ebft (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "my-duyen",
+     "language": "vi",
+     "name": "M\u1ef9 Duy\u00ean (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thai-son",
+     "language": "vi",
+     "name": "Th\u00e1i S\u01a1n (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "thuc-doan",
+     "language": "vi",
+     "name": "Th\u1ee5c \u0110oan (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "thuy-dung",
+     "language": "vi",
+     "name": "Th\u00f9y Dung (South)",
+     "type": "VoiceSpec"
+    }
+   ]
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
    "family": "VietTTS",
    "id": "viet-tts",
    "kind": "tts",
@@ -6509,6 +6865,120 @@
       "arch": "x86_64",
       "download_mib": 30,
       "engine": "silero",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "vieneu": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
       "os": "windows",
       "type": "PipLockRequirement"
      }
