@@ -139,8 +139,10 @@ class Admitted:
     #: The replica run chosen: ``<replica id>/<generation>``.
     key: str = ""
     base_url: str = ""
-    #: Reached through its node agent's proxy: ``headers`` go with the request.
+    #: Reached through its node agent's proxy.
     proxied: bool = False
+    #: What the request carries besides: the node's token and the run's name; ``Connection:
+    #: close`` for an engine that does not keep one.
     headers: Mapping[str, str] = dataclasses.field(default_factory=dict)
     #: The cached prompt tokens a precise route predicted (D25); absent: none.
     predicted_tokens: Optional[int] = None

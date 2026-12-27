@@ -59,11 +59,9 @@ class ReplicaSender:
             httpx.HTTPError: the send failed once it may have.
         """
         forwarded = httpx.Headers(ForwardedRequest.headers(headers))
-        client = self._local
-        if grant.proxied:
-            for name, value in grant.headers.items():
-                forwarded[name] = value
-            client = self._nodes
+        for name, value in grant.headers.items():
+            forwarded[name] = value
+        client = self._nodes if grant.proxied else self._local
         request = client.build_request(method, grant.base_url + path,
                                        content=ForwardedRequest.body(body, model),
                                        headers=forwarded)

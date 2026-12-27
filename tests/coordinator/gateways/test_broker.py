@@ -119,6 +119,14 @@ async def test_the_grant_names_the_replica_and_done_frees_the_slot(tmp_path, fak
     assert broker.held() == 0 and replica.streams == 0
 
 
+async def test_the_grant_carries_what_its_engine_says_of_its_connections(tmp_path, fakes):
+    manager, _pool = _manager(tmp_path, keeps_connections=False)
+    broker = AdmissionBroker(manager)
+    answer = await broker.admit("gw-0", _admit(1))
+    assert answer.headers == {"Connection": "close"} and not answer.proxied
+    broker.release("gw-0", answer.ticket, Outcome.DONE)
+
+
 @pytest.mark.parametrize("fair", [True, False])
 async def test_a_stream_keeps_its_slot_in_a_fair_room_until_it_ends(tmp_path, fakes, fair):
     manager, pool = _manager(tmp_path, fair_queues=fair)

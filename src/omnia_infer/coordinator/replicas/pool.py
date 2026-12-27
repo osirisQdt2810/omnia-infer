@@ -114,10 +114,12 @@ class ReplicaPool:
                 launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
                 max_concurrency: int = 1, max_replicas: int = 1,
                 offloadable: bool = False, routing: Optional["RoutingSettings"] = None,
-                resend_unsent: bool = False, fair_queues: bool = False) -> None:
+                resend_unsent: bool = False, fair_queues: bool = False,
+                keeps_connections: bool = True) -> None:
         """``offloadable``: part of its weights may stay in system RAM; ``routing``: its
         profile (None: the least loaded, the body never read); ``resend_unsent``: send again
-        what never reached an engine (agents only); ``fair_queues``: fair rooms (tenancy)."""
+        what never reached an engine (agents only); ``fair_queues``: fair rooms (tenancy);
+        ``keeps_connections``: its engine's (``Engine``)."""
         self.model_id = model_id
         self.required_mib = required_mib
         self._launch_factory = launch_factory
@@ -135,6 +137,7 @@ class ReplicaPool:
         self.prompts: Optional[PromptKeyer] = None
         self.resend_unsent = resend_unsent
         self.fair_queues = fair_queues
+        self.keeps_connections = keeps_connections
         self._replicas: list[Replica] = []
         self._queues: list[RequestQueue] = []
         self._listeners: list[Callable[[], None]] = []
@@ -212,7 +215,8 @@ class ReplicaPool:
 
     # --- traffic ---------------------------------------------------------------------------------
     def _new_replica(self) -> tuple[Replica, RequestQueue]:
-        replica = Replica(self.model_id, self._launch_factory, meter=self.meter)
+        replica = Replica(self.model_id, self._launch_factory, self.meter,
+                          keeps_connections=self.keeps_connections)
         queue = RequestQueue(max_concurrency=self.max_concurrency, fair=self.fair_queues)
         replica.on_release = self._stream_ended(queue)
         self._replicas.append(replica)

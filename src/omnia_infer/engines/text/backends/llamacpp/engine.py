@@ -60,6 +60,9 @@ class LlamaCppEngine(TextEngine):
     batching: ClassVar[Batching] = Batching.SLOTS
     #: Its ``/slots`` list (on by default; ``/metrics`` would need ``--metrics`` in its argv).
     gauges: ClassVar[EngineGauges] = EngineGauges.slots()
+    #: ``llama-server`` promises to keep a connection, and ends it right after a streamed reply:
+    #: a request already on its way there would be lost.
+    keeps_connections: ClassVar[bool] = False
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         _build(Mode.CPU, "llamacpp-macos-arm64", "macos", "arm64"),

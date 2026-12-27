@@ -43,8 +43,8 @@ type NotDelivered struct {
 
 func (e *NotDelivered) Error() string { return e.Message }
 
-// Sender sends each admitted request to its replica: straight to an engine's loopback port, or
-// through a node agent's proxy (its CA from Welcome) with the grant's headers.
+// Sender sends each admitted request to its replica with the grant's headers: straight to an
+// engine's loopback port, or through a node agent's proxy (its CA from Welcome).
 type Sender struct {
 	local, nodes *http.Client
 }
@@ -81,10 +81,12 @@ func (s *Sender) Send(ctx context.Context, grant *contracts.Admitted, path strin
 	for _, h := range headers {
 		request.Header.Set(h.Name, h.Value)
 	}
-	if grant.Proxied {
-		for name, value := range grant.Headers {
-			request.Header.Set(name, value)
+	for name, value := range grant.Headers {
+		if strings.EqualFold(name, "Connection") {
+			request.Close = strings.EqualFold(value, "close") // the engine does not keep one
+			continue
 		}
+		request.Header.Set(name, value)
 	}
 	if request.Header.Get("User-Agent") == "" {
 		request.Header.Set("User-Agent", "omnia-infer-gateway-worker")

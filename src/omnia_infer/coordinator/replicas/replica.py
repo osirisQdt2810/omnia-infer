@@ -28,7 +28,7 @@ from omnia_infer.core.contracts.admission.forwarding import ForwardedRequest
 from omnia_infer.core.contracts.admission.refusals import InsufficientMemory, LoadTimeout
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.node import NotForwarded, PortTaken, ReplicaStartFailed
-from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
+from omnia_infer.core.contracts.agent.protocol import ENGINE_CONNECTION_HEADER, UNSENT_HEADER
 from omnia_infer.core.process.loopback_port import LoopbackPort
 
 if TYPE_CHECKING:
@@ -49,11 +49,12 @@ class Replica:
 
     def __init__(self, model_id: str,
                  launch_factory: Callable[[int, "Device", float], "WorkerLaunch"],
-                 meter: Optional[RefMeter] = None) -> None:
+                 meter: Optional[RefMeter] = None, *, keeps_connections: bool = True) -> None:
         """``launch_factory(port, device, offload)`` builds the :class:`WorkerLaunch` once the
         device is known — an engine's ``launch()`` needs it (the device's backend), and the
         share of the weights placement kept in system RAM (``offload``, 0..1). ``meter``: what
-        each load's outcome and duration are recorded into (its pool's)."""
+        each load's outcome and duration are recorded into (its pool's). ``keeps_connections``:
+        False: each request gets a connection to the engine of its own (``Engine``)."""
         self.model_id = model_id
         #: Its name on its node agent's reports and orders: ``<model id>#<n>``.
         self.replica_id = f"{model_id}#{next(Replica._ids)}"
@@ -61,6 +62,7 @@ class Replica:
         #: what it remembers by ``<replica id>/<generation>``.
         self.generation = 0
         self._launch_factory = launch_factory
+        self._keeps_connections = keeps_connections
         self.launch_spec: Optional["WorkerLaunch"] = None
         #: The loopback port of its run (the last one's, once stopped; 0 before the first).
         self.port = 0
@@ -269,6 +271,8 @@ class Replica:
         self._last_used = time.monotonic()
         try:
             forwarded = httpx.Headers(ForwardedRequest.headers(headers))
+            for name, value in self.route_headers().items():
+                forwarded[name] = value  # ours, whatever its case: one ``Authorization``
             target = self._target
             if target is None:
                 request = self._client.build_request(
@@ -291,14 +295,10 @@ class Replica:
     async def _send_to(self, target: "ReplicaTarget", method: str, path: str, body: bytes,
                        forwarded: httpx.Headers) -> httpx.Response:
         """One request through its node's proxy; :class:`NotForwarded` when nothing reached the
-        engine. The run's own headers replace any of the same name, whatever its case: one
-        ``Authorization``, the node's data token."""
-        headers = httpx.Headers(forwarded)
-        for name, value in target.headers().items():
-            headers[name] = value
+        engine."""
         request = target.client.build_request(method, target.url(path),
                                               content=ForwardedRequest.body(body, self.model_id),
-                                              headers=headers)
+                                              headers=forwarded)
         try:
             response = await target.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
@@ -318,10 +318,13 @@ class Replica:
         self._last_used = time.monotonic()
 
     def route_headers(self) -> dict[str, str]:
-        """What a request sent from elsewhere carries to this run's node proxy (its data token
-        and run name, as :meth:`send` sends them); none for a run on this machine."""
+        """What each request carries beside the client's own: to its node's proxy, the data token
+        and the run's name; and the word that this connection to the engine is its only one."""
         target = self._target
-        return dict(target.headers()) if target is not None else {}
+        if target is None:
+            return {} if self._keeps_connections else {"Connection": "close"}
+        ours = {} if self._keeps_connections else {ENGINE_CONNECTION_HEADER: "close"}
+        return {**target.headers(), **ours}
 
     def answered(self, reached: bool) -> None:
         """A request sent from elsewhere to this run's node proxy reached it, or could not

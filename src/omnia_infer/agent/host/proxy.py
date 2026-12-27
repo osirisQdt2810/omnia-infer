@@ -24,7 +24,11 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable, ClassVar, Optional
 
 import httpx
 
-from omnia_infer.core.contracts.agent.protocol import REPLICA_HEADER, UNSENT_HEADER
+from omnia_infer.core.contracts.agent.protocol import (
+    ENGINE_CONNECTION_HEADER,
+    REPLICA_HEADER,
+    UNSENT_HEADER,
+)
 
 if TYPE_CHECKING:
     from omnia_infer.agent.host.book import ReplicaBook
@@ -43,8 +47,10 @@ class ReplicaProxy:
     HOP: ClassVar[frozenset[str]] = frozenset({
         "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
         "trailer", "transfer-encoding", "upgrade", "host", "content-length"})
-    #: Not forwarded to an engine: the gateway's credential for this proxy, and the run's name.
-    OURS: ClassVar[frozenset[str]] = frozenset({"authorization", REPLICA_HEADER.lower()})
+    #: Not forwarded to an engine: the gateway's credential for this proxy, the run's name, and
+    #: what it says of the connection to the engine.
+    OURS: ClassVar[frozenset[str]] = frozenset({
+        "authorization", REPLICA_HEADER.lower(), ENGINE_CONNECTION_HEADER.lower()})
 
     def __init__(self, book: "ReplicaBook", token: Callable[[], str], *,
                  connect_timeout: float = 5.0) -> None:
@@ -81,10 +87,12 @@ class ReplicaProxy:
                 or not process.running:
             await self._answer(send, 503, "the run ended", unsent=True)
             return
-        request = self._client.build_request(
-            scope["method"], self._url(process.port, scope), content=body,
-            headers=[(k, v) for k, v in headers.items()
-                     if k not in self.HOP and k not in self.OURS])
+        forwarded = [(k, v) for k, v in headers.items()
+                     if k not in self.HOP and k not in self.OURS]
+        if headers.get(ENGINE_CONNECTION_HEADER.lower()) == "close":
+            forwarded.append(("connection", "close"))
+        request = self._client.build_request(scope["method"], self._url(process.port, scope),
+                                             content=body, headers=forwarded)
         # The caller may leave before the engine answers at all: watched from now on, so the
         # engine's request is closed then too, not only once its answer has begun.
         watching = asyncio.ensure_future(self._gone(receive))

@@ -19,6 +19,10 @@
 - **NeMo transcribes a recording** (Nemotron Speech Streaming on a CUDA card), and a live stream at any
   rate. Its pinned package list lacked PyAV, which both need, so every recording was answered `500` and
   only a live stream at 16 kHz worked. A server that has prepared it is offered the update.
+- **No question to a llama.cpp model is lost any more on a connection that `llama-server` ends.** It
+  promises to keep a connection, and ends it right after a streamed reply; a question sent on it in that
+  moment was answered `500`, about one in a hundred with 32 at once. Each has a connection of its own
+  now. As before, a question that an engine has read is never sent to it a second time.
 - **An engine starts without waiting for the DNS.** Each of ours asked for this machine's name when it
   opened its port, which nothing used; on a network with a slow DNS a model took seconds longer to load.
 - **A second machine's engines run this version's code after an upgrade**, as the server's own do: its

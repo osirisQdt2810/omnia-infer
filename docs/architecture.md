@@ -517,7 +517,11 @@ id>/<generation>`. The certainty of phase 2 is kept: the proxy answers `503` wit
 refused the connection), and that, like a connection to the proxy that could not be made, is
 sent again within `load_wait_seconds`; anything after the proxy began to forward is never sent
 again. Streams pass through chunk by chunk, and a caller that leaves closes the engine's
-response at once. A node whose proxy cannot be connected to three times in a row is lost
+response at once. An engine says whether it keeps its connections (`Engine.keeps_connections`):
+`llama-server` ends one after a streamed reply although it promised to keep it, and a request
+already on its way there would be lost, answered or not nobody could say. So each request to it has
+a connection of its own (`Connection: close`; to a node's proxy the header
+`X-Omnia-Engine-Connection: close`, for the proxy's own connection to the engine). A node whose proxy cannot be connected to three times in a row is lost
 (`unreachable`) as a lease that runs out is, and the requests it held on quiet connections fail
 then. This host's agents keep the direct path: a `per-gpu` request is byte-identical to 0.13's.
 

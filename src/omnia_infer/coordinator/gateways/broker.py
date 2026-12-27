@@ -166,7 +166,7 @@ class AdmissionBroker:
         base_url, proxied = replica.address()
         granted.set_result(Admitted(
             admit.call, number, admission.key, base_url, proxied,
-            replica.route_headers() if proxied else {}, admission.predicted,
+            replica.route_headers(), admission.predicted,
             admission.resend_unsent, waited))
         try:
             outcome = await release

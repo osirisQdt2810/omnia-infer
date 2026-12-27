@@ -1,6 +1,6 @@
 """``ReplicaPoolFactory`` stamps each launch with its engine's ``gauges``: where the node agent
 reads that replica's load, unless the launch names gauges of its own, which it keeps. The launch
-is otherwise the engine's own."""
+is otherwise the engine's own. What the engine says of its connections goes with each request."""
 
 from __future__ import annotations
 
@@ -28,11 +28,15 @@ def _factory(tmp_path, accelerator: str) -> ReplicaPoolFactory:
                              env)
 
 
-def _catalog_launch(tmp_path, spec_id: str, mode: Mode, accelerator: str, device: Device):
+def _catalog_pool(tmp_path, spec_id: str, mode: Mode, accelerator: str):
     factory = _factory(tmp_path, accelerator)
     spec = ModelCatalog().get(spec_id)
     variant = ModelOffer(BackendResolver()).resolve(spec, mode, factory.environment)
-    return factory.build(spec, mode, variant).pool._launch_factory(9000, device)
+    return factory.build(spec, mode, variant).pool
+
+
+def _catalog_launch(tmp_path, spec_id: str, mode: Mode, accelerator: str, device: Device):
+    return _catalog_pool(tmp_path, spec_id, mode, accelerator)._launch_factory(9000, device)
 
 
 def test_a_vllm_catalog_launch_carries_vllms_gauges(tmp_path):
@@ -65,3 +69,11 @@ def test_a_launch_that_names_its_own_gauges_keeps_them(tmp_path, monkeypatch):
     monkeypatch.setattr(VllmEngine, "launch", launch_with_own_gauges)
     built = _catalog_launch(tmp_path, "qwen2.5-14b-instruct", Mode.GPU, "cuda", CUDA)
     assert built.gauges == own
+
+
+def test_a_request_to_llama_server_has_a_connection_of_its_own(tmp_path):
+    """It ends a connection after a streamed reply, though it promised to keep it."""
+    pool = _catalog_pool(tmp_path, "qwen3-1.7b-q4_k_m", Mode.CPU, "cpu")
+    assert pool._new_replica()[0].route_headers() == {"Connection": "close"}
+    pool = _catalog_pool(tmp_path, "qwen2.5-14b-instruct", Mode.GPU, "cuda")
+    assert pool._new_replica()[0].route_headers() == {}

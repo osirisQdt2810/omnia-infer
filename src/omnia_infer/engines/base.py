@@ -89,6 +89,8 @@ class Engine(abc.ABC):
     gauges: ClassVar[EngineGauges] = EngineGauges()
     #: Whether a request's length counts: its models have a window an operator may size.
     has_context: ClassVar[bool] = False
+    #: Whether its server keeps a connection it says it keeps: else each request gets its own.
+    keeps_connections: ClassVar[bool] = True
     #: Per platform and mode: data, never an ``if os ==`` (§2.4).
     builds: ClassVar[tuple["PlatformBuild", ...]] = ()
     #: What it needs of the system itself, as modules that must import in its environment: tried

@@ -164,6 +164,7 @@ class ReplicaPoolFactory:
                           max_replicas=model.max_replicas,
                           offloadable=model.mode == "gpu" and engine.can_offload(model),
                           routing=self._routing(model),
+                          keeps_connections=engine.keeps_connections,
                           resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
         pool.prompts = self._keyer(engine, model)
         return PendingRegistration(ModelRef(model.id, Mode(model.mode)), model.kind, pool,

@@ -10,8 +10,8 @@ Holds: ``AgentPaths``, ``EventKind``, ``ReasonCode``, ``GaugeFormat``, ``KvEvent
 ``InstalledEngine``, ``Installed``, ``Snapshot``, ``Registration``, ``Lease``, ``AgentEvent``,
 ``Report``, ``Beat``, ``PlaceCommand``, ``UnloadCommand``, ``Command``, ``CommandPoll``,
 ``CommandBatch``;
-``SECRET_ENV``, ``AGENT_COMMAND_ENV``, ``REPLICA_HEADER``, ``UNSENT_HEADER`` and
-:data:`AGENT_WIRE`.
+``SECRET_ENV``, ``AGENT_COMMAND_ENV``, ``REPLICA_HEADER``, ``UNSENT_HEADER``,
+``ENGINE_CONNECTION_HEADER`` and :data:`AGENT_WIRE`.
 """
 
 from __future__ import annotations
@@ -46,6 +46,9 @@ AGENT_COMMAND_ENV = "OMNIA_INFER_AGENT_COMMAND"
 REPLICA_HEADER = "X-Omnia-Replica"
 #: On a node agent's ``503``: nothing of the request reached an engine, so it may be sent again.
 UNSENT_HEADER = "X-Omnia-Unsent"
+#: On a request to a node agent's data port, ``close``: a connection to the engine for this request
+#: alone. An agent that does not know it passes it on, and nothing changes.
+ENGINE_CONNECTION_HEADER = "X-Omnia-Engine-Connection"
 
 
 class AgentPaths:
