@@ -6,7 +6,7 @@ import abc
 from typing import ClassVar
 
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import Front
+from omnia_infer.engines.worker.server import WorkerApi
 
 
 class Embedder(EngineWorker):
@@ -20,7 +20,7 @@ class Embedder(EngineWorker):
             RequestError: more texts than it takes at once.
         """
 
-    def front(self) -> Front:
-        from omnia_infer.engines.embeddings.worker.front import EmbeddingsFront
+    def api(self) -> WorkerApi:
+        from omnia_infer.engines.embeddings.worker.api import EmbeddingsApi
 
-        return EmbeddingsFront(self)
+        return EmbeddingsApi(self)

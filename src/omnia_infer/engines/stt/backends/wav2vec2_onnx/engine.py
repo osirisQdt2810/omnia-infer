@@ -28,5 +28,5 @@ class Wav2Vec2OnnxEngine(SpeechToTextEngine):
     def catalog_options(self, variant, mode, weights_dir) -> dict[str, Any]:
         return {"model": weights_dir.name}  # the vocabulary lies above the ONNX file's folder
 
-    def worker_facts(self, model, device) -> dict[str, Any]:
-        return {**super().worker_facts(model, device), "g2p": envs.OMNIA_INFER_G2P}
+    def worker_settings(self, model, device) -> dict[str, Any]:
+        return {**super().worker_settings(model, device), "g2p": envs.OMNIA_INFER_G2P}

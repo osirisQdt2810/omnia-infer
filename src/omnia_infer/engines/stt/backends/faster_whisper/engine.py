@@ -43,9 +43,9 @@ class FasterWhisperEngine(SpeechToTextEngine):
         PlatformBuild(Mode.GPU, _gpu_plan, PlatformPattern(accelerator="cuda")),
     )
 
-    def worker_facts(self, model, device) -> dict[str, Any]:
+    def worker_settings(self, model, device) -> dict[str, Any]:
         cuda, compute = device.backend == "nvidia", self.check_options(model).compute_type
         if compute == "auto":
             compute = "float16" if cuda else "int8"
-        return {**super().worker_facts(model, device), "device": "cuda" if cuda else "cpu",
+        return {**super().worker_settings(model, device), "device": "cuda" if cuda else "cpu",
                 "compute_type": compute}

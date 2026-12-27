@@ -18,7 +18,7 @@ import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.engines.worker import server
-from omnia_infer.engines.worker.server import Activity, Front, RequestError, as_json
+from omnia_infer.engines.worker.server import Activity, RequestError, WorkerApi, as_json
 from tests.helpers import posix_only
 
 
@@ -26,7 +26,7 @@ class Model:
     loaded = True
 
 
-class EchoFront(Front):
+class EchoApi(WorkerApi):
     def routes(self):
         return {"POST /v1/echo": self.echo, "POST /v1/form": self.fields, "GET /v1/list": self.list}
 
@@ -45,10 +45,10 @@ class EchoFront(Front):
 
 @pytest.fixture
 def ask():
-    """``ask(method, path, body, **headers)`` of a server over an :class:`EchoFront`."""
+    """``ask(method, path, body, **headers)`` of a server over an :class:`EchoApi`."""
     activity = Activity(clock=lambda: 0.0)
-    front = EchoFront(Model())
-    serving = ThreadingHTTPServer(("127.0.0.1", 0), server._make_handler(front, activity))
+    api = EchoApi(Model())
+    serving = ThreadingHTTPServer(("127.0.0.1", 0), server._make_handler(api, activity))
     threading.Thread(target=serving.serve_forever, daemon=True).start()
 
     def ask(method, path, body=b"", **headers):
@@ -60,7 +60,7 @@ def ask():
         finally:
             link.close()
 
-    ask.front, ask.activity = front, activity
+    ask.api, ask.activity = api, activity
     yield ask
     serving.shutdown()
     serving.server_close()
@@ -114,7 +114,7 @@ def test_a_body_of_unknown_or_absurd_length_is_not_read(ask, length):
 
 
 def test_until_the_model_has_loaded_every_route_says_so(ask):
-    ask.front.worker.loaded = False
+    ask.api.worker.loaded = False
     for method, path in (("GET", "/health"), ("GET", "/v1/list"), ("POST", "/v1/echo"),
                          ("POST", "/v1/shout")):
         assert _said(ask(method, path)) == (503, "the model is still loading")

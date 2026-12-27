@@ -1,4 +1,4 @@
-"""``TranscriptionFront``: a recogniser's three routes, each a multipart form.
+"""``TranscriptionApi``: a recogniser's three routes, each a multipart form.
 
     POST /v1/audio/transcriptions   OpenAI's: a recording, what is said in it
     POST /v1/audio/score            candidate transcripts, how likely each is (1.3, 1.4)
@@ -12,14 +12,14 @@ from typing import Mapping
 from omnia_infer.engines.stt.worker.base import Recogniser
 from omnia_infer.engines.stt.worker.streaming.sessions import StreamSessions
 from omnia_infer.engines.stt.worker.transcription import Transcriber
-from omnia_infer.engines.worker.server import Front, Reply, as_json
+from omnia_infer.engines.worker.server import Reply, WorkerApi, as_json
 
 
-class TranscriptionFront(Front):
+class TranscriptionApi(WorkerApi):
     def __init__(self, worker: Recogniser) -> None:
         super().__init__(worker)
         self.transcriber = Transcriber(worker)
-        self.sessions = StreamSessions(self.transcriber, worker.setup.streaming)
+        self.sessions = StreamSessions(self.transcriber, worker.settings.streaming)
 
     def routes(self):
         return {"POST /v1/audio/transcriptions": self.transcribe,

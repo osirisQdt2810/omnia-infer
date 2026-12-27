@@ -7,7 +7,7 @@ import abc
 from typing import Any, ClassVar
 
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import Front
+from omnia_infer.engines.worker.server import WorkerApi
 
 
 class DetectorState(abc.ABC):
@@ -38,10 +38,10 @@ class VoiceDetector(EngineWorker):
         """The audio one probability covers, in milliseconds."""
         return 1000.0 * self.window_samples / self.sample_rate
 
-    def front(self) -> Front:
-        from omnia_infer.engines.vad.worker.front import ActivityFront
+    def api(self) -> WorkerApi:
+        from omnia_infer.engines.vad.worker.api import VoiceActivityApi
 
-        return ActivityFront(self)
+        return VoiceActivityApi(self)
 
     def describe(self) -> str:
         return self.name

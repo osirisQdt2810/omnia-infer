@@ -1,4 +1,4 @@
-"""``EmbeddingsFront``: ``POST /v1/embeddings``, the same for every engine that turns texts into
+"""``EmbeddingsApi``: ``POST /v1/embeddings``, the same for every engine that turns texts into
 vectors."""
 
 from __future__ import annotations
@@ -6,10 +6,10 @@ from __future__ import annotations
 from typing import Mapping
 
 from omnia_infer.engines.embeddings.worker.base import Embedder
-from omnia_infer.engines.worker.server import Front, Reply, RequestError, as_json
+from omnia_infer.engines.worker.server import Reply, RequestError, WorkerApi, as_json
 
 
-class EmbeddingsFront(Front):
+class EmbeddingsApi(WorkerApi):
     worker: Embedder
 
     def routes(self):

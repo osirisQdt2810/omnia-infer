@@ -30,9 +30,10 @@ class SpeechToTextEngine(WorkerEngine):
         folder = str(PurePosixPath(assets[0].path).parent) if assets else "."
         return {"model": weights_dir.name + (f"/{folder}" if folder != "." else "")}
 
-    def worker_facts(self, model, device) -> dict[str, Any]:
+    def worker_settings(self, model, device) -> dict[str, Any]:
         """The live decoder this server asks for (``OMNIA_INFER_STT_STREAMING``, 1.5), and what the
         catalog says of the model to this engine: its table ``stt.<engine>`` in the variant's
         ``additional_config`` (D45)."""
-        return {"streaming": envs.OMNIA_INFER_STT_STREAMING,
+        return {**super().worker_settings(model, device),
+                "streaming": envs.OMNIA_INFER_STT_STREAMING,
                 **model.additional_config.get(f"{self.kind.value}.{self.registry_name}", {})}

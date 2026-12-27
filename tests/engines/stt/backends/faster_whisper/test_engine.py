@@ -26,8 +26,8 @@ def _launch(backend="cpu", **options):
     ("cpu", "float32", "cpu", "float32"), ("nvidia", "int8", "cuda", "int8"),
     ("apple", "auto", "cpu", "int8")])
 def test_it_is_told_its_device_and_in_which_numbers_to_run(backend, asked, device, numbers):
-    setup = told(_launch(backend, compute_type=asked))[1]
-    assert (setup["device"], setup["compute_type"]) == (device, numbers)
+    settings = told(_launch(backend, compute_type=asked))[1]
+    assert (settings["device"], settings["compute_type"]) == (device, numbers)
 
 
 def test_the_folders_its_plan_filled_are_on_the_library_path():

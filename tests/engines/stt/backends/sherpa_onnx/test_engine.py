@@ -26,10 +26,11 @@ def test_its_worker_is_told_its_family_threads_and_language(tmp_path):
                                  "language": "en"},
                         additional_config={"stt.sherpa_onnx": {"model_type": "moonshine"}})
 
-    folder, setup = told(SherpaOnnxEngine().launch(model, CPU, env, 9000))
+    folder, settings = told(SherpaOnnxEngine().launch(model, CPU, env, 9000))
 
     assert folder == tmp_path / "models" / "stt" / "moonshine-base" / "onnx"
-    assert (setup["model_type"], setup["cpu_threads"], setup["language"]) == ("moonshine", 2, "en")
+    assert settings["model_type"] == "moonshine"
+    assert (settings["cpu_threads"], settings["language"]) == (2, "en")
 
 
 def test_cpu_on_a_mac_with_apple_silicon_is_its_only_build_in_1_2():

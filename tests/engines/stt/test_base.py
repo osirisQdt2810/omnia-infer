@@ -53,15 +53,15 @@ def test_a_variant_s_files_have_a_folder_of_their_own(name, path, folder):
 @pytest.mark.parametrize("name", SPEECH)
 def test_the_worker_is_told_the_language_and_the_live_decoder(name, monkeypatch):
     monkeypatch.delenv("OMNIA_INFER_STT_STREAMING", raising=False)
-    setup = told(_launch(name))[1]
-    assert setup["streaming"] == "auto" and "language" not in setup and "model" not in setup
+    settings = told(_launch(name))[1]
+    assert settings["streaming"] == "auto" and not {"language", "model"} & settings.keys()
     monkeypatch.setenv("OMNIA_INFER_STT_STREAMING", "redecode")
-    setup = told(_launch(name, language="en"))[1]
-    assert (setup["streaming"], setup["language"]) == ("redecode", "en")
+    settings = told(_launch(name, language="en"))[1]
+    assert (settings["streaming"], settings["language"]) == ("redecode", "en")
 
 
 @pytest.mark.parametrize("name", SPEECH)
 def test_of_the_model_s_tables_it_is_told_its_own_engine_s(name):
     tables = {f"stt.{name}": {"known": [70, 1]}, "stt.another": {"unknown": 1}}
-    setup = told(_launch(name, tables))[1]
-    assert setup["known"] == [70, 1] and "unknown" not in setup
+    settings = told(_launch(name, tables))[1]
+    assert settings["known"] == [70, 1] and "unknown" not in settings

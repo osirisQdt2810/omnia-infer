@@ -1,4 +1,4 @@
-"""``ImagesFront``: ``POST /v1/images/generations``, the same for every engine that paints."""
+"""``ImagesApi``: ``POST /v1/images/generations``, the same for every engine that makes pictures."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import base64
 import io
 from typing import Any, Mapping
 
-from omnia_infer.engines.image.worker.base import Painter
-from omnia_infer.engines.worker.server import Front, Reply, RequestError, as_json
+from omnia_infer.engines.image.worker.base import ImageGenerator
+from omnia_infer.engines.worker.server import Reply, RequestError, WorkerApi, as_json
 
 
-class ImagesFront(Front):
-    worker: Painter
+class ImagesApi(WorkerApi):
+    worker: ImageGenerator
 
     def routes(self):
         return {"POST /v1/images/generations": self.generations}
@@ -22,7 +22,7 @@ class ImagesFront(Front):
         if not isinstance(prompt, str) or not prompt.strip():
             raise RequestError("prompt is required")
         try:
-            image = self.worker.paint(prompt, *self._size(request.get("size", "1024x1024")))
+            image = self.worker.generate(prompt, *self._size(request.get("size", "1024x1024")))
         except Exception as exc:  # noqa: BLE001 - boundary: one clear message, never a traceback
             raise RequestError(f"image generation failed: {exc}") from exc
         png = io.BytesIO()

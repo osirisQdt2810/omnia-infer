@@ -20,5 +20,5 @@ class RapidOcrEngine(OcrEngine):
         PlatformBuild.locked(Mode.CPU, "rapidocr", download_mib=110),
     )
 
-    def worker_facts(self, model, device) -> dict[str, Any]:
-        return {"reader": envs.OMNIA_INFER_OCR_READER}
+    def worker_settings(self, model, device) -> dict[str, Any]:
+        return {**super().worker_settings(model, device), "reader": envs.OMNIA_INFER_OCR_READER}

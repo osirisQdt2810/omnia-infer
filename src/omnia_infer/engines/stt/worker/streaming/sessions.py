@@ -69,8 +69,8 @@ class _Stream(LiveSession):
 
 
 class StreamSessions(LiveSessions[_Stream]):
-    noun, most, steps = "stream", 8, ("feed", "finish")
-    full = f"this model already holds {most} live transcriptions"
+    noun, max_open, steps = "stream", 8, ("feed", "finish")
+    when_full = f"this model already holds {max_open} live transcriptions"
 
     def __init__(self, transcriber: "Transcriber", choice: str = "auto", *,
                  clock: Callable[[], float] = time.monotonic) -> None:

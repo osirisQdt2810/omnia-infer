@@ -1,4 +1,4 @@
-"""``OcrFront``: ``POST /v1/ocr`` (a multipart form: a page's image or a PDF), the same for every
+"""``OcrApi``: ``POST /v1/ocr`` (a multipart form: a page's image or a PDF), the same for every
 engine that reads pages."""
 
 from __future__ import annotations
@@ -7,10 +7,10 @@ from typing import Mapping
 
 from omnia_infer.engines.ocr.worker.base import PageReader
 from omnia_infer.engines.ocr.worker.reading import OcrRequest, PageReading
-from omnia_infer.engines.worker.server import Front, Reply, as_json
+from omnia_infer.engines.worker.server import Reply, WorkerApi, as_json
 
 
-class OcrFront(Front):
+class OcrApi(WorkerApi):
     def __init__(self, worker: PageReader) -> None:
         super().__init__(worker)
         self.reading = PageReading(worker)

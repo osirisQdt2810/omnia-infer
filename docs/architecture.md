@@ -237,7 +237,7 @@ overlap; nothing arbitrates between them, as between any two models on one GPU.
 
 **Right, and kept:** a strict layer chain checked by `tests/architecture/`; engines as registered
 strategies (`@register_engine`) rather than switches, each declaring how it batches; every asset
-pinned by size and sha256; engines isolated in their own venvs with a stdlib-only worker front;
+pinned by size and sha256; engines isolated in their own venvs with a stdlib-only worker API;
 a `WorkerLauncher` protocol already named as the seam for a remote launcher; lazy load, idle
 unload, LRU room-making and FIFO draining; the stdlib-only client contract Omnia vendors; one
 request id from the client to the engine, a `/metrics` whose labels are bounded by construction,
@@ -1126,7 +1126,7 @@ end those its last run left.
 ### 6.5 Replica runtime
 
 **Responsibilities.** Run one model in one engine and expose the engine's own OpenAI-compatible
-server (llama.cpp, vLLM, SGLang, MLX) or omnia's stdlib worker front (STT, TTS, image,
+server (llama.cpp, vLLM, SGLang, MLX) or omnia's stdlib worker API (STT, TTS, image,
 embeddings).
 
 **Engine adapters.** Today's `Engine` ABC (builds per platform and mode, options, `launch()`,
@@ -1232,7 +1232,7 @@ business (vLLM, SGLang). A replica asks for *k* devices; the first version keeps
 agent; a replica spanning agents (multi-node tensor/pipeline parallel) is an open question.
 
 **Evolution.** `engines/*` stays. A new `engines/text/sglang.py` is an ordinary
-registered engine. The worker front (`engines/worker/server.py`) gains `/metrics` so non-LLM engines
+registered engine. The worker API (`engines/worker/server.py`) gains `/metrics` so non-LLM engines
 report load the same way.
 
 *As built in 0.17:* two capabilities are real. `kv_events`: `TextEngine.publishes_kv_events`
@@ -3274,7 +3274,7 @@ a new runtime is one recogniser and one engine, with no switch to edit; model-sp
 stay out of the engines' `Options` (which keep only where the weights are). *Against:* the
 recogniser packages cannot carry their key's name when they import the package of that name
 (N3): `whisper_ct2/` is `faster_whisper`, `whisper_mlx/` is `mlx_whisper`. *Rejected:* a
-worker package per runtime (five copies of the HTTP front and the reply), and engine-specific
+worker package per runtime (five copies of the HTTP side and the reply), and engine-specific
 flags for every model option (the command line would grow with each model).
 
 **D46. Phonemes in the transcription API, the reference G2P in the worker (1.2).** A phoneme

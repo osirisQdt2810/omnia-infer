@@ -185,11 +185,11 @@ class WorkerEngine(Engine):
 
         from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 
-        setup = {**self.worker_options(model), **self.worker_facts(model, device)}
+        settings = self.worker_settings(model, device)
         argv = (str(env.python), "-m", "omnia_infer.engines.worker", self.worker_path(),
                 "--model-id", model.id, "--model-dir", str(self.weights_dir(model, env)))
-        if setup:
-            argv += ("--setup", json.dumps(setup, sort_keys=True, separators=(",", ":")))
+        if settings:
+            argv += ("--settings", json.dumps(settings, sort_keys=True, separators=(",", ":")))
         return WorkerLaunch(argv=(*argv, "--host", "127.0.0.1", "--port", str(port)),
                             env=self.worker_env(model, env), library_dirs=env.library_dirs)
 
@@ -203,18 +203,16 @@ class WorkerEngine(Engine):
         fetch by itself, a repository's name as it was written."""
         return env.model_cache / self.kind.value / model.id
 
-    def worker_options(self, model: "ServedModel") -> dict[str, Any]:
-        """This model's options, checked, as its worker is told them: those left at their default
-        aside, and ``model``, a folder of this machine, which ``--model-dir`` says (a launch
+    def worker_settings(self, model: "ServedModel", device: "Device") -> dict[str, Any]:
+        """What the worker is started with, by the names of its ``Settings``: this model's
+        options, checked, where one is not at its default. An engine adds what nobody configures:
+        the device it is given, a knob of this server.
+
+        ``model``, a folder of this machine, is not among them: ``--model-dir`` says it (a launch
         that goes to another machine has its paths translated there, never inside JSON)."""
         options = self.check_options(model)
         return {f.name: getattr(options, f.name) for f in dataclasses.fields(options)
                 if f.name != "model" and getattr(options, f.name) != f.default}
-
-    def worker_facts(self, model: "ServedModel", device: "Device") -> dict[str, Any]:
-        """What the worker has to know and nobody configures: the device it is given, a knob of
-        this server. By the names its ``Setup`` adds to the ``Options``; nothing here."""
-        return {}
 
     def worker_env(self, model: "ServedModel", env: "EngineEnv") -> dict[str, str]:
         """Variables of its process, beside the server's own: none, unless an engine's package has

@@ -13,14 +13,14 @@ from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedWord,
 )
 from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
-from omnia_infer.engines.worker.run import read_setup
+from omnia_infer.engines.worker.run import read_settings
 from omnia_infer.engines.worker.server import RequestError
 
 
 def made(cls: type[Recogniser], folder: "str | Path" = "/w", model_id: str = "m",
          **told) -> Recogniser:
     """``cls`` over the weights in ``folder``, with what it is ``told``."""
-    return cls(model_id, Path(folder), read_setup(cls, told, Path(folder)))
+    return cls(model_id, Path(folder), read_settings(cls, told, Path(folder)))
 
 
 def segment(text: str, seconds: float = 1.0, **known) -> RecognisedSegment:
@@ -38,7 +38,7 @@ class FakeRecogniser(Recogniser):
     accepts_prompt = True
 
     def __init__(self, model_id: str = "whisper-small", **told) -> None:
-        super().__init__(model_id, Path("/w"), self.Setup(**told))
+        super().__init__(model_id, Path("/w"), self.Settings(**told))
         self.requests: list[RecognitionRequest] = []
 
     def load(self) -> None: ...

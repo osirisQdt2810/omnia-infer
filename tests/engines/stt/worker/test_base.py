@@ -6,7 +6,7 @@ import pytest
 
 from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.stt.worker.audio import PcmDecoder
-from omnia_infer.engines.stt.worker.base import Recogniser, SpeechSetup
+from omnia_infer.engines.stt.worker.base import Recogniser, SpeechSettings
 from omnia_infer.engines.worker.run import worker_class
 from omnia_infer.library.catalog.models import ModelCatalog
 from tests.engines.stt.recognisers import FakeRecogniser
@@ -19,7 +19,7 @@ ENGINES_OF_SPEECH = {name: engine for name, engine in ENGINES.items()
 def test_every_speech_engine_s_worker_is_a_recogniser_with_nothing_left_abstract(name):
     cls = worker_class(ENGINES_OF_SPEECH[name].worker_path())
     assert issubclass(cls, Recogniser) and not cls.__abstractmethods__
-    assert issubclass(cls.Setup, SpeechSetup)
+    assert issubclass(cls.Settings, SpeechSettings)
 
 
 def test_an_engine_scores_exactly_where_the_catalog_says_its_models_do():

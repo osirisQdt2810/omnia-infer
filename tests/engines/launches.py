@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def told(launch) -> tuple[Path, dict]:
-    """``(its weights' folder, its setup)``."""
+    """``(its weights' folder, its settings)``."""
     assert launch.argv[1:3] == ("-m", "omnia_infer.engines.worker")
     said = dict(zip(launch.argv[4::2], launch.argv[5::2], strict=True))
-    return Path(said["--model-dir"]), json.loads(said.get("--setup", "{}"))
+    return Path(said["--model-dir"]), json.loads(said.get("--settings", "{}"))

@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.image.backends.diffusers.worker.painter import (
-    DiffusersPainter,
-    DiffusersSetup,
+from omnia_infer.engines.image.backends.diffusers.worker.generator import (
+    DiffusersGenerator,
+    DiffusersSettings,
 )
 
 WEIGHTS = "/weights/sdxl"
@@ -50,8 +50,8 @@ def diffusers(monkeypatch):
     return loads
 
 
-def _painter(**told):
-    return DiffusersPainter("sdxl-turbo", Path(WEIGHTS), DiffusersSetup(model=WEIGHTS, **told))
+def _generator(**told):
+    return DiffusersGenerator("sdxl-turbo", Path(WEIGHTS), DiffusersSettings(model=WEIGHTS, **told))
 
 
 @pytest.mark.parametrize("options, numbers, variant, where", [
@@ -63,7 +63,7 @@ def _painter(**told):
     ({"device": "apple", "cpu_offload": False}, "f16", "fp16", "mps"),
     ({"device": "cpu"}, "f32", None, "cpu")])
 def test_the_pipeline_is_loaded_for_its_device(diffusers, options, numbers, variant, where):
-    _painter(**options).paint("a red cup", 512, 512)
+    _generator(**options).generate("a red cup", 512, 512)
     ((source, keywords, pipeline),) = diffusers
     assert source == WEIGHTS
     assert keywords == {"torch_dtype": numbers, "variant": variant, "use_safetensors": True}
@@ -71,8 +71,9 @@ def test_the_pipeline_is_loaded_for_its_device(diffusers, options, numbers, vari
 
 
 def test_it_is_loaded_once_and_draws_as_the_model_wants(diffusers):
-    turbo = _painter(device="nvidia")
-    assert turbo.paint("a red cup", 512, 768) == "a picture" == turbo.paint("a blue cup", 256, 256)
+    turbo = _generator(device="nvidia")
+    assert turbo.generate("a red cup", 512, 768) == "a picture"
+    assert turbo.generate("a blue cup", 256, 256) == "a picture"
     ((_, _, pipeline),) = diffusers
     assert pipeline.asked == {"prompt": "a blue cup", "width": 256, "height": 256,
                               "num_inference_steps": 4, "guidance_scale": 0.0}
@@ -82,33 +83,33 @@ def test_it_is_loaded_once_and_draws_as_the_model_wants(diffusers):
     ({"steps": 30}, 30, 5.0), ({"steps": 5}, 5, 5.0), ({"steps": 30, "guidance": 3.5}, 30, 3.5),
     ({"guidance": 1.0}, 4, 1.0), ({"steps": 30, "guidance": 0.0}, 30, 0.0)])
 def test_a_full_model_is_guided_unless_it_says_how_much(diffusers, told, steps, guidance):
-    _painter(**told).paint("a red cup", 512, 512)
+    _generator(**told).generate("a red cup", 512, 512)
     asked = diffusers[0][2].asked
     assert (asked["num_inference_steps"], asked["guidance_scale"]) == (steps, guidance)
 
 
 def test_it_takes_a_request_at_once_and_loads_nothing_before(diffusers):
-    painter = _painter()
-    painter.load()
-    assert painter.loaded and painter.front().ready() and diffusers == []
+    generator = _generator()
+    generator.load()
+    assert generator.loaded and generator.api().ready() and diffusers == []
 
 
 def test_two_first_requests_load_one_pipeline(diffusers, monkeypatch):
     building, both = threading.Event(), threading.Barrier(2, timeout=10)
-    painter, load = _painter(), DiffusersPainter._load
+    generator, load = _generator(), DiffusersGenerator._load
 
     def slow(self):
         building.wait(0.2)
         load(self)
 
-    def paint():
+    def ask():
         both.wait()
-        painter.paint("a red cup", 512, 512)
+        generator.generate("a red cup", 512, 512)
 
-    monkeypatch.setattr(DiffusersPainter, "_load", slow)
-    painters = [threading.Thread(target=paint) for _ in range(2)]
-    for thread in painters:
+    monkeypatch.setattr(DiffusersGenerator, "_load", slow)
+    clients = [threading.Thread(target=ask) for _ in range(2)]
+    for thread in clients:
         thread.start()
-    for thread in painters:
+    for thread in clients:
         thread.join(10)
     assert len(diffusers) == 1

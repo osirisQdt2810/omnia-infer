@@ -46,9 +46,9 @@ S = TypeVar("S", bound=LiveSession)
 class LiveSessions(abc.ABC, Generic[S]):
     #: What one is called in a refusal, and what is said when no more may be open.
     noun: ClassVar[str]
-    full: ClassVar[str]
+    when_full: ClassVar[str]
     #: The most that are open at once, and how long one is kept that nobody calls (seconds).
-    most: ClassVar[int]
+    max_open: ClassVar[int]
     idle_seconds: ClassVar[float] = 60.0
     #: What may be wanted of an open one, each a method of that name.
     steps: ClassVar[tuple[str, ...]] = ("feed",)
@@ -118,8 +118,8 @@ class LiveSessions(abc.ABC, Generic[S]):
     def _opened(self, name: str, form: MultipartForm) -> dict[str, Any]:
         if name in self._open:
             raise RequestError(f"the {self.noun} {name!r} is already open")
-        if len(self._open) >= self.most:
-            raise RequestError(self.full)
+        if len(self._open) >= self.max_open:
+            raise RequestError(self.when_full)
         session, told = self.begin(form)
         session.name, session.touched = name, self.clock()
         self._open[name] = session

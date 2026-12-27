@@ -25,7 +25,7 @@ def _launch(options, device=CARD):
 
 def _told(launch):
     argv = launch.argv
-    return argv[argv.index("--model-dir") + 1], json.loads(argv[argv.index("--setup") + 1])
+    return argv[argv.index("--model-dir") + 1], json.loads(argv[argv.index("--settings") + 1])
 
 
 def test_a_repository_goes_to_the_worker_as_it_was_written_and_may_be_fetched():

@@ -1,11 +1,11 @@
 """What a speech recogniser implements: load one model, then say what a recording says.
 
-    SpeechSetup  what each is told beside its engine's options
-    Recognition  what one recognition gives: segments, and what is known of the whole
-    Scores       what a score gives: a row a candidate, and what else the reply says
-    Recogniser   the class an engine extends. Some do more: a Whisper model scores candidate
-                 transcripts (1.3), a sounds model does it by their sounds (1.4), and an engine may
-                 have a live decoder of its own (1.5)
+    SpeechSettings  what each is started with, beside its engine's options
+    Recognition     what one recognition gives: segments, and what is known of the whole
+    Scores          what a score gives: a row a candidate, and what else the reply says
+    Recogniser      the class an engine extends. Some do more: a Whisper model scores candidate
+                    transcripts (1.3), a sounds model does it by their sounds (1.4), and an
+                    engine may have a live decoder of its own (1.5)
 """
 
 from __future__ import annotations
@@ -24,12 +24,12 @@ from omnia_infer.engines.stt.worker.transcription import (
     ScoringRequest,
 )
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import Front
+from omnia_infer.engines.worker.server import WorkerApi
 
 
 @dataclasses.dataclass(frozen=True)
-class SpeechSetup:
-    """An engine's ``Setup`` is this and its own ``Options``."""
+class SpeechSettings:
+    """An engine's ``Settings`` is this and its own ``Options``."""
 
     #: The spoken language, of a model that speaks one; "" where the request says, or the model
     #: detects it.
@@ -60,7 +60,7 @@ class Scores:
 
 class Recogniser(EngineWorker):
     title: ClassVar[str] = "omnia-infer: speech"
-    Setup: ClassVar[type] = SpeechSetup
+    Settings: ClassVar[type] = SpeechSettings
     #: What it hears: "words", or "sounds" (D46), of which no live transcription is made.
     hears: ClassVar[str] = "words"
     #: Whether a request's ``prompt`` reaches decoding (Whisper's ``initial_prompt``); it is
@@ -75,7 +75,8 @@ class Recogniser(EngineWorker):
     def language_for(self, asked: str) -> Optional[str]:
         """The language to decode in: the one the model speaks, where that is one (its option, or
         an id that ends in ``.en``), else the one ``asked`` for; None lets the model detect it."""
-        return (self.setup.language or ("en" if self.model_id.endswith(".en") else asked)) or None
+        own = self.settings.language or ("en" if self.model_id.endswith(".en") else "")
+        return own or asked or None
 
     def decode(self, audio: bytes) -> Any:
         """``audio`` as 16 kHz mono float32 samples.
@@ -109,7 +110,7 @@ class Recogniser(EngineWorker):
         """Whether its segments carry word timings (a ``verbose_json`` reply then has ``words``)."""
         return True
 
-    def front(self) -> Front:
-        from omnia_infer.engines.stt.worker.front import TranscriptionFront
+    def api(self) -> WorkerApi:
+        from omnia_infer.engines.stt.worker.api import TranscriptionApi
 
-        return TranscriptionFront(self)
+        return TranscriptionApi(self)

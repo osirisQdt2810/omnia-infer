@@ -11,7 +11,7 @@ from omnia_infer.engines.worker.server import RequestError
 
 
 class PiperSynthesizer(Synthesizer):
-    Setup: ClassVar[type] = PiperOptions
+    Settings: ClassVar[type] = PiperOptions
     _voice: Any = None
 
     @property
@@ -23,7 +23,7 @@ class PiperSynthesizer(Synthesizer):
         return int(getattr(getattr(self._voice, "config", None), "sample_rate", 22050))
 
     def load(self) -> None:
-        named = self.setup.voice or self.model_id.removeprefix("piper-")
+        named = self.settings.voice or self.model_id.removeprefix("piper-")
         file = self.model_dir / f"{named}.onnx"
         if not file.is_file():
             raise RequestError(f"no piper voice at {file}")

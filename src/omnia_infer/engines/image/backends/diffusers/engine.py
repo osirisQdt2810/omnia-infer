@@ -15,7 +15,7 @@ from omnia_infer.engines.image.base import ImageEngine
 @register_engine("diffusers")
 class DiffusersEngine(ImageEngine):
     label: ClassVar[str] = "diffusers"
-    worker: ClassVar[str] = "DiffusersPainter"
+    worker: ClassVar[str] = "DiffusersGenerator"
     Options = DiffusersOptions
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.CPU, "diffusers", download_mib=2600, viable=False),
@@ -30,8 +30,8 @@ class DiffusersEngine(ImageEngine):
     def weights_dir(self, model, env) -> str:
         return self.check_options(model).model
 
-    def worker_facts(self, model, device) -> dict[str, Any]:
-        return {"device": device.backend}
+    def worker_settings(self, model, device) -> dict[str, Any]:
+        return {**super().worker_settings(model, device), "device": device.backend}
 
     def worker_env(self, model, env) -> dict[str, str]:
         # A repository a person wrote is fetched into whatever cache the server's own environment

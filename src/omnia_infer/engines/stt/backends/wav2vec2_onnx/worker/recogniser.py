@@ -1,6 +1,6 @@
 """``Wav2Vec2PhonemeRecogniser``: a wav2vec2 model on onnxruntime that hears sounds, not words (1.2,
-D46). ``Wav2Vec2OnnxSetup``: what it is told. onnxruntime and numpy are imported inside the methods
-only.
+D46). ``Wav2Vec2OnnxSettings``: what it is started with. onnxruntime and numpy are imported inside
+the methods only.
 
 The weights' folder holds the ONNX export (:data:`MODEL_FILE`), ``vocab.json`` (token -> id), the
 G2P's dictionary (``g2p/``) and, optionally, ``config.json`` (its convolution strides give the
@@ -41,7 +41,7 @@ from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.sounds import (
     SoundScore,
 )
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
-from omnia_infer.engines.stt.worker.base import Recogniser, Scores, SpeechSetup
+from omnia_infer.engines.stt.worker.base import Recogniser, Scores, SpeechSettings
 from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, RecognisedSegment
 from omnia_infer.engines.stt.worker.transcription import (
     PROBABILITY_FLOOR,
@@ -59,7 +59,7 @@ SPECIAL_TOKENS = frozenset({"<s>", "</s>", "<unk>", "<pad>", "|", "[PAD]", "[UNK
 
 
 @dataclasses.dataclass(frozen=True)
-class Wav2Vec2OnnxSetup(SpeechSetup, Wav2Vec2OnnxOptions):
+class Wav2Vec2OnnxSettings(SpeechSettings, Wav2Vec2OnnxOptions):
     #: ``OMNIA_INFER_G2P``: what says how the reference text sounds.
     g2p: str = "auto"
     #: The alphabet the model hears in.
@@ -71,7 +71,7 @@ class Wav2Vec2OnnxSetup(SpeechSetup, Wav2Vec2OnnxOptions):
 
 
 class Wav2Vec2PhonemeRecogniser(Recogniser):
-    Setup = Wav2Vec2OnnxSetup
+    Settings = Wav2Vec2OnnxSettings
     hears = "sounds"
     scores = True
     _session: Any = None
@@ -102,8 +102,8 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
         import onnxruntime
 
         self._reference = ReferenceSounds(PhonemizerSelector(
-            self.setup.g2p, self.model_dir / "g2p", self.setup.g2p_voices).select(),
-            self.setup.inventory)
+            self.settings.g2p, self.model_dir / "g2p", self.settings.g2p_voices).select(),
+            self.settings.inventory)
         vocab = self._read("vocab.json")
         if not vocab:
             raise FileNotFoundError(f"no vocab.json in {self.model_dir}")
@@ -116,15 +116,15 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
             self.frame_samples = math.prod(int(s) for s in strides)
         self._normalize = bool(self._read("preprocessor_config.json").get("do_normalize", True))
         options = onnxruntime.SessionOptions()
-        if self.setup.cpu_threads:
-            options.intra_op_num_threads = self.setup.cpu_threads
+        if self.settings.cpu_threads:
+            options.intra_op_num_threads = self.settings.cpu_threads
         session = onnxruntime.InferenceSession(str(self.model_dir / MODEL_FILE), options,
                                                providers=["CPUExecutionProvider"])
         self._logits(session, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
         self._session = session
 
     def describe(self) -> str:
-        return f"cpu, {MODEL_FILE}, {self.setup.cpu_threads or 'default'} threads"
+        return f"cpu, {MODEL_FILE}, {self.settings.cpu_threads or 'default'} threads"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> SoundRecognition:
         import numpy
@@ -178,7 +178,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
             total = alignment.log_likelihood(log_probs, self._tokens.ids(symbols))
             mean = max(total / len(symbols), math.log(PROBABILITY_FLOOR))
             scores.append(SoundScore(text, round(mean, 4), len(symbols), symbols))
-        return Scores(language, tuple(scores), {"phoneme_inventory": self.setup.inventory,
+        return Scores(language, tuple(scores), {"phoneme_inventory": self.settings.inventory,
                                                 "heard": " ".join(p.symbol for p in heard)})
 
     def _padded(self, samples: Any) -> tuple[int, Any]:
@@ -204,7 +204,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
         """Logit offsets keeping only the symbols ``masks`` lists for ``language`` (and the
         blank); None when it lists none for it."""
         language = (language or "en").lower()
-        masks = self.setup.masks
+        masks = self.settings.masks
         allowed = masks.get(language) or masks.get(language.split("-")[0])
         if not allowed:
             return None

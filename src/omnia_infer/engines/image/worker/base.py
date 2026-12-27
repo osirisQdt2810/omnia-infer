@@ -1,4 +1,4 @@
-"""What an image engine implements: load one model, then paint."""
+"""What an image engine implements: load one model, then make pictures from words."""
 
 from __future__ import annotations
 
@@ -6,17 +6,17 @@ import abc
 from typing import Any, ClassVar
 
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import Front
+from omnia_infer.engines.worker.server import WorkerApi
 
 
-class Painter(EngineWorker):
+class ImageGenerator(EngineWorker):
     title: ClassVar[str] = "omnia-infer: image"
 
     @abc.abstractmethod
-    def paint(self, prompt: str, width: int, height: int) -> Any:
+    def generate(self, prompt: str, width: int, height: int) -> Any:
         """One picture (Pillow's ``Image``) of ``prompt``; both sides are multiples of 8."""
 
-    def front(self) -> Front:
-        from omnia_infer.engines.image.worker.front import ImagesFront
+    def api(self) -> WorkerApi:
+        from omnia_infer.engines.image.worker.api import ImagesApi
 
-        return ImagesFront(self)
+        return ImagesApi(self)

@@ -1,6 +1,6 @@
 """``FasterWhisperRecogniser``: Whisper on CTranslate2 through faster-whisper, on a CPU (int8) or
-CUDA. ``FasterWhisperSetup``: what it is told. faster-whisper and PyAV are imported inside the
-methods only: they exist in this engine's env.
+CUDA. ``FasterWhisperSettings``: what it is started with. faster-whisper and PyAV are imported
+inside the methods only: they exist in this engine's env.
 
 Scoring (1.3) encodes the clip once and teacher-forces each candidate through CTranslate2's
 ``Whisper.align``: its ``text_token_probs`` are each candidate token's probability given the
@@ -15,7 +15,7 @@ from typing import Any
 
 from omnia_infer.engines.stt.backends.faster_whisper.options import FasterWhisperOptions
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, PyAvCompat
-from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, Scores, SpeechSetup
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, Scores, SpeechSettings
 from omnia_infer.engines.stt.worker.transcription import (
     CandidateScore,
     RecognitionRequest,
@@ -30,13 +30,13 @@ SPEECH_THRESHOLD = 0.15
 
 
 @dataclasses.dataclass(frozen=True)
-class FasterWhisperSetup(SpeechSetup, FasterWhisperOptions):
+class FasterWhisperSettings(SpeechSettings, FasterWhisperOptions):
     #: What CTranslate2 runs it on, "cpu" or "cuda"; ``compute_type`` is settled for it.
     device: str = "cpu"
 
 
 class FasterWhisperRecogniser(Recogniser):
-    Setup = FasterWhisperSetup
+    Settings = FasterWhisperSettings
     accepts_prompt = True
     scores = True
     _model: Any = None
@@ -50,12 +50,12 @@ class FasterWhisperRecogniser(Recogniser):
         from faster_whisper import WhisperModel
 
         PyAvCompat.patch(av)  # before any audio is decoded: faster-whisper looks it up per call
-        self._model = WhisperModel(str(self.model_dir), device=self.setup.device,
-                                   compute_type=self.setup.compute_type,
-                                   cpu_threads=self.setup.cpu_threads)
+        self._model = WhisperModel(str(self.model_dir), device=self.settings.device,
+                                   compute_type=self.settings.compute_type,
+                                   cpu_threads=self.settings.cpu_threads)
 
     def describe(self) -> str:
-        return f"{self.setup.device}, {self.setup.compute_type}"
+        return f"{self.settings.device}, {self.settings.compute_type}"
 
     def decode(self, audio: bytes) -> Any:
         from faster_whisper import decode_audio
@@ -66,7 +66,7 @@ class FasterWhisperRecogniser(Recogniser):
             raise RequestError(f"the file is not audio this server can decode: {exc}") from None
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
-        options: dict[str, Any] = {"beam_size": self.setup.beam_size,
+        options: dict[str, Any] = {"beam_size": self.settings.beam_size,
                                    "word_timestamps": request.word_timestamps,
                                    "language": request.language,
                                    "initial_prompt": request.initial_prompt,

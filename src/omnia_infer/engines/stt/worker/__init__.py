@@ -1,6 +1,6 @@
 """What every speech recogniser runs.
 
-    front.py            TranscriptionFront: ``POST /v1/audio/transcriptions``, ``.../score`` and
+    api.py            TranscriptionApi: ``POST /v1/audio/transcriptions``, ``.../score`` and
                         ``.../stream``
     transcription.py    Transcriber: a request's form, checked; the recogniser asked; its reply
     transcript_rows.py  TranscriptRows, RecognisedSegment, RecognisedWord, RecognisedInfo: segments

@@ -22,7 +22,7 @@ SMALL = 40
 #: ``__main__.py`` are never candidates).
 EXEMPT = {
     "engines/*/backends/*/*.py": "a part of one engine, at its fixed place",
-    "engines/*/worker/front.py": "a kind's HTTP side, at its fixed place",
+    "engines/*/worker/api.py": "a kind's HTTP side, at its fixed place",
     "engines/*/backends/*/worker/pins.py": "a worker's pins, generated from the manifest (D39)",
 }
 

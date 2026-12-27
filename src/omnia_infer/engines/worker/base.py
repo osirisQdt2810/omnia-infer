@@ -1,9 +1,10 @@
 """``EngineWorker``: an engine's half that runs inside its own environment: one model, loaded once
-(``NoSetup``: for one that is told nothing beside its model).
+(``NoSettings``: for one that needs to know nothing else).
 
-A kind adds what its models do (``VoiceDetector.listen``) and the HTTP front that speaks for them;
-an engine implements that. The command line, the load, ``/health``, the idle exit and the reply to
-a bad request are :mod:`~omnia_infer.engines.worker.run`'s, once for all of them.
+A kind adds what its models do (``VoiceDetector.listen``) and the routes that ask for it
+(``VoiceActivityApi``); an engine does what they ask. The command line, the load, ``/health``, the
+idle exit and the reply to a bad request are :mod:`~omnia_infer.engines.worker.run`'s, once for all
+of them.
 """
 
 from __future__ import annotations
@@ -13,26 +14,26 @@ import dataclasses
 from pathlib import Path
 from typing import Any, ClassVar
 
-from omnia_infer.engines.worker.server import Front
+from omnia_infer.engines.worker.server import WorkerApi
 
 
 @dataclasses.dataclass(frozen=True)
-class NoSetup:
-    """For a worker that is told nothing more."""
+class NoSettings:
+    """For a worker that needs to know nothing but its model."""
 
 
 class EngineWorker(abc.ABC):
-    #: What the gateway's half tells it: the engine's ``Options``, or a dataclass beside this
-    #: class that extends them with what the gateway fills in (``worker_facts``).
-    Setup: ClassVar[type] = NoSetup
+    #: What it is started with: the engine's ``Options``, or a dataclass beside this class that
+    #: extends them with what the gateway's half fills in (``worker_settings``).
+    Settings: ClassVar[type] = NoSettings
     #: What a shared machine's process list shows in place of the command line.
     title: ClassVar[str] = "omnia-infer"
 
-    def __init__(self, model_id: str, model_dir: Path, setup: Any = None) -> None:
+    def __init__(self, model_id: str, model_dir: Path, settings: Any = None) -> None:
         self.model_id = model_id
         #: The model's weights folder.
         self.model_dir = model_dir
-        self.setup = setup if setup is not None else self.Setup()
+        self.settings = settings if settings is not None else self.Settings()
 
     @property
     @abc.abstractmethod
@@ -44,7 +45,7 @@ class EngineWorker(abc.ABC):
         """Load the model and warm it up, once, off the serving thread."""
 
     @abc.abstractmethod
-    def front(self) -> Front:
+    def api(self) -> WorkerApi:
         """The routes this process answers: its kind's, never an engine's own."""
 
     def describe(self) -> str:

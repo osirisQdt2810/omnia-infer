@@ -33,7 +33,7 @@ from omnia_infer.core.devices import Device
 from omnia_infer.engines.base import WorkerEngine
 from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.run import read_setup
+from omnia_infer.engines.worker.run import read_settings
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.install.env.worker_package import WorkerPackage
 from tests.architecture.source_tree import SOURCE, SourceTree, stdlib, synthetic_tree
@@ -171,29 +171,30 @@ def _launches(name: str, engine: type):
                 yield model, device, engine().launch(model, device, _ENV, 9000)
 
 
-def misinformed(engine: type, setup: type, launches) -> list[str]:
-    """What is wrong with what a worker is told. Its ``Setup`` is its engine's ``Options``, or
-    extends them by what ``worker_facts`` fills in: a fact is no option, so nobody can configure
-    it. ``model``, a folder of the gateway's machine, is not told: ``--model-dir`` says it, which
-    another machine can translate."""
-    options, whole = _fields(engine.Options), _fields(setup)
-    if options and not issubclass(setup, engine.Options):
-        return [f"{setup.__name__} does not extend {engine.Options.__name__}"]
+def misinformed(engine: type, settings: type, launches) -> list[str]:
+    """What is wrong with what a worker is started with. Its ``Settings`` is its engine's
+    ``Options``, or extends them by what ``worker_settings`` adds: that is no option, so nobody
+    can configure it. ``model``, a folder of the gateway's machine, is not told: ``--model-dir``
+    says it, which another machine can translate."""
+    options, whole = _fields(engine.Options), _fields(settings)
+    if options and not issubclass(settings, engine.Options):
+        return [f"{settings.__name__} does not extend {engine.Options.__name__}"]
     bad = []
     for model, device, launch in launches:
-        facts = engine().worker_facts(model, device).keys()
+        given = engine().worker_settings(model, device)
         said = dict(zip(launch.argv[4::2], launch.argv[5::2], strict=True))
-        told = json.loads(said.get("--setup", "{}"))
-        bad += [f"nobody fills in {name}" for name in whole.keys() - options.keys() - facts]
-        bad += [f"{name} is told and not in the setup" for name in told.keys() - whole.keys()]
+        told = json.loads(said.get("--settings", "{}"))
+        bad += [f"nobody fills in {name}" for name in whole.keys() - options.keys() - given.keys()]
+        bad += [f"{name} is told and not in the settings" for name in told.keys() - whole.keys()]
         if "/here" in json.dumps(told):
             bad.append(f"a path of this machine is told: {told}")
         if not Path(said["--model-dir"]).is_relative_to(_ENV.model_cache):
             bad.append(f"--model-dir {said['--model-dir']}")
         if not bad:
             configured = engine().check_options(model)
-            arrived = read_setup(type("Worker", (EngineWorker,), {"Setup": setup}), told, Path())
-            bad += [f"{name} is lost" for name in options.keys() - facts - {"model"}
+            arrived = read_settings(type("Worker", (EngineWorker,), {"Settings": settings}), told,
+                                    Path())
+            bad += [f"{name} is lost" for name in options.keys() - told.keys() - {"model"}
                     if getattr(arrived, name) != getattr(configured, name)]
     return sorted(set(bad))
 
@@ -201,7 +202,7 @@ def misinformed(engine: type, setup: type, launches) -> list[str]:
 @pytest.mark.parametrize("name", sorted(_with_a_worker()))
 def test_a_worker_is_told_the_options_and_what_only_the_gateway_knows(name):
     engine = _with_a_worker()[name]
-    assert misinformed(engine, _worker_of(engine).Setup, _launches(name, engine)) == []
+    assert misinformed(engine, _worker_of(engine).Settings, _launches(name, engine)) == []
 
 
 @dataclasses.dataclass(frozen=True)
@@ -211,37 +212,38 @@ class _SayOptions:
 
 
 @dataclasses.dataclass(frozen=True)
-class _SaySetup(_SayOptions):
+class _SaySettings(_SayOptions):
     device: str = "cpu"
 
 
 class _Say(WorkerEngine):
     kind, worker, Options = Kind.TTS, "Say", _SayOptions
 
-    def worker_facts(self, model, device):
-        return {"device": device.backend}
+    def worker_settings(self, model, device):
+        return {**super().worker_settings(model, device), "device": device.backend}
 
 
 class _SayTheFolder(_Say):
-    def worker_facts(self, model, device):
-        return {"device": self.check_options(model).model}
+    def worker_settings(self, model, device):
+        return {**super().worker_settings(model, device), "device": self.check_options(model).model}
 
 
 class _SayNothing(_Say):
-    worker_facts = WorkerEngine.worker_facts
+    worker_settings = WorkerEngine.worker_settings
 
 
-@pytest.mark.parametrize("engine, setup, why", [
-    (_Say, _SaySetup, []), (_Say, EngineWorker.Setup, ["NoSetup does not extend _SayOptions"]),
-    (_Say, _SayOptions, ["device is told and not in the setup"]),
-    (_SayNothing, _SaySetup, ["nobody fills in device"]),
-    (_SayTheFolder, _SaySetup, ["a path of this machine is told: {'device': '/here/x', "
-                                "'voice': 'low'}"])])
-def test_a_worker_told_too_little_or_too_much_is_reported(engine, setup, why):
+@pytest.mark.parametrize("engine, settings, why", [
+    (_Say, _SaySettings, []),
+    (_Say, EngineWorker.Settings, ["NoSettings does not extend _SayOptions"]),
+    (_Say, _SayOptions, ["device is told and not in the settings"]),
+    (_SayNothing, _SaySettings, ["nobody fills in device"]),
+    (_SayTheFolder, _SaySettings, ["a path of this machine is told: {'device': '/here/x', "
+                                   "'voice': 'low'}"])])
+def test_a_worker_told_too_little_or_too_much_is_reported(engine, settings, why):
     model = ServedModel(id="say", kind="tts", mode="cpu", options={"model": "/here/x",
                                                                     "voice": "low"})
     launch = engine().launch(model, _DEVICES[0], _ENV, 9000)
-    assert misinformed(engine, setup, [(model, _DEVICES[0], launch)]) == why
+    assert misinformed(engine, settings, [(model, _DEVICES[0], launch)]) == why
 
 
 # --- W5 ----------------------------------------------------------------------------------------

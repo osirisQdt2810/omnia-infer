@@ -1,4 +1,4 @@
-"""The front every synthesizer has: a request reaches the engine as it was asked."""
+"""The api every synthesizer has: a request reaches the engine as it was asked."""
 
 from __future__ import annotations
 
@@ -29,18 +29,18 @@ class Echo(Synthesizer):
         return b"\0\0" * 160
 
 
-def _speech(front, **request):
-    return front.handle("POST", "/v1/audio/speech", {}, json.dumps(request).encode())
+def _speech(api, **request):
+    return api.handle("POST", "/v1/audio/speech", {}, json.dumps(request).encode())
 
 
 def test_a_request_reaches_the_engine_and_comes_back_as_audio():
     echo = Echo("m", Path("."))
-    status, audio, kind = _speech(echo.front(), input="hello", voice="a", speed=9,
+    status, audio, kind = _speech(echo.api(), input="hello", voice="a", speed=9,
                                   response_format="wav")
     assert (status, kind) == (200, "audio/wav") and echo.asked == ("hello", "a", 2.0)
     assert int.from_bytes(audio[24:28], "little") == 16000
     with pytest.raises(RequestError, match="non-empty"):
-        _speech(echo.front(), input=" ")
+        _speech(echo.api(), input=" ")
 
 
 @pytest.mark.parametrize("name", SPEECH)

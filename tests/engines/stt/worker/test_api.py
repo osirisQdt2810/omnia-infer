@@ -1,4 +1,4 @@
-"""``TranscriptionFront``: which question each of the three routes asks, and in what form its answer
+"""``TranscriptionApi``: which question each of the three routes asks, and in what form its answer
 comes back."""
 
 from __future__ import annotations
@@ -21,39 +21,39 @@ class Scorer(FakeRecogniser):
         return Scores("en", tuple(CandidateScore(c, -1.0, 1) for c in request.candidates))
 
 
-def _ask(front, route, file=b"\0\0", **fields):
+def _ask(api, route, file=b"\0\0", **fields):
     request = httpx.Request("POST", "http://x/", data=fields,
                             files={"file": ("a.wav", file, "audio/wav")})
-    return front.handle("POST", f"/v1/audio/{route}",
+    return api.handle("POST", f"/v1/audio/{route}",
                         {"content-type": request.headers["content-type"]}, request.read())
 
 
 def test_a_recording_is_transcribed():
-    front = FakeRecogniser().front()
-    status, payload, kind = _ask(front, "transcriptions", language="en")
+    api = FakeRecogniser().api()
+    status, payload, kind = _ask(api, "transcriptions", language="en")
     assert (status, kind, json.loads(payload)["text"]) == (200, "application/json", "Hello.")
-    assert _ask(front, "transcriptions", response_format="text") == (
+    assert _ask(api, "transcriptions", response_format="text") == (
         200, b"Hello.", "text/plain; charset=utf-8")
 
 
 def test_candidates_are_scored():
-    status, payload, kind = _ask(Scorer().front(), "score", candidates=["pounce", "pounds"])
+    status, payload, kind = _ask(Scorer().api(), "score", candidates=["pounce", "pounds"])
     assert (status, kind) == (200, "application/json")
     assert [row["text"] for row in json.loads(payload)["scores"]] == ["pounce", "pounds"]
 
 
 def test_a_live_call_goes_to_the_open_streams():
     pytest.importorskip("numpy")
-    front = FakeRecogniser(streaming="redecode").front()
-    opened = json.loads(_ask(front, "stream", op="open", session="s1")[1])
+    api = FakeRecogniser(streaming="redecode").api()
+    opened = json.loads(_ask(api, "stream", op="open", session="s1")[1])
     assert opened == {"session": "s1", "streamer": "RedecodeStreamer", "audio_seconds": 0.0}
-    assert front.sessions.open_count == 1 and front.sessions.choice == "redecode"
-    assert front.sessions.decoding is front.transcriber.lock
+    assert api.sessions.open_count == 1 and api.sessions.choice == "redecode"
+    assert api.sessions.decoding is api.transcriber.lock
 
 
 def test_another_route_and_a_body_that_is_no_form_are_refused():
-    front = FakeRecogniser().front()
+    api = FakeRecogniser().api()
     with pytest.raises(RequestError, match="no route"):
-        _ask(front, "speech")
+        _ask(api, "speech")
     with pytest.raises(RequestError, match="multipart/form-data"):
-        front.handle("POST", "/v1/audio/transcriptions", {}, b"RIFF")
+        api.handle("POST", "/v1/audio/transcriptions", {}, b"RIFF")

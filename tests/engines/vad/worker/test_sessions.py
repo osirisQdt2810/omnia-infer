@@ -51,7 +51,7 @@ def test_a_device_s_rate_is_resampled(detector):
 
 def test_it_follows_so_many_recordings_and_no_more(detector):
     sessions = ActivitySessions(detector)
-    for n in range(sessions.most):
+    for n in range(sessions.max_open):
         _call(sessions, "open", f"s{n}")
     with pytest.raises(RequestError, match="this model already follows 32 recordings"):
         _call(sessions, "open", "more")

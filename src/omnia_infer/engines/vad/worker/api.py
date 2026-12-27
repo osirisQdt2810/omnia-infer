@@ -1,4 +1,5 @@
-"""``ActivityFront``: ``POST /v1/audio/activity``, one multipart call per chunk of a recording."""
+"""``VoiceActivityApi``: ``POST /v1/audio/activity``, one multipart call per chunk of a
+recording."""
 
 from __future__ import annotations
 
@@ -6,10 +7,10 @@ from typing import Mapping
 
 from omnia_infer.engines.vad.worker.base import VoiceDetector
 from omnia_infer.engines.vad.worker.sessions import ActivitySessions
-from omnia_infer.engines.worker.server import Front, Reply, as_json
+from omnia_infer.engines.worker.server import Reply, WorkerApi, as_json
 
 
-class ActivityFront(Front):
+class VoiceActivityApi(WorkerApi):
     def __init__(self, worker: VoiceDetector) -> None:
         super().__init__(worker)
         self.sessions = ActivitySessions(worker)

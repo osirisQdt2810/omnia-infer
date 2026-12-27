@@ -9,12 +9,12 @@ import pytest
 
 from omnia_infer.engines.ocr.backends.rapidocr.worker.apple.reader import AppleVisionReader
 from omnia_infer.engines.ocr.backends.rapidocr.worker.ppocr.reader import RapidOcrReader
-from omnia_infer.engines.ocr.backends.rapidocr.worker.reader import MachineReader, ReaderSetup
+from omnia_infer.engines.ocr.backends.rapidocr.worker.reader import MachineReader, ReaderSettings
 
 
 def _made(monkeypatch, choice: str, native_runs: bool) -> MachineReader:
     monkeypatch.setattr(AppleVisionReader, "available", staticmethod(lambda: native_runs))
-    return MachineReader("pp-ocrv6-small", Path("/w"), ReaderSetup(choice))
+    return MachineReader("pp-ocrv6-small", Path("/w"), ReaderSettings(choice))
 
 
 @pytest.mark.parametrize("choice, native_runs, expected", [

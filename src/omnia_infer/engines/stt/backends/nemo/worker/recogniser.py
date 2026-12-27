@@ -1,6 +1,6 @@
 """``NemoRecogniser``: NVIDIA's NeMo speech models on a CUDA GPU (1.5, D50): a cache-aware streaming
-FastConformer transducer (Nemotron Speech Streaming), whole files and live. ``NemoSetup``: what it
-is told. torch and nemo are imported inside the methods only.
+FastConformer transducer (Nemotron Speech Streaming), whole files and live. ``NemoSettings``: what
+it is started with. torch and nemo are imported inside the methods only.
 
 The weights are one ``.nemo`` archive in the model's folder, restored on the GPU (never a download:
 the gateway fetched it). A whole file is decoded in one pass with the widest attention the model was
@@ -18,7 +18,7 @@ from typing import Any, ClassVar, Mapping, Optional
 from omnia_infer.engines.stt.backends.nemo.options import NemoOptions
 from omnia_infer.engines.stt.backends.nemo.worker.streamer import NemoCacheAwareStreamer
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
-from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSetup
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSettings
 from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
@@ -28,14 +28,14 @@ from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
 
 
 @dataclasses.dataclass(frozen=True)
-class NemoSetup(SpeechSetup, NemoOptions):
+class NemoSettings(SpeechSettings, NemoOptions):
     #: The attention window a live utterance is decoded with, in encoded frames, left and right (the
     #: catalog says it for a model trained with another). Right 1 is chunks of 160 ms.
     stream_context: tuple[int, int] = (70, 1)
 
 
 class NemoRecogniser(Recogniser):
-    Setup = NemoSetup
+    Settings = NemoSettings
     #: D50's bench: Nemotron's cache-aware decoding is 35 ms a 160 ms chunk on an A5000 at
     #: 0.9 % WER, against a whole pass per feed: native it is.
     auto_streamer: ClassVar[str] = "native"
@@ -94,7 +94,7 @@ class NemoRecogniser(Recogniser):
         import torch
 
         peak = int(torch.cuda.max_memory_allocated() // (1024 * 1024)) if self.loaded else 0
-        return f"cuda, peak {peak} MiB, live window {list(self.setup.stream_context)}"
+        return f"cuda, peak {peak} MiB, live window {list(self.settings.stream_context)}"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         """The whole clip in one pass, at the model's widest attention window."""
@@ -115,7 +115,7 @@ class NemoRecogniser(Recogniser):
         return Recognition(segments, RecognisedInfo(request.language or "", seconds))
 
     def native_streamer(self, language: Optional[str] = None) -> NemoCacheAwareStreamer:
-        return NemoCacheAwareStreamer(self, tuple(self.setup.stream_context))
+        return NemoCacheAwareStreamer(self, tuple(self.settings.stream_context))
 
     @staticmethod
     def segment(text: str, hypothesis: Any, seconds: float) -> RecognisedSegment:

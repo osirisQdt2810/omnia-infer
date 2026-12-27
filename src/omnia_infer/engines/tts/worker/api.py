@@ -1,4 +1,4 @@
-"""``SpeechFront``: ``POST /v1/audio/speech`` and ``GET /v1/audio/voices``, the same for every
+"""``SpeechApi``: ``POST /v1/audio/speech`` and ``GET /v1/audio/voices``, the same for every
 synthesizer."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ from typing import Mapping
 
 from omnia_infer.engines.tts.worker.base import Synthesizer
 from omnia_infer.engines.tts.worker.encoder import AudioEncoder
-from omnia_infer.engines.worker.server import Front, Reply, RequestError, as_json
+from omnia_infer.engines.worker.server import Reply, RequestError, WorkerApi, as_json
 
 #: The pace range every synthesizer clamps to, rather than refusing (Omnia's own ``tts.speed``).
 MIN_SPEED, MAX_SPEED = 0.5, 2.0
@@ -15,7 +15,7 @@ CONTENT_TYPES = {"mp3": "audio/mpeg", "wav": "audio/wav", "opus": "audio/opus",
                  "flac": "audio/flac", "pcm": "audio/pcm"}
 
 
-class SpeechFront(Front):
+class SpeechApi(WorkerApi):
     worker: Synthesizer
 
     def routes(self):

@@ -1,5 +1,5 @@
-"""diffusers inside its environment: ``painter.py`` (DiffusersPainter)."""
+"""diffusers inside its environment: ``generator.py`` (DiffusersGenerator)."""
 
-from omnia_infer.engines.image.backends.diffusers.worker.painter import DiffusersPainter
+from omnia_infer.engines.image.backends.diffusers.worker.generator import DiffusersGenerator
 
-__all__ = ["DiffusersPainter"]
+__all__ = ["DiffusersGenerator"]

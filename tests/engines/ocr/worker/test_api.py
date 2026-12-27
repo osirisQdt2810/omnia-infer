@@ -1,4 +1,4 @@
-"""``OcrFront``: ``POST /v1/ocr``, the same for every engine that reads pages."""
+"""``OcrApi``: ``POST /v1/ocr``, the same for every engine that reads pages."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ def _ask(reader, headers=None, body=b"", path="/v1/ocr", **fields):
         content_type, body = MultipartForm({k: [str(v)] for k, v in fields.items()},
                                            {"file": b"%PDF-1.7"}).encode()
         headers = {"content-type": content_type}
-    return reader.front().handle("POST", path, headers, body)
+    return reader.api().handle("POST", path, headers, body)
 
 
 def test_a_page_is_read(opened, fake_reader):

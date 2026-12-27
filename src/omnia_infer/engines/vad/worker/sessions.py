@@ -32,8 +32,8 @@ class _Listen(LiveSession):
 
 
 class ActivitySessions(LiveSessions[_Listen]):
-    noun, most = "listen", 32
-    full = f"this model already follows {most} recordings"
+    noun, max_open = "listen", 32
+    when_full = f"this model already follows {max_open} recordings"
     #: As long as a recording may last: a client that says nothing for a while (a muted
     #: microphone) has not gone, and an idle listen is a few kilobytes.
     idle_seconds: ClassVar[float] = 600.0

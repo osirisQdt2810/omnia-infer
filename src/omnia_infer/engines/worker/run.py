@@ -21,12 +21,12 @@ def worker_class(path: str) -> type[EngineWorker]:
     return getattr(importlib.import_module(module), name)
 
 
-def read_setup(cls: type[EngineWorker], told: Mapping[str, Any], model_dir: Path) -> Any:
-    """``told`` as ``cls``'s ``Setup``. An option ``model`` names the weights; no path is told, so
-    here it is the folder they are in."""
-    if any(field.name == "model" for field in dataclasses.fields(cls.Setup)):
+def read_settings(cls: type[EngineWorker], told: Mapping[str, Any], model_dir: Path) -> Any:
+    """``told`` as ``cls``'s ``Settings``. An option ``model`` names the weights; no path is told,
+    so here it is the folder they are in."""
+    if any(field.name == "model" for field in dataclasses.fields(cls.Settings)):
         told = {**told, "model": str(model_dir)}
-    return cls.Setup(**told)
+    return cls.Settings(**told)
 
 
 def load_in_background(worker: EngineWorker,
@@ -53,11 +53,11 @@ def main(argv: Optional[list[str]] = None) -> None:
     parser.add_argument("worker", type=worker_class, metavar="module:Class")
     parser.add_argument("--model-id", required=True)
     parser.add_argument("--model-dir", type=Path, required=True)
-    parser.add_argument("--setup", type=json.loads, default={}, metavar="JSON")
+    parser.add_argument("--settings", type=json.loads, default={}, metavar="JSON")
     given = parser.parse_args(argv)
     cls: type[EngineWorker] = given.worker
     retitle(cls.title)
     worker = cls(given.model_id, given.model_dir,
-                 read_setup(cls, given.setup, given.model_dir))
+                 read_settings(cls, given.settings, given.model_dir))
     load_in_background(worker)
-    WorkerServer(worker.front(), WorkerArgs.from_namespace(given)).serve_forever()
+    WorkerServer(worker.api(), WorkerArgs.from_namespace(given)).serve_forever()

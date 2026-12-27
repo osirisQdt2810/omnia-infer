@@ -34,27 +34,27 @@ ENGINE = textwrap.dedent('''
                 raise ValueError("no model to serve")
 
     @dataclasses.dataclass(frozen=True)
-    class Setup(Options):
+    class Settings(Options):
         device: str = "cpu"
 
     class Echo(EngineWorker):
-        Setup = Setup
+        Settings = Settings
         loaded = False
 
         def load(self):
-            if self.setup.voice == "missing":
+            if self.settings.voice == "missing":
                 raise FileNotFoundError("no such voice")
             while not (self.model_dir / "go").exists():
                 time.sleep(0.01)
             self.loaded = True
 
         def describe(self):
-            return f"on {self.setup.device}"
+            return f"on {self.settings.device}"
 
-        def front(self):
-            return Front(self)
+        def api(self):
+            return WorkerApi(self)
 
-    class Front:
+    class WorkerApi:
         def __init__(self, worker):
             self.worker = worker
 
@@ -62,7 +62,7 @@ ENGINE = textwrap.dedent('''
             return self.worker.loaded
 
         def handle(self, method, path, headers, body):
-            told = {"id": self.worker.model_id, **dataclasses.asdict(self.worker.setup)}
+            told = {"id": self.worker.model_id, **dataclasses.asdict(self.worker.settings)}
             return 200, json.dumps(told).encode(), "application/json"
 ''')
 
@@ -99,7 +99,7 @@ class _Process:
 
 
 def test_it_answers_while_the_model_loads_and_is_told_what_the_command_line_says(tmp_path):
-    engine = _Process(tmp_path, "--setup", '{"pace": 3, "device": "cuda"}')
+    engine = _Process(tmp_path, "--settings", '{"pace": 3, "device": "cuda"}')
     try:
         assert engine.get("/health")[0] == 503
         (tmp_path / "go").touch()
@@ -113,14 +113,14 @@ def test_it_answers_while_the_model_loads_and_is_told_what_the_command_line_says
 
 
 def test_a_model_that_cannot_load_says_why_and_ends_the_process(tmp_path):
-    engine = _Process(tmp_path, "--setup", '{"voice": "missing"}')
+    engine = _Process(tmp_path, "--settings", '{"voice": "missing"}')
     log = engine.process.communicate(timeout=60)[0]
     assert engine.process.returncode == 1
     assert "[m] could not load: FileNotFoundError: no such voice" in log
 
 
-@pytest.mark.parametrize("told, why", [('{"tempo": 3}', "tempo"), ("{nope", "--setup")])
+@pytest.mark.parametrize("told, why", [('{"tempo": 3}', "tempo"), ("{nope", "--settings")])
 def test_what_its_setup_does_not_hold_stops_it_at_once(tmp_path, told, why):
-    engine = _Process(tmp_path, "--setup", told)
+    engine = _Process(tmp_path, "--settings", told)
     log = engine.process.communicate(timeout=60)[0]
     assert engine.process.returncode not in (0, None) and why in log

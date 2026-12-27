@@ -1,4 +1,4 @@
-"""Each speech engine's own class behind the front all of them have: what a request asks reaches the
+"""Each speech engine's own class behind the api all of them have: what a request asks reaches the
 package that speaks, and its samples come back. The packages are stood in for at their border."""
 
 from __future__ import annotations
@@ -102,8 +102,8 @@ def test_every_speech_engine_is_here():
 
 
 @pytest.fixture
-def front(request, tmp_path, monkeypatch):
-    """``(front, what its package was asked)`` of one engine, loaded."""
+def api(request, tmp_path, monkeypatch):
+    """``(api, what its package was asked)`` of one engine, loaded."""
     stand_in, model_id, *_ = PACKAGES[request.param]
     said: list = []
 
@@ -116,19 +116,19 @@ def front(request, tmp_path, monkeypatch):
     monkeypatch.setattr(PinnedFiles, "verify", lambda files, pins: None)
     monkeypatch.setattr(KokoroSynthesizer, "shorten_espeak_data", staticmethod(lambda: None))
     worker = worker_class(ENGINES.get(request.param).worker_path())(model_id, tmp_path)
-    assert not worker.front().ready()
+    assert not worker.api().ready()
     worker.load()
-    assert worker.front().ready()
-    return worker.front(), said
+    assert worker.api().ready()
+    return worker.api(), said
 
 
-def _ask(front, **asked) -> tuple[int, bytes, str]:
-    return front.handle("POST", "/v1/audio/speech", {}, json.dumps(asked).encode())
+def _ask(api, **asked) -> tuple[int, bytes, str]:
+    return api.handle("POST", "/v1/audio/speech", {}, json.dumps(asked).encode())
 
 
-@pytest.mark.parametrize("front, name", [(n, n) for n in PACKAGES], indirect=["front"])
-def test_a_request_reaches_the_engine_s_own_package_and_comes_back_as_sound(front, name):
-    speaking, said = front
+@pytest.mark.parametrize("api, name", [(n, n) for n in PACKAGES], indirect=["api"])
+def test_a_request_reaches_the_engine_s_own_package_and_comes_back_as_sound(api, name):
+    speaking, said = api
     _, _, voice, heard, rate = PACKAGES[name]
 
     status, sound, kind = _ask(speaking, input="Hello", response_format="wav")
@@ -142,7 +142,7 @@ def test_a_request_reaches_the_engine_s_own_package_and_comes_back_as_sound(fron
     assert said == heard
 
 
-@pytest.mark.parametrize("front", ["kokoro"], indirect=True)
-def test_a_voice_the_model_does_not_have_is_refused(front):
+@pytest.mark.parametrize("api", ["kokoro"], indirect=True)
+def test_a_voice_the_model_does_not_have_is_refused(api):
     with pytest.raises(RequestError, match="unknown Kokoro voice 'nobody'"):
-        _ask(front[0], input="Hello", voice="nobody")
+        _ask(api[0], input="Hello", voice="nobody")

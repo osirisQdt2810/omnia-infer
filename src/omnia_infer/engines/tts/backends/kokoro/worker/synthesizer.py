@@ -32,11 +32,11 @@ def resolve_device(requested: str, *, cuda: bool, mps: bool) -> str:
 class KokoroSynthesizer(Synthesizer):
     """One Kokoro model, loaded once; ``speak`` returns raw 16-bit PCM samples."""
 
-    Setup: ClassVar[type] = KokoroOptions
+    Settings: ClassVar[type] = KokoroOptions
     voices = tuple(sorted(VOICE_FILES))
 
-    def __init__(self, model_id: str, model_dir: Path, setup: Any = None) -> None:
-        super().__init__(model_id, model_dir, setup)
+    def __init__(self, model_id: str, model_dir: Path, settings: Any = None) -> None:
+        super().__init__(model_id, model_dir, settings)
         self._models: dict[str, Any] = {}       # device -> KModel
         self._pipelines: dict[str, Any] = {}     # lang_code -> KPipeline (no model)
         self._lock = threading.Lock()
@@ -58,7 +58,7 @@ class KokoroSynthesizer(Synthesizer):
         self._ready = True
 
     def speak(self, text: str, voice: str, *, speed: float) -> bytes:
-        voice = voice or self.setup.voice
+        voice = voice or self.settings.voice
         if voice not in VOICE_FILES:
             raise RequestError(f"unknown Kokoro voice {voice!r}")
         from omnia_infer.engines.worker.assets.pinned_files import PinnedFiles
@@ -67,7 +67,7 @@ class KokoroSynthesizer(Synthesizer):
         PinnedFiles(self.model_dir / "voices").verify({f"{voice}.pt": VOICE_FILES[voice]})
         with self._lock:
             pcm = self._infer(text, str(voice_path),
-                              self.setup.lang_code or voice[:1], speed, "auto")
+                              self.settings.lang_code or voice[:1], speed, "auto")
         if not pcm:
             raise RequestError("nothing to speak in this text")
         return pcm

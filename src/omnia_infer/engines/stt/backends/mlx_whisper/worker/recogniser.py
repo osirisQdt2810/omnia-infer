@@ -1,6 +1,6 @@
 """``MlxRecogniser``: Whisper on Apple silicon's GPU, through mlx-whisper on Metal (0.20).
-``MlxWhisperSetup``: what it is told. mlx, numpy and mlx_whisper are imported inside the methods
-only: they exist in this engine's env.
+``MlxWhisperSettings``: what it is started with. mlx, numpy and mlx_whisper are imported inside the
+methods only: they exist in this engine's env.
 
 mlx-whisper decodes greedily and has no voice-activity detection: ``RecognitionRequest.vad`` is
 ignored, the previous window never conditions the next (``condition_on_previous_text=False``),
@@ -21,7 +21,7 @@ from typing import Any
 
 from omnia_infer.engines.stt.backends.mlx_whisper.options import MlxWhisperOptions
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE
-from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, Scores, SpeechSetup
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, Scores, SpeechSettings
 from omnia_infer.engines.stt.worker.transcript_rows import RecognisedInfo, RecognisedSegment
 from omnia_infer.engines.stt.worker.transcription import (
     CandidateScore,
@@ -34,12 +34,12 @@ HALLUCINATION_SILENCE_SECONDS = 2.0
 
 
 @dataclasses.dataclass(frozen=True)
-class MlxWhisperSetup(SpeechSetup, MlxWhisperOptions):
+class MlxWhisperSettings(SpeechSettings, MlxWhisperOptions):
     """Its options, and what every recogniser is told."""
 
 
 class MlxRecogniser(Recogniser):
-    Setup = MlxWhisperSetup
+    Settings = MlxWhisperSettings
     accepts_prompt = True
     scores = True
     _loaded = False
@@ -57,7 +57,7 @@ class MlxRecogniser(Recogniser):
         import mlx_whisper
         import numpy
 
-        mx.set_cache_limit(self.setup.cache_limit_mib * 1024 * 1024)
+        mx.set_cache_limit(self.settings.cache_limit_mib * 1024 * 1024)
         silence = numpy.zeros(SAMPLE_RATE, dtype=numpy.float32)
         mlx_whisper.transcribe(silence, **self.kwargs(RecognitionRequest(
             language=None, initial_prompt=None, word_timestamps=True, temperature=None,

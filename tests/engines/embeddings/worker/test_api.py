@@ -26,7 +26,7 @@ class Lengths(Embedder):
 
 def _ask(body, path="/v1/embeddings"):
     sent = body if isinstance(body, bytes) else json.dumps(body).encode()
-    return Lengths("m", Path(".")).front().handle("POST", path, {}, sent)
+    return Lengths("m", Path(".")).api().handle("POST", path, {}, sent)
 
 
 def test_every_text_gets_its_vector_in_the_order_sent():

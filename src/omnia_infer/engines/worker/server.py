@@ -2,10 +2,10 @@
 
     WorkerArgs     the host/port/idle-exit flags every worker takes
     RequestError   a request a worker refuses (bad input); answered 400 with the message
-    Front          one kind's routes: what each asks of the worker, and its reply
+    WorkerApi      one kind's routes: what each asks of the worker, and its reply
     Activity       when the worker last finished a request (idle exit)
-    WorkerServer   ``/health``, a :class:`Front`'s routes once the model has loaded, idle exit,
-                   exit with its parent (POSIX)
+    WorkerServer   ``/health``, a :class:`WorkerApi`'s routes once the model has loaded, idle
+                   exit, exit with its parent (POSIX)
     retitle()      a neutral process title on a shared box (``setproctitle``, where installed)
 
 ENGINE-SIDE code runs inside an engine's own venv, which has none of the gateway's own
@@ -71,7 +71,7 @@ class RequestError(ValueError):
 Reply = tuple[int, bytes, str]
 
 
-class Front(abc.ABC):
+class WorkerApi(abc.ABC):
     """One kind's HTTP side over its worker: a table of its routes, and a method for each. A
     method refuses a request with :class:`RequestError`; anything else it raises is a 500."""
 
@@ -149,7 +149,7 @@ class Activity:
             return 0.0 if self._busy else self._clock() - self._last
 
 
-def _make_handler(front: Front, activity: Activity) -> type[BaseHTTPRequestHandler]:
+def _make_handler(api: WorkerApi, activity: Activity) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         #: A client that stalls mid-body must not wedge the worker (and pin the idle timer at
         #: zero) forever.
@@ -157,7 +157,7 @@ def _make_handler(front: Front, activity: Activity) -> type[BaseHTTPRequestHandl
 
         def _reply(self, method: str) -> None:
             if self.path.rstrip("/") == "/health":
-                self._send(*(as_json({"ok": True}) if front.ready() else self._loading()))
+                self._send(*(as_json({"ok": True}) if api.ready() else self._loading()))
                 return
             length = self._content_length()
             if length is None:
@@ -169,10 +169,10 @@ def _make_handler(front: Front, activity: Activity) -> type[BaseHTTPRequestHandl
             self._send(*reply)
 
         def _answer(self, method: str, body: bytes) -> Reply:
-            if not front.ready():
+            if not api.ready():
                 return self._loading()
             try:
-                return front.handle(method, self.path.split("?", 1)[0], dict(self.headers), body)
+                return api.handle(method, self.path.split("?", 1)[0], dict(self.headers), body)
             except RequestError as exc:
                 return _refusal(400, str(exc))
             except Exception as exc:  # noqa: BLE001 - boundary: one clear message, no trace
@@ -245,11 +245,11 @@ def exit_when_idle(activity: Activity, seconds: float,
 
 
 class WorkerServer:
-    """Serves ``front`` until its parent is gone (POSIX; on Windows the parent's job object ends
+    """Serves ``api`` until its parent is gone (POSIX; on Windows the parent's job object ends
     it), the idle timeout passes, or the process is killed."""
 
-    def __init__(self, front: Front, args: WorkerArgs) -> None:
-        self.front = front
+    def __init__(self, api: WorkerApi, args: WorkerArgs) -> None:
+        self.api = api
         self.args = args
         self.activity = Activity()
 
@@ -259,7 +259,7 @@ class WorkerServer:
         if self.args.idle_exit_seconds > 0:
             exit_when_idle(self.activity, self.args.idle_exit_seconds)
         server = ThreadingHTTPServer((self.args.host, self.args.port),
-                                     _make_handler(self.front, self.activity))
+                                     _make_handler(self.api, self.activity))
         try:
             server.serve_forever()
         finally:

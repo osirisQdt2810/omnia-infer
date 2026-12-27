@@ -22,8 +22,8 @@ class Tally(LiveSession):
 
 
 class Tallies(LiveSessions[Tally]):
-    noun, most, steps, idle_seconds = "tally", 3, ("feed", "finish"), 60.0
-    full = f"no more than {most}"
+    noun, max_open, steps, idle_seconds = "tally", 3, ("feed", "finish"), 60.0
+    when_full = f"no more than {max_open}"
 
     def __init__(self) -> None:
         self.now = 0.0

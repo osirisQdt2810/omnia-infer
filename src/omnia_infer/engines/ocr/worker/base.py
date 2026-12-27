@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from omnia_infer.engines.ocr.worker.layout.geometry import TextLine
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import Front
+from omnia_infer.engines.worker.server import WorkerApi
 
 
 class PageReader(EngineWorker):
@@ -22,10 +22,10 @@ class PageReader(EngineWorker):
         """The lines on ``image`` (a Pillow image in RGB), in any order, each with its words, box,
         confidence and slope, in the image's pixels. It is asked for one page at a time."""
 
-    def front(self) -> Front:
-        from omnia_infer.engines.ocr.worker.front import OcrFront
+    def api(self) -> WorkerApi:
+        from omnia_infer.engines.ocr.worker.api import OcrApi
 
-        return OcrFront(self)
+        return OcrApi(self)
 
     def describe(self) -> str:
         return self.name

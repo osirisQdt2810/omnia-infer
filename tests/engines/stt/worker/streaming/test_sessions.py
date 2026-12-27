@@ -109,7 +109,7 @@ def test_cancel_closes_and_a_later_call_names_no_open_stream():
 
 def test_it_holds_so_many_streams_and_no_more():
     sessions, _ = _sessions()
-    for n in range(sessions.most):
+    for n in range(sessions.max_open):
         sessions.handle(_form("open", session=f"s{n}"))
     with pytest.raises(RequestError, match="this model already holds 8 live transcriptions"):
         sessions.handle(_form("open", session="one-more"))

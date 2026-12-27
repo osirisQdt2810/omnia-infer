@@ -1,6 +1,6 @@
 """``SherpaOnnxRecogniser``: sherpa-onnx's offline recogniser on a CPU (1.2, D45), for the model
-families of ``families.py``. ``SherpaOnnxSetup``: what it is told. sherpa_onnx is imported inside
-the methods only.
+families of ``families.py``. ``SherpaOnnxSettings``: what it is started with. sherpa_onnx is
+imported inside the methods only.
 
 A take longer than :data:`MAX_PIECE_SECONDS` is cut at its quietest moments and decoded piece by
 piece: Moonshine was trained on short clips. No family takes a prompt (a transducer's hotwords need
@@ -18,7 +18,7 @@ from typing import Any
 from omnia_infer.engines.stt.backends.sherpa_onnx.options import SherpaOnnxOptions
 from omnia_infer.engines.stt.backends.sherpa_onnx.worker.families import FAMILIES
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, SilenceSplitter
-from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSetup
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSettings
 from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
@@ -31,19 +31,19 @@ MAX_PIECE_SECONDS = 25.0
 
 
 @dataclasses.dataclass(frozen=True)
-class SherpaOnnxSetup(SpeechSetup, SherpaOnnxOptions):
+class SherpaOnnxSettings(SpeechSettings, SherpaOnnxOptions):
     #: The model's family, a row of :data:`FAMILIES` (the catalog says it).
     model_type: str = "nemo_transducer"
 
 
 class SherpaOnnxRecogniser(Recogniser):
-    Setup = SherpaOnnxSetup
+    Settings = SherpaOnnxSettings
     _recogniser: Any = None
 
-    def __init__(self, model_id: str, model_dir: Path, setup: Any = None) -> None:
-        super().__init__(model_id, model_dir, setup)
-        self.family = FAMILIES[self.setup.model_type]
-        self.threads = self.setup.cpu_threads or max(1, min(4, os.cpu_count() or 1))
+    def __init__(self, model_id: str, model_dir: Path, settings: Any = None) -> None:
+        super().__init__(model_id, model_dir, settings)
+        self.family = FAMILIES[self.settings.model_type]
+        self.threads = self.settings.cpu_threads or max(1, min(4, os.cpu_count() or 1))
 
     @property
     def loaded(self) -> bool:
@@ -66,7 +66,7 @@ class SherpaOnnxRecogniser(Recogniser):
         self._recogniser = recogniser
 
     def describe(self) -> str:
-        return f"cpu, {self.setup.model_type}, {self.threads} threads"
+        return f"cpu, {self.settings.model_type}, {self.threads} threads"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         segments = []

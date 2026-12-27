@@ -12,13 +12,13 @@ from omnia_infer.engines.worker.server import RequestError
 class VietTtsSynthesizer(Synthesizer):
     """One viet-tts model, loaded once; ``speak`` returns raw 16-bit PCM samples.
 
-    Serving viet-tts through the common worker front needs the package's in-process synthesis
+    Serving viet-tts through the common routes needs the package's in-process synthesis
     call, which is not pinned by any byte-for-byte source in this repository (§7): this makes
     the best-effort call the project's own README documents and surfaces any mismatch as a clear
     ``engine_error`` rather than a crash — confirm the exact call on a real machine.
     """
 
-    Setup: ClassVar[type] = VietTtsOptions
+    Settings: ClassVar[type] = VietTtsOptions
     _tts: Any = None
 
     @property
@@ -42,7 +42,7 @@ class VietTtsSynthesizer(Synthesizer):
         try:
             import numpy as np
 
-            samples = self._tts.tts(text, voice=voice or self.setup.voice, speed=speed)
+            samples = self._tts.tts(text, voice=voice or self.settings.voice, speed=speed)
             array = np.asarray(samples, dtype=np.float32).reshape(-1)
             return bytes((np.clip(array, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
         except Exception as exc:  # noqa: BLE001 - a package-version mismatch, said plainly

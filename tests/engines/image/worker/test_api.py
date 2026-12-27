@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.image.worker.base import Painter
+from omnia_infer.engines.image.worker.base import ImageGenerator
 from omnia_infer.engines.worker.server import RequestError
 
 
@@ -20,14 +20,14 @@ class _Picture:
         buffer.write(f"{format} {self.drawn}".encode())
 
 
-class Sketch(Painter):
+class Sketch(ImageGenerator):
     """Draws what it was asked for, or runs out of memory."""
 
     loaded = True
 
     def load(self) -> None: ...
 
-    def paint(self, prompt, width, height):
+    def generate(self, prompt, width, height):
         if prompt == "too big":
             raise MemoryError("the card is full")
         return _Picture(prompt, width, height)
@@ -35,7 +35,7 @@ class Sketch(Painter):
 
 def _ask(body, path="/v1/images/generations"):
     sent = body if isinstance(body, bytes) else json.dumps(body).encode()
-    return Sketch("m", Path(".")).front().handle("POST", path, {}, sent)
+    return Sketch("m", Path(".")).api().handle("POST", path, {}, sent)
 
 
 @pytest.mark.parametrize("size, drawn", [

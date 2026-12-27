@@ -1,5 +1,6 @@
 """``ParakeetMlxRecogniser``: Parakeet TDT on Apple silicon's GPU through parakeet-mlx (1.2, D45).
-``ParakeetMlxSetup``: what it is told. mlx and parakeet_mlx are imported inside the methods only.
+``ParakeetMlxSettings``: what it is started with. mlx and parakeet_mlx are imported inside the
+methods only.
 
 Audio comes from PyAV (the default decoder), never parakeet-mlx's own loader, which needs an ffmpeg
 binary. A take longer than :data:`CHUNK_SECONDS` is cut at its quietest moments
@@ -16,7 +17,7 @@ from typing import Any, ClassVar, Optional
 from omnia_infer.engines.stt.backends.parakeet_mlx.options import ParakeetMlxOptions
 from omnia_infer.engines.stt.backends.parakeet_mlx.worker.streamer import ParakeetMlxStreamer
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE, SilenceSplitter
-from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSetup
+from omnia_infer.engines.stt.worker.base import Recogniser, Recognition, SpeechSettings
 from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
@@ -29,12 +30,12 @@ CHUNK_SECONDS = 30.0
 
 
 @dataclasses.dataclass(frozen=True)
-class ParakeetMlxSetup(SpeechSetup, ParakeetMlxOptions):
+class ParakeetMlxSettings(SpeechSettings, ParakeetMlxOptions):
     """Its options, and what every recogniser is told."""
 
 
 class ParakeetMlxRecogniser(Recogniser):
-    Setup = ParakeetMlxSetup
+    Settings = ParakeetMlxSettings
     #: D50's bench on an M4 (2.7 % WER whole): decoding everything again every 320 ms costs
     #: 134 ms a feed at 2.7 %, the cache-aware decoder 322 ms a 480 ms feed at 4.2 % (its
     #: local attention is slow on Metal; a narrower window breaks it): redecode it is.
@@ -54,7 +55,7 @@ class ParakeetMlxRecogniser(Recogniser):
         import numpy
         from parakeet_mlx import from_pretrained
 
-        mx.set_cache_limit(self.setup.cache_limit_mib * 1024 * 1024)
+        mx.set_cache_limit(self.settings.cache_limit_mib * 1024 * 1024)
         model = from_pretrained(str(self.model_dir), dtype=mx.bfloat16)
         self._decode_piece(model, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
         self._peak_mib = int(mx.get_peak_memory() // (1024 * 1024))
