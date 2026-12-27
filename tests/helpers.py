@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.core.devices import Device, DeviceProbe
+from omnia_infer.core.devices.machine import CpuLoad
 from omnia_infer.core.home import ModelSpec
-from omnia_infer.devices import Device, DeviceProbe
-from omnia_infer.devices.machine import CpuLoad
 from scripts.deps import lock_engines
 
 #: What only Linux and macOS have: process groups and their signals, file modes, SIGHUP.
@@ -126,14 +126,14 @@ def _open_gate() -> asyncio.Event:
 
 
 class FakeWorkers:
-    """Patches :class:`~omnia_infer.inference.serving.replicas.worker.Worker` for one test: no
+    """Patches :class:`~omnia_infer.coordinator.replicas.replica.Worker` for one test: no
     process ever starts. A load "launches" at once and is ready when its model's ``ready`` gate
     is open; a request waits for its model's ``reply`` gate, then answers ``"<model> on
     <device>"``. Every gate starts open; close one to hold a model loading or busy. Records each
     launch ``(model, device, offload)`` and each unload, in order."""
 
     def __init__(self, monkeypatch):
-        from omnia_infer.inference.serving.replicas.worker import Worker
+        from omnia_infer.coordinator.replicas.replica import Worker
 
         self.launched: list[tuple[str, str, float]] = []
         self.unloaded: list[str] = []
@@ -290,6 +290,6 @@ def use_kv(implementation: str, monkeypatch):
 def kv_index(implementation: str, monkeypatch, clock, **bounds):
     """A pool's KV block index on ``implementation`` over ``clock``, its bounds lowered by
     ``bounds`` (``capacity``, ``speculative_capacity``, ``speculative_seconds``)."""
-    from omnia_infer.inference.serving.routing.kv_index import KvBlockIndex
+    from omnia_infer.router.kv_index import KvBlockIndex
 
     return KvBlockIndex(clock, keys=use_kv(implementation, monkeypatch), **bounds)

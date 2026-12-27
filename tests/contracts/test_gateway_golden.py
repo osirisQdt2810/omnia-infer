@@ -13,9 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
-from omnia_infer.core.wire import WireError
-from omnia_infer.inference.serving.gateway.messages import (
+from omnia_infer.core.contracts.gateway.messages import (
     GATEWAY_WIRE,
     Admit,
     Admitted,
@@ -44,6 +42,8 @@ from omnia_infer.inference.serving.gateway.messages import (
     StreamEnded,
     Welcome,
 )
+from omnia_infer.core.contracts.wire import WireError
+from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1"
 UPDATE = os.environ.get("OMNIA_INFER_UPDATE_GOLDEN") == "1"

@@ -38,8 +38,8 @@ METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch",
 #: A schema's keys compared one by one (the rest of a component, its own constraints, whole).
 FIELDS = frozenset({"properties", "required", "enum"})
 #: Where the failures a route may answer with are defined.
-FAILURE_MODULES = ("omnia_infer.core.errors", "omnia_infer.server.services.failures",
-                   "omnia_infer.server.services.jobs.board")
+FAILURE_MODULES = ("omnia_infer.core.errors", "omnia_infer.core.failures",
+                   "omnia_infer.coordinator.admin.jobs.board")
 
 
 def _shape(schema):
@@ -262,8 +262,8 @@ def emitted_statuses() -> dict[str, set[int]]:
 def scopes_of(spec: dict) -> dict[str, str]:
     """Each operation of ``spec`` -> the permission a token needs for it (``public``: none,
     the guard lets it through without a token)."""
-    from omnia_infer.server.api.policy.access import AccessGuard
-    from omnia_infer.server.api.policy.scopes import ScopePolicy
+    from omnia_infer.gateway.api.policy.access import AccessGuard
+    from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
     return {f"{method.upper()} {path}": "public" if path in AccessGuard.OPEN_PATHS
             else ScopePolicy.scope_for(method, path).value

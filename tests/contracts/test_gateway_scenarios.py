@@ -18,14 +18,14 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.envelope import Envelope
+from omnia_infer.coordinator.gateways.broker import AdmissionBroker
+from omnia_infer.coordinator.gateways.channel import GatewayChannel
+from omnia_infer.coordinator.model_manager import ModelManager
+from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.core.contracts.envelope import Envelope
+from omnia_infer.core.contracts.gateway.messages import GATEWAY_WIRE, Frame, Hello, Welcome
+from omnia_infer.core.failures import UnknownModel
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.inference.serving.broker import AdmissionBroker
-from omnia_infer.inference.serving.gateway.messages import GATEWAY_WIRE, Frame, Hello, Welcome
-from omnia_infer.inference.serving.model_manager import ModelManager
-from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.server.services.failures import UnknownModel
-from omnia_infer.server.services.gateway.channel import GatewayChannel
 from tests.helpers import FakeWorkers, fake_probe, gpu
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1"
@@ -90,9 +90,9 @@ class Replay:
         keys a worker's prompt with the synthetic byte-level tokenizer, in process."""
         pytest.importorskip("tokenizers")
         pytest.importorskip("jinja2")
-        from omnia_infer.inference.engines.kv.source import EngineKvEvents
-        from omnia_infer.inference.engines.launch import WorkerLaunch
-        from omnia_infer.inference.serving.prompts import (
+        from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+        from omnia_infer.core.contracts.kv.source import EngineKvEvents
+        from omnia_infer.router.prompts import (
             EngineTokenizer,
             PromptKeyer,
             TokenizerFiles,

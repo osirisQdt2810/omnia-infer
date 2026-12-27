@@ -16,7 +16,7 @@ Per engine and page: the character and word error rates of its plain text in rea
 (whitespace collapsed, so a wrong column order counts as errors), the paragraphs it found (a
 blank line between them) against the page's own, and the median seconds of ``--runs`` warm
 reads. The shipped readers go through the worker's own layout
-(``omnia_infer.workers.ocr.layout``); Tesseract keeps its own; docTR's words go through ours.
+(``omnia_infer.engines.ocr.worker.layout``); Tesseract keeps its own; docTR's words go through ours.
 ``--json`` re-renders the table from an earlier run's file.
 """
 
@@ -229,7 +229,7 @@ class ShippedReader(Candidate):
     """One of the worker's own readers, through the worker's own layout."""
 
     def __init__(self, name: str, model_dir: Path) -> None:
-        from omnia_infer.workers.ocr.readers.base import READERS
+        from omnia_infer.engines.ocr.worker.readers.base import READERS
 
         self.name = name
         self.reader_class = READERS[name]
@@ -244,7 +244,7 @@ class ShippedReader(Candidate):
         self.reader.load()
 
     def text(self, page: Page) -> str:
-        from omnia_infer.workers.ocr.layout.page import PageLayout
+        from omnia_infer.engines.ocr.worker.layout.page import PageLayout
 
         return PageLayout.of(self.reader.read(page.image, "en")).text
 
@@ -288,8 +288,8 @@ class DoctrOnnx(Candidate):
     def text(self, page: Page) -> str:
         import numpy as np
 
-        from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
-        from omnia_infer.workers.ocr.layout.page import PageLayout
+        from omnia_infer.engines.ocr.worker.layout.geometry import Box, TextLine, Word
+        from omnia_infer.engines.ocr.worker.layout.page import PageLayout
 
         width, height = page.image.size
         lines = []

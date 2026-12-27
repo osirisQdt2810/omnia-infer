@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.deps.manifest import Manifest
-from omnia_infer.core.deps.render import PinsRenderer
+from omnia_infer.bootstrap.commands.tools.deps.manifest import Manifest
+from omnia_infer.bootstrap.commands.tools.deps.render import PinsRenderer
 
 ROOT = Path(__file__).resolve().parents[2]
 RENDERED = PinsRenderer().render(Manifest.read(ROOT / Manifest.DEFAULT_PATH))

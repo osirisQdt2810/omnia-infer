@@ -1,7 +1,7 @@
 # The one place every pin lives (docs/architecture.md D39, §6.7): each file omnia-infer takes
 # from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
 # says what uses it. Nothing reads this file at run time: `omnia-infer deps generate` renders it
-# into inference/engines/pins.py, inference/catalog/entries/weights.py and workers/tts/pins.py,
+# into engines/pins.py, library/catalog/entries/weights.py and engines/tts/worker/pins.py,
 # and scripts/deps/lock_engines.py compiles the [[lock]] rows into inference/engines/locks/.
 #
 # Bump a pin: edit its row; for a lock, run `python -m scripts.deps.lock_engines <engine>` (with the
@@ -60,7 +60,7 @@ target = "aarch64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
 size = 25406868
 sha256 = "0e261d16dc690890b864c7e4895dd353b2b90d53177822ad3c16c5949e1417c2"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-x86_64-apple-darwin"
@@ -70,7 +70,7 @@ target = "x86_64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
 size = 25125251
 sha256 = "5f511089f588c511ed3c26bbbc1de5047dcbead229d2a715160f4dd159c0180e"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-x86_64-pc-windows-msvc"
@@ -80,7 +80,7 @@ target = "x86_64-pc-windows-msvc"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
 size = 47528372
 sha256 = "67d952ecde2c1e0b8d1ccc2912944e44399a7b6d67e5d23184d63c8ae6e8f4fa"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-x86_64-unknown-linux-gnu"
@@ -90,7 +90,7 @@ target = "x86_64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
 size = 68214832
 sha256 = "ed82eead6b80ced86c75b6c7ecaa204e2dc4cb5b780eea0475f68414595afe55"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-aarch64-unknown-linux-gnu"
@@ -100,7 +100,7 @@ target = "aarch64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
 size = 53297029
 sha256 = "e1ce94941e27f99e4cdbabdfe5e82d05a35b76afbae977b8531d4afcd35b2566"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-aarch64-apple-darwin"
@@ -110,7 +110,7 @@ target = "aarch64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
 size = 25660261
 sha256 = "2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18050534436bf27b1"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-x86_64-apple-darwin"
@@ -120,7 +120,7 @@ target = "x86_64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
 size = 25390122
 sha256 = "2ed9f2af4634f6bf424ef4b0f931a8df5fca11c5f2bf102f1663b7c10dc5b423"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-x86_64-pc-windows-msvc"
@@ -130,7 +130,7 @@ target = "x86_64-pc-windows-msvc"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
 size = 48616498
 sha256 = "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-x86_64-unknown-linux-gnu"
@@ -140,7 +140,7 @@ target = "x86_64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
 size = 77344379
 sha256 = "74476ed07c13f985dec8d55715c71154c1b2e88c9bcd0ef3c3ed39e8e14fef0c"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-aarch64-unknown-linux-gnu"
@@ -150,7 +150,7 @@ target = "aarch64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
 size = 59088217
 sha256 = "2607b2f0e8ba0147d54cd84ae1f046d5acaadf3f0450322fac9e03b35e87d283"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 # ---- engine locks: pip roots per engine x target ----
 # exclude_newer is the time each lock was resolved at (its first commit): with the uv above it
@@ -579,21 +579,21 @@ id = "omnia-infer-1.7.2-linux-x86_64"
 url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-linux-x86_64.zip"
 version = "1.7.2"
 platform = "linux-x86_64"
-used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.library.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
 id = "omnia-infer-1.7.2-macos-arm64"
 url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip"
 version = "1.7.2"
 platform = "macos-arm64"
-used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.library.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
 id = "omnia-infer-1.7.2-windows-x86_64"
 url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-windows-x86_64.zip"
 version = "1.7.2"
 platform = "windows-x86_64"
-used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.library.install.fetch.bundle", "ci:bundles"]
 
 # ---- our own binaries: the native gateway worker (D44), one per platform and release ----
 # Built from native/go/gateway-worker with the [[tool]] go above:
@@ -612,7 +612,7 @@ version = "1.7.2"
 platforms = ["macos-arm64"]
 bundle = "omnia-infer-1.7.2-macos-arm64"
 path = "bin/gateway-worker-1.7.2-darwin-arm64"
-used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
+used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.7.2-linux-amd64"
@@ -623,7 +623,7 @@ version = "1.7.2"
 platforms = ["linux-x86_64"]
 bundle = "omnia-infer-1.7.2-linux-x86_64"
 path = "bin/gateway-worker-1.7.2-linux-amd64"
-used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
+used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
 id = "gateway-worker-1.7.2-windows-amd64"
@@ -634,7 +634,7 @@ version = "1.7.2"
 platforms = ["windows-x86_64"]
 bundle = "omnia-infer-1.7.2-windows-x86_64"
 path = "bin/gateway-worker-1.7.2-windows-amd64.exe"
-used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
+used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
 # Built from this repository by scripts/build/wheels.py (reproducible: the size and sha256 are
@@ -1221,7 +1221,7 @@ files = [
   { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
 ]
 
-# Kokoro's two rows also render workers/tts/pins.py, which the worker verifies its files with.
+# Kokoro's two rows also render engines/tts/worker/pins.py, which the worker verifies its files with.
 [[weights]]
 id = "kokoro-82m/model"
 repo = "hexgrad/Kokoro-82M"

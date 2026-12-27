@@ -22,28 +22,28 @@ from pathlib import Path
 import pytest
 
 import omnia_infer
-from omnia_infer.core.home import HomeLayout
-from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.inference.agents.coordinator import (
+from omnia_infer.bootstrap.commands.node.agent import AgentCommand
+from omnia_infer.bootstrap.listener import SideListener
+from omnia_infer.coordinator.agents import (
     AgentDirectory,
     AgentSpec,
     NodeRoutes,
     NodeTerms,
 )
-from omnia_infer.inference.agents.messages import LoadOrder
-from omnia_infer.inference.agents.protocol import (
+from omnia_infer.coordinator.agents.listener.app import AgentApp
+from omnia_infer.coordinator.agents.listener.control import AgentControl, NodeTokens
+from omnia_infer.core.contracts.agent.launch import HostPaths, WorkerLaunch
+from omnia_infer.core.contracts.agent.messages import LoadOrder
+from omnia_infer.core.contracts.agent.protocol import (
     AGENT_WIRE,
     REPLICA_HEADER,
     SECRET_ENV,
     UNSENT_HEADER,
 )
-from omnia_infer.inference.engines.launch import HostPaths, WorkerLaunch
-from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
-from omnia_infer.server.bootstrap.listener import SideListener
-from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
-from omnia_infer.server.services.tenancy.tokens import TokenStore
+from omnia_infer.core.home import HomeLayout
+from omnia_infer.core.home.tokens import TokenStore
+from omnia_infer.core.process.loopback_port import LoopbackPort
+from omnia_infer.core.process.tree import ProcessTree
 from tests.fakes.nodes import Certificates
 from tests.helpers import free_port, gpu, until
 
@@ -56,9 +56,9 @@ class Coordinator:
     """A coordinator's nodes' side, in this process: a directory, the TLS listener, the routes."""
 
     def __init__(self, folder: Path) -> None:
-        from omnia_infer.devices import MachineProbe
-        from omnia_infer.devices import probes as _probes  # noqa: F401 - as Container does
-        from omnia_infer.devices.machine import Environment
+        from omnia_infer.core.devices import MachineProbe
+        from omnia_infer.core.devices import probes as _probes  # noqa: F401 - as Container does
+        from omnia_infer.core.devices.machine import Environment
 
         self.certs = Certificates(folder / "certs")
         self.home = HomeLayout(folder / "gateway")

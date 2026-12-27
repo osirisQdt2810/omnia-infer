@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.inference.agents.kv_relay import KvRun, KvStream
-from omnia_infer.inference.engines.kv.events import KV_WIRE
-from omnia_infer.inference.engines.kv.source import EngineKvEvents
+from omnia_infer.agent.kv.relay import KvRun, KvStream
+from omnia_infer.core.contracts.kv.events import KV_WIRE
+from omnia_infer.core.contracts.kv.source import EngineKvEvents
 
 VECTORS = (Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "engine" / "v1"
            / "kv_events")

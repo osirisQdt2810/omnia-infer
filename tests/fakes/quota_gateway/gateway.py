@@ -19,15 +19,15 @@ from typing import Optional
 
 import httpx
 
-from omnia_infer.inference.serving.quota.gate import Admission, QuotaGate
-from omnia_infer.inference.serving.quota.source import OverQuota, QuotaSource
-from omnia_infer.inference.serving.quota.terms import (
+from omnia_infer.core.contracts.quota.source import OverQuota, QuotaSource
+from omnia_infer.core.contracts.quota.terms import (
     QUOTA_WIRE,
     LeaseReply,
     LeaseRequest,
     QuotaPaths,
 )
-from omnia_infer.inference.serving.quota.usage import Usage
+from omnia_infer.gateway.quota.gate import Admission, QuotaGate
+from omnia_infer.gateway.quota.usage import Usage
 
 SECRET_ENV = "OMNIA_INFER_QUOTA_SECRET"
 

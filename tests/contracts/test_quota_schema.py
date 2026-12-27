@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.serving.quota.terms import QUOTA_WIRE
+from omnia_infer.core.contracts.quota.terms import QUOTA_WIRE
 from tests.contracts.descriptor import DescriptorCheck
 
 CHECK = DescriptorCheck(QUOTA_WIRE, "contracts/omnia/quota/v1/quota.descriptor.json",

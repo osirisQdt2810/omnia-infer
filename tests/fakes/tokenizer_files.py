@@ -86,8 +86,8 @@ def slow_entry(job):
     """A lane's stand-in entry: answers ``ok`` after ``job.inline_chars`` milliseconds."""
     import time
 
-    from omnia_infer.inference.engines.kv.keys import BlockKeys
-    from omnia_infer.inference.serving.prompts.local import TokenizeResult
+    from omnia_infer.core.contracts.kv.keys import BlockKeys
+    from omnia_infer.router.prompts.local import TokenizeResult
 
     time.sleep(job.inline_chars / 1000)
     return TokenizeResult("ok", BlockKeys.packed("m", 1, [1]), 16, detail=str(os.getpid()))
@@ -108,11 +108,11 @@ class InlineLanes:
         pass
 
     async def submit(self, job, lane_key):
-        from omnia_infer.inference.serving.prompts.local import encode
+        from omnia_infer.router.prompts.local import encode
 
         return encode(job)
 
     def populate(self, job, lane_key) -> None:
-        from omnia_infer.inference.serving.prompts.local import encode
+        from omnia_infer.router.prompts.local import encode
 
         encode(job)

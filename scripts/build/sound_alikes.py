@@ -30,7 +30,7 @@ not offensive (:meth:`SoundAlikeBuilder.offerable`).
 
 The table is one ``word<TAB>neighbour neighbour ...`` line per word, gzip-compressed without a
 timestamp, so the same sources give the same bytes; it is shipped under CC BY-SA 4.0
-(wordfreq's), with the attribution in ``server/services/speech/data/NOTICE.md``.
+(wordfreq's), with the attribution in ``gateway/api/sound_alikes/data/NOTICE.md``.
 """
 
 from __future__ import annotations
@@ -331,7 +331,7 @@ class TableWriter:
 
 def _cmudict() -> str:
     """The pinned CMUdict, checked against its digest."""
-    from omnia_infer.inference.catalog.entries.weights import WEIGHTS
+    from omnia_infer.library.catalog.entries.weights import WEIGHTS
 
     asset = WEIGHTS["cmudict/g2p"][0]
     with urllib.request.urlopen(asset.url, timeout=60) as response:  # noqa: S310 - pinned URL

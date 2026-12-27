@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.deps.manifest import LockRow, Manifest
+from omnia_infer.bootstrap.commands.tools.deps.manifest import LockRow, Manifest
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "omnia_infer"

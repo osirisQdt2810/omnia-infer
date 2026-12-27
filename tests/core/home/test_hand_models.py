@@ -1,11 +1,11 @@
 """The hand-written ``[[models]]`` table: each entry read and checked by ``SectionReader``."""
 
 import pytest
+from omnia_infer.engines.registry import ENGINES
 
-import omnia_infer.devices.probes  # noqa: F401 - registers MLX, which a shipped config uses
+import omnia_infer.core.devices.probes  # noqa: F401 - registers MLX, which a shipped config uses
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ROOT, SectionReader
-from omnia_infer.inference.engines.base import ENGINES
 
 try:  # stdlib from 3.11
     import tomllib

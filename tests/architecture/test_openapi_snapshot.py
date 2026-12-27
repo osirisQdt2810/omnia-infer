@@ -7,8 +7,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from omnia_infer.server.api.app import ApiApp
-from omnia_infer.server.bootstrap.container import Container
+from omnia_infer.bootstrap.container import Container
+from omnia_infer.gateway.api.app import ApiApp
 
 ROOT = Path(__file__).resolve().parents[2]
 SNAPSHOT = ROOT / "docs" / "openapi.json"

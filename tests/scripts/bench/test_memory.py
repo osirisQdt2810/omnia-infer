@@ -58,9 +58,9 @@ def test_a_gone_process_has_no_peak():
 
 
 def test_the_worker_is_found_by_its_command_line(monkeypatch):
-    listing = (f"  {os.getpid()} /x/python -m omnia_infer.workers.stt --engine sherpa_onnx "
+    listing = (f"  {os.getpid()} /x/python -m omnia_infer.engines.stt.worker --engine sherpa_onnx "
                "--model-dir /m --model-id moonshine-base --host 127.0.0.1 --port 4100\n"
-               "  7 /x/python -m omnia_infer.workers.tts --model-id moonshine-base\n")
+               "  7 /x/python -m omnia_infer.engines.tts.worker --model-id moonshine-base\n")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: type("R", (), {"stdout": listing}))
     assert PeakFootprint.worker_pid("moonshine-base") == os.getpid()
     assert PeakFootprint.worker_pid("moonshine-base", port=4100) == os.getpid()

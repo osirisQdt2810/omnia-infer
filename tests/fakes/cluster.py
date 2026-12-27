@@ -9,13 +9,13 @@ import json
 from pathlib import Path
 from typing import ClassVar, Optional
 
+from omnia_infer.bootstrap.commands.node.agent import AgentCommand
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.inference.agents.coordinator import AgentFleet, AgentSpec, RemoteAgent
-from omnia_infer.inference.agents.protocol import AGENT_WIRE
-from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
-from omnia_infer.inference.serving.model_manager import ModelManager
-from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
+from omnia_infer.coordinator.agents import AgentFleet, AgentSpec, RemoteAgent
+from omnia_infer.coordinator.model_manager import ModelManager
+from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel
+from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE
 from tests.fakes.coordinator import FakeCoordinator
 from tests.fakes.engine import FakeEngine
 from tests.helpers import gpu, until

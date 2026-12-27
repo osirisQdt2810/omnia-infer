@@ -1,4 +1,4 @@
-"""``GET /admin/machine``: this machine, as :class:`~omnia_infer.devices.MachineProbe` reads it.
+"""``GET /admin/machine``: this machine, as :class:`~omnia_infer.core.devices.MachineProbe` reads it.
 
 Holds ``CpuInfo``, ``GpuInfo``, ``Accelerators``, ``ModeSupportInfo``, ``MachineReport``.
 """

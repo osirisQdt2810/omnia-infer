@@ -13,8 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.wire import WireError
-from omnia_infer.inference.engines.kv.events import (
+from omnia_infer.core.contracts.kv.events import (
     KV_WIRE,
     AllCleared,
     BlocksRemoved,
@@ -25,6 +24,7 @@ from omnia_infer.inference.engines.kv.events import (
     Medium,
     ReplicaKvEvents,
 )
+from omnia_infer.core.contracts.wire import WireError
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "kv" / "v1"
 UPDATE = os.environ.get("OMNIA_INFER_UPDATE_GOLDEN") == "1"

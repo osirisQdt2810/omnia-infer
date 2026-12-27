@@ -19,15 +19,15 @@ from __future__ import annotations
 from typing import Optional
 
 import pytest
+from omnia_infer.engines.registry import ENGINES
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver
-from omnia_infer.inference.engines.base import ENGINES
-from omnia_infer.inference.engines.requirements import PipLockRequirement, PythonRequirement
-from omnia_infer.inference.install.env.builder import LockSelector
+from omnia_infer.engines.requirements import PipLockRequirement, PythonRequirement
+from omnia_infer.library.catalog import ModelCatalog
+from omnia_infer.library.catalog.offer import Availability, AvailabilityResolver, BackendResolver
+from omnia_infer.library.install.env.builder import LockSelector
 from tests.helpers import lock_python_version
-from tests.inference.catalog.offer.test_availability import (
+from tests.library.catalog.offer.test_availability import (
     linux_a5000x8_glibc235,
     mac_m4_16gb,
     win_rtx3060_12gb,

@@ -216,22 +216,22 @@ overlap; nothing arbitrates between them, as between any two models on one GPU.
 
 | What | Where | Module |
 |---|---|---|
-| Catalog of pinned models (URL, size, sha256 per file) | package data | `inference/catalog` |
-| Engine envs (one venv per engine and platform build, from lock files) | `<home>/engines/` | `inference/install/env` |
-| Weights | `<home>/models/` or `--models-dir` | `inference/install/fetch` |
+| Catalog of pinned models (URL, size, sha256 per file) | package data | `library/catalog` |
+| Engine envs (one venv per engine and platform build, from lock files) | `<home>/engines/` | `library/install/env` |
+| Weights | `<home>/models/` or `--models-dir` | `library/install/fetch` |
 | Install record, model library | `<home>/state/*.json` | `inference/install/state` |
-| Tokens (sha256 only; scopes and tenant, 0.16) | `<home>/state/tokens.json` | `server/services/tenancy/tokens.py` |
+| Tokens (sha256 only; scopes and tenant, 0.16) | `<home>/state/tokens.json` | `core/home/tokens.py` |
 | Tenants' terms (`[tenants]`, `[tenants."<name>"]`; 0.16) | `<home>/config.toml` | `core/home/tenants.py` |
-| Tenants' usage per UTC day (only with `[tenants]`; 0.16) | `<home>/state/usage.json` | `server/services/tenancy/books.py` |
+| Tenants' usage per UTC day (only with `[tenants]`; 0.16) | `<home>/state/usage.json` | `coordinator/quota/books.py` |
 | Settings (`[devices]`, `[queue]`, `[logging]`, `[engines.*]`, `[context."<id>"]`, `[replicas."<id>"]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
 | Running replicas, placement, queues | gateway memory (with `[gateway] workers` > 1: the supervisor's, one copy; 0.18) | `inference/serving` |
 | Gateway workers' shape and lifecycle (`[gateway] workers`, `serve --workers`; 0.18) | supervisor memory; `<home>/config.toml` | `server/bootstrap/gateway/` |
-| Central admission for gateway workers (tickets each worker holds; 0.18) | supervisor memory | `inference/serving/broker.py`, `server/services/gateway/` |
+| Central admission for gateway workers (tickets each worker holds; 0.18) | supervisor memory | `coordinator/gateways/broker.py`, `server/services/gateway/` |
 | A gateway worker's copies: route table (watched), quota leases, its supervisor stream (0.18) | worker memory, rebuilt from the supervisor | `inference/serving/gateway/` |
-| The tokenizer lanes: each model's tokenizer and template, the PrefixStore of encoded prompt segments (only for pools whose engines stream KV events, with the `[kv]` extra; 0.19) | lane processes' memory, beside the routing process | `inference/serving/prompts/` |
-| Metrics (rendered at `/metrics`) | gateway memory (0.18: the supervisor merges its workers') | `core/telemetry`, `inference/serving/metrics.py`, `server/services/metrics.py` |
+| The tokenizer lanes: each model's tokenizer and template, the PrefixStore of encoded prompt segments (only for pools whose engines stream KV events, with the `[kv]` extra; 0.19) | lane processes' memory, beside the routing process | `router/prompts/` |
+| Metrics (rendered at `/metrics`) | gateway memory (0.18: the supervisor merges its workers') | `core/telemetry`, `coordinator/metrics.py`, `gateway/metrics.py` |
 | Engine logs | `<home>/state/logs/` (one per worker) | `core/process/output.py` |
-| The gateway's own log and access lines | stderr, text or JSON lines | `core/telemetry/log_format.py`, `server/api/telemetry.py` |
+| The gateway's own log and access lines | stderr, text or JSON lines | `core/telemetry/log_format.py`, `gateway/api/telemetry.py` |
 
 ### 3.5 What is already right, and what limits it
 
@@ -348,7 +348,7 @@ interface between them.
 | `Worker`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
 | `IdleReaper` | idle policy (decides) | reports `last_used`, executes the unload |
 | `inference/install` (envs, weights) | the registry: what should exist | the installer: makes it exist on this node's disk |
-| `server/api`, `InferenceService`, tokens | gateway (data plane) | — |
+| `gateway/api`, `InferenceService`, tokens | gateway (data plane) | — |
 
 On a desktop the two roles stay in **one process**: the coordinator calls a `LocalAgent` object
 directly. The split is an interface, not a deployment requirement.
@@ -757,7 +757,7 @@ becomes the load scorer. `RequestQueue` and the pool's door stay in the gateway 
 stage. `StreamRelay` stays. `ScopePolicy`, `TokenStore` and `Lockout` stay in the gateway's
 policy package.
 
-**Since 0.12.0.** The pipeline runs in-process, per pool, in `inference/serving/routing/` (a pure
+**Since 0.12.0.** The pipeline runs in-process, per pool, in `router/` (a pure
 package: stdlib, `core` and `client` only, layer rule L13), and only for a model whose
 `[replicas."<id>"] max` is above 1; a pool of one replica picks exactly as before and never
 parses a body. It ships filters `free_slot` (never queue behind a full replica while another has
@@ -906,7 +906,7 @@ then stops its own server and the replicas.
 
 **Since 0.19 (D31–D34).** The process that routes (the gateway in one process, the supervisor
 with workers) tokenises prompts itself for a pool whose engines stream KV events, with the
-model's own tokenizer and chat template (`inference/serving/prompts/`, the `[kv]` extra), in
+model's own tokenizer and chat template (`router/prompts/`, the `[kv]` extra), in
 tokenizer lanes of its own (section 6.6); the engine's `/tokenize` is the fallback (D26) for a
 request the lanes cannot render, files not on this machine, or the extra not installed, and the
 reference of a shadow check that turns local tokenising off for a model at its first difference.
@@ -957,7 +957,7 @@ section 5.2).
 starts N native workers (`native/go/gateway-worker`, Go's standard library only) in place of N
 `omnia-infer gateway` processes, through `PROCESS.md`'s argv, environment and exit codes, with
 no wire change. `MultiProcessGateway` depends only on one abstraction,
-`GatewayWorker` (`server/bootstrap/gateway_workers/`): start, health, stop and recycle
+`GatewayWorker` (`gateway/workers/`): start, health, stop and recycle
 are `PROCESS.md`'s, run alike by the fleet over the channel, so an implementation says only what
 runs (its executable) and whether it can run here (`prepare`). `PythonGatewayWorker` is
 omnia-infer's own; `GoGatewayWorker` is the pinned binary of this platform and this exact
@@ -1084,7 +1084,7 @@ rule of the autoscaler.
 **Responsibilities**
 
 - Own one **slice** (one GPU, several GPUs, or the CPU) on one machine.
-- Probe devices (today's `devices/probes/*`), read process owners for `exclusive`, report.
+- Probe devices (today's `core/devices/probes/*`), read process owners for `exclusive`, report.
 - Start replicas from a launch spec (today's `Engine.launch()` result), supervise their process
   trees, health-check them, stop them, and keep their run logs.
 - Install engine envs and fetch weights on its own disk, verifying sha256, on command. An engine
@@ -1098,7 +1098,7 @@ rule of the autoscaler.
 **Interfaces.** Implements `NodeAgent`; exposes a data port (phase 2+); talks to engines on
 loopback only.
 
-**Evolution.** `Worker`, `LocalProcessLauncher`, `ProcessTree`, `devices/*` and
+**Evolution.** `Worker`, `LocalProcessLauncher`, `ProcessTree`, `core/devices/*` and
 `inference/install/*` move under the agent. The agent never imports the gateway's packages; the
 existing layer tests gain a rule for it. The `omnia-infer agent --join <url>` command is new; on
 a desktop the agent is constructed in-process by `serve`.
@@ -1150,7 +1150,7 @@ tests: *ready?*, *which models do you serve?*, *generate* (streaming; cancelling
 the request in the engine, so a client that goes away frees its slot), *health*, *metrics*, and a
 *drain timeout* honoured on SIGTERM (finish in-flight requests, then exit). Engines that already
 serve OpenAI-compatible HTTP satisfy it through their own server; the stdlib workers satisfy it
-through `workers/server.py`.
+through `engines/worker/server.py`.
 
 **Launch profiles are layered.** What a replica is started with is merged from three layers, in
 a fixed order: the **engine base** (the engine's env, its argv template, its shutdown policy:
@@ -1231,8 +1231,8 @@ only needs to know that a draft model adds memory to the replica's requirement.
 business (vLLM, SGLang). A replica asks for *k* devices; the first version keeps them on one
 agent; a replica spanning agents (multi-node tensor/pipeline parallel) is an open question.
 
-**Evolution.** `inference/engines/*` stays. A new `engines/text/sglang.py` is an ordinary
-registered engine. The worker front (`workers/server.py`) gains `/metrics` so non-LLM engines
+**Evolution.** `engines/*` stays. A new `engines/text/sglang.py` is an ordinary
+registered engine. The worker front (`engines/worker/server.py`) gains `/metrics` so non-LLM engines
 report load the same way.
 
 *As built in 0.17:* two capabilities are real. `kv_events`: `TextEngine.publishes_kv_events`
@@ -1481,8 +1481,8 @@ takes from outside, each with what uses it (`used_by`): the engine locks' pip ro
 and target (with the `--exclude-newer` time that makes `scripts/deps/lock_engines.py` reproduce each
 lock byte for byte under the manifest's own `uv`), llama.cpp's archives, the shared cuBLAS
 wheels, the python-build-standalone builds and every catalog variant's weights. Nothing reads
-it at run time: `omnia-infer deps generate` renders `inference/engines/pins.py`,
-`inference/catalog/entries/weights.py` and the Kokoro worker's `workers/tts/pins.py` from it,
+it at run time: `omnia-infer deps generate` renders `engines/pins.py`,
+`library/catalog/entries/weights.py` and the Kokoro worker's `engines/tts/worker/pins.py` from it,
 and the engines, the Python provisioner and the catalog read those. `deps check` (offline, a CI
 job) keeps the generated modules, the locks' sha256s and the roots' specs in step with it, and
 `deps impact` follows `used_by` to the engines, models, modules and tests a bump touches (and
@@ -1494,7 +1494,7 @@ carries. Each text variant carries its cost per token (`ModelCost`: the share of
 token reads, its KV bytes a token, its active parameters, read from the model's `config.json` at
 its pinned revision), and `SpeedEstimator` (`catalog/offer/speed.py`) turns it into decode and
 prompt tokens a second on this host before anything is downloaded: a roofline over the device's
-vendor bandwidth and FP16 figures (`devices/machine/hardware.py`, every row citing its page)
+vendor bandwidth and FP16 figures (`core/devices/machine/hardware.py`, every row citing its page)
 and a backend's prior efficiency. A text mode is viable when it fits and its estimate reaches
 5 tokens a second; the listing says the estimate (`ModelModeState.speed`, additive). After a
 prepare, and after a fetch while nothing was measured, `CalibrateStep` loads the smallest
@@ -1506,7 +1506,7 @@ fails its job (`omnia_infer_calibrations_total{engine,mode,outcome}`); `omnia-in
 calibrate` measures again on demand. Other kinds keep their static `ModeFit.viable`, and a
 device with no row has no estimate until it is calibrated (D40).
 
-**Evolution.** `inference/catalog` stays package data. `inference/install` moves to the agent.
+**Evolution.** `library/catalog` stays package data. `inference/install` moves to the agent.
 `ModelLibrary` and `InstallRecord` become per-agent reports aggregated by the coordinator. The
 `/admin/models` contract keeps its shape and gains a per-node breakdown.
 
@@ -1531,7 +1531,7 @@ routing, and adds **pipelines** where one request uses several models.
   gateway may store them in a short-lived blob area and pass a reference to replicas on the same
   node.
 
-**Evolution.** `inference/engines/{stt,tts,image,embeddings}` and their `workers/*` stay. New:
+**Evolution.** `engines/{stt,tts,image,embeddings}` and their `workers/*` stay. New:
 a pipeline definition (data in the catalog or config) and a pipeline runner in the gateway's
 services.
 
@@ -2600,7 +2600,7 @@ fields ignored, a missing field means the default) already match proto3. *Agains
 dataclasses must mirror the schema by hand (the test catches drift); proto3 JSON constrains the
 messages (no 64-bit integers, which it writes as strings; every default the zero value; unions as
 `oneof`); and JSON costs more bytes and parsing per message than binary, irrelevant at tens of
-agents. *Note (0.15):* `ProtoJson`, the one writer of every such protocol, lives in `core/wire.py`,
+agents. *Note (0.15):* `ProtoJson`, the one writer of every such protocol, lives in `core/contracts/wire.py`,
 so the pure routing package (L13) writes `routing.v1` with it. *Note (0.18):* `omnia.gateway.v1`
 is the first stream (D30): the same proto3 JSON, framed as Connect envelopes on one loopback TCP
 connection per worker rather than unary HTTP paths, because an admit per request is the one
@@ -3042,7 +3042,7 @@ for 2.0.
 **D39. One dependency manifest; generated locks and pins; impact-scoped CI (1.1).**
 `deploy/deps/manifest.toml` is the one place a pin lives (section 6.7): `[[tool]]`,
 `[[python]]`, `[[lock]]`, `[[binary]]`, `[[wheel]]`, `[[artifact]]`, `[[source]]` and
-`[[weights]]` rows, read strictly by `core/deps` (an unknown key, a duplicate id, a bad platform
+`[[weights]]` rows, read strictly by `bootstrap/commands/tools/deps` (an unknown key, a duplicate id, a bad platform
 or sha256, or a reference outside `engine:`/`model:`/`module:`/`test:`/`ci:` is an error), each
 saying what uses it. The engine locks are compiled from their rows (`scripts/deps/lock_engines.py`,
 each row's `--exclude-newer`, the manifest's `uv`: all 23 reproduce byte for byte, proven by
@@ -3258,7 +3258,7 @@ re-encoded routes natively (their bodies are FastAPI's serialisation of Python d
 copy would drift).
 
 **D45. Speech backends behind one ABC, one per engine, each reading its own
-`additional_config` table (1.2).** The speech worker (`python -m omnia_infer.workers.stt`) runs
+`additional_config` table (1.2).** The speech worker (`python -m omnia_infer.engines.stt.worker`) runs
 one model behind one `Recogniser` (`workers/stt/recognisers/`): an ABC with `from_args`, `load`,
 `describe`, `decode` (PyAV to 16 kHz mono by default) and `recognise`, returning a
 `Recognition`. Each backend is one subclass registered under its engine's registry name, which

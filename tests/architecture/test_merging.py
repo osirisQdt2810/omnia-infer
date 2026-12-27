@@ -21,13 +21,13 @@ SMALL = 40
 #: M3: exempt from M1 whatever their length, by path under ``omnia_infer/`` — one-per-module
 #: extensions and catalog data (``__init__.py``/``__main__.py`` are never candidates).
 EXEMPT = {
-    "inference/catalog/entries/*.py": "catalog entry data, one module per kind",
-    "inference/engines/*/*.py": "an engine, one module each",
-    "devices/probes/*.py": "a device probe, one module each",
+    "library/catalog/entries/*.py": "catalog entry data, one module per kind",
+    "engines/*/*.py": "an engine, one module each",
+    "core/devices/probes/*.py": "a device probe, one module each",
     "server/bootstrap/commands/*/*.py": "a command, one module each",
     "server/api/routes/*/*.py": "a router, one module each",
-    "server/services/jobs/*/step.py": "a job step, one module each",
-    "inference/serving/routing/*/*.py": "a router filter, scorer or picker, one module each",
+    "coordinator/admin/jobs/*/step.py": "a job step, one module each",
+    "router/*/*.py": "a router filter, scorer or picker, one module each",
     "workers/*/pins.py": "a worker's pin table, generated from the manifest (D39)",
 }
 

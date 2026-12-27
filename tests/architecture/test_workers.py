@@ -20,7 +20,7 @@ from tests.architecture.source_tree import SOURCE, SourceTree, stdlib, synthetic
 
 TREE = SourceTree()
 #: W1: what a worker may import from ``omnia_infer``.
-WORKER_MAY_IMPORT = ("omnia_infer.workers", "omnia_infer.core.multipart_form",
+WORKER_MAY_IMPORT = ("omnia_infer.engines.worker", "omnia_infer.core.multipart_form",
                      "omnia_infer.client")
 #: W1: what a worker never imports, wherever the statement sits.
 GATEWAY_ONLY = frozenset({"fastapi", "uvicorn", "httpx"})
@@ -51,7 +51,7 @@ def worker_reach(tree: SourceTree) -> list[str]:
 # --- W2 ----------------------------------------------------------------------------------------
 def reaching_into_workers(tree: SourceTree) -> list[str]:
     return [f"{m.rel}: imports {t}" for m in tree.modules if not _is_worker(m)
-            for t in tree.reached(m) if t.startswith("omnia_infer.workers")
+            for t in tree.reached(m) if t.startswith("omnia_infer.engines.worker")
             and (m.rel.as_posix(), t) not in OUTSIDE_ALLOWED]
 
 
@@ -75,7 +75,7 @@ def test_the_tree_keeps_the_worker_rule(rule):
 def test_the_worker_package_copies_exactly_what_workers_may_import(tmp_path):
     """W3: ``WorkerPackage``'s copy list is ``__init__.py``, ``core/__init__.py``,
     ``core/multipart_form.py``, ``workers/`` and ``client/`` — no more, no less."""
-    from omnia_infer.inference.install.env.worker_package import WorkerPackage
+    from omnia_infer.library.install.env.worker_package import WorkerPackage
 
     target = WorkerPackage("test", SOURCE).ensure(tmp_path)
     copied = {p.relative_to(target).as_posix()
@@ -95,9 +95,9 @@ _WORKER_TARGETS = sorted({target for path in (SOURCE / "inference" / "engines").
 
 
 def test_the_engines_name_every_worker_kind():
-    assert _WORKER_TARGETS == ["omnia_infer.workers.embeddings", "omnia_infer.workers.image",
-                               "omnia_infer.workers.ocr", "omnia_infer.workers.stt",
-                               "omnia_infer.workers.tts", "omnia_infer.workers.vad"]
+    assert _WORKER_TARGETS == ["omnia_infer.engines.embeddings.worker", "omnia_infer.engines.image.worker",
+                               "omnia_infer.engines.ocr.worker", "omnia_infer.engines.stt.worker",
+                               "omnia_infer.engines.tts.worker", "omnia_infer.engines.vad.worker"]
 
 
 @pytest.mark.parametrize("target", _WORKER_TARGETS)
@@ -118,7 +118,7 @@ _VIOLATIONS = {
            "workers/b.py": "def f():\n    import httpx\n",
            "workers/c.py": "from omnia_infer.core.multipart_form import MultipartForm\n"},
     "W2": {"__init__.py": "", "server/__init__.py": "", "server/x.py": "",
-           "server/y.py": "def f():\n    from omnia_infer.workers.tts import pins\n"},
+           "server/y.py": "def f():\n    from omnia_infer.engines.tts.worker import pins\n"},
     "W3": {"__init__.py": "import os\n", "core/__init__.py": "",
            "core/multipart_form.py": "import email\nimport httpx\n"},
 }
@@ -135,9 +135,10 @@ def test_every_speech_engine_has_a_recogniser_of_its_name():
     """D45: ``--engine <name>`` starts the recogniser registered under the engine's own name, so
     a speech engine without one is a model that never starts, and a recogniser without an engine
     is dead code."""
+    from omnia_infer.engines.registry import ENGINES
+
     from omnia_infer.client.schemas.values import Kind
-    from omnia_infer.inference.engines.base import ENGINES
-    from omnia_infer.workers.stt.recognisers.base import RECOGNISERS
+    from omnia_infer.engines.stt.worker.recogniser import RECOGNISERS
 
     speech = {name for name, engine in ENGINES.items() if engine.kind == Kind.STT}
     assert speech == set(RECOGNISERS)

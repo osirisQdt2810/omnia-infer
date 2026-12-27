@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.envelope import Envelope, EnvelopeError, FrameTooLarge
+from omnia_infer.core.contracts.envelope import Envelope, EnvelopeError, FrameTooLarge
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1"
 ENVELOPES = sorted((VECTORS / "envelope").glob("*.json"))

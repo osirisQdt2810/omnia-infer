@@ -1,0 +1,102 @@
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). The engines' pins: llama.cpp's archives (``[[binary]]``), the shared
+CUDA libraries (upstream ``[[wheel]]`` rows), the python-build-standalone builds
+(``[[python]]``), our own wheels by the engine they are installed into (enabled ``[[wheel]]``
+rows of origin ``ours``), the native gateway worker's binaries and our other artifacts
+(``[[artifact]]``, 1.1), the release kits they ship in (``[[bundle]]``) and the source
+tarballs (``[[source]]``).
+
+    BINARIES        id -> BinaryRequirement
+    GPU_LIBS        id -> GpuLibsRequirement
+    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
+    BUNDLES         id -> PinnedBundle, one platform's release kit
+    GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember
+    EXTENSIONS      engine -> its ExtensionRequirements, by id
+    ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
+    SOURCES         id -> (url, size, sha256)
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Mapping
+
+from omnia_infer.engines.requirements import (
+    BinaryRequirement,
+    BundleMember,
+    ExtensionRequirement,
+    GpuLibsRequirement,
+    PinnedBundle,
+)
+
+BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({
+    "llamacpp-macos-arm64":
+        BinaryRequirement(
+            "https://example.org/llama-b1-bin-macos-arm64.tar.gz",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            20,
+            "llama-b1/llama-server"),
+})
+
+GPU_LIBS: Mapping[str, GpuLibsRequirement] = MappingProxyType({
+    "cublas-linux-x86_64":
+        GpuLibsRequirement(
+            "12.8",
+            "https://example.org/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            30),
+})
+
+PYTHON_BUILDS: Mapping[tuple[int, int], tuple[str, Mapping[str, tuple[str, int, str]]]] = (
+    MappingProxyType({
+        (3, 13): ("3.13.18", MappingProxyType({
+            "aarch64-apple-darwin": (
+                "https://example.org/"
+                "cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz",
+                10, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        })),
+    })
+)
+
+BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({
+    "omnia-infer-1.1.0-macos-arm64":
+        PinnedBundle("1.1.0", "https://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"),
+})
+
+GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({
+    "macos-arm64":
+        BundleMember(
+            BUNDLES["omnia-infer-1.1.0-macos-arm64"],
+            "bin/gateway-worker-1.1.0-darwin-arm64",
+            "2222222222222222222222222222222222222222222222222222222222222222",
+            9),
+})
+
+EXTENSIONS: Mapping[str, tuple[ExtensionRequirement, ...]] = MappingProxyType({
+    "mlx": (
+        ExtensionRequirement("omnia-ext-mlx",
+            BundleMember(
+                BUNDLES["omnia-infer-1.1.0-macos-arm64"],
+                "wheels/omnia_ext_mlx-1.1.0-py3-none-any.whl",
+                "5555555555555555555555555555555555555555555555555555555555555555",
+                41)),
+        ExtensionRequirement("omnia-kernels",
+            BundleMember(
+                BUNDLES["omnia-infer-1.1.0-macos-arm64"],
+                "wheels/omnia_kernels-1.1.0-py3-none-any.whl",
+                "4444444444444444444444444444444444444444444444444444444444444444",
+                40)),
+    ),
+})
+
+ARTIFACTS: Mapping[str, tuple[str, int, str]] = MappingProxyType({
+    "other-artifact": (
+        "https://example.org/v1.1.0/other-artifact.tar.gz",
+        43, "7777777777777777777777777777777777777777777777777777777777777777"),
+})
+
+SOURCES: Mapping[str, tuple[str, int, str]] = MappingProxyType({
+    "upstream-src": (
+        "https://example.org/upstream-0.1.tar.gz",
+        44, "8888888888888888888888888888888888888888888888888888888888888888"),
+})

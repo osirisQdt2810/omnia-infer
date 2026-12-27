@@ -17,18 +17,18 @@ paths = [
     "src/omnia_infer/envs.py",
     "contracts/conformance/kv/**",
     "tests/core/kv_keys/**",
-    "tests/inference/engines/kv/**",
-    "tests/inference/serving/**",
-    "tests/inference/agents/**",
+    "tests/agent/kv/**",
+    "tests/coordinator/**",
+    "tests/core/contracts/agent/**",
     "tests/contracts/test_kv_vectors.py",
     "tests/test_envs.py",
     "deploy/deps/manifest.toml",
 ]
 
 [env]
-KV_TESTS = """tests/contracts/test_kv_vectors.py tests/inference/engines/kv \
-tests/inference/serving/routing tests/inference/agents tests/core/kv_keys tests/test_envs.py \
-tests/inference/serving/test_kv_feed.py"""
+KV_TESTS = """tests/contracts/test_kv_vectors.py tests/agent/kv \
+tests/router tests/core/contracts/agent tests/core/kv_keys tests/test_envs.py \
+tests/coordinator/test_kv_feed.py"""
 
 [commands]
 setup = ['cd "$REPO" && pip install "maturin==$(omnia-infer deps show tool:maturin --field version)"']

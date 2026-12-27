@@ -1,4 +1,4 @@
-"""``FakeAgent``: a :class:`~omnia_infer.inference.agents.NodeAgent` in memory. Its slices and
+"""``FakeAgent``: a :class:`~omnia_infer.core.contracts.agent.NodeAgent` in memory. Its slices and
 replicas are what a test gives it; every command is recorded, in order, in :attr:`commands`;
 a load starts the replica at once (``launched()`` first)."""
 
@@ -7,8 +7,8 @@ from __future__ import annotations
 import dataclasses
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
-from omnia_infer.devices import Device
-from omnia_infer.inference.agents.messages import (
+from omnia_infer.core.contracts.agent.gauges import EngineLoad
+from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
     LoadSnapshot,
@@ -17,8 +17,8 @@ from omnia_infer.inference.agents.messages import (
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.inference.agents.node import NodeAgent, UnknownReplica
-from omnia_infer.inference.engines.gauges import EngineLoad
+from omnia_infer.core.contracts.agent.node import NodeAgent, UnknownReplica
+from omnia_infer.core.devices import Device
 
 
 class FakeAgent(NodeAgent):

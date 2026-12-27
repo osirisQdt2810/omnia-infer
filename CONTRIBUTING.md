@@ -157,7 +157,7 @@ src/omnia_infer/
 │   └── deps/              manifest, impact, render, checks: deploy/deps/manifest.toml read
 │                          strictly, what a pin reaches, the generated pins modules, the
 │                          offline checks (D39; a repository tool, see Dependencies)
-├── devices/               L1 · where a model can run
+├── core/devices/               L1 · where a model can run
 │   ├── probe.py           Device, DeviceError, DeviceProbe; DEVICE_PROBES, register_device_probe
 │   ├── support.py         Support, Reason
 │   ├── machine_probe.py   MachineProbe: every registered probe → one MachineReport
@@ -262,11 +262,11 @@ tree, that it reports a planted violation):
 - **Size** (`test_package_size.py`, `test_module_length.py`). At most 7 modules per package
   (`__main__.py` counts, `__init__.py` does not) and 6 subpackages; at most 4 package levels
   below `omnia_infer/`; at most 600 lines per module; a leaf package holds a single module only
-  as one of a family mirroring a fixed axis (`inference/engines/{embeddings,image}`, or an
+  as one of a family mirroring a fixed axis (`engines/{embeddings,image}`, or an
   implementation of its parent's contract, below); the
   grouping packages (`inference/`, `server/`, `server/api/routes/`) hold only subpackages; every
   `__init__.py` has a docstring listing its modules and re-exports its public names in
-  `__all__` — except the root, `core/`, `server/bootstrap/`, `server/services/`, `workers/` and
+  `__all__` — except the root, `core/`, `bootstrap/`, `server/services/`, `workers/` and
   `client/schemas/` (each shape imported by its own module), which import nothing. A module
   declares no `__all__` of its own: its package's says what is public (S8).
 - **Merging** (`test_merging.py`). A module under 40 lines that exactly one sibling imports,
@@ -279,12 +279,12 @@ tree, that it reports a planted violation):
   interface (an ABC, found by what it is, whatever its module is called) holds only that
   contract, its registry and the modules its implementations share. Every implementation is a
   subpackage of its own, even a small one: its `__init__.py` exports the class, its private
-  modules sit inside (`core/kv_keys/pure/`, `server/bootstrap/gateway/single/`,
-  `server/services/jobs/calibrate/`, `workers/stt/recognisers/parakeet/`). Where the depth and
+  modules sit inside (`core/kv_keys/pure/`, `bootstrap/shapes/single/`,
+  `coordinator/admin/jobs/calibrate/`, `engines/stt/parakeet_mlx/worker/`). Where the depth and
   size limits leave no room for that, the implementations sit in family packages beside the
   contract, one module each and no contract of their own
   (`server/bootstrap/commands/{admin,node,tools}/`, `inference/engines/text/`,
-  `inference/serving/routing/filters/`). A subclass that other classes subclass in turn is
+  `router/filters/`). A subclass that other classes subclass in turn is
   shared and may stay beside the contract; a `Protocol` is no contract here.
 - **Layers** (`test_layers.py`). `core` → `devices` →
   `inference.engines`/`inference.catalog`/`inference.agents` →
@@ -292,13 +292,13 @@ tree, that it reports a planted violation):
   `server.bootstrap` → `cli`: a module-level import reaches only its own unit or an earlier
   layer. `client` is outside the chain: every layer may import it. Strictly (even under
   `TYPE_CHECKING`, and the client aside): `core` imports nothing outside `core`;
-  `devices` only `core` (`devices/machine` only `core`); `inference.bench` only `core` (it
+  `devices` only `core` (`core/devices/machine` only `core`); `inference.bench` only `core` (it
   sits beside `devices`, a client of any endpoint, never of the gateway's own code);
   `inference.engines` only `core` and `devices`; `inference.catalog` also `inference.engines`;
   `inference.agents` only `core`,
   `devices` and `inference.engines` (an agent never knows the gateway); `install` and `serving`
   never import each other; `server.services` never imports `server.api`, `server.bootstrap` or
-  `cli`. `inference/serving/routing/` is pure: wherever the statement sits, it imports only the
+  `cli`. `router/` is pure: wherever the statement sits, it imports only the
   stdlib, `core`, `client` and itself, so the router tests on its own (L13).
   `server.api` reaches `inference.*` only through services (annotations aside). `fastapi` and
   `starlette` live only in `server.api`/`server.bootstrap`, `uvicorn` only in
@@ -306,35 +306,35 @@ tree, that it reports a planted violation):
   `inference.install.fetch` and the `/v1` stream relay. Only `ModelManager` (and the agents'
   own unit, and the agent process's composition root, `commands/node/agent.py`) names
   `LocalAgent`: which agent the coordinator talks to is decided in one place, any other given to
-  it as a factory (L12). The agent protocol's two sides, `inference/agents/coordinator/` and
-  `inference/agents/host/`, never import each other, wherever the statement sits: they meet only
+  it as a factory (L12). The agent protocol's two sides, `coordinator/agents/` and
+  `agent/host/`, never import each other, wherever the statement sits: they meet only
   on the wire (L14). The gateway's side of the route table and of the quotas
-  (`inference/serving/routing/`, `inference/serving/quota/`, `server/services/inference.py`,
+  (`router/`, `inference/serving/quota/`, `gateway/pipeline/inference.py`,
   `server/api/routes/openai/`; since 0.18 also a gateway worker's whole side:
-  `inference/serving/gateway/`, `server/services/gateway/resolver.py`,
-  `server/api/gateway_worker.py` and its composition root, `commands/node/gateway.py`) never
+  `inference/serving/gateway/`, `gateway/link/resolver.py`,
+  `gateway/api/worker_app.py` and its composition root, `commands/node/gateway.py`) never
   imports the coordinator (`inference.serving.model_manager`, `.publisher`, `.scheduling`,
   `.ledger`, `.kv_feed`, `.broker`), the agents, nor
   the `inference.serving` package root that re-exports them, wherever the statement sits: it
   reads routes only through a `RouteTableSource`, leases quotas only through a `QuotaSource`
   and asks for admission only over `omnia.gateway.v1` (L15). The supervisor's side of central
-  admission (`inference/serving/broker.py`, `server/services/gateway/channel.py`) is the
-  coordinator's. `inference/serving/replicas/pool.py` is the one module on both sides: a single
+  admission (`coordinator/gateways/broker.py`, `coordinator/gateways/channel.py`) is the
+  coordinator's. `coordinator/replicas/pool.py` is the one module on both sides: a single
   process (`[gateway] workers = 1`) still admits and sends in it. The
   gateway's quota side (`inference/serving/quota/`) is pure like the router: wherever the
   statement sits, it imports only the stdlib, `core`, `client` and itself; and fair admission
-  (`inference/serving/replicas/fairness.py`) only the stdlib (L16).
+  (`core/contracts/gateway/fairness.py`) only the stdlib (L16).
 - **Concurrency** (`test_concurrency.py`, C1). The API, the services, serving, the agents, the
   gateway's bootstrap (`server/bootstrap/gateway/`) and a gateway worker's root import no
   thread or process pool (`threading`, `concurrent`, `multiprocessing`), with one allow-listed
-  exception, named with its reason in the check: `inference/serving/prompts/pool.py`, the
+  exception, named with its reason in the check: `router/prompts/pool.py`, the
   tokenizer lanes (0.19): see [Concurrency](#concurrency).
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
   copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and
-  `client/`: so a worker imports from `omnia_infer` only `omnia_infer.workers.*`,
+  `client/`: so a worker imports from `omnia_infer` only `omnia_infer.engines.worker.*`,
   `omnia_infer.core.multipart_form` and `omnia_infer.client` (anywhere in the file), otherwise
   only the stdlib and its own engine's packages, and never fastapi, uvicorn or httpx.
-  Nothing outside `workers/` imports it. Every `-m omnia_infer.workers.<kind>` an engine
+  Nothing outside `workers/` imports it. Every `-m omnia_infer.engines.worker.<kind>` an engine
   launches is a package with a `__main__.py`.
 - **Client** (`test_client.py`). `__init__.py` and `client/` import only the stdlib and
   `omnia_infer.client`, wherever the statement sits: never a third party, never the gateway. A
@@ -361,7 +361,7 @@ among them); `serve --workers` and the `gateway` command with its `PROCESS.md`; 
 agent process contract (`contracts/`, below); the client's module paths
 (`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
 locks inside the package (`inference/engines/locks/`); and the worker packages the engines
-start (`omnia_infer.workers.stt`, `.tts`, `.embeddings`, `.image`, `.ocr`, `.vad`). An engine env prepared by
+start (`omnia_infer.engines.stt.worker`, `.tts`, `.embeddings`, `.image`, `.ocr`, `.vad`). An engine env prepared by
 an older version is re-pointed at the current worker package when `serve` starts.
 
 ## Dependencies
@@ -374,18 +374,18 @@ generated from it, and each lock is compiled from its row.
 | Table | One row is | Generated into |
 |---|---|---|
 | `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/kv-keys/rust-toolchain.toml` (`rust`) |
-| `[[python]]` | one python-build-standalone archive (minor version x target triple) | `inference/engines/pins.py` |
+| `[[python]]` | one python-build-standalone archive (minor version x target triple) | `engines/pins.py` |
 | `[[lock]]` | one engine x target's pip roots (a root may be a wheel's URL, `name @ https://...`, pinned in the lock by that URL), Python, index, `no_emit`, `overrides` (requirements that replace what the roots' metadata asks for: `uv pip compile --override`), `macos_target` (the oldest macOS its wheels may need, `MACOSX_DEPLOYMENT_TARGET`), `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/deps/lock_engines.py` |
-| `[[binary]]` | an upstream archive (`member`: the binary inside it) | `inference/engines/pins.py` |
-| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions"); `install_into` names engines (`engine:mlx`) or one of omnia-infer's extras (`extra:kv`: a compiled wheel of ours on PyPI at its `url`, which the extra must admit) | `inference/engines/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
-| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `inference/engines/pins.py` (`ARTIFACTS`, `SOURCES`; the gateway worker's as `GATEWAY_WORKER`) |
-| `[[bundle]]` | one platform's release kit, `omnia-infer-<version>-<os>-<arch>.zip`: its `url`, `version` and `platform`, no sha256 (it holds the wheel the pins are generated into); an `[[artifact]]` or one of our `[[wheel]]`s ships in it when it names it in `bundle`, with its `path` inside (and then no `url`) | `inference/engines/pins.py` (`BUNDLES`; each member as a `BundleMember`) |
-| `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `inference/catalog/entries/weights.py` (Kokoro's two rows also `workers/tts/pins.py`, MiniLM's `workers/embeddings/pins.py`) |
+| `[[binary]]` | an upstream archive (`member`: the binary inside it) | `engines/pins.py` |
+| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions"); `install_into` names engines (`engine:mlx`) or one of omnia-infer's extras (`extra:kv`: a compiled wheel of ours on PyPI at its `url`, which the extra must admit) | `engines/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
+| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `engines/pins.py` (`ARTIFACTS`, `SOURCES`; the gateway worker's as `GATEWAY_WORKER`) |
+| `[[bundle]]` | one platform's release kit, `omnia-infer-<version>-<os>-<arch>.zip`: its `url`, `version` and `platform`, no sha256 (it holds the wheel the pins are generated into); an `[[artifact]]` or one of our `[[wheel]]`s ships in it when it names it in `bundle`, with its `path` inside (and then no `url`) | `engines/pins.py` (`BUNDLES`; each member as a `BundleMember`) |
+| `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `library/catalog/entries/weights.py` (Kokoro's two rows also `engines/tts/worker/pins.py`, MiniLM's `engines/embeddings/sentence_onnx/worker/pins.py`) |
 
 `used_by` names what a row reaches: `engine:<registry name>`, `model:<catalog id>`,
 `module:<dotted path>`, `test:<repository path>` or `ci:<workflow job>`. An engine implies its
 module, that module's mirrored tests and every catalog model one of whose variants names it; a
-model implies `tests/inference/catalog/`; every row implies the module it is generated into; and
+model implies `tests/library/catalog/`; every row implies the module it is generated into; and
 a module implies the mirrored tests of every package module that imports it (its real consumers).
 A change to `tool:uv` re-checks every lock in the `Deps locks` workflow.
 Platforms are `<os>-<arch>[-<accelerator>]` (no accelerator: the CPU).
@@ -398,7 +398,7 @@ run `python -m scripts.deps.lock_engines <engine>` with the manifest's uv
 `omnia-infer deps impact <name>` says what the bump reaches; a PR that changes only the manifest
 and its generated files runs just those tests, plus `tests/architecture` and `tests/contracts`,
 and `deps-locks.yml` regenerates its locks with network. A deliberate change to the catalog or
-an install plan also updates `tests/inference/catalog/catalog_golden.json`
+an install plan also updates `tests/library/catalog/catalog_golden.json`
 (`OMNIA_INFER_UPDATE_GOLDEN=1`). Never edit a generated file or a lock by hand:
 `tests/architecture/test_pins_are_generated.py` and `test_every_lock_is_in_the_manifest.py` fail
 with the command to run.
@@ -473,7 +473,7 @@ ops it may run (`extensions = ("qmv4",)`) and names the optimisations it uses in
 that names it, each with its own options, and a model may name several. An unknown id, an id
 running an op the model does not list, an unknown key in a table, or an implementation nobody
 declares is warned about at the engine's start and ignored (the reference runs for the last);
-an op with no plug point stops the start. `tests/inference/catalog/test_models.py` checks each
+an op with no plug point stops the start. `tests/library/catalog/test_models.py` checks each
 variant's ops and tables.
 
 **Adding an op:** its folder as above; `pytest extensions/kernels` (the CPU implementation runs
@@ -525,7 +525,7 @@ The policy is architecture §6.13's; in short:
 C1 checks the first two where a check can: no thread or process pool is imported on the hot
 path, in the control loops, or in `bench` (a load generator). Workers (their own processes) and
 the metric registry's lock (for a value recorded from a thread) are outside it, and so is the
-one exception it names: `inference/serving/prompts/pool.py` (§6.13 rule 3, D31), which starts
+one exception it names: `router/prompts/pool.py` (§6.13 rule 3, D31), which starts
 the tokenizer lanes' processes (`multiprocessing`, imported at the first lane only).
 
 ## Contracts
@@ -539,7 +539,7 @@ repository root:
   contracts/omnia/agent/v1/agent.descriptor.json`), and `PROCESS.md` the agent process's
   contract (argv, env, exit codes, signals). `buf` is a CI tool only: `buf lint`, `buf
   breaking` (`WIRE_JSON`) and "the descriptor is up to date" run there.
-- The Python side mirrors it by hand: frozen dataclasses (`inference/agents/protocol.py`, and
+- The Python side mirrors it by hand: frozen dataclasses (`core/contracts/agent/protocol.py`, and
   the messages they hold) written by `ProtoJson` as proto3 JSON. `tests/contracts/` checks them
   against the descriptor (names, types, cardinality, presence, enums, oneofs, zero defaults),
   the golden encodings, and the tolerant, invalid and scenario vectors in
@@ -553,8 +553,8 @@ repository root:
   with no model behind them.
 
 - `contracts/omnia/routing/v1/routing.proto` is the route table (D20): its messages and its
-  `Watch` long-poll, mirrored by `inference/serving/routing/table/` and written by the same
-  `ProtoJson` (`core/wire.py`), with its own descriptor set, built the same way: `buf build
+  `Watch` long-poll, mirrored by `core/contracts/routing/` and written by the same
+  `ProtoJson` (`core/contracts/wire.py`), with its own descriptor set, built the same way: `buf build
   contracts --path contracts/omnia/routing/v1/routing.proto --exclude-source-info
   --as-file-descriptor-set -o contracts/omnia/routing/v1/routing.descriptor.json`.
   `contracts/conformance/routing/v1/` adds `requests/` (what a request reads as) and
@@ -563,7 +563,7 @@ repository root:
   reader in its own process: `OMNIA_INFER_ROUTE_READER_COMMAND` (a JSON argv prefix; hidden,
   test only) replaces `python -m tests.fakes.route_reader`.
 - `contracts/omnia/quota/v1/quota.proto` is the quota leases (D24): a gateway's `Lease` of its
-  tenants' allowances from the coordinator's ledger, mirrored by `inference/serving/quota/terms.py`
+  tenants' allowances from the coordinator's ledger, mirrored by `core/contracts/quota/terms.py`
   and written by the same `ProtoJson`, with its own descriptor set, built the same way: `buf
   build contracts --path contracts/omnia/quota/v1/quota.proto --exclude-source-info
   --as-file-descriptor-set -o contracts/omnia/quota/v1/quota.descriptor.json`.
@@ -655,7 +655,7 @@ normative; the test modules are how to replay them.
 | Route table (`routing.v1`) | `tests/contracts/test_routing_swap.py`, `test_routing_vectors.py` (`requests/`, `decisions/`) | `OMNIA_INFER_ROUTE_READER_COMMAND` |
 | Quota leases (`quota.v1`) | `tests/contracts/test_quota_swap.py` (`scenarios/`) | `OMNIA_INFER_QUOTA_GATEWAY_COMMAND` |
 | Gateway worker (`gateway.v1` + `PROCESS.md`) | `tests/contracts/test_gateway_swap.py` (`messages/`, `envelope/`, `scenarios/`) | `OMNIA_INFER_GATEWAY_COMMAND` |
-| Gateway worker, as a client sees it (1.1) | `tests/contracts/test_gateway_http_swap.py` (`gateway/v1/http/`, recorded with `scripts/contracts/record_gateway_http.py`), `test_gateway_metrics_parity.py`, and the cluster, identity and chaos suites in `tests/server/bootstrap/gateway/` | `OMNIA_INFER_GATEWAY_COMMAND` |
+| Gateway worker, as a client sees it (1.1) | `tests/contracts/test_gateway_http_swap.py` (`gateway/v1/http/`, recorded with `scripts/contracts/record_gateway_http.py`), `test_gateway_metrics_parity.py`, and the cluster, identity and chaos suites in `tests/bootstrap/shapes/` | `OMNIA_INFER_GATEWAY_COMMAND` |
 | KV events (`kv.v1`) | the `kv/v1` vector tests (`keys/`, `streams/`, `render/`, `templates/`, `tokenizer/`) | replay the JSON vectors |
 | HTTP | `tests/contracts/test_http_compat.py` (`contracts/http/v1/`) | compare a server's `/openapi.json` with the baseline |
 
@@ -680,7 +680,7 @@ scripts/contracts/record_gateway_http.py`), review the diff, and make the Go wor
 same PR. Bumping the Go toolchain or changing the worker's code changes its binaries: `python
 scripts/build/gateway_worker.py --print <version>` gives the rows' new sizes and sha256s. On the
 Python side the gateway knows a worker only as a `GatewayWorker`
-(`server/bootstrap/gateway_workers/`): another implementation is one subclass (its
+(`gateway/workers/`): another implementation is one subclass (its
 executable, and `prepare` if it must be fetched) plus one branch in `GatewayWorkerSelector`.
 
 ## Releasing

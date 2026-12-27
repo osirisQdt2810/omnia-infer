@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.wire import WireError
-from omnia_infer.devices import Device, Eligibility, EligibilityCode
-from omnia_infer.inference.agents.messages import (
+from omnia_infer.core.contracts.agent.gauges import EngineGauges, EngineLoad
+from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
     ReplicaLoad,
@@ -25,7 +25,7 @@ from omnia_infer.inference.agents.messages import (
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.inference.agents.protocol import (
+from omnia_infer.core.contracts.agent.protocol import (
     AGENT_WIRE,
     AgentEvent,
     Beat,
@@ -43,9 +43,9 @@ from omnia_infer.inference.agents.protocol import (
     Snapshot,
     UnloadCommand,
 )
-from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
-from omnia_infer.inference.engines.kv.source import EngineKvEvents
-from omnia_infer.inference.engines.launch import WorkerLaunch
+from omnia_infer.core.contracts.kv.source import EngineKvEvents
+from omnia_infer.core.contracts.wire import WireError
+from omnia_infer.core.devices import Device, Eligibility, EligibilityCode
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "agent" / "v1"
 UPDATE = os.environ.get("OMNIA_INFER_UPDATE_GOLDEN") == "1"

@@ -5,11 +5,11 @@
 toolchain = "python"
 os = ["macos"]
 isolated = true
-paths = ["extensions/kernels/**", "src/omnia_infer/inference/engines/locks/mlx/**"]
+paths = ["extensions/kernels/**", "src/omnia_infer/engines/text/mlx/locks/**"]
 
 [commands]
 setup = [
-    'pip install --require-hashes --no-deps -r "$REPO/src/omnia_infer/inference/engines/locks/mlx/macos-arm64-metal.txt"',
+    'pip install --require-hashes --no-deps -r "$REPO/src/omnia_infer/engines/text/mlx/locks/macos-arm64-metal.txt"',
     "pip install numpy pytest pytest-asyncio pytest-timeout",
 ]
 test = [

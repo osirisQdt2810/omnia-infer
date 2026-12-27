@@ -5,7 +5,7 @@ A package that defines an interface (an abstract class: ``ABC``, ``ABCMeta`` or 
 contract, its registry and the modules its implementations share. A module beside the contract
 that subclasses it is an implementation lying flat: it moves into a subpackage of its own, whose
 ``__init__.py`` exports the class and whose private modules sit inside (``core/kv_keys/pure/``,
-``workers/stt/recognisers/parakeet/``). Where the depth and size limits (S2, S3) leave no room
+``engines/stt/parakeet_mlx/worker/``). Where the depth and size limits (S2, S3) leave no room
 for that, the implementations sit in a family package beside the contract, one module each and
 no contract of their own (``server/bootstrap/commands/tools/``, ``inference/engines/text/``). A
 subclass that other classes subclass in turn is shared by those implementations and may stay

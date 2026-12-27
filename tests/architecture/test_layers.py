@@ -81,21 +81,21 @@ THIRD_PARTY = {
 }
 #: L12: the only places that may name ``LocalAgent``: its own unit, the coordinator, which
 #: builds the in-process agent in one place, and the agent process's composition root.
-LOCAL_AGENT_BUILDERS = ("inference/agents/", "inference/serving/model_manager.py",
-                        "server/bootstrap/commands/node/agent.py")
+LOCAL_AGENT_BUILDERS = ("inference/agents/", "coordinator/model_manager.py",
+                        "bootstrap/commands/node/agent.py")
 #: L13: the router is pure: it reaches only these (and the stdlib), so it tests on its own.
-ROUTING = "inference/serving/routing/"
+ROUTING = "router/"
 ROUTING_REACH = ("core", "client", "inference.serving.routing")
 #: L14: the two sides of the agent protocol, which meet only on the wire.
-AGENT_SIDES = {"inference/agents/coordinator/": "inference.agents.host",
-               "inference/agents/host/": "inference.agents.coordinator"}
+AGENT_SIDES = {"coordinator/agents/": "inference.agents.host",
+               "agent/host/": "inference.agents.coordinator"}
 #: L10: packages that only group units.
 #: L15: the gateway's side of the route table and of the quotas: what never names the
 #: coordinator (D20, D24).
-GATEWAY = ("inference/serving/routing/", "inference/serving/quota/",
-           "server/services/inference.py", "server/api/routes/openai/",
-           "inference/serving/gateway/", "server/services/gateway/resolver.py",
-           "server/api/gateway_worker.py", "server/bootstrap/commands/node/gateway.py")
+GATEWAY = ("router/", "inference/serving/quota/",
+           "gateway/pipeline/inference.py", "server/api/routes/openai/",
+           "inference/serving/gateway/", "gateway/link/resolver.py",
+           "gateway/api/worker_app.py", "bootstrap/commands/node/gateway.py")
 #: ... below these (the coordinator, its quota ledger, its KV event feed, placement, the
 #: agents) ...
 COORDINATOR = ("inference.serving.model_manager", "inference.serving.publisher",
@@ -104,10 +104,10 @@ COORDINATOR = ("inference.serving.model_manager", "inference.serving.publisher",
 #: L16: the gateway's quota side and fair admission are pure too: what each may reach besides
 #: the stdlib (wherever the import sits).
 PURE = {"inference/serving/quota/": ("core", "client", "inference.serving.quota"),
-        "inference/serving/replicas/fairness.py": ()}
+        "core/contracts/gateway/fairness.py": ()}
 #: L17 (0.19): a prompt's tokens: what the prompts package may reach besides the stdlib and its
 #: two extras (L9), wherever the import sits (it never names the coordinator, L15).
-PROMPTS = "inference/serving/prompts/"
+PROMPTS = "router/prompts/"
 PROMPTS_REACH = ("core", "client", "inference.engines.kv", "inference.serving.routing",
                  "inference.serving.prompts")
 PROMPTS_EXTRAS = frozenset({"tokenizers", "jinja2"})
@@ -156,8 +156,8 @@ def strict_unit_rules(tree: SourceTree) -> list[str]:
         if module.package_parts[:2] == ("devices", "machine"):
             stray = [t for t in tree.reached(module, *EVERYWHERE)
                      if unit_of(t) not in {"core", *SHARED}
-                     and not t.startswith("omnia_infer.devices.machine")]
-            bad += [f"{module.rel}: devices/machine imports only core, not {t}" for t in stray]
+                     and not t.startswith("omnia_infer.core.devices.machine")]
+            bad += [f"{module.rel}: core/devices/machine imports only core, not {t}" for t in stray]
     return bad
 
 
@@ -194,7 +194,7 @@ def serving_installing(tree: SourceTree) -> list[str]:
     """Preparing an engine's environment and serving a model are different jobs (D7):
     ``InstalledModels``, which loads whatever is installed, must never be ABLE to install."""
     return [f"{m.rel}: names EngineInstaller" for m in tree.modules
-            if m.rel.as_posix() == "server/services/installed_models.py"
+            if m.rel.as_posix() == "coordinator/models/installed.py"
             and "EngineInstaller" in m.text]
 
 
@@ -262,7 +262,7 @@ def gateway_apart_from_the_coordinator(tree: SourceTree) -> list[str]:
     import sits, the router, the ``/v1`` service and its routes never name the coordinator,
     placement or the agents, nor the ``inference.serving`` root that re-exports them, so the
     coordinator can move to another process (0.18) without touching them. The one module on
-    both sides until then is ``inference/serving/replicas/pool.py``."""
+    both sides until then is ``coordinator/replicas/pool.py``."""
     root = root_name()
     never = tuple(f"{root}.{name}" for name in COORDINATOR)
     package = f"{root}.{SERVING_ROOT}"
@@ -349,91 +349,91 @@ def test_the_tree_keeps_the_layer_rule(rule):
 _VIOLATIONS = {
     "L1": {"__init__.py": "", "core/__init__.py": "",
            "core/x.py": "from omnia_infer.server.api import app\n",
-           "server/__init__.py": "", "server/api/__init__.py": "", "server/api/app.py": ""},
+           "server/__init__.py": "", "gateway/api/__init__.py": "", "gateway/api/app.py": ""},
     "L2-L7": {"__init__.py": "", "core/__init__.py": "",
-              "core/x.py": "def f():\n    from omnia_infer.devices import probe\n",
-              "devices/__init__.py": "", "devices/machine/__init__.py": "",
-              "devices/machine/host.py": "from omnia_infer.devices import probe\n",
-              "inference/__init__.py": "", "inference/install/__init__.py": "",
+              "core/x.py": "def f():\n    from omnia_infer.core.devices import probe\n",
+              "core/devices/__init__.py": "", "core/devices/machine/__init__.py": "",
+              "core/devices/machine/host.py": "from omnia_infer.core.devices import probe\n",
+              "inference/__init__.py": "", "library/install/__init__.py": "",
               "inference/install/a.py": "from typing import TYPE_CHECKING\n"
                                         "if TYPE_CHECKING:\n"
-                                        "    from omnia_infer.inference.serving import b\n",
-              "inference/bench/__init__.py": "",
-              "inference/bench/x.py": "from omnia_infer.server.api import app\n",
+                                        "    from omnia_infer.coordinator import b\n",
+              "bootstrap/commands/tools/bench/__init__.py": "",
+              "bootstrap/commands/tools/bench/x.py": "from omnia_infer.server.api import app\n",
               "inference/agents/__init__.py": "",
-              "inference/agents/x.py": "from omnia_infer.inference.serving import b\n",
+              "inference/agents/x.py": "from omnia_infer.coordinator import b\n",
               "server/__init__.py": "", "server/services/__init__.py": "",
               "server/services/c.py": "import omnia_infer.cli\n"},
-    "L8": {"__init__.py": "", "server/__init__.py": "", "server/api/__init__.py": "",
-           "server/api/r.py": "from omnia_infer.inference.serving import ModelManager\n"},
+    "L8": {"__init__.py": "", "server/__init__.py": "", "gateway/api/__init__.py": "",
+           "gateway/api/r.py": "from omnia_infer.coordinator import ModelManager\n"},
     "L9": {"__init__.py": "", "core/__init__.py": "", "core/x.py": "import httpx\n",
            "server/__init__.py": "", "server/services/__init__.py": "",
            "server/services/y.py": "def f():\n    import uvicorn\n"},
     "L10": {"__init__.py": "", "inference/__init__.py": "import os\n"},
-    "L11": {"__init__.py": "", "server/services/installed_models.py": "EngineInstaller = None\n"},
+    "L11": {"__init__.py": "", "coordinator/models/installed.py": "EngineInstaller = None\n"},
     "L12": {"__init__.py": "", "inference/__init__.py": "", "inference/agents/__init__.py":
-            "from omnia_infer.inference.agents.local import LocalAgent\n",
+            "from omnia_infer.agent.local import LocalAgent\n",
             "inference/agents/local.py": "class LocalAgent:\n    pass\n",
             "inference/serving/__init__.py": "",
-            "inference/serving/model_manager.py":
-                "from omnia_infer.inference.agents import LocalAgent\n",
-            "inference/serving/z.py": "def f():\n    import omnia_infer.inference.agents.local\n",
+            "coordinator/model_manager.py":
+                "from omnia_infer.core.contracts.agent import LocalAgent\n",
+            "inference/serving/z.py": "def f():\n    import omnia_infer.agent.local\n",
             "server/__init__.py": "", "server/services/__init__.py": "",
-            "server/services/x.py": "from omnia_infer.inference.agents import (\n"
+            "server/services/x.py": "from omnia_infer.core.contracts.agent import (\n"
                                     "    NodeAgent,\n    LocalAgent,\n)\n"},
     "L13": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
-            "inference/serving/routing/__init__.py": "",
-            "inference/serving/routing/x.py":
+            "router/__init__.py": "",
+            "router/x.py":
                 "import json\nimport httpx\nfrom omnia_infer.core.registry import Registry\n"
                 "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
-                "    from omnia_infer.inference.serving.replicas.pool import WorkerPool\n",
-            "inference/serving/routing/y.py":
-                "from omnia_infer.inference.serving.routing import x\n",
+                "    from omnia_infer.coordinator.replicas.pool import WorkerPool\n",
+            "router/y.py":
+                "from omnia_infer.router import x\n",
             "inference/serving/z.py": "import httpx\n"},
     "L14": {"__init__.py": "", "inference/__init__.py": "", "inference/agents/__init__.py": "",
-            "inference/agents/protocol.py": "",
-            "inference/agents/coordinator/__init__.py": "",
-            "inference/agents/coordinator/a.py":
-                "from omnia_infer.inference.agents import protocol\n"
+            "core/contracts/agent/protocol.py": "",
+            "coordinator/agents/__init__.py": "",
+            "coordinator/agents/a.py":
+                "from omnia_infer.core.contracts.agent import protocol\n"
                 "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
-                "    from omnia_infer.inference.agents.host.b import B\n",
-            "inference/agents/host/__init__.py": "",
-            "inference/agents/host/b.py":
-                "def f():\n    import omnia_infer.inference.agents.coordinator.a\n"},
+                "    from omnia_infer.agent.host.b import B\n",
+            "agent/host/__init__.py": "",
+            "agent/host/b.py":
+                "def f():\n    import omnia_infer.coordinator.agents.a\n"},
     "L15": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
-            "inference/serving/routing/__init__.py": "",
-            "inference/serving/routing/x.py":
+            "router/__init__.py": "",
+            "router/x.py":
                 "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
-                "    from omnia_infer.inference.serving.model_manager import ModelManager\n",
+                "    from omnia_infer.coordinator.model_manager import ModelManager\n",
             "server/__init__.py": "", "server/services/__init__.py": "",
-            "server/services/inference.py":
-                "from omnia_infer.inference.serving import QueueFull\n"
-                "from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout\n",
-            "server/api/__init__.py": "", "server/api/routes/__init__.py": "",
-            "server/api/routes/openai/__init__.py": "",
-            "server/api/routes/openai/chat.py":
-                "def f():\n    import omnia_infer.inference.agents.node\n",
-            "server/services/other.py": "from omnia_infer.inference.serving import X\n",
+            "gateway/pipeline/inference.py":
+                "from omnia_infer.coordinator import QueueFull\n"
+                "from omnia_infer.coordinator.replicas.request_queue import LoadTimeout\n",
+            "gateway/api/__init__.py": "", "server/api/routes/__init__.py": "",
+            "gateway/api/openai/__init__.py": "",
+            "gateway/api/openai/chat.py":
+                "def f():\n    import omnia_infer.core.contracts.agent.node\n",
+            "server/services/other.py": "from omnia_infer.coordinator import X\n",
             "inference/serving/quota/__init__.py": "",
-            "inference/serving/quota/gate.py":
-                "def f():\n    from omnia_infer.inference.serving.ledger import QuotaLedger\n"},
+            "gateway/quota/gate.py":
+                "def f():\n    from omnia_infer.coordinator.quota.ledger import QuotaLedger\n"},
     "L16": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
             "inference/serving/quota/__init__.py": "",
-            "inference/serving/quota/gate.py":
-                "import httpx\nfrom omnia_infer.core.wire import ProtoJson\n"
-                "from omnia_infer.inference.serving.quota import terms\n"
+            "gateway/quota/gate.py":
+                "import httpx\nfrom omnia_infer.core.contracts.wire import ProtoJson\n"
+                "from omnia_infer.gateway.quota import terms\n"
                 "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
-                "    from omnia_infer.inference.serving.replicas.pool import WorkerPool\n",
+                "    from omnia_infer.coordinator.replicas.pool import WorkerPool\n",
             "inference/serving/replicas/__init__.py": "",
-            "inference/serving/replicas/fairness.py":
+            "core/contracts/gateway/fairness.py":
                 "import heapq\nfrom omnia_infer.core.errors import ConfigError\n",
-            "inference/serving/replicas/pool.py": "import httpx\n"},
+            "coordinator/replicas/pool.py": "import httpx\n"},
     "L17": {"__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
-            "inference/serving/prompts/__init__.py": "",
-            "inference/serving/prompts/x.py":
-                "import httpx\nimport json\nfrom omnia_infer.core.wire import ProtoJson\n"
+            "router/prompts/__init__.py": "",
+            "router/prompts/x.py":
+                "import httpx\nimport json\nfrom omnia_infer.core.contracts.wire import ProtoJson\n"
                 "def f():\n    import tokenizers\n"
-                "    from omnia_infer.inference.serving.model_manager import ModelManager\n"},
+                "    from omnia_infer.coordinator.model_manager import ModelManager\n"},
 }
 _EXPECTED_HITS = {"L1": 1, "L2-L7": 6, "L8": 1, "L9": 2, "L10": 1, "L11": 1, "L12": 2,
                   "L13": 2, "L14": 2, "L15": 4, "L16": 3, "L17": 2}
@@ -453,9 +453,9 @@ def test_every_layer_may_import_the_client(rule, tmp_path):
     tree = synthetic_tree(tmp_path, {
         "__init__.py": "", "client/__init__.py": "", "client/schemas/__init__.py": "",
         "client/schemas/values.py": "", "core/__init__.py": "", "core/x.py": importer,
-        "devices/__init__.py": "", "devices/machine/__init__.py": "",
-        "devices/machine/host.py": importer, "inference/__init__.py": "",
-        "inference/engines/__init__.py": "", "inference/engines/base.py": importer})
+        "core/devices/__init__.py": "", "core/devices/machine/__init__.py": "",
+        "core/devices/machine/host.py": importer, "inference/__init__.py": "",
+        "engines/__init__.py": "", "engines/base.py": importer})
     assert CHECKS[rule](tree) == []
 
 
@@ -464,9 +464,9 @@ def test_a_relative_import_in_routing_is_named_as_one(tmp_path):
     third-party one."""
     tree = synthetic_tree(tmp_path, {
         "__init__.py": "", "inference/__init__.py": "", "inference/serving/__init__.py": "",
-        "inference/serving/routing/__init__.py": "",
-        "inference/serving/routing/x.py": "from . import y\n",
-        "inference/serving/routing/y.py": ""})
+        "router/__init__.py": "",
+        "router/x.py": "from . import y\n",
+        "router/y.py": ""})
     assert [line.replace("\\", "/") for line in routing_purity(tree)] == [
-        "inference/serving/routing/x.py:1: routing uses a relative import; write it absolute, "
+        "router/x.py:1: routing uses a relative import; write it absolute, "
         "so its reach can be checked"]

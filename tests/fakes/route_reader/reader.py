@@ -23,13 +23,13 @@ from typing import Optional
 
 import httpx
 
-from omnia_infer.inference.serving.routing import ReplicaCount, RouteChooser, Saturated
-from omnia_infer.inference.serving.routing.table.routes import (
+from omnia_infer.core.contracts.routing.routes import (
     ROUTING_WIRE,
     RoutePaths,
     RouteTableSnapshot,
     WatchRequest,
 )
+from omnia_infer.router import ReplicaCount, RouteChooser, Saturated
 
 SECRET_ENV = "OMNIA_INFER_ROUTE_SECRET"
 

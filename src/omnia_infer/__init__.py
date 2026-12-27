@@ -5,11 +5,11 @@ The layers, lowest first; a layer imports only itself and the layers below it
 (``tests/architecture/test_layers.py``):
 
     core/                L0 · infrastructure: the registry, the error base, the home, processes
-    devices/             L1 · where a model can run: this machine, its devices, what it allows
-    inference/bench/     L1 · measuring an OpenAI-compatible endpoint; imports only core and
+    core/devices/             L1 · where a model can run: this machine, its devices, what it allows
+    bootstrap/commands/tools/bench/     L1 · measuring an OpenAI-compatible endpoint; imports only core and
                          client
-    inference/engines/   L2 · what an engine is (``@register_engine``)
-    inference/catalog/   L2 · what may be downloaded, and what this server offers
+    engines/   L2 · what an engine is (``@register_engine``)
+    library/catalog/   L2 · what may be downloaded, and what this server offers
     inference/agents/    L2 · the node-agent seam: NodeAgent, the in-process LocalAgent, the agent
                          protocol v1; coordinator/ and host/, its two sides, apart (this host's
                          agents and other machines' nodes alike)
@@ -21,8 +21,8 @@ The layers, lowest first; a layer imports only itself and the layers below it
                          quotas (``omnia.quota.v1``) and replicas/fairness.py fair admission,
                          both pure (L16), apart from the coordinator's ledger (L15)
     server/services/     L4 · the application layer
-    server/api/          L5 · HTTP only
-    server/bootstrap/    L6 · how the process starts: the Container, the runner, the commands
+    gateway/api/          L5 · HTTP only
+    bootstrap/    L6 · how the process starts: the Container, the runner, the commands
     cli.py, __main__.py  L7 · the ``omnia-infer`` command (``python -m omnia_infer``)
     envs.py              the environment knobs (``envs.NAME``, read lazily; 1.1), stdlib only,
                          outside the chain: every layer may import it

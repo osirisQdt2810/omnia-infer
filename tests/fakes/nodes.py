@@ -19,28 +19,28 @@ import httpx
 import trustme
 
 import omnia_infer
+from omnia_infer.bootstrap.commands.node.agent import AgentCommand
+from omnia_infer.bootstrap.listener import SideListener
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.home import HomeLayout
-from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.devices import MachineProbe
-from omnia_infer.devices.machine import Environment
-from omnia_infer.inference.agents.coordinator import (
+from omnia_infer.coordinator.agents import (
     AgentDirectory,
     AgentSpec,
     NodeRoutes,
     NodeTerms,
     RemoteAgent,
 )
-from omnia_infer.inference.agents.protocol import AGENT_WIRE, SECRET_ENV
-from omnia_infer.inference.engines.launch import EngineEnv, HostPaths, ServedModel
-from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
-from omnia_infer.inference.serving.model_manager import ModelManager
-from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
-from omnia_infer.server.bootstrap.listener import SideListener
-from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
-from omnia_infer.server.services.tenancy.tokens import TokenStore
+from omnia_infer.coordinator.agents.listener.app import AgentApp
+from omnia_infer.coordinator.agents.listener.control import AgentControl, NodeTokens
+from omnia_infer.coordinator.model_manager import ModelManager
+from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.core.contracts.agent.launch import EngineEnv, HostPaths, ServedModel
+from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE, SECRET_ENV
+from omnia_infer.core.devices import MachineProbe
+from omnia_infer.core.devices.machine import Environment
+from omnia_infer.core.home import HomeLayout
+from omnia_infer.core.home.tokens import TokenStore
+from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.library.install.state import InstallRecord, ModelLibrary
 from tests.fakes.engine import FakeEngine
 from tests.fakes.fault_proxy import FaultProxy
 from tests.helpers import fixed_port, gpu, until
@@ -109,7 +109,7 @@ class NodeCluster:
         self.tokens = TokenStore(self.gateway.node_tokens_file)
         # Bound at start() and again after restart_coordinator(): outside the ephemeral range.
         self.port = fixed_port()
-        from omnia_infer.devices import probes as _probes  # noqa: F401 - as Container does
+        from omnia_infer.core.devices import probes as _probes  # noqa: F401 - as Container does
 
         self.platform = Environment.from_report(MachineProbe().report()).platform.family
         self.nodes = {name: Node(name, folder / name, models)

@@ -128,13 +128,13 @@ class PeakFootprint:
     @staticmethod
     def worker_pid(model_id: str, port: int = 0) -> Optional[int]:
         """The speech worker serving ``model_id`` (on ``port``, when given): found by its
-        command line, ``-m omnia_infer.workers.stt ... --model-id <id>``."""
+        command line, ``-m omnia_infer.engines.stt.worker ... --model-id <id>``."""
         out = subprocess.run(["ps", "-A", "-o", "pid=,command="], capture_output=True,
                              text=True).stdout
         for line in out.splitlines():
             pid, _, command = line.strip().partition(" ")
             words = command.split()
-            if "omnia_infer.workers.stt" not in words or "--model-id" not in words:
+            if "omnia_infer.engines.stt.worker" not in words or "--model-id" not in words:
                 continue
             if words[words.index("--model-id") + 1] != model_id:
                 continue

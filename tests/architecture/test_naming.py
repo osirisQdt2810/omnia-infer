@@ -136,11 +136,12 @@ def extension_names(extensions: dict[str, type]) -> list[str]:
 
 
 def _registered_extensions() -> dict[str, type]:
-    import omnia_infer.devices.probes  # noqa: F401 - registers every probe
-    from omnia_infer.devices import DEVICE_PROBES
-    from omnia_infer.inference.engines.base import ENGINES
-    from omnia_infer.inference.serving.routing import FILTERS, PICKERS, SCORERS
-    from omnia_infer.server.bootstrap.commands import COMMANDS
+    from omnia_infer.engines.registry import ENGINES
+
+    import omnia_infer.core.devices.probes  # noqa: F401 - registers every probe
+    from omnia_infer.bootstrap.commands import COMMANDS
+    from omnia_infer.core.devices import DEVICE_PROBES
+    from omnia_infer.router import FILTERS, PICKERS, SCORERS
 
     found = dict(ENGINES.items())
     found.update(DEVICE_PROBES.items())
@@ -171,8 +172,8 @@ def test_every_extension_is_named_after_its_key():
 # --- each check fails on a planted violation ---------------------------------------------------
 _VIOLATIONS = {
     "N1": {"__init__.py": "", "server/__init__.py": "",
-           "server/services/__init__.py": "", "server/services/jobs/__init__.py": "",
-           "server/services/jobs/warm_job.py": "", "server/services/token_service.py": ""},
+           "server/services/__init__.py": "", "coordinator/admin/jobs/__init__.py": "",
+           "coordinator/admin/jobs/warm_job.py": "", "server/services/token_service.py": ""},
     "N2": {"__init__.py": "", "x/__init__.py": "", "x/model_a.py": "", "x/model_b.py": "",
            "x/model_c.py": ""},
     "N3": {"__init__.py": "", "x/__init__.py": "", "x/types.py": "",
@@ -198,7 +199,7 @@ def test_the_extension_check_reports_a_misnamed_extension():
 
     Misnamed.__module__ = "omnia_infer.inference.engines.text.llama"
     assert extension_names({"llamacpp": Misnamed}) != []
-    Misnamed.__module__ = "omnia_infer.inference.engines.tts.viettts"
+    Misnamed.__module__ = "omnia_infer.engines.tts.viet_tts.engine"
     assert extension_names({"viet_tts": Misnamed}) == []
 
 

@@ -13,8 +13,8 @@ paths = [
     "src/omnia_infer/inference/serving/**",
     "contracts/**",
     "tests/contracts/test_gateway_*",
-    "tests/server/bootstrap/gateway/**",
-    "tests/server/bootstrap/gateway_workers/**",
+    "tests/bootstrap/shapes/**",
+    "tests/gateway/workers/**",
     "tests/fakes/**",
     "tests/helpers.py",
     "scripts/build/gateway_worker.py",
@@ -37,9 +37,9 @@ check = [
 export OMNIA_INFER_GATEWAY_COMMAND=$(python -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$OMNIA_CI_OUT/gateway-worker$EXE")
 python -m pytest -q tests/contracts/test_gateway_swap.py \
   tests/contracts/test_gateway_http_swap.py tests/contracts/test_gateway_metrics_parity.py \
-  tests/server/bootstrap/gateway/test_gateway_chaos.py \
-  tests/server/bootstrap/gateway/test_gateway_cluster.py \
-  tests/server/bootstrap/gateway/test_multi_identity.py
+  tests/bootstrap/shapes/test_multi_chaos.py \
+  tests/bootstrap/shapes/test_multi_cluster.py \
+  tests/bootstrap/shapes/test_multi_identity.py
 """,
 ]
 

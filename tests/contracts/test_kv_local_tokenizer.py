@@ -17,13 +17,13 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.inference.serving.prompts.files import TokenizerFiles
-from omnia_infer.inference.serving.prompts.local import (
+from omnia_infer.router.prompts.files import TokenizerFiles
+from omnia_infer.router.prompts.local import (
     LocalTokenizer,
     TokenizeJob,
     TokenizeResult,
 )
-from omnia_infer.inference.serving.prompts.render import Unsupported
+from omnia_infer.router.prompts.render import Unsupported
 
 VECTORS = sorted((Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "kv"
                   / "v1" / "tokenizer").glob("*.json"))

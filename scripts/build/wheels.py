@@ -33,7 +33,7 @@ MANIFEST = ROOT / "deploy" / "deps" / "manifest.toml"
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from omnia_infer.core.deps.manifest import (
+from omnia_infer.bootstrap.commands.tools.deps.manifest import (
     Manifest,  # noqa: E402
     WheelFile,  # noqa: E402
 )
