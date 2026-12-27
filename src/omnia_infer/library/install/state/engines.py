@@ -23,6 +23,9 @@ class EngineInstallEntry:
     #: ``"default"`` (the dedicated ``<home>/engines/<name>/env/``) or ``"operator"`` (an
     #: operator's own binary, adopted: nothing was installed).
     env: str = "default"
+    #: Why it is not installed though a model wants it: it cannot run here
+    #: (``Engine.must_import``). "" for one that is.
+    unable: str = ""
 
 
 class InstallRecord:
@@ -36,7 +39,7 @@ class InstallRecord:
             return {}
         return {name: EngineInstallEntry(tuple(entry["modes"]), entry["lock_sha256"],
                                         entry["server_version"], entry["installed_at"],
-                                        entry.get("env", "default"))
+                                        entry.get("env", "default"), entry.get("unable", ""))
                for name, entry in data.items()}
 
     def is_installed(self, engine: str, mode: str, lock_sha256: str) -> bool:
@@ -44,6 +47,30 @@ class InstallRecord:
         hash means ``update_available``, not installed)."""
         entry = self.read().get(engine)
         return entry is not None and mode in entry.modes and entry.lock_sha256 == lock_sha256
+
+    def take_over(self, engine: str, parent: str, lock_sha256: str) -> None:
+        """``engine`` was a part of ``parent`` and has its environment now, all that this lock
+        names in it; ``parent`` is not installed any more."""
+        records = self.read()
+        records[engine] = dataclasses.replace(records.pop(parent), lock_sha256=lock_sha256)
+        self._write(records)
+
+    def mark_unable(self, engine: str, why: str) -> None:
+        """``engine`` cannot run here, and so is not installed."""
+        records = self.read()
+        records[engine] = EngineInstallEntry((), "", "", time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                             unable=why)
+        self._write(records)
+
+    def unable(self, engine: str) -> str:
+        """Why ``engine`` cannot run here; "" where nothing says so."""
+        entry = self.read().get(engine)
+        return entry.unable if entry is not None else ""
+
+    def may_try_again(self, engine: str) -> None:
+        """Forget that ``engine`` could not run here."""
+        if self.unable(engine):
+            self.remove(engine)
 
     def mark_installed(self, engine: str, mode: str, lock_sha256: str,
                       server_version: str) -> None:
@@ -86,7 +113,7 @@ class InstallRecord:
         tmp = self.path.with_suffix(".tmp")
         data = {name: {"modes": list(entry.modes), "lock_sha256": entry.lock_sha256,
                       "server_version": entry.server_version, "installed_at": entry.installed_at,
-                      "env": entry.env}
+                      "env": entry.env, **({"unable": entry.unable} if entry.unable else {})}
                for name, entry in records.items()}
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)

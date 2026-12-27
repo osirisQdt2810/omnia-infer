@@ -168,7 +168,8 @@ class Container:
                      else model_filter_raw)
         self.model_filter = ModelFilter.from_env_or_config(filter_raw)
         self._warn_if_filter_matches_nothing()
-        self.backend_resolver = BackendResolver(backends_table)
+        self.install_record = InstallRecord(self.home.install_record_file)
+        self.backend_resolver = BackendResolver(backends_table, self.install_record.unable)
         self.model_offer = ModelOffer(self.backend_resolver)
         #: What calibration measured here (1.1, D40), and the estimate it corrects.
         self.calibration_book = CalibrationBook(self.home.calibration_file)
@@ -176,7 +177,6 @@ class Container:
         self.availability = AvailabilityResolver(self.backend_resolver, self.model_filter,
                                                  speeds=self.speed_estimator)
 
-        self.install_record = InstallRecord(self.home.install_record_file)
         self.model_library = ModelLibrary(self.home.library_file)
         self.engine_uninstaller = EngineUninstaller()
 
@@ -489,12 +489,19 @@ class Container:
         ``[devices] operator_binaries`` again — another ``init --llamacpp-binary`` may have
         changed them since this container was built, so :attr:`environment` and the factory
         built from it follow — and point every engine env the install record names at this
-        version's worker package (an env prepared by an older version still names its own)."""
+        version's worker package (an env prepared by an older version still names its own), an
+        engine that was a part of another in that version among them."""
         self.environment = dataclasses.replace(
             self.environment, operator_binaries=self.devices_store.operator_binaries())
         self.worker_pool_factory.environment = self.environment
         self.installed_models.environment = self.environment
-        self.engine_installer.refresh_worker_package(self.install_record.read())
+        self.engine_installer.take_over(self.install_record, self.environment)
+        engines = self.install_record.read()
+        for name, entry in engines.items():
+            if entry.unable:
+                _LOG.warning("%s cannot run here (%s); a model's next engine runs it", name,
+                             entry.unable)
+        self.engine_installer.refresh_worker_package(engines)
 
     def check_context(self) -> None:
         """Before serving: every ``[context."<id>"]`` (and ``OMNIA_INFER_CTX_SIZE``) can run

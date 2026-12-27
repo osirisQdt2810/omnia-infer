@@ -30,7 +30,8 @@ import abc
 import dataclasses
 import enum
 import math
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, TypeVar
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Mapping, TypeVar
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.contracts.engine.gauges import EngineGauges
@@ -89,6 +90,12 @@ class Engine(abc.ABC):
     has_context: ClassVar[bool] = False
     #: Per platform and mode: data, never an ``if os ==`` (§2.4).
     builds: ClassVar[tuple["PlatformBuild", ...]] = ()
+    #: What it needs of the system itself, as modules that must import in its environment: tried
+    #: once it is installed. Where that fails, a model's next engine runs it.
+    must_import: ClassVar[tuple[str, ...]] = ()
+    #: An older engine it was a part of -> the install plans (``LockSelector.fingerprint``) that
+    #: hold it too: a machine with one of those has this engine, with nothing to prepare.
+    was_part_of: ClassVar[Mapping[str, tuple[str, ...]]] = MappingProxyType({})
 
     def support(self, mode: Mode, env: "Environment") -> EngineSupport:
         """Generic, from :attr:`builds`: the first build matching ``(mode, env.platform)``."""

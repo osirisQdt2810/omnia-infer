@@ -1,15 +1,12 @@
 """``AppleVisionReader``: Apple's Vision framework (``VNRecognizeTextRequest``, accurate level,
 language correction on) through PyObjC, macOS only (1.6, D51).
 
-The native reader: no weights to fetch (the model ships with macOS) and it runs on the Neural
-Engine, several times faster than PP-OCRv6 on the CPU at about the same accuracy on a scanned
-page (``scripts/bench/ocr_engines.py``). Vision returns lines; each word's box comes from the
-line's ``boundingBoxForRange`` over that word's characters.
+The model ships with macOS and runs on the Neural Engine. Vision returns lines; each word's box
+comes from the line's ``boundingBoxForRange`` over that word's characters.
 """
 
 from __future__ import annotations
 
-import sys
 from typing import Any
 
 from omnia_infer.engines.ocr.worker.base import PageReader
@@ -21,22 +18,10 @@ VISION_LANGUAGES = {"en": "en-US", "vi": "vi-VT"}
 
 class AppleVisionReader(PageReader):
     name = "apple_vision"
-    #: Vietnamese measured too (a self-made page: 1.6 % CER scanned, where PP-OCRv6 loses its
-    #: diacritics, 16 %).
+    #: Vietnamese measured too (a self-made page: 1.6 % CER scanned).
     languages = ("en", "vi")
 
     _vision: Any = None
-
-    @staticmethod
-    def available() -> bool:
-        """Whether this is a Mac and its Vision can be reached from here."""
-        if sys.platform != "darwin":
-            return False
-        try:
-            import Vision  # noqa: F401
-        except ImportError:
-            return False
-        return True
 
     @property
     def loaded(self) -> bool:

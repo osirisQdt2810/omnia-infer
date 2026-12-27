@@ -59,8 +59,8 @@ If the words come back wrong:
 - **Columns read across each other**: the gap between them was too narrow to see; crop the page
   to one column.
 - **To read with PP-OCRv6 on a Mac too** (it is the more accurate of the two on poor scans), set
-  `OMNIA_INFER_OCR_READER=model` before starting the server; `native` (or the default, `auto`)
-  uses macOS's.
+  `OMNIA_INFER_OCR_READER=model` before starting the server, then prepare and fetch the model once
+  more (about 110 and 31 MB); `native` (or the default, `auto`) uses macOS's.
 
 ## Speech or just noise
 

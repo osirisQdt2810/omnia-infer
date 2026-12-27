@@ -1,7 +1,8 @@
 """Which engine serves a catalog model in a mode, here.
 
     BackendResolver   (model, mode, Environment) -> ModelVariant: the catalog's order, then the
-                      operator's ``[backends]`` override (D6)
+                      operator's ``[backends]`` override (D6), past an engine this machine found
+                      it cannot run
     ModelOffer        resolve(spec, mode, env) -> ModelVariant, or NoVariantForMode — the one
                       place ``prepare``/``fetch``/``pick`` all ask
     NoVariantForMode  no engine serves the model in that mode here
@@ -9,7 +10,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Mapping, Optional
+from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.engines.registry import ENGINES
@@ -20,10 +21,14 @@ if TYPE_CHECKING:
 
 
 class BackendResolver:
-    def __init__(self, backends: Mapping[str, tuple[str, ...]] = ()) -> None:
+    def __init__(self, backends: Mapping[str, tuple[str, ...]] = (),
+                 unable: Callable[[str], str] = lambda _engine: "") -> None:
+        """``unable(engine)``: why it cannot run here though it is installed
+        (``InstallRecord.unable``); "" where nothing says so."""
         #: ``{"text.gpu": ("vllm", "llamacpp")}`` — an operator's preferred order; empty = the
         #: catalog's own.
         self._backends = dict(backends)
+        self._unable = unable
 
     def variant(self, model: "ModelSpec", mode: Mode,
                env: "Environment") -> Optional["ModelVariant"]:
@@ -35,8 +40,9 @@ class BackendResolver:
                 continue
             if not any(env.platform.matches(pattern) for pattern in variant.platforms):
                 continue
-            support = ENGINES.get(engine_name)().support(mode, env)
-            if support.supported:
+            engine = ENGINES.get(engine_name)()
+            if engine.support(mode, env).supported \
+                    and not (engine.must_import and self._unable(engine_name)):
                 return variant
         return None
 

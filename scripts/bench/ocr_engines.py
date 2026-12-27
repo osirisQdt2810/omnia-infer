@@ -6,8 +6,9 @@ page, the evidence behind the OCR worker's readers.
         --model-dir <folder with detector.onnx and recognizer.onnx> --runs 3 --out ocr.json
 
 Run it with a Python that has the engines' packages: the ``rapidocr`` engine's own env
-(``<home>/engines/rapidocr/...``, its lock), plus ``onnxtr`` for docTR and the ``tesseract``
-command for Tesseract, each skipped with a line where it is missing. The pages are made here,
+(``<home>/engines/rapidocr/...``, its lock), plus the ``apple_vision`` engine's lock for Apple's
+Vision, ``onnxtr`` for docTR and the ``tesseract`` command for Tesseract, each skipped with a line
+where it is missing. The pages are made here,
 never taken from a book: public-domain text (Austen, Dickens) set in a serif font in one and two
 columns under a heading, each also as a simulated scan (a tilt, blur, uneven light, noise,
 ~200 dpi JPEG) and a hard scan (more of each, ~150 dpi); ``--pages DIR`` writes them out.
@@ -25,6 +26,7 @@ from __future__ import annotations
 import abc
 import argparse
 import dataclasses
+import importlib.util
 import json
 import shutil
 import statistics
@@ -243,19 +245,19 @@ class AppleVision(ShippedReader):
     name, label = "apple_vision", "Apple Vision (accurate, language correction)"
 
     def __init__(self) -> None:
-        from omnia_infer.engines.ocr.backends.rapidocr.worker.apple.reader import AppleVisionReader
+        from omnia_infer.engines.ocr.backends.apple_vision.worker.reader import AppleVisionReader
 
         self.reader = AppleVisionReader("", Path("."))
 
     def available(self) -> str:
-        return "" if self.reader.available() else "not on this platform"
+        return "" if importlib.util.find_spec("Vision") else "not on this platform"
 
 
 class PpOcr(ShippedReader):
     name, label = "rapidocr", "PP-OCRv6 small, ONNX Runtime CPU"
 
     def __init__(self, model_dir: Path) -> None:
-        from omnia_infer.engines.ocr.backends.rapidocr.worker.ppocr.reader import RapidOcrReader
+        from omnia_infer.engines.ocr.backends.rapidocr.worker.reader import RapidOcrReader
 
         self.reader = RapidOcrReader("", model_dir)
 

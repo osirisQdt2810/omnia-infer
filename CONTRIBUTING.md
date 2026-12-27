@@ -67,10 +67,10 @@ a comment; the older `os.environ` reads move there as their code is touched.
   `--streaming`. `auto` takes the engine's measured winner (`Recogniser.auto_streamer`:
   redecode for parakeet-mlx, native for NeMo); `native` where an engine has none logs a line
   and redecodes.
-- `OMNIA_INFER_OCR_READER` = `auto` (default) | `native` | `model`: which `Reader` an OCR model's
-  worker reads pages with (D51), put on its command line as `--reader`. `auto` takes the native
-  one where it loads (Apple's Vision on macOS), else the model (PP-OCRv6 on ONNX Runtime);
-  `native` where there is none logs a line and reads with the model.
+- `OMNIA_INFER_OCR_READER` = `auto` (default) | `native` | `model`: whether an OCR engine that
+  reads with what the system brings may run here (D51, `OcrEngine.native`). `auto`: it runs where
+  there is one (Apple's Vision on macOS); `model`: never; `native` where there is none logs a line
+  and reads with the model.
 - `OMNIA_INFER_VAD_DETECTOR` = `auto` (default) | `silero`: retired in 1.8, accepted until 2.0. A
   detector is an engine now (`engines/vad/`), so a model's engine says which one listens.
 

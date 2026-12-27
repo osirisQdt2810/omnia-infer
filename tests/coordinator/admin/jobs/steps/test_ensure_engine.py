@@ -1,5 +1,6 @@
 """``EnsureEngineStep``: an operator's own binary (D7) waives the whole install — a ``prepare``
-of llama.cpp with ``[devices] operator_binaries.llamacpp`` set never reaches the installer."""
+of llama.cpp with ``[devices] operator_binaries.llamacpp`` set never reaches the installer. Where
+an engine cannot run here, the model's next one is installed."""
 
 from __future__ import annotations
 
@@ -7,9 +8,12 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
 from omnia_infer.coordinator.admin.jobs.steps.ensure_engine import EnsureEngineStep
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
+from omnia_infer.library.install.engine import CannotImport
 from omnia_infer.library.install.state.engines import InstallRecord
 
 
@@ -170,3 +174,39 @@ async def test_cancelling_a_prepare_mid_install_ends_cancelled_and_leaves_no_env
     assert not (engine_dir / "env").exists() and not (engine_dir / "env.staging").exists()
     assert "sentence_onnx" not in install_record.read()
     assert 0 < job.percent < 100, "the bar showed how far pip got before the cancel"
+
+
+class _NoVision:
+    """A machine where one engine cannot run."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    def install(self, engine, plan, env, **_kwargs):
+        self.asked.append(engine)
+        if engine == "apple_vision":
+            raise CannotImport("ImportError: no Vision")
+
+
+async def test_where_one_cannot_run_the_next_is_prepared_and_the_log_says_so(tmp_path, caplog):
+    env = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
+    record, installer = InstallRecord(tmp_path / "installed.json"), _NoVision()
+    progress = MonotonicProgress()
+    await EnsureEngineStep(
+        "apple_vision", "cpu", env, installer, record, "1.8.0",
+        next_engine=lambda: "rapidocr" if record.unable("apple_vision") else "apple_vision",
+    ).run(progress, CancelToken())
+
+    assert installer.asked == ["apple_vision", "rapidocr"] and progress.value == 100.0
+    assert record.unable("apple_vision") and record.read()["rapidocr"].modes == ("cpu",)
+    assert "apple_vision cannot run here (ImportError: no Vision); rapidocr is prepared " \
+           "instead" in caplog.text
+
+
+async def test_the_job_fails_with_the_reason_where_there_is_no_other(tmp_path):
+    env = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
+    record = InstallRecord(tmp_path / "installed.json")
+    with pytest.raises(CannotImport, match="no Vision"):
+        await EnsureEngineStep("apple_vision", "cpu", env, _NoVision(), record, "1.8.0").run(
+            MonotonicProgress(), CancelToken())
+    assert record.unable("apple_vision") == "ImportError: no Vision"

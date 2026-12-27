@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.admin.engines import EngineInfo, EngineModeSupport
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.coordinator.admin.jobs.steps.ensure_engine import lock_fingerprint
 from omnia_infer.engines.registry import ENGINES
+from omnia_infer.library.install.env import LockSelector
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -60,7 +60,8 @@ class EngineService:
         if entry.env == "operator":
             return "prepared"
         plan = plan or ENGINES.get(engine)().requirements(mode, env)
-        return "prepared" if entry.lock_sha256 == lock_fingerprint(plan) else "update_available"
+        same = entry.lock_sha256 == LockSelector().fingerprint(plan)
+        return "prepared" if same else "update_available"
 
     def remove_env(self, engine: str, mode: str) -> bool:
         """Drop ``engine``'s ``mode``: EVERY model on that engine is ``not_prepared`` in it from

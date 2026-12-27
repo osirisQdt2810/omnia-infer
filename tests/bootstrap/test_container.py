@@ -4,11 +4,15 @@ cover."""
 
 from __future__ import annotations
 
+import types
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 from omnia_infer.bootstrap.app import ApiApp
 from omnia_infer.bootstrap.container import Container
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import HomeLayout
 
@@ -129,6 +133,48 @@ def test_refresh_environment_points_an_older_env_at_this_versions_worker_package
     before = pth.stat().st_mtime_ns
     container.refresh_environment()
     assert pth.stat().st_mtime_ns == before  # idempotent: nothing rewritten the second time
+
+
+def test_a_mac_that_prepared_page_reading_before_it_was_two_engines_prepares_nothing(
+        tmp_path, monkeypatch, caplog):
+    """1.6 to 1.7.2 kept Apple's Vision inside ``rapidocr``: its environment there holds both. The
+    first start of a later version reads on with Vision, in that environment."""
+    from omnia_infer.core.devices.compatibility.environment import (
+        Environment,
+        MemoryModel,
+        Platform,
+    )
+    from omnia_infer.engines.launch import EngineEnv
+    from omnia_infer.engines.registry import ENGINES
+    from omnia_infer.library.install import engine as engine_module
+
+    monkeypatch.delenv("OMNIA_INFER_OCR_READER", raising=False)
+    monkeypatch.setattr(Environment, "from_report", classmethod(lambda cls, report, **_: cls(
+        Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))))
+    monkeypatch.setattr(engine_module.subprocess, "run", lambda *_a, **_k: types.SimpleNamespace(
+        returncode=0, stderr=""))
+    container = Container(tmp_path)
+    old = EngineEnv(container.home.engine_dir("rapidocr") / "env", container.home.model_cache)
+    old.python.parent.mkdir(parents=True)
+    old.python.write_text("", encoding="utf-8")
+    old.site_dir.mkdir(parents=True)
+    container.install_record.mark_installed(
+        "rapidocr", "cpu", ENGINES.get("apple_vision").was_part_of["rapidocr"][0], "1.7.2")
+    model = container.catalog.get("pp-ocrv6-small")
+    container.model_library.mark_weights(
+        model.id, present=True, weights_mib=31, weights_dir=container.home.model_dir("ocr",
+                                                                                     model.id))
+
+    container.refresh_environment()
+
+    state = container.installed_models.state(model, Mode.CPU)
+    assert (state.variant.engine, state.env, state.usable) == ("apple_vision", "prepared", True)
+    env = EngineEnv(container.home.engine_dir("apple_vision") / "env", container.home.model_cache)
+    assert env.python.is_file()
+    package = (env.site_dir / "omnia_infer_worker.pth").read_text(encoding="utf-8")
+    assert Path(package).name == container.version
+    assert "apple_vision is an engine of its own now, in the environment rapidocr had" \
+        in caplog.text
 
 
 def test_max_gpus_max_offload_and_the_load_wait_reach_the_model_manager(tmp_path, monkeypatch):

@@ -223,13 +223,13 @@ jobs:
         run: python -m scripts.ci.native run --os ${{ matrix.os }} --modules "$MODULES"
 
   ocr:
-    name: OCR worker (${{ matrix.os }})
-    # The text-recognition worker on its real readers (1.6, D51): the rapidocr engine's own lock
-    # in a venv of its own, the model's pinned files fetched by the gateway's own `models fetch`,
-    # then tests/engines/ocr with them (its live test reads made pages as PNG and PDF: PP-OCRv6
-    # on every OS, Apple's Vision on macOS too). The suite's other legs run the same tests over
-    # fake readers. Only a change that can reach the worker, its lock, its weights or this file
-    # runs the legs; any other PR passes them at once.
+    name: OCR worker (${{ matrix.engine }}, ${{ matrix.os }})
+    # Each text-recognition engine for real (1.6, D51): its own lock in a venv of its own, the
+    # model's pinned files fetched by the gateway's own `models fetch` (none for Apple's Vision),
+    # then tests/engines/ocr with them (its live test reads made pages as PNG and PDF): PP-OCRv6
+    # on every OS, Apple's Vision on macOS too. The suite's other legs run the same tests over
+    # fakes. Only a change that can reach the worker, its lock, its weights or this file runs the
+    # legs; any other PR passes them at once.
     needs: plan
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}-latest
@@ -240,9 +240,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu, lock: linux-x86_64-cpu, python: .ocr-env/bin/python }
-          - { os: macos, lock: macos-arm64-cpu, python: .ocr-env/bin/python }
-          - { os: windows, lock: windows-x86_64-cpu, python: .ocr-env/Scripts/python.exe }
+          - { os: ubuntu, engine: rapidocr, reader: auto, lock: linux-x86_64-cpu, python: .ocr-env/bin/python }
+          - { os: macos, engine: rapidocr, reader: model, lock: macos-arm64-cpu, python: .ocr-env/bin/python }
+          - { os: macos, engine: apple_vision, reader: auto, lock: macos-arm64-cpu, python: .ocr-env/bin/python }
+          - { os: windows, engine: rapidocr, reader: auto, lock: windows-x86_64-cpu, python: .ocr-env/Scripts/python.exe }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -267,6 +268,8 @@ jobs:
       - name: The model's pinned files
         if: steps.affected.outputs.run == 'true'
         shell: bash
+        env:
+          OMNIA_INFER_OCR_READER: ${{ matrix.reader }}
         run: |
           pip install -e .
           omnia-infer init --home ocr-home
@@ -278,7 +281,7 @@ jobs:
         run: |
           python -m venv .ocr-env
           ${{ matrix.python }} -m pip install --require-hashes --no-deps \
-            -r src/omnia_infer/engines/ocr/backends/rapidocr/locks/${{ matrix.lock }}.txt
+            -r src/omnia_infer/engines/ocr/backends/${{ matrix.engine }}/locks/${{ matrix.lock }}.txt
           ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
       - name: Read pages
         if: steps.affected.outputs.run == 'true'

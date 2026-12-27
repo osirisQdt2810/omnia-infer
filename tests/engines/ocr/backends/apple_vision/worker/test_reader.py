@@ -1,5 +1,5 @@
-"""``AppleVisionReader`` against a fake Vision and Quartz: macOS only, lines in pixels from
-Vision's normalised bottom-left coordinates, each word's box from its UTF-16 range."""
+"""``AppleVisionReader`` against a fake Vision and Quartz: lines in pixels from Vision's normalised
+bottom-left coordinates, each word's box from its UTF-16 range."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.ocr.backends.rapidocr.worker.apple.reader import AppleVisionReader
+from omnia_infer.engines.ocr.backends.apple_vision.worker.reader import AppleVisionReader
 
 
 class _Point:
@@ -109,16 +109,6 @@ def fake_vision(monkeypatch):
     monkeypatch.setitem(sys.modules, "Vision", vision)
     monkeypatch.setitem(sys.modules, "Quartz", quartz)
     return seen
-
-
-def test_only_macos_has_it(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "linux")
-    assert not AppleVisionReader.available()
-
-
-def test_macos_has_it_where_vision_imports(monkeypatch, fake_vision):
-    monkeypatch.setattr(sys, "platform", "darwin")
-    assert AppleVisionReader.available()
 
 
 def test_a_word_s_start_is_in_utf16_code_units():

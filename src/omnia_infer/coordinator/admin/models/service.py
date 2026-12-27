@@ -20,6 +20,7 @@ none (``can_manage`` false).
 from __future__ import annotations
 
 import dataclasses
+import functools
 from typing import TYPE_CHECKING, Optional, Sequence
 
 from omnia_infer.client.schemas.admin.library import (
@@ -209,6 +210,8 @@ class ModelLibraryService:
         spec = self._spec(model_id)
         steps: list = []
         calibrations = []
+        for engine in {variant.engine for variant in spec.variants}:
+            self.engine_installation.install_record.may_try_again(engine)
         for mode_str in modes:
             mode = self._mode(mode_str)
             if (self.catalog_lookup.model_filter is not None
@@ -219,7 +222,8 @@ class ModelLibraryService:
             variant = self._resolve(spec, mode, env)
             steps.append(EnsureEngineStep(
                 variant.engine, mode_str, env, self.engine_installation.engine_installer,
-                self.engine_installation.install_record, self.engine_installation.server_version))
+                self.engine_installation.install_record, self.engine_installation.server_version,
+                next_engine=functools.partial(self._engine_for, spec, mode, env)))
             calibrations += self._calibrations(variant.engine, mode_str, env)
         return self.job_board.submit("prepare", model_id, [*steps, *calibrations])
 
@@ -306,6 +310,11 @@ class ModelLibraryService:
                         if (variant := offer.try_resolve(other, mode, env)) is not None
                         and variant.engine == engine)
         return EnvRemoval(engine, mode.value, sharing)
+
+    def _engine_for(self, spec, mode: Mode, env: "Environment") -> str:
+        """The engine that runs ``spec`` in ``mode`` here as things are now; "" for none."""
+        variant = self.catalog_lookup.model_offer.try_resolve(spec, mode, env)
+        return variant.engine if variant is not None else ""
 
     def _spec(self, model_id: str):
         try:

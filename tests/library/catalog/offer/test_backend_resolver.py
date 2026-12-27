@@ -62,3 +62,31 @@ def test_whisper_on_cuda_stays_faster_whisper_even_when_mlx_whisper_is_asked_fir
     resolver = BackendResolver({"stt.gpu": ("mlx_whisper", "faster_whisper")})
     assert BackendResolver().variant(medium, Mode.GPU, _linux_cuda()).engine == "faster_whisper"
     assert resolver.variant(medium, Mode.GPU, _linux_cuda()).engine == "faster_whisper"
+
+
+def _page_reader(env, unable=lambda _engine: "") -> str:
+    model = ModelCatalog().get("pp-ocrv6-small")
+    return BackendResolver(unable=unable).variant(model, Mode.CPU, env).engine
+
+
+def test_a_page_is_read_by_the_system_s_own_on_a_mac_and_by_the_model_elsewhere(monkeypatch):
+    monkeypatch.delenv("OMNIA_INFER_OCR_READER", raising=False)
+    assert _page_reader(_mac()) == "apple_vision"
+    assert _page_reader(_linux_cuda()) == "rapidocr"
+
+
+def test_the_next_engine_runs_a_model_where_the_first_was_found_unable(monkeypatch):
+    monkeypatch.delenv("OMNIA_INFER_OCR_READER", raising=False)
+    assert _page_reader(_mac(), {"apple_vision": "ImportError: no Vision"}.get) == "rapidocr"
+
+
+def test_what_a_machine_remembers_stops_only_an_engine_that_asks_something_of_the_system():
+    asked = []
+    resolver = BackendResolver(unable=lambda engine: asked.append(engine) or "it says so")
+    assert resolver.variant(_dual_engine_model(), Mode.GPU, _linux_cuda()).engine == "llamacpp"
+    assert asked == []
+
+
+def test_a_mac_reads_with_the_model_where_the_operator_asks_for_it(monkeypatch):
+    monkeypatch.setenv("OMNIA_INFER_OCR_READER", "model")
+    assert _page_reader(_mac()) == "rapidocr"

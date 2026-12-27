@@ -259,16 +259,26 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "e44c35a66f6f65f142d561c9d036b5c16253e8425eb33f681547bd1e240ea719"
 used_by = ["engine:sentence_onnx", "engine:silero", "ci:vad"]
 
+# Text recognition on a Mac (1.6, D51; an engine of its own since 1.8): macOS's Vision through
+# PyObjC, pypdfium2 for a PDF's page.
+[[lock]]
+engine = "apple_vision"
+target = "macos-arm64"
+python = "3.13"
+roots = ["pyobjc-framework-Vision", "pyobjc-framework-Quartz", "pillow", "pypdfium2"]
+exclude_newer = "2026-12-23T00:00:00Z"
+lock_sha256 = "1d3c2c11d27c4185365552e1fa2c9ca57ef5b751dc9b153dd6030376c5407aae"
+used_by = ["engine:apple_vision", "ci:ocr"]
+
 # Text recognition (1.6, D51): PP-OCRv6 through RapidOCR on ONNX Runtime (opencv headless,
-# shapely and pyclipper come with it), pypdfium2 for a PDF's page; on macOS also PyObjC's Vision
-# and Quartz, the native reader.
+# shapely and pyclipper come with it), pypdfium2 for a PDF's page.
 [[lock]]
 engine = "rapidocr"
 target = "macos-arm64"
 python = "3.13"
-roots = ["rapidocr", "onnxruntime", "pypdfium2", "pyobjc-framework-Vision", "pyobjc-framework-Quartz"]
+roots = ["rapidocr", "onnxruntime", "pypdfium2"]
 exclude_newer = "2026-12-23T00:00:00Z"
-lock_sha256 = "49d9a058acec3f767f267af7a63a86e6b1fed99ab2f80ac6391e6b7e0bed1232"
+lock_sha256 = "e23915eeb16ddadd83152790d5536f92fa11ed4ffc302ff1b80db5b27e1d9366"
 used_by = ["engine:rapidocr", "ci:ocr"]
 
 [[lock]]

@@ -325,14 +325,14 @@ class AgentProcess:
                               ProcessTree.for_platform())
         ledger.sweep()
         engines = InstallRecord(home.install_record_file)
+        report = await asyncio.to_thread(MachineProbe().report)
         # What the gateway sends names our worker code as this version does; an engine prepared
         # by an older one is not prepared again, and would look in that one's copy.
-        await asyncio.to_thread(
-            EngineInstaller(home.root, home.model_cache, omnia_infer.__version__,
-                            Path(omnia_infer.__file__).parent).refresh_worker_package,
-            engines.read())
+        installer = EngineInstaller(home.root, home.model_cache, omnia_infer.__version__,
+                                    Path(omnia_infer.__file__).parent)
+        await asyncio.to_thread(installer.take_over, engines, Environment.from_report(report))
+        await asyncio.to_thread(installer.refresh_worker_package, engines.read())
         holdings = Holdings(engines, ModelLibrary(home.library_file), home.model_cache)
-        report = await asyncio.to_thread(MachineProbe().report)
         runtime: Optional["AgentRuntime"] = None
         proxy = ReplicaProxy(book, lambda: runtime.data_token if runtime is not None else "")
         listener = SideListener(proxy, host=role.host, port=role.port, certfile=role.tls_cert,

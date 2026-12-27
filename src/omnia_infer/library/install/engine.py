@@ -5,6 +5,7 @@ installed :class:`~omnia_infer.core.contracts.engine.launch.EngineEnv`, and remo
     EngineUninstaller  deletes an engine's own env (Windows waits for files to unlock)
     LockMissing        no lock file for this (engine, platform, accelerator)
     EngineUnusable     an engine's build that cannot run here, with a stable reason code
+    CannotImport       its environment cannot import what the engine needs of the system
     LlamaCppBuilds     unpacks a fetched llama.cpp release archive, finds its binary
     CudaLibsPins       unpacks the shared CUDA runtime's wheel, keeping only its libraries
 
@@ -18,15 +19,18 @@ economy").
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import time
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Callable, Iterable, Optional
 
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.devices.compatibility.support import Reason
 from omnia_infer.engines.launch import EngineEnv
 from omnia_infer.library.catalog import PinnedAsset
@@ -45,6 +49,9 @@ from omnia_infer.library.install.fetch.pinned import (
 if TYPE_CHECKING:
     from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.engines.builds.requirements import InstallPlan
+    from omnia_infer.library.install.state.engines import InstallRecord
+
+_LOG = logging.getLogger(__name__)
 
 
 class EngineUnusable(RuntimeError):
@@ -54,6 +61,11 @@ class EngineUnusable(RuntimeError):
     def __init__(self, message: str, reason_code: str = Reason.ENGINE_UNUSABLE) -> None:
         super().__init__(message)
         self.reason_code = reason_code
+
+
+class CannotImport(EngineUnusable):
+    """What an engine needs of the system (``Engine.must_import``) cannot be imported in its
+    environment: another engine of the model may run it here."""
 
 
 class LlamaCppBuilds:
@@ -122,7 +134,11 @@ class EngineInstaller:
     def install(self, engine_name: str, plan: "InstallPlan", env: "Environment", *,
                progress: FetchProgress = no_progress,
                cancelled: Callable[[], bool] = lambda: False) -> EngineEnv:
-        """Build (or reuse) ``engine_name``'s own venv/binary from ``plan``'s requirements."""
+        """Build (or reuse) ``engine_name``'s own venv/binary from ``plan``'s requirements.
+
+        Raises:
+            CannotImport: it was built and cannot run here; nothing of it is left.
+        """
         from omnia_infer.engines.builds.requirements import (
             BinaryRequirement,
             GpuLibsRequirement,
@@ -153,7 +169,49 @@ class EngineInstaller:
                 binary_path = step.binary_path
             elif isinstance(step, GpuLibsRequirement):
                 library_dirs.append(str(self._install_gpu_libs(step, part, cancelled)))
-        return EngineEnv(env_root, self._model_cache, tuple(library_dirs), binary_path)
+        env = EngineEnv(env_root, self._model_cache, tuple(library_dirs), binary_path)
+        if why := self._unable(engine_name, env):
+            shutil.rmtree(engine_root, ignore_errors=True)
+            raise CannotImport(why)
+        return env
+
+    @staticmethod
+    def _unable(engine_name: str, env: EngineEnv) -> str:
+        """Why ``engine_name`` cannot run in ``env``: the last thing its Python says when it
+        imports ``Engine.must_import``; "" where it can, and for one that asks for nothing."""
+        from omnia_infer.engines.registry import ENGINES
+
+        modules = ENGINES.get(engine_name).must_import
+        if not modules:
+            return ""
+        tried = subprocess.run([str(env.python), "-c", f"import {', '.join(modules)}"],
+                               capture_output=True, text=True)
+        said = tried.stderr.strip().splitlines() or [f"exit code {tried.returncode}"]
+        return said[-1] if tried.returncode else ""
+
+    def take_over(self, record: "InstallRecord", env: "Environment") -> None:
+        """An engine that was a part of another one when this machine installed that
+        (``Engine.was_part_of``) takes its environment over, so nothing is prepared again. Where
+        it cannot run in it, the other keeps it and goes on. Called before anything runs."""
+        from omnia_infer.engines.registry import ENGINES
+
+        installed = record.read()
+        for name, engine in ENGINES.items():
+            parent = next((p for p, locks in engine.was_part_of.items() if name not in installed
+                           and p in installed and installed[p].lock_sha256 in locks), None)
+            if parent is None or not all(engine().support(Mode(mode), env).supported
+                                         for mode in installed[parent].modes):
+                continue
+            root, mine = (self._home_root / "engines" / owner for owner in (parent, name))
+            if why := self._unable(name, EngineEnv(root / "env", self._model_cache)):
+                record.mark_unable(name, why)
+                continue
+            if root.is_dir():
+                root.rename(mine)
+            record.take_over(name, parent, self._lock_selector.fingerprint(
+                engine().requirements(Mode(installed[parent].modes[0]), env)))
+            _LOG.warning("%s is an engine of its own now, in the environment %s had: an older "
+                         "version of this server has to prepare its models again", name, parent)
 
     def refresh_worker_package(self, engine_names: Iterable[str]) -> list[str]:
         """Point every named engine's existing venv at THIS version's worker package: a venv

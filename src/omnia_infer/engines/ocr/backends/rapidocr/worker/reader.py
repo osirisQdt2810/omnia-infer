@@ -1,53 +1,67 @@
-"""``MachineReader``: the one of this engine's two readers that this machine runs.
+"""``RapidOcrReader``: PP-OCRv6 (text detection, then recognition) on ONNX Runtime, through
+RapidOCR, on any platform's CPU (1.6, D51).
 
-PP-OCRv6 reads everywhere. Apple's Vision reads on a Mac only, a page several times faster at about
-the same accuracy (``scripts/bench/ocr_engines.py``). ``ReaderSettings``: which is asked for.
+The weights are the model's pinned files (``detector.onnx``, ``recognizer.onnx``), fetched by
+the gateway before the worker starts and checked here; RapidOCR is pointed at them, so it
+never downloads anything itself. The recogniser carries its own character table. PP-OCRv6's
+small models are multilingual (Latin scripts, Vietnamese among them): the request's language
+narrows nothing in the model, it only has to be one this reader declares.
 """
 
 from __future__ import annotations
 
-import dataclasses
-import sys
-from pathlib import Path
 from typing import Any
 
-from omnia_infer.engines.ocr.backends.rapidocr.worker.apple.reader import AppleVisionReader
-from omnia_infer.engines.ocr.backends.rapidocr.worker.ppocr.reader import RapidOcrReader
 from omnia_infer.engines.ocr.worker.base import PageReader
-from omnia_infer.engines.ocr.worker.layout.geometry import TextLine
+from omnia_infer.engines.ocr.worker.layout.geometry import Box, TextLine, Word
+
+#: The model's files, by the names its ``[[weights]]`` row writes them under.
+DETECTOR = "detector.onnx"
+RECOGNIZER = "recognizer.onnx"
 
 
-@dataclasses.dataclass(frozen=True)
-class ReaderSettings:
-    #: ``OMNIA_INFER_OCR_READER``: "auto" (Apple's where it runs, else the model), "native" (the
-    #: same, and the log says so where there is none) or "model".
-    reader: str = "auto"
+class RapidOcrReader(PageReader):
+    name = "rapidocr"
 
-
-class MachineReader(PageReader):
-    """Picks it as it is made; every question goes on to it."""
-
-    Settings = ReaderSettings
-
-    def __init__(self, model_id: str, model_dir: Path, settings: Any = None) -> None:
-        super().__init__(model_id, model_dir, settings)
-        self.reader = self._picked()(model_id, model_dir)
-        self.name, self.languages = self.reader.name, self.reader.languages
-
-    def _picked(self) -> type[PageReader]:
-        if self.settings.reader != "model" and AppleVisionReader.available():
-            return AppleVisionReader
-        if self.settings.reader == "native":
-            print("OMNIA_INFER_OCR_READER=native: no native reader runs here; reading with the "
-                  "model", file=sys.stderr, flush=True)
-        return RapidOcrReader
+    _engine: Any = None
 
     @property
     def loaded(self) -> bool:
-        return self.reader.loaded
+        return self._engine is not None
 
     def load(self) -> None:
-        self.reader.load()
+        from rapidocr import RapidOCR
+
+        for name in (DETECTOR, RECOGNIZER):
+            if not (self.model_dir / name).is_file():
+                raise FileNotFoundError(f"{name} is not in {self.model_dir}; it should have "
+                                        "been fetched before this model was started")
+        self._engine = RapidOCR(params={
+            "Global.log_level": "error",
+            # Pages arrive upright; the angle classifier is one more model and a third of the time.
+            "Global.use_cls": False,
+            "Global.return_word_box": True,
+            "Det.model_path": str(self.model_dir / DETECTOR),
+            "Rec.model_path": str(self.model_dir / RECOGNIZER),
+        })
 
     def read(self, image: Any, language: str) -> tuple[TextLine, ...]:
-        return self.reader.read(image, language)
+        import numpy as np
+
+        result = self._engine(np.asarray(image.convert("RGB")))
+        if result.boxes is None:
+            return ()
+        lines = []
+        for quad, text, score, words in zip(result.boxes, result.txts, result.scores,
+                                            result.word_results, strict=False):
+            lines.append(self._line([tuple(p) for p in quad], text, float(score), words))
+        return tuple(lines)
+
+    @staticmethod
+    def _line(quad: list, text: str, score: float, words: Any) -> TextLine:
+        found = tuple(Word(str(word), Box.around(points), float(confidence))
+                      for word, confidence, points in (words or ()) if points and str(word))
+        if not found:  # no word boxes: the line as one word per space, sharing its box
+            found = tuple(Word(part, Box.around(quad), score) for part in text.split())
+        return TextLine(found, Box.around(quad), score,
+                        tuple((float(x), float(y)) for x, y in quad))

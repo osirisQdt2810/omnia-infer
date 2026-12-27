@@ -27,6 +27,11 @@
   16,000 Hz sounded too fast. The catalog's voice has 22,050 Hz and sounds as before.
 - **An option nobody knows is an error for every engine** when the model starts (`unknown option(s) ...;
   known: ...`). Kokoro, Silero and viet-tts ignored one written under `[engines.<name>]`.
+- **On a Mac, Apple's Vision is an engine of its own** (`apple_vision`; it was a second reader inside
+  `rapidocr`): 10 MB to prepare instead of 110, and PP-OCRv6's 31 MB are fetched only where PP-OCRv6
+  reads. The request, the reply and the model's id are the same. A Mac that has prepared page reading
+  goes on without preparing anything. To read with PP-OCRv6 there (`OMNIA_INFER_OCR_READER=model`),
+  prepare and fetch the model with that set; back on 1.7.2, prepare it again.
 - **Names in the logs are new**: a line's `logger` is the module it comes from, and modules have moved; a
   model's log says `loaded (cpu, int8)` or `loaded (KokoroSynthesizer)`, and a voice's process is titled
   `omnia-infer: speech synthesis`.

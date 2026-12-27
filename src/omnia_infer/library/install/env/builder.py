@@ -2,7 +2,8 @@
 
     LockSelector                     (engine, os, arch, accel) -> its lock file under
                                      its engine's ``locks/``; a missing lock means the
-                                     mode is unsupported, never an unhashed install
+                                     mode is unsupported, never an unhashed install. An
+                                     install plan -> its fingerprint, the locks' own bytes
     PipRunner, SubprocessPipRunner   how pip is run (a seam for tests)
     EnvBuildError, EnvBuildCancelled why a build stopped
     EnvBuilder                       venv + ``pip install --require-hashes --no-deps``; ``add``
@@ -11,13 +12,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Callable, Optional, Protocol
 
 import omnia_infer
-from omnia_infer.engines.builds.requirements import engine_folder
+from omnia_infer.engines.builds.requirements import (
+    InstallPlan,
+    PipLockRequirement,
+    engine_folder,
+)
 from omnia_infer.library.install.fetch.pinned import FetchProgress, no_progress
 
 #: The package: each engine's locks are package data in its own folder.
@@ -40,6 +46,25 @@ class LockSelector:
             return self.path_for(engine, os_name, arch, accelerator).is_file()
         except KeyError:
             return False
+
+    def fingerprint(self, plan: "InstallPlan") -> str:
+        """The install plan's own fingerprint: a ``PipLockRequirement`` step's real lock file,
+        hashed by its own bytes (so regenerating the SAME lock with
+        ``scripts/deps/lock_engines.py`` never looks like an update, and a changed one always
+        does); any other step (a binary, GPU libraries, a Python range) is pinned by its own URL
+        and SHA-256 already, so its ``repr`` is as stable a fingerprint as the lock file's bytes
+        would be."""
+        digest = hashlib.sha256()
+        for step in plan.steps:
+            if isinstance(step, PipLockRequirement):
+                path = self.path_for(step.engine, step.os, step.arch, step.accelerator)
+                try:
+                    digest.update(path.read_bytes())
+                    continue
+                except OSError:
+                    pass  # no lock on disk (a fake selector in a test): fall back to repr, below
+            digest.update(repr(step).encode("utf-8"))
+        return digest.hexdigest()
 
 
 class EnvBuildError(RuntimeError):

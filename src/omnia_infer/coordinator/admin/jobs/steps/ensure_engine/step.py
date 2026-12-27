@@ -1,14 +1,17 @@
 """``EnsureEngineStep``: the engine's requirements for a mode — skipped when its
-``InstallRecord`` already has them. Runs ONLY inside ``prepare`` (§2.6, D7): it never fetches a
-model's weights."""
+``InstallRecord`` already has them. An engine that cannot run here (``CannotImport``) is recorded
+as that, and the model's next one installed instead. Runs ONLY inside ``prepare`` (§2.6, D7): it
+never fetches a model's weights."""
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
-from typing import TYPE_CHECKING
+import logging
+from typing import TYPE_CHECKING, Callable
 
 from omnia_infer.coordinator.admin.jobs.base import JobStep
+from omnia_infer.library.install.engine import CannotImport
+from omnia_infer.library.install.env import LockSelector
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
@@ -16,42 +19,38 @@ if TYPE_CHECKING:
     from omnia_infer.library.install.engine import EngineInstaller
     from omnia_infer.library.install.state.engines import InstallRecord
 
-
-def lock_fingerprint(plan) -> str:
-    """The install plan's own fingerprint: a ``PipLockRequirement`` step's real lock file,
-    hashed by its own bytes (so regenerating the SAME lock with ``scripts/deps/lock_engines.py``
-    never looks like an update, and a changed one always does); any other step (a binary, GPU
-    libraries, a Python range) is pinned by its own URL and SHA-256 already, so its ``repr`` is
-    as stable a fingerprint as the lock file's bytes would be."""
-    from omnia_infer.engines.builds.requirements import PipLockRequirement
-    from omnia_infer.library.install.env.builder import LockSelector
-
-    selector = LockSelector()
-    digest = hashlib.sha256()
-    for step in plan.steps:
-        if isinstance(step, PipLockRequirement):
-            path = selector.path_for(step.engine, step.os, step.arch, step.accelerator)
-            try:
-                digest.update(path.read_bytes())
-                continue
-            except OSError:
-                pass  # no lock on disk (a fake selector in a test): fall back to repr, below
-        digest.update(repr(step).encode("utf-8"))
-    return digest.hexdigest()
+_LOG = logging.getLogger(__name__)
 
 
 class EnsureEngineStep(JobStep):
     def __init__(self, engine_name: str, mode: str, env: "Environment",
                 installer: "EngineInstaller", install_record: "InstallRecord",
-                server_version: str) -> None:
+                server_version: str, *, next_engine: Callable[[], str] = lambda: "") -> None:
+        """``next_engine()``: the one that runs the model where ``engine_name`` cannot, asked once
+        that is recorded; "" for none."""
         self.engine_name = engine_name
         self.mode = mode
         self.env = env
         self.installer = installer
         self.install_record = install_record
         self.server_version = server_version
+        self.next_engine = next_engine
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
+        while True:
+            try:
+                await self._ensure(progress, cancel)
+                return
+            except CannotImport as exc:
+                self.install_record.mark_unable(self.engine_name, str(exc))
+                other = self.next_engine()
+                if not other:
+                    raise
+                _LOG.warning("%s cannot run here (%s); %s is prepared instead", self.engine_name,
+                             exc, other)
+                self.engine_name = other
+
+    async def _ensure(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         from omnia_infer.client.schemas.values import Mode
         from omnia_infer.engines.registry import ENGINES
 
@@ -64,7 +63,7 @@ class EnsureEngineStep(JobStep):
             progress.set(100.0)
             return
         plan = engine.requirements(Mode(self.mode), self.env)
-        fingerprint = lock_fingerprint(plan)
+        fingerprint = LockSelector().fingerprint(plan)
         if not self.install_record.is_installed(self.engine_name, self.mode, fingerprint):
             def install() -> None:
                 self.installer.install(
