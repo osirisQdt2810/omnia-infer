@@ -94,6 +94,44 @@ def test_lease_expiry_loses_it_once_and_tells_once():
     assert directory.counts() == (0, 1)
 
 
+async def _looks(directory, times=3):
+    """Let the lease watch look ``times`` times."""
+    looked = []
+    expire = directory.expire
+    directory.expire = lambda: (expire(), looked.append(1))
+    directory.start()
+    while len(looked) < times:
+        await asyncio.sleep(0.005)
+
+
+async def test_time_the_coordinator_itself_stood_still_counts_against_no_lease():
+    """Paused for longer than a lease, it finds its agents' reports unread, not its agents
+    gone: losing them would unload every model and refuse every request."""
+    directory, clock, lost = _directory(heartbeat_seconds=0.04)
+    lease = directory.register(_registration())
+    await _looks(directory)
+    clock.now += 6.0
+    await asyncio.sleep(0.05)
+    assert lost == []
+    assert directory.report(Report("nvidia-0", lease.epoch)).reregister is False
+    await directory.stop()
+
+
+async def test_an_agent_gone_before_the_pause_is_still_lost_after_it():
+    directory, clock, lost = _directory(heartbeat_seconds=0.04)
+    directory.register(_registration())
+    await _looks(directory)
+    clock.now += 60.0
+    await asyncio.sleep(0.05)
+    assert lost == [], "the pause is not its silence"
+    left = directory.session("nvidia-0").expires_at - clock.now
+    assert 0 < left <= directory.lease_seconds
+    clock.now += left + 0.01  # no pause: less than a heartbeat at a look would be one
+    directory.expire()
+    assert lost == ["nvidia-0"]
+    await directory.stop()
+
+
 def test_lose_is_idempotent():
     directory, _clock, lost = _directory()
     directory.register(_registration())

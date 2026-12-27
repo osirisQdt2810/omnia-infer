@@ -343,9 +343,23 @@ class AgentDirectory:
 
     async def _watching(self) -> None:
         beat = min(self.heartbeat_seconds, self.node_lease_seconds / self.node_beats_per_lease)
+        pause = beat / self.watch_per_heartbeat
         while True:
-            await asyncio.sleep(beat / self.watch_per_heartbeat)
+            looked = self._clock()
+            await asyncio.sleep(pause)
+            late = self._clock() - looked - pause
+            if late > beat:
+                self._stood_still(late)
             self.expire()
+
+    def _stood_still(self, seconds: float) -> None:
+        """This process itself did not run for ``seconds`` (starved, or paused): it could take no
+        report, and those sent meanwhile are still unread. That time counts against no lease."""
+        latest = self._clock()
+        _LOG.warning("the coordinator stood still for %.1fs: no lease ran meanwhile", seconds)
+        for session in self.sessions():
+            session.expires_at = min(session.expires_at + seconds,
+                                     latest + session.lease_seconds)
 
     async def stop(self) -> None:
         watch, self._watch = self._watch, None

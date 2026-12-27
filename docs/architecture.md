@@ -433,7 +433,8 @@ loopback port of the coordinator's own. Simplifications, each to be lifted addit
 - no adoption: an agent that registers again is told to unload every replica it reports, and
   its models start again wherever placement puts them;
 - the timing is the coordinator's: a 5 s lease, a 1 s heartbeat, a 2 s long-poll. A lease runs
-  out after 5 s without a report; the fleet loses an agent at once when its process exits
+  out after 5 s without a report (time the coordinator itself did not run counts against
+  none, 1.7.2: it could read no report then); the fleet loses an agent at once when its process exits
   (and kills, by the group ids it last reported, the engines it left on POSIX); an agent lost
   but alive for three leases is killed and started again; an agent with no answer from the
   coordinator for three leases unloads everything and exits;
