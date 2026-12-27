@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.8.0 (unreleased)
+
+### Fixed
+
+- **A second machine's engines run this version's code after an upgrade**, as the server's own do: its
+  agent points them at it when it starts. They kept the worker code of the version that had prepared
+  them.
+
+### Changed
+
+- **A Kokoro request that names no voice is spoken** with the model's own (its `voice` option,
+  `af_heart`); it was refused. viet-tts asks for its own default in the same way.
+- **A Piper voice's WAV carries that voice's own rate.** It said 22,050 Hz whatever the voice, so one of
+  16,000 Hz sounded too fast. The catalog's voice has 22,050 Hz and sounds as before.
+- **An option nobody knows is an error for every engine** when the model starts (`unknown option(s) ...;
+  known: ...`). Kokoro, Silero and viet-tts ignored one written under `[engines.<name>]`.
+- **Names in the logs are new**: a line's `logger` is the module it comes from, and modules have moved; a
+  voice's log says `loaded (KokoroSynthesizer)`, and its process is titled `omnia-infer: speech
+  synthesis`.
+
 ## 1.7.2 (2026-12-27)
 
 A call the engine refuses is refused, for vectors and pictures too; and a server's own pause loses
