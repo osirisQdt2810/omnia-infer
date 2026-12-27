@@ -1,6 +1,11 @@
-"""Every path of this repository that CI, the native modules' ``ci.toml`` and the review's shards
-name is there. A job is started by the files a change touches: a path that has moved starts
-nothing, and nothing says so."""
+"""What CI runs is what it was meant to run. A job that starts nothing, or leaves a test out, is
+green all the same, and nothing says so:
+
+- every path of this repository that CI, the native modules' ``ci.toml`` and the review's shards
+  name is there: a job is started by the files a change touches;
+- a test that waits for a variable a job sets lies where that job looks;
+- no step pipes into a search that stops at its first match.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +23,8 @@ NEVER = frozenset({"deploy/*.env"})
 _PATH = re.compile(r"(?<![\w./-])(?:\$REPO/|\$\{REPO\}/)?"
                    r"((?:src|tests|scripts|native|extensions|deploy)"
                    r"/[\w./*\\-]*(?:\([^()\s]*\)[\w./*\\-]*)?)")
+#: A variable a job gives its tests, in its ``env`` or exported in a step.
+_GIVEN = re.compile(r"^\s+(?:export )?(OMNIA_INFER_\w+)[:=]", re.M)
 
 
 def named(text: str) -> set[str]:
@@ -38,6 +45,27 @@ def missing(root: Path, text: str) -> list[str]:
     return sorted(path for path in named(text) - NEVER if not there(path))
 
 
+def left_out(root: Path, workflow: str) -> list[str]:
+    """The tests that read a variable one of the workflow's jobs sets, and that it does not run."""
+    bad = []
+    for job in re.split(r"^  (?=[\w-]+:$)", workflow, flags=re.M):
+        run = [root / path for line in job.splitlines() if "pytest" in line for path in named(line)]
+        for variable in sorted(set(_GIVEN.findall(job))):
+            waits = re.compile(rf"""environ(?:\.get\(|\[)["']{variable}["']""")
+            bad += [f"{test.relative_to(root).as_posix()}: waits for {variable}, which a job sets "
+                    "that does not run it" for test in sorted((root / "tests").rglob("*.py"))
+                    if waits.search(test.read_text(encoding="utf-8"))
+                    and not any(test.is_relative_to(place) for place in run)]
+    return bad
+
+
+def stopping_early(workflow: str) -> list[str]:
+    """``... | grep -q``: it closes the pipe at the first match, what still writes a long list is
+    killed, and GitHub's ``pipefail`` turns the match into none (``grep -q ... <<< "$list"``)."""
+    return [line.strip() for line in workflow.splitlines()
+            if re.search(r"(?<!\|)\|\s*grep\s+-\w*q", line)]
+
+
 @pytest.mark.parametrize("file", FILES, ids=lambda p: p.relative_to(ROOT).as_posix())
 def test_every_path_it_names_is_there(file):
     assert missing(ROOT, file.read_text(encoding="utf-8")) == []
@@ -49,3 +77,32 @@ def test_a_path_that_has_moved_is_reported(tmp_path):
     text = r"'^(src/new/(a\.py|b\.py)|src/old/)' src/new/** src/gone/** $REPO/src/new/c.txt"
     assert missing(tmp_path, text) == ["src/gone/**", "src/new/b.py", "src/new/c.txt",
                                        "src/old/"]
+
+
+WORKFLOWS = [file for file in FILES if file.suffix == ".yml"]
+
+
+@pytest.mark.parametrize("file", WORKFLOWS, ids=lambda p: p.name)
+def test_a_job_runs_every_test_it_was_made_for_however_long_the_change(file):
+    text = file.read_text(encoding="utf-8")
+    assert left_out(ROOT, text) == [] and stopping_early(text) == []
+
+
+def test_a_test_left_out_and_a_search_that_stops_early_are_reported(tmp_path):
+    for name in ("worker/test_a.py", "backends/x/test_b.py"):
+        (tmp_path / "tests" / name).parent.mkdir(parents=True)
+        (tmp_path / "tests" / name).write_text('os.environ.get("OMNIA_INFER_X_DIR", "")\n')
+    text = """jobs:
+  x:
+    steps:
+      - env:
+          OMNIA_INFER_X_DIR: here
+        run: |
+          printf '%s\\n' "$changed" | grep -Eq '^src/'
+          [ -z "$changed" ] || grep -Eq '^src/' <<< "$changed"
+          python -m pytest -q tests/worker
+  y:
+    steps: []
+"""
+    assert [bad.split(":")[0] for bad in left_out(tmp_path, text)] == ["tests/backends/x/test_b.py"]
+    assert len(stopping_early(text)) == 1

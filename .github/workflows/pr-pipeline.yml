@@ -226,7 +226,7 @@ jobs:
     name: OCR worker (${{ matrix.os }})
     # The text-recognition worker on its real readers (1.6, D51): the rapidocr engine's own lock
     # in a venv of its own, the model's pinned files fetched by the gateway's own `models fetch`,
-    # then tests/engines/ocr/worker with them (its live test reads made pages as PNG and PDF: PP-OCRv6
+    # then tests/engines/ocr with them (its live test reads made pages as PNG and PDF: PP-OCRv6
     # on every OS, Apple's Vision on macOS too). The suite's other legs run the same tests over
     # fake readers. Only a change that can reach the worker, its lock, its weights or this file
     # runs the legs; any other PR passes them at once.
@@ -254,8 +254,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
-          if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/engines/(ocr/|worker/|base\.py)|src/omnia_infer/library/catalog/entries/|scripts/bench/ocr_engines\.py|tests/engines/ocr/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
+          if [ "$changed" = "unknown" ] || grep -Eq \
+              '^(src/omnia_infer/engines/(ocr/|worker/|base\.py)|src/omnia_infer/library/catalog/entries/|scripts/bench/ocr_engines\.py|tests/engines/ocr/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the OCR worker."
@@ -286,13 +286,13 @@ jobs:
         env:
           PYTHONPATH: src
           OMNIA_INFER_OCR_MODEL_DIR: ocr-home/models/ocr/pp-ocrv6-small
-        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/ocr/worker tests/scripts/bench/test_ocr_engines.py
+        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/ocr tests/scripts/bench/test_ocr_engines.py
 
   vad:
     name: Voice-activity worker (${{ matrix.os }})
     # The voice-activity worker on its real model (1.7, D52): the locks its engine runs from
     # (sentence_onnx's) in a venv of its own, the pinned file fetched by the gateway's own `models
-    # fetch`, then tests/engines/vad/worker with it. The suite's other legs run the same tests over a
+    # fetch`, then tests/engines/vad with it. The suite's other legs run the same tests over a
     # fake detector. Only a change that can reach the worker, its locks, its weights or this file
     # runs the legs; any other PR passes them at once.
     needs: plan
@@ -319,8 +319,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
-          if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/engines/(vad/|worker/|base\.py|embeddings/backends/sentence_onnx/locks/)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
+          if [ "$changed" = "unknown" ] || grep -Eq \
+              '^(src/omnia_infer/engines/(vad/|worker/|base\.py|embeddings/backends/sentence_onnx/locks/)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the voice-activity worker."
@@ -351,7 +351,7 @@ jobs:
         env:
           PYTHONPATH: src
           OMNIA_INFER_VAD_MODEL_DIR: vad-home/models/vad/silero-vad
-        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/vad/worker
+        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/vad
 
   contracts:
     name: Contracts
@@ -562,7 +562,7 @@ jobs:
           set -euo pipefail
           # Re-read labels NOW — the event payload is stale by the time review finishes.
           labels=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name')
-          if printf '%s\n' "$labels" | grep -qx automerge; then
+          if grep -qx automerge <<< "$labels"; then
             gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD_SHA"
             echo "merged=true" >> "$GITHUB_OUTPUT"
             echo "PR #$PR merged at $HEAD_SHA."
