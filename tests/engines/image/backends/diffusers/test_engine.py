@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.errors import ConfigError
@@ -34,7 +35,7 @@ def test_a_repository_goes_to_the_worker_as_it_was_written_and_may_be_fetched():
 
 
 def test_a_catalog_model_is_read_from_its_folder_and_nothing_asks_the_hub():
-    launch = _launch(DiffusersEngine().weights_options(Path("/models/image/mine"), None))
+    launch = _launch(DiffusersEngine().catalog_options(None, Mode.GPU, Path("/models/image/mine")))
     assert _told(launch)[0] == str(Path("/models/image/mine"))
     assert launch.env == {"HF_HUB_CACHE": str(Path("/models/huggingface/hub")),
                           "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}

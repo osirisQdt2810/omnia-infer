@@ -27,7 +27,7 @@ def test_every_variant_carries_pinned_assets(model_id):
 
 @pytest.mark.parametrize("model_id", ["sdxl-turbo", "qwen2.5-14b-instruct"])
 def test_no_fixed_hf_repo_id_overrides_the_fetched_weights_dir(model_id):
-    """A fixed ``options["model"]`` would ``setdefault``-block ``weights_options()`` from ever
+    """A fixed ``options["model"]`` would ``setdefault``-block ``catalog_options()`` from ever
     pointing the engine at what ``FetchWeightsStep`` actually wrote (the bug this fixes)."""
     spec = CATALOG.get(model_id)
     for variant in spec.variants:

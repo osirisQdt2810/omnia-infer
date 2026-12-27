@@ -25,7 +25,7 @@ class Wav2Vec2OnnxEngine(SpeechToTextEngine):
                              pattern=PlatformPattern("macos", "arm64")),
     )
 
-    def weights_options(self, weights_dir, variant) -> dict[str, Any]:
+    def catalog_options(self, variant, mode, weights_dir) -> dict[str, Any]:
         return {"model": weights_dir.name}  # the vocabulary lies above the ONNX file's folder
 
     def worker_facts(self, model, device) -> dict[str, Any]:

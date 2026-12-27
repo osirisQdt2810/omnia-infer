@@ -46,6 +46,8 @@ class ServedModel:
     parallel: int = 0
     #: How its KV cache is stored (``f16``, ``q8_0``, ``q4_0``); "" for the engine's default.
     kv_cache_type: str = ""
+    #: The most replicas of it that run at once (``[replicas]``).
+    max_replicas: int = 1
     #: Extra server arguments the resolved variant always runs with.
     server_args: tuple[str, ...] = ()
     #: ``[models.options]``-shaped overrides, read by the resolved engine's own ``Options``.
@@ -69,8 +71,8 @@ class EngineEnv:
     model_cache: Path
     #: Extra folders a launched worker loads libraries from (a GPU runtime's, §2.4).
     library_dirs: tuple[str, ...] = ()
-    #: Where an archive build keeps its runnable binary under ``root``: its plan's
-    #: ``BinaryRequirement.binary_path``, the one the install unpacked; "" for a venv.
+    #: The engine's own server program: under ``root`` where an archive build keeps it (its plan's
+    #: ``BinaryRequirement.binary_path``), or the whole path of an operator's; "" for a venv.
     binary_path: str = ""
 
     @property
@@ -84,7 +86,7 @@ class EngineEnv:
 
     @property
     def binary(self) -> Optional[Path]:
-        """The archive build's runnable binary; None for an env with none (a venv)."""
+        """The program :attr:`binary_path` names; None for an env with none (a venv)."""
         return self.root / self.binary_path if self.binary_path else None
 
     @property

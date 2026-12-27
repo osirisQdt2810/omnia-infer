@@ -30,10 +30,12 @@ catalog model and a hand ``[[models]]`` one alike. A pool that may run more than
 :class:`~omnia_infer.router.Router` built from ``[routing]`` and its
 ``[routing."<id>"]`` (``RoutingStore``); a pool of one replica has none, and routes as before.
 Under tenancy (``[tenants]``, ``fair_queues``) every pool's waiting rooms are fair across tenants.
-A pool whose engines stream KV events (D25) is given a ``PromptKeyer``: the routing process's
-own tokenizer lanes when the ``[kv]`` extra is installed and the model's tokenizer files are on
-this machine (D31; ``[engines.vllm] local_tokenizer = false`` turns it off), the engine's
-``/tokenize`` otherwise, each said once in the log.
+A pool whose engines stream KV events (``Engine.publishes_kv_events``, D25) is given a
+``PromptKeyer``: the routing process's own tokenizer lanes when the ``[kv]`` extra is installed and
+the model's tokenizer files are on this machine (D31; ``[engines.vllm] local_tokenizer = false``
+turns it off), the engine's ``/tokenize`` otherwise, each said once in the log.
+
+What an engine needs is asked of the engine: no engine and no kind of model is named here.
 
 Holds: ``PendingRegistration`` (a built pool, ready to register) and ``WorkerPoolFactory``.
 """
@@ -47,7 +49,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
-from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.errors import ConfigError
@@ -76,9 +78,6 @@ if TYPE_CHECKING:
     from omnia_infer.router.prompts import TokenizerPool
 
 _LOG = logging.getLogger(__name__)
-
-#: Offloads every layer to the GPU; llama.cpp clamps to what the model actually has.
-_ALL_GPU_LAYERS = 999
 
 
 @dataclasses.dataclass(frozen=True)
@@ -122,34 +121,12 @@ class WorkerPoolFactory:
         self.fair_queues = fair_queues
         self._tokenizer_pool = tokenizer_pool
 
-    def build(self, spec: "ModelSpec", mode: Mode,
-             variant: "ModelVariant") -> PendingRegistration:
-        kind = spec.kind.value
+    def build(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant") -> PendingRegistration:
         engine = ENGINES.get(variant.engine)()
-        env_root = self._env_root(variant.engine)
-        library_dirs = self._library_dirs(engine, mode)
-        binary_path = self._binary_path(engine, mode)
-        served_model = self.served(spec, mode, variant, engine)
-        needs_mib = served_model.required_mib
-
-        def launch_factory(port: int, device: "Device", offload: float = 0.0):
-            env_obj = EngineEnv(env_root, self.home.model_cache, library_dirs, binary_path)
-            model = engine.offloaded(served_model, offload) if offload else served_model
-            return self._gauged(engine.launch(model, device, env_obj, port), engine)
-
-        max_replicas = self.replica_store.max_replicas(spec.id)
-        pool = WorkerPool(spec.id, needs_mib, self.home.logs_dir, launch_factory=launch_factory,
-                          max_concurrency=engine.sequence_limit(served_model),
-                          max_replicas=max_replicas,
-                          offloadable=mode is Mode.GPU and engine.can_offload(served_model),
-                          routing=self._routing(spec.id, max_replicas),
-                          resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
-        pool.prompts = self._keyer(spec.id, served_model.options,
-                                   (*served_model.server_args,
-                                    *served_model.options.get("extra_args", ())))
-        probe_name = self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name
-        return PendingRegistration(ModelRef(spec.id, mode), kind, pool, probe_name,
-                                   variant.engine)
+        env = EngineEnv(self._env_root(variant.engine), self.home.model_cache,
+                        self._library_dirs(engine, mode), self._binary_path(engine, mode))
+        return self._pending(engine, self.served(spec, mode, variant, engine), env,
+                             self.cpu_probe_name if mode is Mode.CPU else self.gpu_probe_name)
 
     def build_hand(self, spec: "HandModelSpec") -> PendingRegistration:
         """A hand-config ``[[models]]`` model (vLLM/SDXL, unchanged since 0.5): its own
@@ -167,29 +144,30 @@ class WorkerPoolFactory:
             KeyError: ``spec.engine`` names no registered engine.
         """
         engine = ENGINES.get(spec.engine)()
-        env_root = self._env_root(spec.engine, fallback_if_uninstalled=True)
-        served_model = self._served_hand(spec)
-        mode = served_model.mode
-        probe_name = spec.probe or (self.gpu_probe_name if mode == "gpu" else self.cpu_probe_name)
-        binary_path = self._binary_path(engine, Mode(mode))
+        model = self._served_hand(spec)
+        env = EngineEnv(self._env_root(spec.engine, fallback_if_uninstalled=True),
+                        self.home.model_cache, binary_path=self._binary_path(engine,
+                                                                             Mode(model.mode)))
+        return self._pending(engine, model, env, spec.probe or (
+            self.gpu_probe_name if model.mode == "gpu" else self.cpu_probe_name))
 
+    def _pending(self, engine: "Engine", model: ServedModel, env: EngineEnv,
+                 probe_name: str) -> PendingRegistration:
+        """The pool that serves ``model`` with ``engine`` in ``env``."""
         def launch_factory(port: int, device: "Device", offload: float = 0.0):
-            env_obj = EngineEnv(env_root, self.home.model_cache, binary_path=binary_path)
-            model = engine.offloaded(served_model, offload) if offload else served_model
-            return self._gauged(engine.launch(model, device, env_obj, port), engine)
+            placed = engine.offloaded(model, offload) if offload else model
+            return self._gauged(engine.launch(placed, device, env, port), engine)
 
-        max_replicas = self.replica_store.max_replicas(spec.id)
-        pool = WorkerPool(spec.id, spec.required_mib, self.home.logs_dir,
+        pool = WorkerPool(model.id, model.required_mib, self.home.logs_dir,
                           launch_factory=launch_factory,
-                          max_concurrency=engine.sequence_limit(served_model),
-                          max_replicas=max_replicas,
-                          offloadable=mode == "gpu" and engine.can_offload(served_model),
-                          routing=self._routing(spec.id, max_replicas),
+                          max_concurrency=engine.sequence_limit(model),
+                          max_replicas=model.max_replicas,
+                          offloadable=model.mode == "gpu" and engine.can_offload(model),
+                          routing=self._routing(model),
                           resend_unsent=self.resend_unsent, fair_queues=self.fair_queues)
-        pool.prompts = self._keyer(spec.id, served_model.options,
-                                   tuple(served_model.options.get("extra_args", ())))
-        return PendingRegistration(ModelRef(spec.id, Mode(mode)), spec.kind, pool, probe_name,
-                                   spec.engine)
+        pool.prompts = self._keyer(engine, model)
+        return PendingRegistration(ModelRef(model.id, Mode(model.mode)), model.kind, pool,
+                                   probe_name, engine.registry_name)
 
     @staticmethod
     def _gauged(launch: "WorkerLaunch", engine: "Engine") -> "WorkerLaunch":
@@ -199,18 +177,18 @@ class WorkerPoolFactory:
             return launch
         return dataclasses.replace(launch, gauges=engine.gauges)
 
-    def _routing(self, model_id: str, max_replicas: int) -> Optional[RoutingSettings]:
-        """``model_id``'s routing profile; None for a pool of one replica, which routes as
+    def _routing(self, model: ServedModel) -> Optional[RoutingSettings]:
+        """``model``'s routing profile; None where it runs as one replica, which routes as
         before. A router is built from it once and dropped, so a profile that cannot build
         stops the pool's build here, as before.
 
         Raises:
             ConfigError: its ``[routing]`` settings cannot be read or built.
         """
-        if max_replicas <= 1:
+        if model.max_replicas <= 1:
             return None
-        settings = self.routing_store.settings(model_id)
-        Router.from_settings(settings, model=model_id)
+        settings = self.routing_store.settings(model.id)
+        Router.from_settings(settings, model=model.id)
         return settings
 
     def check_routing(self) -> None:
@@ -247,24 +225,25 @@ class WorkerPoolFactory:
             return 0
 
     def served(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant",
-               engine=None) -> ServedModel:
+               engine: Optional["Engine"] = None) -> ServedModel:
         """``spec`` in ``mode`` as :meth:`build` launches it now: its variant's options and
-        context, the operator's ``[context."<id>"]`` laid over a text model's, and the device
-        memory that needs.
+        context, the operator's ``[context."<id>"]`` laid over it where its engine has one, and
+        the device memory that needs.
 
         Raises:
             ConfigError: its options, or its context settings, cannot be run.
         """
         engine = engine or ENGINES.get(variant.engine)()
-        kind = spec.kind.value
-        options = self._options(spec, kind, mode, variant, engine)
         needs_mib = variant.needs(mode).needs_mib if mode is Mode.GPU else 0
-        catalog = ServedModel(id=spec.id, kind=kind, mode=mode.value, required_mib=needs_mib,
-                              ctx_size=variant.ctx_size, parallel=variant.parallel,
-                              server_args=variant.server_args, options=options,
+        catalog = ServedModel(id=spec.id, kind=spec.kind.value, mode=mode.value,
+                              required_mib=needs_mib, ctx_size=variant.ctx_size,
+                              parallel=variant.parallel,
+                              max_replicas=self.replica_store.max_replicas(spec.id),
+                              server_args=variant.server_args,
+                              options=self._options(spec, mode, variant, engine),
                               extensions=variant.extensions,
                               additional_config=variant.additional_config)
-        settings = self.context_store.settings(spec.id) if spec.kind is Kind.TEXT else None
+        settings = self.context_store.settings(spec.id) if engine.has_context else None
         if not settings:
             return catalog
         served = engine.with_context(catalog, settings, variant.context_length)
@@ -281,10 +260,9 @@ class WorkerPoolFactory:
         # A hand config has no catalog mode: it is served on whatever probe it names (0.5's own
         # [devices] probe = "cpu" rule), "gpu" otherwise — every hand config on record is GPU.
         mode = "cpu" if spec.probe == "cpu" else "gpu"
-        options = {**self._engine_defaults(spec.engine), **spec.options}
-        self._kv_events(ENGINES.get(spec.engine)(), spec.id, options)
         return ServedModel(id=spec.id, kind=spec.kind, mode=mode, required_mib=spec.required_mib,
-                           options=options)
+                           max_replicas=self.replica_store.max_replicas(spec.id),
+                           options={**self._engine_defaults(spec.engine), **spec.options})
 
     def _env_root(self, engine_name: str, *, fallback_if_uninstalled: bool = False) -> Path:
         """An install record entry always means the dedicated env."""
@@ -297,66 +275,52 @@ class WorkerPoolFactory:
             return Path(sys.exec_prefix)
         return dedicated
 
-    def _library_dirs(self, engine, mode: Mode) -> tuple[str, ...]:
+    def _library_dirs(self, engine: "Engine", mode: Mode) -> tuple[str, ...]:
         plan = engine.requirements(mode, self.environment)
         return tuple(str(self.home.cuda_dir / step.version) for step in plan.steps
                     if isinstance(step, GpuLibsRequirement))
 
-    def _binary_path(self, engine, mode: Mode) -> str:
-        """Where this machine's build of ``engine`` keeps its binary under the env root: the
-        ``BinaryRequirement`` ``EngineInstaller`` unpacked; "" for an engine with none."""
+    def _binary_path(self, engine: "Engine", mode: Mode) -> str:
+        """``engine``'s own server program: an operator's (``[devices] operator_binaries``), else
+        where this machine's build keeps it under the env root (the ``BinaryRequirement``
+        ``EngineInstaller`` unpacked); "" for an engine with none."""
+        operators = self.environment.operator_binaries.get(engine.registry_name, "")
         plan = engine.requirements(mode, self.environment)
-        return next((step.binary_path for step in plan.steps
-                     if isinstance(step, BinaryRequirement)), "")
+        return operators or next((step.binary_path for step in plan.steps
+                                  if isinstance(step, BinaryRequirement)), "")
 
-    def _options(self, spec: "ModelSpec", kind: str, mode: Mode, variant: "ModelVariant",
-                engine) -> dict:
-        options = dict(variant.options)
-        if "hf_repo" not in options:
-            # llamacpp's own escape hatch: an ``hf_repo`` option means "llama-server downloads
-            # this itself", so no local weights path is wanted at all (every other engine never
-            # sets this key, so the guard is a no-op for them).
-            weights_dir = self.home.model_dir(kind, spec.id)
-            for key, value in engine.weights_options(weights_dir, variant).items():
-                options.setdefault(key, value)
-        if variant.engine == "llamacpp":
-            self._llamacpp_extras(mode, options)
-        for key, value in self._engine_defaults(variant.engine).items():
-            options.setdefault(key, value)
-        self._kv_events(engine, spec.id, options)
-        return options
+    def _options(self, spec: "ModelSpec", mode: Mode, variant: "ModelVariant",
+                 engine: "Engine") -> dict:
+        """What the catalog says, then what its engine adds for this machine, then the
+        operator's defaults for the engine."""
+        weights_dir = self.home.model_dir(spec.kind.value, spec.id)
+        return {**self._engine_defaults(variant.engine),
+                **engine.catalog_options(variant, mode, weights_dir), **variant.options}
 
-    def _kv_events(self, engine, model_id: str, options: dict) -> None:
-        """KV events are asked for (``[engines.vllm] kv_events = true``, D25) only where precise
-        routing can read them: an engine that publishes them, for a model that may run more
-        than one replica; a model of one replica runs as before, whatever is set."""
-        if getattr(engine, "publishes_kv_events", False) and options.get("kv_events") \
-                and self.replica_store.max_replicas(model_id) <= 1:
-            options["kv_events"] = False
-
-    def _keyer(self, model_id: str, options: dict, args: tuple) -> Optional[PromptKeyer]:
-        """How ``model_id``'s prompts are keyed when its engines stream KV events: the routing
+    def _keyer(self, engine: "Engine", model: ServedModel) -> Optional[PromptKeyer]:
+        """How ``model``'s prompts are keyed when its engines stream KV events: the routing
         process's lanes, else (None) the engine's ``/tokenize``; the reason said once."""
-        if not options.get("kv_events"):
+        if not engine.publishes_kv_events(model):
             return None
-        if options.get("local_tokenizer", True) is False:
-            _LOG.info("[%s] prompts are tokenised by the engine ([engines.vllm] "
-                      "local_tokenizer = false)", model_id)
+        tokenizer = engine.local_tokenizer(model)
+        if not tokenizer:
+            _LOG.info("[%s] prompts are tokenised by the engine ([engines.%s] "
+                      "local_tokenizer = false)", model.id, engine.registry_name)
             return None
         lanes = self._tokenizer_pool()
         if lanes is None:
             _LOG.info("[%s] prompts are tokenised by the engine (install omnia-infer[kv] to "
-                      "tokenise them here)", model_id)
+                      "tokenise them here)", model.id)
             return None
-        files = TokenizerFiles.locate(str(options.get("model", "")), args=args,
-                                      hub_cache=self._hub_cache())
+        files = TokenizerFiles.locate(tokenizer, hub_cache=self._hub_cache(), args=(
+            *model.server_args, *model.options.get("extra_args", ())))
         if files is None:
             _LOG.info("[%s] prompts are tokenised by the engine (its tokenizer files are not "
-                      "on this machine, or its arguments override them)", model_id)
+                      "on this machine, or its arguments override them)", model.id)
             return None
-        _LOG.info("[%s] prompts are tokenised here, by %d tokenizer lane(s)", model_id,
+        _LOG.info("[%s] prompts are tokenised here, by %d tokenizer lane(s)", model.id,
                   lanes.lanes)
-        return PromptKeyer(model_id, files, lanes, EngineTokenizer())
+        return PromptKeyer(model.id, files, lanes, EngineTokenizer())
 
     @staticmethod
     def _hub_cache() -> Path:
@@ -373,10 +337,3 @@ class WorkerPoolFactory:
         """``[engines.<engine_name>]`` in ``config.toml``: defaults for that engine's options."""
         table = TomlTable(self.home.config_file, "engines").read().get(engine_name, {})
         return dict(table) if isinstance(table, dict) else {}
-
-    def _llamacpp_extras(self, mode: Mode, options: dict) -> None:
-        operator_binary = self.environment.operator_binaries.get("llamacpp", "")
-        if operator_binary:
-            options["binary"] = operator_binary
-        if mode is Mode.GPU:
-            options.setdefault("gpu_layers", _ALL_GPU_LAYERS)

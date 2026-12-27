@@ -22,7 +22,7 @@ class SpeechToTextEngine(WorkerEngine):
         given = Path(self.check_options(model).model).expanduser()
         return given if given.is_absolute() else env.model_cache / self.kind.value / given
 
-    def weights_options(self, weights_dir, variant) -> dict[str, Any]:
+    def catalog_options(self, variant, mode, weights_dir) -> dict[str, Any]:
         """``{"model": "<id>/<folder>"}``: the folder inside the model's own where the variant's
         files go (its ``[[weights]]`` row's ``folder``, read from its first asset), so two
         variants' files never meet; the model's folder itself when they have none."""

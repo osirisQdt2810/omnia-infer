@@ -216,6 +216,11 @@ class TestWhatItHolds:
         assert launch.device_mib == 0
 
 
+def _several(**options) -> ServedModel:
+    """A model that may run as two replicas."""
+    return dataclasses.replace(_model(**options), max_replicas=2)
+
+
 class TestKvEvents:
     """0.17 (D25): ``kv_events`` turns on its prefix cache, cached tokens in each usage, and
     its KV events on a loopback port of their own; off, the command line is 0.16's."""
@@ -237,7 +242,7 @@ class TestKvEvents:
         asked = []
         monkeypatch.setattr(LoopbackPort, "any_free",
                             staticmethod(lambda *, besides=(): asked.append(besides) or 41874))
-        launch = _launch(tmp_path, _model(kv_events=True), _picked(1000))
+        launch = _launch(tmp_path, _several(kv_events=True), _picked(1000))
         assert launch.kv_events == EngineKvEvents("tcp://127.0.0.1:41874", "vllm", "",
                                                   "/tokenize")
         assert asked == [(9000,)]  # never its own serving port
@@ -247,8 +252,17 @@ class TestKvEvents:
         assert json.loads(flags[3]) == {"enable_kv_cache_events": True, "publisher": "zmq",
                                         "endpoint": "tcp://127.0.0.1:41874", "topic": ""}
 
-    def test_it_says_it_can(self):
-        assert VllmEngine.publishes_kv_events
+    def test_it_publishes_only_where_a_router_has_a_choice(self, tmp_path):
+        assert VllmEngine().publishes_kv_events(_several(kv_events=True))
+        assert not VllmEngine().publishes_kv_events(_several())
+        alone = _model(kv_events=True)
+        assert not VllmEngine().publishes_kv_events(alone)
+        assert _launch(tmp_path, alone, _picked(1000)).kv_events is None
+
+    def test_the_routing_process_cuts_its_prompts_unless_told_not_to(self):
+        engine = VllmEngine()
+        assert engine.local_tokenizer(_several(kv_events=True)) == "/weights/qwen"
+        assert engine.local_tokenizer(_several(local_tokenizer=False)) == ""
 
     def test_local_tokenizer_is_taken_and_changes_no_launch(self, tmp_path, monkeypatch):
         """0.19 (D31): ``local_tokenizer`` (true unless written false) is the routing process's
@@ -256,9 +270,9 @@ class TestKvEvents:
         from omnia_infer.core.process.loopback_port import LoopbackPort
 
         monkeypatch.setattr(LoopbackPort, "any_free", staticmethod(lambda *, besides=(): 41874))
-        on = _launch(tmp_path, _model(kv_events=True), _picked(1000))
-        off = _launch(tmp_path, _model(kv_events=True, local_tokenizer=False), _picked(1000))
-        assert on.argv == off.argv and on.kv_events == off.kv_events
+        on = _launch(tmp_path, _several(kv_events=True), _picked(1000))
+        off = _launch(tmp_path, _several(kv_events=True, local_tokenizer=False), _picked(1000))
+        assert on.argv == off.argv and on.kv_events == off.kv_events is not None
 
 
 class TestCpuTier:

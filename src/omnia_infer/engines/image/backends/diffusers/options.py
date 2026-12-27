@@ -9,7 +9,7 @@ from typing import Optional
 
 @dataclasses.dataclass(frozen=True)
 class DiffusersOptions:
-    #: The folder a catalog model was fetched into (``weights_options``), or what a person wrote:
+    #: The folder a catalog model was fetched into (``catalog_options``), or what a person wrote:
     #: a folder, or a Hugging Face repository ("stabilityai/sdxl-turbo") diffusers fetches itself.
     model: str
     #: SDXL-Turbo and FLUX-schnell are distilled to a handful of steps; a full SDXL wants ~30.

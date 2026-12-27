@@ -24,7 +24,7 @@ class DiffusersEngine(ImageEngine):
           for name in ("cuda", "rocm", "metal")),
     )
 
-    def weights_options(self, weights_dir, variant) -> dict[str, Any]:
+    def catalog_options(self, variant, mode, weights_dir) -> dict[str, Any]:
         return {"model": str(weights_dir), "offline": True}
 
     def weights_dir(self, model, env) -> str:

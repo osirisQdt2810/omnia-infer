@@ -77,14 +77,14 @@ def _plan(env: "Environment") -> InstallPlan:
 
 @dataclasses.dataclass(frozen=True)
 class VllmOptions:
-    #: A catalog pick's local weights directory (``weights_options``, below) or a hand config's
+    #: A catalog pick's local weights directory (``catalog_options``, below) or a hand config's
     #: own HF repo id (self-fetched by vLLM, unmanaged, §7).
     model: str
     #: vLLM PREALLOCATES this share of the card; keep headroom on a shared GPU.
     gpu_memory_utilization: float = 0.9
     max_model_len: int = 4096
     extra_args: tuple[str, ...] = ()
-    #: Set only by ``WorkerPoolFactory`` for a catalog pick, never by hand (``weights_options``):
+    #: Set only by ``WorkerPoolFactory`` for a catalog pick, never by hand (``catalog_options``):
     #: ``model`` is already the weights ``FetchWeightsStep`` wrote, so the worker is forced
     #: offline instead of re-resolving it through the hub on every launch.
     offline: bool = False
@@ -129,7 +129,6 @@ class VllmEngine(TextEngine):
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild(Mode.GPU, _plan, PlatformPattern("linux", "x86_64", "cuda")),
     )
-    publishes_kv_events: ClassVar[bool] = True
     #: ``--max-num-seqs`` when neither ``parallel`` nor its arguments say.
     default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS
 
@@ -139,7 +138,8 @@ class VllmEngine(TextEngine):
         utilization = self.utilization(options, model, device)
         kv_dtype = _KV_CACHE_DTYPES.get(model.kv_cache_type, "")
         kv_events = (EngineKvEvents(f"tcp://127.0.0.1:{LoopbackPort.any_free(besides=(port,))}",
-                                    "vllm", "", "/tokenize") if options.kv_events else None)
+                                    "vllm", "", "/tokenize")
+                     if self.publishes_kv_events(model) else None)
         # ``python -m``, never the ``vllm`` console script: pip writes that script's shebang
         # with the staging venv's path, which is gone once the env is renamed into place.
         argv = (str(env.python), "-m", "vllm.entrypoints.cli.main", "serve", options.model,
@@ -175,6 +175,15 @@ class VllmEngine(TextEngine):
                   "endpoint": source.endpoint, "topic": source.topic}
         return ("--enable-prefix-caching", "--enable-prompt-tokens-details",
                 "--kv-events-config", json.dumps(config, separators=(",", ":")))
+
+    def publishes_kv_events(self, model: "ServedModel") -> bool:
+        """Where ``kv_events`` asks for them, and somebody reads them: the router of a model that
+        may run as several replicas. (Its other options are checked when it is launched.)"""
+        return bool(model.options.get("kv_events")) and model.max_replicas > 1
+
+    def local_tokenizer(self, model: "ServedModel") -> str:
+        here = model.options.get("local_tokenizer", True) is not False
+        return str(model.options.get("model", "")) if here else ""
 
     def sequence_limit(self, model: "ServedModel") -> int:
         """``--max-num-seqs``: ``parallel``, else the one in its server or extra arguments
@@ -236,5 +245,5 @@ class VllmEngine(TextEngine):
         gib = math.ceil(model.required_mib * share / 1024 * 10) / 10
         return self._with_offload(model, share, cpu_offload_gb=gib)
 
-    def weights_options(self, weights_dir, variant) -> dict:
+    def catalog_options(self, variant, mode, weights_dir) -> dict:
         return {"model": str(weights_dir), "offline": True}

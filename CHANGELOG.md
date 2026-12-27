@@ -15,6 +15,9 @@
 - **A silent minute no longer ends a voice-activity stream.** One that sent nothing for that long (a muted
   microphone) was closed as soon as another recording called; it is kept for ten minutes, as long as a
   recording may last.
+- **Your own `llama-server` serves a model you wrote by hand, too** (`init --llamacpp-binary`, a
+  `[[models]]` block with `engine = "llamacpp"`). Such a model was told no build was installed. Its own
+  `binary` option, where it has one, comes first.
 
 ### Changed
 

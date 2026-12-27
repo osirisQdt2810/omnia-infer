@@ -20,6 +20,7 @@ from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
 from omnia_infer.core.contracts.engine.launch import EngineEnv, InsufficientMemory
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
+from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines.text.backends.llamacpp.engine import LlamaCppEngine
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import BackendResolver, ModelOffer
@@ -346,6 +347,28 @@ class TestBuildHand:
         launch = registration.pool._launch_factory(9000, _device("cuda"))
 
         assert launch.argv[0] == str(EngineEnv(Path(sys.exec_prefix), Path()).python)
+
+    def test_a_llama_cpp_model_runs_on_the_operator_s_own_server_too(self, tmp_path):
+        from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
+
+        factory = _factory(tmp_path, _env(), operator_binaries={"llamacpp": "/opt/llama-server"})
+
+        def server(**options) -> str:
+            spec = HandModelSpec(id="mine", kind="text", engine="llamacpp", probe="cpu",
+                                 options={"model": "/weights/mine.gguf", **options})
+            return factory.build_hand(spec).pool._launch_factory(9000, _device("cpu")).argv[0]
+
+        assert server() == "/opt/llama-server"
+        assert server(binary="/opt/mine/llama-server") == "/opt/mine/llama-server"
+
+    def test_one_with_a_mistake_in_its_options_does_not_stop_the_others(self, tmp_path):
+        """Its options are read when it is launched, for the request that asks for it."""
+        _home(tmp_path).config_file.write_text(
+            '[replicas."my-vllm-model"]\nmax = 2\n', encoding="utf-8")
+        built = _factory(tmp_path, _env("cuda")).build_hand(
+            self._hand_spec(kv_events=True, max_len=9))
+        with pytest.raises(ConfigError, match="max_len"):
+            built.pool._launch_factory(9000, _device("cuda"))
 
     def test_a_dedicated_venv_already_on_disk_is_still_preferred(self, tmp_path):
         """The fallback is for "nothing was ever installed", not a blanket preference for the

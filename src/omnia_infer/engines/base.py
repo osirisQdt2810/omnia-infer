@@ -30,11 +30,10 @@ import abc
 import dataclasses
 import enum
 import math
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, TypeVar
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.contracts.engine.gauges import EngineGauges
-from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.registry import Registry
 from omnia_infer.engines.builds.requirements import InstallPlan
 from omnia_infer.engines.option_reader import EngineOptions, NoOptions
@@ -45,7 +44,6 @@ if TYPE_CHECKING:
     from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel, WorkerLaunch
     from omnia_infer.core.devices import Device
     from omnia_infer.core.devices.compatibility.environment import Environment
-    from omnia_infer.core.home.tables import ContextSettings
     from omnia_infer.engines.builds.platforms import PlatformBuild
 
 
@@ -89,6 +87,8 @@ class Engine(abc.ABC):
     batching: ClassVar[Batching] = Batching.NONE
     #: Where one replica publishes its load (§6.5); the agent scrapes it (D12). None by default.
     gauges: ClassVar[EngineGauges] = EngineGauges()
+    #: Whether a request's length counts: its models have a window an operator may size.
+    has_context: ClassVar[bool] = False
     #: Per platform and mode: data, never an ``if os ==`` (§2.4).
     builds: ClassVar[tuple["PlatformBuild", ...]] = ()
 
@@ -161,83 +161,26 @@ class Engine(abc.ABC):
         engine serves it; 0 for an engine with no such window, or one that does not say."""
         return 0
 
-    def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
-        """The keys ``settings`` names that this engine does not use (each meant for another
-        engine): :meth:`with_context` ignores them, and the gateway warns once at start. Every
-        key it names unless an engine says otherwise."""
-        return settings.named()
-
-    def with_context(self, model: "ServedModel", settings: "ContextSettings",
-                     trained: int = 0) -> "ServedModel":
-        """``model`` with an operator's context ``settings`` laid over the catalog's, checked;
-        a key this engine does not use (:meth:`unused_context`) is ignored. ``trained`` is the
-        context the catalog records the model was trained on, for weights that do not say so
-        themselves; 0 when it records none.
-
-        Raises:
-            ConfigError: a setting this engine uses but cannot run; or one request would get no
-                token, or more than the model was trained on.
-        """
-        settings = settings.without(self.unused_context(settings))
-        if not settings:
-            return model
-        configured = self._apply_context(model, settings)
-        window = self.context_tokens(configured)
-        said = f'[context."{model.id}"] (ctx_size also from OMNIA_INFER_CTX_SIZE)'
-        if window < 1:
-            raise ConfigError(f"{said}: ctx_size {configured.ctx_size} over "
-                              f"{configured.parallel} parallel slots leaves no room for a request")
-        limit = self.trained_context(configured) or trained
-        if limit and window > limit:
-            raise ConfigError(f"{said}: one request to {model.id!r} would hold {window} tokens, "
-                              f"beyond the {limit} it was trained on; lower ctx_size, or raise "
-                              "parallel")
-        return configured
-
-    def _apply_context(self, model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
-        """``settings`` (only keys this engine uses) laid over ``model``, or ``ConfigError`` for
-        one it cannot run."""
-        return self._laid_over(model, settings)
-
-    @staticmethod
-    def _laid_over(model: "ServedModel", settings: "ContextSettings") -> "ServedModel":
-        """``model`` with each setting ``settings`` names in place of its own."""
-        return dataclasses.replace(model, ctx_size=settings.ctx_size or model.ctx_size,
-                                   parallel=settings.parallel or model.parallel,
-                                   kv_cache_type=settings.kv_cache_type or model.kv_cache_type)
-
-    def trained_context(self, model: "ServedModel") -> int:
-        """The context ``model``'s own weights say it was trained on; 0 where they do not."""
-        return 0
-
-    def kv_cache_mib(self, model: "ServedModel") -> Optional[int]:
-        """What ``model``'s KV cache takes for its window, as this engine serves it; None where
-        the engine cannot tell (placement then keeps the catalog's figure)."""
-        return None
-
-    def fitted(self, model: "ServedModel", budget_mib: int) -> "ServedModel":
-        """``model`` as it fits in ``budget_mib`` of the machine's memory: unchanged unless an
-        engine can serve a shorter window instead of failing to start (vllm-metal)."""
-        return model
-
     def adapt_error(self, status: int, body: bytes) -> bytes:
         """A reply's body as the client is to see it; unchanged unless an engine words its own
         errors oddly (llama.cpp's context-overflow message, ``text.llamacpp.ContextOverflow``)."""
         return body
 
-    def weights_options(self, weights_dir: "Path", variant: Any) -> dict[str, Any]:
-        """The ``[models.options]`` this engine needs to find its weights at ``weights_dir``
-        (``FetchWeightsStep`` wrote there, or it is to be found there once an operator's own
-        download lands) — empty for an engine whose ``Options`` names nothing of the sort (it
-        resolves its own weights path some other way, e.g. from ``EngineEnv.model_cache``
-        inside :meth:`launch` itself). Never overrides an option ``variant.options`` already
-        fixed (the catalog's own, e.g. a real HF repo id).
+    def catalog_options(self, variant: Any, mode: Mode, weights_dir: "Path") -> dict[str, Any]:
+        """What a catalog model's options have to say on this machine beside what the catalog
+        says: for most engines, where its weights are (``FetchWeightsStep`` wrote
+        ``weights_dir``). None for an engine that finds them by itself in ``EngineEnv``. An
+        option the catalog fixed stays.
 
-        ``variant`` is read structurally (``.assets``), never imported by type: a catalog
-        ``ModelVariant`` is the only caller today, but ``engines`` stays free of any
-        dependency on ``catalog`` either way (§3.2, same reason ``launch()`` takes a plain
-        ``ServedModel`` instead)."""
+        ``variant`` (``.assets``, ``.options``) is read as it is, never imported by type:
+        ``engines`` knows no catalog (§3.2)."""
         return {}
+
+    def publishes_kv_events(self, model: "ServedModel") -> bool:
+        """Whether each replica of ``model``, as it is configured, tells what its prefix cache
+        holds (its launch's ``kv_events``, D25): the router then sends a prompt where most of it
+        is cached."""
+        return False
 
     def check_options(self, model: "ServedModel") -> Any:
         """``model``'s options as this engine's ``Options``, or ``ConfigError`` naming the

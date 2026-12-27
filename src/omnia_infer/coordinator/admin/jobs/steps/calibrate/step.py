@@ -25,7 +25,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, AsyncIterator, Callable, ClassVar, Optional
 
-from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.admin.jobs.base import JobStep
 from omnia_infer.core.devices import DeviceError
 
@@ -161,15 +161,16 @@ class CalibrateStep(JobStep):
         return "measured"
 
     def _model(self, mode: Mode) -> Optional[tuple["ModelSpec", "ModelVariant"]]:
-        """The named model, or the smallest installed text model of this engine in ``mode``."""
+        """The named model, or the smallest installed one of this engine in ``mode``, of those
+        whose tokens have a cost to be measured against."""
         found = []
-        for spec in self.installed.catalog.of_kind(Kind.TEXT):
+        for spec in self.installed.catalog.models():
             if self.model_id and spec.id != self.model_id:
                 continue
             state = self.installed.state(spec, mode, self.env)
             variant = state.variant
-            if variant is not None and variant.engine == self.engine and state.usable \
-                    and variant.cost is not None:
+            if variant is not None and variant.engine == self.engine \
+                    and variant.cost is not None and state.usable:
                 found.append((variant.size, spec.id, spec, variant))
         if not found:
             return None

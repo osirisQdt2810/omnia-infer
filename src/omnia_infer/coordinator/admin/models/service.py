@@ -30,7 +30,7 @@ from omnia_infer.client.schemas.admin.library import (
     ModelModeState,
     SpeedInfo,
 )
-from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.admin.jobs.steps.calibrate import CalibrateStep
 from omnia_infer.coordinator.admin.jobs.steps.ensure_engine import EnsureEngineStep
 from omnia_infer.coordinator.admin.jobs.steps.fetch_weights import FetchWeightsStep
@@ -173,8 +173,7 @@ class ModelLibraryService:
                 continue
             device, offload = self.model_manager.seat_of(ModelRef(spec.id, m))
             context = self.installed_models.context_tokens(spec, m, state.variant)
-            served = (self.installed_models.served(spec, m, state.variant)
-                      if spec.kind is Kind.TEXT and context else None)
+            served = self.installed_models.served(spec, m, state.variant) if context else None
             modes_out[m.value] = ModelModeState(
                 availability=result.availability.value, reason_code=result.reason_code,
                 reason=result.reason, viable=result.viable, needs_mib=result.needs_mib,

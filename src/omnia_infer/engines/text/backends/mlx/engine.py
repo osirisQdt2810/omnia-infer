@@ -78,7 +78,7 @@ class MlxEngine(TextEngine):
         return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
                                                                 / "hub")})
 
-    def weights_options(self, weights_dir, variant) -> dict:
+    def catalog_options(self, variant, mode, weights_dir) -> dict:
         """A catalog pick's folder: the variant's files sit in one folder of the model's own
         (``mlx/``), which ``mlx_lm`` loads as a local path."""
         assets = getattr(variant, "assets", ())

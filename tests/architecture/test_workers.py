@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.client.schemas.values import Kind
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices import Device
 from omnia_infer.engines.base import WorkerEngine
@@ -163,7 +163,7 @@ def _launches(name: str, engine: type):
     for spec in ModelCatalog().models():
         for variant in (v for v in spec.variants if v.engine == name):
             weights = _ENV.model_cache / spec.kind.value / spec.id
-            options = {**engine().weights_options(weights, variant), **variant.options}
+            options = {**engine().catalog_options(variant, Mode.CPU, weights), **variant.options}
             for device in _DEVICES:
                 mode = "cpu" if device.backend == "cpu" else "gpu"
                 model = ServedModel(id=spec.id, kind=spec.kind.value, mode=mode, options=options,

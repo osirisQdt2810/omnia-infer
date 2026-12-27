@@ -42,6 +42,8 @@ if TYPE_CHECKING:
     from omnia_infer.core.home.tables import ContextSettings
 
 _MIB = 1024 * 1024
+#: ``gpu_layers`` for all of them: llama.cpp clamps it to what the model has.
+ALL_LAYERS = 999
 
 # The pinned builds and cuBLAS (§2.4 "Download economy"), generated from the manifest (D39).
 _MAC_ARM_CPU = BINARIES["llamacpp-macos-arm64"]
@@ -69,10 +71,11 @@ class LlamaCppOptions:
     model: str = ""
     #: e.g. "Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M" — downloaded by llama-server itself.
     hf_repo: str = ""
-    #: An operator's own ``llama-server``, in place of the engine env's; "" for the env's own.
+    #: A ``llama-server`` for this model alone; "" for the environment's.
     binary: str = ""
     ctx_size: int = 4096
-    #: Layers offloaded to the GPU (0 on CPU; a large number offloads everything).
+    #: Layers offloaded to the GPU (0 on CPU; a large number offloads everything, as a catalog
+    #: model's are).
     gpu_layers: int = 0
     #: How many layers the model has (the catalog's, for a GGUF it pins): with it known, part of
     #: them may stay in system RAM on a GPU a little too small for all (``offloaded``).
@@ -138,7 +141,7 @@ class LlamaCppEngine(TextEngine):
         options = self.check_options(model)
         source = (["-hf", options.hf_repo, *(["-hff", options.model] if options.model else [])]
                  if options.hf_repo else ["-m", options.model])
-        binary = options.binary or self._managed_binary(env)
+        binary = options.binary or self._server(env)
         cache = model.kv_cache_type
         argv = (binary, *source, "--host", "127.0.0.1", "--port",
                str(port), "--alias", model.id, "-c",
@@ -152,8 +155,8 @@ class LlamaCppEngine(TextEngine):
                            library_dirs=env.library_dirs)
 
     @staticmethod
-    def _managed_binary(env: "EngineEnv") -> str:
-        """The ``llama-server`` this engine's install unpacked into ``env``.
+    def _server(env: "EngineEnv") -> str:
+        """The ``llama-server`` of ``env``: an operator's own, or the one the install unpacked.
 
         Raises:
             ConfigError: no build of it was installed for this machine and mode.
@@ -237,8 +240,11 @@ class LlamaCppEngine(TextEngine):
     def adapt_error(self, status: int, body: bytes) -> bytes:
         return ContextOverflow.adapt(status, body)
 
-    def weights_options(self, weights_dir, variant) -> dict:
-        if not variant.assets:
-            return {}
-        asset = variant.assets[0]
-        return {"model": str(weights_dir / (asset.path or asset.name))}
+    def catalog_options(self, variant, mode, weights_dir) -> dict:
+        """Its GGUF, unless ``llama-server`` fetches it itself (``hf_repo``); in GPU mode, every
+        layer on the GPU."""
+        options = {"gpu_layers": ALL_LAYERS} if mode is Mode.GPU else {}
+        if variant.assets and "hf_repo" not in variant.options:
+            asset = variant.assets[0]
+            options["model"] = str(weights_dir / (asset.path or asset.name))
+        return options

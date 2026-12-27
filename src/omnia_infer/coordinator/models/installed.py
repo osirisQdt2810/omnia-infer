@@ -29,7 +29,7 @@ import logging
 from typing import TYPE_CHECKING, Optional, Protocol
 
 from omnia_infer.client.schemas.openai.models import ModelObject
-from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
+from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, ConfigError, NotConfigured
 from omnia_infer.core.failures import (
     ModelNotInstalled,
@@ -155,12 +155,12 @@ class InstalledModels:
 
     def check_context(self) -> None:
         """Every ``[context."<id>"]`` names a catalog text model by its id, and every installed
-        text model can run with what its table and ``OMNIA_INFER_CTX_SIZE`` set.
+        one can run with what its table and ``OMNIA_INFER_CTX_SIZE`` set.
 
         Raises:
             ConfigError: the first that cannot.
         """
-        store = self.pool_factory.context_store
+        store, with_context = self.pool_factory.context_store, self._with_context()
         store.check()
         for model_id in store.model_ids():
             where = f'[context."{model_id}"]'
@@ -170,16 +170,21 @@ class InstalledModels:
                 raise ConfigError(f"{where}: no pinned model has the id {model_id!r}") from None
             if spec.id != model_id:
                 raise ConfigError(f"{where}: name it by its id, {spec.id!r}")
-            if spec.kind is not Kind.TEXT:
+            if spec not in with_context:
                 raise ConfigError(f"{where}: {model_id!r} is a {spec.kind.value} model; only a "
                                   "text model has a context")
-        for spec in self.catalog.of_kind(Kind.TEXT):
+        for spec in with_context:
             for mode in Mode:
                 state = self.state(spec, mode)
                 if state.variant is not None and state.installed:
                     self.pool_factory.served(spec, mode, state.variant)
         for warning in self.context_warnings():
             _LOG.warning("%s", warning)
+
+    def _with_context(self) -> list["ModelSpec"]:
+        """The catalog's models whose requests have a window (``Engine.has_context``)."""
+        return [spec for spec in self.catalog.models()
+                if any(ENGINES.get(variant.engine).has_context for variant in spec.variants)]
 
     def context_warnings(self) -> list[str]:
         """One line per installed text model and engine whose context settings name a key that
@@ -192,7 +197,7 @@ class InstalledModels:
         except (ConfigError, ValueError):  # a config.toml that does not parse: check_context's
             return []
         warnings: list[str] = []
-        for spec in self.catalog.of_kind(Kind.TEXT):
+        for spec in self._with_context():
             try:
                 settings = store.settings(spec.id)
             except ConfigError:

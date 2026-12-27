@@ -139,7 +139,8 @@ class TestLaunch:
 
     def test_it_never_offloads(self):
         assert not VllmMetalEngine().can_offload(_model())
-        assert not VllmMetalEngine.publishes_kv_events
+        assert not VllmMetalEngine().publishes_kv_events(
+            dataclasses.replace(_model(kv_events=True), max_replicas=2))
 
 
 class TestKvCacheSize:
@@ -286,11 +287,11 @@ class TestWeights:
     def test_a_catalog_pick_loads_the_mlx_folder_offline(self, tmp_path):
         asset = type("Asset", (), {"path": "mlx/model.safetensors"})()
         variant = type("Variant", (), {"assets": (asset,)})()
-        assert VllmMetalEngine().weights_options(tmp_path, variant) == {
+        assert VllmMetalEngine().catalog_options(variant, Mode.GPU, tmp_path) == {
             "model": str(tmp_path / "mlx"), "offline": True}
 
     def test_a_variant_without_assets_names_nothing(self, tmp_path):
-        assert VllmMetalEngine().weights_options(tmp_path, object()) == {}
+        assert VllmMetalEngine().catalog_options(object(), Mode.GPU, tmp_path) == {}
 
     def test_its_options_default_to_a_gib_of_kv_cache(self):
         assert VllmMetalOptions(model="x").kv_cache_bytes == 1024 ** 3

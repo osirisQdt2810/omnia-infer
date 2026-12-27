@@ -75,7 +75,7 @@ def _plan(env: "Environment") -> InstallPlan:
 
 @dataclasses.dataclass(frozen=True)
 class VllmMetalOptions:
-    #: A catalog pick's local weights folder (``weights_options``), or a hand config's own HF
+    #: A catalog pick's local weights folder (``catalog_options``), or a hand config's own HF
     #: repo id (self-fetched, unmanaged, §7).
     model: str
     #: vllm-metal's ceiling over Metal's recommended working set: it refuses to start when the
@@ -114,7 +114,6 @@ class VllmMetalEngine(VllmEngine):
         PlatformBuild(Mode.GPU, _plan, PlatformPattern("macos", "arm64", "metal"),
                       needs=(MacOsAtLeast("15.0"),)),
     )
-    publishes_kv_events: ClassVar[bool] = False
     default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
@@ -198,12 +197,15 @@ class VllmMetalEngine(VllmEngine):
     def can_offload(self, model: "ServedModel") -> bool:
         return False
 
+    def publishes_kv_events(self, model: "ServedModel") -> bool:
+        return False
+
     def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
         """ctx_size and parallel; its KV cache is always f16, so another kv_cache_type (one meant
         for llama.cpp or vLLM) is not used."""
         return ("kv_cache_type",) if settings.kv_cache_type not in ("", "f16") else ()
 
-    def weights_options(self, weights_dir, variant) -> dict:
+    def catalog_options(self, variant, mode, weights_dir) -> dict:
         """A catalog pick's folder: MLX's export sits in a folder of the model's own (``mlx/``),
         shared with the MLX variant."""
         assets = getattr(variant, "assets", ())

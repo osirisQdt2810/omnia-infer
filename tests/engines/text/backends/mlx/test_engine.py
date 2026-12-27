@@ -105,6 +105,7 @@ def test_a_catalog_pick_s_weights_are_its_variant_s_folder(tmp_path):
     variant = types.SimpleNamespace(assets=(types.SimpleNamespace(path="mlx/config.json"),))
     engine = MlxEngine()
 
-    assert engine.weights_options(tmp_path / "qwen", variant) == {
+    assert engine.catalog_options(variant, Mode.GPU, tmp_path / "qwen") == {
         "model": str(tmp_path / "qwen" / "mlx")}
-    assert engine.weights_options(tmp_path / "qwen", types.SimpleNamespace(assets=())) == {}
+    variant.assets = ()
+    assert engine.catalog_options(variant, Mode.GPU, tmp_path / "qwen") == {}

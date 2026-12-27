@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.client.schemas.values import Mode
+from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.contracts.engine.launch import ServedModel
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
@@ -95,31 +95,32 @@ class TestSupport:
         assert plan.describe() == ["a Python interpreter", "the runtime"]
 
 
-class TestWeightsOptions:
-    """``Engine.weights_options()``: what each engine needs to find its own weights, with no
-    name of any engine known to ``WorkerPoolFactory`` any more."""
+class TestCatalogOptions:
+    """``Engine.catalog_options()``: what an engine adds to a catalog model's options on this
+    machine. The pool factory names no engine: what one needs, it says here."""
 
-    def test_an_engine_with_no_such_option_names_nothing(self):
-        variant = ModelVariant("piper", (Mode.CPU,), fit={Mode.CPU: ModeFit(1)})
-        assert ENGINES.get("piper")().weights_options(Path("/weights/x"), variant) == {}
+    @staticmethod
+    def _asked(name: str, mode: Mode = Mode.CPU, assets=(), **options) -> dict:
+        variant = ModelVariant(name, (mode,), assets=assets, options=options,
+                               fit={mode: ModeFit(1)})
+        return ENGINES.get(name)().catalog_options(variant, mode, Path("/weights/m"))
 
-    def test_llamacpp_names_the_local_gguf_path(self):
-        variant = ModelVariant(
-            "llamacpp", (Mode.CPU,),
-            assets=(PinnedAsset("http://x/a.gguf", 4, "deadbeef", "a.gguf"),),
-            fit={Mode.CPU: ModeFit(1)})
-        options = ENGINES.get("llamacpp")().weights_options(Path("/weights/m"), variant)
-        assert options == {"model": str(Path("/weights/m/a.gguf"))}
+    def test_an_engine_that_finds_its_weights_itself_adds_nothing(self):
+        assert self._asked("piper") == {}
 
-    def test_llamacpp_names_nothing_with_no_pinned_asset(self):
-        variant = ModelVariant("llamacpp", (Mode.CPU,), fit={Mode.CPU: ModeFit(1)})
-        assert ENGINES.get("llamacpp")().weights_options(Path("/weights/m"), variant) == {}
+    def test_llamacpp_names_the_local_gguf_and_in_gpu_mode_every_layer(self):
+        gguf = (PinnedAsset("http://x/a.gguf", 4, "deadbeef", "a.gguf"),)
+        path = str(Path("/weights/m/a.gguf"))
+        assert self._asked("llamacpp", assets=gguf) == {"model": path}
+        assert self._asked("llamacpp", Mode.GPU, gguf) == {"model": path, "gpu_layers": 999}
+
+    def test_llamacpp_names_no_file_with_none_pinned_or_one_it_fetches_itself(self):
+        gguf = (PinnedAsset("http://x/a.gguf", 4, "deadbeef", "a.gguf"),)
+        assert self._asked("llamacpp") == {}
+        assert self._asked("llamacpp", assets=gguf, hf_repo="some/repo:Q4_K_M") == {}
 
     def test_faster_whisper_names_the_weights_dir(self):
-        variant = ModelVariant("faster_whisper", (Mode.GPU,), fit={Mode.GPU: ModeFit(1)})
-        options = ENGINES.get("faster_whisper")().weights_options(Path("/weights/some-model"),
-                                                                  variant)
-        assert options == {"model": "some-model"}
+        assert self._asked("faster_whisper", Mode.GPU) == {"model": "m"}
 
     @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
     def test_an_hf_resolving_engine_names_the_weights_dir_and_forces_offline(self, engine_name):
@@ -127,10 +128,8 @@ class TestWeightsOptions:
         its own ``launch()``), vLLM/diffusers' ``model`` option doubles as a hand config's real
         HF repo id (§7): a catalog pick's weights must be the full path instead, with
         ``offline`` set so the worker never re-fetches it."""
-        variant = ModelVariant(engine_name, (Mode.GPU,), fit={Mode.GPU: ModeFit(1)})
-        options = ENGINES.get(engine_name)().weights_options(Path("/weights/some-model"),
-                                                             variant)
-        assert options == {"model": str(Path("/weights/some-model")), "offline": True}
+        assert self._asked(engine_name, Mode.GPU) == {"model": str(Path("/weights/m")),
+                                                      "offline": True}
 
 
 class TestHfHubCacheOnlyForACatalogPick:
@@ -256,39 +255,16 @@ class TestOffloadIsAnEnginesOwnPromise:
             engine.offloaded(model, 0.1)
 
 
-class TestContextKeysAnEngineDoesNotUse:
-    """A ``[context]`` key the engine does not use is ignored, never refused: a stale or another
-    engine's setting must not stop the gateway (the gateway warns about it at start)."""
+class TestOnlyTextHasAContext:
+    @pytest.mark.parametrize("name", ENGINES.names())
+    def test_the_kind_s_base_says_so(self, name):
+        engine = ENGINES.get(name)
+        assert engine.has_context == (engine.kind is Kind.TEXT)
 
-    def test_an_engine_with_no_context_settings_ignores_them(self):
-        from omnia_infer.core.home import ContextSettings
-
-        settings = ContextSettings(ctx_size=8192, parallel=2, kv_cache_type="q8_0")
-        engine = ENGINES.get("mlx")()
-        assert engine.unused_context(settings) == ("ctx_size", "parallel", "kv_cache_type")
-        assert engine.with_context(_model(), settings) == _model()
-
-    def test_vllm_metal_ignores_a_kv_cache_type_it_has_no_equivalent_for(self):
-        from omnia_infer.core.home import ContextSettings
-
-        engine = ENGINES.get("vllm_metal")()
-        assert engine.unused_context(ContextSettings(kv_cache_type="q8_0")) == ("kv_cache_type",)
-        assert engine.unused_context(ContextSettings(kv_cache_type="f16")) == ()
-        model = engine.with_context(_model(), ContextSettings(parallel=2, kv_cache_type="q4_0"))
-        assert (model.parallel, model.kv_cache_type) == (2, "")
-
-    @pytest.mark.parametrize("name", ["llamacpp", "vllm"])
-    def test_an_engine_that_uses_every_key_ignores_none(self, name):
-        from omnia_infer.core.home import ContextSettings
-
-        settings = ContextSettings(ctx_size=8192, parallel=2, kv_cache_type="q8_0")
-        assert ENGINES.get(name)().unused_context(settings) == ()
-
-    def test_a_bad_value_for_an_engine_that_uses_it_is_still_an_error(self):
-        from omnia_infer.core.home import ContextSettings
-
-        with pytest.raises(ConfigError, match="has no vLLM equivalent"):
-            ENGINES.get("vllm")().with_context(_model(), ContextSettings(kv_cache_type="q4_0"))
+    @pytest.mark.parametrize("name", ENGINES.names())
+    def test_no_engine_publishes_its_cache_unasked(self, name):
+        model = ServedModel(id="m", kind="text", mode="gpu", max_replicas=2, options={})
+        assert not ENGINES.get(name)().publishes_kv_events(model)
 
 
 class TestBatching:

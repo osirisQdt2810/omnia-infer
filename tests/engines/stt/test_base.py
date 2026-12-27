@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.errors import ConfigError
@@ -43,10 +44,10 @@ def test_the_weights_are_where_a_fetch_puts_them_or_where_a_person_says(name):
     ("wav2vec2_onnx", "onnx/model.onnx", "mine")])
 def test_a_variant_s_files_have_a_folder_of_their_own(name, path, folder):
     variant = types.SimpleNamespace(assets=(types.SimpleNamespace(path=path),))
-    engine = ENGINES.get(name)()
-    assert engine.weights_options(Path("/h/models/stt/mine"), variant) == {"model": folder}
-    assert engine.weights_options(Path("/h/models/stt/mine"), types.SimpleNamespace(
-        assets=())) == {"model": "mine"}
+    engine, weights = ENGINES.get(name)(), Path("/h/models/stt/mine")
+    assert engine.catalog_options(variant, Mode.CPU, weights) == {"model": folder}
+    variant.assets = ()
+    assert engine.catalog_options(variant, Mode.CPU, weights) == {"model": "mine"}
 
 
 @pytest.mark.parametrize("name", SPEECH)
