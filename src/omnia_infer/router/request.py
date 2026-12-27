@@ -15,7 +15,7 @@ import hashlib
 import json
 from typing import Any, ClassVar, Mapping
 
-from omnia_infer.core.contracts.gateway.messages import RouteDigest
+from omnia_infer.core.contracts.routing.digest import RouteDigest
 
 #: The header a client names its conversation with (case does not matter).
 SESSION_HEADER = "X-Session-Id"

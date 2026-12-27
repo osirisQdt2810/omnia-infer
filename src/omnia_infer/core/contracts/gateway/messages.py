@@ -11,7 +11,7 @@ once a streamed reply it relays is over. ``Resolve`` and ``Ensure`` ask the supe
 worker's route table cannot answer. The supervisor pulls metrics (``MetricsPull`` /
 ``MetricsSnapshot``), pings (``Ping`` / ``Pong``) and drains (``Drain`` / ``Bye``).
 
-Holds: ``GATEWAY_PROTOCOL``, ``RefusalReason``, ``Outcome``, ``RouteDigest``, ``FlowTerms``,
+Holds: ``GATEWAY_PROTOCOL``, ``RefusalReason``, ``Outcome``, ``FlowTerms``,
 ``PromptInput``, ``Admit``, ``Admitted``, ``Refused``, ``Release``, ``StreamEnded``, ``Cancel``,
 ``Resolve``, ``Failure``, ``Resolved``, ``Ensure``, ``Ensured``, ``Hello``, ``Welcome``, ``Ready``,
 ``MetricsPull``, ``MetricsSnapshot``, ``Drain``, ``Bye``, ``Ping``, ``Pong``, ``Frame``,
@@ -26,6 +26,7 @@ import json
 from typing import Any, ClassVar, Mapping, Optional
 
 from omnia_infer.core.contracts.admission.flow import Flow
+from omnia_infer.core.contracts.routing.digest import RouteDigest
 from omnia_infer.core.contracts.wire import ProtoJson, WireError, WireSchema
 from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
 
@@ -62,18 +63,6 @@ class Outcome(enum.Enum):
     UNREACHABLE = 4
     #: The send failed after the engine may have had the request.
     FAILED = 5
-
-
-@dataclasses.dataclass(frozen=True)
-class RouteDigest:
-    """What the router reads of a request (D21): its ``RouteRequest``, hashes as 16 hex
-    digits."""
-
-    chunks: tuple[str, ...] = ()
-    session: str = ""
-    blocks: tuple[str, ...] = ()
-    block_tokens: int = 0
-    prompt_tokens: int = 0
 
 
 @dataclasses.dataclass(frozen=True)

@@ -38,10 +38,10 @@ from omnia_infer.core.contracts.gateway.messages import (
     Release,
     Resolve,
     Resolved,
-    RouteDigest,
     StreamEnded,
     Welcome,
 )
+from omnia_infer.core.contracts.routing.digest import RouteDigest
 from omnia_infer.core.contracts.wire import WireError
 from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
 from omnia_infer.router.request import RouteRequest

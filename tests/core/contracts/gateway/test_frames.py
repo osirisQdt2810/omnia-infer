@@ -20,9 +20,9 @@ from omnia_infer.core.contracts.gateway.messages import (
     Ping,
     PromptInput,
     Release,
-    RouteDigest,
     StreamEnded,
 )
+from omnia_infer.core.contracts.routing.digest import RouteDigest
 from omnia_infer.core.contracts.wire import WireError
 from tests.contracts.test_gateway_golden import CANONICAL
 

@@ -21,9 +21,9 @@ from omnia_infer.core.contracts.gateway.messages import (
     Outcome,
     PromptInput,
     Release,
-    RouteDigest,
     StreamEnded,
 )
+from omnia_infer.core.contracts.routing.digest import RouteDigest
 from omnia_infer.core.contracts.wire import UINT32_MAX
 
 #: The names this reader takes, per message (anything else: ``Frame.loads``).
