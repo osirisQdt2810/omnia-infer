@@ -19,7 +19,7 @@ from omnia_infer.core.contracts.kv.keys import BlockKeys
 if TYPE_CHECKING:
     from omnia_infer.coordinator.metrics import KvMetrics
     from omnia_infer.coordinator.replicas.pool import WorkerPool
-    from omnia_infer.router.kv_index import KvBlockIndex
+    from omnia_infer.router.memory.kv_index import KvBlockIndex
 
 _LOG = logging.getLogger(__name__)
 

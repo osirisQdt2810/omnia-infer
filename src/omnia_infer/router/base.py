@@ -17,7 +17,7 @@ from omnia_infer.core.registry import Registry
 
 if TYPE_CHECKING:
     from omnia_infer.core.home.tables import RoutingSettings
-    from omnia_infer.router.affinity import AffinityMemory
+    from omnia_infer.router.memory.affinity import AffinityMemory
     from omnia_infer.router.request import RouteRequest
 
 #: A scorer's answer with no evidence: neither attracts nor repels.

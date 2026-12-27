@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.agent.launch import EngineEnv
+    from omnia_infer.core.contracts.engine.launch import EngineEnv
 
 _PTH_NAME = "omnia_infer_worker.pth"
 

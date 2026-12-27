@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
-from omnia_infer.core.contracts.agent.launch import EngineEnv
+from omnia_infer.core.contracts.engine.launch import EngineEnv
 from omnia_infer.library.install.disk_space import DiskSpace
 from omnia_infer.library.install.engine import EngineInstaller
 from omnia_infer.library.install.fetch.pinned import (
@@ -24,8 +24,8 @@ from omnia_infer.library.install.fetch.pinned import (
 )
 
 if TYPE_CHECKING:
-    from omnia_infer.core.devices.machine import Environment
-    from omnia_infer.engines.requirements import InstallPlan
+    from omnia_infer.core.devices.compatibility.environment import Environment
+    from omnia_infer.engines.builds.requirements import InstallPlan
     from omnia_infer.library.catalog.models import ModelVariant
 
 

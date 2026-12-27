@@ -118,7 +118,7 @@ def test_impact_as_text(capsys):
 
     out = capsys.readouterr().out
     assert "engines: llamacpp" in out
-    assert "tests/engines/text/llamacpp/test_engine.py" in out
+    assert "tests/engines/text/backends/llamacpp/test_engine.py" in out
 
 
 def test_impact_of_an_unknown_name_fails(capsys):
@@ -199,7 +199,7 @@ def test_no_manifest_exits_2(tmp_path, monkeypatch, capsys):
 def test_the_codebase_names_every_engine_and_model():
     codebase = DepsCommand.codebase(ROOT)
 
-    assert codebase.engines["llamacpp"] == "omnia_infer.engines.text.llamacpp.engine"
+    assert codebase.engines["llamacpp"] == "omnia_infer.engines.text.backends.llamacpp.engine"
     assert "llamacpp" in codebase.models["qwen3-4b-instruct-2507-q4_k_m"]
 
 

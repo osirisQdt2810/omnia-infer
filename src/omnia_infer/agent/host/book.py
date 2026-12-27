@@ -6,9 +6,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Callable, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
     from omnia_infer.core.contracts.agent.messages import LoadOrder
     from omnia_infer.core.contracts.agent.supervising import ReplicaProcess
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 
 
 class ReplicaBook:

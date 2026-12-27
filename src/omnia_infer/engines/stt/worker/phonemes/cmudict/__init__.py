@@ -3,7 +3,7 @@
     dictionary.py  CmudictPhonemizer, ARPABET_IPA: the dictionary file read as IPA
 """
 
-from omnia_infer.engines.stt.worker.phonemes.cmudict.dictionary import (
+from omnia_infer.engines.stt.worker.phonemes.cmudict.phonemizer import (
     ARPABET_IPA,
     CmudictPhonemizer,
 )

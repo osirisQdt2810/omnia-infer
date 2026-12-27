@@ -13,7 +13,6 @@ import pytest
 
 from omnia_infer.client.codec import Codec
 from omnia_infer.core.contracts.agent import messages
-from omnia_infer.core.contracts.agent.gauges import EngineLoad
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -23,7 +22,8 @@ from omnia_infer.core.contracts.agent.messages import (
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.core.devices.probe import Device, Eligibility
+from omnia_infer.core.contracts.engine.gauges import EngineLoad
+from omnia_infer.core.devices.base import Device, Eligibility
 
 CARD = Device(backend="nvidia", index=1, name="A5000", memory_total_mib=24564,
               memory_used_mib=900, utilization_pct=12, has_compute_apps=True,

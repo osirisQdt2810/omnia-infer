@@ -10,9 +10,9 @@ import httpx
 import pytest
 
 from omnia_infer.coordinator.replicas.replica import PortInUse, Worker, WorkerStartFailed
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.contracts.agent.node import NotForwarded, PortTaken
 from omnia_infer.core.contracts.agent.protocol import REPLICA_HEADER, UNSENT_HEADER
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from tests.helpers import gpu
 
 

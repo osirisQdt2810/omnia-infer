@@ -4,7 +4,7 @@
     balanced.py   BalancedFilter: none loaded more than a slack above the least loaded
 """
 
-from omnia_infer.router.filters.balanced import BalancedFilter
-from omnia_infer.router.filters.free_slot import FreeSlotFilter
+from omnia_infer.router.filters.balanced.filter import BalancedFilter
+from omnia_infer.router.filters.free_slot.filter import FreeSlotFilter
 
 __all__ = ["BalancedFilter", "FreeSlotFilter"]

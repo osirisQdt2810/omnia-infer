@@ -13,7 +13,7 @@ import pytest
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.coordinator.models.installed import InstalledModels
 from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
-from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError, NotConfigured
 from omnia_infer.core.home import ContextStore, HomeLayout
 from omnia_infer.library.catalog import ModelCatalog

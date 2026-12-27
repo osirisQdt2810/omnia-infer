@@ -16,7 +16,6 @@
     tokens.py       The access keys: who has one, and what it allows.
 """
 
-from omnia_infer.core.home.hand_models import KINDS, CpuBusyOverride, ModelSpec, SectionReader
 from omnia_infer.core.home.layout import HomeLayout
 from omnia_infer.core.home.lock import HomeInUse, HomeLock
 from omnia_infer.core.home.models_dir import MODELS_DIR_ENV, ModelsDirResolver
@@ -28,27 +27,38 @@ from omnia_infer.core.home.resolver import (
            resolve_home,
 )
 from omnia_infer.core.home.tables import (
-    CTX_SIZE_ENV,
-    KV_CACHE_TYPES,
-    LOG_FORMAT_ENV,
-    MAX_GPUS_ENV,
-    MAX_OFFLOAD_ENV,
-    SATURATION_MODES,
-    ContextSettings,
-    ContextStore,
-    DevicesStore,
-    GatewaySettings,
-    GatewayStore,
-    LoggingStore,
-    NodeSettings,
-    NodesStore,
-    QueueStore,
-    ReplicaStore,
-    RoutingSettings,
-    RoutingStore,
-    TomlTable,
+           CTX_SIZE_ENV,
+           KV_CACHE_TYPES,
+           LOG_FORMAT_ENV,
+           MAX_GPUS_ENV,
+           MAX_OFFLOAD_ENV,
+           SATURATION_MODES,
+           ContextSettings,
+           ContextStore,
+           DevicesStore,
+           GatewaySettings,
+           GatewayStore,
+           LoggingStore,
+           NodeSettings,
+           NodesStore,
+           QueueStore,
+           ReplicaStore,
+           RoutingSettings,
+           RoutingStore,
+           TomlTable,
 )
-from omnia_infer.core.home.tenants import PRIORITIES, TenancySettings, TenantPolicy, TenantStore
+from omnia_infer.core.home.tables.models.hand_written import (
+           KINDS,
+           CpuBusyOverride,
+           ModelSpec,
+           SectionReader,
+)
+from omnia_infer.core.home.tables.tenants import (
+           PRIORITIES,
+           TenancySettings,
+           TenantPolicy,
+           TenantStore,
+)
 
 __all__ = ["CTX_SIZE_ENV", "HOME_ENV", "INSTALLED_HOME", "KINDS", "KV_CACHE_TYPES",
            "LOG_FORMAT_ENV", "MAX_GPUS_ENV", "MAX_OFFLOAD_ENV", "MODELS_DIR_ENV", "PRIORITIES",

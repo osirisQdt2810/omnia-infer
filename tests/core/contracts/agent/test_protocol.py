@@ -14,8 +14,6 @@ import pytest
 
 from omnia_infer.client.codec import Codec
 from omnia_infer.core.contracts.agent import messages, protocol
-from omnia_infer.core.contracts.agent.gauges import EngineGauges, EngineLoad
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -41,9 +39,11 @@ from omnia_infer.core.contracts.agent.protocol import (
     Snapshot,
     UnloadCommand,
 )
+from omnia_infer.core.contracts.engine.gauges import EngineGauges, EngineLoad
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from omnia_infer.core.devices import Device, EligibilityCode
-from omnia_infer.engines.text.vllm.engine import VllmEngine
+from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 
 CARD = Device(backend="nvidia", index=1, name="A5000", memory_total_mib=24564,
               memory_used_mib=900, utilization_pct=12, has_compute_apps=True,

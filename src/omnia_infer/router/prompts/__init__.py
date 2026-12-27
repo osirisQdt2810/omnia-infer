@@ -21,17 +21,17 @@ from omnia_infer.router.prompts.engine import (
     TokenizeCall,
     TokenizeMeter,
 )
-from omnia_infer.router.prompts.files import TokenizerFiles
 from omnia_infer.router.prompts.keyer import KeyerMeter, PromptKeyer
-from omnia_infer.router.prompts.local import (
+from omnia_infer.router.prompts.lanes.files import TokenizerFiles
+from omnia_infer.router.prompts.lanes.local import (
     LocalTokenizer,
     TokenizeJob,
     TokenizeResult,
     encode,
 )
-from omnia_infer.router.prompts.pool import TokenizerPool
-from omnia_infer.router.prompts.render import ChatTemplate, Unsupported
-from omnia_infer.router.prompts.segments import PrefixStore, SpecialSplit
+from omnia_infer.router.prompts.lanes.pool import TokenizerPool
+from omnia_infer.router.prompts.lanes.render import ChatTemplate, Unsupported
+from omnia_infer.router.prompts.lanes.segments import PrefixStore, SpecialSplit
 
 __all__ = ["ChatTemplate", "Engine", "EngineTokenizer", "KeyerMeter", "LocalTokenizer",
            "PrefixStore", "PromptKeyer", "SpecialSplit", "TokenizeCall", "TokenizeJob",

@@ -8,9 +8,9 @@ replica to load (:meth:`RequestQueue.wait_for_start`) takes a place in the same 
 while the load itself goes on.
 
 With ``fair`` (tenancy, ``[tenants]``: D23) the same room orders its requests across tenants:
-slots go out by :class:`~omnia_infer.core.contracts.gateway.fairness.FairOrder` rather than
+slots go out by :class:`~omnia_infer.core.contracts.admission.fairness.FairOrder` rather than
 first come, and a request arriving at a full room may take the place of one a
-:class:`~omnia_infer.core.contracts.gateway.fairness.FairShare` names (that one is answered
+:class:`~omnia_infer.core.contracts.admission.fairness.FairShare` names (that one is answered
 :class:`Displaced`). A streamed reply keeps its slot until the stream ends
 (:meth:`RequestQueue.end_stream`), not only until its headers: the room's order then governs
 when a stream may start on the engine. Without ``fair`` the room is exactly the FIFO it always
@@ -26,14 +26,14 @@ import contextlib
 import dataclasses
 from typing import AsyncIterator, Awaitable, Optional
 
-from omnia_infer.core.contracts.gateway.fairness import (
+from omnia_infer.core.contracts.admission.fairness import (
     FairOrder,
     FairShare,
     Flow,
     Place,
     Ticket,
 )
-from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
+from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout, QueueFull
 
 #: A request that names no tenant in a fair room.
 _ANONYMOUS = Flow("")

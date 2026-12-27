@@ -8,13 +8,13 @@ import dataclasses
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
-from omnia_infer.core.contracts.agent.gauges import EngineGauges
-from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
-from omnia_infer.core.devices.probe import Device
+from omnia_infer.core.contracts.engine.gauges import EngineGauges
+from omnia_infer.core.devices.base import Device
+from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.home import HomeLayout
-from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
-from omnia_infer.engines.text.llamacpp.engine import LlamaCppEngine
-from omnia_infer.engines.text.vllm.engine import VllmEngine
+from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
+from omnia_infer.engines.text.backends.llamacpp.engine import LlamaCppEngine
+from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import BackendResolver, ModelOffer
 from omnia_infer.library.install.state.engines import InstallRecord

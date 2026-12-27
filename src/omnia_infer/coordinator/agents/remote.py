@@ -10,14 +10,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Sequence
 
-from omnia_infer.core.contracts.agent.gauges import EngineLoad
 from omnia_infer.core.contracts.agent.messages import LoadSnapshot, ReplicaLoad, SliceReport
 from omnia_infer.core.contracts.agent.node import AgentLost
 from omnia_infer.core.contracts.agent.supervising import ReplicaProcess, SupervisingAgent
+from omnia_infer.core.contracts.engine.gauges import EngineLoad
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.agents.directory import AgentDirectory
-    from omnia_infer.coordinator.agents.session import AgentSession
+    from omnia_infer.coordinator.agents.sessions.session import AgentSession
     from omnia_infer.core.contracts.agent.messages import LoadOrder
     from omnia_infer.core.devices import Device
 

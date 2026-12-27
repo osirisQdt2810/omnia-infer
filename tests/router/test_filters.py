@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.router.affinity import AffinityMemory
 from omnia_infer.router.base import Candidate
-from omnia_infer.router.filters import BalancedFilter, FreeSlotFilter
+from omnia_infer.router.filters.balanced.filter import BalancedFilter
+from omnia_infer.router.filters.free_slot.filter import FreeSlotFilter
+from omnia_infer.router.memory.affinity import AffinityMemory
 from omnia_infer.router.request import RouteRequest
 
 

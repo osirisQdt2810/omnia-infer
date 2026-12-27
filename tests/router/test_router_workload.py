@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import collections
 
+from omnia_infer.bootstrap.commands.tools.bench.load.workload import Workload
 from omnia_infer.bootstrap.commands.tools.bench.plan import BenchPlan
-from omnia_infer.bootstrap.commands.tools.bench.workload import Workload
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import Candidate, Router
 

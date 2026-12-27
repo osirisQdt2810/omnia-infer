@@ -21,7 +21,7 @@ has taken is tried once more on another one.
 0.5's ``ProcessEngine``, split: this class owns the lifecycle (``load``, ``unload``, ``health``,
 ``send``, idle tracking, its start: :meth:`Worker.begin`/:meth:`Worker.started`, its
 ``generation``, counted up at each launch); what to run is
-the :class:`~omnia_infer.core.contracts.agent.launch.WorkerLaunch` an
+the :class:`~omnia_infer.core.contracts.engine.launch.WorkerLaunch` an
 :class:`~omnia_infer.engines.base.Engine` already built, started through an injected
 :class:`WorkerLauncher` (:class:`LocalProcessLauncher` by default).
 
@@ -42,16 +42,16 @@ from typing import IO, TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional, P
 import httpx
 
 from omnia_infer.coordinator.metrics import RefMeter
-from omnia_infer.core.contracts.agent.launch import InsufficientMemory, WorkerLaunch
+from omnia_infer.core.contracts.admission.forwarding import ForwardedRequest
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.node import NotForwarded, PortTaken, ReplicaStartFailed
 from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
-from omnia_infer.core.contracts.gateway.forwarding import ForwardedRequest
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
+from omnia_infer.core.contracts.engine.launch import InsufficientMemory, WorkerLaunch
+from omnia_infer.core.process.base import ProcessTree
 from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
-from omnia_infer.core.process.tree import ProcessTree
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.placement.placement import Seat

@@ -24,6 +24,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Mapping, Optional
 
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
     Admitted,
@@ -31,21 +32,20 @@ from omnia_infer.core.contracts.gateway.messages import (
     Outcome,
     PromptInput,
 )
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.gateway.link.channel import NotRegistered, RemoteFailure
-from omnia_infer.gateway.pipeline.sender import NotDelivered
+from omnia_infer.gateway.pipeline.forwarding.sender import NotDelivered
 from omnia_infer.router.chooser import RouteChooser
 from omnia_infer.router.prompts.engine import TokenizeCall
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
-    from omnia_infer.core.contracts.gateway.fairness import Flow
-    from omnia_infer.core.contracts.gateway.metering import MeterSource, RequestMeter
+    from omnia_infer.core.contracts.admission.fairness import Flow
+    from omnia_infer.core.contracts.admission.metering import MeterSource, RequestMeter
     from omnia_infer.core.contracts.routing.routes import ModelRoutes
     from omnia_infer.core.contracts.routing.source import RouteTableSource
     from omnia_infer.gateway.link.channel import AdmissionChannel
-    from omnia_infer.gateway.pipeline.sender import ReplicaSender
+    from omnia_infer.gateway.pipeline.forwarding.sender import ReplicaSender
 
 _LOG = logging.getLogger(__name__)
 

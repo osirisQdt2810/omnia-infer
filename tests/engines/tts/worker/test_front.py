@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.engines.registry import ENGINES
-from omnia_infer.engines.tts.piper.worker.synthesizer import PiperSynthesizer
-from omnia_infer.engines.tts.worker.synthesizer import Synthesizer
+from omnia_infer.engines.tts.backends.piper.worker.synthesizer import PiperSynthesizer
+from omnia_infer.engines.tts.worker.base import Synthesizer
 from omnia_infer.engines.worker.run import worker_class
 from omnia_infer.engines.worker.server import RequestError
 

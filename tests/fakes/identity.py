@@ -30,7 +30,7 @@ from typing import Any, Awaitable, Callable, Optional
 import httpx
 
 import omnia_infer
-from omnia_infer.bootstrap.commands.node.fake_engine import FakeEngineServer
+from omnia_infer.bootstrap.commands.node.fake_engine.command import FakeEngineServer
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 

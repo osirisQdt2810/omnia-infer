@@ -3,6 +3,6 @@
     session.py  PosixProcessGroup: a process group in a session of its own
 """
 
-from omnia_infer.core.process.posix_group.session import PosixProcessGroup
+from omnia_infer.core.process.posix_group.tree import PosixProcessGroup
 
 __all__ = ["PosixProcessGroup"]

@@ -127,17 +127,17 @@ def test_modules_of_names_where_an_entry_is_rendered():
     renderer = PinsRenderer()
 
     assert renderer.modules_of(manifest.entry("llamacpp-macos-arm64")) == (
-        "omnia_infer.engines.pins",)
+        "omnia_infer.engines.builds.pins",)
     assert renderer.modules_of(manifest.entry("kokoro-82m/voices")) == (
-        "omnia_infer.library.catalog.entries.weights", "omnia_infer.engines.tts.kokoro.worker.pins")
+        "omnia_infer.library.catalog.entries.weights", "omnia_infer.engines.tts.backends.kokoro.worker.pins")
     assert renderer.modules_of(manifest.entry("mlx/macos-arm64-metal")) == ()
     for ref in ("wheel:omnia-ext-mlx", "artifact:other-artifact", "source:upstream-src"):
-        assert renderer.modules_of(manifest.entry(ref)) == ("omnia_infer.engines.pins",)
+        assert renderer.modules_of(manifest.entry(ref)) == ("omnia_infer.engines.builds.pins",)
     assert renderer.modules_of(manifest.entry("all-minilm-l6-v2/onnx")) == (
         "omnia_infer.library.catalog.entries.weights",
-        "omnia_infer.engines.embeddings.sentence_onnx.worker.pins")
+        "omnia_infer.engines.embeddings.backends.sentence_onnx.worker.pins")
     assert renderer.modules_of(manifest.entry("gateway-worker-1.1.0-darwin-arm64")) == (
-        "omnia_infer.engines.pins",)
+        "omnia_infer.engines.builds.pins",)
 
 
 @pytest.mark.parametrize("before, after, words", [

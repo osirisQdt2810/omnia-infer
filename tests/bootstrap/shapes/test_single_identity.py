@@ -16,7 +16,7 @@ from pathlib import Path
 import httpx
 
 from omnia_infer.bootstrap.container import Container
-from omnia_infer.bootstrap.shapes.single.process import SingleProcessGateway
+from omnia_infer.bootstrap.shapes.single.gateway import SingleProcessGateway
 from tests.fakes.identity import TENANTS_TOML, IdentitySession
 
 GOLDEN = Path(__file__).resolve().parent / "identity.golden.json"

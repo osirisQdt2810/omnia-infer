@@ -3,6 +3,6 @@
     binding.py  RustKvKeys, RustEngineKeyer: the wheel's keys, index and engine-hash map
 """
 
-from omnia_infer.core.kv_keys.rust.binding import RustEngineKeyer, RustKvKeys
+from omnia_infer.core.kv_keys.rust.keys import RustEngineKeyer, RustKvKeys
 
 __all__ = ["RustEngineKeyer", "RustKvKeys"]

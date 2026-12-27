@@ -3,15 +3,13 @@ scorer's rule, and its neutral answer with no evidence."""
 
 from __future__ import annotations
 
-from omnia_infer.router.affinity import AffinityMemory
 from omnia_infer.router.base import NEUTRAL, Candidate
+from omnia_infer.router.memory.affinity import AffinityMemory
 from omnia_infer.router.request import RouteRequest
-from omnia_infer.router.scorers import (
-    KvRoomScorer,
-    LoadScorer,
-    PrefixScorer,
-    SessionScorer,
-)
+from omnia_infer.router.scorers.kv_room.scorer import KvRoomScorer
+from omnia_infer.router.scorers.load.scorer import LoadScorer
+from omnia_infer.router.scorers.prefix.scorer import PrefixScorer
+from omnia_infer.router.scorers.session.scorer import SessionScorer
 
 
 def _candidates(*loads):

@@ -9,14 +9,14 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from omnia_infer.core.contracts.agent.gauges import EngineGauges
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+from omnia_infer.core.contracts.engine.gauges import EngineGauges
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.engines.base import Batching
+from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.engines.text.base import TextEngine
-from omnia_infer.engines.text.vllm.engine import VllmEngine
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel
+    from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
     from omnia_infer.core.devices import Device
 
 #: The repository root: where ``tests.fakes.engine_server`` is importable from.

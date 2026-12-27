@@ -9,7 +9,7 @@ import asyncio
 import pytest
 
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout, QueueFull
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
 
 
 async def test_requests_against_a_one_slot_queue_serialize():

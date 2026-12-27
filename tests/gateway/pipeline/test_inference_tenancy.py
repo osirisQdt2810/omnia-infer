@@ -24,13 +24,13 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.devices.probes.cpu import CpuProbe
+from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
 from omnia_infer.core.failures import QueueFullFailure
-from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
+from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, UpstreamCall
-from omnia_infer.gateway.pipeline.stream_relay import StreamRelay
 from omnia_infer.gateway.quota.gate import QuotaGate
 from tests.fakes.managers import local_manager
 

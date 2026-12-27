@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from omnia_infer.core.devices import Device, DeviceProbe, MachineProbe
-from omnia_infer.core.devices.machine import Host
+from omnia_infer.core.devices.machine.host import Host
 
 
 class _TwoCards(DeviceProbe):

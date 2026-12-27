@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
+from omnia_infer.engines.tts.worker.base import Synthesizer
 from omnia_infer.engines.tts.worker.encoder import AudioEncoder
-from omnia_infer.engines.tts.worker.synthesizer import Synthesizer
 from omnia_infer.engines.worker.server import RequestError
 
 #: The pace range every synthesizer clamps to, rather than refusing (Omnia's own ``tts.speed``).

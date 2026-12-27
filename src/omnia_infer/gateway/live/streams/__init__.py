@@ -5,7 +5,7 @@ services.speech.worker_stream.WorkerStream` they share.
     activity.py    ActivityStreamSession: where a live recording is speech (1.7, D52)
 """
 
-from omnia_infer.gateway.live.streams.activity import ActivityStreamSession
-from omnia_infer.gateway.live.streams.transcript import TranscriptStreamSession
+from omnia_infer.gateway.live.streams.activity.stream import ActivityStreamSession
+from omnia_infer.gateway.live.streams.transcript.stream import TranscriptStreamSession
 
 __all__ = ["ActivityStreamSession", "TranscriptStreamSession"]

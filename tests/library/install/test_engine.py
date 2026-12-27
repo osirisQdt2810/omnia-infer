@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
-from omnia_infer.engines.requirements import (
+from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
+from omnia_infer.engines.builds.requirements import (
     BinaryRequirement,
     BundleMember,
     ExtensionRequirement,

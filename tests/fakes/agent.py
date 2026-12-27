@@ -7,7 +7,6 @@ from __future__ import annotations
 import dataclasses
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
-from omnia_infer.core.contracts.agent.gauges import EngineLoad
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -18,6 +17,7 @@ from omnia_infer.core.contracts.agent.messages import (
     SliceReport,
 )
 from omnia_infer.core.contracts.agent.node import NodeAgent, UnknownReplica
+from omnia_infer.core.contracts.engine.gauges import EngineLoad
 from omnia_infer.core.devices import Device
 
 

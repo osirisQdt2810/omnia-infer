@@ -8,6 +8,6 @@ exactly as, and the fallback wherever the ``omnia-infer-kv`` wheel does not run.
 
 from omnia_infer.core.kv_keys.pure.index import PythonIndex, ReplicaBlocks, unpacked
 from omnia_infer.core.kv_keys.pure.keyer import PythonEngineKeyer
-from omnia_infer.core.kv_keys.pure.oracle import PythonKvKeys
+from omnia_infer.core.kv_keys.pure.keys import PythonKvKeys
 
 __all__ = ["PythonEngineKeyer", "PythonIndex", "PythonKvKeys", "ReplicaBlocks", "unpacked"]

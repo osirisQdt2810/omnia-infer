@@ -99,9 +99,9 @@ _VIOLATIONS = {
            "gateway/cache/__init__.py": "", "services/__init__.py": ""},
     "H2": {"__init__.py": "", "engines/__init__.py": "", "engines/tts/__init__.py": "",
            "engines/tts/worker/__init__.py": "", "engines/tts/say/__init__.py": "",
-           "engines/tts/piper/__init__.py": "", "engines/tts/piper/engine.py": ""},
+           "engines/tts/backends/piper/__init__.py": "", "engines/tts/backends/piper/engine.py": ""},
     "H3": {"__init__.py": "", "engines/__init__.py": "", "engines/tts/__init__.py": "",
-           "engines/tts/piper/__init__.py": "", "engines/tts/piper/engine.py": "",
+           "engines/tts/backends/piper/__init__.py": "", "engines/tts/backends/piper/engine.py": "",
            "gateway/__init__.py": "", "gateway/piper.py": ""},
 }
 _EXPECTED_HITS = {"H1": 2, "H2": 1, "H3": 1}

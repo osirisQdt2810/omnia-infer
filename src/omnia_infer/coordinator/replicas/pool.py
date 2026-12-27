@@ -50,9 +50,9 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import RefMeter
 from omnia_infer.coordinator.replicas.replica import Worker, WorkerRun
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue, Slot
+from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.node import AgentLost, NotForwarded
-from omnia_infer.core.contracts.gateway.fairness import Flow
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
 from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,
@@ -72,8 +72,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.coordinator.placement.placement import Seat
-    from omnia_infer.core.contracts.agent.gauges import EngineLoad
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+    from omnia_infer.core.contracts.engine.gauges import EngineLoad
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.contracts.routing.source import RouteTableSource
     from omnia_infer.core.devices import Device
     from omnia_infer.core.home.tables import RoutingSettings

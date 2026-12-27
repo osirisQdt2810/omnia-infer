@@ -278,7 +278,7 @@ jobs:
         run: |
           python -m venv .ocr-env
           ${{ matrix.python }} -m pip install --require-hashes --no-deps \
-            -r src/omnia_infer/engines/ocr/rapidocr/locks/${{ matrix.lock }}.txt
+            -r src/omnia_infer/engines/ocr/backends/rapidocr/locks/${{ matrix.lock }}.txt
           ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
       - name: Read pages
         if: steps.affected.outputs.run == 'true'
@@ -343,7 +343,7 @@ jobs:
         run: |
           python -m venv .vad-env
           ${{ matrix.python }} -m pip install --require-hashes --no-deps \
-            -r src/omnia_infer/engines/embeddings/sentence_onnx/locks/${{ matrix.lock }}.txt
+            -r src/omnia_infer/engines/embeddings/backends/sentence_onnx/locks/${{ matrix.lock }}.txt
           ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
       - name: Listen
         if: steps.affected.outputs.run == 'true'

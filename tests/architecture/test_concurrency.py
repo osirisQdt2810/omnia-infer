@@ -18,14 +18,14 @@ from tests.architecture.source_tree import SourceTree, synthetic_tree
 TREE = SourceTree()
 #: The hot path and the control loops: one event loop each, no threads.
 ONE_LOOP = ("agent/", "coordinator/", "gateway/", "router/", "bootstrap/listener.py",
-            "bootstrap/shapes/", "bootstrap/commands/node/gateway.py",
+            "bootstrap/shapes/", "bootstrap/commands/node/gateway/command.py",
             "bootstrap/commands/tools/bench/")
 #: Modules that start threads or pools of their own.
 THREADED = frozenset({"threading", "_thread", "concurrent", "multiprocessing"})
 #: The one exception, and why: CPU-bound Python (rendering a chat template, tokenising) goes to
 #: processes of its own, never to a thread (§6.13 rule 3, D31). Nothing else on the hot path
 #: may join it.
-EXCEPTIONS = {"router/prompts/pool.py": "§6.13 rule 3, D31: the tokenizer lanes, "
+EXCEPTIONS = {"router/prompts/lanes/pool.py": "§6.13 rule 3, D31: the tokenizer lanes, "
                                                    "a spawn process pool"}
 
 
@@ -51,11 +51,11 @@ def test_the_check_reports_a_planted_thread(tmp_path):
         "engines/__init__.py": "", "engines/worker/__init__.py": "",
         "engines/worker/w.py": "import threading\n",
         "router/__init__.py": "", "router/prompts/__init__.py": "",
-        "router/prompts/pool.py": "def f():\n    import multiprocessing\n",
+        "router/prompts/lanes/pool.py": "def f():\n    import multiprocessing\n",
         "router/prompts/keyer.py": "import concurrent.futures\n"})
     assert len(threads_on_the_loop(tree)) == 3
 
 
 def test_the_exception_is_one_module_with_its_reason():
-    assert list(EXCEPTIONS) == ["router/prompts/pool.py"]
+    assert list(EXCEPTIONS) == ["router/prompts/lanes/pool.py"]
     assert all(reason for reason in EXCEPTIONS.values())

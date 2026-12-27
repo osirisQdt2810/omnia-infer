@@ -7,8 +7,8 @@ import json
 
 import pytest
 
+from omnia_infer.bootstrap.commands.tools.bench.load.timing import RequestTiming
 from omnia_infer.bootstrap.commands.tools.bench.plan import BenchPlan, Slo
-from omnia_infer.bootstrap.commands.tools.bench.timing import RequestTiming
 
 URL = "http://127.0.0.1:8721"
 

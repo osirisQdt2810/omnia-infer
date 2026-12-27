@@ -16,7 +16,7 @@ from omnia_infer.core.contracts.quota.terms import (
     TenantLease,
     TenantTerms,
 )
-from omnia_infer.core.home.tenants import TenantPolicy
+from omnia_infer.core.home.tables.tenants import TenantPolicy
 
 
 def test_terms_of_a_policy_name_only_its_limited_dimensions():

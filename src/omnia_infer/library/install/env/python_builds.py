@@ -5,11 +5,11 @@ Moved server-side from Omnia's ``core/runtime/native_runtime/standalone_python.p
 range is found. ONE pin cannot serve every engine (vllm/kokoro's own locks are 3.12;
 diffusers/faster_whisper/piper/sentence_onnx's are 3.13, mlx's and mlx_whisper's are 3.13 too),
 so this pins one build per MINOR version instead — :meth:`StandalonePythonPins.best_for` picks
-whichever satisfies a given :class:`~omnia_infer.engines.requirements.PythonRequirement`.
+whichever satisfies a given :class:`~omnia_infer.engines.builds.requirements.PythonRequirement`.
 
 One pinned release, one archive per (minor version, platform), each by exact byte count and
 SHA-256 read from that release's own published ``SHA256SUMS``, never invented: the
-``[[python]]`` rows of ``deploy/deps/manifest.toml``, generated into ``engines/pins.py`` (D39).
+``[[python]]`` rows of ``deploy/deps/manifest.toml``, generated into ``engines/builds/pins.py`` (D39).
 """
 
 from __future__ import annotations
@@ -18,11 +18,11 @@ import dataclasses
 from typing import TYPE_CHECKING, Optional
 from urllib.parse import unquote
 
-from omnia_infer.engines.pins import PYTHON_BUILDS
+from omnia_infer.engines.builds.pins import PYTHON_BUILDS
 from omnia_infer.library.catalog import PinnedAsset
 
 if TYPE_CHECKING:
-    from omnia_infer.engines.requirements import PythonRequirement
+    from omnia_infer.engines.builds.requirements import PythonRequirement
 
 #: ``{(major, minor): (full patch version, {target triple: (url, byte count, SHA-256)})}``.
 _PINS = PYTHON_BUILDS

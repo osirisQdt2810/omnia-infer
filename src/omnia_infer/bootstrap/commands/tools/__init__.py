@@ -9,8 +9,8 @@
 
 from omnia_infer.bootstrap.commands.tools.bench.command import BenchCommand
 from omnia_infer.bootstrap.commands.tools.deps.command import DepsCommand
-from omnia_infer.bootstrap.commands.tools.devices import DevicesCommand
-from omnia_infer.bootstrap.commands.tools.openapi import OpenApiCommand
-from omnia_infer.bootstrap.commands.tools.tokens import TokenCommand
+from omnia_infer.bootstrap.commands.tools.devices.command import DevicesCommand
+from omnia_infer.bootstrap.commands.tools.openapi.command import OpenApiCommand
+from omnia_infer.bootstrap.commands.tools.tokens.command import TokenCommand
 
 __all__ = ["BenchCommand", "DepsCommand", "DevicesCommand", "OpenApiCommand", "TokenCommand"]

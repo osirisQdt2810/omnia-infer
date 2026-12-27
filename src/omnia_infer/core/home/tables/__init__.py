@@ -43,7 +43,7 @@ from omnia_infer.core.home.tables.document import (
     MAX_OFFLOAD_ENV,
     TomlTable,
 )
-from omnia_infer.core.home.tables.models import ContextSettings, ContextStore, ReplicaStore
+from omnia_infer.core.home.tables.models.limits import ContextSettings, ContextStore, ReplicaStore
 from omnia_infer.core.home.tables.routing import (
     SATURATION_MODES,
     RoutingSettings,

@@ -18,7 +18,6 @@ from omnia_infer.agent.kv.unpacker import MsgPacker
 from omnia_infer.agent.kv.zmtp import ZmtpPublisher
 from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.coordinator.replicas.replica import Worker
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import LoadOrder, ReplicaState
 from omnia_infer.core.contracts.agent.node import PortTaken
 from omnia_infer.core.contracts.agent.protocol import (
@@ -33,6 +32,7 @@ from omnia_infer.core.contracts.agent.protocol import (
     ReasonCode,
     UnloadCommand,
 )
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.contracts.kv.events import KvAck
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from tests.helpers import FakeGroup, FakeWorkers, fake_probe, gpu, until

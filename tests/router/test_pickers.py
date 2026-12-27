@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from omnia_infer.router.pickers import MaxScorePicker, RoundRobinPicker
+from omnia_infer.router.pickers.max_score.picker import MaxScorePicker
+from omnia_infer.router.pickers.round_robin.picker import RoundRobinPicker
 
 
 def test_max_score_takes_the_highest_and_ties_go_to_the_lowest_index():

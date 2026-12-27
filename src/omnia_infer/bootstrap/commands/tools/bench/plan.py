@@ -11,7 +11,7 @@ import json
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.bootstrap.commands.tools.bench.timing import RequestTiming
+    from omnia_infer.bootstrap.commands.tools.bench.load.timing import RequestTiming
 
 #: A prompt with a long answer, the same every run.
 DEFAULT_PROMPT = ("Write a detailed story about a lighthouse keeper who finds a message in a "
@@ -63,7 +63,7 @@ class BenchPlan:
     slo: Slo = Slo()
     per_request: bool = False
     #: Characters of a system prompt shared by each group of requests; 0 sends ``prompt``
-    #: alone (:class:`~omnia_infer.bootstrap.commands.tools.bench.workload.Workload`).
+    #: alone (:class:`~omnia_infer.bootstrap.commands.tools.bench.load.workload.Workload`).
     shared_prefix: int = 0
     #: How many different shared prompts the requests are spread over.
     prefix_groups: int = 1

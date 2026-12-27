@@ -22,7 +22,11 @@ from omnia_infer.library.catalog.offer.backend_resolver import (
 )
 from omnia_infer.library.catalog.offer.model_filter import ModelFilter
 from omnia_infer.library.catalog.offer.recommender import HostMemory, ModeBudget, Recommender
-from omnia_infer.library.catalog.offer.speed import Roofline, SpeedEstimate, SpeedEstimator
+from omnia_infer.library.catalog.offer.speed.estimator import (
+    Roofline,
+    SpeedEstimate,
+    SpeedEstimator,
+)
 
 __all__ = ["Availability", "AvailabilityResolver", "AvailabilityResult", "BackendResolver",
            "HostMemory", "ModeBudget", "ModelFilter", "ModelOffer", "NoVariantForMode",

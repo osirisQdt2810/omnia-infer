@@ -12,24 +12,24 @@ outside ``core`` and ``devices.machine``.
                     by name (1.1, D40)
 """
 
-from omnia_infer.core.devices.machine.adapters import DisplayAdapters
-from omnia_infer.core.devices.machine.checks import (
+from omnia_infer.core.devices.compatibility.checks import (
     CudaDriverAtLeast,
     EnvCheck,
     GlibcAtLeast,
     MacOsAtLeast,
     PythonInRange,
 )
-from omnia_infer.core.devices.machine.cpu_load import CpuLoad
-from omnia_infer.core.devices.machine.environment import (
+from omnia_infer.core.devices.compatibility.environment import (
     Environment,
     MemoryModel,
     Platform,
     PlatformPattern,
 )
-from omnia_infer.core.devices.machine.hardware import DeviceSpeed, HardwareTable
+from omnia_infer.core.devices.machine.adapters import DisplayAdapters
+from omnia_infer.core.devices.machine.cpu_load import CpuLoad
 from omnia_infer.core.devices.machine.host import CRuntime, Host
 from omnia_infer.core.devices.machine.report import Accelerators, CpuInfo, GpuInfo, MachineReport
+from omnia_infer.library.catalog.offer.speed.hardware import DeviceSpeed, HardwareTable
 
 __all__ = ["Accelerators", "CRuntime", "CpuInfo", "CpuLoad", "CudaDriverAtLeast",
            "DeviceSpeed", "DisplayAdapters", "EnvCheck", "Environment", "GlibcAtLeast",

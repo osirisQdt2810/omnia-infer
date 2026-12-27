@@ -7,9 +7,9 @@ the speech worker for a phoneme recogniser only.
     cmudict/       CmudictPhonemizer: the CMU dictionary, pure Python (the fallback)
 """
 
+from omnia_infer.engines.stt.worker.phonemes.base import Phonemizer, WordPhonemes
 from omnia_infer.engines.stt.worker.phonemes.cmudict import CmudictPhonemizer
 from omnia_infer.engines.stt.worker.phonemes.espeak import EspeakPhonemizer
-from omnia_infer.engines.stt.worker.phonemes.phonemizer import Phonemizer, WordPhonemes
 from omnia_infer.engines.stt.worker.phonemes.selector import PhonemizerSelector
 
 __all__ = ["CmudictPhonemizer", "EspeakPhonemizer", "Phonemizer", "PhonemizerSelector",

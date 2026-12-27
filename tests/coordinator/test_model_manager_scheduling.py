@@ -10,8 +10,8 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 

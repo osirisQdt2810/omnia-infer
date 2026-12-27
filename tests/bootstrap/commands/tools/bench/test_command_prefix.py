@@ -8,7 +8,7 @@ import json
 import pytest
 
 from omnia_infer import cli
-from tests.bootstrap.commands.tools.bench.fake_engine import FakeStreamingEngine
+from tests.bootstrap.commands.tools.bench.load.fake_engine import FakeStreamingEngine
 
 
 def test_the_flags_reach_the_plan_and_the_requests(capsys):

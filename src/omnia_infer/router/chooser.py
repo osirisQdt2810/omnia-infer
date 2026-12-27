@@ -25,8 +25,8 @@ from omnia_infer.core.contracts.routing.routes import (
 )
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.router.affinity import AffinityMemory
 from omnia_infer.router.base import Candidate, RouteMeter
+from omnia_infer.router.memory.affinity import AffinityMemory
 from omnia_infer.router.request import RouteRequest
 from omnia_infer.router.router import Router
 

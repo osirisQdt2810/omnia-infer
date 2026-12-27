@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from omnia_infer.client.schemas.values import Kind, Mode
-from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.library.catalog.offer.backend_resolver import BackendResolver

@@ -8,9 +8,9 @@ does, not over HTTP — no running server, no token, is needed to prepare or fet
                     for its job to end
 """
 
-from omnia_infer.bootstrap.commands.admin.engines import EnginesCommand
+from omnia_infer.bootstrap.commands.admin.engines.command import EnginesCommand
 from omnia_infer.bootstrap.commands.admin.home_write import JobWait, WriteLock
-from omnia_infer.bootstrap.commands.admin.init import InitCommand
-from omnia_infer.bootstrap.commands.admin.models import ModelsCommand
+from omnia_infer.bootstrap.commands.admin.init.command import InitCommand
+from omnia_infer.bootstrap.commands.admin.models.command import ModelsCommand
 
 __all__ = ["EnginesCommand", "InitCommand", "JobWait", "ModelsCommand", "WriteLock"]

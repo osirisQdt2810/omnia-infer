@@ -22,11 +22,11 @@ from omnia_infer.engines.registry import ENGINES
 from omnia_infer.library.catalog.offer.recommender import HostMemory, Recommender
 
 if TYPE_CHECKING:
-    from omnia_infer.core.devices.machine import Environment
+    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.library.catalog.models import ModelSpec
     from omnia_infer.library.catalog.offer.backend_resolver import BackendResolver
     from omnia_infer.library.catalog.offer.model_filter import ModelFilter
-    from omnia_infer.library.catalog.offer.speed import SpeedEstimate, SpeedEstimator
+    from omnia_infer.library.catalog.offer.speed.estimator import SpeedEstimate, SpeedEstimator
 
 
 class Availability(str, enum.Enum):

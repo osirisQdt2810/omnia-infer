@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Optional, Sequence
 from omnia_infer.client.schemas.values import Mode
 
 if TYPE_CHECKING:
-    from omnia_infer.core.devices.machine import Environment
+    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.library.catalog.models import ModeFit, ModelSpec
 
 

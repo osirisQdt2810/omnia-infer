@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.ocr.worker.readers.apple.backend import AppleVisionReader
+from omnia_infer.engines.ocr.worker.readers.apple.reader import AppleVisionReader
 
 
 class _Point:

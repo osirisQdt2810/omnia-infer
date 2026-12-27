@@ -1,11 +1,11 @@
 """``PinsRenderer``: the Python source of the modules generated from the manifest (D39).
 
 Each module is the exact text ``omnia-infer deps generate`` writes and ``deps check`` compares:
-the engines' pins (``engines/pins.py``: upstream archives and wheels, our own wheels
+the engines' pins (``engines/builds/pins.py``: upstream archives and wheels, our own wheels
 by engine, the native gateway worker's binaries and our other artifacts, the source
 tarballs), every model's weights (``library/catalog/entries/weights.py``), Kokoro's and
 MiniLM's pin tables (``engines/tts/worker/pins.py``,
-``engines/embeddings/sentence_onnx/worker/pins.py``, where a worker can read them), for each of
+``engines/embeddings/backends/sentence_onnx/worker/pins.py``, where a worker can read them), for each of
 our wheels with ``tested_with``, ``<source>/src/<import package>/patch/tested.py`` (its version
 guard's table, D41), and the Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]]
 rust``, D43). Deterministic: rows are sorted by id, so the same manifest gives the same bytes
@@ -81,10 +81,10 @@ def _q(text: str) -> str:
 class PinsRenderer:
     """The generated modules' text, from a manifest."""
 
-    ENGINES: ClassVar[str] = "src/omnia_infer/engines/pins.py"
+    ENGINES: ClassVar[str] = "src/omnia_infer/engines/builds/pins.py"
     WEIGHTS: ClassVar[str] = "src/omnia_infer/library/catalog/entries/weights.py"
-    TTS: ClassVar[str] = "src/omnia_infer/engines/tts/kokoro/worker/pins.py"
-    EMBEDDINGS: ClassVar[str] = "src/omnia_infer/engines/embeddings/sentence_onnx/worker/pins.py"
+    TTS: ClassVar[str] = "src/omnia_infer/engines/tts/backends/kokoro/worker/pins.py"
+    EMBEDDINGS: ClassVar[str] = "src/omnia_infer/engines/embeddings/backends/sentence_onnx/worker/pins.py"
     RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
     #: Every generated file (repository path) -> what it holds; each of our wheels with
     #: ``tested_with`` adds its own ``tested.py`` (:meth:`generated_paths`).
@@ -96,7 +96,7 @@ class PinsRenderer:
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
     #: The ``[[artifact]]`` rows rendered as ``GATEWAY_WORKER``: those built from this folder.
     GATEWAY_WORKER_SOURCE: ClassVar[str] = "native/go/gateway-worker"
-    #: The weights row ``engines/embeddings/sentence_onnx/worker/pins.py`` is rendered from.
+    #: The weights row ``engines/embeddings/backends/sentence_onnx/worker/pins.py`` is rendered from.
     MINILM: ClassVar[str] = "all-minilm-l6-v2/onnx"
 
     def render(self, manifest: Manifest) -> Mapping[str, str]:
@@ -150,7 +150,7 @@ class PinsRenderer:
                 'components = ["rustfmt", "clippy"]\n'
                 'profile = "minimal"\n')
 
-    # -- engines/pins.py ---------------------------------------------------------
+    # -- engines/builds/pins.py ---------------------------------------------------------
 
     def _engines(self, manifest: Manifest) -> str:
         lines = ['"""' + _GENERATED + " The engines' pins: llama.cpp's archives "
@@ -172,7 +172,7 @@ class PinsRenderer:
                  "    SOURCES         id -> (url, size, sha256)",
                  '"""', "", "from __future__ import annotations", "",
                  "from types import MappingProxyType", "from typing import Mapping", "",
-                 "from omnia_infer.engines.requirements import (",
+                 "from omnia_infer.engines.builds.requirements import (",
                  "    BinaryRequirement,", "    BundleMember,", "    ExtensionRequirement,",
                  "    GpuLibsRequirement,", "    PinnedBundle,", ")", "",
                  "BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({"]
@@ -388,7 +388,7 @@ class PinsRenderer:
             return [line]
         return [f"    {_q(key)}: ({size},", f"{' ' * (len(_q(key)) + 7)}{_q(sha256)}),"]
 
-    # -- engines/embeddings/sentence_onnx/worker/pins.py -------------------------------------------
+    # -- engines/embeddings/backends/sentence_onnx/worker/pins.py -------------------------------------------
 
     def _embeddings(self, manifest: Manifest) -> str:
         row = manifest.entry(f"weights:{self.MINILM}")

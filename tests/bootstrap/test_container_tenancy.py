@@ -10,7 +10,7 @@ import logging
 
 import pytest
 
-from omnia_infer.bootstrap.commands.node.serve import ServeCommand
+from omnia_infer.bootstrap.commands.node.serve.command import ServeCommand
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.core.contracts.quota.terms import QuotaPaths
 from omnia_infer.core.errors import ConfigError

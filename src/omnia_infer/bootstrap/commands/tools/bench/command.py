@@ -20,8 +20,8 @@ import os
 from pathlib import Path
 from typing import ClassVar
 
-from omnia_infer.bootstrap.commands.node.serve import DEFAULT_PORT
-from omnia_infer.bootstrap.commands.subcommand import Command, Failure
+from omnia_infer.bootstrap.commands.base import Command, Failure
+from omnia_infer.bootstrap.commands.node.serve.command import DEFAULT_PORT
 
 #: The exit code of a run stopped by Ctrl+C, as a shell's own.
 INTERRUPTED = 130
@@ -86,8 +86,8 @@ class BenchCommand(Command):
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.bootstrap.commands.tools.bench.plan import DEFAULT_PROMPT, BenchPlan, Slo
-        from omnia_infer.bootstrap.commands.tools.bench.report import BenchReport
-        from omnia_infer.bootstrap.commands.tools.bench.summary import Overhead
+        from omnia_infer.bootstrap.commands.tools.bench.results.report import BenchReport
+        from omnia_infer.bootstrap.commands.tools.bench.results.summary import Overhead
 
         try:
             prompt = (Path(args.prompt_file).read_text(encoding="utf-8") if args.prompt_file
@@ -131,9 +131,9 @@ class BenchCommand(Command):
 
     def _measure(self, plan, report) -> tuple:
         """One run of ``plan``: its result and its summary, both reported."""
-        from omnia_infer.bootstrap.commands.tools.bench.endpoint import HttpChatEndpoint
-        from omnia_infer.bootstrap.commands.tools.bench.runner import BenchRunner
-        from omnia_infer.bootstrap.commands.tools.bench.summary import BenchSummary
+        from omnia_infer.bootstrap.commands.tools.bench.load.endpoint import HttpChatEndpoint
+        from omnia_infer.bootstrap.commands.tools.bench.load.runner import BenchRunner
+        from omnia_infer.bootstrap.commands.tools.bench.results.summary import BenchSummary
 
         endpoint = HttpChatEndpoint(plan.url, os.environ.get(self.API_KEY_ENV, ""),
                                     mode=plan.mode, timeout_s=plan.timeout_s)

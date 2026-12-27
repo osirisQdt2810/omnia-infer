@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 import json
 
-from omnia_infer.engines.image.diffusers.worker.pipeline import ImagePipeline
+from omnia_infer.engines.image.backends.diffusers.worker.pipeline import ImagePipeline
 from omnia_infer.engines.worker.server import RequestError as WorkerRequestError
 from omnia_infer.engines.worker.server import WorkerArgs, WorkerServer, retitle
 

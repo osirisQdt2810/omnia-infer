@@ -10,7 +10,8 @@ from typing import Any, Callable, Optional
 
 import pytest
 
-from omnia_infer.core.contracts.agent.launch import InsufficientMemory
+from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout, QueueFull
+from omnia_infer.core.contracts.engine.launch import InsufficientMemory
 from omnia_infer.core.contracts.envelope import Envelope
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
@@ -37,7 +38,6 @@ from omnia_infer.core.contracts.gateway.messages import (
     StreamEnded,
     Welcome,
 )
-from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.core.telemetry.merge import MetricFamilies, MetricFamily

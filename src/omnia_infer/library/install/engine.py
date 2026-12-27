@@ -1,5 +1,5 @@
-"""Preparing one engine: an :class:`~omnia_infer.engines.requirements.InstallPlan` -> an
-installed :class:`~omnia_infer.core.contracts.agent.launch.EngineEnv`, and removing it again.
+"""Preparing one engine: an :class:`~omnia_infer.engines.builds.requirements.InstallPlan` -> an
+installed :class:`~omnia_infer.core.contracts.engine.launch.EngineEnv`, and removing it again.
 
     EngineInstaller    runs a plan: Python, the locked pip install, binaries, GPU libraries,
                        then the extension wheels (D41)
@@ -29,8 +29,8 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Callable, Iterable, Optional
 
 from omnia_infer import envs
-from omnia_infer.core.contracts.agent.launch import EngineEnv
-from omnia_infer.core.devices.support import Reason
+from omnia_infer.core.contracts.engine.launch import EngineEnv
+from omnia_infer.core.devices.compatibility.support import Reason
 from omnia_infer.library.catalog import PinnedAsset
 from omnia_infer.library.install.disk_space import DiskSpace
 from omnia_infer.library.install.env.builder import EnvBuildCancelled, EnvBuilder, LockSelector
@@ -46,8 +46,8 @@ from omnia_infer.library.install.fetch.pinned import (
 )
 
 if TYPE_CHECKING:
-    from omnia_infer.core.devices.machine import Environment
-    from omnia_infer.engines.requirements import InstallPlan
+    from omnia_infer.core.devices.compatibility.environment import Environment
+    from omnia_infer.engines.builds.requirements import InstallPlan
 
 
 class EngineUnusable(RuntimeError):
@@ -134,7 +134,7 @@ class EngineInstaller:
                progress: FetchProgress = no_progress,
                cancelled: Callable[[], bool] = lambda: False) -> EngineEnv:
         """Build (or reuse) ``engine_name``'s own venv/binary from ``plan``'s requirements."""
-        from omnia_infer.engines.requirements import (
+        from omnia_infer.engines.builds.requirements import (
             BinaryRequirement,
             ExtensionRequirement,
             GpuLibsRequirement,

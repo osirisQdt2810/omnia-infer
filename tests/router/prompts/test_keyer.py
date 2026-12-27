@@ -13,9 +13,9 @@ import pytest
 from omnia_infer.core.contracts.kv.keys import BlockKeys
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from omnia_infer.router.prompts.engine import EngineTokenizer
-from omnia_infer.router.prompts.files import TokenizerFiles
 from omnia_infer.router.prompts.keyer import PromptKeyer
-from omnia_infer.router.prompts.local import TokenizeResult
+from omnia_infer.router.prompts.lanes.files import TokenizerFiles
+from omnia_infer.router.prompts.lanes.local import TokenizeResult
 from omnia_infer.router.request import RouteRequest
 
 FILES = TokenizerFiles("/w", "/w/tokenizer.json", "/w/tokenizer_config.json", "", "f" * 16)

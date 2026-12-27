@@ -44,8 +44,8 @@ import time
 from typing import IO, TYPE_CHECKING, Callable, ClassVar, Collection, Mapping, Optional, Protocol
 
 from omnia_infer.core.home.tables import LOG_FORMAT_ENV
-from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.gateway.workers.worker import SECRET_ENV
+from omnia_infer.core.process.base import ProcessTree
+from omnia_infer.gateway.workers.base import SECRET_ENV
 
 if TYPE_CHECKING:
     from pathlib import Path

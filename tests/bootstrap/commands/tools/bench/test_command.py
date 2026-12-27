@@ -9,7 +9,7 @@ import json
 import pytest
 
 from omnia_infer import cli
-from tests.bootstrap.commands.tools.bench.fake_engine import FakeStreamingEngine
+from tests.bootstrap.commands.tools.bench.load.fake_engine import FakeStreamingEngine
 from tests.helpers import free_port
 
 KEY = "sk-very-secret-bench-key"
@@ -116,7 +116,7 @@ def test_a_duration_runs_until_it_is_up(capsys):
 
 
 def test_an_interrupted_run_prints_its_summary_and_exits_130(capsys, monkeypatch):
-    from omnia_infer.bootstrap.commands.tools.bench.runner import BenchResult, BenchRunner
+    from omnia_infer.bootstrap.commands.tools.bench.load.runner import BenchResult, BenchRunner
 
     monkeypatch.setattr(BenchRunner, "run", lambda self: BenchResult((), 0.0, 1.0, True))
     code, lines, _err = _bench(capsys, "http://127.0.0.1:1", "--quiet")

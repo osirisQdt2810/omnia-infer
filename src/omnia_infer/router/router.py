@@ -20,7 +20,6 @@ import omnia_infer.router.pickers  # noqa: F401 - registers every picker
 import omnia_infer.router.scorers  # noqa: F401 - registers every scorer
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.registry import Registry
-from omnia_infer.router.affinity import AffinityMemory
 from omnia_infer.router.base import (
     FILTERS,
     PICKERS,
@@ -31,9 +30,10 @@ from omnia_infer.router.base import (
     RouteMeter,
     Scorer,
 )
+from omnia_infer.router.memory.affinity import AffinityMemory
 from omnia_infer.router.request import RouteRequest
 from omnia_infer.router.saturation import Saturated, SaturationDetector
-from omnia_infer.router.scorers.prefix import PrefixScorer
+from omnia_infer.router.scorers.prefix.scorer import PrefixScorer
 
 if TYPE_CHECKING:
     from omnia_infer.core.home.tables import RoutingSettings

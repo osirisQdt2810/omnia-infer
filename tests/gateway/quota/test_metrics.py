@@ -4,7 +4,7 @@ requests in flight, on the one registry."""
 from __future__ import annotations
 
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
-from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.gateway.quota.gate import QuotaGate
 from omnia_infer.gateway.quota.metrics import TenantMetrics

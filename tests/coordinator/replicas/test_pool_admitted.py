@@ -7,8 +7,8 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.coordinator.replicas.pool import Admission, Unsent, WorkerPool
+from omnia_infer.core.contracts.admission.fairness import Flow
 from omnia_infer.core.contracts.agent.node import AgentLost
-from omnia_infer.core.contracts.gateway.fairness import Flow
 from omnia_infer.router.request import RouteRequest
 from tests.coordinator.replicas.test_pool import CountingPlace
 from tests.helpers import FakeWorkers

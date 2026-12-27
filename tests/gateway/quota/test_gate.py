@@ -11,7 +11,7 @@ import pytest
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
 from omnia_infer.core.contracts.quota.source import ModelNotAllowed, OverQuota, QuotaSource
 from omnia_infer.core.contracts.quota.terms import Limit
-from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.gateway.quota.gate import QuotaGate
 from omnia_infer.gateway.quota.usage import Usage
 

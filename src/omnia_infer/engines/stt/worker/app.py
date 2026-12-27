@@ -26,11 +26,11 @@ import threading
 from pathlib import Path
 
 from omnia_infer.core.multipart_form import FormError, MultipartForm
+from omnia_infer.engines.stt.worker.base import RECOGNISERS, Recogniser
 from omnia_infer.engines.stt.worker.phonemes import Phonemizer, PhonemizerSelector
 from omnia_infer.engines.stt.worker.phonemes.selector import CHOICES as G2P_CHOICES
-from omnia_infer.engines.stt.worker.recogniser import RECOGNISERS, Recogniser
-from omnia_infer.engines.stt.worker.stream_sessions import StreamSessions
-from omnia_infer.engines.stt.worker.streaming.streamer import CHOICES as STREAMING_CHOICES
+from omnia_infer.engines.stt.worker.streaming.base import CHOICES as STREAMING_CHOICES
+from omnia_infer.engines.stt.worker.streaming.sessions import StreamSessions
 from omnia_infer.engines.stt.worker.transcription import RequestError, SpeechWorker
 from omnia_infer.engines.worker.server import RequestError as WorkerRequestError
 from omnia_infer.engines.worker.server import WorkerArgs, WorkerServer, retitle

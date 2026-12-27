@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel
+from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import (
     ContextStore,
@@ -58,18 +58,18 @@ from omnia_infer.core.home.tables import (
     RoutingStore,
     TomlTable,
 )
+from omnia_infer.engines.builds.requirements import BinaryRequirement, GpuLibsRequirement
 from omnia_infer.engines.registry import ENGINES
-from omnia_infer.engines.requirements import BinaryRequirement, GpuLibsRequirement
 from omnia_infer.library.catalog.offer import HostMemory
 from omnia_infer.router import Router
 from omnia_infer.router.prompts import EngineTokenizer, PromptKeyer, TokenizerFiles
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.devices import Device
-    from omnia_infer.core.devices.machine import Environment
+    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home import HomeLayout
-    from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+    from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
     from omnia_infer.engines.base import Engine
     from omnia_infer.library.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.library.install.state import InstallRecord

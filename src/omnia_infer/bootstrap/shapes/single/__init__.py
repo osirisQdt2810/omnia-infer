@@ -3,6 +3,6 @@
     process.py  SingleProcessGateway: one process serves, routes, admits and coordinates
 """
 
-from omnia_infer.bootstrap.shapes.single.process import SingleProcessGateway
+from omnia_infer.bootstrap.shapes.single.gateway import SingleProcessGateway
 
 __all__ = ["SingleProcessGateway"]

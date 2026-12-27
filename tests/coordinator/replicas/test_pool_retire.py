@@ -217,7 +217,7 @@ async def test_a_waiter_refused_while_the_stand_in_still_starts_is_refused_not_p
         tmp_path, monkeypatch):
     """Review: a queue refusal (or the waiter's own timeout) while the stand-in's start is
     still pending is the request's answer: never a plain placement, never a recursion."""
-    from omnia_infer.core.contracts.gateway.refusals import QueueFull
+    from omnia_infer.core.contracts.admission.refusals import QueueFull
 
     FakeWorkers(monkeypatch)
     pool = _pool(tmp_path, replicas=1)

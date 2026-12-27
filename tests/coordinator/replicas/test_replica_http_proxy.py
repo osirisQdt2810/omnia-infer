@@ -25,10 +25,10 @@ from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.coordinator.replicas.replica import Worker
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
-from omnia_infer.core.devices.probes.cpu import CpuProbe
+from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.gateway.api.openai.audio import AudioRouter
-from omnia_infer.gateway.api.openai.chat import ChatRouter
+from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.language.chat import ChatRouter
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.library.catalog import ModelCatalog
@@ -171,7 +171,7 @@ def test_a_streamed_chat_carries_its_request_id_to_the_engine_and_into_the_metri
     and the scrape shows the request, its stream and its slot wait under the model's labels."""
     from omnia_infer.coordinator.metrics import ServingMetrics
     from omnia_infer.gateway.api.telemetry import RouteLabel, TelemetryMiddleware
-    from tests.bootstrap.commands.tools.bench.fake_engine import FakeStreamingEngine
+    from tests.bootstrap.commands.tools.bench.load.fake_engine import FakeStreamingEngine
 
     registry = MetricRegistry()
     with FakeStreamingEngine(tokens=4) as engine:

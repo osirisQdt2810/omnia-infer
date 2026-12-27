@@ -30,7 +30,7 @@ not offensive (:meth:`SoundAlikeBuilder.offerable`).
 
 The table is one ``word<TAB>neighbour neighbour ...`` line per word, gzip-compressed without a
 timestamp, so the same sources give the same bytes; it is shipped under CC BY-SA 4.0
-(wordfreq's), with the attribution in ``gateway/api/sound_alikes/data/NOTICE.md``.
+(wordfreq's), with the attribution in ``gateway/api/openai/audio/sound_alikes/data/NOTICE.md``.
 """
 
 from __future__ import annotations

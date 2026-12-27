@@ -4,7 +4,7 @@
                     CommandGatewayWorker (the executable a test names)
 """
 
-from omnia_infer.gateway.workers.python.interpreter import (
+from omnia_infer.gateway.workers.python.worker import (
     CommandGatewayWorker,
     PythonGatewayWorker,
 )

@@ -9,11 +9,11 @@ and log.
     output.py         FailureOutput, RunLog: what a run printed, and why it failed
 """
 
+from omnia_infer.core.process.base import ProcessTree
 from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import FailureOutput, RunLog
 from omnia_infer.core.process.posix_group import PosixProcessGroup
-from omnia_infer.core.process.tree import ProcessTree
 from omnia_infer.core.process.windows_job import WindowsJob
 
 __all__ = ["FailureOutput", "LibraryPath", "LoopbackPort", "PosixProcessGroup", "ProcessTree",

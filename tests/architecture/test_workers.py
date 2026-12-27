@@ -154,7 +154,7 @@ _VIOLATIONS = {
            "engines/tts/say/worker/c.py":
                "from omnia_infer.core.multipart_form import MultipartForm\n"
                "from omnia_infer.engines.tts.say.options import SayOptions\n"
-               "from omnia_infer.engines.tts.piper.options import PiperOptions\n"},
+               "from omnia_infer.engines.tts.backends.piper.options import PiperOptions\n"},
     "W2": {"__init__.py": "", "engines/__init__.py": "", "engines/worker/__init__.py": "",
            "gateway/__init__.py": "",
            "gateway/y.py": "def f():\n    from omnia_infer.engines.worker import server\n"},

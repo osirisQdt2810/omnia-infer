@@ -13,7 +13,8 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import ServingMetrics
-from omnia_infer.core.contracts.gateway.fairness import Flow
+from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
 from omnia_infer.core.contracts.gateway.messages import (
     Admitted,
     Ensured,
@@ -21,7 +22,6 @@ from omnia_infer.core.contracts.gateway.messages import (
     Outcome,
     PromptInput,
 )
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout, QueueFull
 from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,
@@ -34,7 +34,7 @@ from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.link.channel import NotRegistered, RemoteFailure
 from omnia_infer.gateway.link.forwarder import BrokeredForwarder, GrantHandle
-from omnia_infer.gateway.pipeline.sender import NotDelivered
+from omnia_infer.gateway.pipeline.forwarding.sender import NotDelivered
 
 REF = ModelRef("m", Mode.GPU)
 PROMPT = json.dumps({"messages": [{"role": "user", "content": "x" * 1100}]}).encode()

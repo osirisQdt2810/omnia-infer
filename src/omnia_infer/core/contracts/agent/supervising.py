@@ -24,7 +24,7 @@ from omnia_infer.core.contracts.kv.source import KvRun
 if TYPE_CHECKING:
     import httpx
 
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.devices import Device
 
 

@@ -12,10 +12,10 @@ coordinator, reports, and carries out its commands on its own ``LocalAgent``; a 
 """
 
 from omnia_infer.agent.host.book import ReplicaBook
-from omnia_infer.agent.host.ledger import OrphanLedger
 from omnia_infer.agent.host.link import CoordinatorLink, LinkDown, LinkRefused
 from omnia_infer.agent.host.proxy import ReplicaProxy
 from omnia_infer.agent.host.runtime import AgentRuntime
+from omnia_infer.agent.processes.orphans import OrphanLedger
 
 __all__ = ["AgentRuntime", "CoordinatorLink", "LinkDown", "LinkRefused", "OrphanLedger",
            "ReplicaBook", "ReplicaProxy"]

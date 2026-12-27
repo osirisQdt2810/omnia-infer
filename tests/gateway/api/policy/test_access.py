@@ -94,7 +94,7 @@ def test_a_models_manage_token_passes_the_routes_own_check_too(tmp_path):
     """``require`` (defense in depth on prepare, fetch, remove and cancel) asks
     for the route's permission, so a narrow ``models.manage`` token is let through it, and a
     ``use`` token refused with the guard's own words."""
-    from omnia_infer.coordinator.admin.api.permission import require
+    from omnia_infer.coordinator.admin.permission import require
     from omnia_infer.core.home.tokens import Permission
     from omnia_infer.gateway.api.policy.errors import ErrorHandlers
 

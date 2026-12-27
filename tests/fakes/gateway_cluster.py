@@ -25,9 +25,9 @@ from typing import Any, Optional
 
 import httpx
 
-from omnia_infer.bootstrap.commands.node.fake_engine import FakeEngineServer
+from omnia_infer.bootstrap.commands.node.fake_engine.command import FakeEngineServer
 from omnia_infer.bootstrap.container import Container
-from omnia_infer.bootstrap.shapes.multi.supervisor import MultiProcessGateway
+from omnia_infer.bootstrap.shapes.multi.gateway import MultiProcessGateway
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.gateway.workers.handoff import SharedListener
@@ -129,7 +129,7 @@ def key_locally(pool: Any, files: Any, lanes: Any, block_tokens: int = 16) -> No
     """``pool``'s replicas stream KV events at ``block_tokens`` (their runs live in its index;
     the engines' caches publish nothing, so the index learns by speculation) and its prompts
     are keyed by ``lanes`` with ``files`` (D31); the engines' ``/tokenize`` is the fallback."""
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.contracts.kv.source import EngineKvEvents
     from omnia_infer.core.process.loopback_port import LoopbackPort
     from omnia_infer.router.prompts import EngineTokenizer, PromptKeyer

@@ -9,7 +9,6 @@ import dataclasses
 import pytest
 
 from omnia_infer.coordinator.agents import AgentDirectory, RemoteAgent
-from omnia_infer.core.contracts.agent.gauges import EngineLoad
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -26,6 +25,7 @@ from omnia_infer.core.contracts.agent.protocol import (
     Report,
     Snapshot,
 )
+from omnia_infer.core.contracts.engine.gauges import EngineLoad
 from tests.helpers import gpu
 
 

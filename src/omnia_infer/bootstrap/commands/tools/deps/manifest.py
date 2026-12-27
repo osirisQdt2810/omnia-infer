@@ -32,7 +32,7 @@ from pathlib import Path, PurePosixPath
 from typing import ClassVar, Optional
 
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.engines.requirements import engine_folder
+from omnia_infer.engines.builds.requirements import engine_folder
 
 if sys.version_info >= (3, 11):
     import tomllib

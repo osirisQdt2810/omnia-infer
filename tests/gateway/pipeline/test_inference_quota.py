@@ -12,15 +12,15 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
-from omnia_infer.core.contracts.gateway.fairness import Flow
-from omnia_infer.core.contracts.gateway.refusals import Displaced, QueueFull
+from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.refusals import Displaced, QueueFull
 from omnia_infer.core.errors import Forbidden
 from omnia_infer.core.failures import (
     DisplacedFailure,
     QueueFullFailure,
     RateLimited,
 )
-from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import (

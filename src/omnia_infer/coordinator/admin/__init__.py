@@ -13,16 +13,16 @@
     jobs/        The page about long tasks, which run in the background.
 """
 
-from omnia_infer.coordinator.admin.control import ControlService
-from omnia_infer.coordinator.admin.engines import EngineService
-from omnia_infer.coordinator.admin.library import (
+from omnia_infer.coordinator.admin.control.service import ControlService
+from omnia_infer.coordinator.admin.engines.service import EngineService
+from omnia_infer.coordinator.admin.machine.service import MachineService
+from omnia_infer.coordinator.admin.models.service import (
     CatalogLookup,
     EngineInstallation,
     ModelLibraryService,
 )
-from omnia_infer.coordinator.admin.machine import MachineService
-from omnia_infer.coordinator.admin.nodes import NodeService
-from omnia_infer.coordinator.admin.settings import SettingsService
+from omnia_infer.coordinator.admin.nodes.service import NodeService
+from omnia_infer.coordinator.admin.settings.service import SettingsService
 
 __all__ = ["CatalogLookup", "ControlService", "EngineInstallation", "EngineService",
            "MachineService", "ModelLibraryService", "NodeService", "SettingsService"]

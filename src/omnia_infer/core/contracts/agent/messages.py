@@ -14,8 +14,8 @@ import dataclasses
 import enum
 from typing import Optional
 
-from omnia_infer.core.contracts.agent.gauges import EngineLoad
-from omnia_infer.core.devices.probe import Device, Eligibility
+from omnia_infer.core.contracts.engine.gauges import EngineLoad
+from omnia_infer.core.devices.base import Device, Eligibility
 
 
 @dataclasses.dataclass(frozen=True)

@@ -31,7 +31,6 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.agent.host.link import LinkDown, LinkRefused
 from omnia_infer.agent.kv.relay import KvRelay
-from omnia_infer.core.contracts.agent.launch import InsufficientMemory
 from omnia_infer.core.contracts.agent.messages import LoadOrder, ReplicaLoad, SliceReport
 from omnia_infer.core.contracts.agent.node import PortTaken, UnknownReplica
 from omnia_infer.core.contracts.agent.protocol import (
@@ -47,8 +46,9 @@ from omnia_infer.core.contracts.agent.protocol import (
     Report,
     Snapshot,
 )
+from omnia_infer.core.contracts.engine.launch import InsufficientMemory
 from omnia_infer.core.contracts.wire import WireError
-from omnia_infer.core.devices.probe import (
+from omnia_infer.core.devices.base import (
     DEVICE_PROBES,
     DeviceError,
     DevicesInUse,
@@ -57,10 +57,10 @@ from omnia_infer.core.devices.probe import (
 
 if TYPE_CHECKING:
     from omnia_infer.agent.host.book import ReplicaBook
-    from omnia_infer.agent.host.ledger import OrphanLedger
     from omnia_infer.agent.host.link import CoordinatorLink
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+    from omnia_infer.agent.processes.orphans import OrphanLedger
     from omnia_infer.core.contracts.agent.node import NodeAgent
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 
 _LOG = logging.getLogger(__name__)
 

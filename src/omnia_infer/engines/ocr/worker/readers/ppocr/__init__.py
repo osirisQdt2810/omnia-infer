@@ -3,6 +3,6 @@
     backend.py  RapidOcrReader
 """
 
-from omnia_infer.engines.ocr.worker.readers.ppocr.backend import RapidOcrReader
+from omnia_infer.engines.ocr.worker.readers.ppocr.reader import RapidOcrReader
 
 __all__ = ["RapidOcrReader"]

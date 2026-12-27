@@ -20,13 +20,13 @@ from omnia_infer.bootstrap.commands.admin import (
     InitCommand,
     ModelsCommand,
 )
+from omnia_infer.bootstrap.commands.base import USAGE, Command, Failure
 from omnia_infer.bootstrap.commands.node import (
     AgentCommand,
     FakeEngineCommand,
     GatewayCommand,
     ServeCommand,
 )
-from omnia_infer.bootstrap.commands.subcommand import USAGE, Command, Failure
 from omnia_infer.bootstrap.commands.tools import (
     BenchCommand,
     DepsCommand,

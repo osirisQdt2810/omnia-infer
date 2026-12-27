@@ -14,7 +14,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import RouteTableMetrics
 from omnia_infer.coordinator.publisher import RoutePublisher
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.agent.gauges import EngineLoad
+from omnia_infer.core.contracts.engine.gauges import EngineLoad
 from omnia_infer.core.contracts.routing.routes import RouteState
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.core.telemetry import MetricRegistry

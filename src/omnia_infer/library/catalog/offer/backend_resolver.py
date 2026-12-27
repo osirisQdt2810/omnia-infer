@@ -15,7 +15,7 @@ from omnia_infer.client.schemas.values import Mode
 from omnia_infer.engines.registry import ENGINES
 
 if TYPE_CHECKING:
-    from omnia_infer.core.devices.machine import Environment
+    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.library.catalog.models import ModelSpec, ModelVariant
 
 

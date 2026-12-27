@@ -9,8 +9,10 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from omnia_infer.engines.stt.faster_whisper.worker.backend import FasterWhisperRecogniser
-from omnia_infer.engines.stt.mlx_whisper.worker.backend import MlxRecogniser
+from omnia_infer.engines.stt.backends.faster_whisper.worker.recogniser import (
+    FasterWhisperRecogniser,
+)
+from omnia_infer.engines.stt.backends.mlx_whisper.worker.recogniser import MlxRecogniser
 from omnia_infer.engines.stt.worker import app as app_module
 from omnia_infer.engines.stt.worker.app import SpeechApp
 from omnia_infer.engines.worker.server import RequestError as WorkerRequestError

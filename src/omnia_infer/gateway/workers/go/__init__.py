@@ -3,6 +3,6 @@
     binary.py  GoGatewayWorker: this platform's pinned build, fetched once and verified
 """
 
-from omnia_infer.gateway.workers.go.binary import GoGatewayWorker
+from omnia_infer.gateway.workers.go.worker import GoGatewayWorker
 
 __all__ = ["GoGatewayWorker"]

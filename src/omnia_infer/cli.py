@@ -28,7 +28,7 @@ import json
 from typing import Optional, Sequence
 
 from omnia_infer.bootstrap.commands import COMMANDS, Command
-from omnia_infer.bootstrap.commands.subcommand import Failure
+from omnia_infer.bootstrap.commands.base import Failure
 from omnia_infer.core.errors import ConfigError
 
 

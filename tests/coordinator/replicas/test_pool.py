@@ -11,8 +11,8 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.placement.placement import EngineBusy, Seat
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout, QueueFull
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.telemetry import MetricRegistry
 from tests.helpers import FakeWorkers, gpu, until
 

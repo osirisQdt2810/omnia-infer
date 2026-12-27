@@ -19,13 +19,13 @@ import abc
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Coroutine, Mapping, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.agent.gauges import EngineLoad
     from omnia_infer.core.contracts.agent.messages import (
         LoadOrder,
         LoadSnapshot,
         ReplicaReport,
         SliceReport,
     )
+    from omnia_infer.core.contracts.engine.gauges import EngineLoad
     from omnia_infer.core.devices import Device
 
 

@@ -8,11 +8,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omnia_infer.gateway.api.openai.audio import AudioRouter
-from omnia_infer.gateway.api.openai.chat import ChatRouter
-from omnia_infer.gateway.api.openai.completions import CompletionsRouter
-from omnia_infer.gateway.api.openai.embeddings import EmbeddingsRouter
-from omnia_infer.gateway.api.openai.images import ImagesRouter
+from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.language.chat import ChatRouter
+from omnia_infer.gateway.api.openai.language.completions import CompletionsRouter
+from omnia_infer.gateway.api.openai.language.embeddings import EmbeddingsRouter
+from omnia_infer.gateway.api.openai.vision.images import ImagesRouter
 from omnia_infer.gateway.pipeline.inference import Forwarded
 
 CLIP = {"file": ("a.wav", b"RIFF....WAVE", "audio/wav")}

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.vad.worker.detector import DetectorState, VoiceDetector
+from omnia_infer.engines.vad.worker.base import DetectorState, VoiceDetector
 
 
 class FakeState(DetectorState):

@@ -9,10 +9,10 @@
                 prefill, lower; a precise route only (0.19)
 """
 
-from omnia_infer.router.scorers.kv_overlap import KvOverlapScorer
-from omnia_infer.router.scorers.kv_room import KvRoomScorer
-from omnia_infer.router.scorers.load import LoadScorer
-from omnia_infer.router.scorers.prefix import PrefixScorer
-from omnia_infer.router.scorers.session import SessionScorer
+from omnia_infer.router.scorers.kv_overlap.scorer import KvOverlapScorer
+from omnia_infer.router.scorers.kv_room.scorer import KvRoomScorer
+from omnia_infer.router.scorers.load.scorer import LoadScorer
+from omnia_infer.router.scorers.prefix.scorer import PrefixScorer
+from omnia_infer.router.scorers.session.scorer import SessionScorer
 
 __all__ = ["KvOverlapScorer", "KvRoomScorer", "LoadScorer", "PrefixScorer", "SessionScorer"]

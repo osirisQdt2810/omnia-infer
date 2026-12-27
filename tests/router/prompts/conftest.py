@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.router.prompts.files import TokenizerFiles
+from omnia_infer.router.prompts.lanes.files import TokenizerFiles
 from tests.fakes.tokenizer_files import build
 
 

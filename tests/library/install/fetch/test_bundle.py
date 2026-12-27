@@ -13,7 +13,7 @@ import zipfile
 
 import pytest
 
-from omnia_infer.engines.requirements import BundleMember, PinnedBundle
+from omnia_infer.engines.builds.requirements import BundleMember, PinnedBundle
 from omnia_infer.library.install.fetch.bundle import BundleFetcher
 from omnia_infer.library.install.fetch.pinned import FetchError, PinnedFetch
 

@@ -12,9 +12,9 @@ import httpx
 import pytest
 
 from omnia_infer.agent.host import ReplicaBook, ReplicaProxy
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.protocol import REPLICA_HEADER, UNSENT_HEADER
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from tests.fakes.engine_server import FakeEngineServer
 from tests.helpers import free_port, gpu, until
 

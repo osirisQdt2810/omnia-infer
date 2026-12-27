@@ -201,7 +201,7 @@ def test_the_extension_check_reports_a_misnamed_extension():
 
     Misnamed.__module__ = "omnia_infer.inference.engines.text.llama"
     assert extension_names({"llamacpp": Misnamed}) != []
-    Misnamed.__module__ = "omnia_infer.engines.tts.viet_tts.engine"
+    Misnamed.__module__ = "omnia_infer.engines.tts.backends.viet_tts.engine"
     assert extension_names({"viet_tts": Misnamed}) == []
 
 

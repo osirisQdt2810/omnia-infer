@@ -37,13 +37,13 @@ from typing import TYPE_CHECKING, ClassVar, Optional, Protocol
 
 from omnia_infer.core.contracts.kv.keys import BlockKeys
 from omnia_infer.router.prompts.engine import EngineTokenizer, TokenizeCall
-from omnia_infer.router.prompts.local import TokenizeJob, TokenizeResult
+from omnia_infer.router.prompts.lanes.local import TokenizeJob, TokenizeResult
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.kv.source import EngineKvEvents
     from omnia_infer.router.prompts.engine import Engine
-    from omnia_infer.router.prompts.files import TokenizerFiles
-    from omnia_infer.router.prompts.pool import TokenizerPool
+    from omnia_infer.router.prompts.lanes.files import TokenizerFiles
+    from omnia_infer.router.prompts.lanes.pool import TokenizerPool
     from omnia_infer.router.request import RouteRequest
 
 _LOG = logging.getLogger(__name__)

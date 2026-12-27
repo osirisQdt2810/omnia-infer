@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from omnia_infer.coordinator.placement.placement import Seat
     from omnia_infer.coordinator.replicas.pool import Admission, Place, WorkerPool
     from omnia_infer.coordinator.replicas.replica import Worker
-    from omnia_infer.core.contracts.gateway.fairness import Flow
+    from omnia_infer.core.contracts.admission.fairness import Flow
     from omnia_infer.core.devices import Device, DeviceProbe
     from omnia_infer.router.request import RouteRequest
 

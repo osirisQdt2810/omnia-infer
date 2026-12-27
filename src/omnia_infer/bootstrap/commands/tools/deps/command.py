@@ -20,7 +20,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from omnia_infer.bootstrap.commands.subcommand import Command, Failure
+from omnia_infer.bootstrap.commands.base import Command, Failure
 
 if TYPE_CHECKING:
     from omnia_infer.bootstrap.commands.tools.deps.impact import Codebase, Impact

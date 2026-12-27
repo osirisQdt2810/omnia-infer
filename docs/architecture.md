@@ -221,7 +221,7 @@ overlap; nothing arbitrates between them, as between any two models on one GPU.
 | Weights | `<home>/models/` or `--models-dir` | `library/install/fetch` |
 | Install record, model library | `<home>/state/*.json` | `inference/install/state` |
 | Tokens (sha256 only; scopes and tenant, 0.16) | `<home>/state/tokens.json` | `core/home/tokens.py` |
-| Tenants' terms (`[tenants]`, `[tenants."<name>"]`; 0.16) | `<home>/config.toml` | `core/home/tenants.py` |
+| Tenants' terms (`[tenants]`, `[tenants."<name>"]`; 0.16) | `<home>/config.toml` | `core/home/tables/tenants.py` |
 | Tenants' usage per UTC day (only with `[tenants]`; 0.16) | `<home>/state/usage.json` | `coordinator/quota/books.py` |
 | Settings (`[devices]`, `[queue]`, `[logging]`, `[engines.*]`, `[context."<id>"]`, `[replicas."<id>"]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
 | Running replicas, placement, queues | gateway memory (with `[gateway] workers` > 1: the supervisor's, one copy; 0.18) | `inference/serving` |
@@ -1481,7 +1481,7 @@ takes from outside, each with what uses it (`used_by`): the engine locks' pip ro
 and target (with the `--exclude-newer` time that makes `scripts/deps/lock_engines.py` reproduce each
 lock byte for byte under the manifest's own `uv`), llama.cpp's archives, the shared cuBLAS
 wheels, the python-build-standalone builds and every catalog variant's weights. Nothing reads
-it at run time: `omnia-infer deps generate` renders `engines/pins.py`,
+it at run time: `omnia-infer deps generate` renders `engines/builds/pins.py`,
 `library/catalog/entries/weights.py` and the Kokoro worker's `engines/tts/worker/pins.py` from it,
 and the engines, the Python provisioner and the catalog read those. `deps check` (offline, a CI
 job) keeps the generated modules, the locks' sha256s and the roots' specs in step with it, and
@@ -1494,7 +1494,7 @@ carries. Each text variant carries its cost per token (`ModelCost`: the share of
 token reads, its KV bytes a token, its active parameters, read from the model's `config.json` at
 its pinned revision), and `SpeedEstimator` (`catalog/offer/speed.py`) turns it into decode and
 prompt tokens a second on this host before anything is downloaded: a roofline over the device's
-vendor bandwidth and FP16 figures (`core/devices/machine/hardware.py`, every row citing its page)
+vendor bandwidth and FP16 figures (`library/catalog/offer/speed/hardware.py`, every row citing its page)
 and a backend's prior efficiency. A text mode is viable when it fits and its estimate reaches
 5 tokens a second; the listing says the estimate (`ModelModeState.speed`, additive). After a
 prepare, and after a fetch while nothing was measured, `CalibrateStep` loads the smallest

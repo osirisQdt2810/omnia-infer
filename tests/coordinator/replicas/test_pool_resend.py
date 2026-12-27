@@ -13,8 +13,8 @@ import pytest
 from omnia_infer.coordinator.placement.placement import Seat
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.coordinator.replicas.replica import Worker
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.node import AgentLost, NotForwarded
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
 from tests.helpers import FakeWorkers, gpu, until
 
 

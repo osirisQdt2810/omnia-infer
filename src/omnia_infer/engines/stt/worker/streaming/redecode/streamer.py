@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from omnia_infer.engines.stt.worker.streaming.streamer import Streamer
+from omnia_infer.engines.stt.worker.streaming.base import Streamer
 from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, RecognitionRequest
 
 if TYPE_CHECKING:
-    from omnia_infer.engines.stt.worker.recogniser import Recogniser
+    from omnia_infer.engines.stt.worker.base import Recogniser
 
 
 class RedecodeStreamer(Streamer):

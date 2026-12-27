@@ -12,17 +12,17 @@
                     process (``serve`` starts them when ``[gateway] workers`` > 1)
 """
 
-from omnia_infer.bootstrap.commands.node.agent import AgentCommand, AgentProcess
-from omnia_infer.bootstrap.commands.node.fake_cache import FakePrefixCache
-from omnia_infer.bootstrap.commands.node.fake_engine import (
+from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand, AgentProcess
+from omnia_infer.bootstrap.commands.node.fake_engine.cache import FakePrefixCache
+from omnia_infer.bootstrap.commands.node.fake_engine.command import (
     FakeEngineCommand,
     FakeEngineServer,
 )
-from omnia_infer.bootstrap.commands.node.gateway import (
+from omnia_infer.bootstrap.commands.node.gateway.command import (
     GatewayCommand,
     GatewayWorkerProcess,
 )
-from omnia_infer.bootstrap.commands.node.serve import DEFAULT_PORT, ServeCommand
+from omnia_infer.bootstrap.commands.node.serve.command import DEFAULT_PORT, ServeCommand
 
 __all__ = ["DEFAULT_PORT", "AgentCommand", "AgentProcess", "FakeEngineCommand", "FakeEngineServer",
            "FakePrefixCache", "GatewayCommand", "GatewayWorkerProcess", "ServeCommand"]

@@ -3,6 +3,6 @@
     supervisor.py  MultiProcessGateway: the coordinator, the gateway channel and the fleet
 """
 
-from omnia_infer.bootstrap.shapes.multi.supervisor import MultiProcessGateway
+from omnia_infer.bootstrap.shapes.multi.gateway import MultiProcessGateway
 
 __all__ = ["MultiProcessGateway"]

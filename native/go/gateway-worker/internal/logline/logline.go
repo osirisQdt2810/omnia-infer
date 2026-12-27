@@ -28,7 +28,7 @@ type Logger struct {
 // New logs to out as process, in format "text" or "json".
 func New(out io.Writer, process, format string) *Logger {
 	return &Logger{out: out, process: process, json: format == "json",
-		Name: "omnia_infer.bootstrap.commands.node.gateway"}
+		Name: "omnia_infer.bootstrap.commands.node.gateway.command"}
 }
 
 // Field is one field of a JSON line: a string, an int or a float value.

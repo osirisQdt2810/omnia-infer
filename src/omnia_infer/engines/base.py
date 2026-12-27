@@ -33,20 +33,20 @@ import math
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, TypeVar
 
 from omnia_infer.client.schemas.values import Kind, Mode
-from omnia_infer.core.contracts.agent.gauges import EngineGauges
+from omnia_infer.core.contracts.engine.gauges import EngineGauges
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.registry import Registry
+from omnia_infer.engines.builds.requirements import InstallPlan
 from omnia_infer.engines.option_reader import EngineOptions, NoOptions
-from omnia_infer.engines.requirements import InstallPlan
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel, WorkerLaunch
+    from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel, WorkerLaunch
     from omnia_infer.core.devices import Device
-    from omnia_infer.core.devices.machine import Environment
+    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home.tables import ContextSettings
-    from omnia_infer.engines.platform_build import PlatformBuild
+    from omnia_infer.engines.builds.platforms import PlatformBuild
 
 
 @dataclasses.dataclass(frozen=True)
@@ -256,7 +256,7 @@ class WorkerEngine(Engine):
                port: int) -> "WorkerLaunch":
         import json
 
-        from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+        from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 
         options = self.worker_options(model, device)
         argv = (str(env.python), "-m", "omnia_infer.engines.worker", self.worker_path(),

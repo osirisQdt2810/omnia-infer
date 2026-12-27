@@ -11,7 +11,7 @@ from omnia_infer.core.contracts.quota.terms import (
     TenantLease,
     TenantTerms,
 )
-from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 
 DAY = 86400
 

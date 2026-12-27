@@ -13,9 +13,7 @@
 Imports only ``core``.
 """
 
-from omnia_infer.core.devices.machine_probe import MachineProbe
-from omnia_infer.core.devices.ownership import HiddenApps, ProcessOwners
-from omnia_infer.core.devices.probe import (
+from omnia_infer.core.devices.base import (
     DEVICE_PROBES,
     Device,
     DeviceError,
@@ -26,7 +24,9 @@ from omnia_infer.core.devices.probe import (
     detect,
     register_device_probe,
 )
-from omnia_infer.core.devices.support import Reason, Support
+from omnia_infer.core.devices.compatibility.support import Reason, Support
+from omnia_infer.core.devices.machine_probe import MachineProbe
+from omnia_infer.core.devices.ownership import HiddenApps, ProcessOwners
 
 __all__ = ["DEVICE_PROBES", "Device", "DeviceError", "DeviceProbe", "DevicesInUse",
            "Eligibility", "EligibilityCode", "HiddenApps", "MachineProbe", "ProcessOwners",

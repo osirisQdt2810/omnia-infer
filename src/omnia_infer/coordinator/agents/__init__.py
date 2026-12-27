@@ -12,7 +12,6 @@ host, as one ``NodeAgent``. Never imports ``host/`` (L14): the two sides meet on
     listener/     The port on which agents call the coordinator.
 """
 
-from omnia_infer.coordinator.agents.dataplane import NodeRoutes, NodeTarget
 from omnia_infer.coordinator.agents.directory import (
     AgentDirectory,
     AgentMetrics,
@@ -21,8 +20,9 @@ from omnia_infer.coordinator.agents.directory import (
 )
 from omnia_infer.coordinator.agents.fleet import AgentFleet, AgentSpec
 from omnia_infer.coordinator.agents.remote import RemoteAgent
-from omnia_infer.coordinator.agents.run import RemoteRun
-from omnia_infer.coordinator.agents.session import AgentSession
+from omnia_infer.coordinator.agents.sessions.dataplane import NodeRoutes, NodeTarget
+from omnia_infer.coordinator.agents.sessions.run import RemoteRun
+from omnia_infer.coordinator.agents.sessions.session import AgentSession
 
 __all__ = ["AgentDirectory", "AgentFleet", "AgentMetrics", "AgentRefused", "AgentSession",
            "AgentSpec", "NodeRoutes", "NodeTarget", "NodeTerms", "RemoteAgent", "RemoteRun"]

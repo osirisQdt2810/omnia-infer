@@ -12,7 +12,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.models.installed import InstalledModels
 from omnia_infer.coordinator.models.pool_factory import PendingRegistration
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import BadRequest, NotConfigured
 from omnia_infer.core.failures import (
     ModelNotInstalled,

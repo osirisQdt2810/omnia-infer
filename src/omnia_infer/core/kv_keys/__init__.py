@@ -12,8 +12,8 @@ D43), in omnia-infer's own Python or in the ``omnia-infer-kv`` Rust wheel.
 Callers depend on ``KvKeys`` only, through ``KvKeysSelector.selected()``.
 """
 
+from omnia_infer.core.kv_keys.base import EngineKeyerCore, KvIndexCore, KvKeys
 from omnia_infer.core.kv_keys.chain import KeyChain, PackedKeys
-from omnia_infer.core.kv_keys.contract import EngineKeyerCore, KvIndexCore, KvKeys
 from omnia_infer.core.kv_keys.pure import (
     PythonEngineKeyer,
     PythonIndex,

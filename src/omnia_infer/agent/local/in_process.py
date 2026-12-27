@@ -33,7 +33,6 @@ from typing import (
 import httpx
 
 from omnia_infer.agent.kv.relay import KvRelay
-from omnia_infer.core.contracts.agent.gauges import EngineLoad
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -43,6 +42,7 @@ from omnia_infer.core.contracts.agent.messages import (
     SliceReport,
 )
 from omnia_infer.core.contracts.agent.supervising import ReplicaProcess, SupervisingAgent
+from omnia_infer.core.contracts.engine.gauges import EngineLoad
 from omnia_infer.core.devices import HiddenApps
 
 if TYPE_CHECKING:

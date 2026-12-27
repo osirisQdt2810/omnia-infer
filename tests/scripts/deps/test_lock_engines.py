@@ -88,7 +88,7 @@ def test_lock_one_writes_the_row_under_its_package_path(monkeypatch, tmp_path):
 
     dest = lock_engines.lock_one(_row(roots=("av", "ctranslate2>=4.7,<5")), tmp_path)
 
-    assert dest == tmp_path / "engines/stt/faster_whisper/locks/linux-x86_64-cpu.txt"
+    assert dest == tmp_path / "engines/stt/backends/faster_whisper/locks/linux-x86_64-cpu.txt"
     assert captured["input"] == "av\nctranslate2>=4.7,<5\n"
 
 

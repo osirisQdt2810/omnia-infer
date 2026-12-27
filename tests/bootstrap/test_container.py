@@ -107,7 +107,7 @@ def test_refresh_environment_points_an_older_env_at_this_versions_worker_package
     """An env prepared by 0.6.x keeps a ``.pth`` naming 0.6.x's worker package, where the worker
     modules have other paths: every model already prepared would fail to start after an upgrade
     unless serve re-points it first."""
-    from omnia_infer.core.contracts.agent.launch import EngineEnv
+    from omnia_infer.core.contracts.engine.launch import EngineEnv
 
     container = Container(tmp_path)
     env = EngineEnv(container.home.engine_dir("faster_whisper") / "env", container.home.model_cache)

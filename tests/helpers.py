@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.core.devices import Device, DeviceProbe
-from omnia_infer.core.devices.machine import CpuLoad
+from omnia_infer.core.devices.machine.cpu_load import CpuLoad
 from omnia_infer.core.home import ModelSpec
 from scripts.deps import lock_engines
 
@@ -290,6 +290,6 @@ def use_kv(implementation: str, monkeypatch):
 def kv_index(implementation: str, monkeypatch, clock, **bounds):
     """A pool's KV block index on ``implementation`` over ``clock``, its bounds lowered by
     ``bounds`` (``capacity``, ``speculative_capacity``, ``speculative_seconds``)."""
-    from omnia_infer.router.kv_index import KvBlockIndex
+    from omnia_infer.router.memory.kv_index import KvBlockIndex
 
     return KvBlockIndex(clock, keys=use_kv(implementation, monkeypatch), **bounds)

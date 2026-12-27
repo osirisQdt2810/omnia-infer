@@ -17,10 +17,10 @@ def test_an_engine_implies_its_module_its_tests_and_its_models(manifest, codebas
     assert impact.entries == ("binary:llamacpp-macos-arm64",)
     assert impact.engines == ("llamacpp",)
     assert impact.models == ("qwen3-4b",)
-    assert impact.modules == ("omnia_infer.engines.pins",
-                              "omnia_infer.engines.text.llamacpp.engine")
-    assert impact.tests == ("tests/engines/text/llamacpp/test_engine.py",
-                            "tests/engines/text/llamacpp/test_engine_args.py",
+    assert impact.modules == ("omnia_infer.engines.builds.pins",
+                              "omnia_infer.engines.text.backends.llamacpp.engine")
+    assert impact.tests == ("tests/engines/text/backends/llamacpp/test_engine.py",
+                            "tests/engines/text/backends/llamacpp/test_engine_args.py",
                             "tests/library/catalog")
     assert impact.full_suite is False
 
@@ -29,7 +29,7 @@ def test_a_lock_implies_its_engine(manifest, codebase):
     impact = ImpactGraph(manifest, codebase).of("mlx-lm")
 
     assert impact.engines == ("mlx",)
-    assert impact.tests == ("tests/engines/text/mlx/test_engine.py",)
+    assert impact.tests == ("tests/engines/text/backends/mlx/test_engine.py",)
     assert impact.models == ()
 
 
@@ -65,7 +65,7 @@ def test_one_name_may_stand_for_several_entries(manifest, codebase):
 
     assert impact.entries == ("weights:kokoro-82m/model", "weights:kokoro-82m/voices")
     assert impact.models == ("kokoro-82m",)
-    assert "omnia_infer.engines.tts.kokoro.worker.pins" in impact.modules
+    assert "omnia_infer.engines.tts.backends.kokoro.worker.pins" in impact.modules
 
 
 def test_an_unknown_name_is_a_key_error(manifest, codebase):
@@ -78,7 +78,7 @@ def test_a_manifest_only_change_is_scoped_to_what_changed(manifest, codebase):
 
     impact = ImpactGraph(after, codebase).changed(
         manifest, after, ["deploy/deps/manifest.toml",
-                          "src/omnia_infer/engines/pins.py"])
+                          "src/omnia_infer/engines/builds/pins.py"])
 
     assert impact.entries == ("binary:llamacpp-macos-arm64",)
     assert impact.full_suite is False
@@ -91,7 +91,7 @@ def test_a_regenerated_lock_is_still_manifest_only(manifest, codebase):
 
     impact = ImpactGraph(after, codebase).changed(
         manifest, after, ["deploy/deps/manifest.toml",
-                          "src/omnia_infer/engines/text/mlx/locks/macos-arm64-metal.txt"])
+                          "src/omnia_infer/engines/text/backends/mlx/locks/macos-arm64-metal.txt"])
 
     assert impact.entries == ("lock:mlx/macos-arm64-metal",)
     assert impact.full_suite is False
@@ -133,7 +133,7 @@ def test_pytest_paths_keep_one_copy_each():
 
 
 def test_the_codebase_resolves_modules_tests_and_jobs(codebase):
-    assert codebase.module_file("omnia_infer.engines.text.mlx.engine") is not None
+    assert codebase.module_file("omnia_infer.engines.text.backends.mlx.engine") is not None
     assert codebase.module_file("omnia_infer.nothing") is None
     assert codebase.tests_of("omnia_infer") == ()
     assert codebase.ci_jobs() == frozenset({"test", "locks", "kernels"})

@@ -90,7 +90,7 @@ class Replay:
         keys a worker's prompt with the synthetic byte-level tokenizer, in process."""
         pytest.importorskip("tokenizers")
         pytest.importorskip("jinja2")
-        from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+        from omnia_infer.core.contracts.engine.launch import WorkerLaunch
         from omnia_infer.core.contracts.kv.source import EngineKvEvents
         from omnia_infer.router.prompts import (
             EngineTokenizer,

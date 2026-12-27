@@ -15,11 +15,11 @@ import pytest
 
 from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.coordinator.replicas.replica import Worker
-from omnia_infer.core.contracts.agent.gauges import EngineGauges, EngineLoad
-from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel, WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import LoadOrder, ReplicaState
+from omnia_infer.core.contracts.engine.gauges import EngineGauges, EngineLoad
+from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel, WorkerLaunch
 from omnia_infer.core.devices import Device, Eligibility, EligibilityCode
-from omnia_infer.engines.text.vllm.engine import VllmEngine
+from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from tests.fakes.engine import FakeEngine
 from tests.fakes.engine_server import FakeEngineServer
 from tests.helpers import FakeWorkers, fake_probe, free_port, gpu, until

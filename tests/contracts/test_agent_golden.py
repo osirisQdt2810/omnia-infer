@@ -15,8 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.contracts.agent.gauges import EngineGauges, EngineLoad
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -43,6 +41,8 @@ from omnia_infer.core.contracts.agent.protocol import (
     Snapshot,
     UnloadCommand,
 )
+from omnia_infer.core.contracts.engine.gauges import EngineGauges, EngineLoad
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from omnia_infer.core.contracts.wire import WireError
 from omnia_infer.core.devices import Device, Eligibility, EligibilityCode

@@ -19,7 +19,7 @@ import httpx
 import trustme
 
 import omnia_infer
-from omnia_infer.bootstrap.commands.node.agent import AgentCommand
+from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand
 from omnia_infer.bootstrap.listener import SideListener
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.agents import (
@@ -33,13 +33,13 @@ from omnia_infer.coordinator.agents.listener.app import AgentApp
 from omnia_infer.coordinator.agents.listener.control import AgentControl, NodeTokens
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.agent.launch import EngineEnv, HostPaths, ServedModel
 from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE, SECRET_ENV
+from omnia_infer.core.contracts.engine.launch import EngineEnv, HostPaths, ServedModel
 from omnia_infer.core.devices import MachineProbe
-from omnia_infer.core.devices.machine import Environment
+from omnia_infer.core.devices.compatibility.environment import Environment
 from omnia_infer.core.home import HomeLayout
 from omnia_infer.core.home.tokens import TokenStore
-from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.core.process.base import ProcessTree
 from omnia_infer.library.install.state import InstallRecord, ModelLibrary
 from tests.fakes.engine import FakeEngine
 from tests.fakes.fault_proxy import FaultProxy

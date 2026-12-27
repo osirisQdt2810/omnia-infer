@@ -26,9 +26,9 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Protocol
 
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
-from omnia_infer.core.contracts.agent.launch import InsufficientMemory
-from omnia_infer.core.contracts.gateway.fairness import Flow
-from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
+from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout, QueueFull
+from omnia_infer.core.contracts.engine.launch import InsufficientMemory
 from omnia_infer.core.contracts.quota.source import ModelNotAllowed, OverQuota
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.devices import DevicesInUse
@@ -48,8 +48,8 @@ from omnia_infer.gateway.quota.usage import Usage, UsageTap
 from omnia_infer.router.saturation import Saturated
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.gateway.directory import ModelDirectory
-    from omnia_infer.core.contracts.gateway.metering import RequestMeter
+    from omnia_infer.core.contracts.admission.directory import ModelDirectory
+    from omnia_infer.core.contracts.admission.metering import RequestMeter
     from omnia_infer.core.errors import InferFailure
     from omnia_infer.gateway.metrics import GatewayMetrics
     from omnia_infer.gateway.quota.gate import QuotaGate

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable, Optional, Protocol
 
 import omnia_infer
-from omnia_infer.engines.requirements import engine_folder
+from omnia_infer.engines.builds.requirements import engine_folder
 from omnia_infer.library.install.fetch.pinned import FetchProgress, no_progress
 
 #: The package: each engine's locks are package data in its own folder.

@@ -96,7 +96,7 @@ async def test_unload_clears_the_drain_mark_and_ignores_an_unknown_id():
 def test_kv_runs_are_the_ready_replicas_whose_engine_publishes_kv_events():
     import dataclasses
 
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.contracts.kv.source import EngineKvEvents
 
     source = EngineKvEvents("tcp://127.0.0.1:41874", "vllm", "", "/tokenize")

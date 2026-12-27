@@ -113,9 +113,9 @@ async def run(args: argparse.Namespace) -> dict:
     from omnia_infer.coordinator.metrics import ServingMetrics
     from omnia_infer.coordinator.replicas.replica import Worker
     from omnia_infer.coordinator.replicas.request_queue import RequestQueue
-    from omnia_infer.core.devices.probes.cpu import CpuProbe
+    from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
     from omnia_infer.core.telemetry import MetricRegistry
-    from omnia_infer.gateway.api.openai.chat import ChatRouter
+    from omnia_infer.gateway.api.openai.language.chat import ChatRouter
     from omnia_infer.gateway.api.telemetry import RouteLabel, TelemetryMiddleware
     from omnia_infer.gateway.metrics import GatewayMetrics
     from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver
@@ -161,7 +161,7 @@ async def run(args: argparse.Namespace) -> dict:
         tenancy, telemetry = {}, {}
         if args.tenants:
             from omnia_infer.coordinator.quota.ledger import QuotaLedger
-            from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+            from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
             from omnia_infer.gateway.quota.gate import QuotaGate
             from omnia_infer.gateway.quota.metrics import TenantMetrics
 
@@ -245,7 +245,7 @@ def _inference(service, manager, resolver, installed, gateway, tenancy: dict):
 def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
     """0.17: each replica's launch says where its engine publishes KV events and tokenises;
     every tokenize call of the pool is timed into ``tokenize``."""
-    from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.contracts.kv.source import EngineKvEvents
     from omnia_infer.core.devices import Device
     from omnia_infer.router.prompts.engine import EngineTokenizer

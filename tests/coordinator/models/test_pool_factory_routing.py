@@ -52,7 +52,7 @@ def test_its_own_table_is_laid_over_routing(tmp_path):
 
 
 def test_a_hand_pool_of_two_gets_one_too(tmp_path):
-    from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+    from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
     _write(tmp_path, '[replicas."m"]\nmax = 2\n[routing."m"]\npicker = "round_robin"\n')
     hand = HandModelSpec(id="m", kind="text", engine="vllm", required_mib=1000,
@@ -77,7 +77,7 @@ def test_serve_checks_it_before_it_starts(tmp_path):
 
 
 def test_fair_queues_reach_every_pool_catalog_or_hand(tmp_path):
-    from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+    from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
     _write(tmp_path, "")
     factory = _factory(tmp_path, _env("cuda"))

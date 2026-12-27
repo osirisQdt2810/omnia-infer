@@ -17,10 +17,10 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
-from omnia_infer.core.contracts.agent.launch import EngineEnv, InsufficientMemory
-from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
-from omnia_infer.core.devices.probe import Device
-from omnia_infer.engines.text.llamacpp.engine import LlamaCppEngine
+from omnia_infer.core.contracts.engine.launch import EngineEnv, InsufficientMemory
+from omnia_infer.core.devices.base import Device
+from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
+from omnia_infer.engines.text.backends.llamacpp.engine import LlamaCppEngine
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import BackendResolver, ModelOffer
 from omnia_infer.library.install.engine import EngineInstaller
@@ -244,7 +244,7 @@ class TestVllm:
         factory.build(spec, Mode.GPU, variant).pool._launch_factory(9000, device)  # 1.5 > 1
 
     def test_a_models_own_margin_wins_over_the_engines(self, tmp_path):
-        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+        from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
         _home(tmp_path).config_file.write_text("[engines.vllm]\nmemory_margin_gib = 9\n",
                                                encoding="utf-8")
@@ -309,7 +309,7 @@ class TestAdmission:
         assert self._pool(tmp_path, config).max_replicas == 2
 
     def test_a_hand_pool_reads_it_too(self, tmp_path):
-        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+        from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
         _home(tmp_path).config_file.parent.mkdir(parents=True, exist_ok=True)
         _home(tmp_path).config_file.write_text('[replicas."m"]\nmax = 3\n', encoding="utf-8")
@@ -318,7 +318,7 @@ class TestAdmission:
         assert _factory(tmp_path, _env("cuda")).build_hand(hand).pool.max_replicas == 3
 
     def test_a_hand_vllm_pool_admits_256(self, tmp_path):
-        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+        from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
         hand = HandModelSpec(id="m", kind="text", engine="vllm", required_mib=1000,
                              options={"model": "repo/m"})
@@ -333,7 +333,7 @@ class TestBuildHand:
     interpreter."""
 
     def _hand_spec(self, **options):
-        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+        from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
         return HandModelSpec(id="my-vllm-model", kind="text", engine="vllm",
                              options={"model": "Qwen/Qwen2.5-14B-Instruct-AWQ", **options})
@@ -436,14 +436,14 @@ class TestContextTokens:
         assert self._context(tmp_path, spec_id, Mode.CPU) == 0
 
     def test_a_hand_models_context_is_its_own_option(self, tmp_path):
-        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+        from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
         hand = HandModelSpec(id="m", kind="text", engine="vllm",
                              options={"model": "repo/m", "max_model_len": 32768})
         assert _factory(tmp_path, _env("cuda")).hand_context_tokens(hand) == 32768
 
     def test_options_a_launch_would_refuse_hold_zero(self, tmp_path):
-        from omnia_infer.core.home.hand_models import ModelSpec as HandModelSpec
+        from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
         hand = HandModelSpec(id="m", kind="text", engine="vllm", options={"no_such": 1})
         assert _factory(tmp_path, _env("cuda")).hand_context_tokens(hand) == 0

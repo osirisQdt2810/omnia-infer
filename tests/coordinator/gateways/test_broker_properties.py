@@ -17,14 +17,14 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.gateway.fairness import Flow
+from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.refusals import Displaced, QueueFull
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
     Admitted,
     FlowTerms,
     Outcome,
 )
-from omnia_infer.core.contracts.gateway.refusals import Displaced, QueueFull
 from omnia_infer.core.home.tables import RoutingSettings
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu

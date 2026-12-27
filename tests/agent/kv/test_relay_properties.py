@@ -16,7 +16,7 @@ import pytest
 from omnia_infer.agent.kv.batches import StoredBlocks
 from omnia_infer.agent.kv.relay import KvKeyer, KvRelay
 from omnia_infer.agent.kv.zmtp import ZmtpPublisher
-from omnia_infer.bootstrap.commands.node.fake_cache import FakePrefixCache
+from omnia_infer.bootstrap.commands.node.fake_engine.cache import FakePrefixCache
 from omnia_infer.coordinator.kv_feed import KvFeed
 from omnia_infer.core.contracts.kv.keys import BlockKeys
 from omnia_infer.core.contracts.kv.source import EngineKvEvents, KvRun

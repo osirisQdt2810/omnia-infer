@@ -34,21 +34,19 @@ from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 import omnia_infer
 from omnia_infer.agent.local.in_process import LocalAgent
-from omnia_infer.coordinator.admin import (
-    ControlService,
-    EngineService,
-    MachineService,
-    ModelLibraryService,
-    NodeService,
-    SettingsService,
-)
+from omnia_infer.coordinator.admin.control.service import ControlService
+from omnia_infer.coordinator.admin.engines.service import EngineService
 from omnia_infer.coordinator.admin.jobs import JobBoard
-from omnia_infer.coordinator.admin.library import (
+from omnia_infer.coordinator.admin.machine.service import MachineService
+from omnia_infer.coordinator.admin.models.service import (
     CatalogLookup,
     EngineInstallation,
+    ModelLibraryService,
     SpeedCalibration,
 )
-from omnia_infer.coordinator.admin.tenants import TenantService
+from omnia_infer.coordinator.admin.nodes.service import NodeService
+from omnia_infer.coordinator.admin.settings.service import SettingsService
+from omnia_infer.coordinator.admin.tenants.service import TenantService
 from omnia_infer.coordinator.metrics import (
     CalibrationMetrics,
     QuotaLeaseMetrics,
@@ -61,7 +59,7 @@ from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
 from omnia_infer.coordinator.quota.books import UsageBooks
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
 from omnia_infer.core.devices import DEVICE_PROBES, MachineProbe
-from omnia_infer.core.devices.machine import Environment
+from omnia_infer.core.devices.compatibility.environment import Environment
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import (
     DevicesStore,
@@ -74,8 +72,8 @@ from omnia_infer.core.home import (
 from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.core.home.tokens import TokenStore
 from omnia_infer.core.telemetry import MetricRegistry
+from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
 from omnia_infer.gateway.api.policy import Lockout
-from omnia_infer.gateway.api.sound_alikes.table import SoundAlikeTable
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.gateway.quota.gate import QuotaGate
@@ -384,7 +382,7 @@ class Container:
         ``per-gpu`` the fleet that runs an agent per GPU and one for the CPU and the control
         service that hears them, sharing this run's secret; with ``[nodes]`` the nodes' side
         (:meth:`_nodes`). The factory of the ``RemoteAgent`` the model manager coordinates."""
-        from omnia_infer.bootstrap.commands.node.agent import AgentCommand
+        from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand
         from omnia_infer.coordinator.agents import (
             AgentDirectory,
             AgentFleet,
@@ -451,7 +449,7 @@ class Container:
         """``[nodes]``: the nodes' token store and the routes to their proxies; the directory's
         arguments for them."""
         from omnia_infer.coordinator.agents import NodeRoutes, NodeTerms
-        from omnia_infer.core.contracts.agent.launch import HostPaths
+        from omnia_infer.core.contracts.engine.launch import HostPaths
 
         if self.home.root.resolve() == self.home.model_cache.resolve():
             raise ConfigError("[nodes] needs a weights folder apart from the home itself: "

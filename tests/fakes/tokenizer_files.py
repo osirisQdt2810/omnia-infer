@@ -87,7 +87,7 @@ def slow_entry(job):
     import time
 
     from omnia_infer.core.contracts.kv.keys import BlockKeys
-    from omnia_infer.router.prompts.local import TokenizeResult
+    from omnia_infer.router.prompts.lanes.local import TokenizeResult
 
     time.sleep(job.inline_chars / 1000)
     return TokenizeResult("ok", BlockKeys.packed("m", 1, [1]), 16, detail=str(os.getpid()))
@@ -108,11 +108,11 @@ class InlineLanes:
         pass
 
     async def submit(self, job, lane_key):
-        from omnia_infer.router.prompts.local import encode
+        from omnia_infer.router.prompts.lanes.local import encode
 
         return encode(job)
 
     def populate(self, job, lane_key) -> None:
-        from omnia_infer.router.prompts.local import encode
+        from omnia_infer.router.prompts.lanes.local import encode
 
         encode(job)

@@ -11,7 +11,7 @@ from __future__ import annotations
 import signal
 
 from omnia_infer.bootstrap.container import Container
-from omnia_infer.bootstrap.shapes.multi.supervisor import MultiProcessGateway
+from omnia_infer.bootstrap.shapes.multi.gateway import MultiProcessGateway
 from omnia_infer.gateway.workers.handoff import SharedListener
 
 

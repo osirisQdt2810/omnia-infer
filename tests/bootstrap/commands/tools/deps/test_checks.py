@@ -12,7 +12,7 @@ from omnia_infer.bootstrap.commands.tools.deps.manifest import Manifest, Manifes
 from omnia_infer.bootstrap.commands.tools.deps.render import PinsRenderer
 from tests.bootstrap.commands.tools.deps.conftest import LOCK_TEXT, manifest_text
 
-_LOCK = "src/omnia_infer/engines/text/mlx/locks/macos-arm64-metal.txt"
+_LOCK = "src/omnia_infer/engines/text/backends/mlx/locks/macos-arm64-metal.txt"
 
 
 def _findings(repo, codebase, text=None):
@@ -106,11 +106,11 @@ def test_a_hand_written_lock_is_checked_by_its_sha256_only(repo, codebase):
 
 
 def test_a_lock_file_without_a_row_is_reported(repo, codebase):
-    orphan = repo / "src/omnia_infer/engines/tts/piper/locks/linux-x86_64-cpu.txt"
+    orphan = repo / "src/omnia_infer/engines/tts/backends/piper/locks/linux-x86_64-cpu.txt"
     orphan.parent.mkdir(parents=True)
     orphan.write_text("")
 
-    assert _findings(repo, codebase) == [("engines/tts/piper/locks/linux-x86_64-cpu.txt",
+    assert _findings(repo, codebase) == [("engines/tts/backends/piper/locks/linux-x86_64-cpu.txt",
                                           "a lock file no [[lock]] row describes")]
 
 

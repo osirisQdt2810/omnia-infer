@@ -24,11 +24,6 @@ from omnia_infer.core.contracts.routing.source import (
     RecordedRouteTableSource,
     RouteTableSource,
 )
-from omnia_infer.router.affinity import (
-    AffinityMemory,
-    PrefixIndex,
-    SessionTable,
-)
 from omnia_infer.router.base import (
     FILTERS,
     NEUTRAL,
@@ -44,7 +39,12 @@ from omnia_infer.router.base import (
     register_scorer,
 )
 from omnia_infer.router.chooser import ReplicaCount, RouteChooser
-from omnia_infer.router.kv_index import KvBlockIndex, ReplicaBlocks
+from omnia_infer.router.memory.affinity import (
+    AffinityMemory,
+    PrefixIndex,
+    SessionTable,
+)
+from omnia_infer.router.memory.kv_index import KvBlockIndex, ReplicaBlocks
 from omnia_infer.router.request import SESSION_HEADER, RouteRequest
 from omnia_infer.router.router import Router
 from omnia_infer.router.saturation import Saturated, SaturationDetector

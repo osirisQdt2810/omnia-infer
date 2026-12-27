@@ -11,7 +11,7 @@ from omnia_infer.client.schemas.openai.models import ModelList, ModelObject
 from omnia_infer.core.errors import NotFound
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.gateway.directory import ModelDirectory
+    from omnia_infer.core.contracts.admission.directory import ModelDirectory
 
 
 class ModelsRouter:

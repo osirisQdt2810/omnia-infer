@@ -11,7 +11,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.placement.placement import EngineBusy
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.gateway.refusals import LoadTimeout, QueueFull
+from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.core.errors import BadRequest
@@ -134,8 +134,8 @@ class TestTheGpuRefusals:
         """Placement picks the device (it has the model's own need free), vLLM's launch refuses
         it (not with the headroom on top), and the client gets ``gpu_unavailable``
         (``insufficient_memory``) — no process is ever started."""
-        from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel
-        from omnia_infer.engines.text.vllm.engine import VllmEngine
+        from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
+        from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 
         probe = fake_probe([gpu(0, used=24564 - 15500, total=24564)])
         manager = local_manager({"nvidia": probe}, exclusive=True)
@@ -185,7 +185,7 @@ class TestTheGpuRefusals:
 def _foreign_probe():
     """An NVIDIA probe whose every card holds a compute process of another user's."""
     from omnia_infer.core.devices import ProcessOwners
-    from omnia_infer.core.devices.probes.nvidia import NvidiaProbe
+    from omnia_infer.core.devices.probes.nvidia.probe import NvidiaProbe
 
     class NobodyIsUs(ProcessOwners):
         def ours(self, pid):

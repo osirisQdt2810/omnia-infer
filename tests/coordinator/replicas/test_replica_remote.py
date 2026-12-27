@@ -13,7 +13,6 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.agents import AgentSession
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.replicas.replica import Worker, WorkerStartFailed
-from omnia_infer.core.contracts.agent.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.core.contracts.agent.node import AgentLost, ReplicaStartFailed
 from omnia_infer.core.contracts.agent.protocol import (
     AgentEvent,
@@ -22,6 +21,7 @@ from omnia_infer.core.contracts.agent.protocol import (
     Registration,
     Report,
 )
+from omnia_infer.core.contracts.engine.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.core.telemetry import MetricRegistry
 from tests.helpers import gpu, until
 

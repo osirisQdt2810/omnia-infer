@@ -65,7 +65,7 @@ class TestFromSettings:
             Router.from_settings(settings, model="m")
 
     def test_a_key_error_inside_a_plugin_is_not_an_unknown_name(self, monkeypatch):
-        from omnia_infer.router.pickers.max_score import MaxScorePicker
+        from omnia_infer.router.pickers.max_score.picker import MaxScorePicker
 
         def broken(self):
             raise KeyError("inside")

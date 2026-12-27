@@ -160,7 +160,7 @@ class TestLease:
     @staticmethod
     def _serving():
         from omnia_infer.coordinator.quota.ledger import QuotaLedger
-        from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
+        from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 
         control = _control()
         control.serve_quota(QuotaLedger(TenancySettings(TenantPolicy(requests_per_minute=100)),

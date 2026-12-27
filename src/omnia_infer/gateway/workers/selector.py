@@ -21,12 +21,12 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer import envs
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.gateway.workers.base import COMMAND_ENV, GatewayWorker
 from omnia_infer.gateway.workers.go import GoGatewayWorker
 from omnia_infer.gateway.workers.python import (
     CommandGatewayWorker,
     PythonGatewayWorker,
 )
-from omnia_infer.gateway.workers.worker import COMMAND_ENV, GatewayWorker
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import GatewaySettings, HomeLayout

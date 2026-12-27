@@ -7,7 +7,7 @@ import os
 import sys
 import threading
 
-from omnia_infer.engines.embeddings.sentence_onnx.worker.sentence import (
+from omnia_infer.engines.embeddings.backends.sentence_onnx.worker.sentence import (
     RequestError,
     SentenceWorker,
 )

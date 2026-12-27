@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, ClassVar, Mapping, Optional, Sequence
 
 from omnia_infer.core.contracts.agent.protocol import SECRET_ENV
-from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.core.process.base import ProcessTree
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.agents.directory import AgentDirectory

@@ -22,8 +22,6 @@ import ipaddress
 import urllib.parse
 from typing import ClassVar, Optional
 
-from omnia_infer.core.contracts.agent.gauges import EngineGauges, EngineLoad
-from omnia_infer.core.contracts.agent.launch import WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -32,9 +30,11 @@ from omnia_infer.core.contracts.agent.messages import (
     ReplicaState,
     SliceReport,
 )
+from omnia_infer.core.contracts.engine.gauges import EngineGauges, EngineLoad
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from omnia_infer.core.contracts.wire import ProtoJson, WireSchema
-from omnia_infer.core.devices.probe import Device, Eligibility, EligibilityCode
+from omnia_infer.core.devices.base import Device, Eligibility, EligibilityCode
 
 #: The run's secret, given to an agent process in its environment (never in its argv, which
 #: ``ps`` shows); the agent reads it and removes it, so no engine inherits it.

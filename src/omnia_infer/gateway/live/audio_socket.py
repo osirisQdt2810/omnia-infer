@@ -27,7 +27,7 @@ from omnia_infer.core.errors import BadRequest, InferFailure
 if TYPE_CHECKING:
     from fastapi import WebSocket
 
-    from omnia_infer.gateway.live.worker_stream import WorkerStream
+    from omnia_infer.gateway.live.base import WorkerStream
 
 _LOG = logging.getLogger(__name__)
 

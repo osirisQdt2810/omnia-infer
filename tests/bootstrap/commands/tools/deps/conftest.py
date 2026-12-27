@@ -192,17 +192,17 @@ sha256 = "{sha('1')}"
 """
 
 
-ENGINES = {"mlx": "omnia_infer.engines.text.mlx.engine",
-           "llamacpp": "omnia_infer.engines.text.llamacpp.engine"}
+ENGINES = {"mlx": "omnia_infer.engines.text.backends.mlx.engine",
+           "llamacpp": "omnia_infer.engines.text.backends.llamacpp.engine"}
 MODELS = {"kokoro-82m": ("kokoro",), "piper-x": ("piper",),
           "qwen3-4b": ("llamacpp", "vllm")}
 #: Files the references above resolve to.
 FILES = ("src/omnia_infer/library/install/env/python_builds.py",
-         "src/omnia_infer/engines/text/mlx/engine.py",
-         "src/omnia_infer/engines/text/llamacpp/engine.py",
-         "tests/engines/text/mlx/test_engine.py",
-         "tests/engines/text/llamacpp/test_engine.py",
-         "tests/engines/text/llamacpp/test_engine_args.py",
+         "src/omnia_infer/engines/text/backends/mlx/engine.py",
+         "src/omnia_infer/engines/text/backends/llamacpp/engine.py",
+         "tests/engines/text/backends/mlx/test_engine.py",
+         "tests/engines/text/backends/llamacpp/test_engine.py",
+         "tests/engines/text/backends/llamacpp/test_engine_args.py",
          "tests/library/install/env/test_python_builds.py",
          "tests/library/catalog/test_catalog_golden.py",
          "kernels/pyproject.toml", "extensions/mlx/pyproject.toml")
@@ -221,7 +221,7 @@ def repo(tmp_path: Path) -> Path:
     manifest_path = tmp_path / Manifest.DEFAULT_PATH
     manifest_path.parent.mkdir(parents=True)
     manifest_path.write_text(manifest_text())
-    lock = tmp_path / "src/omnia_infer/engines/text/mlx/locks/macos-arm64-metal.txt"
+    lock = tmp_path / "src/omnia_infer/engines/text/backends/mlx/locks/macos-arm64-metal.txt"
     lock.parent.mkdir(parents=True)
     lock.write_bytes(LOCK_TEXT.encode())
     for rel, text in PinsRenderer().render(Manifest.read(manifest_path)).items():

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, ClassVar, Optional
 from omnia_infer.core.contracts.wire import ProtoJson, WireSchema
 
 if TYPE_CHECKING:
-    from omnia_infer.core.home.tenants import TenantPolicy
+    from omnia_infer.core.home.tables.tenants import TenantPolicy
 
 
 class Priority(str, enum.Enum):

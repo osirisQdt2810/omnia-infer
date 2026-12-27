@@ -10,8 +10,8 @@ import types
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.engines.stt.mlx_whisper.worker.backend import MlxRecogniser
-from omnia_infer.engines.stt.worker.recogniser import Recognition
+from omnia_infer.engines.stt.backends.mlx_whisper.worker.recogniser import MlxRecogniser
+from omnia_infer.engines.stt.worker.base import Recognition
 from omnia_infer.engines.stt.worker.transcription import SAMPLE_RATE, SpeechWorker
 
 SECONDS = 4

@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 import omnia_infer
-from omnia_infer.bootstrap.commands.node.agent import AgentCommand
+from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand
 from omnia_infer.bootstrap.listener import SideListener
 from omnia_infer.coordinator.agents import (
     AgentDirectory,
@@ -32,7 +32,6 @@ from omnia_infer.coordinator.agents import (
 )
 from omnia_infer.coordinator.agents.listener.app import AgentApp
 from omnia_infer.coordinator.agents.listener.control import AgentControl, NodeTokens
-from omnia_infer.core.contracts.agent.launch import HostPaths, WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.protocol import (
     AGENT_WIRE,
@@ -40,10 +39,11 @@ from omnia_infer.core.contracts.agent.protocol import (
     SECRET_ENV,
     UNSENT_HEADER,
 )
+from omnia_infer.core.contracts.engine.launch import HostPaths, WorkerLaunch
 from omnia_infer.core.home import HomeLayout
 from omnia_infer.core.home.tokens import TokenStore
+from omnia_infer.core.process.base import ProcessTree
 from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.core.process.tree import ProcessTree
 from tests.fakes.nodes import Certificates
 from tests.helpers import free_port, gpu, until
 
@@ -58,7 +58,7 @@ class Coordinator:
     def __init__(self, folder: Path) -> None:
         from omnia_infer.core.devices import MachineProbe
         from omnia_infer.core.devices import probes as _probes  # noqa: F401 - as Container does
-        from omnia_infer.core.devices.machine import Environment
+        from omnia_infer.core.devices.compatibility.environment import Environment
 
         self.certs = Certificates(folder / "certs")
         self.home = HomeLayout(folder / "gateway")

@@ -11,7 +11,7 @@ import numpy
 import pytest
 
 from omnia_infer.engines.ocr.worker.layout.geometry import Box
-from omnia_infer.engines.ocr.worker.readers.ppocr.backend import RapidOcrReader
+from omnia_infer.engines.ocr.worker.readers.ppocr.reader import RapidOcrReader
 
 
 class _Image:

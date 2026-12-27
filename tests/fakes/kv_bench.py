@@ -58,7 +58,7 @@ def _per_call(step: Callable[[], object], calls: int) -> float:
 def _route_us(blocks: int, calls: int) -> float:
     """One precise route's KV work, in µs: the keys read, two ``run`` and one ``speculate``."""
     from omnia_infer.core.contracts.kv.keys import BlockKeys
-    from omnia_infer.router.kv_index import KvBlockIndex
+    from omnia_infer.router.memory.kv_index import KvBlockIndex
 
     rng = random.Random("route")
     tokens = array.array("I", (rng.randrange(150_000) for _ in range(blocks * 16)))
@@ -92,7 +92,7 @@ def _ingest(blocks: int) -> float:
     from omnia_infer.agent.kv.batches import StoredBlocks
     from omnia_infer.agent.kv.relay import KvKeyer
     from omnia_infer.core.contracts.kv.keys import BlockKeys
-    from omnia_infer.router.kv_index import KvBlockIndex
+    from omnia_infer.router.memory.kv_index import KvBlockIndex
 
     keyer, index = KvKeyer("m"), KvBlockIndex()
     index.reset("r/1", 16)

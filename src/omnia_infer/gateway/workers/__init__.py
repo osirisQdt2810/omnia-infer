@@ -14,13 +14,13 @@ executables that keep it. A multi-process gateway depends only on ``GatewayWorke
     handoff.py   Lets all of them listen on the same public port.
 """
 
+from omnia_infer.gateway.workers.base import GatewayWorker
 from omnia_infer.gateway.workers.go import GoGatewayWorker
 from omnia_infer.gateway.workers.python import (
     CommandGatewayWorker,
     PythonGatewayWorker,
 )
 from omnia_infer.gateway.workers.selector import GatewayWorkerSelector
-from omnia_infer.gateway.workers.worker import GatewayWorker
 
 __all__ = ["CommandGatewayWorker", "GatewayWorker", "GatewayWorkerSelector", "GoGatewayWorker",
            "PythonGatewayWorker"]

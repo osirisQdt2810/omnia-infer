@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.worker.espeak import EspeakDataPath
+from omnia_infer.engines.worker.assets.espeak import EspeakDataPath
 
 
 def long_data_dir(tmp_path: Path) -> Path:

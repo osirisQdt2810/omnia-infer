@@ -8,7 +8,7 @@ import pytest
 
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.bootstrap.runner import ServerRunner
-from omnia_infer.bootstrap.shapes.single.process import SingleProcessGateway
+from omnia_infer.bootstrap.shapes.single.gateway import SingleProcessGateway
 from omnia_infer.coordinator.agents.listener.app import ListenerSplit
 from omnia_infer.core.home import LOG_FORMAT_ENV
 from omnia_infer.core.telemetry import LogSetup

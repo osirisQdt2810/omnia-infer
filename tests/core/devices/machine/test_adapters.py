@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import omnia_infer.core.devices.machine.adapters as mod
-from omnia_infer.core.devices.machine import DisplayAdapters
+from omnia_infer.core.devices.machine.adapters import DisplayAdapters
 
 
 def test_names_are_matched_case_aside(monkeypatch):

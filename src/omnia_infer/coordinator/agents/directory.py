@@ -23,7 +23,7 @@ import secrets
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Mapping, Optional
 
-from omnia_infer.coordinator.agents.session import AgentSession
+from omnia_infer.coordinator.agents.sessions.session import AgentSession
 from omnia_infer.core.contracts.agent.protocol import (
     AgentPaths,
     Beat,
@@ -36,8 +36,8 @@ from omnia_infer.core.contracts.agent.protocol import (
 )
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.agents.dataplane import NodeRoutes
-    from omnia_infer.core.contracts.agent.launch import HostPaths
+    from omnia_infer.coordinator.agents.sessions.dataplane import NodeRoutes
+    from omnia_infer.core.contracts.engine.launch import HostPaths
     from omnia_infer.core.telemetry import MetricRegistry
 
 _LOG = logging.getLogger(__name__)

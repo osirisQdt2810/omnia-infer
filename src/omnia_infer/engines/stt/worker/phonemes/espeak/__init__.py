@@ -3,6 +3,6 @@
     library.py  EspeakPhonemizer: the user's espeak-ng library, loaded once
 """
 
-from omnia_infer.engines.stt.worker.phonemes.espeak.library import EspeakPhonemizer
+from omnia_infer.engines.stt.worker.phonemes.espeak.phonemizer import EspeakPhonemizer
 
 __all__ = ["EspeakPhonemizer"]

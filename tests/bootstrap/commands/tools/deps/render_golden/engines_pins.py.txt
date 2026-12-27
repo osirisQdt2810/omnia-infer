@@ -21,7 +21,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Mapping
 
-from omnia_infer.engines.requirements import (
+from omnia_infer.engines.builds.requirements import (
     BinaryRequirement,
     BundleMember,
     ExtensionRequirement,

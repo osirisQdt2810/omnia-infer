@@ -279,7 +279,7 @@ tree, that it reports a planted violation):
   contract, its registry and the modules its implementations share. Every implementation is a
   subpackage of its own, even a small one: its `__init__.py` exports the class, its private
   modules sit inside (`core/kv_keys/pure/`, `bootstrap/shapes/single/`,
-  `coordinator/admin/jobs/calibrate/`, `engines/stt/parakeet_mlx/worker/`). Where the depth and
+  `coordinator/admin/jobs/steps/calibrate/`, `engines/stt/parakeet_mlx/worker/`). Where the depth and
   size limits leave no room for that, the implementations sit in family packages beside the
   contract, one module each and no contract of their own
   (`server/bootstrap/commands/{admin,node,tools}/`, `inference/engines/text/`,
@@ -322,11 +322,11 @@ tree, that it reports a planted violation):
   process (`[gateway] workers = 1`) still admits and sends in it. The
   gateway's quota side (`inference/serving/quota/`) is pure like the router: wherever the
   statement sits, it imports only the stdlib, `core`, `client` and itself; and fair admission
-  (`core/contracts/gateway/fairness.py`) only the stdlib (L16).
+  (`core/contracts/admission/fairness.py`) only the stdlib (L16).
 - **Concurrency** (`test_concurrency.py`, C1). The API, the services, serving, the agents, the
   gateway's bootstrap (`server/bootstrap/gateway/`) and a gateway worker's root import no
   thread or process pool (`threading`, `concurrent`, `multiprocessing`), with one allow-listed
-  exception, named with its reason in the check: `router/prompts/pool.py`, the
+  exception, named with its reason in the check: `router/prompts/lanes/pool.py`, the
   tokenizer lanes (0.19): see [Concurrency](#concurrency).
 - **Workers** (`test_workers.py`). `workers/` runs inside an engine's own venv, which holds a
   copy of exactly `__init__.py`, `core/__init__.py`, `core/multipart_form.py`, `workers/` and
@@ -373,13 +373,13 @@ generated from it, and each lock is compiled from its row.
 | Table | One row is | Generated into |
 |---|---|---|
 | `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/kv-keys/rust-toolchain.toml` (`rust`) |
-| `[[python]]` | one python-build-standalone archive (minor version x target triple) | `engines/pins.py` |
+| `[[python]]` | one python-build-standalone archive (minor version x target triple) | `engines/builds/pins.py` |
 | `[[lock]]` | one engine x target's pip roots (a root may be a wheel's URL, `name @ https://...`, pinned in the lock by that URL), Python, index, `no_emit`, `overrides` (requirements that replace what the roots' metadata asks for: `uv pip compile --override`), `macos_target` (the oldest macOS its wheels may need, `MACOSX_DEPLOYMENT_TARGET`), `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `inference/engines/locks/<engine>/<os>-<arch>-<accelerator>.txt`, by `scripts/deps/lock_engines.py` |
-| `[[binary]]` | an upstream archive (`member`: the binary inside it) | `engines/pins.py` |
-| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions"); `install_into` names engines (`engine:mlx`) or one of omnia-infer's extras (`extra:kv`: a compiled wheel of ours on PyPI at its `url`, which the extra must admit) | `engines/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
-| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `engines/pins.py` (`ARTIFACTS`, `SOURCES`; the gateway worker's as `GATEWAY_WORKER`) |
-| `[[bundle]]` | one platform's release kit, `omnia-infer-<version>-<os>-<arch>.zip`: its `url`, `version` and `platform`, no sha256 (it holds the wheel the pins are generated into); an `[[artifact]]` or one of our `[[wheel]]`s ships in it when it names it in `bundle`, with its `path` inside (and then no `url`) | `engines/pins.py` (`BUNDLES`; each member as a `BundleMember`) |
-| `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `library/catalog/entries/weights.py` (Kokoro's two rows also `engines/tts/worker/pins.py`, MiniLM's `engines/embeddings/sentence_onnx/worker/pins.py`) |
+| `[[binary]]` | an upstream archive (`member`: the binary inside it) | `engines/builds/pins.py` |
+| `[[wheel]]` | an upstream wheel used as an archive (`origin = "upstream"`: cuBLAS), or one of ours (`origin = "ours"`, with `source`, `install_into`, `enabled` and `tested_with`: below, "Kernels and extensions"); `install_into` names engines (`engine:mlx`) or one of omnia-infer's extras (`extra:kv`: a compiled wheel of ours on PyPI at its `url`, which the extra must admit) | `engines/builds/pins.py` (ours as `EXTENSIONS`, by engine, enabled ones only); a `tested_with` also `<source>/src/<import package>/patch/tested.py` |
+| `[[artifact]]`, `[[source]]` | a binary we build; a source tarball fetched at build time | `engines/builds/pins.py` (`ARTIFACTS`, `SOURCES`; the gateway worker's as `GATEWAY_WORKER`) |
+| `[[bundle]]` | one platform's release kit, `omnia-infer-<version>-<os>-<arch>.zip`: its `url`, `version` and `platform`, no sha256 (it holds the wheel the pins are generated into); an `[[artifact]]` or one of our `[[wheel]]`s ships in it when it names it in `bundle`, with its `path` inside (and then no `url`) | `engines/builds/pins.py` (`BUNDLES`; each member as a `BundleMember`) |
+| `[[weights]]` | one catalog variant's files, `<model id>/<format>`: a Hugging Face `repo` at a `revision` (each file's `path`, written under `folder`), or a `url` per file | `library/catalog/entries/weights.py` (Kokoro's two rows also `engines/tts/worker/pins.py`, MiniLM's `engines/embeddings/backends/sentence_onnx/worker/pins.py`) |
 
 `used_by` names what a row reaches: `engine:<registry name>`, `model:<catalog id>`,
 `module:<dotted path>`, `test:<repository path>` or `ci:<workflow job>`. An engine implies its
@@ -524,7 +524,7 @@ The policy is architecture §6.13's; in short:
 C1 checks the first two where a check can: no thread or process pool is imported on the hot
 path, in the control loops, or in `bench` (a load generator). Workers (their own processes) and
 the metric registry's lock (for a value recorded from a thread) are outside it, and so is the
-one exception it names: `router/prompts/pool.py` (§6.13 rule 3, D31), which starts
+one exception it names: `router/prompts/lanes/pool.py` (§6.13 rule 3, D31), which starts
 the tokenizer lanes' processes (`multiprocessing`, imported at the first lane only).
 
 ## Contracts

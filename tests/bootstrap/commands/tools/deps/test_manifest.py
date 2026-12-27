@@ -38,7 +38,7 @@ def test_the_small_manifest_reads_every_kind():
         "artifact", "artifact", "bundle", "source", "weights", "weights", "weights", "weights"]
     lock = manifest.locks("mlx")[0]
     assert lock.id == "mlx/macos-arm64-metal"
-    assert lock.lock_path == "engines/text/mlx/locks/macos-arm64-metal.txt"
+    assert lock.lock_path == "engines/text/backends/mlx/locks/macos-arm64-metal.txt"
     assert lock.no_emit == ("torch",)
     assert manifest.entry("artifact:gateway-worker-1.1.0-darwin-arm64").version == "1.1.0"
     piper = manifest.entry("weights:piper-x/onnx")

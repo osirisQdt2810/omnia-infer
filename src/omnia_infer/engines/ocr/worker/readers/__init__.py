@@ -9,7 +9,7 @@ Importing the package registers every reader; each imports its runtime's package
 methods only, so any platform's env imports all of them.
 """
 
-from omnia_infer.engines.ocr.worker.readers.apple.backend import AppleVisionReader
+from omnia_infer.engines.ocr.worker.readers.apple.reader import AppleVisionReader
 from omnia_infer.engines.ocr.worker.readers.base import (
     CHOICES,
     READERS,
@@ -17,7 +17,7 @@ from omnia_infer.engines.ocr.worker.readers.base import (
     ReaderSelector,
     register_reader,
 )
-from omnia_infer.engines.ocr.worker.readers.ppocr.backend import RapidOcrReader
+from omnia_infer.engines.ocr.worker.readers.ppocr.reader import RapidOcrReader
 
 __all__ = ["CHOICES", "READERS", "AppleVisionReader", "RapidOcrReader", "Reader",
            "ReaderSelector", "register_reader"]

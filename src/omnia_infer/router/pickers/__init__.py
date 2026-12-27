@@ -4,7 +4,7 @@
     round_robin.py  RoundRobinPicker: each in turn, scores unused
 """
 
-from omnia_infer.router.pickers.max_score import MaxScorePicker
-from omnia_infer.router.pickers.round_robin import RoundRobinPicker
+from omnia_infer.router.pickers.max_score.picker import MaxScorePicker
+from omnia_infer.router.pickers.round_robin.picker import RoundRobinPicker
 
 __all__ = ["MaxScorePicker", "RoundRobinPicker"]

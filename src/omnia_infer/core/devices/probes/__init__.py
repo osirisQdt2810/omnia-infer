@@ -9,10 +9,10 @@
 Importing this package registers every probe; only ``detect()`` and the Container do.
 """
 
-from omnia_infer.core.devices.probes.apple import AppleSiliconProbe
-from omnia_infer.core.devices.probes.cpu import CpuProbe
-from omnia_infer.core.devices.probes.nvidia import NvidiaProbe
-from omnia_infer.core.devices.probes.rocm import RocmProbe
-from omnia_infer.core.devices.probes.vulkan import VulkanProbe
+from omnia_infer.core.devices.probes.apple.probe import AppleSiliconProbe
+from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
+from omnia_infer.core.devices.probes.nvidia.probe import NvidiaProbe
+from omnia_infer.core.devices.probes.rocm.probe import RocmProbe
+from omnia_infer.core.devices.probes.vulkan.probe import VulkanProbe
 
 __all__ = ["AppleSiliconProbe", "CpuProbe", "NvidiaProbe", "RocmProbe", "VulkanProbe"]

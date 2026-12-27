@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.gateway.workers.worker import COMMAND_ENV
+from omnia_infer.gateway.workers.base import COMMAND_ENV
 from tests.fakes.gateway_http import SCRIPT, VECTORS, HttpVectors
 
 pytestmark = pytest.mark.timeout(300)

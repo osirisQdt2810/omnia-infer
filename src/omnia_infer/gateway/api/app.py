@@ -10,16 +10,14 @@ from fastapi import Depends, FastAPI, Header
 from fastapi.params import Depends as DependsType
 
 from omnia_infer.client.schemas.values import MODE_HEADER
-from omnia_infer.gateway.api.openai import (
-    AudioRouter,
-    ChatRouter,
-    CompletionsRouter,
-    EmbeddingsRouter,
-    ImagesRouter,
-)
+from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.language.chat import ChatRouter
+from omnia_infer.gateway.api.openai.language.completions import CompletionsRouter
+from omnia_infer.gateway.api.openai.language.embeddings import EmbeddingsRouter
+from omnia_infer.gateway.api.openai.vision.images import ImagesRouter
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.api.sound_alikes.table import SoundAlikeTable
+    from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
     from omnia_infer.gateway.pipeline.inference import InferenceService, VoiceDirectory
 
 

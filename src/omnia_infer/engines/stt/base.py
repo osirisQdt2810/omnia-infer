@@ -11,7 +11,7 @@ from omnia_infer.engines.base import Engine
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel
+    from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 
 
 class SpeechToTextEngine(Engine):

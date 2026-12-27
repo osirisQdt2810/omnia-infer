@@ -30,7 +30,7 @@ from omnia_infer.library.install.fetch.pinned import (
 )
 
 if TYPE_CHECKING:
-    from omnia_infer.engines.requirements import BundleMember, PinnedBundle
+    from omnia_infer.engines.builds.requirements import BundleMember, PinnedBundle
 
 #: How much is read and hashed at a time.
 _CHUNK = 1024 * 1024

@@ -41,11 +41,11 @@ from omnia_infer.core.home.tables.document import CTX_SIZE_ENV
 from omnia_infer.engines.registry import ENGINES
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.admin.engines import EngineService
+    from omnia_infer.coordinator.admin.engines.service import EngineService
     from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
-    from omnia_infer.core.contracts.agent.launch import ServedModel
-    from omnia_infer.core.devices.machine import Environment
+    from omnia_infer.core.contracts.engine.launch import ServedModel
+    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.library.catalog import ModelCatalog
     from omnia_infer.library.catalog.models import ModelSpec, ModelVariant
@@ -371,7 +371,7 @@ class InstalledModels:
         except ModuleNotFoundError:  # pragma: no cover - depends on the interpreter
             import tomli as tomllib  # type: ignore[no-redef]
 
-        from omnia_infer.core.home.hand_models import SectionReader
+        from omnia_infer.core.home.tables.models.hand_written import SectionReader
 
         try:
             data = tomllib.loads(self.home.config_file.read_text(encoding="utf-8"))

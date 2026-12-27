@@ -45,7 +45,7 @@ def test_python_m_runs_the_command():
 def test_the_engine_locks_and_the_sound_alike_table_are_packaged():
     assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == [
     "engines/*/*/locks/*.txt", "gateway/api/sound_alikes/data/*.tsv.gz",
-    "gateway/api/sound_alikes/data/NOTICE.md"]
+    "gateway/api/openai/audio/sound_alikes/data/NOTICE.md"]
 
 
 @pytest.mark.parametrize("module", MODULES)

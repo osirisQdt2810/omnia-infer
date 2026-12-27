@@ -21,7 +21,7 @@ import time
 from typing import Any, Callable
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.engines.vad.worker.detector import DetectorState, VoiceDetector
+from omnia_infer.engines.vad.worker.base import DetectorState, VoiceDetector
 from omnia_infer.engines.vad.worker.resampler import Resampler
 from omnia_infer.engines.worker.server import RequestError
 

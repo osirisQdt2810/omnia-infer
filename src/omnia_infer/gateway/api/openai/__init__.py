@@ -9,13 +9,13 @@
     models.py       ModelsRouter        GET /v1/models, /v1/models/{id}
 """
 
-from omnia_infer.gateway.api.openai.audio import AudioRouter
-from omnia_infer.gateway.api.openai.chat import ChatRouter
-from omnia_infer.gateway.api.openai.completions import CompletionsRouter
-from omnia_infer.gateway.api.openai.embeddings import EmbeddingsRouter
-from omnia_infer.gateway.api.openai.images import ImagesRouter
+from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.language.chat import ChatRouter
+from omnia_infer.gateway.api.openai.language.completions import CompletionsRouter
+from omnia_infer.gateway.api.openai.language.embeddings import EmbeddingsRouter
 from omnia_infer.gateway.api.openai.models import ModelsRouter
-from omnia_infer.gateway.pipeline.stream_relay import StreamRelay
+from omnia_infer.gateway.api.openai.vision.images import ImagesRouter
+from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
 
 __all__ = ["AudioRouter", "ChatRouter", "CompletionsRouter", "EmbeddingsRouter", "ImagesRouter",
            "ModelsRouter", "StreamRelay"]

@@ -33,7 +33,7 @@ from omnia_infer.core.contracts.wire import UINT32_MAX
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
     from omnia_infer.coordinator.replicas.pool import WorkerPool
-    from omnia_infer.core.contracts.agent.gauges import EngineLoad
+    from omnia_infer.core.contracts.engine.gauges import EngineLoad
 
 
 class RouteEntry(Protocol):

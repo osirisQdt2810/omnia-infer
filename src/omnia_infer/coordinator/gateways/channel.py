@@ -56,7 +56,7 @@ from omnia_infer.core.telemetry.merge import Label, MetricFamilies, RetiredSums
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.gateways.broker import AdmissionBroker
-    from omnia_infer.core.contracts.gateway.directory import ModelDirectory
+    from omnia_infer.core.contracts.admission.directory import ModelDirectory
 
 _LOG = logging.getLogger(__name__)
 
