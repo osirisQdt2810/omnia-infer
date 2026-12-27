@@ -23,7 +23,9 @@ class NoSettings:
 
 
 class EngineWorker(abc.ABC):
-    """One model in one process, loaded once: what it does while it loads, and says of it, is
+    """One model in one process, loaded once.
+
+    What the process does while it loads, and says of it, is
     :mod:`~omnia_infer.engines.worker.run`'s."""
 
     #: What it is started with: the engine's ``Options``, or a dataclass beside this class that

@@ -9,4 +9,6 @@ from omnia_infer.engines.base import WorkerEngine
 
 
 class EmbeddingEngine(WorkerEngine):
+    """Texts in, vectors out."""
+
     kind: ClassVar[Kind] = Kind.EMBEDDINGS

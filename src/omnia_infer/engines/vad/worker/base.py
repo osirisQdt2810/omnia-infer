@@ -20,7 +20,7 @@ class DetectorState(abc.ABC):
 
 
 class VoiceDetector(EngineWorker):
-    """Tells speech from any other sound."""
+    """Takes the live sound at any rate, and hands it to an engine window by window."""
 
     title: ClassVar[str] = "omnia-infer: voice activity"
     #: Its name in a reply.

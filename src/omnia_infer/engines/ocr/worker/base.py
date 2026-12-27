@@ -11,6 +11,8 @@ from omnia_infer.engines.worker.server import WorkerApi
 
 
 class PageReader(EngineWorker):
+    """Opens the picture or the PDF, and puts the lines an engine reads into blocks."""
+
     title: ClassVar[str] = "omnia-infer: ocr"
     #: Its name in a reply.
     name: str = ""

@@ -10,6 +10,8 @@ from omnia_infer.engines.worker.server import WorkerApi
 
 
 class Embedder(EngineWorker):
+    """Takes one text or many, and sends an engine's vectors in their order."""
+
     title: ClassVar[str] = "omnia-infer: embeddings"
 
     @abc.abstractmethod

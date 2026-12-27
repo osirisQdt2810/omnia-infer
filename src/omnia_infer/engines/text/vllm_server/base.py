@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 
 class VllmServerEngine(TextEngine):
+    """vLLM's own server: its command, how many requests it batches, where it says its load."""
+
     Options: ClassVar[type] = VllmServerOptions
     batching: ClassVar[Batching] = Batching.CONTINUOUS
     #: Its Prometheus gauges; KV usage under V1's name, else V0's.

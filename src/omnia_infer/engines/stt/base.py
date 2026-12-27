@@ -13,6 +13,8 @@ from omnia_infer.engines.stt.options import SpeechToTextOptions
 
 
 class SpeechToTextEngine(WorkerEngine):
+    """Speech in, text out: the model's folder, its language, and how a live stream is decoded."""
+
     kind: ClassVar[Kind] = Kind.STT
     Options: ClassVar[type] = SpeechToTextOptions
 

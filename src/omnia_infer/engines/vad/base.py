@@ -9,4 +9,6 @@ from omnia_infer.engines.base import WorkerEngine
 
 
 class VoiceActivityEngine(WorkerEngine):
+    """A live recording in, where it is speech out."""
+
     kind: ClassVar[Kind] = Kind.VAD

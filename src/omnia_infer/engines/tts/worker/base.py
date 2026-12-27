@@ -11,6 +11,8 @@ from omnia_infer.engines.worker.server import RequestError, WorkerApi
 
 
 class Synthesizer(EngineWorker):
+    """Finds the voice asked for, and makes a sound file of the samples an engine speaks."""
+
     title: ClassVar[str] = "omnia-infer: speech synthesis"
     Settings: ClassVar[type] = TextToSpeechOptions
     #: The voices a request may name; none: the model is one voice, and a request's says nothing.

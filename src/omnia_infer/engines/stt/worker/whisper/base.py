@@ -11,9 +11,10 @@ from omnia_infer.engines.stt.worker.transcription import CandidateScore, Scoring
 
 
 class WhisperRecogniser(Recogniser):
-    """A prompt reaches its decoder. And it scores candidate transcripts (1.3): the clip is encoded
-    once, and the decoder is made to write each candidate; how likely it found each token, given
-    the sound and the tokens before it, is the score."""
+    """Whisper's segments, prompts, and scores of candidate transcripts.
+
+    To score them (1.3) the clip is encoded once, and the decoder is made to write each candidate:
+    how likely it found each token, given the sound and the tokens before it, is the score."""
 
     accepts_prompt: ClassVar[bool] = True
     scores: ClassVar[bool] = True

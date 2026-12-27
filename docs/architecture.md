@@ -1126,12 +1126,155 @@ end those its last run left.
 ### 6.5 Replica runtime
 
 **Responsibilities.** Run one model in one engine and expose the engine's own OpenAI-compatible
-server (llama.cpp, vLLM, SGLang, MLX) or omnia's stdlib worker API (STT, TTS, image,
-embeddings).
+server (llama.cpp, vLLM, MLX) or a worker of ours (every other kind).
 
-**Engine adapters.** Today's `Engine` ABC (builds per platform and mode, options, `launch()`,
-`support()`) is the adapter interface and stays. It gains declared **capabilities** the router
-and coordinator read:
+**An engine is one folder, `engines/<kind>/backends/<name>/`, with two halves.** `engine.py` is
+what the server knows of it: where it runs, what it installs, how it starts. `worker/` runs in the
+engine's own environment, where the engine's package is. Neither can import the other. They meet in
+the command line `launch()` writes, and over HTTP:
+
+<!-- drawn from the code: halves -->
+```mermaid
+flowchart LR
+    subgraph server["the server's Python"]
+        engine["<b>FasterWhisperEngine</b><br/>faster_whisper/engine.py"]
+        gateway["gateway"]
+    end
+    subgraph worker["the engine's environment"]
+        run["worker/run.py"]
+        half["<b>FasterWhisperRecogniser</b><br/>faster_whisper/worker/recogniser.py"]
+    end
+    engine -->|"launch(): python -m omnia_infer.engines.worker<br/>stt.backends.faster_whisper.worker:FasterWhisperRecogniser<br/>--model-id --model-dir --settings --host --port"| run
+    run -->|"load(), then api()"| half
+    gateway -->|"a request, over HTTP"| half
+```
+
+An engine that brings a server of its own (those that write text) has no `worker/`: its `launch()`
+starts that server.
+
+**The server's half.** A box is a parent: its file, what it does for the engines that extend it,
+and what they still have to write. A rounded one is an engine, with what it answers otherwise than
+its parent. All of them have a `label` and a table of `builds`.
+
+<!-- drawn from the code: server -->
+```mermaid
+flowchart LR
+    TextEngine["<b>TextEngine</b><br/>text/base.py<br/>Text in, text out: how long a request may be, and what its cache takes.<br/><i>to write: launch</i>"]
+    Engine["<b>Engine</b><br/>base.py<br/>One way of running models of one kind: what it runs on, what it installs, how it starts.<br/><i>to write: kind, launch</i>"]
+    VllmServerEngine["<b>VllmServerEngine</b><br/>text/vllm_server/base.py<br/>vLLM's own server: its command, how many requests it batches, where it says its load.<br/><i>to write: default_max_num_seqs, launch</i>"]
+    SpeechToTextEngine["<b>SpeechToTextEngine</b><br/>stt/base.py<br/>Speech in, text out: the model's folder, its language, and how a live stream is decoded.<br/><i>to write: worker</i>"]
+    WorkerEngine["<b>WorkerEngine</b><br/>base.py<br/>An engine served by a worker of ours: its command line, settings and environment.<br/><i>to write: kind, worker</i>"]
+    TextToSpeechEngine["<b>TextToSpeechEngine</b><br/>tts/base.py<br/>Text in, speech out.<br/><i>to write: worker</i>"]
+    EmbeddingEngine["<b>EmbeddingEngine</b><br/>embeddings/base.py<br/>Texts in, vectors out.<br/><i>to write: worker</i>"]
+    ImageEngine["<b>ImageEngine</b><br/>image/base.py<br/>Words in, a picture out.<br/><i>to write: worker</i>"]
+    OcrEngine["<b>OcrEngine</b><br/>ocr/base.py<br/>A page's image in, its text and layout out.<br/><i>to write: worker</i>"]
+    VoiceActivityEngine["<b>VoiceActivityEngine</b><br/>vad/base.py<br/>A live recording in, where it is speech out.<br/><i>to write: worker</i>"]
+    LlamaCppEngine(["<b>LlamaCppEngine</b><br/>can_offload, offloaded, sequence_limit, context_tokens, unused_context, trained_context, kv_cache_mib, catalog_options"])
+    MlxEngine(["<b>MlxEngine</b><br/>catalog_options"])
+    VllmEngine(["<b>VllmEngine</b><br/>publishes_kv_events, local_tokenizer, can_offload, unused_context, offloaded"])
+    VllmMetalEngine(["<b>VllmMetalEngine</b><br/>fitted, kv_cache_mib, unused_context"])
+    FasterWhisperEngine(["<b>FasterWhisperEngine</b><br/>worker_settings"])
+    MlxWhisperEngine(["<b>MlxWhisperEngine</b>"])
+    NemoEngine(["<b>NemoEngine</b>"])
+    ParakeetMlxEngine(["<b>ParakeetMlxEngine</b>"])
+    SherpaOnnxEngine(["<b>SherpaOnnxEngine</b>"])
+    Wav2Vec2OnnxEngine(["<b>Wav2Vec2OnnxEngine</b><br/>catalog_options, worker_settings"])
+    KokoroEngine(["<b>KokoroEngine</b>"])
+    PiperEngine(["<b>PiperEngine</b>"])
+    VietTtsEngine(["<b>VietTtsEngine</b>"])
+    SentenceOnnxEngine(["<b>SentenceOnnxEngine</b>"])
+    DiffusersEngine(["<b>DiffusersEngine</b><br/>catalog_options, weights_dir, worker_settings, worker_env"])
+    AppleVisionEngine(["<b>AppleVisionEngine</b>"])
+    RapidOcrEngine(["<b>RapidOcrEngine</b>"])
+    SileroEngine(["<b>SileroEngine</b>"])
+    TextEngine --- LlamaCppEngine
+    TextEngine --- MlxEngine
+    TextEngine --- VllmServerEngine
+    Engine --- TextEngine
+    Engine --- WorkerEngine
+    VllmServerEngine --- VllmEngine
+    VllmServerEngine --- VllmMetalEngine
+    SpeechToTextEngine --- FasterWhisperEngine
+    SpeechToTextEngine --- MlxWhisperEngine
+    SpeechToTextEngine --- NemoEngine
+    SpeechToTextEngine --- ParakeetMlxEngine
+    SpeechToTextEngine --- SherpaOnnxEngine
+    SpeechToTextEngine --- Wav2Vec2OnnxEngine
+    WorkerEngine --- SpeechToTextEngine
+    WorkerEngine --- TextToSpeechEngine
+    WorkerEngine --- EmbeddingEngine
+    WorkerEngine --- ImageEngine
+    WorkerEngine --- OcrEngine
+    WorkerEngine --- VoiceActivityEngine
+    TextToSpeechEngine --- KokoroEngine
+    TextToSpeechEngine --- PiperEngine
+    TextToSpeechEngine --- VietTtsEngine
+    EmbeddingEngine --- SentenceOnnxEngine
+    ImageEngine --- DiffusersEngine
+    OcrEngine --- AppleVisionEngine
+    OcrEngine --- RapidOcrEngine
+    VoiceActivityEngine --- SileroEngine
+```
+
+**The worker's half,** drawn the same way:
+
+<!-- drawn from the code: workers -->
+```mermaid
+flowchart LR
+    WhisperRecogniser["<b>WhisperRecogniser</b><br/>stt/worker/whisper/base.py<br/>Whisper's segments, prompts, and scores of candidate transcripts.<br/><i>to write: detect, encode, load, multilingual, probabilities, recognise</i>"]
+    Recogniser["<b>Recogniser</b><br/>stt/worker/base.py<br/>Decodes a recording or a live stream, and writes the reply in the format asked for.<br/><i>to write: load, recognise</i>"]
+    EngineWorker["<b>EngineWorker</b><br/>worker/base.py<br/>One model in one process, loaded once.<br/><i>to write: api, load</i>"]
+    PieceRecogniser["<b>PieceRecogniser</b><br/>stt/worker/pieces/base.py<br/>Cuts a long recording where it is silent, and puts what an engine hears together again.<br/><i>to write: hear, load, piece_seconds</i>"]
+    Synthesizer["<b>Synthesizer</b><br/>tts/worker/base.py<br/>Finds the voice asked for, and makes a sound file of the samples an engine speaks.<br/><i>to write: load, sample_rate, speak</i>"]
+    Embedder["<b>Embedder</b><br/>embeddings/worker/base.py<br/>Takes one text or many, and sends an engine's vectors in their order.<br/><i>to write: embed, load</i>"]
+    ImageGenerator["<b>ImageGenerator</b><br/>image/worker/base.py<br/>Checks the size asked for, and sends the picture an engine makes as a PNG.<br/><i>to write: generate, load</i>"]
+    PageReader["<b>PageReader</b><br/>ocr/worker/base.py<br/>Opens the picture or the PDF, and puts the lines an engine reads into blocks.<br/><i>to write: load, read</i>"]
+    VoiceDetector["<b>VoiceDetector</b><br/>vad/worker/base.py<br/>Takes the live sound at any rate, and hands it to an engine window by window.<br/><i>to write: listen, load</i>"]
+    FasterWhisperRecogniser(["<b>FasterWhisperRecogniser</b><br/>describe, samples_of"])
+    MlxWhisperRecogniser(["<b>MlxWhisperRecogniser</b><br/>describe"])
+    NemoRecogniser(["<b>NemoRecogniser</b><br/>describe, native_streamer"])
+    ParakeetMlxRecogniser(["<b>ParakeetMlxRecogniser</b><br/>native_streamer, describe"])
+    SherpaOnnxRecogniser(["<b>SherpaOnnxRecogniser</b><br/>word_timestamps, describe"])
+    Wav2Vec2PhonemeRecogniser(["<b>Wav2Vec2PhonemeRecogniser</b><br/>word_timestamps, describe, reply, score"])
+    KokoroSynthesizer(["<b>KokoroSynthesizer</b>"])
+    PiperSynthesizer(["<b>PiperSynthesizer</b>"])
+    VietTtsSynthesizer(["<b>VietTtsSynthesizer</b>"])
+    SentenceEmbedder(["<b>SentenceEmbedder</b>"])
+    DiffusersGenerator(["<b>DiffusersGenerator</b><br/>describe"])
+    AppleVisionReader(["<b>AppleVisionReader</b>"])
+    RapidOcrReader(["<b>RapidOcrReader</b>"])
+    SileroDetector(["<b>SileroDetector</b>"])
+    WhisperRecogniser --- FasterWhisperRecogniser
+    WhisperRecogniser --- MlxWhisperRecogniser
+    Recogniser --- WhisperRecogniser
+    Recogniser --- NemoRecogniser
+    Recogniser --- PieceRecogniser
+    Recogniser --- Wav2Vec2PhonemeRecogniser
+    EngineWorker --- Recogniser
+    EngineWorker --- Synthesizer
+    EngineWorker --- Embedder
+    EngineWorker --- ImageGenerator
+    EngineWorker --- PageReader
+    EngineWorker --- VoiceDetector
+    PieceRecogniser --- ParakeetMlxRecogniser
+    PieceRecogniser --- SherpaOnnxRecogniser
+    Synthesizer --- KokoroSynthesizer
+    Synthesizer --- PiperSynthesizer
+    Synthesizer --- VietTtsSynthesizer
+    Embedder --- SentenceEmbedder
+    ImageGenerator --- DiffusersGenerator
+    PageReader --- AppleVisionReader
+    PageReader --- RapidOcrReader
+    VoiceDetector --- SileroDetector
+```
+
+What several engines need stands once: in the parent they extend, or in a part beside it that is
+named for what it does (`engines/worker/runtimes/onnx.py`, `stt/worker/streaming/`). What one engine
+needs lies in its folder. So a new engine is one new folder: `tests/engines/test_registry.py` lays a
+made-up one of every kind into a copy of the package and serves with it. A test draws the three
+pictures from the code, and fails when they are behind it.
+
+**Capabilities.** The server's half also declares what the router and the coordinator read of it:
 
 | Capability | Used by | Example |
 |---|---|---|

@@ -9,4 +9,6 @@ from omnia_infer.engines.base import WorkerEngine
 
 
 class ImageEngine(WorkerEngine):
+    """Words in, a picture out."""
+
     kind: ClassVar[Kind] = Kind.IMAGE

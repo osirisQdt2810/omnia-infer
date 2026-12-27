@@ -20,8 +20,10 @@ _LOG = logging.getLogger(__name__)
 
 
 class OcrEngine(WorkerEngine):
-    """Which one reads is the catalog's order; ``OMNIA_INFER_OCR_READER`` (1.6) still says
-    whether what the system brings may (``model``: no)."""
+    """A page's image in, its text and layout out.
+
+    Which one reads is the catalog's order; ``OMNIA_INFER_OCR_READER`` (1.6) still says whether
+    what the system brings may (``model``: no)."""
 
     kind: ClassVar[Kind] = Kind.OCR
     #: Whether it reads with what the system brings, not with a model that is fetched.

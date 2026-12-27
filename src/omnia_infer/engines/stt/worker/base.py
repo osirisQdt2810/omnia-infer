@@ -59,6 +59,8 @@ class Scores:
 
 
 class Recogniser(EngineWorker):
+    """Decodes a recording or a live stream, and writes the reply in the format asked for."""
+
     title: ClassVar[str] = "omnia-infer: speech"
     Settings: ClassVar[type] = SpeechSettings
     #: What it hears: "words", or "sounds" (D46), of which no live transcription is made.

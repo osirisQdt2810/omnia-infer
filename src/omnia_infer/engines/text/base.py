@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 
 class TextEngine(Engine):
+    """Text in, text out: how long a request may be, and what its cache takes."""
+
     kind: ClassVar[Kind] = Kind.TEXT
     has_context: ClassVar[bool] = True
 

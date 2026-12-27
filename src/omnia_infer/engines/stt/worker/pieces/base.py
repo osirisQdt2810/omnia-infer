@@ -40,6 +40,8 @@ class HeardPiece:
 
 
 class PieceRecogniser(Recogniser):
+    """Cuts a long recording where it is silent, and puts what an engine hears together again."""
+
     #: The longest piece decoded at once.
     piece_seconds: ClassVar[float]
 

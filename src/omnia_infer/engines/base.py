@@ -75,7 +75,7 @@ class Batching(str, enum.Enum):
 
 
 class Engine(abc.ABC):
-    """One way of running models of one kind."""
+    """One way of running models of one kind: what it runs on, what it installs, how it starts."""
 
     #: Its name (``@register_engine`` sets it); persisted in ``installed.json``.
     registry_name: ClassVar[str] = ""
@@ -189,9 +189,11 @@ class Engine(abc.ABC):
 
 
 class WorkerEngine(Engine):
-    """An engine omnia-infer serves with a worker of its own: the class :attr:`worker` names in
-    the engine's ``worker/`` folder, run by ``python -m omnia_infer.engines.worker`` inside the
-    engine's environment. What to run is written here, once."""
+    """An engine served by a worker of ours: its command line, settings and environment.
+
+    The class :attr:`worker` names, in the engine's ``worker/`` folder, is run by ``python -m
+    omnia_infer.engines.worker`` inside the engine's environment. What to run is written here,
+    once."""
 
     worker: ClassVar[str]
     #: Whether its package would fetch from the Hugging Face hub what it does not find: every

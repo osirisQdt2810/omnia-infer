@@ -10,6 +10,8 @@ from omnia_infer.engines.worker.server import WorkerApi
 
 
 class ImageGenerator(EngineWorker):
+    """Checks the size asked for, and sends the picture an engine makes as a PNG."""
+
     title: ClassVar[str] = "omnia-infer: image"
 
     @abc.abstractmethod
