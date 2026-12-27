@@ -1,8 +1,8 @@
 """``WorkerPackage``: copies the gateway's own worker-side code into every engine env.
 
 Each engine's venv is isolated (D3) and never pip-installs the gateway itself; instead this
-class copies ``omnia_infer/{__init__.py,core/__init__.py,core/multipart_form.py,workers/,client/}``
-(about 40 small, stdlib-only files) into ``<home>/runtime/worker-pkg/<version>/`` once per gateway
+class copies the worker side of every engine (:meth:`WorkerPackage.files`, small files that
+need no package) into ``<home>/runtime/worker-pkg/<version>/`` once per gateway
 version, and drops a ``.pth`` file into an env's site-packages pointing at it — no network, no
 symlinks (Windows), and it works under ``python -I``.
 """
@@ -36,14 +36,27 @@ class WorkerPackage:
         target.mkdir(parents=True)
         dest_pkg = target / "omnia_infer"
         dest_pkg.mkdir()
-        shutil.copy2(self._server_source / "__init__.py", dest_pkg / "__init__.py")
-        (dest_pkg / "core").mkdir()
-        for name in ("__init__.py", "multipart_form.py"):
-            shutil.copy2(self._server_source / "core" / name, dest_pkg / "core" / name)
-        shutil.copytree(self._server_source / "workers", dest_pkg / "workers")
-        shutil.copytree(self._server_source / "client", dest_pkg / "client")
+        for file in self.files(self._server_source):
+            copy = dest_pkg / file.relative_to(self._server_source)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(file, copy)
         marker.write_text(self.version, encoding="utf-8")
         return target
+
+    @staticmethod
+    def files(source: Path) -> list[Path]:
+        """What of ``source`` (the package) an engine's environment is given: ``client/``, the form
+        reader, every ``worker/`` folder under ``engines/`` with its engine's ``options.py``, and
+        each ``__init__.py`` on the way there (none of which imports anything)."""
+        found = {source / "__init__.py", source / "core/__init__.py",
+                 source / "core/multipart_form.py", *(source / "client").rglob("*")}
+        for worker in (source / "engines").rglob("worker"):
+            found.update(worker.rglob("*"))
+            if (worker.parent / "engine.py").is_file():  # an engine's own, read by both halves
+                found.add(worker.parent / "options.py")
+            found.update(folder / "__init__.py" for folder in worker.parents
+                         if folder.is_relative_to(source))
+        return sorted(f for f in found if f.is_file() and "__pycache__" not in f.parts)
 
     def install_into(self, env: "EngineEnv", runtime_dir: Path) -> None:
         """Write the ``.pth`` that makes the worker package importable inside ``env`` (left as

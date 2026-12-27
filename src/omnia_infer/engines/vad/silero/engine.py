@@ -1,6 +1,6 @@
 """silero: whether a live recording is speech (kind ``vad``, 1.7, D52), served by ``python
--m omnia_infer.engines.vad.worker``: Silero VAD on ONNX Runtime, every platform's CPU (a window takes a
-tenth of a millisecond: a GPU has nothing to give).
+-m omnia_infer.engines.vad.worker``: Silero VAD on ONNX Runtime, every platform's CPU (a window
+takes a tenth of a millisecond: a GPU has nothing to give).
 
 It runs from ``sentence_onnx``'s checked-in locks: the same ONNX Runtime and numpy, resolved and
 tested on every platform already, so the model brings no lock of its own.

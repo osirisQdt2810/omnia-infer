@@ -2,8 +2,8 @@
 
 Speaks ``POST /v1/audio/activity`` (one multipart call per chunk of a live recording,
 :class:`~omnia_infer.engines.vad.worker.sessions.ActivitySessions`) over the stdlib
-:class:`~omnia_infer.engines.worker.server.WorkerServer`; ``GET /health`` answers 200 once the detector
-has loaded. ``--detector`` picks it (``OMNIA_INFER_VAD_DETECTOR``).
+:class:`~omnia_infer.engines.worker.server.WorkerServer`; ``GET /health`` answers 200 once the
+detector has loaded. ``--detector`` picks it (``OMNIA_INFER_VAD_DETECTOR``).
 """
 
 from __future__ import annotations

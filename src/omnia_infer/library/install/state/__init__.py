@@ -1,10 +1,9 @@
 """What is installed, as recorded under the home's ``state/``.
 
-    engines.py   InstallRecord, EngineInstallEntry: ``state/installed.json``
-    models.py    ModelLibrary, LibraryEntry: ``state/library.json`` (weights only)
-    holdings.py  Holdings: both, as a node agent reports them (``Snapshot.installed``)
-    calibration.py  CalibrationBook, Calibration: ``state/calibration.json``, the speed
-                    measured here per engine, mode and device (1.1, D40)
+    engines.py      InstallRecord, EngineInstallEntry: ``state/installed.json``
+    models.py       ModelLibrary, LibraryEntry: ``state/library.json`` (weights only)
+    calibration.py  CalibrationBook, Calibration: ``state/calibration.json``, the speed measured
+                    here per engine, mode and device (1.1, D40)
 """
 
 from omnia_infer.agent.host.holdings import Holdings

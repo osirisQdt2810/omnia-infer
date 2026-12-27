@@ -17,9 +17,9 @@ from tests.architecture.source_tree import SourceTree, synthetic_tree
 
 TREE = SourceTree()
 #: The hot path and the control loops: one event loop each, no threads.
-ONE_LOOP = ("gateway/api/", "server/services/", "inference/serving/", "inference/agents/",
-            "bootstrap/commands/tools/bench/", "bootstrap/listener.py", "server/bootstrap/gateway/",
-            "gateway/workers/", "bootstrap/commands/node/gateway.py")
+ONE_LOOP = ("agent/", "coordinator/", "gateway/", "router/", "bootstrap/listener.py",
+            "bootstrap/shapes/", "bootstrap/commands/node/gateway.py",
+            "bootstrap/commands/tools/bench/")
 #: Modules that start threads or pools of their own.
 THREADED = frozenset({"threading", "_thread", "concurrent", "multiprocessing"})
 #: The one exception, and why: CPU-bound Python (rendering a chat template, tokenising) goes to
@@ -43,15 +43,14 @@ def test_the_hot_path_starts_no_thread():
 
 def test_the_check_reports_a_planted_thread(tmp_path):
     tree = synthetic_tree(tmp_path, {
-        "__init__.py": "", "server/__init__.py": "", "gateway/api/__init__.py": "",
-        "gateway/api/x.py": "import threading\n",
-        "inference/__init__.py": "", "inference/serving/__init__.py": "",
-        "inference/serving/y.py": "def f():\n    from concurrent.futures import "
-                                  "ThreadPoolExecutor\n",
-        "inference/serving/z.py": "import asyncio\nasync def f():\n"
-                                  "    await asyncio.to_thread(print)\n",
-        "workers/__init__.py": "", "workers/w.py": "import threading\n",
-        "router/prompts/__init__.py": "",
+        "__init__.py": "", "gateway/__init__.py": "", "gateway/x.py": "import threading\n",
+        "coordinator/__init__.py": "",
+        "coordinator/y.py": "def f():\n    from concurrent.futures import ThreadPoolExecutor\n",
+        "coordinator/z.py": "import asyncio\nasync def f():\n"
+                            "    await asyncio.to_thread(print)\n",
+        "engines/__init__.py": "", "engines/worker/__init__.py": "",
+        "engines/worker/w.py": "import threading\n",
+        "router/__init__.py": "", "router/prompts/__init__.py": "",
         "router/prompts/pool.py": "def f():\n    import multiprocessing\n",
         "router/prompts/keyer.py": "import concurrent.futures\n"})
     assert len(threads_on_the_loop(tree)) == 3

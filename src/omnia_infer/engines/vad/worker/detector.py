@@ -18,6 +18,7 @@ with a decorator, as the speech and text-recognition workers' are.
 from __future__ import annotations
 
 import abc
+import importlib
 from pathlib import Path
 from typing import Any, Callable, ClassVar, TypeVar
 
@@ -85,8 +86,15 @@ def register_detector(name: str) -> Callable[[D], D]:
     return decorate
 
 
+def _find() -> None:
+    """Every detector, registered: found by its engine's folder."""
+    for worker in sorted(Path(__file__).parents[1].glob("*/worker/__init__.py")):
+        importlib.import_module(f"omnia_infer.engines.vad.{worker.parents[1].name}.worker")
+
+
 def choices() -> tuple[str, ...]:
     """What ``--detector`` may pick."""
+    _find()
     return (AUTO, *sorted(DETECTORS))
 
 
@@ -96,6 +104,7 @@ def detector_for(choice: str, model_dir: Path) -> VoiceDetector:
     Raises:
         ValueError: it names none, or none runs here.
     """
+    _find()
     if choice != AUTO:
         if choice not in DETECTORS:
             raise ValueError(f"no voice detector {choice!r}; known: {', '.join(choices())}")

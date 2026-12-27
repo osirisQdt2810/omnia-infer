@@ -4,6 +4,7 @@ locks, and every package's public names (the worker paths the engines start are
 
 from __future__ import annotations
 
+import ast
 import importlib
 import pkgutil
 import subprocess
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import omnia_infer
+from tests.architecture.source_tree import Module, SourceTree
 
 try:  # stdlib from 3.11
     import tomllib
@@ -42,8 +44,8 @@ def test_python_m_runs_the_command():
 
 def test_the_engine_locks_and_the_sound_alike_table_are_packaged():
     assert PYPROJECT["tool"]["setuptools"]["package-data"]["omnia_infer"] == [
-        "inference/engines/locks/*/*.txt", "server/services/speech/data/*.tsv.gz",
-        "gateway/api/sound_alikes/data/NOTICE.md"]
+    "engines/*/*/locks/*.txt", "gateway/api/sound_alikes/data/*.tsv.gz",
+    "gateway/api/sound_alikes/data/NOTICE.md"]
 
 
 @pytest.mark.parametrize("module", MODULES)
@@ -52,6 +54,31 @@ def test_every_public_name_a_package_exports_is_there(module):
     missing = [name for name in getattr(imported, "__all__", ())
                if not hasattr(imported, name)]
     assert not missing, f"{module}.__all__ names what it does not have: {missing}"
+
+
+def _names_not_there(module: Module) -> list[str]:
+    """What ``module`` imports from a module of ours that has no such name."""
+    bad = []
+    for node in ast.walk(module.tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("omnia_infer"):
+            held = importlib.import_module(node.module)
+            bad += [f"{module.rel.as_posix()}:{node.lineno}: {node.module} has no {alias.name}"
+                    for alias in node.names if not hasattr(held, alias.name)
+                    and f"{node.module}.{alias.name}" not in MODULES]
+    return bad
+
+
+def test_every_name_an_import_takes_is_there():
+    """Wherever the statement sits: one inside a function fails only when that function runs."""
+    assert [bad for module in SourceTree().modules for bad in _names_not_there(module)] == []
+
+
+def test_a_name_that_is_not_there_is_reported(tmp_path):
+    (tmp_path / "x.py").write_text(
+        "def f():\n    from omnia_infer.core import registry\n"
+        "    from omnia_infer.core.registry import (\n        Registry,\n        Gone)\n")
+    assert _names_not_there(Module(tmp_path, tmp_path / "x.py")) == [
+        "x.py:3: omnia_infer.core.registry has no Gone"]
 
 
 def test_every_module_imports_first_without_a_cycle():

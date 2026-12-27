@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import pytest
-from omnia_infer.engines.registry import ENGINES
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.contracts.agent.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.probe import Device
 from omnia_infer.engines.ocr.rapidocr.engine import RapidOcrEngine
+from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.requirements import PipLockRequirement
 from tests.library.catalog.offer.test_availability import (
     linux_a5000x8_glibc235,

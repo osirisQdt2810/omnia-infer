@@ -4,10 +4,10 @@ verifies it) and shows it in whole MiB, rounded up — never a byte count read a
 from __future__ import annotations
 
 import pytest
-from omnia_infer.engines.registry import ENGINES
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.requirements import (
     BinaryRequirement,
     BundleMember,

@@ -282,7 +282,7 @@ def test_this_repository_s_kits_hold_the_gateway_worker_and_our_wheels():
     from omnia_infer import __version__
     from omnia_infer.bootstrap.commands.tools.deps.manifest import BundleRow
 
-    manifest = Manifest.read(Path(__file__).resolve().parents[3] / Manifest.DEFAULT_PATH)
+    manifest = Manifest.read(Path(__file__).resolve().parents[5] / Manifest.DEFAULT_PATH)
     kits = {row.platform: [member.id for member in manifest.members(row.id)]
             for row in manifest.of_kind(BundleRow)}
 

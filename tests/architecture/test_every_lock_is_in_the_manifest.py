@@ -1,4 +1,4 @@
-"""Every engine lock under ``inference/engines/locks/`` has its ``[[lock]]`` row in
+"""Every engine lock in an engine's ``locks/`` has its ``[[lock]]`` row in
 ``deploy/deps/manifest.toml``, every row has its lock, and each lock's sha256 is its row's
 ``lock_sha256`` (D39): a lock is regenerated from its row (``scripts/deps/lock_engines.py``), never
 edited alone."""
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "omnia_infer"
 ROWS = {row.lock_path: row for row in Manifest.read(ROOT / Manifest.DEFAULT_PATH).locks()}
 FILES = sorted(path.relative_to(PACKAGE).as_posix()
-               for path in (PACKAGE / "inference/engines/locks").glob("*/*.txt"))
+               for path in (PACKAGE / "engines").glob("*/*/locks/*.txt"))
 
 
 def test_every_lock_file_has_a_row():

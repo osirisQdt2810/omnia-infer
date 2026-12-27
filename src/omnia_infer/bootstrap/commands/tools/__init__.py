@@ -1,11 +1,10 @@
 """The operator's tools around a gateway, each a subcommand of its own.
 
-    tokens.py    TokenCommand: ``token issue|list|revoke|adopt``
-    devices.py   DevicesCommand: ``devices``
-    openapi.py   OpenApiCommand: ``openapi``, this gateway's OpenAPI contract as JSON
-    bench.py     BenchCommand: ``bench``, TTFT, TPOT, throughput and goodput of an endpoint
-    deps.py      DepsCommand: ``deps check|impact|show|generate``, the dependency manifest
-                 (D39), a checkout's tool
+    tokens.py   TokenCommand: ``token issue|list|revoke|adopt``
+    devices.py  DevicesCommand: ``devices``
+    openapi.py  OpenApiCommand: ``openapi``, this gateway's OpenAPI contract as JSON
+    bench/      Measures how fast a server answers.
+    deps/       Keeps every outside version in one list.
 """
 
 from omnia_infer.bootstrap.commands.tools.bench.command import BenchCommand

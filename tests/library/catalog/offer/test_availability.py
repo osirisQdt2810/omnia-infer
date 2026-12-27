@@ -8,10 +8,10 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
-from omnia_infer.engines.registry import ENGINES
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
+from omnia_infer.engines.registry import ENGINES
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.models import (
     ModeFit,

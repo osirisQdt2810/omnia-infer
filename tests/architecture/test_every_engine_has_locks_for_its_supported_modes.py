@@ -19,9 +19,9 @@ from __future__ import annotations
 from typing import Optional
 
 import pytest
-from omnia_infer.engines.registry import ENGINES
 
 from omnia_infer.client.schemas.values import Mode
+from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import Availability, AvailabilityResolver, BackendResolver

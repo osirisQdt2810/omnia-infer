@@ -47,10 +47,12 @@ def copy(tmp_path: Path) -> Path:
                             ignore=shutil.ignore_patterns("__pycache__"))
         else:
             shutil.copy2(source, target)
-    shutil.copytree(ROOT / "src/omnia_infer/inference/engines/locks",
-                    tmp_path / "src/omnia_infer/inference/engines/locks")
-    shutil.copytree(ROOT / "tests/inference", tmp_path / "tests/inference",
-                    ignore=shutil.ignore_patterns("__pycache__"))
+    for lock in (ROOT / "src/omnia_infer/engines").glob("*/*/locks/*.txt"):
+        (tmp_path / lock.relative_to(ROOT)).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(lock, tmp_path / lock.relative_to(ROOT))
+    for folder in ("tests/engines", "tests/library"):
+        shutil.copytree(ROOT / folder, tmp_path / folder,
+                        ignore=shutil.ignore_patterns("__pycache__"))
     for rel in ("pyproject.toml", "native/rust/kv-keys/pyproject.toml",
                 "src/omnia_infer/core/kv_keys/__init__.py",
                 "src/omnia_infer/library/install/env/python_builds.py",

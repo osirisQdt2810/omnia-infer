@@ -8,6 +8,7 @@ report.
 
 from __future__ import annotations
 
+import fnmatch
 import re
 from collections import Counter
 
@@ -20,14 +21,14 @@ TREE = SourceTree()
 GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "lib", "shared"})
 #: ``base.py`` is only for the ABCs a package's implementations subclass, where no name for the
 #: concept fits (N1 forbids ``engines/engine.py``); elsewhere the module names it (N5).
-BASE_ALLOWED = frozenset({("inference", "engines"), ("inference", "serving", "routing"),
-                          ("workers", "stt", "recognisers"), ("workers", "ocr", "readers"),
-                          ("workers", "vad", "detectors")})
+BASE_ALLOWED = ("engines", "engines/*", "router",
+                "engines/ocr/worker/readers")
+#: Modules named for the part they play in a folder per thing: an engine's gateway half, a command.
+ROLES = frozenset({"command", "engine"})
 #: The longest a ``__main__.py`` shim may be (N4).
 MAX_MAIN_LINES = 10
 #: Registry keys whose module cannot carry the key's own name (N6), and why.
 N6_EXCEPTIONS = {
-    "viet_tts": ("viettts", "N1: 'viet_tts.py' would end in 'tts', its own package's word"),
     "token": ("tokens", "N3: 'token' is a stdlib module"),
     "fake-engine": ("fake_engine", "a module name cannot hold '-'"),
 }
@@ -59,7 +60,8 @@ def suffix_repeating_the_path(tree: SourceTree) -> list[str]:
             continue
         forms = set().union(*(path_word_forms(p) for p in module.package_parts)) \
             if module.package_parts else set()
-        if _words(module.name)[-1] in forms:
+        # one word, the same as its folder's (router/router.py): the folder's own main thing
+        if len(_words(module.name)) > 1 and _words(module.name)[-1] in forms:
             bad.append(f"{module.rel}: ends with '{_words(module.name)[-1]}', which its path says")
     return bad
 
@@ -118,7 +120,8 @@ def grab_bags(tree: SourceTree) -> list[str]:
             if p.name in GRAB_BAGS]
     bad += [f"{m.rel}: base.py is only for the ABCs a package's implementations subclass, "
             "where no name for the concept fits"
-            for m in tree.modules if m.name == "base" and m.package_parts not in BASE_ALLOWED]
+            for m in tree.modules if m.name == "base"
+            and not any(fnmatch.fnmatch("/".join(m.package_parts), p) for p in BASE_ALLOWED)]
     return bad
 
 
@@ -128,19 +131,18 @@ def extension_names(extensions: dict[str, type]) -> list[str]:
     bad = []
     for key, cls in extensions.items():
         expected = N6_EXCEPTIONS.get(key, (key, ""))[0]
-        module = cls.__module__.rsplit(".", 1)[-1]
-        if module != expected:
+        *_, folder, module = cls.__module__.split(".")
+        if expected not in (module, folder if module in ROLES else module):
             bad.append(f"{cls.__module__}.{cls.__name__}: registered as {key!r}, so its module "
-                       f"is {expected}.py")
+                       f"or its folder is {expected}")
     return bad
 
 
 def _registered_extensions() -> dict[str, type]:
-    from omnia_infer.engines.registry import ENGINES
-
     import omnia_infer.core.devices.probes  # noqa: F401 - registers every probe
     from omnia_infer.bootstrap.commands import COMMANDS
     from omnia_infer.core.devices import DEVICE_PROBES
+    from omnia_infer.engines.registry import ENGINES
     from omnia_infer.router import FILTERS, PICKERS, SCORERS
 
     found = dict(ENGINES.items())

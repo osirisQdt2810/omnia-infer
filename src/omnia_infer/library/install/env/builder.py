@@ -1,7 +1,7 @@
 """Building one engine's own venv from its checked-in lock.
 
     LockSelector                     (engine, os, arch, accel) -> its lock file under
-                                     ``inference/engines/locks/``; a missing lock means the
+                                     its engine's ``locks/``; a missing lock means the
                                      mode is unsupported, never an unhashed install
     PipRunner, SubprocessPipRunner   how pip is run (a seam for tests)
     EnvBuildError, EnvBuildCancelled why a build stopped
@@ -16,22 +16,30 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Optional, Protocol
 
-import omnia_infer.engines
+import omnia_infer
+from omnia_infer.engines.requirements import engine_folder
 from omnia_infer.library.install.fetch.pinned import FetchProgress, no_progress
 
-#: ``locks/`` inside the engines package (package data).
-_DEFAULT_ROOT = Path(omnia_infer.engines.__file__).resolve().parent / "locks"
+#: The package: each engine's locks are package data in its own folder.
+_PACKAGE = Path(omnia_infer.__file__).resolve().parent
 
 
 class LockSelector:
     def __init__(self, locks_root: Optional[Path] = None) -> None:
-        self._root = locks_root or _DEFAULT_ROOT
+        """``locks_root``: one folder per engine (a test's); None: each engine's own ``locks/``."""
+        self._root = locks_root
 
     def path_for(self, engine: str, os_name: str, arch: str, accelerator: str) -> Path:
-        return self._root / engine / f"{os_name}-{arch}-{accelerator}.txt"
+        """Raises: KeyError: no engine has that name."""
+        folder = self._root / engine if self._root is not None \
+            else _PACKAGE / engine_folder(engine) / "locks"
+        return folder / f"{os_name}-{arch}-{accelerator}.txt"
 
     def exists(self, engine: str, os_name: str, arch: str, accelerator: str) -> bool:
-        return self.path_for(engine, os_name, arch, accelerator).is_file()
+        try:
+            return self.path_for(engine, os_name, arch, accelerator).is_file()
+        except KeyError:
+            return False
 
 
 class EnvBuildError(RuntimeError):

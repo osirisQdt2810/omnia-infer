@@ -6,13 +6,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from omnia_infer.engines.registry import ENGINES
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.agent.launch import ServedModel
 from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines.base import Batching
+from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.requirements import PythonRequirement
 from omnia_infer.library.catalog.models import ModeFit, ModelVariant, PinnedAsset
 from tests.helpers import lock_python_version

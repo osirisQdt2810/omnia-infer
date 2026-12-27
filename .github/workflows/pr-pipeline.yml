@@ -255,7 +255,7 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
           if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/workers/(ocr/|server\.py)|src/omnia_infer/engines/(locks/rapidocr/|image/rapidocr\.py)|src/omnia_infer/library/catalog/entries/|scripts/bench/ocr_engines\.py|tests/engines/ocr/worker/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
+              '^(src/omnia_infer/engines/(ocr/|worker/|base\.py)|src/omnia_infer/library/catalog/entries/|scripts/bench/ocr_engines\.py|tests/engines/ocr/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the OCR worker."
@@ -320,7 +320,7 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
           if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/workers/(vad/|server\.py)|src/omnia_infer/engines/(locks/sentence_onnx/|stt/silero\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/worker/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
+              '^(src/omnia_infer/engines/(vad/|worker/|base\.py|embeddings/sentence_onnx/locks/)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the voice-activity worker."
@@ -482,7 +482,7 @@ jobs:
         ### Test Output / Feature Demonstration
         ## omnia-infer checklist
       tools-ref: 8f583e3572e5647d123d8fb7a5d467ef621e1509
-      shards: '{"inference-engines":["src/omnia_infer/engines/","tests/core/contracts/agent/"],"inference":["src/omnia_infer/inference/","tests/inference/"],"server-api":["src/omnia_infer/gateway/api/","tests/gateway/api/"],"server":["src/omnia_infer/server/","tests/server/"],"workers-client":["src/omnia_infer/workers/","src/omnia_infer/client/","tests/engines/worker/","tests/client/"],"core-devices":["src/omnia_infer/core/","src/omnia_infer/core/devices/","src/omnia_infer/","tests/core/contracts/","tests/core/devices/"]}'
+      shards: '{"gateway-router":["src/omnia_infer/gateway/","src/omnia_infer/router/","tests/gateway/","tests/router/"],"coordinator-agent":["src/omnia_infer/coordinator/","src/omnia_infer/agent/","tests/coordinator/","tests/agent/"],"engines-library":["src/omnia_infer/engines/","src/omnia_infer/library/","tests/engines/","tests/library/"],"core-bootstrap":["src/omnia_infer/core/","src/omnia_infer/bootstrap/","src/omnia_infer/client/","src/omnia_infer/","tests/core/","tests/bootstrap/","tests/client/"]}'
       house-rules: |
         A self-hosted model gateway for the Omnia Anki add-on, in a PUBLIC repository:
         - Layering: registry.py and config/ sit at the bottom. core/devices/ and engines/ hold

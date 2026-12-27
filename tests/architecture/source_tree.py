@@ -21,8 +21,6 @@ import omnia_infer
 
 #: ``src/omnia_infer``.
 SOURCE = Path(omnia_infer.__file__).resolve().parent
-#: The packages that only group units: a module's unit is their second-level package.
-GROUPING = ("inference", "server")
 #: Where an import statement sits.
 MODULE, TYPE_CHECKING, DEFERRED = "module", "type_checking", "deferred"
 
@@ -59,6 +57,11 @@ class Module:
     @property
     def is_main(self) -> bool:
         return self.name == "__main__"
+
+    @property
+    def on_the_worker_side(self) -> bool:
+        """Whether it runs inside an engine's environment (``test_workers.py``)."""
+        return self.parts[0] == "engines" and "worker" in self.package_parts
 
     @property
     def dotted(self) -> str:
@@ -107,6 +110,8 @@ class Module:
                 for child in ast.iter_child_nodes(node):
                     if isinstance(child, ast.stmt):
                         self._collect([child], where, found)
+                    elif isinstance(child, ast.ExceptHandler):
+                        self._collect(child.body, where, found)
 
     @cached_property
     def classes(self) -> list[ast.ClassDef]:
@@ -158,13 +163,11 @@ def root_name() -> str:
 
 
 def unit_of(dotted: str) -> str:
-    """The layer unit a dotted ``omnia_infer`` name belongs to: its top-level package, or for a
-    grouping package its second level (``server.api``); a root module is its own unit."""
+    """The box a dotted ``omnia_infer`` name belongs to: its top-level package; a root module is
+    its own."""
     parts = dotted.split(".")[1:]
     if not parts:
         return "__init__"
-    if parts[0] in GROUPING and len(parts) > 1:
-        return f"{parts[0]}.{parts[1]}"
     return parts[0]
 
 
@@ -232,4 +235,5 @@ def synthetic_tree(tmp_path: Path, files: Mapping[str, str]) -> SourceTree:
 
 
 def stdlib(name: str) -> bool:
-    return name in sys.stdlib_module_names or name == "__future__"
+    # tomllib: from Python 3.11, and every import of it falls back to tomli
+    return name in sys.stdlib_module_names or name in ("__future__", "tomllib")

@@ -3,21 +3,22 @@
 Speaks ``POST /v1/audio/transcriptions`` (OpenAI's multipart form) and ``POST /v1/audio/score``
 (1.3: candidate transcripts scored against one clip by a Whisper model; 1.4: by their phonemes,
 a phoneme model) over the stdlib
-:class:`~omnia_infer.engines.worker.server.WorkerServer`; ``GET /health`` answers 200 once the model has
-loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn (an
-engine's own venv does not install the gateway's dependencies, §2.2). ``--engine`` picks the
-recogniser from :data:`~omnia_infer.engines.stt.worker.RECOGNISERS` (D45):
-``faster_whisper`` (the default; CPU, CUDA), ``mlx_whisper`` (Apple silicon's GPU, 0.20),
-``parakeet_mlx``, ``sherpa_onnx`` and ``wav2vec2_onnx`` (1.2), each built by its own
-``from_args``; ``--additional-config`` carries the model's tables, ``--language`` forces the
-spoken language, and ``--g2p`` picks a phoneme recogniser's reference G2P (D46). 1.5 (D50) adds
-``POST /v1/audio/stream``, a live transcription's calls (:class:`~omnia_infer.engines.stt.worker.
+:class:`~omnia_infer.engines.worker.server.WorkerServer`; ``GET /health`` answers 200 once the
+model has loaded. Ported from 0.5's ``workers/whisper_server.py``, now carrying no FastAPI/uvicorn
+(an engine's own venv does not install the gateway's dependencies, §2.2). ``--engine`` picks the
+recogniser from :data:`~omnia_infer.engines.stt.worker.RECOGNISERS` (D45): ``faster_whisper`` (the
+default; CPU, CUDA), ``mlx_whisper`` (Apple silicon's GPU, 0.20), ``parakeet_mlx``,
+``sherpa_onnx`` and ``wav2vec2_onnx`` (1.2), each built by its own ``from_args``;
+``--additional-config`` carries the model's tables, ``--language`` forces the spoken language, and
+``--g2p`` picks a phoneme recogniser's reference G2P (D46). 1.5 (D50) adds ``POST
+/v1/audio/stream``, a live transcription's calls (:class:`~omnia_infer.engines.stt.worker.
 stream_sessions.StreamSessions`), with ``--streaming`` picking its decoder.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import sys
@@ -82,10 +83,20 @@ class SpeechApp:
         return 200, json.dumps(reply).encode("utf-8"), "application/json"
 
 
+def _known(name: str) -> str:
+    """``--engine``'s value, its recogniser registered: found by its folder."""
+    if name not in RECOGNISERS:
+        try:
+            importlib.import_module(f"omnia_infer.engines.stt.{name}.worker")
+        except ModuleNotFoundError:
+            raise argparse.ArgumentTypeError(f"no speech engine {name!r}") from None
+    return name
+
+
 def parse_args(argv: "list[str] | None" = None) -> argparse.Namespace:
     """The speech worker's command line (``--engine`` picks the recogniser)."""
     parser = WorkerArgs.parser("omnia-infer speech worker")
-    parser.add_argument("--engine", default="faster_whisper", choices=sorted(RECOGNISERS))
+    parser.add_argument("--engine", default="faster_whisper", type=_known)
     parser.add_argument("--model-dir", required=True)
     parser.add_argument("--model-id", required=True)
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))

@@ -3,11 +3,12 @@ coordinator, reports, and carries out its commands on its own ``LocalAgent``; a 
 (another machine's) also serves its replicas to the gateway through its proxy. Never imports
 ``coordinator/`` (L14): the two sides meet on the wire.
 
-    runtime.py  AgentRuntime: register, the ordered report stream, the command long-poll
-    link.py     CoordinatorLink, LinkDown, LinkRefused: the HTTP calls to the coordinator
-    book.py     ReplicaBook: the replicas it runs, one process per (replica id, generation)
-    proxy.py    ReplicaProxy: a node agent's data port, its runs' engines behind it
-    ledger.py   OrphanLedger: a node agent's engines, written down to end those it left
+    runtime.py   AgentRuntime: register, the ordered report stream, the command long-poll
+    link.py      CoordinatorLink, LinkDown, LinkRefused: the HTTP calls to the coordinator
+    book.py      ReplicaBook: the replicas it runs, one process per (replica id, generation)
+    proxy.py     ReplicaProxy: a node agent's data port, its runs' engines behind it
+    ledger.py    OrphanLedger: a node agent's engines, written down to end those it left
+    holdings.py  Which engines and models are installed on this machine.
 """
 
 from omnia_infer.agent.host.book import ReplicaBook

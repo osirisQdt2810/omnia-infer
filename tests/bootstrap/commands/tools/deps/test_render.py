@@ -26,7 +26,7 @@ def _rows_reversed(text: str) -> str:
 def test_the_render_matches_its_golden():
     rendered = PinsRenderer().render(Manifest.parse(manifest_text()))
     for path, text in rendered.items():
-        golden = GOLDEN / (Path(path).parent.name + "_" + Path(path).stem + ".txt")
+        golden = GOLDEN / (path.removeprefix("src/omnia_infer/").replace("/", "_") + ".txt")
         if os.environ.get("OMNIA_INFER_UPDATE_GOLDEN") == "1":
             golden.parent.mkdir(exist_ok=True)
             golden.write_text(text)
@@ -134,7 +134,8 @@ def test_modules_of_names_where_an_entry_is_rendered():
     for ref in ("wheel:omnia-ext-mlx", "artifact:other-artifact", "source:upstream-src"):
         assert renderer.modules_of(manifest.entry(ref)) == ("omnia_infer.engines.pins",)
     assert renderer.modules_of(manifest.entry("all-minilm-l6-v2/onnx")) == (
-        "omnia_infer.library.catalog.entries.weights", "omnia_infer.engines.embeddings.sentence_onnx.worker.pins")
+        "omnia_infer.library.catalog.entries.weights",
+        "omnia_infer.engines.embeddings.sentence_onnx.worker.pins")
     assert renderer.modules_of(manifest.entry("gateway-worker-1.1.0-darwin-arm64")) == (
         "omnia_infer.engines.pins",)
 

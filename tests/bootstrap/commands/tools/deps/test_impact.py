@@ -19,9 +19,9 @@ def test_an_engine_implies_its_module_its_tests_and_its_models(manifest, codebas
     assert impact.models == ("qwen3-4b",)
     assert impact.modules == ("omnia_infer.engines.pins",
                               "omnia_infer.engines.text.llamacpp.engine")
-    assert impact.tests == ("tests/library/catalog",
-                            "tests/engines/text/llamacpp/test_engine.py",
-                            "tests/engines/text/llamacpp/test_llamacpp_args.py")
+    assert impact.tests == ("tests/engines/text/llamacpp/test_engine.py",
+                            "tests/engines/text/llamacpp/test_engine_args.py",
+                            "tests/library/catalog")
     assert impact.full_suite is False
 
 

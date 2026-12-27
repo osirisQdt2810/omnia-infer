@@ -11,9 +11,10 @@ os = ["ubuntu", "macos", "windows"]
 # change elsewhere is caught there.
 paths = [
     "src/omnia_infer/core/kv_keys/**",
-    "src/omnia_infer/inference/engines/kv/**",
-    "src/omnia_infer/inference/serving/**",
-    "src/omnia_infer/inference/agents/**",
+    "src/omnia_infer/core/contracts/**",
+    "src/omnia_infer/agent/kv/**",
+    "src/omnia_infer/router/**",
+    "src/omnia_infer/coordinator/**",
     "src/omnia_infer/envs.py",
     "contracts/conformance/kv/**",
     "tests/core/kv_keys/**",

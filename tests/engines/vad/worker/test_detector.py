@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.engines.vad.silero.worker.backend import SileroDetector
-from omnia_infer.engines.vad.worker import detectors
+from omnia_infer.engines.vad.worker import detector
 from omnia_infer.engines.vad.worker.detector import VoiceDetector, detector_for
 
 
 def test_silero_is_registered_and_what_auto_takes():
-    assert detectors.choices() == ("auto", "silero")
+    assert detector.choices() == ("auto", "silero")
     assert isinstance(detector_for("auto", Path(".")), SileroDetector)
     assert isinstance(detector_for("silero", Path(".")), SileroDetector)
     assert detector_for("auto", Path(".")).window_ms == 32.0
@@ -25,7 +25,7 @@ def test_auto_passes_over_one_this_machine_cannot_run(monkeypatch):
             return False
 
     known: dict[str, type[VoiceDetector]] = {"native": Elsewhere, "silero": SileroDetector}
-    monkeypatch.setattr(detectors.base, "DETECTORS", known)
+    monkeypatch.setattr(detector, "DETECTORS", known)
     assert type(detector_for("auto", Path("."))) is SileroDetector
     known.pop("silero")
     with pytest.raises(ValueError, match="no voice detector runs"):

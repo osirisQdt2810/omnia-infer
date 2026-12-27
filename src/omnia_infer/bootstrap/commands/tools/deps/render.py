@@ -4,12 +4,13 @@ Each module is the exact text ``omnia-infer deps generate`` writes and ``deps ch
 the engines' pins (``engines/pins.py``: upstream archives and wheels, our own wheels
 by engine, the native gateway worker's binaries and our other artifacts, the source
 tarballs), every model's weights (``library/catalog/entries/weights.py``), Kokoro's and
-MiniLM's pin tables (``engines/tts/worker/pins.py``, ``engines/embeddings/sentence_onnx/worker/pins.py``, where a worker can
-read them), for each of our wheels with ``tested_with``,
-``<source>/src/<import package>/patch/tested.py`` (its version guard's table, D41), and the
-Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``, D43). Deterministic:
-rows are sorted by id, so the same manifest gives the same bytes whatever order its rows are
-written in; a row's own files keep their order (a variant's assets are listed in it).
+MiniLM's pin tables (``engines/tts/worker/pins.py``,
+``engines/embeddings/sentence_onnx/worker/pins.py``, where a worker can read them), for each of
+our wheels with ``tested_with``, ``<source>/src/<import package>/patch/tested.py`` (its version
+guard's table, D41), and the Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]]
+rust``, D43). Deterministic: rows are sorted by id, so the same manifest gives the same bytes
+whatever order its rows are written in; a row's own files keep their order (a variant's assets are
+listed in it).
 """
 
 from __future__ import annotations
@@ -387,7 +388,7 @@ class PinsRenderer:
             return [line]
         return [f"    {_q(key)}: ({size},", f"{' ' * (len(_q(key)) + 7)}{_q(sha256)}),"]
 
-    # -- engines/embeddings/sentence_onnx/worker/pins.py --------------------------------------------------------
+    # -- engines/embeddings/sentence_onnx/worker/pins.py -------------------------------------------
 
     def _embeddings(self, manifest: Manifest) -> str:
         row = manifest.entry(f"weights:{self.MINILM}")

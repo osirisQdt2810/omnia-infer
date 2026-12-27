@@ -11,7 +11,6 @@ import math
 from pathlib import Path
 
 import pytest
-from omnia_infer.engines.registry import ENGINES
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.agent.gauges import EngineLoad
@@ -22,6 +21,7 @@ from omnia_infer.core.devices.probe import Device
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
 from omnia_infer.engines.base import Batching
+from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.engines.text.vllm.engine import VllmEngine
 from omnia_infer.engines.text.vllm_metal.engine import (

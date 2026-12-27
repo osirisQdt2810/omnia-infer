@@ -1,47 +1,54 @@
-"""Worker rules (W1-W4): ``workers/`` runs inside an engine's own venv, which holds a copy of
-exactly ``omnia_infer/__init__.py``, ``core/__init__.py``, ``core/multipart_form.py``,
-``workers/`` and ``client/`` (``WorkerPackage``) — so a worker that reached any further would fail
-there, and the gateway never reaches into a worker either.
+"""Worker rules (W1-W5): an engine's folder has two halves, and one of them runs in the engine's own
+environment, which holds none of the gateway's packages.
 
-Every check is a function over a :class:`~tests.architecture.source_tree.SourceTree`; each is run
-once on the real tree and once on a synthetic tree with a planted violation, which it must
-report.
+    W1  the worker side (every ``worker/`` folder under ``engines/``) imports only itself,
+        ``client/``, ``core/multipart_form.py`` and its own engine's ``options.py``; never the
+        gateway's libraries
+    W2  nothing else imports a ``worker/`` folder
+    W3  every ``__init__.py`` on the way to a ``worker/`` folder imports nothing: it is copied too
+    W4  what an engine starts is there, and runs
+    W5  every copied file imports in an interpreter that has no packages at all
+
+What is copied is one rule, ``WorkerPackage.files``: these tests read it, they do not repeat it.
+W1 to W3 are functions over a :class:`~tests.architecture.source_tree.SourceTree`; each is run once
+on the real tree and once on a synthetic tree with a planted violation, which it must report.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from omnia_infer.library.install.env.worker_package import WorkerPackage
 from tests.architecture.source_tree import SOURCE, SourceTree, stdlib, synthetic_tree
 
 TREE = SourceTree()
-#: W1: what a worker may import from ``omnia_infer``.
-WORKER_MAY_IMPORT = ("omnia_infer.engines.worker", "omnia_infer.core.multipart_form",
-                     "omnia_infer.client")
+#: W1: what a worker may import from ``omnia_infer`` besides worker code.
+SHARED = ("omnia_infer.client", "omnia_infer.core.multipart_form")
 #: W1: what a worker never imports, wherever the statement sits.
-GATEWAY_ONLY = frozenset({"fastapi", "uvicorn", "httpx"})
-#: W2: reaches into ``workers/`` from outside it: none since 1.1 (the catalog reads its own
-#: generated ``entries/weights.py``, D39).
-OUTSIDE_ALLOWED: set[tuple[str, str]] = set()
-#: W3: files with no import statement at all, and the module that imports only the stdlib.
-IMPORT_FREE = ("__init__.py", "core/__init__.py")
-STDLIB_ONLY = "core/multipart_form.py"
+GATEWAY_ONLY = frozenset({"fastapi", "httpx", "starlette", "uvicorn"})
 
 
-def _is_worker(module) -> bool:
-    return module.parts[0] == "workers"
+def _on_the_worker_side(dotted: str) -> bool:
+    parts = dotted.split(".")[1:]
+    return parts[:1] == ["engines"] and "worker" in parts
 
 
 # --- W1 ----------------------------------------------------------------------------------------
 def worker_reach(tree: SourceTree) -> list[str]:
     bad = []
-    for module in filter(_is_worker, tree.modules):
+    for module in (m for m in tree.modules if m.on_the_worker_side):
+        parts = module.dotted.split(".")
+        own = ".".join((*parts[:parts.index("worker")], "options")) if "worker" in parts else ""
         for target in tree.reached(module):
-            if not any(target == ok or target.startswith(ok + ".") for ok in WORKER_MAY_IMPORT):
+            if not (_on_the_worker_side(target) or target == own
+                    or any(target == ok or target.startswith(ok + ".") for ok in SHARED)):
                 bad.append(f"{module.rel}: a worker imports {target}")
         bad += [f"{module.rel}: a worker imports {imp.top}" for imp in module.imports
                 if imp.top in GATEWAY_ONLY]
@@ -50,21 +57,24 @@ def worker_reach(tree: SourceTree) -> list[str]:
 
 # --- W2 ----------------------------------------------------------------------------------------
 def reaching_into_workers(tree: SourceTree) -> list[str]:
-    return [f"{m.rel}: imports {t}" for m in tree.modules if not _is_worker(m)
-            for t in tree.reached(m) if t.startswith("omnia_infer.engines.worker")
-            and (m.rel.as_posix(), t) not in OUTSIDE_ALLOWED]
+    return [f"{m.rel}: imports {t}" for m in tree.modules if not m.on_the_worker_side
+            for t in tree.reached(m) if _on_the_worker_side(t)]
 
 
 # --- W3 ----------------------------------------------------------------------------------------
-def copied_files_importing(tree: SourceTree) -> list[str]:
-    bad = [f"{m.rel}: is copied into engine envs and imports something"
-           for m in tree.modules if m.rel.as_posix() in IMPORT_FREE and m.imports]
-    bad += [f"{m.rel}: imports {imp.top}, not the stdlib" for m in tree.modules
-            if m.rel.as_posix() == STDLIB_ONLY for imp in m.imports if not stdlib(imp.top)]
-    return bad
+def inits_on_the_way(tree: SourceTree) -> list[str]:
+    folders = {tree.root, tree.root / "core"}
+    for package in tree.packages:
+        parts = tree.package_parts(package)
+        if parts[:1] == ("engines",) and parts[-1] == "worker":
+            folders.update(p for p in (package, *package.parents) if p.is_relative_to(tree.root))
+    # an engine's own worker/ may export its class; a kind's, which every engine passes, may not
+    return [f"{m.rel}: is on the way to a worker, and imports something" for m in tree.modules
+            if m.is_init and m.path.parent in folders and m.imports
+            and not (len(m.package_parts) == 4 and m.package_parts[-1] == "worker")]
 
 
-CHECKS = {"W1": worker_reach, "W2": reaching_into_workers, "W3": copied_files_importing}
+CHECKS = {"W1": worker_reach, "W2": reaching_into_workers, "W3": inits_on_the_way}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
@@ -72,73 +82,91 @@ def test_the_tree_keeps_the_worker_rule(rule):
     assert CHECKS[rule](TREE) == []
 
 
-def test_the_worker_package_copies_exactly_what_workers_may_import(tmp_path):
-    """W3: ``WorkerPackage``'s copy list is ``__init__.py``, ``core/__init__.py``,
-    ``core/multipart_form.py``, ``workers/`` and ``client/`` — no more, no less."""
-    from omnia_infer.library.install.env.worker_package import WorkerPackage
+def test_the_form_reader_a_worker_shares_is_stdlib_only():
+    module = TREE.module("omnia_infer.core.multipart_form")
+    assert [imp.top for imp in module.imports if not stdlib(imp.top)] == []
 
-    target = WorkerPackage("test", SOURCE).ensure(tmp_path)
-    copied = {p.relative_to(target).as_posix()
-              for p in target.rglob("*.py") if "__pycache__" not in p.parts}
-    expected = {"omnia_infer/__init__.py", "omnia_infer/core/__init__.py",
-                "omnia_infer/core/multipart_form.py"} | {
-        f"omnia_infer/{p.relative_to(SOURCE).as_posix()}"
-        for package in ("workers", "client") for p in (SOURCE / package).rglob("*.py")
-        if "__pycache__" not in p.parts}
-    assert copied == expected
+
+def test_the_copy_holds_the_worker_side_and_what_it_may_import(tmp_path):
+    """No more, no less: a gateway file that is copied is a file nobody may change freely."""
+    target = WorkerPackage("test", SOURCE).ensure(tmp_path) / "omnia_infer"
+    copied = {p.relative_to(target).as_posix() for p in target.rglob("*.py")}
+    allowed = {m.rel.as_posix() for m in TREE.modules if m.on_the_worker_side
+               or m.parts[0] == "client" or m.dotted == "omnia_infer.core.multipart_form"}
+    beside = {path for path in copied - allowed
+              if not path.endswith("__init__.py") and not re.fullmatch(
+                  r"engines/\w+/\w+/options\.py", path)}
+    assert allowed <= copied and beside == set()
 
 
 # --- W4 ----------------------------------------------------------------------------------------
-_WORKER_TARGETS = sorted({target for path in (SOURCE / "inference" / "engines").rglob("*.py")
-                          for target in re.findall(r'"-m", "(omnia_infer\.workers[\w.]*)"',
-                                                   path.read_text(encoding="utf-8"))})
+_STARTED = sorted({target for path in (SOURCE / "engines").rglob("engine.py")
+                   for target in re.findall(r'"-m",\s*"(omnia_infer\.engines[\w.]*)"',
+                                            path.read_text(encoding="utf-8"))})
 
 
-def test_the_engines_name_every_worker_kind():
-    assert _WORKER_TARGETS == ["omnia_infer.engines.embeddings.worker", "omnia_infer.engines.image.worker",
-                               "omnia_infer.engines.ocr.worker", "omnia_infer.engines.stt.worker",
-                               "omnia_infer.engines.tts.worker", "omnia_infer.engines.vad.worker"]
-
-
-@pytest.mark.parametrize("target", _WORKER_TARGETS)
-def test_each_worker_an_engine_names_runs_as_a_package(target):
-    """W4: an engine starts its worker by package path: the target is a package with a
-    ``__main__.py``, and its ``app.main`` is callable — a moved worker is a model that never
-    starts."""
+@pytest.mark.parametrize("target", _STARTED)
+def test_what_an_engine_starts_runs_as_a_package(target):
     package = importlib.import_module(target)
     assert Path(package.__file__).name == "__init__.py", f"{target} is not a package"
     assert (Path(package.__file__).parent / "__main__.py").is_file(), f"{target} has no __main__"
-    assert callable(importlib.import_module(f"{target}.app").main)
+
+
+def _defaults(options: type) -> dict:
+    return {field.name: field.default for field in dataclasses.fields(options)}
+
+
+def test_every_engine_with_a_worker_names_a_class_with_nothing_left_abstract():
+    """The class ``engine.worker`` names is in its own ``worker/`` folder and is complete; both
+    halves know the same options."""
+    from omnia_infer.engines.registry import ENGINES
+
+    for name, engine in ENGINES.items():
+        if not getattr(engine, "worker", ""):
+            continue
+        module, _, cls = engine().worker_path().partition(":")
+        found = getattr(importlib.import_module(module), cls)
+        assert not found.__abstractmethods__, f"{name}: {found} lacks {found.__abstractmethods__}"
+        assert _defaults(found.Options) == _defaults(engine.Options), name
+
+
+# --- W5 ----------------------------------------------------------------------------------------
+def test_every_copied_file_imports_without_a_single_package(tmp_path):
+    copy = WorkerPackage("test", SOURCE).ensure(tmp_path)
+    names = sorted(
+        ".".join(p.relative_to(copy).with_suffix("").parts).removesuffix(".__init__")
+        for p in copy.rglob("*.py") if p.name != "__main__.py")
+    script = (f"import importlib, sys\nsys.path.insert(0, {str(copy)!r})\n"
+              f"for name in {names!r}:\n    try:\n        importlib.import_module(name)\n"
+              "    except BaseException as exc:\n"
+              "        print(f'{name}: {type(exc).__name__}: {exc}')\n")
+    done = subprocess.run([sys.executable, "-I", "-S", "-c", script], capture_output=True,
+                          text=True, timeout=120)
+    assert done.stdout.splitlines() == [] and done.returncode == 0, done.stderr
 
 
 # --- each check fails on a planted violation ---------------------------------------------------
 _VIOLATIONS = {
-    "W1": {"__init__.py": "", "workers/__init__.py": "",
-           "workers/a.py": "from omnia_infer.core.home import HomeLayout\n",
-           "workers/b.py": "def f():\n    import httpx\n",
-           "workers/c.py": "from omnia_infer.core.multipart_form import MultipartForm\n"},
-    "W2": {"__init__.py": "", "server/__init__.py": "", "server/x.py": "",
-           "server/y.py": "def f():\n    from omnia_infer.engines.tts.worker import pins\n"},
-    "W3": {"__init__.py": "import os\n", "core/__init__.py": "",
-           "core/multipart_form.py": "import email\nimport httpx\n"},
+    "W1": {"__init__.py": "", "engines/__init__.py": "", "engines/tts/__init__.py": "",
+           "engines/tts/say/__init__.py": "", "engines/tts/say/worker/__init__.py": "",
+           "engines/tts/say/worker/a.py": "from omnia_infer.core.home import HomeLayout\n",
+           "engines/tts/say/worker/b.py": "def f():\n    import httpx\n",
+           "engines/tts/say/worker/c.py":
+               "from omnia_infer.core.multipart_form import MultipartForm\n"
+               "from omnia_infer.engines.tts.say.options import SayOptions\n"
+               "from omnia_infer.engines.tts.piper.options import PiperOptions\n"},
+    "W2": {"__init__.py": "", "engines/__init__.py": "", "engines/worker/__init__.py": "",
+           "gateway/__init__.py": "",
+           "gateway/y.py": "def f():\n    from omnia_infer.engines.worker import server\n"},
+    "W3": {"__init__.py": "import os\n", "core/__init__.py": "", "engines/__init__.py": "",
+           "engines/tts/__init__.py": "from omnia_infer.engines.tts.base import X\n",
+           "engines/tts/say/__init__.py": "", "engines/tts/say/worker/__init__.py":
+               "from omnia_infer.engines.tts.say.worker.synthesizer import Say\n"},
 }
-_EXPECTED_HITS = {"W1": 2, "W2": 1, "W3": 2}
+_EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
 def test_each_worker_check_reports_a_planted_violation(rule, tmp_path):
     tree = synthetic_tree(tmp_path, _VIOLATIONS[rule])
     assert len(CHECKS[rule](tree)) == _EXPECTED_HITS[rule], CHECKS[rule](tree)
-
-
-def test_every_speech_engine_has_a_recogniser_of_its_name():
-    """D45: ``--engine <name>`` starts the recogniser registered under the engine's own name, so
-    a speech engine without one is a model that never starts, and a recogniser without an engine
-    is dead code."""
-    from omnia_infer.engines.registry import ENGINES
-
-    from omnia_infer.client.schemas.values import Kind
-    from omnia_infer.engines.stt.worker.recogniser import RECOGNISERS
-
-    speech = {name for name, engine in ENGINES.items() if engine.kind == Kind.STT}
-    assert speech == set(RECOGNISERS)

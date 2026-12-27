@@ -1,9 +1,9 @@
 """``python -m omnia_infer.engines.ocr.worker``: the text-recognition worker's process (1.6, D51).
 
 Speaks ``POST /v1/ocr`` (a multipart form: a page's image or a PDF) over the stdlib
-:class:`~omnia_infer.engines.worker.server.WorkerServer`; ``GET /health`` answers 200 once the reader
-has loaded. ``--reader`` picks the reader (``OMNIA_INFER_OCR_READER``): ``auto`` (the native
-one where this machine has one, Apple's Vision on macOS, else PP-OCRv6 on ONNX Runtime),
+:class:`~omnia_infer.engines.worker.server.WorkerServer`; ``GET /health`` answers 200 once the
+reader has loaded. ``--reader`` picks the reader (``OMNIA_INFER_OCR_READER``): ``auto`` (the
+native one where this machine has one, Apple's Vision on macOS, else PP-OCRv6 on ONNX Runtime),
 ``native`` or ``model``.
 """
 

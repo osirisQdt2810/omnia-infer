@@ -1,5 +1,6 @@
 """What an engine needs installed, per mode — value objects, nothing that touches a venv.
 
+    engine_folder()     an engine's name -> its folder, where its locks are too
     Requirement         the ABC: ``size_mib``, ``describe()``
     PipLockRequirement  a hashed lock file for (engine, platform, accelerator)
     BinaryRequirement   a pinned archive (a llama.cpp build)
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 import abc
 import dataclasses
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 #: Bytes in one ``*_mib`` unit: the same 1,000,000 the catalog's sizes and the disk check use.
@@ -28,6 +29,19 @@ def _mib(size_bytes: int) -> int:
     """``size_bytes`` in whole ``*_mib`` units, rounded up: a size shown before a download
     never undersells it."""
     return -(-size_bytes // _MIB)
+
+
+def engine_folder(name: str) -> str:
+    """Where ``name``'s folder is inside the package: ``engines/<kind>/<name>``.
+
+    Raises:
+        KeyError: no engine has a folder of that name.
+    """
+    here = Path(__file__).resolve().parent
+    found = next(here.glob(f"*/{name}/engine.py"), None)
+    if found is None:
+        raise KeyError(f"no engine folder engines/*/{name}/")
+    return f"engines/{found.parent.relative_to(here).as_posix()}"
 
 
 class Requirement(abc.ABC):
@@ -49,10 +63,9 @@ class PipLockRequirement(Requirement):
     """A ``pip install --require-hashes --no-deps -r <lock>`` into the engine's own venv.
 
     ``engine``/``os``/``arch``/``accelerator`` are what
-    :class:`~omnia_infer.library.install.env.LockSelector` resolves to a path under
-    ``inference/engines/locks/``; this value object carries only what the install plan needs to
-    show and size, never the path itself (that is a filesystem concern of ``install/``, which
-    ``engines/`` never touches).
+    :class:`~omnia_infer.library.install.env.LockSelector` resolves to a file in the engine's own
+    ``locks/`` (:func:`engine_folder`); this value object carries only what the install plan needs
+    to show and size.
     """
 
     engine: str

@@ -9,8 +9,11 @@ os = ["ubuntu", "macos", "windows"]
 # Besides the worker: the Python gateway and routing it must match, the contracts and vectors,
 # the suites and fakes that hold it to them, its build script and its pins.
 paths = [
-    "src/omnia_infer/server/**",
-    "src/omnia_infer/inference/serving/**",
+    "src/omnia_infer/gateway/**",
+    "src/omnia_infer/router/**",
+    "src/omnia_infer/coordinator/**",
+    "src/omnia_infer/core/contracts/**",
+    "src/omnia_infer/bootstrap/**",
     "contracts/**",
     "tests/contracts/test_gateway_*",
     "tests/bootstrap/shapes/**",

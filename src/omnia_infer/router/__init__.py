@@ -5,18 +5,17 @@ own counts, and imports only the stdlib, ``core``, ``client`` and itself (L13).
 
     base.py        Candidate, RouteMeter (Protocol), Filter, Scorer, Picker, NEUTRAL; FILTERS,
                    SCORERS, PICKERS and their register_* decorators
-    request.py     RouteRequest, SESSION_HEADER: the prompt's chained chunk hashes, the
-                   session's digest
+    request.py     RouteRequest, SESSION_HEADER: the prompt's chained chunk hashes, the session's
+                   digest
     affinity.py    PrefixIndex, SessionTable, AffinityMemory: what was sent where
     kv_index.py    ReplicaBlocks, KvBlockIndex: what each run's engine says it holds (D25)
     saturation.py  Saturated, SaturationDetector: every replica with too many waiting
     router.py      Router: one pool's pipeline, its memory and its detector
     chooser.py     ReplicaCount, RouteChooser: one model's choice over its route-table row
-    filters/       free_slot, balanced
-    scorers/       load, prefix, session, kv_room
-    pickers/       max_score, round_robin
-    table/         the route table (``omnia.routing.v1``): its messages, ROUTING_WIRE, and
-                   RouteTableSource, where a gateway reads it from
+    filters/       First step: rule out copies that should not get the request.
+    scorers/       Second step: give each remaining copy marks.
+    pickers/       Last step: choose one copy from the marks.
+    prompts/       Cuts a prompt exactly as the model will, to recognise cached beginnings.
 """
 
 from omnia_infer.core.contracts.routing.routes import ROUTING_WIRE, ModelRoutes, RouteTableSnapshot

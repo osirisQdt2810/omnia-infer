@@ -18,9 +18,9 @@ Stateless: the thing that actually runs is the serving layer's ``Worker``, const
 process is supervised.
 
 Add an engine: subclass the kind base, declare ``Options`` and ``builds``, implement
-:meth:`Engine.launch`, decorate with ``@register_engine("name")``, and import it from its kind
-package's ``__init__``; plus a lock file and catalog entries. No switch statement anywhere knows
-engine names (§2.3). This module never imports a kind package.
+:meth:`Engine.launch`, decorate with ``@register_engine("name")``, in ``engine.py`` of a folder
+``engines/<kind>/<name>/`` (``registry.py`` finds it there); plus its locks beside it, and catalog
+entries. No switch statement anywhere knows engine names (§2.3).
 """
 
 from __future__ import annotations
@@ -267,6 +267,7 @@ class SpeechToTextEngine(Engine):
     kind: ClassVar[Kind] = Kind.STT
     transcription_path: ClassVar[str] = "/v1/audio/transcriptions"
     word_timestamps: ClassVar[bool] = True
+
     def _worker_argv(self, model: "ServedModel", env: "EngineEnv", port: int,
                      model_dir: "Path", *extra: str) -> tuple[str, ...]:
         """The speech worker's command line for ``model``: the recogniser this engine names,

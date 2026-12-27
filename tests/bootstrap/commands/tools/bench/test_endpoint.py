@@ -100,12 +100,6 @@ async def test_a_cr_or_lf_in_the_key_is_refused():
             await HttpChatEndpoint(engine.url, "key\r\nX-Evil: 1").open(_body(), {})
 
 
-def test_the_protocol_error_is_exported_with_the_package():
-    import omnia_infer.bootstrap.commands.tools.bench as bench
-
-    assert bench.HttpProtocolError is HttpProtocolError and "HttpProtocolError" in bench.__all__
-
-
 async def test_nothing_listening_is_an_os_error():
     with pytest.raises(OSError):
         await HttpChatEndpoint(f"http://127.0.0.1:{free_port()}").open(_body(), {})

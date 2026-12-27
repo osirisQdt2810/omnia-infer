@@ -1,4 +1,5 @@
-"""A small manifest and a throwaway repository it describes, for the ``bootstrap/commands/tools/deps`` tests."""
+"""A small manifest and a throwaway repository it describes, for the
+``bootstrap/commands/tools/deps`` tests."""
 
 from __future__ import annotations
 
@@ -201,7 +202,7 @@ FILES = ("src/omnia_infer/library/install/env/python_builds.py",
          "src/omnia_infer/engines/text/llamacpp/engine.py",
          "tests/engines/text/mlx/test_engine.py",
          "tests/engines/text/llamacpp/test_engine.py",
-         "tests/engines/text/llamacpp/test_llamacpp_args.py",
+         "tests/engines/text/llamacpp/test_engine_args.py",
          "tests/library/install/env/test_python_builds.py",
          "tests/library/catalog/test_catalog_golden.py",
          "kernels/pyproject.toml", "extensions/mlx/pyproject.toml")

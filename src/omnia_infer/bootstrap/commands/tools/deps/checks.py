@@ -151,8 +151,8 @@ class DepsCheck:
 
     def _orphan_locks(self, manifest: Manifest, codebase: Codebase) -> Iterator[Finding]:
         rows = {row.lock_path for row in manifest.locks()}
-        folder = codebase.root / Codebase.PACKAGE / "inference" / "engines" / "locks"
-        for path in sorted(folder.glob("*/*.txt")):
+        engines = codebase.root / Codebase.PACKAGE / "engines"
+        for path in sorted(engines.glob("*/*/locks/*.txt")):
             rel = path.relative_to(codebase.root / Codebase.PACKAGE).as_posix()
             if rel not in rows:
                 yield Finding(rel, "a lock file no [[lock]] row describes")

@@ -19,7 +19,7 @@ on:
     paths:
       - deploy/deps/manifest.toml
       - scripts/deps/lock_engines.py
-      - src/omnia_infer/inference/engines/locks/**
+      - src/omnia_infer/engines/*/*/locks/**
 
 concurrency:
   group: deps-locks-${{ github.event.pull_request.number || github.ref }}

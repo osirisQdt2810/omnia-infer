@@ -32,6 +32,7 @@ from pathlib import Path, PurePosixPath
 from typing import ClassVar, Optional
 
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.engines.requirements import engine_folder
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -168,10 +169,10 @@ class LockRow(Entry):
 
     @property
     def lock_path(self) -> str:
-        """Where the lock sits inside the package: ``inference/engines/locks/<engine>/
-        <os>-<arch>-<accelerator>.txt``."""
+        """Where the lock sits inside the package: ``engines/<kind>/<engine>/locks/
+        <os>-<arch>-<accelerator>.txt``. An engine's folder comes before its first lock."""
         os_name, arch, accelerator = split_platform(self.target)
-        return f"inference/engines/locks/{self.engine}/{os_name}-{arch}-{accelerator}.txt"
+        return f"{engine_folder(self.engine)}/locks/{os_name}-{arch}-{accelerator}.txt"
 
 
 @dataclasses.dataclass(frozen=True)

@@ -2,7 +2,7 @@
 # from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
 # says what uses it. Nothing reads this file at run time: `omnia-infer deps generate` renders it
 # into engines/pins.py, library/catalog/entries/weights.py and engines/tts/worker/pins.py,
-# and scripts/deps/lock_engines.py compiles the [[lock]] rows into inference/engines/locks/.
+# and scripts/deps/lock_engines.py compiles the [[lock]] rows into each engine's locks/.
 #
 # Bump a pin: edit its row; for a lock, run `python -m scripts.deps.lock_engines <engine>` (with the
 # [[tool]] uv below); then `omnia-infer deps generate`, and `omnia-infer deps check` must pass.

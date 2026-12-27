@@ -137,7 +137,7 @@ def test_a_checked_in_lock_exists():
     selector = LockSelector()
     assert selector.exists("faster_whisper", "linux", "x86_64", "cpu")
     path = selector.path_for("faster_whisper", "linux", "x86_64", "cpu")
-    assert path.name == "linux-x86_64-cpu.txt" and path.parent.name == "faster_whisper"
+    assert path.name == "linux-x86_64-cpu.txt" and path.parts[-3:-1] == ("faster_whisper", "locks")
 
 
 def test_a_missing_combination_does_not_exist():

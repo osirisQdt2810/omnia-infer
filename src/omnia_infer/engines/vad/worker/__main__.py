@@ -1,4 +1,5 @@
-"""``python -m omnia_infer.engines.vad.worker``: the voice-activity worker's process (``app.main``)."""
+"""``python -m omnia_infer.engines.vad.worker``: the voice-activity worker's process
+(``app.main``)."""
 
 import sys
 

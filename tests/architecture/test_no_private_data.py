@@ -34,7 +34,7 @@ class TrackedText:
     """The text files git tracks under ``root``, read line by line."""
 
     #: The engine locks pin third-party wheels: their version numbers look like addresses.
-    SKIPPED_DIRS = ("src/omnia_infer/inference/engines/locks/",)
+    SKIPPED = re.compile(r"^src/omnia_infer/engines/[^/]+/[^/]+/locks/")
     #: Third-party license texts carry their authors' names and e-mail addresses by design.
     LICENSE_NAMES = re.compile(r"^(LICEN[CS]E|NOTICE|COPYING)", re.IGNORECASE)
 
@@ -56,7 +56,7 @@ class TrackedText:
             path
             for path in done.stdout.decode("utf-8").split("\0")
             if path
-            and not path.startswith(self.SKIPPED_DIRS)
+            and not self.SKIPPED.match(path)
             and not self.LICENSE_NAMES.match(Path(path).name)
             and (self._root / path).resolve() not in own
         ]
@@ -194,7 +194,6 @@ class GenericPatterns:
         return host in self._allowed or "example" in host.lower()
 
 
-
 def _allowlist() -> frozenset[str]:
     lines = ALLOWLIST.read_text(encoding="utf-8").splitlines()
     return frozenset(line.split("#")[0].strip() for line in lines) - {""}
@@ -276,7 +275,6 @@ class TestTheRepoHoldsNoPrivateData:
         ), f"drop these {ALLOWLIST.name} entries, nothing uses them: {stale}"
 
 
-
 def _join(*parts: str) -> str:
     """Build a sample at run time, so this file's own lines never hold a flagged value."""
     return "".join(parts)
@@ -321,4 +319,3 @@ class TestGenericPatterns:
         address = _join("8.8", ".8.8")
 
         assert GenericPatterns(frozenset({address})).findings(address) == []
-

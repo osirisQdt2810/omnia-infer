@@ -124,7 +124,7 @@ def test_refresh_environment_points_an_older_env_at_this_versions_worker_package
     package = tmp_path / "runtime" / "worker-pkg" / container.version
     assert pth.read_text(encoding="utf-8") == str(package)
     for kind in ("stt", "tts", "embeddings", "image"):
-        assert (package / "omnia_infer" / "workers" / kind / "__main__.py").is_file()
+        assert (package / "omnia_infer" / "engines" / kind / "worker" / "__main__.py").is_file()
     assert (package / "omnia_infer" / "core" / "multipart_form.py").is_file()
     before = pth.stat().st_mtime_ns
     container.refresh_environment()

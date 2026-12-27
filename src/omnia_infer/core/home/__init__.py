@@ -6,13 +6,14 @@
                     OMNIA_INFER_MODELS_DIR, [paths] models, <home>/models)
     lock.py         HomeLock, HomeInUse: one gateway per home (an OS lock on state/gateway.lock)
     tables/         TomlTable, DevicesStore, QueueStore, LoggingStore, ContextStore (+
-                    ContextSettings), ReplicaStore, RoutingStore (+ RoutingSettings),
-                    NodesStore (+ NodeSettings), GatewayStore (+ GatewaySettings): one [table]
-                    of config.toml each; MAX_GPUS_ENV, MAX_OFFLOAD_ENV, CTX_SIZE_ENV,
-                    LOG_FORMAT_ENV, KV_CACHE_TYPES, SATURATION_MODES
+                    ContextSettings), ReplicaStore, RoutingStore (+ RoutingSettings), NodesStore (+
+                    NodeSettings), GatewayStore (+ GatewaySettings): one [table] of config.toml
+                    each; MAX_GPUS_ENV, MAX_OFFLOAD_ENV, CTX_SIZE_ENV, LOG_FORMAT_ENV,
+                    KV_CACHE_TYPES, SATURATION_MODES
     hand_models.py  ModelSpec, CpuBusyOverride, KINDS, SectionReader: the hand [[models]] table
     tenants.py      TenantStore, TenancySettings, TenantPolicy, PRIORITIES: [tenants] and
                     [tenants."<name>"], who shares the server and on what terms
+    tokens.py       The access keys: who has one, and what it allows.
 """
 
 from omnia_infer.core.home.hand_models import KINDS, CpuBusyOverride, ModelSpec, SectionReader

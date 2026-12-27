@@ -1,5 +1,6 @@
-"""sherpa-onnx: int8 ONNX speech models on a CPU, served by ``python -m omnia_infer.engines.stt.worker
---engine sherpa_onnx`` (1.2, D45): Parakeet TDT (a NeMo transducer) and Moonshine.
+"""sherpa-onnx: int8 ONNX speech models on a CPU, served by ``python -m
+omnia_infer.engines.stt.worker --engine sherpa_onnx`` (1.2, D45): Parakeet TDT (a NeMo transducer)
+and Moonshine.
 
 CPU mode on macOS/arm64 only in 1.2 (Windows and Linux have wheels; they come with a bench
 there). sherpa-onnx's wheel carries its own onnxruntime. The model's family and decoding sit in

@@ -27,7 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # 0.5's apple/image/stt extras are gone (§2.1, §6 step 7): an engine's own requirements install
-# into ITS OWN venv (inference/install/env/EnvBuilder, from inference/engines/locks/), never the gateway's — `pip
+# into ITS OWN venv (library/install/env/EnvBuilder, from the engine's locks/), never the gateway's — `pip
 # install omnia-infer` is now just the gateway.
 # trustme: a throwaway CA for the TLS tests (nodes, their proxies); never at run time. numpy:
 # the speech recognisers' and the bench's array code (1.2), which their tests run against fake
@@ -54,8 +54,9 @@ where = ["src"]
 [tool.setuptools.package-data]
 # Every engine's checked-in pip lock (§2.6, scripts/deps/lock_engines.py); the sound-alike
 # table GET /v1/audio/neighbours reads (1.3, scripts/build/sound_alikes.py) and its notice.
-omnia_infer = ["inference/engines/locks/*/*.txt", "server/services/speech/data/*.tsv.gz",
-               "gateway/api/sound_alikes/data/NOTICE.md"]
+omnia_infer = [
+    "engines/*/*/locks/*.txt", "gateway/api/sound_alikes/data/*.tsv.gz",
+    "gateway/api/sound_alikes/data/NOTICE.md"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -1,4 +1,5 @@
-"""``python -m omnia_infer.engines.tts.worker``: the text-to-speech worker's process (``app.main``)."""
+"""``python -m omnia_infer.engines.tts.worker``: the text-to-speech worker's process
+(``app.main``)."""
 
 import sys
 
