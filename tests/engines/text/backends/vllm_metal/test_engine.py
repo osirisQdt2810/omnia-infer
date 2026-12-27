@@ -15,22 +15,21 @@ import pytest
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE
 from omnia_infer.core.contracts.engine.gauges import EngineLoad
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
 from omnia_infer.engines.base import Batching
 from omnia_infer.engines.builds.requirements import PipLockRequirement, PythonRequirement
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.engines.text.backends.vllm_metal.engine import (
     DEFAULT_MAX_NUM_SEQS,
     KV_BLOCK_TOKENS,
-    KV_CACHE_GIB,
     VllmMetalEngine,
-    VllmMetalOptions,
 )
+from omnia_infer.engines.text.backends.vllm_metal.options import KV_CACHE_GIB, VllmMetalOptions
 
 MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
 APPLE = Device(backend="apple", index=0, name="Apple M4", memory_total_mib=16384, exclusive=True)

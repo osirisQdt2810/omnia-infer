@@ -10,12 +10,12 @@ import dataclasses
 
 import pytest
 
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
 from omnia_infer.engines.base import Batching
 from omnia_infer.engines.builds.requirements import BinaryRequirement
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.text.backends.llamacpp.engine import LlamaCppEngine
 from tests.helpers import GEMMA4_GGUF, QWEN3_4B_GGUF, gpu, write_gguf
 

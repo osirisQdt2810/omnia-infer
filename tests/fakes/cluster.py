@@ -15,7 +15,7 @@ from omnia_infer.coordinator.agents import AgentFleet, AgentSpec, RemoteAgent
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 from tests.fakes.coordinator import FakeCoordinator
 from tests.fakes.engine import FakeEngine
 from tests.helpers import gpu, until

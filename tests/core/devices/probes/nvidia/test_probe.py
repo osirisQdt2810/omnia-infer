@@ -6,7 +6,8 @@ import types
 
 import pytest
 
-from omnia_infer.core.devices import DeviceError, DevicesInUse, ProcessOwners, Reason, Support
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse
+from omnia_infer.core.devices import DeviceError, ProcessOwners, Reason, Support
 from omnia_infer.core.devices.machine.adapters import DisplayAdapters
 from omnia_infer.core.devices.machine.host import Host
 from omnia_infer.core.devices.probes.nvidia.probe import NvidiaProbe

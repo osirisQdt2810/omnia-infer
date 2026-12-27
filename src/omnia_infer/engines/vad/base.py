@@ -10,4 +10,3 @@ from omnia_infer.engines.base import WorkerEngine
 
 class VoiceActivityEngine(WorkerEngine):
     kind: ClassVar[Kind] = Kind.VAD
-    activity_path: ClassVar[str] = "/v1/audio/activity"

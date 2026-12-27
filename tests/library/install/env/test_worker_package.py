@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import omnia_infer
-from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH, EngineEnv
+from omnia_infer.engines.launch import OUR_CODE_PTH, EngineEnv
 from omnia_infer.library.install.env.worker_package import WorkerPackage
 
 SOURCE = Path(omnia_infer.__file__).parent

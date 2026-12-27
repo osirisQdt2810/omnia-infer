@@ -17,15 +17,13 @@ import math
 
 import pytest
 
-from omnia_infer.core.contracts.engine.launch import EngineEnv, InsufficientMemory, ServedModel
+from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
 from omnia_infer.engines.base import Batching
-from omnia_infer.engines.text.backends.vllm.engine import (
-    DEFAULT_MAX_NUM_SEQS,
-    MARGIN_GIB,
-    VllmEngine,
-)
+from omnia_infer.engines.launch import EngineEnv, ServedModel
+from omnia_infer.engines.text.backends.vllm.engine import DEFAULT_MAX_NUM_SEQS, VllmEngine
+from omnia_infer.engines.text.backends.vllm.options import MARGIN_GIB
 from tests.helpers import fake_probe, gpu
 
 TOTAL = 24564

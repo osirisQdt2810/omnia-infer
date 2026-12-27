@@ -11,7 +11,7 @@ import json
 from typing import TYPE_CHECKING, Sequence
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
+    from omnia_infer.engines.launch import EngineEnv, ServedModel
 
 
 @dataclasses.dataclass(frozen=True)

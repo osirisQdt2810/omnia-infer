@@ -6,9 +6,9 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.client.schemas.values import Kind, Mode
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.engines.builds.requirements import PipLockRequirement
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.vad.backends.silero.engine import SileroEngine
 from omnia_infer.library.catalog import ModelCatalog

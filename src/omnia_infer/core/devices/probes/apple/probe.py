@@ -25,6 +25,7 @@ from omnia_infer.core.devices.machine.host import Host
 
 @register_device_probe("apple")
 class AppleSiliconProbe(DeviceProbe):
+    accelerator = "metal"
     priority = 30
 
     @classmethod

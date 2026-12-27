@@ -22,8 +22,8 @@ class NoSetup:
 
 
 class EngineWorker(abc.ABC):
-    #: What the gateway's half tells it: the engine's ``Options``, or a dataclass beside them (in
-    #: ``options.py``) that extends them with what the gateway fills in (``worker_facts``).
+    #: What the gateway's half tells it: the engine's ``Options``, or a dataclass beside this
+    #: class that extends them with what the gateway fills in (``worker_facts``).
     Setup: ClassVar[type] = NoSetup
     #: What a shared machine's process list shows in place of the command line.
     title: ClassVar[str] = "omnia-infer"

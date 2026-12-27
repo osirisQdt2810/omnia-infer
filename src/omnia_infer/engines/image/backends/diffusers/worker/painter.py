@@ -1,6 +1,6 @@
 """``DiffusersPainter``: one text-to-image pipeline, loaded with the first picture and kept for the
-process's life. The gateway's idle timer ends that life, so nothing is unloaded here. ``Place``: how
-a pipeline is put on one kind of device."""
+process's life. The gateway's idle timer ends that life, so nothing is unloaded here.
+``DiffusersSetup``: what it is told. ``Place``: how a pipeline is put on one kind of device."""
 
 from __future__ import annotations
 
@@ -9,8 +9,14 @@ import threading
 from pathlib import Path
 from typing import Any, ClassVar, Mapping, Optional
 
-from omnia_infer.engines.image.backends.diffusers.options import DiffusersSetup
+from omnia_infer.engines.image.backends.diffusers.options import DiffusersOptions
 from omnia_infer.engines.image.worker.base import Painter
+
+
+@dataclasses.dataclass(frozen=True)
+class DiffusersSetup(DiffusersOptions):
+    #: What it runs on: "nvidia", "rocm", "apple" or "cpu".
+    device: str = "nvidia"
 
 
 @dataclasses.dataclass(frozen=True)

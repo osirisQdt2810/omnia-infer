@@ -8,8 +8,9 @@ per kind; read by ``ModelCatalog`` through a deferred import.
     vision/     Models that draw, or read a page.
 """
 
-from omnia_infer.library.catalog.entries.audio.stt import SPEECH_MODELS, VAD_MODELS
+from omnia_infer.library.catalog.entries.audio.stt import SPEECH_MODELS
 from omnia_infer.library.catalog.entries.audio.tts import TTS_MODELS
+from omnia_infer.library.catalog.entries.audio.vad import VAD_MODELS
 from omnia_infer.library.catalog.entries.language.embeddings import EMBEDDING_MODELS
 from omnia_infer.library.catalog.entries.language.text import TEXT_MODELS
 from omnia_infer.library.catalog.entries.vision.image import IMAGE_MODELS

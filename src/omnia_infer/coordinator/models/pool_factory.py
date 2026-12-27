@@ -51,7 +51,6 @@ from typing import TYPE_CHECKING, Callable, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import (
     ContextStore,
@@ -61,6 +60,7 @@ from omnia_infer.core.home.tables import (
     TomlTable,
 )
 from omnia_infer.engines.builds.requirements import BinaryRequirement, GpuLibsRequirement
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.registry import ENGINES
 from omnia_infer.library.catalog.offer import HostMemory
 from omnia_infer.router import Router

@@ -27,8 +27,8 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Callable, Iterable, Optional
 
-from omnia_infer.core.contracts.engine.launch import EngineEnv
 from omnia_infer.core.devices.compatibility.support import Reason
+from omnia_infer.engines.launch import EngineEnv
 from omnia_infer.library.catalog import PinnedAsset
 from omnia_infer.library.install.disk_space import DiskSpace
 from omnia_infer.library.install.env.builder import EnvBuildCancelled, EnvBuilder, LockSelector

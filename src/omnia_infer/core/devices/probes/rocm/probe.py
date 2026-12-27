@@ -28,6 +28,7 @@ _PID = re.compile(r"PID\s*(\d+)")
 
 @register_device_probe("rocm")
 class RocmProbe(DeviceProbe):
+    accelerator = "rocm"
     priority = 20
     #: Who owns each process; this platform's reader unless a test sets its own.
     owners: Optional[ProcessOwners] = None

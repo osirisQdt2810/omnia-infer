@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.image.backends.diffusers.options import DiffusersSetup
-from omnia_infer.engines.image.backends.diffusers.worker.painter import DiffusersPainter
+from omnia_infer.engines.image.backends.diffusers.worker.painter import (
+    DiffusersPainter,
+    DiffusersSetup,
+)
 
 WEIGHTS = "/weights/sdxl"
 

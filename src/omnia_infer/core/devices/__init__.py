@@ -15,7 +15,6 @@ from omnia_infer.core.devices.base import (
     Device,
     DeviceError,
     DeviceProbe,
-    DevicesInUse,
     Eligibility,
     EligibilityCode,
     detect,
@@ -25,6 +24,6 @@ from omnia_infer.core.devices.compatibility.support import Reason, Support
 from omnia_infer.core.devices.machine_probe import MachineProbe
 from omnia_infer.core.devices.ownership import HiddenApps, ProcessOwners
 
-__all__ = ["DEVICE_PROBES", "Device", "DeviceError", "DeviceProbe", "DevicesInUse",
+__all__ = ["DEVICE_PROBES", "Device", "DeviceError", "DeviceProbe",
            "Eligibility", "EligibilityCode", "HiddenApps", "MachineProbe", "ProcessOwners",
            "Reason", "Support", "detect", "register_device_probe"]

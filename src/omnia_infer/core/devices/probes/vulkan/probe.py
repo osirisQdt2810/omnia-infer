@@ -44,6 +44,7 @@ def _hardware_icds() -> list[Path]:
 
 @register_device_probe("vulkan")
 class VulkanProbe(DeviceProbe):
+    accelerator = "vulkan"
     #: After the CPU, which is always available: ``auto`` never picks this. A config names it.
     priority = 95
 

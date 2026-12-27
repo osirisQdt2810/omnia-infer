@@ -5,16 +5,16 @@ and ``--gpus`` names only GPUs this machine has."""
 
 from __future__ import annotations
 
-import types
+import dataclasses
 
 import pytest
 
 from omnia_infer.agent.local.in_process import LocalAgent
-from omnia_infer.bootstrap import container as container_module
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.coordinator.agents import AgentSpec, RemoteAgent
 from omnia_infer.core.contracts.agent.protocol import Registration
 from omnia_infer.core.devices import DEVICE_PROBES
+from omnia_infer.core.devices.compatibility.environment import Environment
 from omnia_infer.core.errors import ConfigError
 from tests.helpers import fake_probe, gpu
 
@@ -23,9 +23,14 @@ from tests.helpers import fake_probe, gpu
 def three_gpus(monkeypatch):
     """This machine has three NVIDIA GPUs, whatever it really has."""
     probe = fake_probe([gpu(0), gpu(1), gpu(2)])
-    real = DEVICE_PROBES.get
-    monkeypatch.setattr(container_module, "_ACCELERATOR_PROBES",
-                        types.SimpleNamespace(get=lambda accelerator: "nvidia"))
+    real, really = DEVICE_PROBES.get, Environment.from_report
+
+    def with_cuda(*args, **kwargs):
+        here = really(*args, **kwargs)
+        return dataclasses.replace(here, platform=dataclasses.replace(here.platform,
+                                                                      accelerator="cuda"))
+
+    monkeypatch.setattr(Environment, "from_report", with_cuda)
     monkeypatch.setattr(DEVICE_PROBES, "get",
                         lambda name: (lambda: probe) if name == "nvidia" else real(name))
     return probe

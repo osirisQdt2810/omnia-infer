@@ -16,7 +16,6 @@ class PiperEngine(TextToSpeechEngine):
     label: ClassVar[str] = "Piper"
     worker: ClassVar[str] = "PiperSynthesizer"
     Options = PiperOptions
-    formats: ClassVar[tuple[str, ...]] = ("wav",)
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.CPU, "piper", download_mib=50),
     )

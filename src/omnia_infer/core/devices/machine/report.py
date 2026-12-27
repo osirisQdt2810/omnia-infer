@@ -50,15 +50,8 @@ class Accelerators:
     def primary(self) -> str:
         """The GPU family this machine's builds are judged against (§2.4's ``Platform.
         accelerator``): the first a model could actually compute on, else ``"cpu"``."""
-        if self.cuda:
-            return "cuda"
-        if self.metal:
-            return "metal"
-        if self.rocm:
-            return "rocm"
-        if self.vulkan:
-            return "vulkan"
-        return "cpu"
+        return next((family for family in ("cuda", "metal", "rocm", "vulkan")
+                     if getattr(self, family)), "cpu")
 
 
 @dataclasses.dataclass(frozen=True)

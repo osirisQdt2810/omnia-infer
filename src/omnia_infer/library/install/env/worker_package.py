@@ -15,11 +15,11 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, Optional
 
-from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH
 from omnia_infer.core.home import HomeInUse, HomeLock
+from omnia_infer.engines.launch import OUR_CODE_PTH
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.engine.launch import EngineEnv
+    from omnia_infer.engines.launch import EngineEnv
 
 
 class WorkerPackage:

@@ -1,5 +1,4 @@
-"""What a diffusers model may set (``DiffusersOptions``), and what its worker is told besides
-(``DiffusersSetup``)."""
+"""What a diffusers model may set."""
 
 from __future__ import annotations
 
@@ -23,9 +22,3 @@ class DiffusersOptions:
     cpu_offload: bool = True
     #: Set for a catalog model, never by hand: its files are here, so nothing asks the hub.
     offline: bool = False
-
-
-@dataclasses.dataclass(frozen=True)
-class DiffusersSetup(DiffusersOptions):
-    #: What it runs on: "nvidia", "rocm", "apple" or "cpu".
-    device: str = "nvidia"

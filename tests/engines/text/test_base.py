@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.core.contracts.engine.launch import ServedModel
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ContextSettings
+from omnia_infer.engines.launch import ServedModel
 from omnia_infer.engines.registry import ENGINES
 
 

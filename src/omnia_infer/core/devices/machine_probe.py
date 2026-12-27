@@ -55,10 +55,9 @@ class MachineProbe:
 
     def report(self) -> MachineReport:
         gpus: list[GpuInfo] = []
-        cuda = metal = rocm = vulkan = False
+        found: set[str] = set()
         for probe_cls in self._probes:
-            name = getattr(probe_cls, "registry_name", "")
-            if name in ("cpu", ""):
+            if not probe_cls.accelerator:
                 continue
             probe = probe_cls()
             probe.user_exclusive = self.user_exclusive
@@ -71,14 +70,7 @@ class MachineProbe:
                 gpus.append(GpuInfo(d.backend, d.index, d.name, d.memory_total_mib,
                                     d.memory_used_mib, eligible=eligibility.eligible,
                                     eligibility=eligibility.reason))
-            if name == "nvidia":
-                cuda = True
-            elif name == "apple":
-                metal = True
-            elif name == "rocm":
-                rocm = True
-            elif name == "vulkan":
-                vulkan = True
+            found.add(probe_cls.accelerator)
         runtime = CRuntime.current()
         load = CpuLoad.read(0.7)
         cpu = CpuInfo(cores=os.cpu_count() or 1, model=platform.processor() or platform.machine(),
@@ -91,5 +83,4 @@ class MachineProbe:
             # cuda_max (the driver's own max runtime version, nvidia-smi's "CUDA Version"
             # column) needs a real NVIDIA driver to read; left unset here (§7: verify on a
             # real GPU). `cuda` alone is enough for Platform.accelerator / EnvCheck.
-            accelerators=Accelerators(cuda=cuda, cuda_max=None, metal=metal, rocm=rocm,
-                                      vulkan=vulkan))
+            accelerators=Accelerators(**{family: True for family in found}))

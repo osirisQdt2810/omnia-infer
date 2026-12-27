@@ -44,9 +44,9 @@ if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.engines.service import EngineService
     from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
-    from omnia_infer.core.contracts.engine.launch import ServedModel
     from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home import HomeLayout
+    from omnia_infer.engines.launch import ServedModel
     from omnia_infer.library.catalog import ModelCatalog
     from omnia_infer.library.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.library.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer

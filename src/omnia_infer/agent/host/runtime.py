@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.agent.host.link import LinkDown, LinkRefused
 from omnia_infer.agent.kv.relay import KvRelay
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse, InsufficientMemory
 from omnia_infer.core.contracts.agent.messages import LoadOrder, ReplicaLoad, SliceReport
 from omnia_infer.core.contracts.agent.node import PortTaken, UnknownReplica
 from omnia_infer.core.contracts.agent.protocol import (
@@ -46,14 +47,8 @@ from omnia_infer.core.contracts.agent.protocol import (
     Report,
     Snapshot,
 )
-from omnia_infer.core.contracts.engine.launch import InsufficientMemory
 from omnia_infer.core.contracts.wire import WireError
-from omnia_infer.core.devices.base import (
-    DEVICE_PROBES,
-    DeviceError,
-    DevicesInUse,
-    EligibilityCode,
-)
+from omnia_infer.core.devices.base import DEVICE_PROBES, DeviceError, EligibilityCode
 
 if TYPE_CHECKING:
     from omnia_infer.agent.host.book import ReplicaBook

@@ -52,9 +52,9 @@ import time
 from typing import TYPE_CHECKING, Callable, Optional, Protocol, Sequence
 
 from omnia_infer.coordinator.metrics import ServingMetrics
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.routing.source import EnsureRefused
-from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.core.telemetry import MetricRegistry
 
 if TYPE_CHECKING:

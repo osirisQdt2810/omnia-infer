@@ -227,8 +227,8 @@ async def test_engines_an_older_version_prepared_run_this_version_s_code_before_
     prepared again after an upgrade: its environment still names the older version's copy."""
     from omnia_infer.agent.host import AgentRuntime
     from omnia_infer.bootstrap.commands.node.agent.command import NodeRole
-    from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH, EngineEnv
     from omnia_infer.core.home import HomeLayout
+    from omnia_infer.engines.launch import OUR_CODE_PTH, EngineEnv
     from omnia_infer.library.install.state import InstallRecord
 
     home = HomeLayout(tmp_path / "home", tmp_path / "weights")

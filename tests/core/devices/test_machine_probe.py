@@ -9,6 +9,7 @@ from omnia_infer.core.devices.machine.host import Host
 
 class _TwoCards(DeviceProbe):
     registry_name = "nvidia"
+    accelerator = "cuda"
 
     @classmethod
     def available(cls):

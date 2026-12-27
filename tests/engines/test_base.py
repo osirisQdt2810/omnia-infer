@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.client.schemas.values import Kind, Mode
-from omnia_infer.core.contracts.engine.launch import ServedModel
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines.base import Batching
 from omnia_infer.engines.builds.requirements import PythonRequirement
+from omnia_infer.engines.launch import ServedModel
 from omnia_infer.engines.registry import ENGINES
 from omnia_infer.library.catalog.models import ModeFit, ModelVariant, PinnedAsset
 from tests.helpers import lock_python_version
@@ -139,8 +139,8 @@ class TestHfHubCacheOnlyForACatalogPick:
 
     @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
     def test_a_hand_config_sets_no_hf_hub_env_at_all(self, engine_name, tmp_path):
-        from omnia_infer.core.contracts.engine.launch import EngineEnv
         from omnia_infer.core.devices.base import Device
+        from omnia_infer.engines.launch import EngineEnv
 
         model = ServedModel(id="m", kind="text", mode="gpu", options={"model": "some/repo"})
         env = EngineEnv(tmp_path / "env", tmp_path / "models")
@@ -152,8 +152,8 @@ class TestHfHubCacheOnlyForACatalogPick:
 
     @pytest.mark.parametrize("engine_name", ["vllm", "diffusers"])
     def test_a_catalog_pick_sets_hf_hub_cache_and_forces_offline(self, engine_name, tmp_path):
-        from omnia_infer.core.contracts.engine.launch import EngineEnv
         from omnia_infer.core.devices.base import Device
+        from omnia_infer.engines.launch import EngineEnv
 
         model = ServedModel(id="m", kind="text", mode="gpu",
                             options={"model": str(tmp_path / "weights" / "m"), "offline": True})
@@ -245,7 +245,7 @@ class TestPythonRequirementMatchesItsLock:
 
 class TestOffloadIsAnEnginesOwnPromise:
     def test_an_engine_that_says_nothing_keeps_every_weight_on_its_device(self):
-        from omnia_infer.core.contracts.engine.launch import ServedModel
+        from omnia_infer.engines.launch import ServedModel
         from omnia_infer.engines.stt.backends.faster_whisper.engine import FasterWhisperEngine
 
         model = ServedModel(id="whisper", kind="stt", mode="gpu", required_mib=1000)

@@ -4,9 +4,9 @@ G2P switch read at launch."""
 from __future__ import annotations
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.stt.backends.wav2vec2_onnx.engine import Wav2Vec2OnnxEngine
 from tests.engines.launches import told
 

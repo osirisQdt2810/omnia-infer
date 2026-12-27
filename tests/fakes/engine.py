@@ -18,8 +18,8 @@ from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.engines.text.base import TextEngine
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
     from omnia_infer.core.devices import Device
+    from omnia_infer.engines.launch import EngineEnv, ServedModel
 
 #: The repository root: where ``tests.fakes.engine_server`` is importable from.
 ROOT = Path(__file__).resolve().parents[2]

@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
-from omnia_infer.core.contracts.engine.launch import EngineEnv
+from omnia_infer.engines.launch import EngineEnv
 from omnia_infer.library.install.disk_space import DiskSpace
 from omnia_infer.library.install.engine import EngineInstaller
 from omnia_infer.library.install.fetch.pinned import (

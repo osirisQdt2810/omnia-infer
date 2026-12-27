@@ -67,6 +67,7 @@ def _dotted(version: tuple[int, int]) -> str:
 
 @register_device_probe("nvidia")
 class NvidiaProbe(DeviceProbe):
+    accelerator = "cuda"
     priority = 10
     #: Who owns each compute process; this platform's reader unless a test sets its own.
     owners: Optional[ProcessOwners] = None

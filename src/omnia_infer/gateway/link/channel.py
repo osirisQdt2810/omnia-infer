@@ -24,8 +24,13 @@ import logging
 import os
 from typing import Any, Callable, ClassVar, Optional
 
-from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout, QueueFull
-from omnia_infer.core.contracts.engine.launch import InsufficientMemory
+from omnia_infer.core.contracts.admission.refusals import (
+    DevicesInUse,
+    Displaced,
+    InsufficientMemory,
+    LoadTimeout,
+    QueueFull,
+)
 from omnia_infer.core.contracts.envelope import Envelope, EnvelopeError, FrameTooLarge
 from omnia_infer.core.contracts.gateway.frames import HotFrames
 from omnia_infer.core.contracts.gateway.messages import (
@@ -56,7 +61,6 @@ from omnia_infer.core.contracts.gateway.messages import (
 )
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.contracts.wire import UINT32_MAX, WireError
-from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.core.errors import InferFailure
 from omnia_infer.core.telemetry.merge import MetricFamilies
 from omnia_infer.router.saturation import Saturated

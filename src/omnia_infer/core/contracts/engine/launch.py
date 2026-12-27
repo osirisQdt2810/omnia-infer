@@ -1,111 +1,21 @@
-"""The launch contract between an engine and the serving layer.
+"""What an engine answers when a model is to start (``Engine.launch``), here or on another machine.
 
-    ServedModel   one model this gateway serves, as the catalog and the serving layer see it
-    EngineEnv     one engine's own env: a venv (its interpreter, scripts and site-packages,
-                  §2.6, D3), or an unpacked release archive and the binary it holds
     WorkerLaunch  what to run for one replica — an engine's whole answer to ``launch()``; its
                   ``shown_argv()`` masks the secrets an operator may pass, and its ``gauges``
                   say where it publishes its load, its ``kv_events`` its KV events;
                   ``portable()``/``placed()`` carry it to another machine
     HostPaths     one machine's home and weights folders, and the tokens that stand for them
                   in a launch sent to another machine
-    InsufficientMemory  ``launch()``'s refusal: the chosen device lacks the memory the model
-                  needs, so nothing is started
-
-A hand-config ``[[models]]`` entry is read as :class:`~omnia_infer.core.home.ModelSpec` (§2.9);
-an installed catalog model (prepared + fetched) is turned into a ``ServedModel`` by the
-services' ``WorkerPoolFactory`` the first time a request names it. ``ServedModel`` carries no
-engine name (D6): which engine runs it is the catalog's ``BackendResolver``'s decision.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import os
 import re
-from pathlib import Path
-from typing import Any, ClassVar, Mapping, Optional
+from typing import ClassVar, Mapping, Optional
 
 from omnia_infer.core.contracts.engine.gauges import EngineGauges
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
-
-
-@dataclasses.dataclass(frozen=True)
-class ServedModel:
-    #: What clients send as ``model``.
-    id: str
-    #: ``text`` | ``stt`` | ``tts`` | ``embeddings`` | ``image``.
-    kind: str
-    #: ``cpu`` | ``gpu``.
-    mode: str
-    #: Device memory it needs in this mode (0 on the CPU): from the resolved variant's ``fit``.
-    required_mib: int = 0
-    #: A text model's context size (llama.cpp's ``-c``); 0 for a kind that has none.
-    ctx_size: int = 0
-    #: Requests a text model serves at once (llama.cpp's ``-np``); 0 leaves it to the engine.
-    parallel: int = 0
-    #: How its KV cache is stored (``f16``, ``q8_0``, ``q4_0``); "" for the engine's default.
-    kv_cache_type: str = ""
-    #: The most replicas of it that run at once (``[replicas]``).
-    max_replicas: int = 1
-    #: Extra server arguments the resolved variant always runs with.
-    server_args: tuple[str, ...] = ()
-    #: ``[models.options]``-shaped overrides, read by the resolved engine's own ``Options``.
-    options: Mapping[str, Any] = dataclasses.field(default_factory=dict)
-    #: Ops from ``kernels/`` the resolved variant turns on (D41), through the engine's own
-    #: extension, and their options (its ``additional_config``); never on the agent wire: the
-    #: launch argv already says both (D14).
-    extensions: tuple[str, ...] = ()
-    additional_config: Mapping[str, Any] = dataclasses.field(default_factory=dict)
-
-
-#: The file in an environment's site-packages that names the copy of our own code it imports from.
-OUR_CODE_PTH = "omnia_infer_worker.pth"
-
-
-@dataclasses.dataclass(frozen=True)
-class EngineEnv:
-    #: ``<home>/engines/<engine>/env/``.
-    root: Path
-    #: ``<home>/models/`` — weights live here, shared across every engine env.
-    model_cache: Path
-    #: Extra folders a launched worker loads libraries from (a GPU runtime's, §2.4).
-    library_dirs: tuple[str, ...] = ()
-    #: The engine's own server program: under ``root`` where an archive build keeps it (its plan's
-    #: ``BinaryRequirement.binary_path``), or the whole path of an operator's; "" for a venv.
-    binary_path: str = ""
-
-    @property
-    def python(self) -> Path:
-        return self.bin_path("python")
-
-    def bin_path(self, name: str) -> Path:
-        folder = "Scripts" if os.name == "nt" else "bin"
-        suffix = ".exe" if os.name == "nt" else ""
-        return self.root / folder / f"{name}{suffix}"
-
-    @property
-    def binary(self) -> Optional[Path]:
-        """The program :attr:`binary_path` names; None for an env with none (a venv)."""
-        return self.root / self.binary_path if self.binary_path else None
-
-    @property
-    def site_dir(self) -> Path:
-        if os.name == "nt":
-            return self.root / "Lib" / "site-packages"
-        matches = sorted((self.root / "lib").glob("python3.*/site-packages"))
-        return matches[0] if matches else self.root / "lib" / "site-packages"
-
-    @property
-    def our_code(self) -> Optional[Path]:
-        """The copy of our own code this environment imports from (:data:`OUR_CODE_PTH` names it);
-        None for one never pointed at a copy."""
-        pth = self.site_dir / OUR_CODE_PTH
-        return Path(pth.read_text(encoding="utf-8").strip()) if pth.is_file() else None
-
-    @property
-    def installed(self) -> bool:
-        return self.python.is_file()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -208,12 +118,3 @@ class WorkerLaunch:
             self, argv=tuple(rewrite(arg) for arg in self.argv),
             env={key: rewrite(value) for key, value in self.env.items()},
             library_dirs=tuple(rewrite(folder) for folder in self.library_dirs))
-
-
-class InsufficientMemory(RuntimeError):
-    """``launch()`` refuses: the chosen device has less free memory than the model needs, so
-    starting the engine would only fail inside it; or the engine started and ran out of GPU
-    memory before it was ready (the serving layer's ``Worker`` reads that from its log). Either
-    way the client gets ``gpu_unavailable`` (``reason_code``: ``insufficient_memory``)."""
-
-    reason_code = "insufficient_memory"

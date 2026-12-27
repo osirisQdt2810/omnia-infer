@@ -4,13 +4,10 @@ It is started through our extension (``extensions/omnia_ext/mlx``) where the env
 model then answers to its id (``mlx_lm.server`` alone loads whatever a request's ``model`` names,
 and the gateway names the id) and runs the kernels its catalog variant lists. Without it, the
 stock server.
-
-Holds: ``MlxOptions``, ``MlxEngine``.
 """
 
 from __future__ import annotations
 
-import dataclasses
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, ClassVar
 
@@ -25,12 +22,13 @@ from omnia_infer.engines.builds.requirements import (
     PythonRequirement,
 )
 from omnia_infer.engines.extension import EngineExtension
+from omnia_infer.engines.text.backends.mlx.options import MlxOptions
 from omnia_infer.engines.text.base import TextEngine
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
     from omnia_infer.core.devices import Device
     from omnia_infer.core.devices.compatibility.environment import Environment
+    from omnia_infer.engines.launch import EngineEnv, ServedModel
 
 
 #: mlx's checked-in lock is resolved for exactly this interpreter (``uv pip compile
@@ -45,14 +43,6 @@ def _plan(env: "Environment") -> InstallPlan:
         PipLockRequirement("mlx", env.platform.os, env.platform.arch, env.platform.accelerator,
                            download_mib=180),
     ))
-
-
-@dataclasses.dataclass(frozen=True)
-class MlxOptions:
-    #: A local path or a Hugging Face repo id.
-    model: str
-    #: Default cap on generated tokens when a request sets none.
-    max_tokens: int = 512
 
 
 @register_engine("mlx")

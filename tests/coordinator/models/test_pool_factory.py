@@ -17,10 +17,11 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
-from omnia_infer.core.contracts.engine.launch import EngineEnv, InsufficientMemory
+from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.engines.launch import EngineEnv
 from omnia_infer.engines.text.backends.llamacpp.engine import LlamaCppEngine
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import BackendResolver, ModelOffer

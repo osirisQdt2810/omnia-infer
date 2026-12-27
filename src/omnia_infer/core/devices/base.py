@@ -2,9 +2,9 @@
 the registry of probes.
 
     Device, DeviceError     one device, and the definition of "free" on a shared machine
-    Eligibility, EligibilityCode, DevicesInUse
+    Eligibility, EligibilityCode
                             whether ``[devices] exclusive`` lets a model start on a device (and
-                            why, as a code), and the refusal when it lets none
+                            why, as a code)
     DeviceProbe             lists one kind of hardware's devices, and picks one
     DEVICE_PROBES, register_device_probe, detect()
                             the probe registry, and ``detect()`` for ``probe = "auto"``
@@ -23,6 +23,7 @@ import enum
 from types import MappingProxyType
 from typing import ClassVar, Iterable, Mapping, Optional
 
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse
 from omnia_infer.core.devices.compatibility.support import Support
 from omnia_infer.core.devices.machine.host import Host
 from omnia_infer.core.registry import Registry
@@ -36,24 +37,6 @@ IDLE_UTILIZATION_PCT = 10
 
 class DeviceError(RuntimeError):
     """The devices could not be read. Never guess one in that case."""
-
-
-class DevicesInUse(RuntimeError):
-    """Every GPU holds another user's process (``[devices] exclusive``): nothing is started on
-    a shared card, and nothing of anyone else's is touched."""
-
-    reason_code = "in_use_by_another_user"
-
-    @classmethod
-    def everywhere(cls) -> DevicesInUse:
-        return cls("every GPU is in use by another user; nothing is started on a shared GPU")
-
-    @classmethod
-    def held(cls, device_ids: Iterable[str]) -> DevicesInUse:
-        """Every GPU this server holds has become another user's too, and ``[devices]
-        max_gpus`` lets it take no other."""
-        return cls(f"{', '.join(device_ids)} is now in use by another user, and "
-                   "[devices] max_gpus allows no other GPU")
 
 
 class EligibilityCode(str, enum.Enum):
@@ -183,6 +166,9 @@ class DeviceProbe(abc.ABC):
     #: Lower runs first when the config says ``probe = "auto"``.
     priority: ClassVar[int] = 100
     registry_name: ClassVar[str] = ""
+    #: What its devices compute with, as a build names it (``Platform.accelerator``): ``cuda``,
+    #: ``metal``, ``rocm`` or ``vulkan``; "" for the processor.
+    accelerator: ClassVar[str] = ""
     #: Every device is this user's own, its busy signals waived (the Container's
     #: ``shared_gpus`` off): see :meth:`pick`.
     exclusive: bool = False

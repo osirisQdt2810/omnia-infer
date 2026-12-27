@@ -105,9 +105,6 @@ _LOG = logging.getLogger(__name__)
 #: none of this host's own, only other machines' (``[nodes]``).
 AGENT_LAYOUTS = ("local", "per-gpu", "none")
 
-#: ``MachineReport``/``Platform``'s accelerator family -> the ``DeviceProbe`` that serves it.
-_ACCELERATOR_PROBES = {"cuda": "nvidia", "metal": "apple", "rocm": "rocm", "vulkan": "vulkan"}
-
 
 class Container:
     def __init__(self, home_root: Path, *, server_source: Optional[Path] = None,
@@ -189,7 +186,9 @@ class Container:
         self.model_installer = ModelInstaller(self.engine_installer, PinnedFetch())
 
         self.job_board = JobBoard()
-        gpu_probe_name = _ACCELERATOR_PROBES.get(self.environment.platform.accelerator)
+        gpu_probe_name = next((name for name, probe in DEVICE_PROBES.items() if probe.accelerator
+                               and probe.accelerator == self.environment.platform.accelerator),
+                              None)
         probes = {"cpu": DEVICE_PROBES.get("cpu")()}
         if gpu_probe_name is not None:
             probes[gpu_probe_name] = DEVICE_PROBES.get(gpu_probe_name)()

@@ -43,8 +43,6 @@ class AvailabilityResult:
     reason: str = ""
     viable: bool = True
     needs_mib: int = 0
-    #: The resolved engine's registry name, diagnostics only (D6).
-    backend: str = ""
     #: How fast it runs here (a text variant with a ``cost``, 1.1); None where unknown.
     speed: Optional["SpeedEstimate"] = None
 
@@ -91,8 +89,7 @@ class AvailabilityResolver:
         viable = support.viable and fast and fits is not False
         if viable:
             return AvailabilityResult(Availability.AVAILABLE, viable=True,
-                                      needs_mib=fit.needs_mib, backend=support.backend,
-                                      speed=speed)
+                                      needs_mib=fit.needs_mib, speed=speed)
         if not support.viable:
             reason, reason_code = support.reason, support.reason_code
         elif not fast and speed is not None:
@@ -106,5 +103,4 @@ class AvailabilityResolver:
                       f"{budget.mib if budget.mib is not None else 'an unknown amount of'} MiB")
             reason_code = "insufficient_memory"
         return AvailabilityResult(Availability.BLOCKED, reason_code=reason_code, reason=reason,
-                                  viable=False, needs_mib=fit.needs_mib, backend=support.backend,
-                                  speed=speed)
+                                  viable=False, needs_mib=fit.needs_mib, speed=speed)

@@ -2,4 +2,5 @@
 
     stt.py  The speech-to-text models, such as Whisper and Parakeet.
     tts.py  The voices: Piper, Kokoro and viet-tts.
+    vad.py  The model that hears speech.
 """

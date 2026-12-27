@@ -178,8 +178,9 @@ class ModelSpec:
 class ModelCatalog:
     def __init__(self, models: Optional[Sequence[ModelSpec]] = None) -> None:
         if models is None:
-            from omnia_infer.library.catalog.entries.audio.stt import SPEECH_MODELS, VAD_MODELS
+            from omnia_infer.library.catalog.entries.audio.stt import SPEECH_MODELS
             from omnia_infer.library.catalog.entries.audio.tts import TTS_MODELS
+            from omnia_infer.library.catalog.entries.audio.vad import VAD_MODELS
             from omnia_infer.library.catalog.entries.language.embeddings import EMBEDDING_MODELS
             from omnia_infer.library.catalog.entries.language.text import TEXT_MODELS
             from omnia_infer.library.catalog.entries.vision.image import IMAGE_MODELS

@@ -43,11 +43,11 @@ import httpx
 
 from omnia_infer.coordinator.metrics import RefMeter
 from omnia_infer.core.contracts.admission.forwarding import ForwardedRequest
-from omnia_infer.core.contracts.admission.refusals import LoadTimeout
+from omnia_infer.core.contracts.admission.refusals import InsufficientMemory, LoadTimeout
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.node import NotForwarded, PortTaken, ReplicaStartFailed
 from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
-from omnia_infer.core.contracts.engine.launch import InsufficientMemory, WorkerLaunch
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.process.base import ProcessTree
 from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort

@@ -27,11 +27,15 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Protocol
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
 from omnia_infer.core.contracts.admission.flow import Flow
-from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout, QueueFull
-from omnia_infer.core.contracts.engine.launch import InsufficientMemory
+from omnia_infer.core.contracts.admission.refusals import (
+    DevicesInUse,
+    Displaced,
+    InsufficientMemory,
+    LoadTimeout,
+    QueueFull,
+)
 from omnia_infer.core.contracts.quota.source import ModelNotAllowed, OverQuota
 from omnia_infer.core.contracts.routing.source import EnsureRefused
-from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.core.errors import BadRequest, Forbidden, NotConfigured
 from omnia_infer.core.failures import (
     DisplacedFailure,

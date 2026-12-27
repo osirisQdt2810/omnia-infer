@@ -28,8 +28,13 @@ from typing import TYPE_CHECKING, ClassVar, Optional, Union
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import Unsent
-from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout, QueueFull
-from omnia_infer.core.contracts.engine.launch import InsufficientMemory
+from omnia_infer.core.contracts.admission.refusals import (
+    DevicesInUse,
+    Displaced,
+    InsufficientMemory,
+    LoadTimeout,
+    QueueFull,
+)
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
     Admitted,
@@ -39,7 +44,6 @@ from omnia_infer.core.contracts.gateway.messages import (
 )
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.contracts.wire import UINT32_MAX
-from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.router.request import RouteRequest
 from omnia_infer.router.saturation import Saturated
 

@@ -6,10 +6,10 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 from omnia_infer.engines.stt.backends.sherpa_onnx.engine import SherpaOnnxEngine
 from tests.engines.launches import told
 

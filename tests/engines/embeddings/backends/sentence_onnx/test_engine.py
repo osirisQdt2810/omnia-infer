@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines.embeddings.backends.sentence_onnx.engine import SentenceOnnxEngine
+from omnia_infer.engines.launch import EngineEnv, ServedModel
 
 CPU = Device("cpu", 0, "CPU", 0)
 

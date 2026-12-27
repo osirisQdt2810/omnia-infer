@@ -7,7 +7,7 @@
                       publishes its load, §6.5)
     WorkerEngine      an engine served by a worker of ours, in its ``worker/`` folder: its launch
                       is written here once
-    EngineSupport     per mode: supported | viable | reason_code | backend
+    EngineSupport     per mode: supported | viable | reason_code
     ENGINES, register_engine
                       name -> Engine subclass, one registry for every kind
 
@@ -41,10 +41,11 @@ from omnia_infer.engines.option_reader import EngineOptions, NoOptions
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.core.contracts.engine.launch import EngineEnv, ServedModel, WorkerLaunch
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.devices import Device
     from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.engines.builds.platforms import PlatformBuild
+    from omnia_infer.engines.launch import EngineEnv, ServedModel
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,9 +59,6 @@ class EngineSupport:
     reason_code: str = ""
     #: The learner-facing sentence for ``reason_code``; "" when supported and viable.
     reason: str = ""
-    #: Which build's backend serves it, when supported; "" for ``no_build``. Diagnostics only
-    #: (D6): never shown to the learner.
-    backend: str = ""
 
 
 class Batching(str, enum.Enum):
@@ -77,8 +75,8 @@ class Batching(str, enum.Enum):
 class Engine(abc.ABC):
     """One way of running models of one kind."""
 
-    #: The registry name (``@register_engine`` sets it); persisted in ``installed.json``.
-    name: ClassVar[str] = ""
+    #: Its name (``@register_engine`` sets it); persisted in ``installed.json``.
+    registry_name: ClassVar[str] = ""
     kind: ClassVar[Kind]
     #: Diagnostics-only label ("faster-whisper"); never shown to the learner (D6).
     label: ClassVar[str] = ""
@@ -102,10 +100,10 @@ class Engine(abc.ABC):
         shortfall = build.shortfall(env)
         if shortfall:
             return EngineSupport(supported=False, viable=False, reason_code="unsupported_host",
-                                 reason=shortfall, backend=self.name)
+                                 reason=shortfall)
         return EngineSupport(supported=True, viable=build.viable,
                              reason_code="" if build.viable else "not_viable",
-                             reason="" if build.viable else "too slow here", backend=self.name)
+                             reason="" if build.viable else "too slow here")
 
     def requirements(self, mode: Mode, env: "Environment") -> InstallPlan:
         """The matching build's install plan; empty when there is none for ``(mode, env)``."""
@@ -128,16 +126,6 @@ class Engine(abc.ABC):
             return 1
         return max(1, model.parallel)
 
-    def device_need(self, model: "ServedModel", mode: Mode) -> int:
-        """Device memory ``model`` takes in ``mode``: what it declares, unless this engine
-        computes on the CPU in that mode (then 0: the device only holds its place)."""
-        return model.required_mib if self.computes_on_gpu_in(mode) else 0
-
-    def computes_on_gpu_in(self, mode: Mode) -> bool:
-        """Whether a model in ``mode`` computes on a GPU with this engine; False for an engine
-        that has no GPU build at all (faster-whisper's GPU mode is the exception elsewhere)."""
-        return mode == Mode.GPU
-
     def can_offload(self, model: "ServedModel") -> bool:
         """Whether part of ``model``'s weights may stay in system RAM, so it runs on a GPU a
         little too small for all of them (placement's bounded offload). False unless an engine
@@ -148,7 +136,7 @@ class Engine(abc.ABC):
         """``model`` with ``share`` (0..1) of its weights kept in system RAM: its options say so,
         and its ``required_mib`` is what stays on the GPU. Only asked where
         :meth:`can_offload` said yes."""
-        raise NotImplementedError(f"{self.name} cannot keep weights in system RAM")
+        raise NotImplementedError(f"{self.registry_name} cannot keep weights in system RAM")
 
     @staticmethod
     def _with_offload(model: "ServedModel", share: float, **options: Any) -> "ServedModel":
@@ -160,11 +148,6 @@ class Engine(abc.ABC):
         """The tokens one request to ``model`` may hold, prompt and output together, as this
         engine serves it; 0 for an engine with no such window, or one that does not say."""
         return 0
-
-    def adapt_error(self, status: int, body: bytes) -> bytes:
-        """A reply's body as the client is to see it; unchanged unless an engine words its own
-        errors oddly (llama.cpp's context-overflow message, ``text.llamacpp.ContextOverflow``)."""
-        return body
 
     def catalog_options(self, variant: Any, mode: Mode, weights_dir: "Path") -> dict[str, Any]:
         """What a catalog model's options have to say on this machine beside what the catalog
@@ -185,7 +168,8 @@ class Engine(abc.ABC):
     def check_options(self, model: "ServedModel") -> Any:
         """``model``'s options as this engine's ``Options``, or ``ConfigError`` naming the
         mistake."""
-        return EngineOptions(self.Options).read(model, f"model {model.id!r} ({self.name})")
+        return EngineOptions(self.Options).read(model, f"model {model.id!r} "
+                                                       f"({self.registry_name})")
 
 
 class WorkerEngine(Engine):

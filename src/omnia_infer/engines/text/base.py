@@ -11,8 +11,8 @@ from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines.base import Engine
 
 if TYPE_CHECKING:
-    from omnia_infer.core.contracts.engine.launch import ServedModel
     from omnia_infer.core.home.tables import ContextSettings
+    from omnia_infer.engines.launch import ServedModel
 
 
 class TextEngine(Engine):

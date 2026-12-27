@@ -11,7 +11,7 @@ import pytest
 
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.placement.placement import EngineBusy, Placement, Resident
-from omnia_infer.core.devices import DevicesInUse
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse
 from omnia_infer.core.telemetry import MetricRegistry
 from tests.helpers import fake_probe, gpu
 

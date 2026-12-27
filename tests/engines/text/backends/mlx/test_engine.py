@@ -8,13 +8,13 @@ import os
 import types
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH, EngineEnv, ServedModel
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.engines.builds.requirements import (
     PipLockRequirement,
     PythonRequirement,
 )
+from omnia_infer.engines.launch import OUR_CODE_PTH, EngineEnv, ServedModel
 from omnia_infer.engines.text.backends.mlx.engine import MlxEngine
 
 MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))

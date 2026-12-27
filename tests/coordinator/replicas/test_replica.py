@@ -112,7 +112,7 @@ async def test_idle_seconds_is_zero_until_used(tmp_path):
 async def test_running_out_of_gpu_memory_while_starting_is_insufficient_memory(tmp_path,
                                                                                monkeypatch):
     """vLLM's warm-up dies of a CUDA OOM: ``insufficient_memory``, not a generic failure."""
-    from omnia_infer.core.contracts.engine.launch import InsufficientMemory
+    from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
 
     class OomLauncher(FakeLauncher):
         def start(self, launch, *, env, log):
@@ -179,7 +179,7 @@ class TestTheLoadsItRecords:
         assert metrics.load_seconds.series() == []
 
     async def test_running_out_of_memory_is_its_own_outcome(self, tmp_path):
-        from omnia_infer.core.contracts.engine.launch import InsufficientMemory
+        from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
 
         metrics, meter = self._meter()
 

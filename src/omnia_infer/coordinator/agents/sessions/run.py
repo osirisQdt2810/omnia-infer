@@ -7,10 +7,9 @@ import asyncio
 import contextlib
 from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse, InsufficientMemory
 from omnia_infer.core.contracts.agent.node import AgentLost, PortTaken, ReplicaStartFailed
 from omnia_infer.core.contracts.agent.protocol import ReasonCode, UnloadCommand
-from omnia_infer.core.contracts.engine.launch import InsufficientMemory
-from omnia_infer.core.devices.base import DevicesInUse
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.agents.sessions.session import AgentSession
