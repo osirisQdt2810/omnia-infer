@@ -1,4 +1,4 @@
-"""Worker rules (W1-W6): an engine's folder has two halves, and one of them runs in the engine's own
+"""Worker rules (W1-W7): an engine's folder has two halves, and one of them runs in the engine's own
 environment, which holds none of the gateway's packages.
 
     W1  the worker side (every ``worker/`` folder under ``engines/``) imports only itself,
@@ -10,14 +10,18 @@ environment, which holds none of the gateway's packages.
     W5  every copied file imports in an interpreter that has no packages at all
     W6  ``engines/worker/`` holds what every engine of ours runs on; what only some use is in a
         folder of it, and has more than one user
+    W7  what a worker imports, itself or through the shared worker files it uses, is in each lock of
+        its engine: a package that is missing is found here, not by the first request
 
 What is copied is one rule, ``WorkerPackage.files``: these tests read it, they do not repeat it.
-W1 to W3 are functions over a :class:`~tests.architecture.source_tree.SourceTree`; each is run once
-on the real tree and once on a synthetic tree with a planted violation, which it must report.
+W1 to W3, W6 and W7 are functions over a :class:`~tests.architecture.source_tree.SourceTree`; each
+is run once on the real tree and once on a synthetic tree with a planted violation, which it must
+report.
 """
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import importlib
 import json
@@ -36,7 +40,16 @@ from omnia_infer.engines.worker.base import EngineWorker
 from omnia_infer.engines.worker.run import read_settings
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.install.env.worker_package import WorkerPackage
-from tests.architecture.source_tree import SOURCE, SourceTree, stdlib, synthetic_tree
+from tests.architecture.source_tree import (
+    DEFERRED,
+    MODULE,
+    SOURCE,
+    Module,
+    SourceTree,
+    root_name,
+    stdlib,
+    synthetic_tree,
+)
 
 TREE = SourceTree()
 #: W1: what a worker may import from ``omnia_infer`` besides worker code.
@@ -100,8 +113,52 @@ def parts_of_one_engine(tree: SourceTree) -> list[str]:
     return bad
 
 
+# --- W7 ----------------------------------------------------------------------------------------
+#: A distribution whose name says nothing of what it is imported as.
+SOLD_AS = {"PIL": "pillow"}
+
+
+def _can_do_without(module: Module) -> set[str]:
+    """The packages whose ``ImportError`` ``module`` catches."""
+    return {name.split(".")[0] for node in ast.walk(module.tree) if isinstance(node, ast.Try)
+            and any(h.type and "ImportError" in ast.unparse(h.type) for h in node.handlers)
+            for found in ast.walk(ast.Module(node.body, []))
+            for name in ([a.name for a in found.names] if isinstance(found, ast.Import)
+                         else [found.module or ""] if isinstance(found, ast.ImportFrom) else [])}
+
+
+def _needs(tree: SourceTree, worker: Path) -> dict[str, str]:
+    """Each package that ``worker``'s modules, and all they import, cannot do without, and one
+    module that imports it."""
+    needs: dict[str, str] = {}
+    seen: set[Module] = set()
+    todo = [m for m in tree.modules if m.path.is_relative_to(worker)]
+    while todo:
+        module = todo.pop()
+        if module in seen:
+            continue
+        seen.add(module)
+        todo += filter(None, map(tree.module, tree.reached(module, MODULE, DEFERRED)))
+        ours = {root_name(), *_can_do_without(module)}
+        needs.update({imp.top: module.rel.as_posix() for imp in module.imports
+                      if imp.where in (MODULE, DEFERRED) and imp.top not in ours
+                      and not stdlib(imp.top)})
+    return needs
+
+
+def not_in_the_lock(tree: SourceTree) -> list[str]:
+    bad = []
+    for lock in sorted(tree.root.glob("engines/*/backends/*/locks/*.txt")):
+        pinned = re.findall(r"^([\w.-]+)==", lock.read_text(encoding="utf-8"), re.MULTILINE)
+        words = {word for name in pinned for word in re.split(r"[-_.]", name.lower())}
+        bad += [f"{lock.relative_to(tree.root).as_posix()}: lacks {package}, which {user} imports"
+                for package, user in _needs(tree, lock.parents[1] / "worker").items()
+                if SOLD_AS.get(package, package).lower().split("_")[0] not in words]
+    return bad
+
+
 CHECKS = {"W1": worker_reach, "W2": reaching_into_workers, "W3": inits_on_the_way,
-          "W6": parts_of_one_engine}
+          "W6": parts_of_one_engine, "W7": not_in_the_lock}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
@@ -285,8 +342,15 @@ _VIOLATIONS = {
             "def f():\n    from omnia_infer.engines.worker.assets import one, two\n",
         "stt/backends/hum/worker/ear.py":
             "from omnia_infer.engines.worker.assets.two import T\n"}.items()},
+    "W7": {f"engines/{path}": text for path, text in {
+        "worker/sound.py": "def read():\n    import av\n    import numpy\n",
+        "stt/backends/hum/locks/linux-x86_64-cpu.txt": "hum-ai==1.0 \\\n    --hash=x\nnumpy==2.0\n",
+        "stt/backends/hum/worker/ear.py":
+            "import hum\nfrom omnia_infer.engines.worker.sound import read\n"
+            "try:\n    import setproctitle\nexcept ImportError:\n    setproctitle = None\n",
+    }.items()},
 }
-_EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2, "W6": 2}
+_EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2, "W6": 2, "W7": 1}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

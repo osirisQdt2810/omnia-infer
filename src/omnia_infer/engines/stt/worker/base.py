@@ -88,6 +88,8 @@ class Recogniser(EngineWorker):
         """
         try:
             return self.samples_of(audio)
+        except ImportError:  # our environment is at fault, not the file
+            raise
         except Exception as exc:  # noqa: BLE001 - a decoder raises many kinds for a bad file
             raise RequestError(f"the file is not audio this server can decode: {exc}") from None
 

@@ -412,10 +412,10 @@ used_by = ["engine:sherpa_onnx"]
 engine = "nemo"
 target = "linux-x86_64-cuda"
 python = "3.12"
-roots = ["torch==2.9.1", "torchaudio==2.9.1", "nemo_toolkit[asr]==3.1.0"]
+roots = ["torch==2.9.1", "torchaudio==2.9.1", "nemo_toolkit[asr]==3.1.0", "av"]
 extra_index = "https://download.pytorch.org/whl/cu126"
 exclude_newer = "2026-12-19T17:00:00Z"
-lock_sha256 = "fba77e7c54ce4569365d8fd452570998e8b828b43dbaf51dde252ef2e3f47b2e"
+lock_sha256 = "4bbbd4758a509b09d1fb4821b7c002824c625d71fb6920ad8059c1d300a61335"
 used_by = ["engine:nemo"]
 
 # The phoneme recogniser (1.2, D46): onnxruntime, numpy and PyAV, and espeakng-loader (espeak-ng

@@ -47,3 +47,12 @@ def test_what_a_decoder_cannot_read_is_refused_and_says_why(monkeypatch):
     monkeypatch.setattr(PcmDecoder, "decode", staticmethod(lambda audio: 1 / 0))
     with pytest.raises(RequestError, match="not audio this server can decode: division by zero"):
         Recogniser.decode(FakeRecogniser(), b"wav")
+
+
+def test_a_package_that_is_missing_is_not_the_recording_s_fault(monkeypatch):
+    def decode(audio):
+        raise ModuleNotFoundError("No module named 'av'")
+
+    monkeypatch.setattr(PcmDecoder, "decode", staticmethod(decode))
+    with pytest.raises(ModuleNotFoundError):
+        Recogniser.decode(FakeRecogniser(), b"wav")

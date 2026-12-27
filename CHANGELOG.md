@@ -16,6 +16,9 @@
 
 ### Fixed
 
+- **NeMo transcribes a recording** (Nemotron Speech Streaming on a CUDA card), and a live stream at any
+  rate. Its pinned package list lacked PyAV, which both need, so every recording was answered `500` and
+  only a live stream at 16 kHz worked. A server that has prepared it is offered the update.
 - **A second machine's engines run this version's code after an upgrade**, as the server's own do: its
   agent points them at it when it starts. They kept the worker code of the version that had prepared
   them.
