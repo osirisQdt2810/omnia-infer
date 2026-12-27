@@ -249,6 +249,8 @@ async def test_engines_an_older_version_prepared_run_this_version_s_code_before_
         return 0
 
     monkeypatch.setattr(AgentRuntime, "run", join)
+    # This process is pytest's: on Windows the handlers would stay after the loop they call.
+    monkeypatch.setattr(AgentProcess, "_on_stop_signals", staticmethod(lambda stop: None))
     process = AgentProcess({}, coordinator="https://127.0.0.1:9", agent_id="gpu-b", secret="t",
                            logs_dir=tmp_path, user_exclusive=True,
                            role=NodeRole("127.0.0.1", 0), home=home)

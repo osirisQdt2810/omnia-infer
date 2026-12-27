@@ -340,15 +340,16 @@ class TestBuildHand:
     def test_a_llama_cpp_model_runs_on_the_operator_s_own_server_too(self, tmp_path):
         from omnia_infer.core.home.tables.models.hand_written import ModelSpec as HandModelSpec
 
-        factory = _factory(tmp_path, _env(), operator_binaries={"llamacpp": "/opt/llama-server"})
+        own, another = str(tmp_path / "llama-server"), str(tmp_path / "mine" / "llama-server")
+        factory = _factory(tmp_path, _env(), operator_binaries={"llamacpp": own})
 
         def server(**options) -> str:
             spec = HandModelSpec(id="mine", kind="text", engine="llamacpp", probe="cpu",
                                  options={"model": "/weights/mine.gguf", **options})
             return factory.build_hand(spec).pool._launch_factory(9000, _device("cpu")).argv[0]
 
-        assert server() == "/opt/llama-server"
-        assert server(binary="/opt/mine/llama-server") == "/opt/mine/llama-server"
+        assert server() == own
+        assert server(binary=another) == another
 
     def test_one_with_a_mistake_in_its_options_does_not_stop_the_others(self, tmp_path):
         """Its options are read when it is launched, for the request that asks for it."""
