@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy
 import pytest
 
+from omnia_infer.engines.ocr.backends.rapidocr.worker.ppocr.reader import RapidOcrReader
 from omnia_infer.engines.ocr.worker.layout.geometry import Box
-from omnia_infer.engines.ocr.worker.readers.ppocr.reader import RapidOcrReader
 
 
 class _Image:
@@ -52,7 +52,7 @@ def model_dir(tmp_path) -> Path:
 
 def test_it_loads_the_model_s_own_files(fake_rapidocr, model_dir):
     built, _answers = fake_rapidocr
-    reader = RapidOcrReader(model_dir)
+    reader = RapidOcrReader("m", model_dir)
     assert not reader.loaded
     reader.load()
     assert reader.loaded
@@ -63,7 +63,7 @@ def test_it_loads_the_model_s_own_files(fake_rapidocr, model_dir):
 
 def test_a_missing_file_stops_the_load(fake_rapidocr, tmp_path):
     with pytest.raises(FileNotFoundError, match="detector.onnx is not in"):
-        RapidOcrReader(tmp_path).load()
+        RapidOcrReader("m", tmp_path).load()
 
 
 def test_lines_carry_their_quad_and_words(fake_rapidocr, model_dir):
@@ -74,7 +74,7 @@ def test_lines_carry_their_quad_and_words(fake_rapidocr, model_dir):
                                                            [10, 42]]),
                                           ("soup", 0.85, [[70, 21], [110, 20], [110, 40],
                                                           [70, 41]])),)))
-    reader = RapidOcrReader(model_dir)
+    reader = RapidOcrReader("m", model_dir)
     reader.load()
     (line,) = reader.read(_Image(), "en")
     assert line.text == "serve soup" and line.confidence == pytest.approx(0.9)
@@ -88,7 +88,7 @@ def test_a_line_without_word_boxes_shares_its_own(fake_rapidocr, model_dir):
     quad = [[0, 0], [50, 0], [50, 10], [0, 10]]
     answers.append(_Result(boxes=numpy.array([quad]), txts=("a b",), scores=(0.5,),
                            word_results=((),)))
-    reader = RapidOcrReader(model_dir)
+    reader = RapidOcrReader("m", model_dir)
     reader.load()
     (line,) = reader.read(_Image(), "en")
     assert [(w.text, w.box) for w in line.words] == [("a", Box(0, 0, 50, 10)),
@@ -98,6 +98,6 @@ def test_a_line_without_word_boxes_shares_its_own(fake_rapidocr, model_dir):
 def test_a_blank_page_has_no_line(fake_rapidocr, model_dir):
     _built, answers = fake_rapidocr
     answers.append(_Result())
-    reader = RapidOcrReader(model_dir)
+    reader = RapidOcrReader("m", model_dir)
     reader.load()
     assert reader.read(_Image(), "en") == ()

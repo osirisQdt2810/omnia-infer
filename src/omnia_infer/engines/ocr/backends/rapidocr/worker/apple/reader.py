@@ -10,26 +10,26 @@ line's ``boundingBoxForRange`` over that word's characters.
 from __future__ import annotations
 
 import sys
-from typing import Any, ClassVar
+from typing import Any
 
+from omnia_infer.engines.ocr.worker.base import PageReader
 from omnia_infer.engines.ocr.worker.layout.geometry import Box, TextLine, Word
-from omnia_infer.engines.ocr.worker.readers.base import Reader, register_reader
 
 #: A request's ISO 639-1 language -> Vision's own code for it.
 VISION_LANGUAGES = {"en": "en-US", "vi": "vi-VT"}
 
 
-@register_reader("apple_vision")
-class AppleVisionReader(Reader):
-    native: ClassVar[bool] = True
+class AppleVisionReader(PageReader):
+    name = "apple_vision"
     #: Vietnamese measured too (a self-made page: 1.6 % CER scanned, where PP-OCRv6 loses its
     #: diacritics, 16 %).
-    languages: ClassVar[tuple[str, ...]] = ("en", "vi")
+    languages = ("en", "vi")
 
     _vision: Any = None
 
-    @classmethod
-    def available(cls) -> bool:
+    @staticmethod
+    def available() -> bool:
+        """Whether this is a Mac and its Vision can be reached from here."""
         if sys.platform != "darwin":
             return False
         try:

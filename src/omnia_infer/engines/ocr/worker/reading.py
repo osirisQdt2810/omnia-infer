@@ -1,6 +1,6 @@
-"""``OcrWorker``: one reader, loaded once, reading one page per request (1.6, D51).
+"""``PageReading``: one page a request, read by the engine's :class:`PageReader` (1.6, D51).
 
-Holds: ``RequestError``, ``OcrRequest``, ``OcrWorker``.
+Holds: ``OcrRequest``, ``PageReading``.
 
 A request is ``POST /v1/ocr``'s multipart form: ``file`` (a PNG or JPEG image, or a PDF),
 ``model``, ``language`` (ISO 639-1, ``en`` by default), and for a PDF ``page`` (from 0) and
@@ -16,13 +16,10 @@ import threading
 from typing import Any
 
 from omnia_infer.core.multipart_form import MultipartForm
+from omnia_infer.engines.ocr.worker.base import PageReader
 from omnia_infer.engines.ocr.worker.document import DEFAULT_DPI, DocumentError, DocumentPage
 from omnia_infer.engines.ocr.worker.layout.page import PageLayout
-from omnia_infer.engines.ocr.worker.readers.base import Reader
-
-
-class RequestError(ValueError):
-    """A request this worker refuses (no file, a bad field, a language it does not read)."""
+from omnia_infer.engines.worker.server import RequestError
 
 
 @dataclasses.dataclass(frozen=True)
@@ -51,20 +48,12 @@ class OcrRequest:
             raise RequestError(f"{name} must be a whole number") from None
 
 
-class OcrWorker:
-    """The model's reader, and one page read at a time (a reader holds one model)."""
+class PageReading:
+    """One page read at a time: a reader holds one model."""
 
-    def __init__(self, model_id: str, reader: Reader) -> None:
-        self.model_id = model_id
+    def __init__(self, reader: PageReader) -> None:
         self.reader = reader
         self._lock = threading.Lock()
-
-    @property
-    def loaded(self) -> bool:
-        return self.reader.loaded
-
-    def load(self) -> None:
-        self.reader.load()
 
     def read(self, request: OcrRequest) -> dict[str, Any]:
         """The reply for ``request``.
@@ -73,8 +62,9 @@ class OcrWorker:
             RequestError: a language the reader does not read, or a file it cannot open.
         """
         if request.language not in self.reader.languages:
-            raise RequestError(f"language {request.language!r} is not read by {self.model_id} "
-                               f"here; it reads: {', '.join(self.reader.languages)}")
+            raise RequestError(f"language {request.language!r} is not read by "
+                               f"{self.reader.model_id} here; it reads: "
+                               f"{', '.join(self.reader.languages)}")
         try:
             page = DocumentPage.open(request.data, request.page, request.dpi)
         except DocumentError as exc:
@@ -83,7 +73,7 @@ class OcrWorker:
             lines = self.reader.read(page.image, request.language)
         layout = PageLayout.of(lines)
         width, height = page.image.size
-        return {"object": "ocr.page", "model": self.model_id, "reader": self.reader.name,
-                "language": request.language, "page": page.index, "pages": page.pages,
-                "dpi": page.dpi, "width": width, "height": height, "text": layout.text,
-                "blocks": layout.blocks()}
+        return {"object": "ocr.page", "model": self.reader.model_id,
+                "reader": self.reader.name, "language": request.language, "page": page.index,
+                "pages": page.pages, "dpi": page.dpi, "width": width, "height": height,
+                "text": layout.text, "blocks": layout.blocks()}

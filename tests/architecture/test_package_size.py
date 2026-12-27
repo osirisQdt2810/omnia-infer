@@ -74,9 +74,13 @@ def lone_modules(tree: SourceTree) -> list[str]:
 
 
 def _implements_parent(tree: SourceTree, package, module) -> bool:
-    """``module`` subclasses an abstract class of a package above its own: its folder is one variant
-    of that family (I1, ``test_implementations.py``)."""
-    above = {name for folder in package.parents if folder.is_relative_to(tree.root)
+    """``module`` subclasses an abstract class of a package above its own or, inside an engine, of
+    its kind's ``worker/``: its folder is one variant of that family (I1,
+    ``test_implementations.py``)."""
+    folders, parts = [*package.parents], tree.package_parts(package)
+    if parts[2:3] == ("backends",):
+        folders.append(tree.root.joinpath(*parts[:2], "worker"))
+    above = {name for folder in folders if folder.is_relative_to(tree.root)
              for name in tree.contracts(folder)}
     return any(last_name(base) in above for node in module.classes for base in node.bases)
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.ocr.worker.readers.apple.reader import AppleVisionReader
+from omnia_infer.engines.ocr.backends.rapidocr.worker.apple.reader import AppleVisionReader
 
 
 class _Point:
@@ -129,7 +129,7 @@ def test_a_word_s_start_is_in_utf16_code_units():
 def test_a_line_and_its_words_in_pixels(fake_vision):
     candidate = _Candidate("serve soup", 1.0, {(0, 5): _Rect(0.1, 0.6, 0.3, 0.8)})
     fake_vision["results"] = [_Observation((0.1, 0.6, 0.6, 0.8), candidate)]
-    reader = AppleVisionReader(Path("."))
+    reader = AppleVisionReader("m", Path("."))
     reader.load()
     (line,) = reader.read(_Image(), "vi")
     assert fake_vision["languages"] == ["vi-VT"] and fake_vision["correction"] is True
@@ -144,6 +144,6 @@ def test_a_line_and_its_words_in_pixels(fake_vision):
 
 def test_english_is_vision_s_en_us(fake_vision):
     fake_vision["results"] = []
-    reader = AppleVisionReader(Path("."))
+    reader = AppleVisionReader("m", Path("."))
     reader.load()
     assert reader.read(_Image(), "en") == () and fake_vision["languages"] == ["en-US"]

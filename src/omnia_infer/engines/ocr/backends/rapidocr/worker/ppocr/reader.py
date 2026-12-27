@@ -10,19 +10,18 @@ narrows nothing in the model, it only has to be one this reader declares.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any
 
+from omnia_infer.engines.ocr.worker.base import PageReader
 from omnia_infer.engines.ocr.worker.layout.geometry import Box, TextLine, Word
-from omnia_infer.engines.ocr.worker.readers.base import Reader, register_reader
 
 #: The model's files, by the names its ``[[weights]]`` row writes them under.
 DETECTOR = "detector.onnx"
 RECOGNIZER = "recognizer.onnx"
 
 
-@register_reader("rapidocr")
-class RapidOcrReader(Reader):
-    languages: ClassVar[tuple[str, ...]] = ("en",)
+class RapidOcrReader(PageReader):
+    name = "rapidocr"
 
     _engine: Any = None
 

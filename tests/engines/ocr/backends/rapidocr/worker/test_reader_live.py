@@ -1,5 +1,5 @@
-"""The OCR worker on real readers (1.6, D51): a made page (``scripts/bench/ocr_engines.py``'s,
-public-domain text) read through ``OcrWorker`` as a PNG and as a PDF, each column in order.
+"""This engine's two readers for real (1.6, D51): a made page (``scripts/bench/ocr_engines.py``'s,
+public-domain text) read through ``PageReading`` as a PNG and as a PDF, each column in order.
 
 Runs only inside an OCR engine's env (Pillow, pypdfium2, numpy; CI's ``OCR worker`` legs
 install the ``rapidocr`` lock): PP-OCRv6 where the hidden, test-only ``OMNIA_INFER_OCR_MODEL_DIR``
@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.ocr.worker.readers.apple.reader import AppleVisionReader
-from omnia_infer.engines.ocr.worker.readers.ppocr.reader import RapidOcrReader
-from omnia_infer.engines.ocr.worker.reading import OcrRequest, OcrWorker
+from omnia_infer.engines.ocr.backends.rapidocr.worker.apple.reader import AppleVisionReader
+from omnia_infer.engines.ocr.backends.rapidocr.worker.ppocr.reader import RapidOcrReader
+from omnia_infer.engines.ocr.worker.reading import OcrRequest, PageReading
 
 MODEL_DIR = os.environ.get("OMNIA_INFER_OCR_MODEL_DIR", "")
 #: The most character errors a reader may make on the clean and scanned pages.
@@ -45,10 +45,10 @@ def _reader(name: str):
     pytest.importorskip("numpy")
     if name == "rapidocr":
         pytest.importorskip("rapidocr")
-        return RapidOcrReader(_model_dir())
+        return RapidOcrReader("pp-ocrv6-small", _model_dir())
     if not AppleVisionReader.available():
         pytest.skip("Apple's Vision runs on macOS only")
-    return AppleVisionReader(Path("."))
+    return AppleVisionReader("pp-ocrv6-small", Path("."))
 
 
 @pytest.fixture(scope="module")
@@ -77,11 +77,11 @@ def _pdf(image) -> bytes:
 def test_a_page_reads_in_order_as_a_png_and_as_a_pdf(pages, reader, page):
     from scripts.bench.ocr_engines import TextScore
 
-    worker = OcrWorker("pp-ocrv6-small", _reader(reader))
-    worker.load()
+    loaded = _reader(reader)
+    loaded.load()
     made = pages[page]
     for data, dpi in ((_png(made.image), 200), (_pdf(made.image), 200)):
-        reply = worker.read(OcrRequest(data, "en", 0, dpi))
+        reply = PageReading(loaded).read(OcrRequest(data, "en", 0, dpi))
         assert reply["reader"] == reader and reply["pages"] == 1
         assert TextScore.cer(reply["text"], made.truth) < MAX_CER, reply["text"]
         words = [w for block in reply["blocks"] for line in block["lines"]

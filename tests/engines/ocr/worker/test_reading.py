@@ -1,4 +1,4 @@
-"""``OcrWorker`` and ``OcrRequest``: a request's fields checked, a language the reader does not
+"""``PageReading`` and ``OcrRequest``: a request's fields checked, a language the reader does not
 read refused, and the reply's shape, over a fake reader and a fake page."""
 
 from __future__ import annotations
@@ -6,7 +6,8 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.engines.ocr.worker.reading import OcrRequest, OcrWorker, RequestError
+from omnia_infer.engines.ocr.worker.reading import OcrRequest, PageReading
+from omnia_infer.engines.worker.server import RequestError
 
 
 def _form(**fields) -> MultipartForm:
@@ -27,18 +28,11 @@ class TestOcrRequest:
             OcrRequest.from_form(_form(page="two"))
 
 
-class TestOcrWorker:
-    def test_it_loads_its_reader(self, fake_reader):
-        worker = OcrWorker("pp-ocrv6-small", fake_reader)
-        assert not worker.loaded
-        worker.load()
-        assert worker.loaded
-
+class TestPageReading:
     def test_the_reply_is_the_page_s_layout_and_text(self, opened, fake_reader):
-        reader = fake_reader
-        reply = OcrWorker("pp-ocrv6-small", reader).read(OcrRequest(b"%PDF", "en", 1, 150))
+        reply = PageReading(fake_reader).read(OcrRequest(b"%PDF", "en", 1, 150))
         assert opened == [(b"%PDF", 1, 150)]
-        assert reader.read_with[0][1] == "en"
+        assert fake_reader.read_with[0][1] == "en"
         assert {k: v for k, v in reply.items() if k != "blocks"} == {
             "object": "ocr.page", "model": "pp-ocrv6-small", "reader": "fake",
             "language": "en", "page": 1, "pages": 3, "dpi": 150, "width": 850,
@@ -49,10 +43,11 @@ class TestOcrWorker:
 
     def test_a_language_the_reader_does_not_read_is_refused_before_the_file_is_opened(
             self, opened, fake_reader):
-        with pytest.raises(RequestError, match="'vi' is not read by m here; it reads: en"):
-            OcrWorker("m", fake_reader).read(OcrRequest(b"x", "vi"))
+        with pytest.raises(RequestError,
+                           match="'vi' is not read by pp-ocrv6-small here; it reads: en"):
+            PageReading(fake_reader).read(OcrRequest(b"x", "vi"))
         assert opened == []
 
     def test_a_file_it_cannot_open_is_a_request_error(self, opened, fake_reader):
         with pytest.raises(RequestError, match="not an image"):
-            OcrWorker("m", fake_reader).read(OcrRequest(b"bad"))
+            PageReading(fake_reader).read(OcrRequest(b"bad"))

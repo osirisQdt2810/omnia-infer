@@ -68,7 +68,7 @@ def test_the_table_has_a_row_per_page_and_each_engine_s_mean():
 
 def test_the_candidates_by_name():
     made = bench.candidates(["tesseract", "doctr", "rapidocr"], bench.Path("/w"))
-    assert [type(c).__name__ for c in made] == ["TesseractCli", "DoctrOnnx", "ShippedReader"]
+    assert [type(c).__name__ for c in made] == ["TesseractCli", "DoctrOnnx", "PpOcr"]
     assert made[2].reader.model_dir == bench.Path("/w")
 
 

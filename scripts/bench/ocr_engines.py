@@ -228,17 +228,7 @@ class Candidate(abc.ABC):
 class ShippedReader(Candidate):
     """One of the worker's own readers, through the worker's own layout."""
 
-    def __init__(self, name: str, model_dir: Path) -> None:
-        from omnia_infer.engines.ocr.worker.readers.base import READERS
-
-        self.name = name
-        self.reader_class = READERS[name]
-        self.reader = self.reader_class(model_dir)
-        self.label = {"apple_vision": "Apple Vision (accurate, language correction)",
-                      "rapidocr": "PP-OCRv6 small, ONNX Runtime CPU"}.get(name, name)
-
-    def available(self) -> str:
-        return "" if self.reader_class.available() else "not on this platform"
+    reader: Any
 
     def load(self) -> None:
         self.reader.load()
@@ -247,6 +237,27 @@ class ShippedReader(Candidate):
         from omnia_infer.engines.ocr.worker.layout.page import PageLayout
 
         return PageLayout.of(self.reader.read(page.image, "en")).text
+
+
+class AppleVision(ShippedReader):
+    name, label = "apple_vision", "Apple Vision (accurate, language correction)"
+
+    def __init__(self) -> None:
+        from omnia_infer.engines.ocr.backends.rapidocr.worker.apple.reader import AppleVisionReader
+
+        self.reader = AppleVisionReader("", Path("."))
+
+    def available(self) -> str:
+        return "" if self.reader.available() else "not on this platform"
+
+
+class PpOcr(ShippedReader):
+    name, label = "rapidocr", "PP-OCRv6 small, ONNX Runtime CPU"
+
+    def __init__(self, model_dir: Path) -> None:
+        from omnia_infer.engines.ocr.backends.rapidocr.worker.ppocr.reader import RapidOcrReader
+
+        self.reader = RapidOcrReader("", model_dir)
 
 
 class TesseractCli(Candidate):
@@ -362,8 +373,8 @@ class Bench:
 
 
 def candidates(names: Sequence[str], model_dir: Path) -> list[Candidate]:
-    known = {"tesseract": TesseractCli, "doctr": DoctrOnnx}
-    return [known[name]() if name in known else ShippedReader(name, model_dir) for name in names]
+    known = {made.name: made for made in (TesseractCli, DoctrOnnx, AppleVision)}
+    return [PpOcr(model_dir) if name == PpOcr.name else known[name]() for name in names]
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

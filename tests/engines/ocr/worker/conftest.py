@@ -3,35 +3,28 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
 
 import pytest
 
 from omnia_infer.engines.ocr.worker import reading
+from omnia_infer.engines.ocr.worker.base import PageReader
 from omnia_infer.engines.ocr.worker.document import DocumentError, DocumentPage
 from omnia_infer.engines.ocr.worker.layout.geometry import Box, TextLine, Word
-from omnia_infer.engines.ocr.worker.readers.base import Reader
 
 
 class FakeImage:
     size = (850, 1100)
 
 
-class FakeReader(Reader):
+class FakeReader(PageReader):
     name = "fake"
-    languages: ClassVar[tuple[str, ...]] = ("en",)
+    loaded = True
 
     def __init__(self) -> None:
-        super().__init__(Path("."))
-        self.done = False
+        super().__init__("pp-ocrv6-small", Path("."))
         self.read_with: list[tuple[object, str]] = []
 
-    @property
-    def loaded(self) -> bool:
-        return self.done
-
-    def load(self) -> None:
-        self.done = True
+    def load(self) -> None: ...
 
     def read(self, image, language):
         self.read_with.append((image, language))
