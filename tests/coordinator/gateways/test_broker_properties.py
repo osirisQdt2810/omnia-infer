@@ -17,7 +17,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import Displaced, QueueFull
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,

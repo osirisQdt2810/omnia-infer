@@ -12,7 +12,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
-from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import Displaced, QueueFull
 from omnia_infer.core.errors import Forbidden
 from omnia_infer.core.failures import (

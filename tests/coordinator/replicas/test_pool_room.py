@@ -103,7 +103,8 @@ async def test_a_room_full_for_one_tenant_is_open_to_another_under_its_share(tmp
                                                                             monkeypatch):
     """D17 per request (D23): the router sets aside a room that is full for THIS request; a
     tenant under its share may still enter a room another tenant filled."""
-    from omnia_infer.core.contracts.admission.fairness import Flow, Place
+    from omnia_infer.coordinator.replicas.fairness import Place
+    from omnia_infer.core.contracts.admission.flow import Flow
 
     fakes = FakeWorkers(monkeypatch)
     fakes.hold(fakes.reply, "m")
@@ -135,7 +136,7 @@ async def test_a_fair_pool_s_stream_holds_its_slot_until_it_ends(tmp_path, monke
     the engine never holds more streams than the pool admits and the room's order decides when
     a stream starts; a FIFO pool frees it at the reply's headers, as before."""
     from omnia_infer.coordinator.replicas.replica import Worker
-    from omnia_infer.core.contracts.admission.fairness import Flow
+    from omnia_infer.core.contracts.admission.flow import Flow
 
     FakeWorkers(monkeypatch)
 

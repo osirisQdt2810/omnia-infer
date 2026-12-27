@@ -4,7 +4,8 @@ newcomer takes in a full room, or none."""
 
 from __future__ import annotations
 
-from omnia_infer.core.contracts.admission.fairness import FairOrder, FairShare, Flow, Place
+from omnia_infer.coordinator.replicas.fairness import FairOrder, FairShare, Place
+from omnia_infer.core.contracts.admission.flow import Flow
 
 A, B = Flow("a"), Flow("b")
 

@@ -13,7 +13,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import ServingMetrics
-from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
 from omnia_infer.core.contracts.gateway.messages import (
     Admitted,

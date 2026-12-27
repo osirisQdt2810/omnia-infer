@@ -110,7 +110,7 @@ async def test_a_starting_replica_is_listed_as_starting(tmp_path, monkeypatch):
 
 async def test_a_fair_pool_writes_fair_queuing_and_hands_the_flow_to_its_rooms(tmp_path,
                                                                                 monkeypatch):
-    from omnia_infer.core.contracts.admission.fairness import Flow
+    from omnia_infer.core.contracts.admission.flow import Flow
 
     fakes = FakeWorkers(monkeypatch)
     pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,

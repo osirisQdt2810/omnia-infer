@@ -25,7 +25,7 @@ import enum
 import json
 from typing import Any, ClassVar, Mapping, Optional
 
-from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.wire import ProtoJson, WireError, WireSchema
 from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
 

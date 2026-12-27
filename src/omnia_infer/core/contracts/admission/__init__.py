@@ -1,7 +1,7 @@
 """Asking for a place, and every way of saying "not now".
 
     directory.py   The first question: which model does this request mean, and can it serve?
-    fairness.py    Fair admission within one replica's waiting room (D23): stdlib only.
+    flow.py        ``Flow``: who a request is for, as fair admission weighs it (D23).
     forwarding.py  ``ForwardedRequest``: what of a client's request reaches an engine, the same
                    wherever it is sent from (the coordinator's own ``Worker.send``, or a gateway
                    worker process's ``ReplicaSender``, 0.18).

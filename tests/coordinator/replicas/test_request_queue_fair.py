@@ -10,7 +10,7 @@ import asyncio
 import pytest
 
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
-from omnia_infer.core.contracts.admission.fairness import Flow
+from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import Displaced, LoadTimeout, QueueFull
 
 A, B, C = Flow("a"), Flow("b"), Flow("c")

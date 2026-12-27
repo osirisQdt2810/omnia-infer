@@ -10,8 +10,9 @@ import random
 
 import pytest
 
+from omnia_infer.coordinator.replicas.fairness import FairOrder, FairShare, Place
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
-from omnia_infer.core.contracts.admission.fairness import FairOrder, FairShare, Flow, Place
+from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import QueueFull
 
 CASES = 500

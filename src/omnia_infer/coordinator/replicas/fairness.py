@@ -1,4 +1,4 @@
-"""Fair admission within one replica's waiting room (D23): stdlib only.
+"""Fair admission within one replica's waiting room (D23): the standard library and a ``Flow``.
 
 Slots go out by start-time fair queuing (SFQ) over tenants, one unit of cost per request:
 a request's start tag is ``max(V, its tenant's last finish tag)``, its finish tag
@@ -12,7 +12,7 @@ When the room is full, a newcomer may still enter by displacing one place (:clas
 of a lower class first; else, within its class, when it holds less than its weighted share of
 the room and another tenant holds more than its own.
 
-Holds: ``Flow``, ``Ticket``, ``FairOrder``, ``Place``, ``FairShare``.
+Holds: ``Ticket``, ``FairOrder``, ``Place``, ``FairShare``.
 """
 
 from __future__ import annotations
@@ -21,14 +21,7 @@ import dataclasses
 import heapq
 from typing import Optional, Sequence
 
-
-@dataclasses.dataclass(frozen=True)
-class Flow:
-    """Who a request is for: its tenant, its weight and its priority class (0 first)."""
-
-    tenant: str
-    weight: float = 1.0
-    rank: int = 1
+from omnia_infer.core.contracts.admission.flow import Flow
 
 
 @dataclasses.dataclass(eq=False)

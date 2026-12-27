@@ -40,7 +40,7 @@ from omnia_infer.router.prompts.engine import TokenizeCall
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
-    from omnia_infer.core.contracts.admission.fairness import Flow
+    from omnia_infer.core.contracts.admission.flow import Flow
     from omnia_infer.core.contracts.admission.metering import MeterSource, RequestMeter
     from omnia_infer.core.contracts.routing.routes import ModelRoutes
     from omnia_infer.core.contracts.routing.source import RouteTableSource

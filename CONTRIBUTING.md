@@ -322,7 +322,7 @@ tree, that it reports a planted violation):
   process (`[gateway] workers = 1`) still admits and sends in it. The
   gateway's quota side (`inference/serving/quota/`) is pure like the router: wherever the
   statement sits, it imports only the stdlib, `core`, `client` and itself; and fair admission
-  (`core/contracts/admission/fairness.py`) only the stdlib (L16).
+  (`coordinator/replicas/fairness.py`) only the stdlib and a `Flow`.
 - **Concurrency** (`test_concurrency.py`, C1). The API, the services, serving, the agents, the
   gateway's bootstrap (`server/bootstrap/gateway/`) and a gateway worker's root import no
   thread or process pool (`threading`, `concurrent`, `multiprocessing`), with one allow-listed
