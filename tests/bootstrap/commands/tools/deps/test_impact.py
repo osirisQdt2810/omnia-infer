@@ -17,8 +17,8 @@ def test_an_engine_implies_its_module_its_tests_and_its_models(manifest, codebas
     assert impact.entries == ("binary:llamacpp-macos-arm64",)
     assert impact.engines == ("llamacpp",)
     assert impact.models == ("qwen3-4b",)
-    assert impact.modules == ("omnia_infer.engines.builds.pins",
-                              "omnia_infer.engines.text.backends.llamacpp.engine")
+    assert impact.modules == ("omnia_infer.engines.text.backends.llamacpp.engine",
+                              "omnia_infer.engines.text.backends.llamacpp.pins")
     assert impact.tests == ("tests/engines/text/backends/llamacpp/test_engine.py",
                             "tests/engines/text/backends/llamacpp/test_engine_args.py",
                             "tests/library/catalog")

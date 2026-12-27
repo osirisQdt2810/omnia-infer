@@ -38,36 +38,19 @@ from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.engines.base import Batching, register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.builds.requirements import (
-    InstallPlan,
-    PipLockRequirement,
-    PythonRequirement,
-)
 from omnia_infer.engines.text.backends.vllm.options import VllmOptions
 from omnia_infer.engines.text.base import TextEngine
 
 if TYPE_CHECKING:
     from omnia_infer.core.devices import Device
-    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home.tables import ContextSettings
     from omnia_infer.engines.launch import EngineEnv, ServedModel
 
-#: vllm's checked-in lock is resolved for exactly this interpreter (its own ``uv pip compile
-#: --python-version 3.12``): a gateway running any other Python must get a provisioned 3.12
-#: instead of handing its own interpreter to pip (§2.6's "no_lock_for_platform" is for a
-#: missing lock, never a pip exit code 1 on a mismatched one).
-_PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
 #: ``[context] kv_cache_type`` -> ``--kv-cache-dtype``; f16 is vLLM's own default (none passed).
 _KV_CACHE_DTYPES = {"f16": "", "q8_0": "fp8"}
 #: ``--max-num-seqs`` unless ``parallel`` or its arguments say otherwise (vLLM's own default on
 #: most cards).
 DEFAULT_MAX_NUM_SEQS = 256
-
-
-def _plan(env: "Environment") -> InstallPlan:
-    return InstallPlan((_PYTHON_RANGE, PipLockRequirement(
-        "vllm", env.platform.os, env.platform.arch, env.platform.accelerator,
-        download_mib=4200)))
 
 
 @register_engine("vllm")
@@ -81,7 +64,9 @@ class VllmEngine(TextEngine):
         kv_usage=("vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"))
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
-        PlatformBuild(Mode.GPU, _plan, PlatformPattern("linux", "x86_64", "cuda")),
+        PlatformBuild.locked(Mode.GPU, "vllm", accelerator="cuda", python=((3, 12), (3, 13)),
+                             download_mib=4200,
+                             pattern=PlatformPattern("linux", "x86_64", "cuda")),
     )
     #: ``--max-num-seqs`` when neither ``parallel`` nor its arguments say.
     default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS

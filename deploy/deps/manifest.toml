@@ -239,7 +239,7 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "5d859c0b49aacd11c6a178c48679ff74f65d7a7d5f2d0fc970d90ae41e54f2f8"
-used_by = ["engine:sentence_onnx", "engine:silero", "ci:vad"]
+used_by = ["engine:sentence_onnx"]
 
 [[lock]]
 engine = "sentence_onnx"
@@ -248,7 +248,7 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "fa99448898aa64567855db94080cd98e019b1da0c5848306b2a0312a058001c4"
-used_by = ["engine:sentence_onnx", "engine:silero", "ci:vad"]
+used_by = ["engine:sentence_onnx"]
 
 [[lock]]
 engine = "sentence_onnx"
@@ -257,7 +257,35 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "e44c35a66f6f65f142d561c9d036b5c16253e8425eb33f681547bd1e240ea719"
-used_by = ["engine:sentence_onnx", "engine:silero", "ci:vad"]
+used_by = ["engine:sentence_onnx"]
+
+# Voice activity (1.7, D52): the model is one small ONNX file.
+[[lock]]
+engine = "silero"
+target = "macos-arm64"
+python = "3.13"
+roots = ["onnxruntime", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "45d4a763955c88208daaa9b10ca114f312569db21cb06af55108a12100e75186"
+used_by = ["engine:silero", "ci:vad"]
+
+[[lock]]
+engine = "silero"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["onnxruntime", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "6674d4dd2b72e5f31a1c4119a853d4adbd0ac8ad37f3e63e2ddb6db5e12fadc4"
+used_by = ["engine:silero", "ci:vad"]
+
+[[lock]]
+engine = "silero"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["onnxruntime", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "6674d4dd2b72e5f31a1c4119a853d4adbd0ac8ad37f3e63e2ddb6db5e12fadc4"
+used_by = ["engine:silero", "ci:vad"]
 
 # Text recognition on a Mac (1.6, D51; an engine of its own since 1.8): macOS's Vision through
 # PyObjC, pypdfium2 for a PDF's page.

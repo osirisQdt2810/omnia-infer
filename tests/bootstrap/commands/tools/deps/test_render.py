@@ -45,12 +45,14 @@ def test_every_generated_module_runs_and_holds_the_manifests_values():
     rendered = PinsRenderer().render(Manifest.parse(manifest_text()))
     engines: dict = {}
     exec(compile(rendered[PinsRenderer.ENGINES], "pins.py", "exec"), engines)
+    llamacpp: dict = {}
+    exec(compile(rendered[PinsRenderer.LLAMACPP], "llamacpp_pins.py", "exec"), llamacpp)
     weights: dict = {}
     exec(compile(rendered[PinsRenderer.WEIGHTS], "weights.py", "exec"), weights)
     tts: dict = {}
     exec(compile(rendered[PinsRenderer.TTS], "tts_pins.py", "exec"), tts)
 
-    binary = engines["BINARIES"]["llamacpp-macos-arm64"]
+    binary = llamacpp["BINARIES"]["llamacpp-macos-arm64"]
     assert (binary.url, binary.sha256, binary.archive_bytes, binary.binary_path) == (
         "https://example.org/llama-b1-bin-macos-arm64.tar.gz", sha("c"), 20,
         "llama-b1/llama-server")
@@ -110,7 +112,7 @@ def test_modules_of_names_where_an_entry_is_rendered():
     renderer = PinsRenderer()
 
     assert renderer.modules_of(manifest.entry("llamacpp-macos-arm64")) == (
-        "omnia_infer.engines.builds.pins",)
+        "omnia_infer.engines.text.backends.llamacpp.pins",)
     assert renderer.modules_of(manifest.entry("kokoro-82m/voices")) == (
         "omnia_infer.library.catalog.entries.weights",
         "omnia_infer.engines.tts.backends.kokoro.worker.pins")

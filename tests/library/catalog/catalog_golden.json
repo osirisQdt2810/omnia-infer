@@ -593,7 +593,7 @@
       "accelerator": "cpu",
       "arch": "x86_64",
       "download_mib": 30,
-      "engine": "sentence_onnx",
+      "engine": "silero",
       "os": "linux",
       "type": "PipLockRequirement"
      }
@@ -6424,7 +6424,7 @@
       "accelerator": "cpu",
       "arch": "x86_64",
       "download_mib": 30,
-      "engine": "sentence_onnx",
+      "engine": "silero",
       "os": "linux",
       "type": "PipLockRequirement"
      }
@@ -6452,7 +6452,7 @@
       "accelerator": "cpu",
       "arch": "x86_64",
       "download_mib": 30,
-      "engine": "sentence_onnx",
+      "engine": "silero",
       "os": "linux",
       "type": "PipLockRequirement"
      }
@@ -6480,7 +6480,7 @@
       "accelerator": "cpu",
       "arch": "arm64",
       "download_mib": 30,
-      "engine": "sentence_onnx",
+      "engine": "silero",
       "os": "macos",
       "type": "PipLockRequirement"
      }
@@ -6508,7 +6508,7 @@
       "accelerator": "cpu",
       "arch": "x86_64",
       "download_mib": 30,
-      "engine": "sentence_onnx",
+      "engine": "silero",
       "os": "windows",
       "type": "PipLockRequirement"
      }

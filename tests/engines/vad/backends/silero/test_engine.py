@@ -1,5 +1,5 @@
 """``SileroEngine`` (1.7, D52): the voice-activity worker's command line, and a CPU build on every
-platform from ``sentence_onnx``'s lock."""
+platform from its own lock."""
 
 from __future__ import annotations
 
@@ -49,5 +49,5 @@ def test_every_platform_runs_it_on_its_cpu(profile):
     assert SileroEngine().support(Mode.CPU, env).supported
     locks = [step for step in SileroEngine().requirements(Mode.CPU, env).steps
              if isinstance(step, PipLockRequirement)]
-    assert [(lock.engine, lock.accelerator) for lock in locks] == [("sentence_onnx", "cpu")]
+    assert [(lock.engine, lock.accelerator) for lock in locks] == [("silero", "cpu")]
     assert not SileroEngine().support(Mode.GPU, env).supported

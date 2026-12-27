@@ -14,7 +14,6 @@ from omnia_infer.engines.vad.base import VoiceActivityEngine
 class SileroEngine(VoiceActivityEngine):
     label: ClassVar[str] = "voice activity"
     worker: ClassVar[str] = "SileroDetector"
-    #: ``sentence_onnx``'s locks hold the same ONNX Runtime and numpy, resolved and tested already.
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
-        PlatformBuild.locked(Mode.CPU, "sentence_onnx", download_mib=30),
+        PlatformBuild.locked(Mode.CPU, "silero", download_mib=30),
     )

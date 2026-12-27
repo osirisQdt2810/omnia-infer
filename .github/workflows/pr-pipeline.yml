@@ -293,11 +293,11 @@ jobs:
 
   vad:
     name: Voice-activity worker (${{ matrix.os }})
-    # The voice-activity worker on its real model (1.7, D52): the locks its engine runs from
-    # (sentence_onnx's) in a venv of its own, the pinned file fetched by the gateway's own `models
-    # fetch`, then tests/engines/vad with it. The suite's other legs run the same tests over a
-    # fake detector. Only a change that can reach the worker, its locks, its weights or this file
-    # runs the legs; any other PR passes them at once.
+    # The voice-activity worker on its real model (1.7, D52): its engine's own locks in a venv of
+    # its own, the pinned file fetched by the gateway's own `models fetch`, then tests/engines/vad
+    # with it. The suite's other legs run the same tests over a fake detector. Only a change that
+    # can reach the worker, its locks, its weights or this file runs the legs; any other PR passes
+    # them at once.
     needs: plan
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}-latest
@@ -323,7 +323,7 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
           if [ "$changed" = "unknown" ] || grep -Eq \
-              '^(src/omnia_infer/engines/(vad/|worker/|base\.py|embeddings/backends/sentence_onnx/locks/)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
+              '^(src/omnia_infer/engines/(vad/|worker/|base\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the voice-activity worker."
@@ -346,7 +346,7 @@ jobs:
         run: |
           python -m venv .vad-env
           ${{ matrix.python }} -m pip install --require-hashes --no-deps \
-            -r src/omnia_infer/engines/embeddings/backends/sentence_onnx/locks/${{ matrix.lock }}.txt
+            -r src/omnia_infer/engines/vad/backends/silero/locks/${{ matrix.lock }}.txt
           ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
       - name: Listen
         if: steps.affected.outputs.run == 'true'

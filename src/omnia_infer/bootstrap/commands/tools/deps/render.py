@@ -1,10 +1,11 @@
 """``PinsRenderer``: the Python source of the modules generated from the manifest (D39).
 
 Each module is the exact text ``omnia-infer deps generate`` writes and ``deps check`` compares:
-the engines' pins (``engines/builds/pins.py``: upstream archives and wheels, our other artifacts,
-the source tarballs), the native gateway worker's (``gateway/workers/go/pins.py``), every model's
-weights (``library/catalog/entries/weights.py``), Kokoro's and MiniLM's pin tables
-(``engines/tts/backends/kokoro/worker/pins.py``,
+what several engines are built with (``engines/builds/pins.py``: upstream wheels, the standalone
+Pythons, our other artifacts, the source tarballs), llama.cpp's archives
+(``engines/text/backends/llamacpp/pins.py``), the native gateway worker's
+(``gateway/workers/go/pins.py``), every model's weights (``library/catalog/entries/weights.py``),
+Kokoro's and MiniLM's pin tables (``engines/tts/backends/kokoro/worker/pins.py``,
 ``engines/embeddings/backends/sentence_onnx/worker/pins.py``, where a worker can read them), and
 the Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``, D43). Deterministic:
 rows are sorted by id, so the same manifest gives the same bytes whatever order its rows are
@@ -79,6 +80,7 @@ class PinsRenderer:
     """The generated modules' text, from a manifest."""
 
     ENGINES: ClassVar[str] = "src/omnia_infer/engines/builds/pins.py"
+    LLAMACPP: ClassVar[str] = "src/omnia_infer/engines/text/backends/llamacpp/pins.py"
     GATEWAY_WORKER: ClassVar[str] = "src/omnia_infer/gateway/workers/go/pins.py"
     WEIGHTS: ClassVar[str] = "src/omnia_infer/library/catalog/entries/weights.py"
     TTS: ClassVar[str] = "src/omnia_infer/engines/tts/backends/kokoro/worker/pins.py"
@@ -86,7 +88,7 @@ class PinsRenderer:
                                  "worker/pins.py")
     RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
     #: Every generated file (repository path) -> what it holds.
-    GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines",
+    GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines", LLAMACPP: "llamacpp",
                                               GATEWAY_WORKER: "gateway_worker",
                                               WEIGHTS: "weights", TTS: "tts",
                                               EMBEDDINGS: "embeddings", RUST: "rust"}
@@ -102,9 +104,9 @@ class PinsRenderer:
     def render(self, manifest: Manifest) -> Mapping[str, str]:
         """Every generated file's exact text, by repository path."""
         sections: dict[str, Callable[[Manifest], str]] = {
-            "engines": self._engines, "gateway_worker": self._gateway_worker,
-            "weights": self._weights, "tts": self._tts, "embeddings": self._embeddings,
-            "rust": self._rust}
+            "engines": self._engines, "llamacpp": self._llamacpp,
+            "gateway_worker": self._gateway_worker, "weights": self._weights,
+            "tts": self._tts, "embeddings": self._embeddings, "rust": self._rust}
         rendered = {path: sections[section](manifest)
                     for path, section in self.GENERATED.items()}
         return rendered
@@ -116,8 +118,9 @@ class PinsRenderer:
         if isinstance(entry, BundleRow) or getattr(entry, "source", "") == \
                 self.GATEWAY_WORKER_SOURCE:
             paths.append(self.GATEWAY_WORKER)
-        elif isinstance(entry, (PythonBuild, BinaryArchive, WheelFile, ArtifactFile,
-                                SourceTarball)):
+        elif isinstance(entry, BinaryArchive):
+            paths.append(self.LLAMACPP)
+        elif isinstance(entry, (PythonBuild, WheelFile, ArtifactFile, SourceTarball)):
             paths.append(self.ENGINES)
         if isinstance(entry, WeightsRow):
             paths.append(self.WEIGHTS)
@@ -143,12 +146,11 @@ class PinsRenderer:
     # -- engines/builds/pins.py ---------------------------------------------------------
 
     def _engines(self, manifest: Manifest) -> str:
-        lines = ['"""' + _GENERATED + " The engines' pins: llama.cpp's archives "
-                 "(``[[binary]]``), the shared\nCUDA libraries (upstream ``[[wheel]]`` rows), "
-                 "the python-build-standalone builds\n(``[[python]]``), our other artifacts "
-                 "(``[[artifact]]``) and the source tarballs\n(``[[source]]``).",
+        lines = ['"""' + _GENERATED + " What several engines are built with: the shared CUDA "
+                 "libraries (upstream\n``[[wheel]]`` rows), the python-build-standalone builds "
+                 "(``[[python]]``), our other\nartifacts (``[[artifact]]``) and the source "
+                 "tarballs (``[[source]]``).",
                  "",
-                 "    BINARIES        id -> BinaryRequirement",
                  "    GPU_LIBS        id -> GpuLibsRequirement",
                  "    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, "
                  "size, sha256)})",
@@ -156,14 +158,8 @@ class PinsRenderer:
                  "    SOURCES         id -> (url, size, sha256)",
                  '"""', "", "from __future__ import annotations", "",
                  "from types import MappingProxyType", "from typing import Mapping", "",
-                 "from omnia_infer.engines.builds.requirements import BinaryRequirement, "
-                 "GpuLibsRequirement", "",
-                 "BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({"]
-        for row in sorted(manifest.of_kind(BinaryArchive), key=lambda r: r.id):
-            lines.append(f"    {_q(row.id)}:")
-            lines.extend(_call("BinaryRequirement", [_q(row.url), _q(row.sha256), str(row.size),
-                                                     _q(row.member)], 8))
-        lines += ["})", "", "GPU_LIBS: Mapping[str, GpuLibsRequirement] = MappingProxyType({"]
+                 "from omnia_infer.engines.builds.requirements import GpuLibsRequirement", "",
+                 "GPU_LIBS: Mapping[str, GpuLibsRequirement] = MappingProxyType({"]
         for row in sorted(manifest.of_kind(WheelFile), key=lambda r: r.id):
             if row.origin == "upstream":
                 lines.append(f"    {_q(row.id)}:")
@@ -190,6 +186,23 @@ class PinsRenderer:
             lines.append("})")
         lines.append("")
         return "\n".join(lines)
+
+    # -- engines/text/backends/llamacpp/pins.py ---------------------------------------------
+
+    @staticmethod
+    def _llamacpp(manifest: Manifest) -> str:
+        lines = ['"""' + _GENERATED + " llama.cpp's release archives (``[[binary]]``).",
+                 "",
+                 "    BINARIES   id -> BinaryRequirement",
+                 '"""', "", "from __future__ import annotations", "",
+                 "from types import MappingProxyType", "from typing import Mapping", "",
+                 "from omnia_infer.engines.builds.requirements import BinaryRequirement", "",
+                 "BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({"]
+        for row in sorted(manifest.of_kind(BinaryArchive), key=lambda r: r.id):
+            lines.append(f"    {_q(row.id)}:")
+            lines.extend(_call("BinaryRequirement", [_q(row.url), _q(row.sha256), str(row.size),
+                                                     _q(row.member)], 8))
+        return "\n".join([*lines, "})", ""])
 
     # -- gateway/workers/go/pins.py ------------------------------------------------------
 

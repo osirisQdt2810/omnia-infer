@@ -1,19 +1,17 @@
 """llama.cpp's ``llama-server``: GGUF models, portable across every platform and mode.
 
-Pinned builds and the shared CUDA runtime (§2.4 "Download economy"): ``engines/builds/pins.py``,
-generated from ``deploy/deps/manifest.toml`` (D39).
+Its pinned builds are in ``pins.py``, generated from ``deploy/deps/manifest.toml`` (D39).
 
 Its context: ``-c`` tokens for the whole process, shared out over ``-np`` slots (one request to a
 slot), the KV cache stored as ``-ctk``/``-ctv`` say; what that cache takes is read from the GGUF's
 own header (``gguf_header``, ``kv_cache``).
-
 """
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Optional
+from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.contracts.engine.gauges import EngineGauges
@@ -22,12 +20,12 @@ from omnia_infer.core.devices.compatibility.checks import GlibcAtLeast
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.engines.base import Batching, register_engine
-from omnia_infer.engines.builds.pins import BINARIES, GPU_LIBS
-from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.builds.requirements import BinaryRequirement, InstallPlan
+from omnia_infer.engines.builds.platforms import CUBLAS, PlatformBuild
+from omnia_infer.engines.builds.requirements import InstallPlan
 from omnia_infer.engines.text.backends.llamacpp.gguf_header import GgufError, GgufHeader
 from omnia_infer.engines.text.backends.llamacpp.kv_cache import KvCacheLayout
 from omnia_infer.engines.text.backends.llamacpp.options import LlamaCppOptions
+from omnia_infer.engines.text.backends.llamacpp.pins import BINARIES
 from omnia_infer.engines.text.base import TextEngine
 
 if TYPE_CHECKING:
@@ -40,24 +38,18 @@ _MIB = 1024 * 1024
 #: ``gpu_layers`` for all of them: llama.cpp clamps it to what the model has.
 ALL_LAYERS = 999
 
-# The pinned builds and cuBLAS (§2.4 "Download economy"), generated from the manifest (D39).
-_MAC_ARM_CPU = BINARIES["llamacpp-macos-arm64"]
-_WIN_CPU = BINARIES["llamacpp-windows-x86_64"]
-_LINUX_CPU = BINARIES["llamacpp-linux-x86_64"]
-_WIN_VULKAN = BINARIES["llamacpp-windows-x86_64-vulkan"]
-_LINUX_VULKAN = BINARIES["llamacpp-linux-x86_64-vulkan"]
-_WIN_CUDA = BINARIES["llamacpp-windows-x86_64-cuda"]
-_LINUX_CUDA = BINARIES["llamacpp-linux-x86_64-cuda"]
-# cuBLAS 12.8 (CTranslate2 and llama.cpp both load it; shared, §2.4).
-_CUBLAS = {("linux", "x86_64"): GPU_LIBS["cublas-linux-x86_64"],
-           ("windows", "x86_64"): GPU_LIBS["cublas-windows-x86_64"]}
 
+def _build(mode: Mode, archive: str, *platform: str, cublas: bool = False,
+           **more: Any) -> PlatformBuild:
+    """``archive``, a row of ``pins.py``, on ``platform`` (os, arch and what it runs on); with
+    ``cublas``, that beside it."""
+    os_name, arch = platform[:2]
+    steps = (BINARIES[archive], *((CUBLAS[os_name, arch],) if cublas else ()))
 
-def _plan(archive: BinaryRequirement, cuda_key: tuple[str, str] | None = None):
     def plan(_env: "Environment") -> InstallPlan:
-        steps = (archive,) if cuda_key is None else (archive, _CUBLAS[cuda_key])
         return InstallPlan(steps)
-    return plan
+
+    return PlatformBuild(mode, plan, PlatformPattern(*platform), **more)
 
 
 @register_engine("llamacpp")
@@ -70,19 +62,15 @@ class LlamaCppEngine(TextEngine):
     gauges: ClassVar[EngineGauges] = EngineGauges.slots()
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
-        PlatformBuild(Mode.CPU, _plan(_MAC_ARM_CPU), PlatformPattern("macos", "arm64")),
-        PlatformBuild(Mode.CPU, _plan(_WIN_CPU), PlatformPattern("windows", "x86_64")),
-        PlatformBuild(Mode.CPU, _plan(_LINUX_CPU), PlatformPattern("linux", "x86_64")),
-        PlatformBuild(Mode.GPU, _plan(_MAC_ARM_CPU), PlatformPattern("macos", "arm64", "metal")),
-        PlatformBuild(Mode.GPU, _plan(_WIN_CUDA, ("windows", "x86_64")),
-                      PlatformPattern("windows", "x86_64", "cuda")),
-        PlatformBuild(Mode.GPU, _plan(_LINUX_CUDA, ("linux", "x86_64")),
-                      PlatformPattern("linux", "x86_64", "cuda"),
-                      needs=(GlibcAtLeast("2.38"),), overridable_by="llamacpp"),
-        PlatformBuild(Mode.GPU, _plan(_WIN_VULKAN), PlatformPattern("windows", "x86_64",
-                                                                    "vulkan")),
-        PlatformBuild(Mode.GPU, _plan(_LINUX_VULKAN), PlatformPattern("linux", "x86_64",
-                                                                      "vulkan")),
+        _build(Mode.CPU, "llamacpp-macos-arm64", "macos", "arm64"),
+        _build(Mode.CPU, "llamacpp-windows-x86_64", "windows", "x86_64"),
+        _build(Mode.CPU, "llamacpp-linux-x86_64", "linux", "x86_64"),
+        _build(Mode.GPU, "llamacpp-macos-arm64", "macos", "arm64", "metal"),
+        _build(Mode.GPU, "llamacpp-windows-x86_64-cuda", "windows", "x86_64", "cuda", cublas=True),
+        _build(Mode.GPU, "llamacpp-linux-x86_64-cuda", "linux", "x86_64", "cuda", cublas=True,
+               needs=(GlibcAtLeast("2.38"),), overridable_by="llamacpp"),
+        _build(Mode.GPU, "llamacpp-windows-x86_64-vulkan", "windows", "x86_64", "vulkan"),
+        _build(Mode.GPU, "llamacpp-linux-x86_64-vulkan", "linux", "x86_64", "vulkan"),
     )
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",

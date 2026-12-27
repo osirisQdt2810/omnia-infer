@@ -1,10 +1,8 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
-(D39). The engines' pins: llama.cpp's archives (``[[binary]]``), the shared
-CUDA libraries (upstream ``[[wheel]]`` rows), the python-build-standalone builds
-(``[[python]]``), our other artifacts (``[[artifact]]``) and the source tarballs
-(``[[source]]``).
+(D39). What several engines are built with: the shared CUDA libraries (upstream
+``[[wheel]]`` rows), the python-build-standalone builds (``[[python]]``), our other
+artifacts (``[[artifact]]``) and the source tarballs (``[[source]]``).
 
-    BINARIES        id -> BinaryRequirement
     GPU_LIBS        id -> GpuLibsRequirement
     PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
     ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
@@ -16,16 +14,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Mapping
 
-from omnia_infer.engines.builds.requirements import BinaryRequirement, GpuLibsRequirement
-
-BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({
-    "llamacpp-macos-arm64":
-        BinaryRequirement(
-            "https://example.org/llama-b1-bin-macos-arm64.tar.gz",
-            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-            20,
-            "llama-b1/llama-server"),
-})
+from omnia_infer.engines.builds.requirements import GpuLibsRequirement
 
 GPU_LIBS: Mapping[str, GpuLibsRequirement] = MappingProxyType({
     "cublas-linux-x86_64":

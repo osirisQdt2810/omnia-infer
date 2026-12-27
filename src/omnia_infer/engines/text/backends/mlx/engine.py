@@ -16,33 +16,13 @@ from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.builds.requirements import (
-    InstallPlan,
-    PipLockRequirement,
-    PythonRequirement,
-)
 from omnia_infer.engines.extension import EngineExtension
 from omnia_infer.engines.text.backends.mlx.options import MlxOptions
 from omnia_infer.engines.text.base import TextEngine
 
 if TYPE_CHECKING:
     from omnia_infer.core.devices import Device
-    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.engines.launch import EngineEnv, ServedModel
-
-
-#: mlx's checked-in lock is resolved for exactly this interpreter (``uv pip compile
-#: --python-version 3.13``): a gateway running any other Python must get a provisioned 3.13
-#: instead of handing its own interpreter to pip.
-_PYTHON_RANGE = PythonRequirement((3, 13), (3, 14))
-
-
-def _plan(env: "Environment") -> InstallPlan:
-    return InstallPlan((
-        _PYTHON_RANGE,
-        PipLockRequirement("mlx", env.platform.os, env.platform.arch, env.platform.accelerator,
-                           download_mib=180),
-    ))
 
 
 @register_engine("mlx")
@@ -51,7 +31,8 @@ class MlxEngine(TextEngine):
     Options = MlxOptions
 
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
-        PlatformBuild(Mode.GPU, _plan, PlatformPattern("macos", "arm64", "metal")),
+        PlatformBuild.locked(Mode.GPU, "mlx", accelerator="metal", download_mib=180,
+                             pattern=PlatformPattern("macos", "arm64", "metal")),
     )
 
     extension: ClassVar[EngineExtension] = EngineExtension("mlx")

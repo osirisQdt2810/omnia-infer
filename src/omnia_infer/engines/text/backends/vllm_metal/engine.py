@@ -38,22 +38,14 @@ from omnia_infer.core.devices.compatibility.checks import MacOsAtLeast
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.builds.requirements import (
-    InstallPlan,
-    PipLockRequirement,
-    PythonRequirement,
-)
 from omnia_infer.engines.text.backends.vllm.engine import VllmEngine
 from omnia_infer.engines.text.backends.vllm_metal.options import VllmMetalOptions
 
 if TYPE_CHECKING:
     from omnia_infer.core.devices import Device
-    from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home.tables import ContextSettings
     from omnia_infer.engines.launch import EngineEnv, ServedModel
 
-#: Its lock is resolved for exactly this interpreter (vllm-metal's own default, 3.12).
-_PYTHON_RANGE = PythonRequirement((3, 12), (3, 13))
 #: vllm-metal's KV block (``MetalBackend.PREFERRED_BLOCK_SIZE``): vLLM counts a window in these.
 KV_BLOCK_TOKENS = 16
 #: Headroom over one window's blocks and the null block, in percent of them: room for what vLLM
@@ -64,19 +56,15 @@ KV_HEADROOM_PCT = 2
 DEFAULT_MAX_NUM_SEQS = 16
 
 
-def _plan(env: "Environment") -> InstallPlan:
-    return InstallPlan((_PYTHON_RANGE, PipLockRequirement(
-        "vllm_metal", env.platform.os, env.platform.arch, env.platform.accelerator,
-        download_mib=520)))
-
-
 @register_engine("vllm_metal")
 class VllmMetalEngine(VllmEngine):
     label: ClassVar[str] = "vLLM (Metal)"
     Options = VllmMetalOptions
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
-        PlatformBuild(Mode.GPU, _plan, PlatformPattern("macos", "arm64", "metal"),
-                      needs=(MacOsAtLeast("15.0"),)),
+        PlatformBuild.locked(Mode.GPU, "vllm_metal", accelerator="metal",
+                             python=((3, 12), (3, 13)), download_mib=520,
+                             pattern=PlatformPattern("macos", "arm64", "metal"),
+                             needs=(MacOsAtLeast("15.0"),)),
     )
     default_max_num_seqs: ClassVar[int] = DEFAULT_MAX_NUM_SEQS
 

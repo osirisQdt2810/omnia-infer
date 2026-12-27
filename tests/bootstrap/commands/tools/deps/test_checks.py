@@ -26,12 +26,12 @@ def test_a_repository_in_step_has_no_finding(repo, codebase):
 
 
 def test_a_hand_edited_generated_module_is_reported(repo, codebase):
-    path = repo / PinsRenderer.ENGINES
+    path = repo / PinsRenderer.LLAMACPP
     path.write_text(path.read_text().replace("20,", "21,"))
 
     assert _findings(repo, codebase) == [
-        (PinsRenderer.ENGINES, "differs from the manifest: run `omnia-infer deps generate` "
-                               "(never edit a generated file by hand)")]
+        (PinsRenderer.LLAMACPP, "differs from the manifest: run `omnia-infer deps generate` "
+                                "(never edit a generated file by hand)")]
 
 
 def test_a_missing_generated_module_is_reported(repo, codebase):
