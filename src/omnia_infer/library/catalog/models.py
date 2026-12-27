@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional, Sequence
 
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
+from omnia_infer.library.catalog.retired import RETIRED
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,7 +59,7 @@ class VoiceSpec:
     language: str = ""
     gender: str = ""
     #: Set for a voice fetched on its own (Kokoro's per-voice ``.pt``); empty when the voice is
-    #: already inside the model's own assets (Piper, viet-tts).
+    #: already inside the model's own assets (Piper, VieNeu-TTS).
     assets: tuple[PinnedAsset, ...] = ()
 
 
@@ -200,7 +201,7 @@ class ModelCatalog:
         try:
             return self._by_alias[model_id]
         except KeyError:
-            raise KeyError(f"no pinned model {model_id!r}; known: "
+            raise KeyError(RETIRED.get(model_id) or f"no pinned model {model_id!r}; known: "
                           f"{', '.join(sorted(self._by_id)) or 'none'}") from None
 
     def models(self) -> list[ModelSpec]:

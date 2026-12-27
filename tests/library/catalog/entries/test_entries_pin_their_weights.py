@@ -1,5 +1,5 @@
-"""The three models review flagged as fetching weights at inference time instead of pick time
-(sdxl-turbo, qwen2.5-14b-instruct, viet-tts): each must carry real ``PinnedAsset``s now, not an
+"""The two models review flagged as fetching weights at inference time instead of pick time
+(sdxl-turbo, qwen2.5-14b-instruct): each must carry real ``PinnedAsset``s now, not an
 empty ``assets`` tuple a fixed ``options["model"]`` used to paper over."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ _SHA256 = re.compile(r"[0-9a-f]{64}")
 CATALOG = ModelCatalog()
 
 
-@pytest.mark.parametrize("model_id", ["sdxl-turbo", "qwen2.5-14b-instruct", "viet-tts"])
+@pytest.mark.parametrize("model_id", ["sdxl-turbo", "qwen2.5-14b-instruct"])
 def test_every_variant_carries_pinned_assets(model_id):
     spec = CATALOG.get(model_id)
     for variant in spec.variants:

@@ -300,15 +300,6 @@ onnx_update/vieneu_decode_step.onnx 306134 bedc379cea61ea5d616312750d95ad3924e05
 onnx_update/vieneu_prefill.onnx 324499 27f8b064f6b57b5448e95d095f1959588c005d614678045c2b97ecccf3b7a0f7
 onnx_update/vieneu_v3_heads.npz 52219622 fb22484baa424bbb775133a6e5f0d00d6299b2b256fbe3312a864b85b9aed01e
 """),
-    "viet-tts/pt":
-        _hf("dangvansam/viet-tts", "4a855522ff4bd8d3ee2c356c2fc62ef691e2102e", "", """
-config.yaml 4200 6e29bf4627dd5e5a426f2132a31f99cdb7c55fbc38355d071b31cd708e7cb69e
-flow.pt 419901370 1411de192039a21d53f0bf1968feb50586ce71d81ea1443f8163f4d1c46c5455
-hift.pt 81896716 91e679b6ca1eff71187ffb4f3ab0444935594cdcc20a9bd12afad111ef8d6012
-llm.pt 1260740644 c1773e5afe16a88ee82e33cf510a07717ce1346d2e74856733d72dc297a9a017
-speech_embedding.onnx 28303423 a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73
-speech_tokenizer.onnx 522625011 56285ddd4a83e883ee0cb9f8d69c1089b53a94b1f78ff7e4a0224a27eb4cb486
-"""),
     "wav2vec2-phonemes-large/onnx":
         _hf(
             "onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX",

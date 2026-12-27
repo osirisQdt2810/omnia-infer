@@ -39,6 +39,7 @@ from omnia_infer.core.failures import (
 )
 from omnia_infer.core.home.tables.document import CTX_SIZE_ENV
 from omnia_infer.engines.registry import ENGINES
+from omnia_infer.library.catalog.retired import RETIRED
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.engines.service import EngineService
@@ -247,8 +248,8 @@ class InstalledModels:
         try:
             spec = self.catalog.get(model_id)
         except KeyError:
-            raise UnknownModel(f"{model_id!r} is not a model this server has ever heard of",
-                               model=model_id) from None
+            raise UnknownModel(RETIRED.get(model_id) or f"{model_id!r} is not a model this server "
+                               "has ever heard of", model=model_id) from None
         self._check_kind(model_id, spec.kind.value, kind)
         if mode is not None:
             ref = ModelRef(spec.id, mode)

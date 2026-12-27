@@ -6,6 +6,11 @@
 
 - **`guidance`, an option of an image model**: how closely a picture follows its prompt. Unset, it is what
   it was: 0 for a model of at most 4 `steps`, 5 for one of more.
+- **VieNeu-TTS v3 Turbo** (`vieneu-tts-v3-turbo`): Vietnamese speech in 25 voices, 15 from the North, 2
+  from the Centre and 8 from the South, at 48 kHz, on the processor of a Mac, a Linux or a Windows
+  computer. About 100 MB to prepare and 520 MB to fetch; 1.5 GB of memory while it runs. A request names
+  a voice as it is written (`Phạm Tuyên`) or without its marks (`pham-tuyen`). Code, weights and voices
+  are under Apache-2.0. Only the preset voices are offered: none is taken from a recording.
 - **A model of your own may be of any kind.** A `[[models]]` block took `text`, `image` and `stt`; it takes
   `embeddings`, `tts`, `vad` and `ocr` too.
 
@@ -24,12 +29,12 @@
 ### Changed
 
 - **A Kokoro request that names no voice is spoken** with the model's own (its `voice` option,
-  `af_heart`); it was refused. viet-tts asks for its own default in the same way. A voice Kokoro does
-  not have is the request's fault: `400`, where it was `500`.
+  `af_heart`); it was refused. A voice Kokoro does not have is the request's fault: `400`, where it was
+  `500`.
 - **A Piper voice's WAV carries that voice's own rate.** It said 22,050 Hz whatever the voice, so one of
   16,000 Hz sounded too fast. The catalog's voice has 22,050 Hz and sounds as before.
 - **An option nobody knows is an error for every engine** when the model starts (`unknown option(s) ...;
-  known: ...`). Kokoro, Silero and viet-tts ignored one written under `[engines.<name>]`.
+  known: ...`). Kokoro and Silero ignored one written under `[engines.<name>]`.
 - **On a Mac, Apple's Vision is an engine of its own** (`apple_vision`; it was a second reader inside
   `rapidocr`): 10 MB to prepare instead of 110, and PP-OCRv6's 31 MB are fetched only where PP-OCRv6
   reads. The request, the reply and the model's id are the same. A Mac that has prepared page reading
@@ -40,6 +45,12 @@
 - **Names in the logs are new**: a line's `logger` is the module it comes from, and modules have moved; a
   model's log says `loaded (cpu, int8)` or `loaded (kokoro)`, and a voice's process is titled `omnia-infer:
   speech synthesis`.
+
+### Removed
+
+- **VietTTS** (`viet-tts`, the engine `viet_tts`). Its package can no longer be installed, so no server
+  could prepare it. A request that names it is told to use `vieneu-tts-v3-turbo`, and a server whose
+  `config.toml` still names it says so when it starts.
 
 ## 1.7.2 (2026-12-27)
 

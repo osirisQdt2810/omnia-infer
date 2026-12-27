@@ -94,6 +94,16 @@ def test_the_filter_warning_names_only_the_pattern_that_matches_nothing(tmp_path
     assert not any("qwen3-1.7b-q4_k_m" in w for w in warnings)
 
 
+@pytest.mark.parametrize("config", [
+    '[replicas."viet-tts"]\nmax = 1\n', '[engines.viet_tts]\nvoice = "cdteam"\n',
+    '[catalog]\nmodels = "text:*, viet-tts@cpu"\n', '[backends]\n"tts.cpu" = ["viet_tts"]\n'])
+def test_a_config_that_names_what_is_gone_is_told_what_to_use(tmp_path, caplog, config):
+    (tmp_path / "config.toml").write_text(config, encoding="utf-8")
+    Container(tmp_path)
+    (said,) = [r.getMessage() for r in caplog.records if "config.toml names" in r.getMessage()]
+    assert "is gone since 1.8" in said and "vieneu-tts-v3-turbo" in said
+
+
 def test_diagnostics_needs_an_admin_token(tmp_path):
     container = Container(tmp_path)
     use_only = container.tokens.issue("u")

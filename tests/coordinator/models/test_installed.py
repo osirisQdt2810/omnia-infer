@@ -163,6 +163,11 @@ class TestNamingAModel:
         with pytest.raises(UnknownModel):
             installed.resolve("text", "no-such-model")
 
+    def test_an_id_an_older_version_had_says_what_to_use_now(self, tmp_path):
+        installed, _manager, _factory = _installed(tmp_path)
+        with pytest.raises(UnknownModel, match="gone since 1.8.*Use vieneu-tts-v3-turbo"):
+            installed.resolve("tts", "viet-tts")
+
     def test_a_model_of_another_kind_is_a_bad_request(self, tmp_path):
         installed, _manager, _factory = _installed(tmp_path)
         with pytest.raises(BadRequest, match="is a text model, not a stt one"):

@@ -1182,7 +1182,6 @@ flowchart LR
     KokoroEngine(["<b>KokoroEngine</b>"])
     PiperEngine(["<b>PiperEngine</b>"])
     VieneuEngine(["<b>VieneuEngine</b>"])
-    VietTtsEngine(["<b>VietTtsEngine</b>"])
     SentenceOnnxEngine(["<b>SentenceOnnxEngine</b>"])
     DiffusersEngine(["<b>DiffusersEngine</b><br/>catalog_options, weights_dir, worker_settings, worker_env"])
     AppleVisionEngine(["<b>AppleVisionEngine</b>"])
@@ -1210,7 +1209,6 @@ flowchart LR
     TextToSpeechEngine --- KokoroEngine
     TextToSpeechEngine --- PiperEngine
     TextToSpeechEngine --- VieneuEngine
-    TextToSpeechEngine --- VietTtsEngine
     EmbeddingEngine --- SentenceOnnxEngine
     ImageEngine --- DiffusersEngine
     OcrEngine --- AppleVisionEngine
@@ -1241,7 +1239,6 @@ flowchart LR
     KokoroSynthesizer(["<b>KokoroSynthesizer</b>"])
     PiperSynthesizer(["<b>PiperSynthesizer</b>"])
     VieneuSynthesizer(["<b>VieneuSynthesizer</b><br/>voice_for"])
-    VietTtsSynthesizer(["<b>VietTtsSynthesizer</b>"])
     SentenceEmbedder(["<b>SentenceEmbedder</b>"])
     DiffusersGenerator(["<b>DiffusersGenerator</b><br/>describe"])
     AppleVisionReader(["<b>AppleVisionReader</b>"])
@@ -1264,7 +1261,6 @@ flowchart LR
     Synthesizer --- KokoroSynthesizer
     Synthesizer --- PiperSynthesizer
     Synthesizer --- VieneuSynthesizer
-    Synthesizer --- VietTtsSynthesizer
     Embedder --- SentenceEmbedder
     ImageGenerator --- DiffusersGenerator
     PageReader --- AppleVisionReader

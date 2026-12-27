@@ -86,6 +86,7 @@ from omnia_infer.library.catalog.offer import (
     ModelOffer,
     SpeedEstimator,
 )
+from omnia_infer.library.catalog.retired import RETIRED
 from omnia_infer.library.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.library.install.fetch.pinned import PinnedFetch
 from omnia_infer.library.install.state import CalibrationBook, InstallRecord, ModelLibrary
@@ -168,6 +169,7 @@ class Container:
                      else model_filter_raw)
         self.model_filter = ModelFilter.from_env_or_config(filter_raw)
         self._warn_if_filter_matches_nothing()
+        self._warn_of_what_is_gone()
         self.install_record = InstallRecord(self.home.install_record_file)
         self.backend_resolver = BackendResolver(backends_table, self.install_record.unable)
         self.model_offer = ModelOffer(self.backend_resolver)
@@ -483,6 +485,11 @@ class Container:
                 self.model_filter.offered(spec, mode)
         for pattern in self.model_filter.unmatched_patterns():
             _LOG.warning("the model filter pattern %r matches no pinned model", pattern)
+
+    def _warn_of_what_is_gone(self) -> None:
+        """The config may name a model or an engine that an older version had."""
+        for name in sorted(RETIRED.keys() & TomlTable.words(self.home.config_file)):
+            _LOG.warning("config.toml names %r. %s", name, RETIRED[name])
 
     def refresh_environment(self) -> None:
         """Before any pool is built (``serve``, after ``HomeLock``): read the home's

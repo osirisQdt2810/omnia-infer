@@ -2,6 +2,7 @@
 engine's ``support()``).
 
     models.py   ModelCatalog, ModelSpec, ModelVariant, ModeFit, VoiceSpec, PinnedAsset
+    retired.py  RETIRED: what an older version had, and what to use now
     entries/    data only: one tuple of ModelSpec per kind
     offer/      what THIS server offers, from the catalog
 """

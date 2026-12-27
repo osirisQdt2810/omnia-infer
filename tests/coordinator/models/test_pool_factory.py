@@ -2,7 +2,7 @@
 produces, with its weights where ``ModelInstaller.fetch``/``FetchWeightsStep`` actually write
 them — the launch bug per engine this factory exists to fix, each proven for real (no fake
 engine, no fake path math): llama.cpp's absolute GGUF path (and an operator binary, and real
-GPU layers), piper/kokoro/viet-tts/vLLM/diffusers' own model-cache folder — the last two
+GPU layers), piper/kokoro/vLLM/diffusers' own model-cache folder — the last two
 forced offline, never the real HF repo id a hand config still self-fetches."""
 
 from __future__ import annotations
@@ -164,18 +164,6 @@ class TestKokoro:
         spec, _variant, launch = _launch(tmp_path, "kokoro-82m", mode)
         expected = _home(tmp_path).model_dir("tts", spec.id)
         assert launch.argv[launch.argv.index("--model-dir") + 1] == str(expected)
-
-
-class TestVietTts:
-    def test_the_model_dir_is_where_fetch_would_write_it(self, tmp_path):
-        spec, _variant, launch = _launch(tmp_path, "viet-tts", Mode.CPU)
-        expected = _home(tmp_path).model_dir("tts", spec.id)
-        assert launch.argv[launch.argv.index("--model-dir") + 1] == str(expected)
-
-    def test_the_worker_is_forced_offline(self, tmp_path):
-        _spec, _variant, launch = _launch(tmp_path, "viet-tts", Mode.CPU)
-        assert launch.env["HF_HUB_OFFLINE"] == "1"
-        assert launch.env["TRANSFORMERS_OFFLINE"] == "1"
 
 
 class TestFasterWhisper:
