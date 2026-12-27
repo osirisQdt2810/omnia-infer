@@ -69,7 +69,7 @@ class WorkerLaunch:
     #: Device memory this replica holds once up, when the engine knows better than the model's
     #: declared need (vLLM preallocates its share of the card); 0: the declared need.
     device_mib: int = 0
-    #: Where this replica publishes its load (its engine's ``gauges``; ``WorkerPoolFactory``
+    #: Where this replica publishes its load (its engine's ``gauges``; ``ReplicaPoolFactory``
     #: stamps it): what the node agent scrapes.
     gauges: EngineGauges = EngineGauges()
     #: Where this replica publishes its KV events and tokenises a prompt (vLLM with several

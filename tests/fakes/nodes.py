@@ -32,7 +32,7 @@ from omnia_infer.coordinator.agents import (
 from omnia_infer.coordinator.agents.listener.app import AgentApp
 from omnia_infer.coordinator.agents.listener.control import AgentControl, NodeTokens
 from omnia_infer.coordinator.model_manager import ModelManager
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE, SECRET_ENV
 from omnia_infer.core.contracts.engine.launch import HostPaths
 from omnia_infer.core.devices import MachineProbe
@@ -127,8 +127,8 @@ class NodeCluster:
         self._coordinator()
         self.manager = ModelManager({}, max_gpus=max_gpus,
                                     load_wait_seconds=self.load_wait_seconds,
-                                    agent_factory=lambda workers: RemoteAgent(
-                                        self.directory, slices=("nvidia",), workers=workers,
+                                    agent_factory=lambda replicas: RemoteAgent(
+                                        self.directory, slices=("nvidia",), processes=replicas,
                                         agent_id="remote"))
         self.directory.on_lost(self._lost)
 
@@ -232,7 +232,7 @@ class NodeCluster:
 
     # --- models and requests --------------------------------------------------------------------
     def model(self, model_id: str, mib: int = 16000, *, max_concurrency: int = 2,
-              tokens: int = 8, delay: float = 0.0, max_replicas: int = 1) -> WorkerPool:
+              tokens: int = 8, delay: float = 0.0, max_replicas: int = 1) -> ReplicaPool:
         """A text model on the nodes' GPUs whose replicas are fake engines answering ``tokens``
         tokens, ``delay`` seconds apart."""
         served = ServedModel(id=model_id, kind="text", mode="gpu", required_mib=mib)
@@ -242,7 +242,7 @@ class NodeCluster:
         def launch(port, device, offload):
             return engine.launch(served, device, env, port)
 
-        pool = WorkerPool(model_id, mib, launch_factory=launch,
+        pool = ReplicaPool(model_id, mib, launch_factory=launch,
                           max_concurrency=max_concurrency, max_replicas=max_replicas,
                           resend_unsent=True)
         pool.resend_pause_seconds = 0.05
@@ -255,14 +255,14 @@ class NodeCluster:
                            **({"max_tokens": max_tokens} if max_tokens else {})}).encode()
 
     async def chat(self, model_id: str, max_tokens: Optional[int] = None) -> str:
-        response, _worker = await self.manager.forward(
+        response, _replica = await self.manager.forward(
             ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
             self._body(model_id, max_tokens=max_tokens), {"content-type": "application/json"})
         assert response.status_code == 200, response.text
         return response.json()["choices"][0]["message"]["content"]
 
     async def stream(self, model_id: str, max_tokens: Optional[int] = None):
-        """A streamed chat: ``(response, worker)``, its body still to read."""
+        """A streamed chat: ``(response, replica)``, its body still to read."""
         return await self.manager.forward(
             ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
             self._body(model_id, stream=True, max_tokens=max_tokens),

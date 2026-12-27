@@ -126,7 +126,7 @@ class TestSeats:
         listed = [resident]
 
         def residents():
-            return [r for r in listed if agent.reports[r.worker.replica_id].running]
+            return [r for r in listed if agent.reports[r.replica.replica_id].running]
 
         seat = await placement.place(8000, residents)
         seat.release()

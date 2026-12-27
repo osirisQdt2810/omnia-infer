@@ -1,4 +1,4 @@
-"""``WorkerPoolFactory`` stamps each launch with its engine's ``gauges``: where the node agent
+"""``ReplicaPoolFactory`` stamps each launch with its engine's ``gauges``: where the node agent
 reads that replica's load, unless the launch names gauges of its own, which it keeps. The launch
 is otherwise the engine's own."""
 
@@ -7,7 +7,7 @@ from __future__ import annotations
 import dataclasses
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
 from omnia_infer.core.contracts.engine.gauges import EngineGauges
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
@@ -22,9 +22,9 @@ from omnia_infer.library.install.state.engines import InstallRecord
 CUDA = Device(backend="cuda", index=0, name="cuda", memory_total_mib=24000)
 
 
-def _factory(tmp_path, accelerator: str) -> WorkerPoolFactory:
+def _factory(tmp_path, accelerator: str) -> ReplicaPoolFactory:
     env = Environment(Platform("linux", "x86_64", accelerator), MemoryModel("discrete", 32768))
-    return WorkerPoolFactory(HomeLayout(tmp_path), InstallRecord(tmp_path / "installed.json"),
+    return ReplicaPoolFactory(HomeLayout(tmp_path), InstallRecord(tmp_path / "installed.json"),
                              env)
 
 

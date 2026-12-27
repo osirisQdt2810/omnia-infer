@@ -13,7 +13,7 @@
     Forwarded         what a forwarded request came back with: the reply, its replica, and
                       (under tenancy, or after a precise route, for a stream) the tap that
                       charges what it used and pairs the predicted cached tokens with it
-    InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a worker, with
+    InferenceService  chat/complete/embed/transcribe/speak/image, forwarded to a replica, with
                       the request's id (``X-Request-Id``) for the engine to adopt; under
                       tenancy admitted through the quota gate first, in its tenant's fair turn
 """
@@ -213,7 +213,7 @@ class Forwarded:
     closed by the relay."""
 
     response: Any
-    worker: ReplicaHandle
+    replica: ReplicaHandle
     usage: Optional[UsageTap] = None
 
 
@@ -245,7 +245,7 @@ class InferenceService:
         by its tap, when the relay ends).
 
         Returns:
-            The reply and its worker (told once a streamed reply ends), with a streamed reply's
+            The reply and its replica (told once a streamed reply ends), with a streamed reply's
             usage tap under tenancy.
 
         Raises:
@@ -276,24 +276,24 @@ class InferenceService:
         if self.quota is not None:
             return await self._admitted(kind, ref, call, context)
         try:
-            response, worker = await self.model_manager.forward(
+            response, replica = await self.model_manager.forward(
                 ref, call.method, call.path, call.body, self._forwarded(call.headers, context))
         except _NOT_NOW as exc:
             failure = self._refusal(ref, exc)
             self.metrics.refused(ref, failure.code)
             raise failure from exc
-        pairs = self._pairs(kind, worker, context)
+        pairs = self._pairs(kind, replica, context)
         if not pairs:
-            return Forwarded(response, worker)
+            return Forwarded(response, replica)
         if "text/event-stream" in response.headers.get("content-type", ""):
-            return Forwarded(response, worker, UsageTap(len(call.body), ends=pairs))
+            return Forwarded(response, replica, UsageTap(len(call.body), ends=pairs))
         usage = UsageTap.of_body(response.content, len(call.body))
         for pair in pairs:
             pair(usage)
-        return Forwarded(response, worker)
+        return Forwarded(response, replica)
 
     @staticmethod
-    def _pairs(kind: str, worker: ReplicaHandle,
+    def _pairs(kind: str, replica: ReplicaHandle,
                context: Optional[RequestContext]) -> list[Callable[[Usage], None]]:
         """What a precise route's prediction (D25) is paired with the reply's usage by: the
         predicted and the reported cached tokens counted together, when the engine reports
@@ -304,7 +304,7 @@ class InferenceService:
 
         def paired(usage: Usage) -> None:
             if usage.cached_tokens is not None and not usage.estimated:
-                worker.meter.cached_tokens(predicted, usage.cached_tokens,
+                replica.meter.cached_tokens(predicted, usage.cached_tokens,
                                            usage.prompt_tokens)
 
         return [paired]
@@ -329,7 +329,7 @@ class InferenceService:
         handed_over = False
         try:
             try:
-                response, worker = await self.model_manager.forward(
+                response, replica = await self.model_manager.forward(
                     ref, call.method, call.path, call.body,
                     self._forwarded(call.headers, context), flow=flow)
             except _NOT_NOW as exc:
@@ -340,10 +340,10 @@ class InferenceService:
                 self.metrics.refused(ref, failure.code)
                 raise failure from exc
             streamed = "text/event-stream" in response.headers.get("content-type", "")
-            pairs = self._pairs(kind, worker, context)
+            pairs = self._pairs(kind, replica, context)
             if streamed and kind in _TOKEN_KINDS:
                 handed_over = True
-                return Forwarded(response, worker, UsageTap(len(call.body),
+                return Forwarded(response, replica, UsageTap(len(call.body),
                                                             ends=[admission.end, *pairs]))
             handed_over = True
             usage = (UsageTap.of_body(response.content, len(call.body))
@@ -351,7 +351,7 @@ class InferenceService:
             admission.end(usage)
             for pair in pairs if usage is not None else ():
                 pair(usage)
-            return Forwarded(response, worker)
+            return Forwarded(response, replica)
         finally:
             if not handed_over:
                 admission.end(None)
@@ -373,7 +373,7 @@ class InferenceService:
 
     @staticmethod
     def _refusal(ref: ModelRef, exc: Exception) -> "InferFailure":
-        """The serving layer's "not now", as the failure the client is answered with."""
+        """The coordinator's "not now", as the failure the client is answered with."""
         if isinstance(exc, Saturated):
             return SaturatedFailure(str(exc), retry_after=exc.retry_after)
         if isinstance(exc, Displaced):

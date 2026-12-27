@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import BackendResolver, ModelOffer
 from omnia_infer.library.install.state import InstallRecord
@@ -39,7 +39,7 @@ def _build(tmp_path, config: str, *, lanes=None, files: bool = True):
         weights.mkdir(parents=True, exist_ok=True)
         (weights / "tokenizer.json").write_text("{}", encoding="utf-8")
     env = _env("cuda")
-    factory = WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), env,
+    factory = ReplicaPoolFactory(home, InstallRecord(tmp_path / "installed.json"), env,
                                 tokenizer_pool=lambda: lanes)
     variant = ModelOffer(BackendResolver()).resolve(spec, Mode.GPU, env)
     return factory.build(spec, Mode.GPU, variant).pool

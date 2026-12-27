@@ -56,7 +56,7 @@ from omnia_infer.coordinator.metrics import (
 )
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.models.installed import InstalledModels
-from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
 from omnia_infer.coordinator.quota.books import UsageBooks
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
 from omnia_infer.core.devices import DEVICE_PROBES, MachineProbe
@@ -210,9 +210,9 @@ class Container:
         self.node_tokens: Optional[TokenStore] = None
         agent_factory = (
             self._agent_side(probes, gpu_probe_name) if agents != "local" else
-            lambda workers: LocalAgent(probes, ProcessHost(self.home.logs_dir),
+            lambda replicas: LocalAgent(probes, ProcessHost(self.home.logs_dir),
                                        exclusive=not shared_gpus,
-                                       user_exclusive=user_exclusive, workers=workers))
+                                       user_exclusive=user_exclusive, processes=replicas))
         self.model_manager = ModelManager(
             probes, max_gpus=self.devices_store.max_gpus(),
             max_offload=self.devices_store.max_offload(),
@@ -235,13 +235,13 @@ class Container:
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
         #: The routing process's tokenizer lanes (D31): made at the first pool that keys.
         self.tokenizer_pool: Optional[TokenizerPool] = None
-        self.worker_pool_factory = WorkerPoolFactory(
+        self.pool_factory = ReplicaPoolFactory(
             self.home, self.install_record, self.environment, cpu_probe_name="cpu",
             gpu_probe_name=gpu_probe_name or "nvidia", resend_unsent=agents != "local",
             fair_queues=self.tenancy, tokenizer_pool=self._lanes)
         self.installed_models = InstalledModels(
             self.catalog, self.model_offer, self.availability, self.model_library, self.home,
-            self.engine_service, self.model_manager, self.worker_pool_factory,
+            self.engine_service, self.model_manager, self.pool_factory,
             self.environment, self.model_filter,
             cluster=self.model_manager.agent if self.node_settings is not None else None)
         catalog_lookup = CatalogLookup(self.catalog, self.model_offer, self.availability,
@@ -418,7 +418,7 @@ class Container:
         local_only = self._local_only
         held = ({"local_holds": self._held_here, "node_slices": nodes.slices or tuple(probes)}
                 if nodes else {})
-        return lambda workers: RemoteAgent(directory, slices=slices, workers=workers,
+        return lambda replicas: RemoteAgent(directory, slices=slices, processes=replicas,
                                            local_only=local_only, **held)
 
     def _node_listener(self, nodes: "NodeSettings", directory: "AgentDirectory"):
@@ -502,7 +502,7 @@ class Container:
         engine that was a part of another in that version among them."""
         self.environment = dataclasses.replace(
             self.environment, operator_binaries=self.devices_store.operator_binaries())
-        self.worker_pool_factory.environment = self.environment
+        self.pool_factory.environment = self.environment
         self.installed_models.environment = self.environment
         self.engine_installer.take_over(self.install_record, self.environment)
         engines = self.install_record.read()
@@ -522,8 +522,8 @@ class Container:
             ConfigError: one cannot.
         """
         self.installed_models.check_context()
-        self.worker_pool_factory.replica_store.check()
-        self.worker_pool_factory.check_routing()
+        self.pool_factory.replica_store.check()
+        self.pool_factory.check_routing()
         TenantStore(self.home.config_file).check()
 
     def register_hand_models(self) -> None:

@@ -110,7 +110,7 @@ def cpu(load, cpus=48, busy_from=0.7):
     return CpuLoad(load=load, cpus=cpus, busy_from=busy_from)
 
 
-class FakeWorkers:
+class FakeRuns:
     """No engine runs in this test: a run on this machine is a :class:`~tests.fakes.runs.FakeRun`.
     A load "launches" at once and is ready when its model's ``ready`` gate is open; a request
     waits for its model's ``reply`` gate, then answers ``"<model> on <device>"``. Every gate
@@ -119,22 +119,22 @@ class FakeWorkers:
 
     def __init__(self, monkeypatch):
         from omnia_infer.agent.processes.engine_process import ProcessHost
-        from omnia_infer.coordinator.replicas.replica import Worker
+        from omnia_infer.coordinator.replicas.replica import Replica
 
         host = self.host = FakeHost()
         self.unloaded, self.ready = host.stopped, host.ready
         self.reply: dict[str, asyncio.Event] = collections.defaultdict(open_gate)
         fakes = self
 
-        async def send(worker, method, path, body, headers):
-            worker._last_used = time.monotonic()
-            device = worker._device.id
-            await fakes.reply[worker.model_id].wait()
-            worker._last_used = time.monotonic()
-            return f"{worker.model_id} on {device}"
+        async def send(replica, method, path, body, headers):
+            replica._last_used = time.monotonic()
+            device = replica._device.id
+            await fakes.reply[replica.model_id].wait()
+            replica._last_used = time.monotonic()
+            return f"{replica.model_id} on {device}"
 
         monkeypatch.setattr(ProcessHost, "start", lambda _here, *order: host.start(*order))
-        monkeypatch.setattr(Worker, "send", send)
+        monkeypatch.setattr(Replica, "send", send)
 
     @property
     def launched(self) -> list[tuple[str, str, float]]:

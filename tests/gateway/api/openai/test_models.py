@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from omnia_infer.coordinator.models.installed import InstalledModels
-from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.home import HomeLayout
 from omnia_infer.gateway.api.openai.models import ModelsRouter
@@ -50,7 +50,7 @@ def _client(tmp_path, config: str = "") -> TestClient:
         ModelCatalog(), ModelOffer(backends), AvailabilityResolver(backends),
         Weights(QWEN, WHISPER), home, PreparedOnTheCpu(),
         local_manager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu")}),
-        WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), LINUX), LINUX)
+        ReplicaPoolFactory(home, InstallRecord(tmp_path / "installed.json"), LINUX), LINUX)
     app = FastAPI()
     app.include_router(ModelsRouter(installed).router())
     return TestClient(app)

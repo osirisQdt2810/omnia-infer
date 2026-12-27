@@ -63,17 +63,17 @@ def _engines(args: argparse.Namespace) -> tuple[list[int], list[subprocess.Popen
 def _seed(container, ports: list[int], sequence_limit: int, depth: int):
     """One pool of the engines' replicas, ``fake`` on the CPU, its rooms ``depth`` deep."""
     from omnia_infer.client.schemas.values import Mode, ModelRef
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
     from omnia_infer.core.home.tables import RoutingSettings
     from tests.fakes.runs import serves
 
-    pool = WorkerPool("fake", 0, launch_factory=lambda port, device, offload: None,
+    pool = ReplicaPool("fake", 0, launch_factory=lambda port, device, offload: None,
                       max_concurrency=sequence_limit, max_replicas=len(ports),
                       routing=RoutingSettings() if len(ports) > 1 else None,
                       fair_queues=container.tenancy)
     for port in ports:
-        worker, queue = pool._new_replica()
-        serves(worker, port)
+        replica, queue = pool._new_replica()
+        serves(replica, port)
         queue.depth = depth
     ref = ModelRef("fake", Mode.CPU)
     container.model_manager.register(ref, "text", pool, "cpu", "fake-engine")

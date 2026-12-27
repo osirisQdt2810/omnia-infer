@@ -1,13 +1,13 @@
 """``RemoteAgent`` keeps ``NodeAgent``'s contract: ``test_node.py``'s suite, run here over a
 directory whose one agent (``EchoAgent``) answers its commands in memory, and the coordinator's
-own ``Worker`` as the replica's handle."""
+own ``Replica`` as the replica's handle."""
 
 from __future__ import annotations
 
 import pytest
 
 from omnia_infer.coordinator.agents import AgentDirectory, RemoteAgent
-from omnia_infer.coordinator.replicas.replica import Worker
+from omnia_infer.coordinator.replicas.replica import Replica
 from tests.core.contracts.agent.test_node import (  # noqa: F401 - collected here, over RemoteAgent
     CARD,
     test_an_unknown_slice_is_a_key_error,
@@ -24,7 +24,7 @@ from tests.fakes.echo_agent import EchoAgent
 @pytest.fixture
 async def agent(tmp_path):
     directory = AgentDirectory(poll_seconds=0.05)
-    worker = Worker("m", lambda port, device, offload: None)
+    replica = Replica("m", lambda port, device, offload: None)
     async with EchoAgent(directory, [CARD], agent_id="nvidia-0"):
-        yield (RemoteAgent(directory, slices=("nvidia",), workers=lambda: [worker]),
-               worker.replica_id)
+        yield (RemoteAgent(directory, slices=("nvidia",), processes=lambda: [replica]),
+               replica.replica_id)

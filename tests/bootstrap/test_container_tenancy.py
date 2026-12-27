@@ -47,7 +47,7 @@ def test_without_tenants_nothing_of_tenancy_is_built(tmp_path):
     assert not container.tenancy
     assert container.quota_gate is None and container.quota_ledger is None
     assert container.inference_service.quota is None
-    assert not container.worker_pool_factory.fair_queues
+    assert not container.pool_factory.fair_queues
     assert _families(container) == FAMILIES_1_1
 
 
@@ -55,7 +55,7 @@ async def test_with_tenants_the_gate_fair_pools_and_metrics_are_built(tmp_path):
     _config(tmp_path, '[tenants]\nrequests_per_minute = 5\n')
     container = Container(tmp_path)
     assert container.tenancy and container.inference_service.quota is container.quota_gate
-    assert container.worker_pool_factory.fair_queues
+    assert container.pool_factory.fair_queues
     families = _families(container)
     assert set(FAMILIES_0_15) <= set(families)
     assert {"omnia_infer_tenant_requests_total", "omnia_infer_tenant_tokens_total",

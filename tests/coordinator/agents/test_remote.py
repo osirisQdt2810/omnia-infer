@@ -55,7 +55,7 @@ class Replica:
 
 
 def test_its_slices_are_the_declared_ones_even_with_no_agent():
-    agent = RemoteAgent(AgentDirectory(), slices=("nvidia", "cpu"), workers=tuple)
+    agent = RemoteAgent(AgentDirectory(), slices=("nvidia", "cpu"), processes=tuple)
     assert agent.slices() == ("nvidia", "cpu")
     assert agent.inventory("nvidia").devices == ()
 
@@ -65,7 +65,7 @@ def test_the_inventory_joins_the_live_agents_in_index_order():
     _register(directory, "nvidia-2", gpu(2))
     _register(directory, "nvidia-0", gpu(0))
     _register(directory, "cpu", gpu(0, backend="cpu"), slice_name="cpu")
-    agent = RemoteAgent(directory, slices=("nvidia", "cpu"), workers=tuple)
+    agent = RemoteAgent(directory, slices=("nvidia", "cpu"), processes=tuple)
     assert [d.device.id for d in agent.inventory("nvidia").devices] == ["nvidia:0", "nvidia:2"]
     directory.lose("nvidia-0", "exited")
     assert [d.device.id for d in agent.inventory("nvidia").devices] == ["nvidia:2"]
@@ -74,7 +74,7 @@ def test_the_inventory_joins_the_live_agents_in_index_order():
 
 def test_an_undeclared_slice_is_a_key_error():
     with pytest.raises(KeyError):
-        RemoteAgent(AgentDirectory(), slices=("nvidia",), workers=tuple).inventory("rocm")
+        RemoteAgent(AgentDirectory(), slices=("nvidia",), processes=tuple).inventory("rocm")
 
 
 async def test_a_load_runs_on_the_agent_holding_its_device():
@@ -82,7 +82,7 @@ async def test_a_load_runs_on_the_agent_holding_its_device():
     _register(directory, "nvidia-0", gpu(0))
     _register(directory, "nvidia-1", gpu(1))
     replica = Replica()
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=lambda: [replica])
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=lambda: [replica])
     await agent.load(LoadOrder("m#1", gpu(1)))
     assert replica.hosts == [directory.session("nvidia-1")]
 
@@ -91,7 +91,7 @@ async def test_a_load_with_no_live_agent_for_its_device_is_agent_lost():
     directory = AgentDirectory()
     _register(directory, "nvidia-0", gpu(0))
     directory.lose("nvidia-0", "lease")
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=lambda: [Replica()])
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=lambda: [Replica()])
     with pytest.raises(AgentLost, match="nvidia:0"):
         await agent.load(LoadOrder("m#1", gpu(0)))
 
@@ -104,7 +104,7 @@ async def test_engine_load_merges_the_agents_last_reported_loads():
         loads=(ReplicaLoad("b#2", "m", EngineLoad(3, 1, 0.5)),))))
     a, b, c = Replica("a#1"), Replica("b#2"), Replica("c#3")
     a.running = b.running = True
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=lambda: [a, b, c],
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=lambda: [a, b, c],
                         agent_id="remote")
     snapshot = await agent.engine_load()
     assert snapshot.agent_id == "remote"
@@ -116,7 +116,7 @@ async def test_engine_load_merges_the_agents_last_reported_loads():
 def test_its_replicas_are_the_coordinators_handles():
     replica = Replica()
     replica.running = True
-    [report] = RemoteAgent(AgentDirectory(), slices=(), workers=lambda: [replica]).replicas()
+    [report] = RemoteAgent(AgentDirectory(), slices=(), processes=lambda: [replica]).replicas()
     assert report == ReplicaReport("m#1", "m", ReplicaState.READY)
 
 
@@ -133,7 +133,7 @@ def test_the_inventory_is_this_hosts_then_each_nodes_by_index():
     _node(directory, "gpu-b", gpu(1), gpu(0))
     _register(directory, "nvidia-3", gpu(3))
     _node(directory, "gpu-a", gpu(2))
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=tuple)
     assert [d.device.id for d in agent.inventory("nvidia").devices] == [
         "nvidia:3", "gpu-a/nvidia:2", "gpu-b/nvidia:0", "gpu-b/nvidia:1"]
 
@@ -143,7 +143,7 @@ def test_a_node_accepts_a_model_only_with_its_engine_and_weights():
     _register(directory, "nvidia-0", gpu(0))
     _node(directory, "gpu-b", gpu(0), engines=("vllm",), models=("m",))
     _node(directory, "gpu-c", gpu(0), engines=("vllm",))
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=tuple)
     accepts = agent.accepts("vllm", "m", "gpu")
     devices = {d.device.id: accepts(d.device) for d in agent.inventory("nvidia").devices}
     assert devices == {"nvidia:0": True, "gpu-b/nvidia:0": True, "gpu-c/nvidia:0": False}
@@ -159,7 +159,7 @@ def test_the_engine_on_one_node_and_the_weights_on_another_hold_nothing():
     directory = AgentDirectory()
     _node(directory, "gpu-b", gpu(0), engines=("vllm",))
     _node(directory, "gpu-c", gpu(0), models=("m",))
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=tuple)
     assert not agent.holds("vllm", "gpu", "m")
     accepts = agent.accepts("vllm", "m", "gpu")
     assert not any(accepts(d.device) for d in agent.inventory("nvidia").devices)
@@ -170,7 +170,7 @@ def test_this_hosts_devices_only_when_this_host_holds_the_model():
     _register(directory, "nvidia-0", gpu(0))
     _node(directory, "gpu-b", gpu(0), engines=("vllm",), models=("m",))
     held_here = set()
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple,
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=tuple,
                         local_holds=lambda engine, mode, model: model in held_here)
     devices = [d.device for d in agent.inventory("nvidia").devices]
     assert [agent.accepts("vllm", "m", "gpu")(d) for d in devices] == [False, True]
@@ -183,7 +183,7 @@ async def test_a_load_on_a_nodes_device_runs_on_that_node():
     _register(directory, "nvidia-0", gpu(0))
     _node(directory, "gpu-b", gpu(0))
     replica = Replica()
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=lambda: [replica])
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=lambda: [replica])
     await agent.load(LoadOrder("m#1", dataclasses.replace(gpu(0), node="gpu-b")))
     assert replica.hosts == [directory.session("gpu-b")]
 
@@ -192,7 +192,7 @@ def test_an_engine_run_from_this_hosts_own_binary_stays_here():
     directory = AgentDirectory()
     _register(directory, "nvidia-0", gpu(0))
     _node(directory, "gpu-b", gpu(0), engines=("llamacpp",), models=("m",))
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple,
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=tuple,
                         local_only=lambda engine: engine == "llamacpp")
     accepts = agent.accepts("llamacpp", "m", "gpu")
     assert [accepts(d.device) for d in agent.inventory("nvidia").devices] == [True, False]
@@ -208,7 +208,7 @@ def test_a_nodes_slice_outside_its_slices_is_never_offered_but_still_reports_its
                                     data_url="http://127.0.0.1:9"), node="gpu-b")
     local_cpu = gpu(0, backend="cpu", total=64000, used=32000)
     _register(directory, "cpu", local_cpu, slice_name="cpu")
-    agent = RemoteAgent(directory, slices=("nvidia", "cpu"), workers=tuple,
+    agent = RemoteAgent(directory, slices=("nvidia", "cpu"), processes=tuple,
                         node_slices=("nvidia",))
     assert [d.device.id for d in agent.inventory("cpu").devices] == ["cpu:0"]
     assert [d.device.id for d in agent.inventory("nvidia").devices] == ["gpu-b/nvidia:0"]
@@ -224,7 +224,7 @@ def test_a_draining_agents_devices_take_nothing_and_are_named_as_draining():
     _register(directory, "nvidia-0", gpu(0))
     _node(directory, "gpu-b", gpu(0), engines=("vllm",), models=("m",))
     session = directory.session("gpu-b")
-    agent = RemoteAgent(directory, slices=("nvidia",), workers=tuple)
+    agent = RemoteAgent(directory, slices=("nvidia",), processes=tuple)
     assert agent.draining() == frozenset() and not session.draining
     early = agent.accepts("vllm", "m", "gpu")  # a placement waiting its turn: read when it runs
     reports = (SliceReport("nvidia", (DeviceReport(gpu(0), gpu(0).eligibility(True)),)),)

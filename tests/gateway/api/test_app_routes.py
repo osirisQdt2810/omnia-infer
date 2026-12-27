@@ -208,7 +208,7 @@ def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema, monkeypa
     """The whole HTTP path: a model whose only device is taken answers the one error shape
     with ``engine_busy`` and a ``Retry-After`` header, not a 500."""
     from omnia_infer.client.schemas.values import Mode, ModelRef
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
     from tests.helpers import fake_probe, gpu
 
     client, container, _spec = schema
@@ -219,7 +219,7 @@ def test_a_busy_engine_answers_503_engine_busy_with_retry_after(schema, monkeypa
     from omnia_infer.coordinator.placement.placement import Placement
 
     manager._placements["busy"] = Placement(probe, manager.agent)
-    pool = WorkerPool("busy-model", 15000,
+    pool = ReplicaPool("busy-model", 15000,
                       launch_factory=lambda port, device, offload: None)
     manager.register(ref, "text", pool, "busy", "vllm")
     container.lockout._failures.clear()

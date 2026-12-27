@@ -11,7 +11,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.models.installed import InstalledModels
 from omnia_infer.coordinator.models.pool_factory import PendingRegistration
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import BadRequest, NotConfigured
 from omnia_infer.core.failures import (
@@ -29,7 +29,7 @@ from omnia_infer.library.catalog.offer import (
     ModelOffer,
 )
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu
+from tests.helpers import FakeRuns, fake_probe, gpu
 
 QWEN = "qwen3-1.7b-q4_k_m"
 #: A Mac: llama.cpp runs there on the CPU and on the GPU (Metal), each its own env.
@@ -57,7 +57,7 @@ class Weights:
 
 
 class Factory:
-    """``WorkerPoolFactory``, counting what it builds."""
+    """``ReplicaPoolFactory``, counting what it builds."""
 
     def __init__(self, logs):
         self.logs = logs
@@ -66,7 +66,7 @@ class Factory:
 
     def build(self, spec, mode, variant):
         self.built.append(ModelRef(spec.id, mode))
-        pool = WorkerPool(spec.id, 0, launch_factory=lambda p, d, o: None)
+        pool = ReplicaPool(spec.id, 0, launch_factory=lambda p, d, o: None)
         probe = "nvidia" if mode is Mode.GPU else "cpu"
         return PendingRegistration(ModelRef(spec.id, mode), spec.kind.value, pool, probe,
                                    variant.engine)
@@ -80,7 +80,7 @@ class Factory:
     def build_hand(self, spec):
         if spec.engine == "no-such-engine":
             raise KeyError(spec.engine)
-        pool = WorkerPool(spec.id, 0, launch_factory=lambda p, d, o: None)
+        pool = ReplicaPool(spec.id, 0, launch_factory=lambda p, d, o: None)
         return PendingRegistration(ModelRef(spec.id, Mode.GPU), spec.kind, pool, "nvidia",
                                    spec.engine)
 
@@ -133,7 +133,7 @@ class TestTheModePolicy:
         assert installed.resolve("text", QWEN) == ModelRef(QWEN, Mode.CPU)
 
     async def test_the_mode_it_is_loaded_in_now_comes_first(self, tmp_path, monkeypatch):
-        FakeWorkers(monkeypatch)
+        FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
         installed.ensure(ModelRef(QWEN, Mode.CPU))
         await manager.forward(ModelRef(QWEN, Mode.CPU), "POST", "/x", b"{}", {})

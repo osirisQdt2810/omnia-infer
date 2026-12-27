@@ -1,7 +1,7 @@
 """``AdmissionBroker``'s property over seeded random interleavings (500 cases): several simulated
 gateway workers' admits, releases, streams, cancels and losses, with random tenants and weights,
 give exactly the decisions and refusals one process gives fed the same global order (its own
-``WorkerPool`` admission, a send's outcome settled as ``Worker.send`` and the relay settle it).
+``ReplicaPool`` admission, a send's outcome settled as ``Worker.send`` and the relay settle it).
 After every step both sides hold the same counts: per replica in flight at most its sequence
 limit, waiting at most its depth, the streams still relayed, and in a fair room the same virtual
 time and free slots (the SFQ tags); once a worker is lost, only what the others hold."""
@@ -16,7 +16,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.model_manager import ModelManager
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import Displaced, QueueFull
 from omnia_infer.core.contracts.gateway.messages import (
@@ -27,7 +27,7 @@ from omnia_infer.core.contracts.gateway.messages import (
 )
 from omnia_infer.core.home.tables import RoutingSettings
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu
+from tests.helpers import FakeRuns, fake_probe, gpu
 
 pytestmark = pytest.mark.timeout(300)
 CASES = 500
@@ -39,15 +39,15 @@ TENANTS = ("a", "b", "c")
 async def _manager(tmp_path, replicas: int, limit: int, depth: int, fair: bool):
     manager = local_manager({"nvidia": fake_probe([gpu(i) for i in range(replicas)])},
                            max_gpus=replicas)
-    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+    pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=limit, max_replicas=replicas, fair_queues=fair,
                       routing=RoutingSettings() if replicas > 1 else None)
     manager.register(REF, "text", pool, "nvidia", "vllm")
     for _ in range(replicas):
-        worker, queue = pool._new_replica()
+        replica, queue = pool._new_replica()
         queue.depth = depth
-        worker.begin(manager._place_for(manager._entries[REF]), pool.load_wait_seconds)
-        await worker.started()
+        replica.begin(manager._place_for(manager._entries[REF]), pool.load_wait_seconds)
+        await replica.started()
     return manager, pool
 
 
@@ -59,7 +59,7 @@ async def _settle() -> None:
 class Oracle:
     """One process: each request admitted by the pool, its send held until the test ends it."""
 
-    def __init__(self, manager: ModelManager, pool: WorkerPool) -> None:
+    def __init__(self, manager: ModelManager, pool: ReplicaPool) -> None:
         self.manager, self.pool = manager, pool
         self.decisions: dict[tuple[str, int], object] = {}
         self.sends: dict[tuple[str, int], asyncio.Future] = {}
@@ -76,14 +76,14 @@ class Oracle:
             async with self.manager.admitted(REF, None, flow) as admission:
                 if key in self.withdrawn:  # cancelled as its slot came (3.10 may not say so)
                     raise asyncio.CancelledError
-                self.decisions[key] = self.pool.workers.index(admission.worker)
+                self.decisions[key] = self.pool.replicas.index(admission.replica)
                 send = self.sends[key] = asyncio.get_running_loop().create_future()
                 outcome = await send
                 if outcome is Outcome.STREAMING:  # as Worker.send, then _attempt, settle it
                     if admission.slot is not None:
                         admission.slot.keep()
-                    admission.worker.streams += 1
-                    self.streams[key] = admission.worker
+                    admission.replica.streams += 1
+                    self.streams[key] = admission.replica
         except (QueueFull, Displaced) as exc:
             self.decisions[key] = type(exc).__name__
         except asyncio.CancelledError:
@@ -114,7 +114,7 @@ class Oracle:
 class Brokered:
     """The supervisor: each request admitted by the broker, its ticket released by the test."""
 
-    def __init__(self, manager: ModelManager, pool: WorkerPool) -> None:
+    def __init__(self, manager: ModelManager, pool: ReplicaPool) -> None:
         self.broker, self.pool = AdmissionBroker(manager), pool
         self.decisions: dict[tuple[str, int], object] = {}
         self.tickets: dict[tuple[str, int], int] = {}
@@ -131,7 +131,7 @@ class Brokered:
         if isinstance(answer, Admitted):
             self.tickets[key] = answer.ticket
             self.decisions[key] = next(
-                i for i, w in enumerate(self.pool.workers)
+                i for i, w in enumerate(self.pool.replicas)
                 if answer.key == f"{w.replica_id}/{w.generation}")
         else:
             self.decisions[key] = {"QUEUE_FULL": "QueueFull", "DISPLACED": "Displaced",
@@ -156,19 +156,19 @@ class Brokered:
         self.streams = {k for k in self.streams if k[0] != worker}
 
 
-def _state(pool: WorkerPool) -> list[tuple]:
+def _state(pool: ReplicaPool) -> list[tuple]:
     rows = []
-    for worker, queue in zip(pool.workers, pool._queues, strict=True):
+    for replica, queue in zip(pool.replicas, pool._queues, strict=True):
         assert queue.in_flight <= queue.max_concurrency
         assert queue.waiting <= queue.depth
-        rows.append((queue.in_flight, queue.waiting, worker.streams, queue._streams,
+        rows.append((queue.in_flight, queue.waiting, replica.streams, queue._streams,
                      queue._free if queue.fair else None,
                      round(queue._order._virtual, 9) if queue.fair else None))
     return rows
 
 
 async def test_brokered_admission_decides_as_one_process(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     rng = random.Random(29)
     seen: dict[object, int] = {}
     for case in range(CASES):

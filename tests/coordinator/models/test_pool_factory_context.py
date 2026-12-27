@@ -1,4 +1,4 @@
-"""``WorkerPoolFactory`` with an operator's ``[context."<id>"]``: the engine lays it over the
+"""``ReplicaPoolFactory`` with an operator's ``[context."<id>"]``: the engine lays it over the
 catalog's and checks it, the window one request gets follows it, and the memory placement asks
 for follows its KV cache (read from the GGUF's own header), so a window that cannot fit on a card
 is refused there, and the same window in q8_0 is seated."""
@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
 from omnia_infer.coordinator.placement.placement import EngineBusy, Placement
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError
@@ -38,7 +38,7 @@ class Server:
             asset = variant.assets[0]
             write_gguf(self.home.model_dir("text", model_id) / (asset.path or asset.name),
                        HEADERS[model_id])
-        self.factory = WorkerPoolFactory(self.home, InstallRecord(tmp_path / "installed.json"),
+        self.factory = ReplicaPoolFactory(self.home, InstallRecord(tmp_path / "installed.json"),
                                          CUDA, context_store=ContextStore(
                                              self.home.config_file, environ=environ))
 
@@ -161,7 +161,7 @@ class TestAMacsVllmMetalWindow:
         home = HomeLayout(tmp_path)
         home.config_file.parent.mkdir(parents=True, exist_ok=True)
         home.config_file.write_text(config, encoding="utf-8")
-        factory = WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), self.MAC,
+        factory = ReplicaPoolFactory(home, InstallRecord(tmp_path / "installed.json"), self.MAC,
                                     context_store=ContextStore(home.config_file, environ={}))
         spec = ModelCatalog().get(QWEN)
         variant = next(v for v in spec.variants if v.engine == "vllm_metal")

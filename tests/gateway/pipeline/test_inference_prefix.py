@@ -31,12 +31,12 @@ class Predicting:
     def __init__(self, reply, predicted=(32, 64)):
         self.reply = reply
         self.predicted = predicted
-        self.worker = SimpleNamespace(meter=RefMeter.detached("qwen3"))
+        self.replica = SimpleNamespace(meter=RefMeter.detached("qwen3"))
 
     async def forward(self, ref, method, path, body, headers, **kwargs):
         if self.predicted is not None:
             RequestContext.current().note_prefix(*self.predicted)
-        return self.reply, self.worker
+        return self.reply, self.replica
 
 
 def _service(forwarder, quota=None):
@@ -53,7 +53,7 @@ async def _call(service, kind="text"):
 
 
 def _counted(forwarder) -> str:
-    return forwarder.worker.meter._metrics.registry.render()
+    return forwarder.replica.meter._metrics.registry.render()
 
 
 async def test_a_json_reply_is_paired_at_once():

@@ -4,7 +4,7 @@ every call of the worker's requests at once (each answered by its call id, in an
 
 A call whose request is cancelled (its client went away) is cancelled at the supervisor too
 (``Cancel``), so it leaves its waiting room; a grant that arrives for a call already gone is
-released at once (``UNSENT``). A refusal is raised as the serving layer's own exception with the
+released at once (``UNSENT``). A refusal is raised as the coordinator's own exception with the
 supervisor's words, so the worker answers byte for byte what one process would. Pings are
 answered, metrics pulls answered from the worker's registry, and ``Drain`` passed on. Once the
 stream ends every call waiting is failed with :class:`ChannelLost`; a release or a stream's end
@@ -333,7 +333,7 @@ class AdmissionChannel:
 
     @staticmethod
     def refusal(refused: Refused) -> Exception:
-        """The serving layer's exception ``refused`` stands for, in the supervisor's words."""
+        """The coordinator's exception ``refused`` stands for, in the supervisor's words."""
         message = refused.message
         reason = refused.reason
         if reason is RefusalReason.QUEUE_FULL:

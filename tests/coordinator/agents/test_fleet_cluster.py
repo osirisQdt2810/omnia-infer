@@ -46,22 +46,22 @@ async def cluster(tmp_path):
 async def _placed(cluster: FakeCluster, pool, **chat) -> tuple:
     """The model running, and the agent (and its session) holding its one replica."""
     await cluster.chat(pool.model_id, **chat)
-    [worker] = pool.workers
-    agent_id = cluster.agent_of(worker.device.id)
-    return worker, agent_id, cluster.directory.session(agent_id)
+    [replica] = pool.replicas
+    agent_id = cluster.agent_of(replica.device.id)
+    return replica, agent_id, cluster.directory.session(agent_id)
 
 
 async def test_a_killed_agent_is_replaced_within_a_lease_and_loses_no_unstarted_request(
         cluster):
     cluster = await cluster()
     pool = cluster.model("m", delay=0.25)  # 8 tokens: 2 s a request
-    worker, victim, session = await _placed(cluster, pool, max_tokens=1)
-    old_port, old_device = worker.port, worker.device.id
+    replica, victim, session = await _placed(cluster, pool, max_tokens=1)
+    old_port, old_device = replica.port, replica.device.id
     requests = [asyncio.ensure_future(cluster.chat("m")) for _ in range(6)]
     await until(lambda: pool.in_flight() == 2 and pool.waiting() == 4, timeout=WAIT)
     killed = time.monotonic()
     cluster.tree(victim).leader.kill()  # SIGKILL on POSIX, TerminateProcess on Windows
-    await until(lambda: worker._device is not None and worker._device.id != old_device,
+    await until(lambda: replica._device is not None and replica._device.id != old_device,
                 timeout=WAIT)
     seated = time.monotonic() - killed
     after = [asyncio.ensure_future(cluster.chat("m")) for _ in range(2)]
@@ -83,8 +83,8 @@ async def test_a_paused_agent_is_lost_and_replaced_its_requests_in_flight_finish
     told to unload what it ran (v1 adopts nothing) and its GPU comes back."""
     cluster = await cluster()
     pool = cluster.model("m", delay=0.3)
-    worker, victim, session = await _placed(cluster, pool, max_tokens=1)
-    old_port, old_device = worker.port, worker.device.id
+    replica, victim, session = await _placed(cluster, pool, max_tokens=1)
+    old_port, old_device = replica.port, replica.device.id
     pid = cluster.tree(victim).pid
     in_flight = asyncio.ensure_future(cluster.chat("m"))  # 8 tokens: 2.4 s
     await until(lambda: pool.in_flight() == 1, timeout=WAIT)
@@ -92,7 +92,7 @@ async def test_a_paused_agent_is_lost_and_replaced_its_requests_in_flight_finish
     try:
         await until(lambda: session.lost, timeout=WAIT)
         assert session.lost_reason == "lease" and not in_flight.done()
-        await until(lambda: worker._device is not None and worker._device.id != old_device,
+        await until(lambda: replica._device is not None and replica._device.id != old_device,
                     timeout=WAIT)
         assert old_device not in {d.device.id for d in
                                   cluster.manager.agent.inventory("nvidia").devices}
@@ -112,8 +112,8 @@ async def test_a_paused_agent_is_lost_and_replaced_its_requests_in_flight_finish
 async def test_an_agent_paused_past_three_leases_is_fenced_and_restarted(cluster):
     cluster = await cluster()
     pool = cluster.model("m")
-    worker, victim, session = await _placed(cluster, pool)
-    old_port, old_pid = worker.port, worker.pid
+    replica, victim, session = await _placed(cluster, pool)
+    old_port, old_pid = replica.port, replica.pid
     tree = cluster.tree(victim)
     os.kill(tree.pid, signal.SIGSTOP)
     await until(lambda: tree.poll() is not None, timeout=WAIT)
@@ -138,17 +138,17 @@ async def test_the_control_channel_cut_or_slow(cluster, slow):
     try:
         cluster = await cluster(before_start=in_front)
         pool = cluster.model("m")
-        worker, victim, session = await _placed(cluster, pool)
+        replica, victim, session = await _placed(cluster, pool)
         assert victim == "nvidia-2", "the highest free index is taken first"
         if slow:
             proxy.slow(LEASE / 4)  # each way
             await asyncio.sleep(4 * LEASE)
             assert not session.lost and await cluster.chat("m")
             return
-        old_port, old_device = worker.port, worker.device.id
+        old_port, old_device = replica.port, replica.device.id
         proxy.blackhole()
         await until(lambda: session.lost, timeout=WAIT)
-        await until(lambda: worker._device is not None and worker._device.id != old_device,
+        await until(lambda: replica._device is not None and replica._device.id != old_device,
                     timeout=WAIT)
         seen = []
         for _ in range(10):
@@ -170,8 +170,8 @@ async def test_the_control_channel_cut_or_slow(cluster, slow):
 async def test_with_the_coordinator_gone_the_agents_unload_and_exit(cluster):
     cluster = await cluster()
     pool = cluster.model("m")
-    worker, victim, _session = await _placed(cluster, pool)
-    old_port = worker.port
+    replica, victim, _session = await _placed(cluster, pool)
+    old_port = replica.port
     watch = cluster.fleet._watch
     watch.cancel()  # nobody restarts them: the coordinator is gone
     trees = [m.tree for m in cluster.fleet._members]

@@ -1,5 +1,5 @@
-"""``WorkerPoolFactory``: a resolved catalog model in a mode -> a
-:class:`~omnia_infer.coordinator.WorkerPool`, wired to launch for real — the weights path
+"""``ReplicaPoolFactory``: a resolved catalog model in a mode -> a
+:class:`~omnia_infer.coordinator.ReplicaPool`, wired to launch for real — the weights path
 ``FetchWeightsStep`` actually wrote, the engine's own environment (its dedicated venv, or the
 binary its build's archive holds, where ``EngineInstaller`` found it), an operator's own binary,
 the CUDA libraries an ``EngineInstaller`` actually placed under ``<home>/bin/cuda/<version>``,
@@ -7,9 +7,9 @@ and the share of the weights placement keeps in system RAM; each launch carries 
 ``gauges``, where the node agent reads the replica's load.
 
 The ONE place this is done (§2.6, D7): ``InstalledModels`` builds every catalog model's pool
-through :meth:`~WorkerPoolFactory.build` the first time a request needs it;
-:meth:`~WorkerPoolFactory.build_hand` is the same for a hand-config ``[[models]]`` model.
-:meth:`~WorkerPoolFactory.context_tokens` (and ``hand_context_tokens``) asks the engine what
+through :meth:`~ReplicaPoolFactory.build` the first time a request needs it;
+:meth:`~ReplicaPoolFactory.build_hand` is the same for a hand-config ``[[models]]`` model.
+:meth:`~ReplicaPoolFactory.context_tokens` (and ``hand_context_tokens``) asks the engine what
 window a request would get from the model so built, without building anything.
 
 Both read ``config.toml``'s ``[engines.<engine>]`` table as defaults for that engine's options
@@ -37,7 +37,7 @@ turns it off), the engine's ``/tokenize`` otherwise, each said once in the log.
 
 What an engine needs is asked of the engine: no engine and no kind of model is named here.
 
-Holds: ``PendingRegistration`` (a built pool, ready to register) and ``WorkerPoolFactory``.
+Holds: ``PendingRegistration`` (a built pool, ready to register) and ``ReplicaPoolFactory``.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import (
     ContextStore,
@@ -82,20 +82,20 @@ _LOG = logging.getLogger(__name__)
 
 @dataclasses.dataclass(frozen=True)
 class PendingRegistration:
-    """A built :class:`WorkerPool`, ready for :meth:`~omnia_infer.coordinator.model_manager.
-    ModelManager.register`: what a :class:`WorkerPoolFactory` (a catalog model's factory, or a
+    """A built :class:`ReplicaPool`, ready for :meth:`~omnia_infer.coordinator.model_manager.
+    ModelManager.register`: what a :class:`ReplicaPoolFactory` (a catalog model's factory, or a
     hand config's) hands back, so the caller never has to know how either was built."""
 
     ref: ModelRef
     kind: str
-    pool: WorkerPool
+    pool: ReplicaPool
     probe_name: str
     #: Which engine this pool launches through (``EngineService.remove_env()``'s own check, D7: an
     #: env a live pool still needs must never be deleted, catalog-tracked or not).
     engine_name: str
 
 
-class WorkerPoolFactory:
+class ReplicaPoolFactory:
     def __init__(self, home: "HomeLayout", install_record: "InstallRecord",
                 environment: "Environment", *, cpu_probe_name: str = "cpu",
                 gpu_probe_name: str = "nvidia",
@@ -105,7 +105,7 @@ class WorkerPoolFactory:
                 resend_unsent: bool = False, fair_queues: bool = False,
                 tokenizer_pool: Callable[[], Optional["TokenizerPool"]] = lambda: None) -> None:
         """``resend_unsent``: every pool sends again a request that never reached an engine
-        (agent processes only, ``WorkerPool``). ``fair_queues``: every pool's waiting rooms
+        (agent processes only, ``ReplicaPool``). ``fair_queues``: every pool's waiting rooms
         order requests across tenants (tenancy only). ``tokenizer_pool()``: the routing
         process's tokenizer lanes, made at the first pool that keys prompts (None: the
         ``[kv]`` extra is not installed)."""
@@ -158,7 +158,7 @@ class WorkerPoolFactory:
             placed = engine.offloaded(model, offload) if offload else model
             return self._gauged(engine.launch(placed, device, env, port), engine)
 
-        pool = WorkerPool(model.id, model.required_mib,
+        pool = ReplicaPool(model.id, model.required_mib,
                           launch_factory=launch_factory,
                           max_concurrency=engine.sequence_limit(model),
                           max_replicas=model.max_replicas,

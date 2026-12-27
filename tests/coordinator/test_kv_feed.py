@@ -22,12 +22,12 @@ from omnia_infer.router import AffinityMemory
 from tests.helpers import gpu
 
 
-def _pool(model, *workers):
-    return SimpleNamespace(model_id=model, workers=list(workers),
+def _pool(model, *replicas):
+    return SimpleNamespace(model_id=model, replicas=list(replicas),
                            chooser=SimpleNamespace(memory=AffinityMemory()))
 
 
-def _worker(replica_id, generation, node=""):
+def _replica(replica_id, generation, node=""):
     import dataclasses
 
     return SimpleNamespace(replica_id=replica_id, generation=generation,
@@ -46,7 +46,7 @@ def _feed(*pools):
 
 
 async def test_each_run_lands_in_its_pools_index_in_order():
-    a, b = _pool("a", _worker("a#1", 2)), _pool("b", _worker("b#1", 1))
+    a, b = _pool("a", _replica("a#1", 2)), _pool("b", _replica("b#1", 1))
     feed, registry = _feed(a, b)
     batch = KvEventBatch("cpu", 1, (
         ReplicaKvEvents("a#1", 2, "a", 16, True, 3, (
@@ -67,7 +67,7 @@ async def test_each_run_lands_in_its_pools_index_in_order():
 
 
 async def test_an_unknown_run_or_another_nodes_replica_is_ignored():
-    pool = _pool("a", _worker("a#1", 2, node="gpu-b"))
+    pool = _pool("a", _replica("a#1", 2, node="gpu-b"))
     feed, registry = _feed(pool)
     stored = (KvEvent(stored=BlocksStored(_keys(1), Medium.GPU)),)
     for run, node in ((ReplicaKvEvents("a#1", 3, "a", 16, True, 0, stored), "gpu-b"),
@@ -82,7 +82,7 @@ async def test_an_unknown_run_or_another_nodes_replica_is_ignored():
 
 
 async def test_a_bad_key_starts_the_runs_index_again():
-    pool = _pool("a", _worker("a#1", 1))
+    pool = _pool("a", _replica("a#1", 1))
     feed, _ = _feed(pool)
     good = KvEvent(stored=BlocksStored(_keys(1), Medium.GPU))
     bad = KvEvent(stored=BlocksStored(("xyz",), Medium.GPU))

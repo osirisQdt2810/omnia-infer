@@ -1,7 +1,7 @@
 """What serving records: the waits a request goes through, model loads, and placements; and,
 read at each scrape, the load the gateway counts itself (D11).
 
-Holds: ``ServingMetrics`` (the serving layer's instruments on one registry), ``RefMeter`` (one
+Holds: ``ServingMetrics`` (the coordinator's instruments on one registry), ``RefMeter`` (one
 model in one mode recording into them, injected into its pool and replicas),
 ``RouteTableMetrics`` (the route table's watches), ``QuotaLeaseMetrics`` (the quota ledger's
 leases to remote gateways), ``KvMetrics`` (the KV events applied, and the index's size) and
@@ -104,7 +104,7 @@ _LAZY: Mapping[str, tuple[str, str, tuple[str, ...]]] = {
 
 
 class ServingMetrics:
-    """The serving layer's instruments, made once on ``registry``."""
+    """The coordinator's instruments, made once on ``registry``."""
 
     def __init__(self, registry: MetricRegistry) -> None:
         self.registry = registry

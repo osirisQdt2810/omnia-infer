@@ -1,13 +1,13 @@
-"""A real HTTP request through the gateway proxy to a real worker process — the bug every mock
-missed: ``Worker.send()`` forwarded the inbound ``Content-Length``, ``Host`` and ``Connection``
-headers verbatim, so a body ``Worker._rewritten()`` grew (adding ``"model"``) reached the real
-worker under a now-stale, too-small ``Content-Length`` — exactly what broke every ``/v1/*`` call
+"""A real HTTP request through the gateway proxy to a real replica process — the bug every mock
+missed: ``Replica.send()`` forwarded the inbound ``Content-Length``, ``Host`` and ``Connection``
+headers verbatim, so a body ``Replica._rewritten()`` grew (adding ``"model"``) reached the real
+replica under a now-stale, too-small ``Content-Length`` — exactly what broke every ``/v1/*`` call
 on a real deployment.
 
-The worker here is a REAL stdlib ``http.server`` in a background thread (a real socket, a real
+The replica here is a REAL stdlib ``http.server`` in a background thread (a real socket, a real
 ``httpx`` client, no mocks of either), reached through the actual FastAPI routers
 (``ChatRouter``, ``SpeechRouter``) a real request hits — ``ModelManager.forward`` ->
-``WorkerPool.forward`` -> ``Worker.send()``, unchanged.
+``ReplicaPool.forward`` -> ``Replica.send()``, unchanged.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ from fastapi.testclient import TestClient
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.model_manager import ModelManager
-from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.replica import Worker
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
+from omnia_infer.coordinator.replicas.replica import Replica
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
 from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
 from omnia_infer.core.telemetry import MetricRegistry
@@ -38,7 +38,7 @@ from tests.fakes.runs import serves
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):
-    """Stands in for an engine's own worker process: echoes back exactly what it received, so
+    """Stands in for an engine's own replica process: echoes back exactly what it received, so
     the test can assert on what THE GATEWAY actually put on the wire — not what it meant to."""
 
     def do_POST(self) -> None:
@@ -53,7 +53,7 @@ class _RecordingHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     def log_message(self, *_args: object) -> None:
-        return  # silent: this is a test fixture, not a real worker's own log
+        return  # silent: this is a test fixture, not a real replica's own log
 
 
 class _OneModel:
@@ -71,10 +71,10 @@ class _OneModel:
 
 def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: str,
                             worker_port: int, tmp_path) -> ModelRef:
-    pool = WorkerPool(model_id, 0, launch_factory=lambda port, device, offload: None)
-    worker = Worker(model_id, lambda port, device, offload: None)
-    serves(worker, worker_port)  # "already running": send() never has to start it
-    pool._workers.append(worker)
+    pool = ReplicaPool(model_id, 0, launch_factory=lambda port, device, offload: None)
+    replica = Replica(model_id, lambda port, device, offload: None)
+    serves(replica, worker_port)  # "already running": send() never has to start it
+    pool._replicas.append(replica)
     pool._queues.append(RequestQueue())
     ref = ModelRef(model_id, Mode.CPU)
     model_manager.register(ref, kind, pool, "cpu", "echo")
@@ -101,11 +101,11 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
         ref = _register_a_real_worker(model_manager, "echo-model", "text",
                                       server.server_address[1], tmp_path)
         app = _app(model_manager, ref)
-        # "model" must match the registered id exactly (routing), so Worker._rewritten()'s own
+        # "model" must match the registered id exactly (routing), so Replica._rewritten()'s own
         # overwrite is a same-value no-op; a non-ASCII character still forces the rewritten
         # body to GROW (json.dumps() escapes it to "\\uXXXX", httpx's own encoder does not) —
         # past what TestClient's Content-Length (computed for the body as SENT) declared,
-        # exactly the mismatch that crashed a real worker on a stale, forwarded header.
+        # exactly the mismatch that crashed a real replica on a stale, forwarded header.
         body = {"model": "echo-model", "messages": [{"role": "user", "content": "xin chào"}]}
         with TestClient(app) as client:
             response = client.post(
@@ -119,7 +119,7 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
 
         # the rewritten (longer) body arrived WHOLE, not truncated by a stale Content-Length:
         assert json.loads(echoed["body"]) == body
-        # framing headers of the INBOUND request were never replayed onto the worker: httpx's
+        # framing headers of the INBOUND request were never replayed onto the replica: httpx's
         # own (the loopback target, "keep-alive") were used instead of the client's own,
         # unrelated ones:
         assert headers["host"] == f"127.0.0.1:{server.server_address[1]}"

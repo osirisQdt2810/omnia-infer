@@ -16,6 +16,6 @@ def local_manager(probes: Mapping[str, Any], *, exclusive: bool = False,
                   user_exclusive: bool = True, **settings: Any) -> ModelManager:
     held = dict(probes)
     host = ProcessHost(Path(tempfile.gettempdir()))
-    return ModelManager(held, agent_factory=lambda workers: LocalAgent(
-        held, host, exclusive=exclusive, user_exclusive=user_exclusive, workers=workers),
+    return ModelManager(held, agent_factory=lambda replicas: LocalAgent(
+        held, host, exclusive=exclusive, user_exclusive=user_exclusive, processes=replicas),
                         **settings)

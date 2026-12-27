@@ -55,7 +55,7 @@ async def test_a_rolling_upgrade_of_both_nodes_fails_no_request(tmp_path):
                     failed.append(exc)
 
         clients = [asyncio.ensure_future(client()) for _ in range(4)]
-        first = next(w for w in pool.workers if w.running).device.node
+        first = next(w for w in pool.replicas if w.running).device.node
         order = [first, "node-b" if first == "node-a" else "node-a"]
         for name in order:
             node = cluster.nodes[name]
@@ -65,7 +65,7 @@ async def test_a_rolling_upgrade_of_both_nodes_fails_no_request(tmp_path):
             assert await node.tree.exited(within=WAIT)
             assert node.tree.poll() == 0
             await node.tree.gone(within=5)
-            assert all(w.device.node != name for w in pool.workers if w.running)
+            assert all(w.device.node != name for w in pool.replicas if w.running)
             cluster.spawn(name)  # upgraded and started again
             await cluster.registered(name, after=epoch)
             await asyncio.wait_for(_until(lambda n=served: len(done) > n + 8), WAIT)

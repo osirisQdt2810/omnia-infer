@@ -41,7 +41,7 @@ from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from omnia_infer.core.contracts.kv.events import KvAck
 from omnia_infer.core.contracts.kv.source import EngineKvEvents
 from tests.fakes.runs import FakeRun
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeRuns, fake_probe, gpu, until
 
 LEASE = Lease(0, 0.3, 0.05, 0.05)
 LAUNCH = WorkerLaunch(argv=("engine",), device_mib=1000)
@@ -108,10 +108,10 @@ class Link:
 
 
 def _runtime(monkeypatch, tmp_path, **node):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     book = ReplicaBook(PlacedReplica)
     agent = LocalAgent({"nvidia": fake_probe([gpu(0), FOREIGN])}, fakes.host,
-                       workers=book.processes, agent_id="nvidia-0")
+                       processes=book.processes, agent_id="nvidia-0")
     link = Link()
     runtime = AgentRuntime(agent, book, link, agent_id="nvidia-0", version="test", **node)
     return runtime, link, book, fakes

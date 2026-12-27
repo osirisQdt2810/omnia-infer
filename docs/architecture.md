@@ -93,8 +93,8 @@
 | **Mode** | `cpu` or `gpu`. One model may be installed, and run, in both. Today a request picks one with the `X-Omnia-Mode` header. |
 | **Model ref** | A model in a mode (`ModelRef`): the unit a pool serves. |
 | **Engine** | One way of running models of one kind (llama.cpp, vLLM, faster-whisper, ...). Stateless description of what to launch. |
-| **Replica** (today: `Worker`) | One engine process serving one model ref, on one device (a "seat"). |
-| **Pool** (today: `WorkerPool`) | The replicas of one model ref. |
+| **Replica** | One engine process serving one model ref, on one device (a "seat"). |
+| **Pool** | The replicas of one model ref. |
 | **Slice** | A set of devices a node agent owns: one GPU, several GPUs, or the CPU. |
 | **Node agent** | A process that owns one slice on one machine, starts and supervises replicas on it, and reports what it sees. Plays the role of one node's master. |
 | **Coordinator** | The control-plane process that knows every agent, decides placement, and tells agents what to run. |
@@ -159,9 +159,9 @@ flowchart LR
 3. `InferenceService` asks `ModelResolver` for the model ref: the body's bare `model` id and the
    `X-Omnia-Mode` header (`cpu`/`gpu`; absent: the mode it is loaded in now, else GPU where it is
    installed and runnable, else CPU). The header never reaches an engine.
-4. `ModelManager.forward()` finds the ref's `WorkerPool` (built on first use by
-   `WorkerPoolFactory` from the catalog or the hand config) and calls `pool.forward()`.
-5. `WorkerPool.pick()` sends the request to the running replica with the least load as the
+4. `ModelManager.forward()` finds the ref's `ReplicaPool` (built on first use by
+   `ReplicaPoolFactory` from the catalog or the hand config) and calls `pool.forward()`.
+5. `ReplicaPool.pick()` sends the request to the running replica with the least load as the
    gateway counts it (requests in flight, waiting for a slot, and streams still being relayed),
    or starts one: the first request to find the pool stopped asks `Placement` for a seat and
    begins the start; every later request waits for that same start, at most `[queue]
@@ -172,7 +172,7 @@ flowchart LR
    holds its slot until its headers, then counts in the replica's load until its last chunk.
    Past the limit a request waits in the replica's FIFO room (`RequestQueue`, 16 deep); a full
    room answers `503 queue_full`.
-7. `Worker.send()` forwards to `http://127.0.0.1:<port>` with httpx, rewriting `model` to the
+7. `Replica.send()` forwards to `http://127.0.0.1:<port>` with httpx, rewriting `model` to the
    engine's own name. A streamed reply is relayed by `StreamRelay`; the replica counts as busy
    until the last chunk.
 
@@ -344,8 +344,8 @@ interface between them.
 | `ModelManager` (registered refs, `forward`) | the cluster route table and pool registry | the replicas it supervises locally |
 | `Placement` (per probe; `max_gpus`, offload, LRU, FIFO waits, draining) | cluster-wide placement over every agent's slices | a local admission check ("is the memory really free?") |
 | `DeviceProbe`s, `ProcessOwners` | consumes the inventory | runs the probes, reads owners, reports eligibility |
-| `WorkerPool` (pick by load, door, queues, scale-out) | the gateway keeps the per-pool queue and door | — |
-| `Worker`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
+| `ReplicaPool` (pick by load, door, queues, scale-out) | the gateway keeps the per-pool queue and door | — |
+| `EngineProcess`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
 | `IdleReaper` | idle policy (decides) | reports `last_used`, executes the unload |
 | `inference/install` (envs, weights) | the registry: what should exist | the installer: makes it exist on this node's disk |
 | `gateway/api`, `InferenceService`, tokens | gateway (data plane) | — |
@@ -658,7 +658,7 @@ The control plane publishes a **route table** to the data plane: for each model 
 replicas, their addresses and static attributes (device kind, role, engine), plus a stream of
 load updates. Gateways never place; when no replica of a model exists, the gateway asks the
 coordinator to place one and holds the request in the model's waiting room, exactly as
-`WorkerPool.pick()` does today. From 0.15 the route table is a schema of its own
+`ReplicaPool.pick()` does today. From 0.15 the route table is a schema of its own
 (`omnia.routing.v1`) that the gateway reads only through a `RouteTableSource`; it also carries
 the routing profiles and admission limits, so `config.toml` is read by the coordinator alone and
 a gateway in another language would never parse it (section 6.13).
@@ -668,7 +668,7 @@ a gateway in another language would never parse it (section 6.13).
 pool's order, `READY` once started and `STARTING` while starting, each with its node, device,
 address and the engine gauges its agent last reported; the profile, absent for a pool of one
 replica; the limits; whether the pool drains), so in process the table is never stale. Every
-pool chooses over the row its source gives (`WorkerPool._routes`; its own row while
+pool chooses over the row its source gives (`ReplicaPool._routes`; its own row while
 unregistered). Out of process, the whole table is a state-of-the-world snapshot, versioned
 within a random epoch per coordinator run (a version only when its content changed), served by
 `Watch` (`POST /omnia.routing.v1.RouteTable/Watch`, a long-poll answered at once for another
@@ -676,7 +676,7 @@ epoch or an older version, else on a change or after at most 30 s) on the run se
 listener (`serve --agents per-gpu`); a node's credential never reads it, and a desktop serves
 none. A watcher looks again every 0.5 s besides the pools' change signal, so an external
 reader is at most that tick, one agent heartbeat (1 s on this host, a fifth of the lease for a
-node) and its round trip behind. Admission and the send stay in `WorkerPool` until 0.18: only the
+node) and its round trip behind. Admission and the send stay in `ReplicaPool` until 0.18: only the
 choice moved behind the table.
 
 *Since 0.18* (D27, D29). With `[gateway] workers` above 1 the data plane is N gateway worker
@@ -752,7 +752,7 @@ This is a scorer plus a saturation detector, not a separate system.
   spellings onto it. It is the cache-affinity signal for engines that publish no KV events
   (llama.cpp, MLX).
 
-**Evolution.** `ModelResolver` becomes the first filter. `WorkerPool.pick()`'s "least loaded"
+**Evolution.** `ModelResolver` becomes the first filter. `ReplicaPool.pick()`'s "least loaded"
 becomes the load scorer. `RequestQueue` and the pool's door stay in the gateway as the admission
 stage. `StreamRelay` stays. `ScopePolicy`, `TokenStore` and `Lockout` stay in the gateway's
 policy package.
@@ -841,7 +841,7 @@ replicas: a shared per-model room (late binding, not built in 0.18: D17) is the 
 and `[engines.vllm] kv_events = true`: opt-in, as the live check below did not pass its bar),
 the `prefix` scorer is **precise**: it reads the engines' own
 index (`routing/kv_index.py`, section 6.6) instead of the router's memory of where it sent a
-prompt. A request reads as before; then, in `WorkerPool.forward` (an await, never inside
+prompt. A request reads as before; then, in `ReplicaPool.forward` (an await, never inside
 `route()`), a prompt with at least one full 512-character chunk is tokenised by the
 least-loaded running replica's own `/tokenize` (the engine renders the chat template exactly as
 the request will be; 100 ms bound, else approximate) and keyed into 16-token blocks. When every
@@ -879,13 +879,13 @@ table's `tokenize_path`), the send to the engine and the stream relay. Everythin
 the tenant's flow, and the request's routing digest: its prefix chunk hashes, its session and,
 once tokenised, its KV block keys) on its `omnia.gateway.v1` stream; the supervisor's
 `AdmissionBroker` runs exactly what one process runs, `ModelManager.admitted` →
-`WorkerPool.admitted` (resolve, ensure a replica, the router, the fair rooms, displacement, the
+`ReplicaPool.admitted` (resolve, ensure a replica, the router, the fair rooms, displacement, the
 saturation detector, the KV index's speculation), and answers `Admitted` with a ticket and the
 replica's address, or `Refused` with the reason one process raises (the worker raises it as the
 same exception, so the client sees the same status, body and `Retry-After`). The worker then
 sends to the engine itself and reports `Release(ticket, outcome)` (and `StreamEnded` for a
 stream that held its slot), so the slot frees exactly when it would in one process. A send that
-never reached the engine comes back `UNSENT` and the supervisor re-admits it, as `WorkerPool`
+never reached the engine comes back `UNSENT` and the supervisor re-admits it, as `ReplicaPool`
 retries a replica that refused a connection. Since the supervisor decides in arrival order over
 the same state, N workers decide as one process would for the same arrivals: fairness across
 tenants, priority classes, displacement and quotas hold across workers, not per worker (a
@@ -910,7 +910,7 @@ model's own tokenizer and chat template (`router/prompts/`, the `[kv]` extra), i
 tokenizer lanes of its own (section 6.6); the engine's `/tokenize` is the fallback (D26) for a
 request the lanes cannot render, files not on this machine, or the extra not installed, and the
 reference of a shadow check that turns local tokenising off for a model at its first difference.
-`WorkerPool.keyed` is the one place a request is keyed, in both shapes: a gateway worker no
+`ReplicaPool.keyed` is the one place a request is keyed, in both shapes: a gateway worker no
 longer tokenises but sends the request itself with its `Admit` (`prompt`), and the supervisor
 keys it before admitting it, so a node-proxied replica routes precisely too (0.18's departure
 lifted). A request's keys may be partial (an exact leading prefix, its prompt's tokens
@@ -950,7 +950,7 @@ worker's counters and histograms survive its end: a draining worker sends its me
 just before `Bye` (`MetricsSnapshot`, call 0), what a gone worker last showed is kept and summed
 in (`RetiredSums`; a recycled worker whose process has exited is forgotten only once its stream
 said `Bye` or closed, so that last snapshot is read first), and a worker that misses a scrape shows its last answer, so no merged counter
-goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`WorkerPool.retire`,
+goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`ReplicaPool.retire`,
 section 5.2).
 
 **Since 1.1 (D44).** The gateway worker is replaceable, and replaced: `[gateway] worker = "go"`
@@ -2344,7 +2344,7 @@ contract. Version numbers are indicative.
 | **0.13 Agents on localhost (phase 2)** (shipped in 0.13.0; the data path goes direct to each replica's port, the agent proxy moving to 0.14 (D3); v1 sends whole snapshots, has only `place`/`unload`, and adopts nothing; the scenario vectors cover the coordinator's side and the swap suite, a test module driven by `OMNIA_INFER_AGENT_COMMAND`, the agent's, so no `omnia-infer conformance` command yet; the `buf` CI job lands in its own change) | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests. **The contract work (D10, D16):** `contracts/omnia/agent/v1/agent.proto` with its descriptor set checked in and the wire dataclasses verified against it; Connect-style paths (`/omnia.agent.v1.AgentControl/...`); conformance vectors and goldens; the process contract (`PROCESS.md`: argv, env, exit codes, signals); `OMNIA_INFER_AGENT_COMMAND` to run any agent executable; `--fake-devices`; `omnia-infer fake-engine` as a command | killing an agent moves its models elsewhere within one lease; no request is lost that had not started; the agent suite passes against the Python agent run as an external process (through `OMNIA_INFER_AGENT_COMMAND`) on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
 | **0.14 Remote agents (phase 3)** (shipped in 0.14.0; the agent keeps `--coordinator` rather than `--join`; installs stay the operator's on each node, reported in snapshots; the cluster is homogeneous (one OS and accelerator family, one minor version); `max_gpus` is a cluster-wide cap (D19); no adoption, no mTLS; the fetch, locality, flakiness and engine-suite items move to 0.14.1) | node tokens with rotation; TLS both ways; `[nodes]` and `serve --agents none`; the agent proxy data path with its unsent marker; per-node install state (`installed`) and placement by holdings; host-neutral launch specs (`${OMNIA_HOME}`, `${OMNIA_MODELS}` resolved by the agent); node-qualified device ids; `/admin/nodes` and node metrics; a node agent that never exits when cut off, and sweeps its orphans (Linux) | a two-host cluster serves the catalog; a killed or partitioned node's models move to another node within a lease, with no unstarted request lost; `buf breaking` shows no break from 0.13; the swap suite's node leg passes on Linux, macOS and Windows CI |
 | **0.14.1 Node installs** | `fetch`/`prepare` and their job events as additive v1 fields; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement (a node that already has the weights); flakiness score; the engine conformance suite and gauge vectors | weights are fetched from the origin once per cluster; every shipped engine and stdlib worker passes the engine suite |
-| **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `WorkerPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
+| **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `ReplicaPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
 | **0.16 Tenancy** (shipped in 0.16.0; the production quota path is in process and exact, the HTTP lease client a test fake until 0.18; fairness is applied inside each replica's room (D17 kept), not in a shared per-model room; fair share counts requests, not tokens or slot-seconds; `/admin/tenants` adds admin paths to the OpenAPI document; one scope beyond the list, `models.operate`, so `use` keeps exactly its 0.15 meaning; under tenancy a stream holds its slot to its last chunk. Exit criteria: on fake engines (100 ms requests) a quiet tenant's p99 TTFT stays within 3 service times and it is never refused (without tenancy it is refused or waits over 5); on a real engine (one vLLM replica of 4 slots, 1 to 2 s streams) fair rooms cut a quiet tenant's p99 TTFT from 15.5 s to 1.7 s against a noisy one at 64 clients, and from 5.0 s to 0.94 s at 20, never refusing it, but not to twice its solo p99 (142 ms): with no preemption a newcomer waits for a running stream to end; two gateway processes share one quota in the swap test) | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
 | **0.17 Cache-aware** (shipped in 0.17.0, precise routing opt-in: on two replicas under real cache pressure it raised the hit rate by 0.042 and throughput by 5% but cut TTFT p50 only 2%, short of its bar, the engine's `/tokenize` round trip costing most of the saved prefill (section 6.13); three departures: only the CPU tier, through vLLM's own offloading (the disk tier needs LMCache, compiled and not in the engine lock); no tenant salts (vLLM's events cannot be told apart by salt, and question 8 is open); llama.cpp keeps the approximate scorer and session affinity, as it publishes no events; `kv_room` is built and weighs 0 by default) | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
@@ -2854,7 +2854,7 @@ process (0.18) and be written in another language without parsing `config.toml`;
 snapshot needs no ordering or resync logic; the rows carry only what a choice reads.
 *Against:* the table is rebuilt per request in process (one small allocation per replica,
 measured in section 6.13) and, while gauges move, its version grows about once per heartbeat;
-`WorkerPool` stays on both sides until admission moves (0.18). *0.16:* `AdmissionLimits` gains
+`ReplicaPool` stays on both sides until admission moves (0.18). *0.16:* `AdmissionLimits` gains
 `fair_queuing` (additive), so a gateway in another process learns whether a pool's rooms are
 fair without reading `config.toml`. *0.18:* gateway workers are the table's first readers in
 production (`WatchedRouteTable`); they use it to resolve a model and to reach and tokenise on a
@@ -2999,7 +2999,7 @@ it matters). *1.0:* amended by D36: on Windows only the first worker that accept
 
 **D29. Admission and the choice stay central (0.18).** A worker sends `Admit` before every
 send; the supervisor's `AdmissionBroker` runs the one-process path (`ModelManager.admitted` →
-`WorkerPool.admitted`: resolve, ensure, route, the fair rooms, the saturation detector, the KV
+`ReplicaPool.admitted`: resolve, ensure, route, the fair rooms, the saturation detector, the KV
 index) and answers a ticket and the replica's address, or the refusal one process raises; the
 worker sends to the engine itself and releases the ticket with the outcome (D3: the bytes never
 pass through the supervisor). *For:* every decision is the one a single process makes for the
@@ -3012,7 +3012,7 @@ locally from leased slots) are in section 6.13 and Q14.
 
 *0.19:* a worker no longer tokenises: where a row's replicas stream KV events, its `Admit` carries
 the request itself (`prompt`, a `PromptInput`: path and body), and the supervisor keys it with
-the same `WorkerPool.keyed` one process runs, so both shapes share one decision path and a
+the same `ReplicaPool.keyed` one process runs, so both shapes share one decision path and a
 node-proxied replica routes precisely too. A worker that sends `digest.blocks` is still believed.
 
 **D30. `omnia.gateway.v1` is a stream (0.18).** One loopback TCP connection per worker carries
@@ -3149,7 +3149,7 @@ shipped (Q17).
 `ROUTE_STATE_DRAINING` (routing.v1, 3), both additive. An agent with `--drain-seconds` above 0
 (120 by default; `serve`'s own agents 0, so a server's shutdown is unchanged) keeps its session
 when told to stop, says it drains, and refuses places; the coordinator places nothing on its
-devices; each pool retires its replicas there (`WorkerPool.retire`: never chosen, one more started
+devices; each pool retires its replicas there (`ReplicaPool.retire`: never chosen, one more started
 on a free GPU elsewhere, never by unloading anything, each unloaded at load 0), and the agent
 exits once it runs nothing, at its deadline (then unloading what is left), or cut off for a lease.
 A coordinator restarted meanwhile hears `draining` in the registration, so the node stays

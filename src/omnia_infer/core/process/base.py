@@ -9,7 +9,7 @@ means ending its whole tree, and each operating system has its own way to hold a
 * Windows: a job object that kills its processes when it is closed
   (:class:`~omnia_infer.core.process.windows_job.WindowsJob`).
 
-A model's replica (the serving layer's ``Worker``) only ever talks to this interface.
+A run of an engine (the agent's ``EngineProcess``) only ever talks to this interface.
 
 A tree whose owner died without stopping it (a node agent killed with its engines still running,
 §5.5 phase 2) is ended from outside by the ids its owner last reported: :meth:`ProcessTree.

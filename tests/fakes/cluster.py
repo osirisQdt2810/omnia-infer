@@ -13,7 +13,7 @@ from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.agents import AgentFleet, AgentSpec, RemoteAgent
 from omnia_infer.coordinator.model_manager import ModelManager
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE
 from omnia_infer.engines.launch import EngineEnv, ServedModel
 from tests.fakes.coordinator import FakeCoordinator
@@ -54,9 +54,9 @@ class FakeCluster:
         self.fleet = QuickFleet(specs, self._command_line, self.directory,
                                 secret=self.coordinator.secret, logs_dir=home / "logs")
         self.manager = ModelManager({}, max_gpus=gpus, load_wait_seconds=self.load_wait_seconds,
-                                    agent_factory=lambda workers: RemoteAgent(
+                                    agent_factory=lambda replicas: RemoteAgent(
                                         self.directory, slices=("nvidia", "cpu"),
-                                        workers=workers))
+                                        processes=replicas))
         self.directory.on_lost(lambda _agent_id: self.manager.revive())
         self.specs = tuple(specs)
 
@@ -85,7 +85,7 @@ class FakeCluster:
             print(f"--- {log.name}", *tail, sep="\n")
 
     def model(self, model_id: str, mib: int = 16000, *, max_concurrency: int = 2,
-              tokens: int = 8, delay: float = 0.0) -> WorkerPool:
+              tokens: int = 8, delay: float = 0.0) -> ReplicaPool:
         """A text model on the GPUs whose replicas are fake engines answering ``tokens`` tokens,
         ``delay`` seconds apart."""
         served = ServedModel(id=model_id, kind="text", mode="gpu", required_mib=mib)
@@ -95,7 +95,7 @@ class FakeCluster:
         def launch(port, device, offload):
             return engine.launch(served, device, env, port)
 
-        pool = WorkerPool(model_id, mib, launch_factory=launch,
+        pool = ReplicaPool(model_id, mib, launch_factory=launch,
                           max_concurrency=max_concurrency, resend_unsent=True)
         pool.resend_pause_seconds = 0.05
         self.manager.register(ModelRef(model_id, Mode.GPU), "text", pool, "nvidia", "fake")
@@ -104,7 +104,7 @@ class FakeCluster:
     async def chat(self, model_id: str, max_tokens: Optional[int] = None) -> str:
         body = json.dumps({"model": model_id, "messages": [{"role": "user", "content": "hi"}],
                            **({"max_tokens": max_tokens} if max_tokens else {})}).encode()
-        response, _worker = await self.manager.forward(
+        response, _replica = await self.manager.forward(
             ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions", body,
             {"content-type": "application/json"})
         assert response.status_code == 200, response.text

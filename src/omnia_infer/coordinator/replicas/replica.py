@@ -1,7 +1,7 @@
-"""``Worker``: one replica of one model, as the coordinator holds it.
+"""``Replica``: one replica of one model, as the coordinator holds it.
 
 It starts through the seat placement found (``Seat.take``): the seat's agent carries out the load,
-and calls :meth:`Worker.load` here with the ``ReplicaHost`` its device lives on. The run
+and calls :meth:`Replica.load` here with the ``ReplicaHost`` its device lives on. The run
 (``ReplicaRun``) is a process of that host: in this process, in an agent process of this machine,
 or on another machine; this class never touches a process itself. It keeps what is the same for
 all three: the launch, the port, the generation, the meter, :meth:`send`, idle time and status.
@@ -10,7 +10,7 @@ A run on another machine has a ``target``, its node agent's proxy: :meth:`send` 
 the run's headers, and a request the proxy says never reached the engine (or that could not
 connect) is :class:`NotForwarded`, which the pool may send again.
 
-Holds: ``Worker`` and ``WorkerRun`` (one run of a worker, as the prompt keyer asks it).
+Holds: ``Replica`` and ``CurrentRun`` (one run of a replica, as the prompt keyer asks it).
 """
 
 from __future__ import annotations
@@ -40,8 +40,8 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 
 
-class Worker:
-    """One replica: load it, forward requests to it, unload it."""
+class Replica:
+    """Load it, forward requests to it, unload it."""
 
     startup_timeout_seconds: ClassVar[float] = 900.0
     #: Numbers every replica this process makes, so each one's id is unique here.
@@ -56,7 +56,7 @@ class Worker:
         each load's outcome and duration are recorded into (its pool's)."""
         self.model_id = model_id
         #: Its name on its node agent's reports and orders: ``<model id>#<n>``.
-        self.replica_id = f"{model_id}#{next(Worker._ids)}"
+        self.replica_id = f"{model_id}#{next(Replica._ids)}"
         #: How many times it has been launched: each run is a fresh cache, so the router keys
         #: what it remembers by ``<replica id>/<generation>``.
         self.generation = 0
@@ -255,9 +255,6 @@ class Worker:
         if self._last is not None:
             await self._last.end(reason)
 
-    def health(self) -> bool:
-        return self.running
-
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
         """Forward one request; the idle clock resets on the way in AND out.
 
@@ -354,25 +351,25 @@ class Worker:
         return False
 
 
-class WorkerRun:
-    """One run of ``worker`` (its generation now), as the prompt keyer asks it (an ``Engine``):
+class CurrentRun:
+    """One run of ``replica`` (its generation now), as the prompt keyer asks it (an ``Engine``):
     a tokenize sent once that run has ended or retired (a deferred fallback or shadow check) is
-    refused, never sent to the worker's next run or to a port another listener may own by now."""
+    refused, never sent to the replica's next run or to a port another listener may own by now."""
 
-    def __init__(self, worker: Worker) -> None:
-        self._worker, self._generation = worker, worker.generation
+    def __init__(self, replica: Replica) -> None:
+        self._replica, self._generation = replica, replica.generation
 
     @property
     def replica_id(self) -> str:
-        return self._worker.replica_id
+        return self._replica.replica_id
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> httpx.Response:
-        """``worker.send`` while this run is still its ready one.
+        """``replica.send`` while this run is still its ready one.
 
         Raises:
             httpx.ConnectError: the run is over (or retiring): nothing was sent.
         """
-        worker = self._worker
-        if worker.generation != self._generation or not worker.running or worker.retiring:
-            raise httpx.ConnectError(f"{worker.replica_id}'s run {self._generation} is over")
-        return await worker.send(method, path, body, headers)
+        replica = self._replica
+        if replica.generation != self._generation or not replica.running or replica.retiring:
+            raise httpx.ConnectError(f"{replica.replica_id}'s run {self._generation} is over")
+        return await replica.send(method, path, body, headers)

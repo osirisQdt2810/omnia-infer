@@ -23,10 +23,10 @@ if TYPE_CHECKING:
 
 
 class RemoteAgent(SupervisingAgent):
-    """The coordinator's handles (``workers()``) on replicas that agent processes run."""
+    """The coordinator's handles (``processes()``) on replicas that agent processes run."""
 
     def __init__(self, directory: "AgentDirectory", *, slices: Sequence[str],
-                 workers: Callable[[], Iterable[ReplicaProcess]],
+                 processes: Callable[[], Iterable[ReplicaProcess]],
                  agent_id: str = "remote",
                  local_only: Callable[[str], bool] = lambda _engine: False,
                  local_holds: Callable[[str, str, str], bool] = lambda *_held: True,
@@ -38,7 +38,7 @@ class RemoteAgent(SupervisingAgent):
         (with nodes, a model may be installed on a node only). ``node_slices``: the only slices
         a node's devices are offered from (none named: any); a node's others still report its
         machine (its RAM)."""
-        super().__init__(workers, agent_id)
+        super().__init__(processes, agent_id)
         self.directory = directory
         self._slices = tuple(slices)
         self._local_only = local_only

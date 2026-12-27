@@ -101,7 +101,7 @@ class GpuUnavailable(InferFailure):
 
 class EngineBusyFailure(InferFailure):
     """The model's device is taken right now: another model holds it, or is still finishing its
-    requests before handing it over (the serving layer's ``EngineBusy``)."""
+    requests before handing it over (placement's ``EngineBusy``)."""
 
     code = ErrorCode.ENGINE_BUSY
 

@@ -67,13 +67,13 @@ class LocalAgent(SupervisingAgent):
 
     def __init__(self, probes: MutableMapping[str, "DeviceProbe"], host: ReplicaHost, *,
                  exclusive: bool = False, user_exclusive: bool = True,
-                 workers: Callable[[], Iterable[ReplicaProcess]] = tuple,
+                 processes: Callable[[], Iterable[ReplicaProcess]] = tuple,
                  agent_id: str = "local") -> None:
         """Keeps ``probes`` by reference (one slice each) and sets each probe's ``exclusive``
         (its busy signals waived) and ``user_exclusive`` (``[devices] exclusive``). ``host``:
-        what starts a run on this machine. ``workers()`` lists every replica process on it, each
+        what starts a run on this machine. ``processes()`` lists every replica process on it, each
         time it is asked."""
-        super().__init__(workers, agent_id)
+        super().__init__(processes, agent_id)
         self._probes = probes
         self._host = host
         self._hidden = HiddenApps()
@@ -98,8 +98,8 @@ class LocalAgent(SupervisingAgent):
     def _with_own(self, device: "Device", probe: "DeviceProbe") -> "Device":
         """``device`` with this server's own models counted as ours where the driver names them
         by an id this machine does not have."""
-        running = sum(1 for w in self._workers()
-                      if w.running and w.device is not None and w.device.id == device.id)
+        running = sum(1 for r in self._processes()
+                      if r.running and r.device is not None and r.device.id == device.id)
         hidden = probe.hidden_apps.get(device.id, frozenset())
         ours = self._hidden.ours(device.id, hidden, running, device.own_apps)
         if not ours:
@@ -117,32 +117,32 @@ class LocalAgent(SupervisingAgent):
     async def engine_load(self) -> LoadSnapshot:
         """Every running replica's engine load: a ready one's read from its gauges, any other
         (still starting, or draining) unknown."""
-        reports = [(w, self._report(w)) for w in self._workers()]
-        ready = [w for w, r in reports if r.state is ReplicaState.READY]
-        self._unpublished &= {(w.replica_id, w.generation) for w in ready}
+        reports = [(replica, self._report(replica)) for replica in self._processes()]
+        ready = [replica for replica, said in reports if said.state is ReplicaState.READY]
+        self._unpublished &= {(r.replica_id, r.generation) for r in ready}
         if self._client is None:
             self._client = httpx.AsyncClient(timeout=self.scrape_timeout_seconds)
-        read = await asyncio.gather(*(self._scrape(self._client, w) for w in ready))
-        loads = dict(zip((w.replica_id for w in ready), read, strict=True))
+        read = await asyncio.gather(*(self._scrape(self._client, r) for r in ready))
+        loads = dict(zip((r.replica_id for r in ready), read, strict=True))
         return LoadSnapshot(self.agent_id, tuple(
-            ReplicaLoad(r.replica_id, r.model, loads.get(r.replica_id, EngineLoad()))
-            for _w, r in reports if r.running))
+            ReplicaLoad(said.replica_id, said.model, loads.get(said.replica_id, EngineLoad()))
+            for _replica, said in reports if said.running))
 
-    async def _scrape(self, client: httpx.AsyncClient, worker: ReplicaProcess) -> EngineLoad:
+    async def _scrape(self, client: httpx.AsyncClient, replica: ReplicaProcess) -> EngineLoad:
         """One replica's gauges, read; unknown when it publishes none, or does not answer
         200 in time. A run that answered its path is not there is not asked again."""
-        gauges = getattr(worker.launch_spec, "gauges", None)
-        run = (worker.replica_id, worker.generation)
+        gauges = getattr(replica.launch_spec, "gauges", None)
+        run = (replica.replica_id, replica.generation)
         if gauges is None or not gauges.path or run in self._unpublished:
             return EngineLoad()
         try:
-            response = await client.get(f"http://127.0.0.1:{worker.port}{gauges.path}")
+            response = await client.get(f"http://127.0.0.1:{replica.port}{gauges.path}")
         except httpx.HTTPError:
             return EngineLoad()
         if response.status_code in _UNPUBLISHED:
             self._unpublished.add(run)
             _LOG.info("[%s] its engine publishes no load at %s (%d); its load stays unknown",
-                      worker.replica_id, gauges.path, response.status_code)
+                      replica.replica_id, gauges.path, response.status_code)
         if response.status_code != 200:
             return EngineLoad()
         return gauges.read(response.content)

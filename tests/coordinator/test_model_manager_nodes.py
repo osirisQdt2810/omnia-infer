@@ -10,7 +10,7 @@ from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.placement.placement import Placement
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.devices import Device
 from tests.fakes.agent import FakeAgent
 from tests.fakes.runs import FakeHost
@@ -32,8 +32,8 @@ class Agent(FakeAgent):
 
 
 def _manager(tmp_path, agent):
-    manager = ModelManager({}, agent_factory=lambda workers: agent)
-    pool = WorkerPool("m", 8000, max_replicas=2,
+    manager = ModelManager({}, agent_factory=lambda replicas: agent)
+    pool = ReplicaPool("m", 8000, max_replicas=2,
                       launch_factory=lambda port, device, offload: None)
     manager.register(ModelRef("m", Mode.GPU), "text", pool, "nvidia", "vllm")
     return manager, manager._entries[ModelRef("m", Mode.GPU)]

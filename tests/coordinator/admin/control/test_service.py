@@ -49,9 +49,9 @@ async def test_a_valid_device_reaches_the_model_manager(device):
 async def test_status_and_warm_say_where_each_model_runs(tmp_path, monkeypatch):
     from omnia_infer.client.schemas.values import Mode, ModelRef
     from tests.coordinator.models.test_installed import QWEN, _installed
-    from tests.helpers import FakeWorkers
+    from tests.helpers import FakeRuns
 
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     installed, manager, _factory = _installed(tmp_path)
     control = ControlService(manager, installed, JobBoard(), "0.8.0")
 

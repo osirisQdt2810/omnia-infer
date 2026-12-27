@@ -1,4 +1,4 @@
-"""``RequestQueue``: per worker, concurrency slots plus a bounded waiting room.
+"""``RequestQueue``: per replica, concurrency slots plus a bounded waiting room.
 
 ``[queue] depth = 16, timeout_seconds = 120``: a request past the slots waits in a FIFO room no
 deeper than ``depth``; past that, or past ``timeout_seconds`` in it, the answer is
@@ -309,7 +309,7 @@ class RequestQueue:
                               "try again shortly")
         finally:
             if not start.done():
-                start.cancel()  # the start itself is shielded (Worker.started): it goes on
+                start.cancel()  # the start itself is shielded (Replica.started): it goes on
             if waiter.future.done() and not waiter.future.cancelled():
                 waiter.future.exception()  # read, so a displacement is never left unretrieved
             self._leave(waiter)

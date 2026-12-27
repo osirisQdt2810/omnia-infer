@@ -41,7 +41,7 @@ class Response:
         self.status_code, self.content = status, content
 
 
-class Worker:
+class Replica:
     def __init__(self, answer=None, delay: float = 0.0, fail: bool = False) -> None:
         self.answer, self.delay, self.fail = answer, delay, fail
         self.sent = []
@@ -60,38 +60,38 @@ def _outcomes(meter: RefMeter) -> str:
 
 async def test_the_engines_tokens_become_block_keys():
     meter = RefMeter.detached("m")
-    worker = Worker(Response(200, json.dumps({"tokens": list(range(40))}).encode()))
-    found = await EngineTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", CHAT,
+    replica = Replica(Response(200, json.dumps({"tokens": list(range(40))}).encode()))
+    found = await EngineTokenizer().blocks(replica, SOURCE, "/v1/chat/completions", CHAT,
                                            "m", 16, meter)
     assert found == (BlockKeys.of("m", 16, list(range(40))), 40)
-    assert worker.sent[0][:2] == ("POST", "/tokenize")
+    assert replica.sent[0][:2] == ("POST", "/tokenize")
     assert 'omnia_infer_router_tokenize_total{model="m",outcome="ok"} 1.0' in _outcomes(meter)
 
 
-@pytest.mark.parametrize("worker, outcome", [
-    (Worker(Response(200, b'{"tokens": [1]}'), delay=1.0), "timeout"),
-    (Worker(fail=True), "error"),
-    (Worker(Response(404, b"{}")), "error"),
-    (Worker(Response(200, b'{"no": "tokens"}')), "unread"),
+@pytest.mark.parametrize("replica, outcome", [
+    (Replica(Response(200, b'{"tokens": [1]}'), delay=1.0), "timeout"),
+    (Replica(fail=True), "error"),
+    (Replica(Response(404, b"{}")), "error"),
+    (Replica(Response(200, b'{"no": "tokens"}')), "unread"),
 ], ids=["timeout", "error", "status", "unread"])
-async def test_a_bad_answer_leaves_the_route_approximate(worker, outcome, monkeypatch):
+async def test_a_bad_answer_leaves_the_route_approximate(replica, outcome, monkeypatch):
     monkeypatch.setattr(EngineTokenizer, "timeout_seconds", 0.05)
     meter = RefMeter.detached("m")
-    assert await EngineTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", CHAT, "m",
+    assert await EngineTokenizer().blocks(replica, SOURCE, "/v1/chat/completions", CHAT, "m",
                                           16, meter) is None
     assert f'outcome="{outcome}"' in _outcomes(meter)
 
 
 async def test_nothing_to_ask_makes_no_call_and_counts_nothing():
-    meter, worker = RefMeter.detached("m"), Worker()
+    meter, replica = RefMeter.detached("m"), Replica()
     image = json.dumps({"messages": [{"role": "user", "content": [
         {"type": "image_url", "image_url": {"url": "x"}}]}]}).encode()
-    assert await EngineTokenizer().blocks(worker, SOURCE, "/v1/chat/completions", image, "m",
+    assert await EngineTokenizer().blocks(replica, SOURCE, "/v1/chat/completions", image, "m",
                                           16, meter) is None
     no_path = EngineKvEvents("tcp://127.0.0.1:9", "vllm")
-    assert await EngineTokenizer().blocks(worker, no_path, "/v1/chat/completions", CHAT, "m",
+    assert await EngineTokenizer().blocks(replica, no_path, "/v1/chat/completions", CHAT, "m",
                                           16, meter) is None
     given = json.dumps({"prompt": list(range(20))}).encode()
-    assert await EngineTokenizer().blocks(worker, SOURCE, "/v1/completions", given, "m", 16,
+    assert await EngineTokenizer().blocks(replica, SOURCE, "/v1/completions", given, "m", 16,
                                           meter) == (BlockKeys.of("m", 16, range(20)), 20)
-    assert worker.sent == [] and "omnia_infer_router_tokenize" not in _outcomes(meter)
+    assert replica.sent == [] and "omnia_infer_router_tokenize" not in _outcomes(meter)

@@ -44,7 +44,7 @@ def test_per_gpu_builds_the_agent_side(tmp_path, three_gpus):
                                            AgentSpec("nvidia-2", "nvidia", (2,)),
                                            AgentSpec("cpu", "cpu"))
     assert three_gpus.indices == frozenset({0, 2})
-    assert container.worker_pool_factory.resend_unsent
+    assert container.pool_factory.resend_unsent
     text = container.metrics.render()
     assert 'omnia_infer_agents{state="live"} 0.0' in text
     assert "omnia_infer_agent_losses_total" in text
@@ -64,7 +64,7 @@ def test_local_builds_none_of_it(tmp_path):
     assert isinstance(container.model_manager.agent, LocalAgent)
     assert (container.agents, container.agent_fleet, container.agent_directory,
             container.agent_control) == ("local", None, None, None)
-    assert not container.worker_pool_factory.resend_unsent
+    assert not container.pool_factory.resend_unsent
     assert "omnia_infer_agent" not in container.metrics.render()
     assert container.metrics.render() == Container(tmp_path, agents="local").metrics.render()
 

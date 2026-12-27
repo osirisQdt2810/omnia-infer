@@ -1,5 +1,5 @@
 """``ModelManager`` over an agent it is given (``agent_factory``, phase 2): the factory gets what
-lists every pool's workers and its agent is the one coordinated; ``revive`` starts again every
+lists every pool's replicas and its agent is the one coordinated; ``revive`` starts again every
 pool's ended replicas; ``local_manager`` hands it a ``LocalAgent``, as ``serve`` does."""
 
 from __future__ import annotations
@@ -7,29 +7,29 @@ from __future__ import annotations
 from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.model_manager import ModelManager
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from tests.fakes.agent import FakeAgent
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeRuns, fake_probe, gpu, until
 
 
 def _pool(tmp_path, model_id, mib=1000):
-    return WorkerPool(model_id, mib, launch_factory=lambda port, device, offload: None)
+    return ReplicaPool(model_id, mib, launch_factory=lambda port, device, offload: None)
 
 
 def test_the_factory_gets_the_workers_and_its_agent_is_used(tmp_path):
     given = []
 
-    def factory(workers):
-        given.append(workers)
+    def factory(replicas):
+        given.append(replicas)
         return FakeAgent({"nvidia": [gpu(0)]})
 
     manager = ModelManager({"nvidia": fake_probe([gpu(7)])}, agent_factory=factory)
     pool = _pool(tmp_path, "a")
     manager.register(ModelRef("a", Mode.GPU), "text", pool, "nvidia", "vllm")
-    [workers] = given
+    [replicas] = given
     assert isinstance(manager.agent, FakeAgent)
-    assert list(workers()) == pool.workers
+    assert list(replicas()) == pool.replicas
     assert [d.device.id for d in manager._placements["nvidia"].devices.agent.inventory(
         "nvidia").devices] == ["nvidia:0"]
 
@@ -40,10 +40,10 @@ def test_without_a_factory_it_builds_the_local_agent():
 
 
 async def test_revive_starts_every_pools_ended_replicas_again(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     probe = fake_probe([gpu(0), gpu(1)])
-    manager = ModelManager({}, max_gpus=2, agent_factory=lambda workers: LocalAgent(
-        {"nvidia": probe}, fakes.host, workers=workers, agent_id="given"))
+    manager = ModelManager({}, max_gpus=2, agent_factory=lambda replicas: LocalAgent(
+        {"nvidia": probe}, fakes.host, processes=replicas, agent_id="given"))
     pools = {name: _pool(tmp_path, name) for name in ("a", "b", "c")}
     for name, pool in pools.items():
         manager.register(ModelRef(name, Mode.GPU), "text", pool, "nvidia", "vllm")
@@ -51,7 +51,7 @@ async def test_revive_starts_every_pools_ended_replicas_again(tmp_path, monkeypa
         await manager.forward(ModelRef(name, Mode.GPU), "POST", "/x", b"", {})
     assert manager.agent.agent_id == "given" and manager.revive() == 0
     for name in ("a", "b"):
-        pools[name].workers[0]._run.code = -1  # their agent was lost
+        pools[name].replicas[0]._run.code = -1  # their agent was lost
     assert manager.revive() == 2
     await until(lambda: all(pools[n].running() for n in ("a", "b")))
     assert sorted(fakes.models_launched()) == ["a", "a", "b", "b"]

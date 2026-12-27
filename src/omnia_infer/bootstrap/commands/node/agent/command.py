@@ -267,7 +267,7 @@ class AgentProcess:
         from omnia_infer.agent.processes.engine_process import ProcessHost
 
         return LocalAgent(self.probes, ProcessHost(self.logs_dir), exclusive=self.exclusive,
-                          user_exclusive=self.user_exclusive, workers=book.processes,
+                          user_exclusive=self.user_exclusive, processes=book.processes,
                           agent_id=self.agent_id)
 
     async def _run(self) -> int:

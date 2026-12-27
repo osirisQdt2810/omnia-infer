@@ -20,13 +20,13 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.gateways.channel import GatewayChannel
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.envelope import Envelope
 from omnia_infer.core.contracts.gateway.messages import GATEWAY_WIRE, Frame, Hello, Welcome
 from omnia_infer.core.failures import UnknownModel
 from omnia_infer.core.home.tables import RoutingSettings
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu
+from tests.helpers import FakeRuns, fake_probe, gpu
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1"
 SCENARIOS = sorted((VECTORS / "scenarios").glob("*.jsonl"))
@@ -56,7 +56,7 @@ class Replay:
     def __init__(self, header: dict, tmp_path: Path) -> None:
         self.header = header
         self.tmp_path = tmp_path
-        self.pools: dict[str, WorkerPool] = {}
+        self.pools: dict[str, ReplicaPool] = {}
         self.streams: dict[str, tuple[asyncio.StreamReader, asyncio.StreamWriter]] = {}
         self.inbox: dict[str, list] = {}
         self.readers: list[asyncio.Task] = []
@@ -66,7 +66,7 @@ class Replay:
         manager = local_manager({"nvidia": fake_probe(probes)}, max_gpus=len(probes))
         for spec in self.header["pools"]:
             ref = ModelRef(spec["model"], Mode(spec["mode"]))
-            pool = WorkerPool(spec["model"], 0,
+            pool = ReplicaPool(spec["model"], 0,
                               launch_factory=lambda port, device, offload: None,
                               max_concurrency=spec["sequence_limit"],
                               max_replicas=spec["replicas"], fair_queues=spec["fair"],
@@ -85,7 +85,7 @@ class Replay:
                                       version=VERSION, welcome=lambda pid: WELCOME)
         self.port = await self.channel.start()
 
-    def _keyed(self, pool: WorkerPool, block_tokens: int) -> None:
+    def _keyed(self, pool: ReplicaPool, block_tokens: int) -> None:
         """0.19 (D31): its replicas stream KV events at ``block_tokens``, and the supervisor
         keys a worker's prompt with the synthetic byte-level tokenizer, in process."""
         pytest.importorskip("tokenizers")
@@ -101,7 +101,7 @@ class Replay:
 
         files = TokenizerFiles.of(build("byte_level", self.tmp_path / "tokenizer"))
         pool.prompts = PromptKeyer(pool.model_id, files, InlineLanes(), EngineTokenizer())
-        for worker in pool.workers:
+        for worker in pool.replicas:
             worker.launch_spec = WorkerLaunch(("fake",), kv_events=EngineKvEvents(
                 "tcp://127.0.0.1:9", "vllm", "", "/tokenize"))
             pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}",
@@ -149,7 +149,7 @@ class Replay:
         admitted = data.get("admitted")
         if admitted is not None:
             index = next(i for pool in self.pools.values()
-                         for i, w in enumerate(pool.workers)
+                         for i, w in enumerate(pool.replicas)
                          if admitted.get("key") == f"{w.replica_id}/{w.generation}")
             admitted["key"] = admitted["base_url"] = f"replica:{index}"
             admitted.pop("waited_seconds", None)
@@ -162,7 +162,7 @@ class Replay:
 
     def counts(self) -> dict:
         return {name: [[q.in_flight, q.waiting, w.streams]
-                       for w, q in zip(pool.workers, pool._queues, strict=True)]
+                       for w, q in zip(pool.replicas, pool._queues, strict=True)]
                 for name, pool in self.pools.items()}
 
     async def stop(self) -> None:
@@ -180,7 +180,7 @@ def test_there_are_scenarios():
 @pytest.mark.parametrize("path", SCENARIOS, ids=lambda p: p.stem)
 async def test_each_scenario_is_answered_exactly(path, tmp_path, monkeypatch):
     monkeypatch.setattr(GatewayChannel, "ping_seconds", 3600.0)
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
              if line.strip()]
     header, steps = lines[0], lines[1:]

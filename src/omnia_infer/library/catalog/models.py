@@ -108,7 +108,7 @@ class ModelVariant:
     context_length: int = 0
     #: Fixed engine options this variant always runs with — a vLLM/diffusers model's real HF
     #: repo id (``assets`` is empty for those: huggingface_hub fetches and verifies it itself),
-    #: never the catalog id a learner sees (D6). ``WorkerPoolFactory`` layers the weights path
+    #: never the catalog id a learner sees (D6). ``ReplicaPoolFactory`` layers the weights path
     #: it resolves (a pinned asset's engine) or a device's own options (GPU layers, an operator
     #: binary) over this, never the other way — a fixed option here always wins.
     options: Mapping[str, Any] = dataclasses.field(default_factory=dict)

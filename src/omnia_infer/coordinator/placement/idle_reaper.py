@@ -8,14 +8,14 @@ import contextlib
 from typing import TYPE_CHECKING, Callable, Optional
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
 
 
 class IdleReaper:
-    def __init__(self, pools: Callable[[], list[tuple["WorkerPool", bool]]],
+    def __init__(self, pools: Callable[[], list[tuple["ReplicaPool", bool]]],
                 idle_timeout_seconds_on: Callable[[str], float],
                 interval_seconds: float = 20.0) -> None:
-        """``pools()`` lists every ``(WorkerPool, on_gpu)`` live right now;
+        """``pools()`` lists every ``(ReplicaPool, on_gpu)`` live right now;
         ``idle_timeout_seconds_on("cpu"|"gpu")`` reads the timeout in force for that kind of
         device."""
         self._pools = pools

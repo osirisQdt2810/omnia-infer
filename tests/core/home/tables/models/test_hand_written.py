@@ -45,7 +45,7 @@ def test_an_entry_that_cannot_run_is_refused(raw, message):
 
 
 def test_a_model_names_no_port_at_all_is_fine():
-    """The WorkerPool always picks its own free loopback port; a fixed one is no longer read
+    """The ReplicaPool always picks its own free loopback port; a fixed one is no longer read
     back by anything, so an entry that never names one is not a mistake."""
     assert READER.model({"id": "m", "kind": "text", "engine": "vllm"}, 0).port == 0
 

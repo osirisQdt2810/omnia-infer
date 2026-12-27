@@ -175,11 +175,11 @@ async def test_a_stream_whose_worker_dies_ends_and_frees_its_slot(tmp_path, quic
         await _until(lambda: len(broker._streams) == 1)
         [(victim, _ticket)] = list(broker._streams)
         room = pool._queues[0]
-        assert room._streams == 1 and pool.workers[0].streams == 1
+        assert room._streams == 1 and pool.replicas[0].streams == 1
         _member(cluster, victim).tree.kill()
         answer = await streaming
         assert isinstance(answer, httpx.TransportError) or "[DONE]" not in answer.text
-        await _until(lambda: room._streams == 0 and pool.workers[0].streams == 0)
+        await _until(lambda: room._streams == 0 and pool.replicas[0].streams == 0)
         later = await _chat(cluster.url, token)
         assert later.status_code == 200  # the one slot is free again
 

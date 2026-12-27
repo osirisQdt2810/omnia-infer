@@ -67,7 +67,7 @@ class EngineService:
         """Drop ``engine``'s ``mode``: EVERY model on that engine is ``not_prepared`` in it from
         now on. The env folder (one per engine, shared by its modes) is deleted once no mode of
         it is recorded, unless a live pool still runs on it — a hand-config model (§2.9) is
-        served without the record, so the record alone would delete its running worker's env
+        served without the record, so the record alone would delete its running replica's env
         out from under it. Whether the folder was deleted."""
         self.install_record.remove(engine, mode)
         if (engine in self.install_record.read()

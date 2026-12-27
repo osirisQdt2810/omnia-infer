@@ -28,7 +28,7 @@ class LoadTimeout(RuntimeError):
 class InsufficientMemory(RuntimeError):
     """``launch()`` refuses: the chosen device has less free memory than the model needs, so
     starting the engine would only fail inside it; or the engine started and ran out of GPU
-    memory before it was ready (the serving layer's ``Worker`` reads that from its log). Either
+    memory before it was ready (its ``EngineProcess`` reads that from its log). Either
     way the client gets ``gpu_unavailable`` (``reason_code``: ``insufficient_memory``)."""
 
     reason_code = "insufficient_memory"

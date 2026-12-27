@@ -1,19 +1,20 @@
 """``AdmissionBroker``: the supervisor's side of central admission (D29). Gateway worker
-processes serve the requests; every request is still admitted here, by the same ``WorkerPool``
+processes serve the requests; every request is still admitted here, by the same ``ReplicaPool``
 code a single process runs: one router, one waiting room per replica, one KV index and one
 speculation per pool, so D17, D23 and the saturation verdict hold across every worker exactly as
 in one process.
 
 A worker's ``Admit`` spawns a hold: its prompt, when it carries one, is keyed by the pool
-(``WorkerPool.keyed``: this process's tokenizer lanes, 0.19, D31); ``ModelManager.admitted`` chooses
-the replica and takes a slot; the worker is answered ``Admitted`` (the replica, and a ticket) and
-sends the request itself, then releases the ticket with the send's outcome, which settles what the
-single process settles after its own send: a stream keeps its slot in a fair room, counts on its
-replica until ``StreamEnded``, and the idle clock restarts. A refusal is answered ``Refused``, in
-the serving layer's own words, so the worker answers byte for byte what one process would.
+(``ReplicaPool.keyed``: this process's tokenizer lanes, 0.19, D31); ``ModelManager.admitted``
+chooses the replica and takes a slot; the worker is answered ``Admitted`` (the replica, and a
+ticket) and sends the request itself, then releases the ticket with the send's outcome, which
+settles what the single process settles after its own send: a stream keeps its slot in a fair room,
+counts on its replica until ``StreamEnded``, and the idle clock restarts. A refusal is answered
+``Refused``, in the coordinator's own words, so the worker answers byte for byte what one process
+would.
 
 With ``resend_unsent`` (agent processes) a replica lost before the request could be sent is
-admitted again, until the request's wait is over, exactly as ``WorkerPool.forward`` resends; a
+admitted again, until the request's wait is over, exactly as ``ReplicaPool.forward`` resends; a
 send that never reached the engine is resent by the worker, which asks again.
 
 Holds: ``Ticket`` (one admitted request) and ``AdmissionBroker``.
@@ -50,7 +51,7 @@ from omnia_infer.router.saturation import Saturated
 if TYPE_CHECKING:
     from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.replicas.pool import Admission
-    from omnia_infer.coordinator.replicas.replica import Worker
+    from omnia_infer.coordinator.replicas.replica import Replica
 
 _LOG = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ class AdmissionBroker:
         #: Tickets admitted, not yet released: (worker, number) -> ticket.
         self._tickets: dict[tuple[str, int], Ticket] = {}
         #: Streams released as streaming, not yet ended: (worker, number) -> their replica.
-        self._streams: dict[tuple[str, int], "Worker"] = {}
+        self._streams: dict[tuple[str, int], "Replica"] = {}
 
     def held(self) -> int:
         """Tickets held and streams relayed, over every worker."""
@@ -160,12 +161,12 @@ class AdmissionBroker:
         ticket = Ticket(number, worker_id, admission.key, release, task)
         self._tickets[(worker_id, number)] = ticket
         self._calls.pop((worker_id, admit.call), None)
-        worker = admission.worker
-        worker.touch()
-        base_url, proxied = worker.address()
+        replica = admission.replica
+        replica.touch()
+        base_url, proxied = replica.address()
         granted.set_result(Admitted(
             admit.call, number, admission.key, base_url, proxied,
-            worker.route_headers() if proxied else {}, admission.predicted,
+            replica.route_headers() if proxied else {}, admission.predicted,
             admission.resend_unsent, waited))
         try:
             outcome = await release
@@ -181,17 +182,17 @@ class AdmissionBroker:
         """What one process does once its send is over: a stream keeps its slot (a fair room)
         and counts on its replica; a reply restarts the idle clock; a node's proxy is counted
         reached, or not."""
-        worker = admission.worker
+        replica = admission.replica
         if outcome is Outcome.STREAMING:
             if admission.slot is not None:
                 admission.slot.keep()
-            worker.streams += 1
-            self._streams[(worker_id, number)] = worker
+            replica.streams += 1
+            self._streams[(worker_id, number)] = replica
             self._numbers.add(number)
         if outcome in (Outcome.DONE, Outcome.STREAMING):
-            worker.touch()
-        if worker.address()[1] and outcome is not Outcome.FAILED:
-            worker.answered(reached=outcome is not Outcome.UNREACHABLE)
+            replica.touch()
+        if replica.address()[1] and outcome is not Outcome.FAILED:
+            replica.answered(reached=outcome is not Outcome.UNREACHABLE)
 
     # --- the worker's one-way messages ---------------------------------------------------------
     def release(self, worker_id: str, ticket: int, outcome: Outcome) -> None:
@@ -203,10 +204,10 @@ class AdmissionBroker:
     def stream_ended(self, worker_id: str, ticket: int) -> None:
         """``ticket``'s streamed reply has ended: its replica is told (a fair room hands its slot
         on). Once; an unknown ticket is ignored."""
-        worker = self._streams.pop((worker_id, ticket), None)
-        if worker is not None:
+        replica = self._streams.pop((worker_id, ticket), None)
+        if replica is not None:
             self._numbers.discard(ticket)
-            worker.finish_stream()
+            replica.finish_stream()
             return
         held = self._tickets.get((worker_id, ticket))
         if held is not None:  # released, not yet settled: settled as ended
@@ -261,7 +262,7 @@ class AdmissionBroker:
 
     @staticmethod
     def _refused(admit: Admit, hold: asyncio.Task) -> Refused:
-        """The serving layer's "not now" that ended ``hold``, as the worker is told it."""
+        """The coordinator's "not now" that ended ``hold``, as the worker is told it."""
         if hold.cancelled():
             return Refused(admit.call, RefusalReason.UNAVAILABLE, "the request was withdrawn")
         exc: Optional[BaseException] = hold.exception()

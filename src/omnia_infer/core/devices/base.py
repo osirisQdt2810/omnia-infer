@@ -227,7 +227,7 @@ class DeviceProbe(abc.ABC):
         we are on until it cannot take the load, then fall back to an idle one — the highest
         index, leaving low indices (often the display GPU) for people. ``computes`` False is a
         model that runs on the CPU and only takes a place: any device, free or not. (The
-        gateway's own placement — how many GPUs it holds, making room — is the serving layer's
+        gateway's own placement — how many GPUs it holds, making room — is the coordinator's
         ``Placement``.)
 
         A model that computes considers only the devices :meth:`Device.eligibility` allows,

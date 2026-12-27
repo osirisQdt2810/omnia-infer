@@ -43,7 +43,7 @@ class ModelSpec:
     kind: str
     engine: str
     #: 0.5's own fixed listen port — no longer read by anything that starts a worker (0.6's
-    #: own WorkerPool always picks its own free loopback port); kept only so an old config
+    #: own ReplicaPool always picks its own free loopback port); kept only so an old config
     #: naming one is not a config error, and defaults to 0 (unset) for one that never did.
     port: int = 0
     #: Device memory the model needs, so a device without the room is never chosen.
@@ -88,7 +88,7 @@ class SectionReader:
                               "log file")
         if raw["kind"] not in KINDS:
             raise ConfigError(f"{where}: kind must be one of {KINDS}, not {raw['kind']!r}")
-        # 0.6 never reads this back (WorkerPool always picks its own free port): checked only
+        # 0.6 never reads this back (ReplicaPool always picks its own free port): checked only
         # when an old config still names one, so a real typo there is still caught.
         if "port" in raw:
             self._check_whole(raw["port"], where, "port", 1, 65535)

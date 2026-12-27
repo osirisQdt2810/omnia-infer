@@ -1,4 +1,4 @@
-"""``RemoteRun``: one run of a replica on an agent process, as the coordinator's ``Worker`` holds
+"""``RemoteRun``: one run of a replica on an agent process, as the coordinator's ``Replica`` holds
 it: a process-tree-like handle (``ReplicaRun``) driven by the agent's events, in stream order."""
 
 from __future__ import annotations

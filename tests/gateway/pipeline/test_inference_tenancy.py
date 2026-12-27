@@ -23,7 +23,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.quota.ledger import QuotaLedger
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
 from omnia_infer.core.failures import QueueFullFailure
 from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
@@ -78,10 +78,10 @@ async def engine(tmp_path):
     await process.wait()
 
 
-def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, WorkerPool]:
+def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, ReplicaPool]:
     registry = MetricRegistry()
     manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
-    pool = WorkerPool("fake", 0, launch_factory=lambda port, device, offload: None,
+    pool = ReplicaPool("fake", 0, launch_factory=lambda port, device, offload: None,
                       max_concurrency=2, fair_queues=tenancy)
     worker, _queue = pool._new_replica()
     serves(worker, port)

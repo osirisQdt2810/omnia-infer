@@ -10,7 +10,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.placement.placement import EngineBusy
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.refusals import DevicesInUse, LoadTimeout, QueueFull
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.errors import BadRequest
@@ -26,7 +26,7 @@ from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, UpstreamCall
 from tests.coordinator.models.test_installed import QWEN, _installed
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeRuns, fake_probe, gpu, until
 
 CHAT = "/v1/chat/completions"
 QWEN_BODY = b'{"model": "qwen3-1.7b-q4_k_m"}'
@@ -74,7 +74,7 @@ class TestTheModeHeader:
 class TestACall:
     async def test_the_first_request_loads_the_model_in_the_policys_mode(self, tmp_path,
                                                                         monkeypatch):
-        fakes = FakeWorkers(monkeypatch)
+        fakes = FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
         response = (await _service(manager, installed).call(
             "text", UpstreamCall("POST", CHAT, QWEN_BODY))).response
@@ -82,7 +82,7 @@ class TestACall:
         assert fakes.launched == [(QWEN, "nvidia:0", 0.0)]
 
     async def test_the_header_routes_it_to_that_mode(self, tmp_path, monkeypatch):
-        FakeWorkers(monkeypatch)
+        FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
         response = (await _service(manager, installed).call(
             "text", UpstreamCall("POST", CHAT, QWEN_BODY, {"x-omnia-mode": "cpu"}))).response
@@ -90,7 +90,7 @@ class TestACall:
         assert manager.loaded_modes(QWEN) == ("cpu",)
 
     async def test_a_model_not_installed_is_404_and_nothing_loads(self, tmp_path, monkeypatch):
-        fakes = FakeWorkers(monkeypatch)
+        fakes = FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path, weights=())
         with pytest.raises(ModelNotInstalled) as refused:
             await _service(manager, installed).call(
@@ -99,7 +99,7 @@ class TestACall:
         assert fakes.launched == []
 
     async def test_wait_times_out_with_model_not_ready(self, tmp_path, monkeypatch):
-        fakes = FakeWorkers(monkeypatch)
+        fakes = FakeRuns(monkeypatch)
         fakes.hold(fakes.ready, QWEN)
         installed, manager, _factory = _installed(tmp_path)
         manager.load_wait_seconds = 0.05
@@ -111,7 +111,7 @@ class TestACall:
         fakes.ready[QWEN].set()
 
     async def test_a_full_waiting_room_is_queue_full(self, tmp_path, monkeypatch):
-        fakes = FakeWorkers(monkeypatch)
+        fakes = FakeRuns(monkeypatch)
         fakes.hold(fakes.ready, QWEN)
         installed, manager, _factory = _installed(tmp_path)
         service = _service(manager, installed)
@@ -148,7 +148,7 @@ class TestTheGpuRefusals:
             started.append(launch)
             return launch
 
-        service = _one_gpu_model(manager, WorkerPool("qwen", 15000,
+        service = _one_gpu_model(manager, ReplicaPool("qwen", 15000,
                                                      launch_factory=launch_factory))
         with pytest.raises(GpuUnavailable) as raised:
             await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
@@ -160,7 +160,7 @@ class TestTheGpuRefusals:
         """No GPU has the room and nothing of this server's own could make it: ``engine_busy``
         (503, Retry-After), never an uncaught ``EngineBusy``."""
         manager = local_manager({"nvidia": fake_probe([gpu(0, used=20000, busy=True)])})
-        service = _one_gpu_model(manager, WorkerPool(
+        service = _one_gpu_model(manager, ReplicaPool(
             "qwen", 15000, launch_factory=lambda port, device, offload: None))
         with pytest.raises(EngineBusyFailure) as raised:
             await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
@@ -171,7 +171,7 @@ class TestTheGpuRefusals:
         """``[devices] exclusive``: no fallback to a shared card, and nothing is started."""
         manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
         started = []
-        service = _one_gpu_model(manager, WorkerPool(
+        service = _one_gpu_model(manager, ReplicaPool(
             "qwen", 15000,
             launch_factory=lambda port, device, offload: started.append(device)))
         with pytest.raises(GpuUnavailable, match="every GPU is in use by another user") as raised:
@@ -212,7 +212,7 @@ async def test_turned_off_a_shared_card_is_used_as_before(tmp_path):
         raise Placed
 
     ref = ModelRef("qwen", Mode.GPU)
-    manager.register(ref, "text", WorkerPool("qwen", 15000,
+    manager.register(ref, "text", ReplicaPool("qwen", 15000,
                                              launch_factory=launch_factory), "nvidia", "vllm")
     with pytest.raises(Placed):
         await manager.forward(ref, "POST", CHAT, b"{}", {})
@@ -224,7 +224,7 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
     and never refused per request."""
     from omnia_infer.coordinator.replicas.request_queue import RequestQueue
 
-    class RunningWorker:
+    class RunningReplica:
         running = True
         starting = False
         retiring = False
@@ -240,14 +240,14 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
             return "answered"
 
     manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
-    pool = WorkerPool("qwen", 15000,
+    pool = ReplicaPool("qwen", 15000,
                       launch_factory=lambda port, device, offload: None)
-    pool._workers.append(RunningWorker())
+    pool._replicas.append(RunningReplica())
     pool._queues.append(RequestQueue(max_concurrency=1))
     ref = ModelRef("qwen", Mode.GPU)
     manager.register(ref, "text", pool, "nvidia", "vllm")
 
-    response, _worker = await manager.forward(ref, "POST", CHAT, b"{}", {})
+    response, _replica = await manager.forward(ref, "POST", CHAT, b"{}", {})
 
     assert response == "answered"
 

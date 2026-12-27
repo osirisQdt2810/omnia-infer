@@ -74,13 +74,13 @@ def _free_port() -> int:
 
 
 def _pool(model: str, replicas: int, concurrency: int, tenants: int = 0):
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
     from omnia_infer.core.home.tables import RoutingSettings
 
     kwargs = {"fair_queues": True} if tenants else {}
     if replicas > 1:
         kwargs["routing"] = RoutingSettings()
-    return WorkerPool(model, 0, launch_factory=lambda port, device, offload: None,
+    return ReplicaPool(model, 0, launch_factory=lambda port, device, offload: None,
                       max_replicas=replicas, max_concurrency=concurrency, **kwargs)
 
 
@@ -101,7 +101,7 @@ async def run(args: argparse.Namespace) -> dict:
     from omnia_infer.bootstrap.listener import SideListener
     from omnia_infer.client.schemas.values import Mode, ModelRef
     from omnia_infer.coordinator.metrics import ServingMetrics
-    from omnia_infer.coordinator.replicas.replica import Worker
+    from omnia_infer.coordinator.replicas.replica import Replica
     from omnia_infer.coordinator.replicas.request_queue import RequestQueue
     from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
     from omnia_infer.core.telemetry import MetricRegistry
@@ -132,12 +132,12 @@ async def run(args: argparse.Namespace) -> dict:
         pool = _pool(model, args.replicas, args.concurrency, args.tenants)
         for port in ports:
             if args.tenants:  # the pool wires its own replica: a stream frees its slot
-                worker, _queue = pool._new_replica()
+                replica, _queue = pool._new_replica()
             else:
-                worker = Worker(model, lambda port, device, offload: None)
-                pool._workers.append(worker)
+                replica = Replica(model, lambda port, device, offload: None)
+                pool._replicas.append(replica)
                 pool._queues.append(RequestQueue(max_concurrency=args.concurrency))
-            serves(worker, port)
+            serves(replica, port)
         ref = ModelRef(model, Mode.CPU)
         manager.register(ref, "text", pool, "cpu", "fake-engine")
         if args.kv:
@@ -238,10 +238,10 @@ def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
     from omnia_infer.core.devices import Device
     from omnia_infer.router.prompts.engine import EngineTokenizer
 
-    for index, (worker, port) in enumerate(zip(pool.workers, kv_ports, strict=True)):
-        worker.launch_spec = WorkerLaunch(("fake-engine",), kv_events=EngineKvEvents(
+    for index, (replica, port) in enumerate(zip(pool.replicas, kv_ports, strict=True)):
+        replica.launch_spec = WorkerLaunch(("fake-engine",), kv_events=EngineKvEvents(
             f"tcp://127.0.0.1:{port}", "vllm", "", "/tokenize"))
-        worker._device = Device(backend="cpu", index=index, name="cpu", memory_total_mib=0)
+        replica._device = Device(backend="cpu", index=index, name="cpu", memory_total_mib=0)
     asked = EngineTokenizer._ask
 
     async def timed(self, *args):

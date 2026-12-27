@@ -58,7 +58,7 @@ from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.telemetry import MetricRegistry
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.replicas.replica import Worker
+    from omnia_infer.coordinator.replicas.replica import Replica
     from omnia_infer.core.contracts.agent.node import NodeAgent
     from omnia_infer.core.devices import Device, Eligibility
 
@@ -91,7 +91,7 @@ class SliceDevices(Protocol):
 
 class Occupant(Protocol):
     """A resident's replica, as placement sees it: a ``ReplicaView`` of an agent's report (a
-    ``Worker`` or a test's fake does as well)."""
+    ``Replica`` or a test's fake does as well)."""
 
     @property
     def device(self) -> Optional["Device"]: ...
@@ -109,7 +109,7 @@ class Resident:
     """One running replica on this placement's devices (the one being placed excluded)."""
 
     name: str
-    worker: Occupant
+    replica: Occupant
     #: What it holds of its device: its need, less the share it offloads.
     required_mib: int
     pool: Drainable
@@ -133,10 +133,10 @@ class Seat:
         self.offload = offload
         self._release = release
 
-    async def take(self, worker: "Worker") -> None:
-        """Start ``worker`` here, through the seat's agent. Once its process has started, the turn
+    async def take(self, replica: "Replica") -> None:
+        """Start ``replica`` here, through the seat's agent. Once its process has started, the turn
         is released."""
-        await self.agent.load(LoadOrder(worker.replica_id, self.device, self.offload),
+        await self.agent.load(LoadOrder(replica.replica_id, self.device, self.offload),
                               launched=self.release)
 
     def release(self) -> None:
@@ -191,8 +191,8 @@ class Placement:
         began = time.perf_counter()
         if not computes:
             # ponytail: CPU memory unbounded -- add [serving] max_loaded_cpu when a user hits it
-            held = [r.worker.device.id for r in residents()
-                    if r.worker.running and r.worker.device is not None]
+            held = [r.replica.device.id for r in residents()
+                    if r.replica.running and r.replica.device is not None]
             devices = {d.id: d for d in self._devices(accepts)}
             # Any device will do, someone else's busy one included: the one held first, else
             # the highest index.
@@ -229,8 +229,8 @@ class Placement:
             eligible = [d for d in devices if self.devices.eligibility(d).eligible]
             if devices and not eligible:
                 raise DevicesInUse.everywhere()
-            held_ids = {r.worker.device.id for r in residents()
-                        if r.worker.running and r.worker.device is not None}
+            held_ids = {r.replica.device.id for r in residents()
+                        if r.replica.running and r.replica.device is not None}
             if len(held_ids) >= self.max_gpus:
                 raise EngineBusy(f"this server already holds {len(held_ids)} of the "
                                  f"{self.max_gpus} GPU(s) it may use")
@@ -263,11 +263,11 @@ class Placement:
                 changed = self._changed
                 devices = self._devices(accepts)
                 running = [r for r in residents()
-                           if r.worker.running and r.worker.device is not None]
+                           if r.replica.running and r.replica.device is not None]
                 eligible = [d for d in devices if self.devices.eligibility(d).eligible]
                 if devices and not eligible:
                     raise DevicesInUse.everywhere()
-                held_ids = list(dict.fromkeys(r.worker.device.id for r in running))
+                held_ids = list(dict.fromkeys(r.replica.device.id for r in running))
                 held = [d for d in eligible if d.id in held_ids]
                 room = {d.id: self._room(d, running) for d in eligible}
                 fits = [d for d in held if room[d.id] >= need]
@@ -295,8 +295,8 @@ class Placement:
                 idle = self._evictions(need, held, running, room, idle_only=True)
                 if idle:
                     for resident in idle:
-                        emptied.add(resident.worker.device.id)
-                        await resident.worker.unload("making room for another model")
+                        emptied.add(resident.replica.device.id)
+                        await resident.replica.unload("making room for another model")
                     continue
                 if offloadable:
                     seats = held + ([d for d in fresh if d.is_free]
@@ -316,7 +316,7 @@ class Placement:
                     told = True
                     names = ", ".join(repr(r.name) for r in victims)
                     _LOG.info("waiting for %s to finish, to take its place on %s", names,
-                              victims[0].worker.device.id)
+                              victims[0].replica.device.id)
                 await changed.wait()
         finally:
             for resident in draining:
@@ -332,7 +332,7 @@ class Placement:
         try:
             for resident in residents:
                 if resident.idle:
-                    await resident.worker.unload("making room for another model")
+                    await resident.replica.unload("making room for another model")
         finally:
             for resident in residents:
                 resident.pool.undrain()
@@ -344,9 +344,9 @@ class Placement:
         best: list[Resident] = []
         best_idle = -1.0
         for device_id in held_ids:
-            here = [r for r in running if r.worker.device.id == device_id]
+            here = [r for r in running if r.replica.device.id == device_id]
             if here and all(r.idle for r in here):
-                idle_for = min(r.worker.idle_seconds() for r in here)
+                idle_for = min(r.replica.idle_seconds() for r in here)
                 if idle_for > best_idle:
                     best, best_idle = here, idle_for
         return best
@@ -362,7 +362,7 @@ class Placement:
         have not declared, whichever is less; anything where the memory is not known."""
         if not device.memory_known:
             return sys.maxsize
-        declared = sum(r.required_mib for r in running if r.worker.device.id == device.id)
+        declared = sum(r.required_mib for r in running if r.replica.device.id == device.id)
         return min(device.free_mib, device.memory_total_mib - declared)
 
     @staticmethod
@@ -372,8 +372,8 @@ class Placement:
         ``need`` there (only idle ones with ``idle_only``); None when no device has such."""
         best: Optional[list[Resident]] = None
         for device in held:
-            here = sorted((r for r in running if r.worker.device.id == device.id),
-                          key=lambda r: -r.worker.idle_seconds())
+            here = sorted((r for r in running if r.replica.device.id == device.id),
+                          key=lambda r: -r.replica.idle_seconds())
             chosen, freed = [], 0
             for resident in here:
                 if idle_only and not resident.idle:

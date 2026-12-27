@@ -20,7 +20,7 @@ from tests.helpers import fake_probe, gpu
 AGENT = FakeAgent({})
 
 
-class FakeWorker:
+class FakeReplica:
     def __init__(self, device, *, idle_for=0.0, on_unload=None):
         self.device = device
         self.running = True
@@ -62,12 +62,12 @@ class Card:
         self.residents: list[Resident] = []
 
     def device(self):
-        used = self.base_used + sum(r.required_mib for r in self.residents if r.worker.running)
+        used = self.base_used + sum(r.required_mib for r in self.residents if r.replica.running)
         return gpu(self.index, used=used, total=self.total)
 
     def resident(self, name, mib, *, busy=0, idle_for=0.0):
-        worker = FakeWorker(gpu(self.index, total=self.total), idle_for=idle_for)
-        resident = Resident(name, worker, mib, FakePool(busy))
+        replica = FakeReplica(gpu(self.index, total=self.total), idle_for=idle_for)
+        resident = Resident(name, replica, mib, FakePool(busy))
         self.residents.append(resident)
         return resident
 
@@ -138,8 +138,8 @@ class TestTheGpuCap:
         seat = await _place(Placement(CardProbe(card, Card(1)), AGENT, max_gpus=1), 8000,
                             _everyone(card))
         assert seat.device.id == "nvidia:0"
-        assert old.worker.unloaded_with == "making room for another model"
-        assert recent.worker.running
+        assert old.replica.unloaded_with == "making room for another model"
+        assert recent.replica.running
 
     async def test_with_two_gpus_a_second_is_taken_and_nothing_is_unloaded(self):
         card = Card(0)
@@ -148,14 +148,14 @@ class TestTheGpuCap:
         seat = await _place(Placement(CardProbe(card, Card(1)), AGENT, max_gpus=2), 8000,
                             _everyone(card))
         assert seat.device.id == "nvidia:1"
-        assert a.worker.running and b.worker.running
+        assert a.replica.running and b.replica.running
 
     async def test_a_busy_model_is_never_unloaded_for_room(self):
         card = Card(0)
         busy = card.resident("busy", 10000, busy=1, idle_for=900)
         idle = card.resident("idle", 10000, idle_for=1)
         await _place(Placement(CardProbe(card), AGENT), 8000, _everyone(card))
-        assert busy.worker.running and not idle.worker.running
+        assert busy.replica.running and not idle.replica.running
 
 
 class TestOffload:
@@ -200,7 +200,7 @@ class TestOffload:
         idle = card.resident("a", 2000)
         placement = Placement(CardProbe(card), AGENT, host_ram_free=lambda _d: 64000)
         seat = await _place(placement, 9000, _everyone(card), offloadable=True)
-        assert seat.offload == 0.0 and not idle.worker.running
+        assert seat.offload == 0.0 and not idle.replica.running
 
 
 class TestWaiting:
@@ -210,11 +210,11 @@ class TestWaiting:
         placement = Placement(CardProbe(card, Card(1)), AGENT, max_gpus=1)
         task = asyncio.create_task(_place(placement, 8000, _everyone(card)))
         await asyncio.sleep(0.05)
-        assert not task.done() and busy.worker.running and busy.pool.draining
+        assert not task.done() and busy.replica.running and busy.pool.draining
         busy.pool.requests = 0
         placement.notify()
         seat = await asyncio.wait_for(task, 1)
-        assert seat.device.id == "nvidia:0" and not busy.worker.running
+        assert seat.device.id == "nvidia:0" and not busy.replica.running
         assert not busy.pool.draining
 
     async def test_nothing_of_its_own_to_make_room_is_engine_busy_at_once(self):
@@ -245,7 +245,7 @@ class TestExclusive:
         placement = Placement(CardProbe(card, Card(1), foreign={0}), AGENT, max_gpus=1)
         with pytest.raises(DevicesInUse, match="nvidia:0 is now in use by another user"):
             await _place(placement, 8000, _everyone(card))
-        assert idle.worker.running
+        assert idle.replica.running
 
     async def test_turned_off_a_shared_gpu_is_used_as_before(self):
         probe = CardProbe(Card(0), foreign={0})
@@ -372,7 +372,7 @@ class TestASpareReplica:
         placement = Placement(CardProbe(own, other), AGENT, max_gpus=3)
         with pytest.raises(EngineBusy, match="no free GPU"):
             await self._spare(placement, 10000, _everyone(own, other))
-        assert idle.worker.running and busy.worker.running and not busy.pool.draining
+        assert idle.replica.running and busy.replica.running and not busy.pool.draining
 
     async def test_it_skips_a_card_another_user_computes_on(self):
         card = Card(0)
@@ -402,13 +402,13 @@ class Mac(Card):
     def device(self):
         from omnia_infer.core.devices import Device
 
-        used = self.base_used + sum(r.required_mib for r in self.residents if r.worker.running)
+        used = self.base_used + sum(r.required_mib for r in self.residents if r.replica.running)
         return Device(backend="apple", index=0, name="Apple M4", memory_total_mib=self.total,
                       memory_used_mib=used, exclusive=True)
 
     def resident(self, name, mib, *, busy=0, idle_for=0.0):
         resident = super().resident(name, mib, busy=busy, idle_for=idle_for)
-        resident.worker.device = self.device()
+        resident.replica.device = self.device()
         return resident
 
 
@@ -429,7 +429,7 @@ class TestMacMemoryInUse:
         seat = await _place(Placement(MacProbe(mac), AGENT), 2200, _everyone(mac))
 
         assert seat.device.id == "apple:0"
-        assert text.worker.unloaded_with == "making room for another model"
+        assert text.replica.unloaded_with == "making room for another model"
 
     async def test_it_fits_beside_a_resident_when_the_machine_has_room(self):
         mac = Mac(0, total=16384, base_used=5000)
@@ -437,7 +437,7 @@ class TestMacMemoryInUse:
 
         await _place(Placement(MacProbe(mac), AGENT), 2200, _everyone(mac))
 
-        assert text.worker.running
+        assert text.replica.running
 
     async def test_a_busy_model_is_waited_for_never_interrupted(self):
         mac = Mac(0, total=16384, base_used=10000)
@@ -446,7 +446,7 @@ class TestMacMemoryInUse:
         task = asyncio.create_task(Placement(MacProbe(mac), AGENT).place(2200, _everyone(mac)))
 
         await asyncio.sleep(0.05)
-        assert text.pool.draining and text.worker.running
+        assert text.pool.draining and text.replica.running
         await _still_waiting(task)
 
     async def test_a_model_bigger_than_what_the_machine_can_free_is_refused(self):

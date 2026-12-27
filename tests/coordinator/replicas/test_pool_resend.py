@@ -1,4 +1,4 @@
-"""``WorkerPool(resend_unsent=True)`` (agent processes): a request that never reached an engine
+"""``ReplicaPool(resend_unsent=True)`` (agent processes): a request that never reached an engine
 is sent again until ``load_wait_seconds``: its start lost with its agent, its replica ended
 while it waited for a slot, or its connection refused. Never once sending began; and without
 the flag, 0.12's behaviour."""
@@ -10,12 +10,12 @@ import asyncio
 import httpx
 import pytest
 
-from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.replica import Worker
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
+from omnia_infer.coordinator.replicas.replica import Replica
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.node import AgentLost, NotForwarded
 from tests.fakes.runs import SeatByHand
-from tests.helpers import FakeWorkers, gpu, until
+from tests.helpers import FakeRuns, gpu, until
 
 
 class Place:
@@ -33,30 +33,30 @@ class Place:
 
 
 def _pool(tmp_path, resend=True, **kwargs):
-    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+    pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       resend_unsent=resend, **kwargs)
     pool.resend_pause_seconds = 0.01
     return pool
 
 
 def _refusing_once(monkeypatch, error):
-    fake_send = Worker.send
+    fake_send = Replica.send
     calls = []
 
-    async def send(worker, method, path, body, headers):
+    async def send(replica, method, path, body, headers):
         calls.append(1)
         if len(calls) == 1:
             raise error
-        return await fake_send(worker, method, path, body, headers)
+        return await fake_send(replica, method, path, body, headers)
 
-    monkeypatch.setattr(Worker, "send", send)
+    monkeypatch.setattr(Replica, "send", send)
     return calls
 
 
 async def test_a_start_lost_with_its_agent_is_sent_again(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     place = Place(AgentLost("nvidia-0 exited"))
-    response, _worker = await _pool(tmp_path).forward(place, "POST", "/x", b"", {})
+    response, _replica = await _pool(tmp_path).forward(place, "POST", "/x", b"", {})
     assert response == "m on nvidia:0" and place.calls == 2
 
 
@@ -64,21 +64,21 @@ async def test_a_start_lost_with_its_agent_is_sent_again(tmp_path, monkeypatch):
                                    httpx.ConnectTimeout("no answer"),
                                    NotForwarded("its node did not forward it")])
 async def test_a_refused_connection_is_sent_again(tmp_path, monkeypatch, error):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     calls = _refusing_once(monkeypatch, error)
-    response, _worker = await _pool(tmp_path).forward(Place(), "POST", "/x", b"", {})
+    response, _replica = await _pool(tmp_path).forward(Place(), "POST", "/x", b"", {})
     assert response == "m on nvidia:0" and len(calls) == 2
 
 
 async def test_a_replica_that_ended_while_a_request_waited_for_its_slot(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     fakes.hold(fakes.reply, "m")
     pool, place = _pool(tmp_path, max_concurrency=1), Place()
     first = asyncio.ensure_future(pool.forward(place, "POST", "/x", b"", {}))
     await until(lambda: pool.in_flight() == 1)
     second = asyncio.ensure_future(pool.forward(place, "POST", "/x", b"", {}))
     await until(lambda: pool.waiting() == 1)
-    pool.workers[0]._run.code = -1  # its agent was lost
+    pool.replicas[0]._run.code = -1  # its agent was lost
     fakes.reply["m"].set()
     assert (await first)[0] == "m on nvidia:0", "it had started: it finishes"
     assert (await asyncio.wait_for(second, 2.0))[0] == "m on nvidia:0"
@@ -86,7 +86,7 @@ async def test_a_replica_that_ended_while_a_request_waited_for_its_slot(tmp_path
 
 
 async def test_a_failure_after_sending_began_is_never_sent_again(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     calls = _refusing_once(monkeypatch, httpx.ReadError("reset mid-reply"))
     with pytest.raises(httpx.ReadError):
         await _pool(tmp_path).forward(Place(), "POST", "/x", b"", {})
@@ -94,7 +94,7 @@ async def test_a_failure_after_sending_began_is_never_sent_again(tmp_path, monke
 
 
 async def test_past_the_load_wait_it_is_model_not_ready(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _pool(tmp_path)
     pool.load_wait_seconds = 0.2
     place = Place(*[AgentLost("gone")] * 1000)
@@ -104,7 +104,7 @@ async def test_past_the_load_wait_it_is_model_not_ready(tmp_path, monkeypatch):
 
 
 async def test_without_the_flag_nothing_is_sent_again(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     with pytest.raises(AgentLost):
         await _pool(tmp_path, resend=False).forward(Place(AgentLost("gone")), "POST", "/x",
                                                     b"", {})

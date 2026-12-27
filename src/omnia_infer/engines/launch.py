@@ -7,7 +7,7 @@
 What it answers, a :class:`~omnia_infer.core.contracts.engine.launch.WorkerLaunch`, may go to
 another machine; these two stay on this one. A hand-config ``[[models]]`` entry is read as
 :class:`~omnia_infer.core.home.ModelSpec` (§2.9); an installed catalog model becomes a
-``ServedModel`` in the coordinator's ``WorkerPoolFactory`` the first time a request names it. It
+``ServedModel`` in the coordinator's ``ReplicaPoolFactory`` the first time a request names it. It
 carries no engine name (D6): which engine runs it is the catalog's ``BackendResolver``'s decision.
 """
 

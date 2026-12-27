@@ -1,7 +1,7 @@
 """``ReplicaSender``: a gateway worker process sends each admitted request to its replica itself
 (D3): straight to the engine's loopback port, or through the node agent's proxy for a run on
 another machine, with the grant's headers. What reaches the engine, and how a reply is read, is
-what ``Worker.send`` does in one process: the same headers dropped (``ForwardedRequest``), the
+what ``Replica.send`` does in one process: the same headers dropped (``ForwardedRequest``), the
 model rewritten, a streamed reply passed on as it comes, any other read whole.
 
 A request that never reached the engine (a connection refused, or a proxy's unsent marker) is

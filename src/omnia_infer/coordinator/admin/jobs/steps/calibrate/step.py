@@ -209,7 +209,7 @@ class CalibrateStep(JobStep):
                  "max_tokens": self.max_tokens, "stream": True, "ignore_eos": True,
                  "temperature": 0}
         began = time.perf_counter()
-        response, worker = await manager.forward(ref, "POST", "/v1/chat/completions",
+        response, replica = await manager.forward(ref, "POST", "/v1/chat/completions",
                                                  json.dumps(timed).encode("utf-8"),
                                                  dict(headers))
         streamed = "text/event-stream" in response.headers.get("content-type", "")
@@ -219,6 +219,6 @@ class CalibrateStep(JobStep):
         finally:
             await response.aclose()
             if streamed:
-                worker.finish_stream()
+                replica.finish_stream()
         device_id, _offload = manager.seat_of(ref)
         return timing, device_id

@@ -8,17 +8,17 @@ import asyncio
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.model_manager import ModelManager, Occupancy
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.telemetry import MetricRegistry
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeRuns, fake_probe, gpu, until
 
 CPU = ModelRef("qwen", Mode.CPU)
 GPU = ModelRef("qwen", Mode.GPU)
 
 
-def _pool(model_id: str, required_mib: int = 0, logs=None) -> WorkerPool:
-    return WorkerPool(model_id, required_mib,
+def _pool(model_id: str, required_mib: int = 0, logs=None) -> ReplicaPool:
+    return ReplicaPool(model_id, required_mib,
                       launch_factory=lambda port, device, offload: None)
 
 
@@ -53,7 +53,7 @@ def test_unregister_all_takes_every_mode_of_a_model_only():
 
 
 async def test_loaded_modes_and_seat_follow_what_runs(monkeypatch, tmp_path):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     manager = _manager()
     manager.register(CPU, "text", _pool("qwen", logs=tmp_path), "cpu", "llamacpp")
     manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
@@ -71,7 +71,7 @@ async def test_loaded_modes_and_seat_follow_what_runs(monkeypatch, tmp_path):
 
 
 async def test_stop_all_on_one_device_kind_leaves_the_other(monkeypatch, tmp_path):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     manager = _manager()
     manager.register(CPU, "text", _pool("qwen", logs=tmp_path), "cpu", "llamacpp")
     manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
@@ -83,7 +83,7 @@ async def test_stop_all_on_one_device_kind_leaves_the_other(monkeypatch, tmp_pat
 
 
 async def test_occupancy_counts_each_pools_load(monkeypatch, tmp_path):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     fakes.hold(fakes.reply, "qwen")
     manager = _manager()
     manager.register(CPU, "text", _pool("qwen", logs=tmp_path), "cpu", "llamacpp")
@@ -100,7 +100,7 @@ async def test_occupancy_counts_each_pools_load(monkeypatch, tmp_path):
 
 
 async def test_its_placements_and_pools_record_into_its_metrics(monkeypatch, tmp_path):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     registry = MetricRegistry()
     metrics = ServingMetrics(registry)
     manager = local_manager({"nvidia": fake_probe([gpu(0)])}, metrics=metrics)
@@ -125,13 +125,13 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
         handed[pool.model_id] = spare
         return "ok", None
 
-    monkeypatch.setattr(WorkerPool, "forward", forward)
+    monkeypatch.setattr(ReplicaPool, "forward", forward)
     manager = _manager()
-    pools = {"cpu2": (WorkerPool("cpu2", 0, launch_factory=lambda *a: None,
+    pools = {"cpu2": (ReplicaPool("cpu2", 0, launch_factory=lambda *a: None,
                                  max_replicas=2), CPU, "cpu"),
-             "gpu1": (WorkerPool("gpu1", 0, launch_factory=lambda *a: None), GPU,
+             "gpu1": (ReplicaPool("gpu1", 0, launch_factory=lambda *a: None), GPU,
                       "nvidia"),
-             "gpu2": (WorkerPool("gpu2", 0, launch_factory=lambda *a: None,
+             "gpu2": (ReplicaPool("gpu2", 0, launch_factory=lambda *a: None,
                                  max_replicas=2), GPU, "nvidia")}
     for model_id, (pool, ref, probe) in pools.items():
         manager.register(ModelRef(model_id, ref.mode), "text", pool, probe, "vllm")
@@ -140,7 +140,7 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
 
 
 async def test_status_rows_list_each_replica(monkeypatch, tmp_path):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     manager = _manager()
     manager.register(GPU, "text", _pool("qwen", 2000, tmp_path), "nvidia", "llamacpp")
     [row] = manager.status()

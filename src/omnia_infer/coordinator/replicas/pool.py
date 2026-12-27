@@ -1,12 +1,12 @@
-"""``WorkerPool``: 1..N replicas of one model in one mode; dispatches to one of them.
+"""``ReplicaPool``: 1..N replicas of one model in one mode; dispatches to one of them.
 
 A replica starts when a request needs it, on the seat ``Placement`` finds; every request
 arriving while it starts waits for that one start. A request goes to the replica its
 ``RouteChooser`` chooses over the pool's route-table row (D20, read through
-:attr:`WorkerPool.route_source`), with the gateway's own counts (D11: in flight, waiting,
+:attr:`ReplicaPool.route_source`), with the gateway's own counts (D11: in flight, waiting,
 streams): the least loaded with no profile, else its filters, scorers and picker (§6.2), which
 may refuse a saturated pool. Scale-out (``max_replicas`` above 1): once even the least-loaded
-replica has stayed full for :attr:`WorkerPool.scale_out_after_seconds`, another starts in the
+replica has stayed full for :attr:`ReplicaPool.scale_out_after_seconds`, another starts in the
 background on the seat ``spare()`` finds (never by unloading anything).
 
 While placement hands its device to a waiting load the pool DRAINS: what is in flight finishes,
@@ -14,24 +14,24 @@ a new request waits at the door, and once the replica is unloaded the door opens
 request starts it again; a spare still waiting for its seat is given up.
 
 With agent processes a replica can also end because its agent was lost: the pool starts it
-again at once (:meth:`WorkerPool.revive`), and with ``resend_unsent`` a request that had not
+again at once (:meth:`ReplicaPool.revive`), and with ``resend_unsent`` a request that had not
 reached an engine (never one begun) is sent again until ``load_wait_seconds``. A replica whose
-agent drains (1.0) retires (:meth:`WorkerPool.retire`): listed DRAINING, never chosen, one more
+agent drains (1.0) retires (:meth:`ReplicaPool.retire`): listed DRAINING, never chosen, one more
 started elsewhere, and unloaded once idle.
 
 With ``fair_queues`` (tenancy, D23) every replica's room orders requests across tenants (each
-request's ``Flow`` passed down from :meth:`WorkerPool.forward`); the router sets aside a room
+request's ``Flow`` passed down from :meth:`ReplicaPool.forward`); the router sets aside a room
 full for that request, so D17 holds per request; a streamed reply keeps its slot to its end.
 
 Where its replicas' engines stream their KV events (vLLM, D25), a request with a full chunk of
-prompt is first keyed (:meth:`WorkerPool.keyed`: this process's tokenizer lanes, D31, else the
+prompt is first keyed (:meth:`ReplicaPool.keyed`: this process's tokenizer lanes, D31, else the
 least-loaded replica's engine, D26), so the router reads the engines' index; the predicted
 cached tokens are noted on the request's context for the reply's reported ones.
 
-A request is admitted (:meth:`WorkerPool.admitted`) and sent in two steps: ``forward`` does both;
+A request is admitted (:meth:`ReplicaPool.admitted`) and sent in two steps: ``forward`` does both;
 a gateway worker process (0.18) is admitted here by the broker and sends itself.
 
-Holds: ``Unsent``, ``Admission``, ``WorkerPool``.
+Holds: ``Unsent``, ``Admission``, ``ReplicaPool``.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ import httpx
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import RefMeter
-from omnia_infer.coordinator.replicas.replica import Worker, WorkerRun
+from omnia_infer.coordinator.replicas.replica import CurrentRun, Replica
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue, Slot
 from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
@@ -94,7 +94,7 @@ class Admission:
     else None), whether a try that never reaches the engine may be sent again, and the
     replica's run as the router keys it (``<replica id>/<generation>``)."""
 
-    worker: Worker
+    replica: Replica
     queue: RequestQueue
     slot: Optional[Slot]
     predicted: Optional[int]
@@ -102,7 +102,7 @@ class Admission:
     key: str = ""
 
 
-class WorkerPool:
+class ReplicaPool:
     #: Seconds a request may wait for its replica to load, door included.
     load_wait_seconds: float = 300.0
     #: Seconds every running replica must stay full before another one starts.
@@ -135,7 +135,7 @@ class WorkerPool:
         self.prompts: Optional[PromptKeyer] = None
         self.resend_unsent = resend_unsent
         self.fair_queues = fair_queues
-        self._workers: list[Worker] = []
+        self._replicas: list[Replica] = []
         self._queues: list[RequestQueue] = []
         self._listeners: list[Callable[[], None]] = []
         self._door = asyncio.Event()
@@ -143,17 +143,17 @@ class WorkerPool:
         #: Since when even the least-loaded replica has been full; None while one has room.
         self._saturated_since: Optional[float] = None
         #: The last spare begun, and its start (:meth:`_scale_out`).
-        self._spare: Optional[tuple[Worker, "asyncio.Future[None]"]] = None
+        self._spare: Optional[tuple[Replica, "asyncio.Future[None]"]] = None
         #: Retired replicas being unloaded (:meth:`retire`), and the last stand-in begun.
-        self._unloading: dict[Worker, "asyncio.Future[None]"] = {}
+        self._unloading: dict[Replica, "asyncio.Future[None]"] = {}
         self._stand_in: Optional["asyncio.Future[None]"] = None  # its start
         #: What its waits and its replicas' loads are recorded into (``ModelManager.register``
         #: sets its own before the first replica starts).
         self.meter = RefMeter.detached(model_id)
 
     @property
-    def workers(self) -> list[Worker]:
-        return list(self._workers)
+    def replicas(self) -> list[Replica]:
+        return list(self._replicas)
 
     def in_flight(self) -> int:
         return sum(q.in_flight for q in self._queues)
@@ -163,23 +163,23 @@ class WorkerPool:
         return sum(q.waiting + q.awaiting_start + q.held for q in self._queues)
 
     def running(self) -> bool:
-        return any(w.running for w in self._workers)
+        return any(r.running for r in self._replicas)
 
     def busy(self) -> int:
         """What keeps it from being unloaded to make room: requests in flight (a stream until
         its last chunk), queued or waiting for a start, and a replica starting (not those held
         at a draining pool's door)."""
         return (sum(q.in_flight + q.waiting + q.awaiting_start for q in self._queues)
-                + sum(w.streams for w in self._workers)
-                + sum(1 for w in self._workers if w.starting))
+                + sum(r.streams for r in self._replicas)
+                + sum(1 for r in self._replicas if r.starting))
 
-    def on_device_mib(self, worker: Worker) -> int:
-        """What ``worker`` holds of its device: what its launch says it holds (vLLM's share of
+    def on_device_mib(self, replica: Replica) -> int:
+        """What ``replica`` holds of its device: what its launch says it holds (vLLM's share of
         the card), else the need, less the share it offloads."""
-        launch = worker.launch_spec
+        launch = replica.launch_spec
         if launch is not None and launch.device_mib:
             return launch.device_mib
-        return math.ceil(self.required_mib * (1.0 - worker.offload))
+        return math.ceil(self.required_mib * (1.0 - replica.offload))
 
     # --- the change signal and the door -----------------------------------------------------------
     def watch(self, listener: Callable[[], None]) -> None:
@@ -201,8 +201,8 @@ class WorkerPool:
         still waiting for its seat is given up."""
         self._door.clear()
         if self._spare is not None:
-            worker, start = self._spare
-            if not start.done() and not worker.running:
+            replica, start = self._spare
+            if not start.done() and not replica.running:
                 start.cancel()
 
     def undrain(self) -> None:
@@ -211,13 +211,13 @@ class WorkerPool:
         self._door.set()
 
     # --- traffic ---------------------------------------------------------------------------------
-    def _new_replica(self) -> tuple[Worker, RequestQueue]:
-        worker = Worker(self.model_id, self._launch_factory, meter=self.meter)
+    def _new_replica(self) -> tuple[Replica, RequestQueue]:
+        replica = Replica(self.model_id, self._launch_factory, meter=self.meter)
         queue = RequestQueue(max_concurrency=self.max_concurrency, fair=self.fair_queues)
-        worker.on_release = self._stream_ended(queue)
-        self._workers.append(worker)
+        replica.on_release = self._stream_ended(queue)
+        self._replicas.append(replica)
         self._queues.append(queue)
-        return worker, queue
+        return replica, queue
 
     def _stream_ended(self, queue: RequestQueue) -> Callable[[], None]:
         """A stream's end: the slot it kept in a fair room freed, the pool maybe idle."""
@@ -228,9 +228,9 @@ class WorkerPool:
 
         return ended
 
-    def _load(self, worker: Worker, queue: RequestQueue) -> int:
+    def _load(self, replica: Replica, queue: RequestQueue) -> int:
         """One replica's load as the gateway counts it: in flight, waiting, streaming."""
-        return queue.in_flight + queue.waiting + worker.streams
+        return queue.in_flight + queue.waiting + replica.streams
 
     # --- the route table -------------------------------------------------------------------------
     def model_routes(self, ref: ModelRef, kind: str = "", engine: str = "", *,
@@ -240,24 +240,24 @@ class WorkerPool:
         ``loads`` and its KV block size while its events stream; its profile and limits."""
         loads = loads or {}
         replicas = []
-        for worker in self._workers:
-            if not (worker.running or worker.starting):
+        for replica in self._replicas:
+            if not (replica.running or replica.starting):
                 continue
-            device = worker.device
-            base_url, proxied = worker.address()
-            load = loads.get(worker.replica_id)
-            launch = getattr(worker, "launch_spec", None)  # a test's stand-in may have none
+            device = replica.device
+            base_url, proxied = replica.address()
+            load = loads.get(replica.replica_id)
+            launch = getattr(replica, "launch_spec", None)  # a test's stand-in may have none
             kv = launch.kv_events if launch is not None else None
             replicas.append(RouteReplica(
-                self._key(worker),
-                RouteState.STARTING if worker.starting else
-                RouteState.DRAINING if worker.retiring else RouteState.READY,
+                self._key(replica),
+                RouteState.STARTING if replica.starting else
+                RouteState.DRAINING if replica.retiring else RouteState.READY,
                 device.node if device is not None else "",
                 device.id if device is not None else "",
                 device.backend if device is not None else "", base_url, proxied,
                 ReplicaGauges(load.requests_running, load.requests_waiting, load.kv_usage)
                 if load is not None else None,
-                self.chooser.memory.kv.stream(self._key(worker)) or 0,
+                self.chooser.memory.kv.stream(self._key(replica)) or 0,
                 kv.tokenize_path if kv is not None else ""))
         queue = self._queues[0] if self._queues else RequestQueue(self.max_concurrency)
         return ModelRoutes(ref.id, ref.mode.value, kind, engine, self.max_replicas,
@@ -277,7 +277,7 @@ class WorkerPool:
 
     async def pick(self, place: Place, spare: Optional[Place] = None,
                    request: Optional[RouteRequest] = None,
-                   flow: Optional[Flow] = None) -> tuple[Worker, RequestQueue]:
+                   flow: Optional[Flow] = None) -> tuple[Replica, RequestQueue]:
         """The replica a request should use: a running one (its :attr:`chooser`'s choice over
         its row), else the one starting, waited for (within :attr:`load_wait_seconds`): the
         first request to find the pool stopped begins the start. ``place`` is asked only when
@@ -287,12 +287,12 @@ class WorkerPool:
         Raises:
             QueueFull, LoadTimeout, Saturated: as :meth:`forward`.
         """
-        worker, queue, _predicted = await self._choose(place, spare, request, flow)
-        return worker, queue
+        replica, queue, _predicted = await self._choose(place, spare, request, flow)
+        return replica, queue
 
     async def _choose(self, place: Place, spare: Optional[Place], request: Optional[RouteRequest],
                       flow: Optional[Flow], deadline: Optional[float] = None,
-                      ) -> tuple[Worker, RequestQueue, Optional[int]]:
+                      ) -> tuple[Replica, RequestQueue, Optional[int]]:
         """:meth:`pick`, with the cached tokens its route predicted (None for none)."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.load_wait_seconds if deadline is None else deadline
@@ -301,8 +301,8 @@ class WorkerPool:
             await self._queues[0].wait_for_start(self._door.wait(), self.load_wait_seconds,
                                                  held=True, flow=flow)
             self.meter.waited("door", time.perf_counter() - began)
-        pairs = list(zip(self._workers, self._queues, strict=True))
-        running = [(w, q) for w, q in pairs if w.running and not w.starting and not w.retiring]
+        pairs = list(zip(self._replicas, self._queues, strict=True))
+        running = [(r, q) for r, q in pairs if r.running and not r.starting and not r.retiring]
         if running:
             # The least-loaded one still queues it once all are full (RequestQueue's own
             # bounded waiting room answers queue_full once that is full too).
@@ -312,32 +312,32 @@ class WorkerPool:
             else:
                 self._saturated_since = None
             routes = self._routes()
-            counts = {self._key(w): ReplicaCount(load, q.waiting, q.full_for(flow))
-                      for (w, q), load in zip(running, loads, strict=True)}
-            self.chooser.memory.kv.retain({self._key(w) for w in self._workers
-                                           if w.running or w.starting})
+            counts = {self._key(r): ReplicaCount(load, q.waiting, q.full_for(flow))
+                      for (r, q), load in zip(running, loads, strict=True)}
+            self.chooser.memory.kv.retain({self._key(r) for r in self._replicas
+                                           if r.running or r.starting})
             # It has waited at its door already: a drain begun since holds the next request.
             key = self.chooser.choose(dataclasses.replace(routes, draining=False), counts,
                                       request or RouteRequest(), self.meter)
             if key is not None:
-                worker, queue = next(pair for pair in running if self._key(pair[0]) == key)
-                return worker, queue, self._predicted(request)
-        worker, queue = (next((p for p in pairs if p[0].starting and not p[0].retiring), None)
+                replica, queue = next(pair for pair in running if self._key(pair[0]) == key)
+                return replica, queue, self._predicted(request)
+        replica, queue = (next((p for p in pairs if p[0].starting and not p[0].retiring), None)
                          or next((p for p in pairs if not p[0].running), None)
                          or self._new_replica())
-        start = worker.start if worker.starting else worker.begin(place, self.load_wait_seconds)
+        start = replica.start if replica.starting else replica.begin(place, self.load_wait_seconds)
         began = time.perf_counter()
         try:
-            await queue.wait_for_start(worker.started(), deadline - loop.time(), flow=flow)
+            await queue.wait_for_start(replica.started(), deadline - loop.time(), flow=flow)
         except Exception:
             if start is None or start is not self._stand_in or not start.done() \
                     or start.cancelled() or start.exception() is None or loop.time() >= deadline:
                 raise  # else the stand-in found no seat: placed plainly (one start), in time
             return await self._choose(place, spare, request, flow, deadline)
-        if worker.retiring and loop.time() < deadline:  # retired while it started: elsewhere
+        if replica.retiring and loop.time() < deadline:  # retired while it started: elsewhere
             return await self._choose(place, spare, request, flow, deadline)
         self.meter.waited("load", time.perf_counter() - began)
-        return worker, queue, None
+        return replica, queue, None
 
     def _predicted(self, request: Optional[RouteRequest]) -> Optional[int]:
         """The cached tokens the route just predicted for ``request`` (a precise route: its
@@ -356,17 +356,17 @@ class WorkerPool:
             context.note_prefix(admission.predicted, request.prompt_tokens)
 
     @staticmethod
-    def _key(worker: Worker) -> str:
-        """One run of ``worker``, as the router remembers it: a restarted replica inherits
+    def _key(replica: Replica) -> str:
+        """One run of ``replica``, as the router remembers it: a restarted replica inherits
         nothing."""
-        return f"{worker.replica_id}/{worker.generation}"
+        return f"{replica.replica_id}/{replica.generation}"
 
     def _scale_out(self, spare: Optional[Place]) -> None:
         """Every running replica is full: once that has lasted :attr:`scale_out_after_seconds`,
         start one more on ``spare()``'s seat, in the background; nothing while it drains or
         at :attr:`max_replicas` (the window closes then too)."""
         if (spare is None or self.draining
-                or sum(1 for w in self._workers if w.running or w.starting) >= self.max_replicas):
+                or sum(1 for r in self._replicas if r.running or r.starting) >= self.max_replicas):
             self._saturated_since = None
             return
         now = time.monotonic()
@@ -382,12 +382,12 @@ class WorkerPool:
             start.add_done_callback(self._spare_ended)
             self._spare = (pair[0], start)
 
-    def _spare_replica(self) -> Optional[tuple[Worker, RequestQueue]]:
+    def _spare_replica(self) -> Optional[tuple[Replica, RequestQueue]]:
         """A stopped replica to start again, else a new one while under :attr:`max_replicas`."""
-        for worker, queue in zip(self._workers, self._queues, strict=True):
-            if not worker.running and not worker.starting:
-                return worker, queue
-        return self._new_replica() if len(self._workers) < self.max_replicas else None
+        for replica, queue in zip(self._replicas, self._queues, strict=True):
+            if not replica.running and not replica.starting:
+                return replica, queue
+        return self._new_replica() if len(self._replicas) < self.max_replicas else None
 
     def _spare_ended(self, start: "asyncio.Future[None]") -> None:
         """A spare's start ended (a failure only logged); a load waiting may look again."""
@@ -399,8 +399,8 @@ class WorkerPool:
     async def forward(self, place: Place, method: str, path: str, body: bytes, headers: dict,
                       *, spare: Optional[Place] = None, flow: Optional[Flow] = None) -> tuple:
         """One request: admitted through the replica's queue and forwarded (its body read only
-        when its row has a profile and a replica runs). Returns ``(response, worker)``: the
-        caller tells ``worker`` once a streamed reply ends. With :attr:`resend_unsent`, one
+        when its row has a profile and a replica runs). Returns ``(response, replica)``: the
+        caller tells ``replica`` once a streamed reply ends. With :attr:`resend_unsent`, one
         that never reached an engine is sent again until :attr:`load_wait_seconds`.
 
         Raises:
@@ -429,18 +429,18 @@ class WorkerPool:
         if request is None or not self.chooser.memory.kv.any_live() or not (
                 request.chunks or TokenizeCall.given_tokens(path, body) is not None):
             return request
-        pairs = [(w, q) for w, q in zip(self._workers, self._queues, strict=True)
-                 if w.running and not w.starting and not w.retiring and w.launch_spec is not None
-                 and w.launch_spec.kv_events is not None
-                 and w.launch_spec.kv_events.tokenize_path]
-        size = self.chooser.memory.kv.block_tokens([self._key(w) for w, _q in pairs])
+        pairs = [(r, q) for r, q in zip(self._replicas, self._queues, strict=True)
+                 if r.running and not r.starting and not r.retiring and r.launch_spec is not None
+                 and r.launch_spec.kv_events is not None
+                 and r.launch_spec.kv_events.tokenize_path]
+        size = self.chooser.memory.kv.block_tokens([self._key(r) for r, _q in pairs])
         if not pairs or size is None:
             return request
-        worker, _queue = min(pairs, key=lambda pair: self._load(*pair))
+        replica, _queue = min(pairs, key=lambda pair: self._load(*pair))
         if self.prompts is None:
             self.prompts = PromptKeyer.engine_only(self.model_id)
-        return await self.prompts.keyed(request, path, body, engine=WorkerRun(worker),
-                                        source=worker.launch_spec.kv_events,
+        return await self.prompts.keyed(request, path, body, engine=CurrentRun(replica),
+                                        source=replica.launch_spec.kv_events,
                                         block_tokens=size, meter=self.meter)
 
     @contextlib.asynccontextmanager
@@ -456,7 +456,7 @@ class WorkerPool:
                 waited.
         """
         try:
-            worker, queue, predicted = await self._choose(place, spare, request, flow)
+            replica, queue, predicted = await self._choose(place, spare, request, flow)
         except AgentLost as exc:
             if self.resend_unsent:
                 raise Unsent(str(exc)) from exc
@@ -464,10 +464,10 @@ class WorkerPool:
         began = time.perf_counter()
         async with queue.admit(flow) as slot:
             self.meter.waited("slot", time.perf_counter() - began)
-            if self.resend_unsent and not worker.running:
-                raise Unsent(f"{worker.replica_id} ended while the request waited")
-            yield Admission(worker, queue, slot, predicted, self.resend_unsent,
-                            self._key(worker))
+            if self.resend_unsent and not replica.running:
+                raise Unsent(f"{replica.replica_id} ended while the request waited")
+            yield Admission(replica, queue, slot, predicted, self.resend_unsent,
+                            self._key(replica))
 
     async def _attempt(self, place: Place, spare: Optional[Place],
                        request: Optional[RouteRequest], method: str, path: str, body: bytes,
@@ -476,17 +476,17 @@ class WorkerPool:
         that never reached an engine raises ``Unsent``."""
         async with self.admitted(place, spare, request, flow) as admission:
             self._note_prefix(admission, request)
-            worker = admission.worker
+            replica = admission.replica
             try:
-                response = await worker.send(method, path, body, headers)
+                response = await replica.send(method, path, body, headers)
             except _NOT_SENT as exc:
                 if self.resend_unsent:
-                    raise Unsent(f"{worker.replica_id} refused it: {exc!r}") from exc
+                    raise Unsent(f"{replica.replica_id} refused it: {exc!r}") from exc
                 raise
             if admission.slot is not None and "text/event-stream" in getattr(
                     response, "headers", {}).get("content-type", ""):
                 admission.slot.keep()  # a fair room: the stream holds the slot until it ends
-        return response, worker
+        return response, replica
 
     async def _resending(self, place: Place, spare: Optional[Place],
                          request: Optional[RouteRequest], method: str, path: str, body: bytes,
@@ -510,33 +510,33 @@ class WorkerPool:
         """Retire every replica on ``devices`` (a draining agent's): never chosen again, one
         more started on ``spare`` while fewer than :attr:`max_replicas` others run (best
         effort), each unloaded once its load is 0. How many were retired now."""
-        pairs = list(zip(self._workers, self._queues, strict=True))
+        pairs = list(zip(self._replicas, self._queues, strict=True))
         retired = 0
-        for worker, _queue in pairs:
-            device = worker.device
-            if not worker.retiring and (worker.running or worker.starting) \
+        for replica, _queue in pairs:
+            device = replica.device
+            if not replica.retiring and (replica.running or replica.starting) \
                     and device is not None and device.id in devices:
-                worker.retiring, retired = True, retired + 1
-                _LOG.info("[%s] %s retires: its agent drains", self.model_id, worker.replica_id)
-        others = sum(1 for w in self._workers if (w.running or w.starting) and not w.retiring)
+                replica.retiring, retired = True, retired + 1
+                _LOG.info("[%s] %s retires: its agent drains", self.model_id, replica.replica_id)
+        others = sum(1 for r in self._replicas if (r.running or r.starting) and not r.retiring)
         if retired and spare is not None and others < self.max_replicas:
-            stand_in = next((w for w, _q in pairs if not w.running and not w.starting),
+            stand_in = next((r for r, _q in pairs if not r.running and not r.starting),
                             None) or self._new_replica()[0]
             self._stand_in = stand_in.begin(spare, self.load_wait_seconds)
             self._stand_in.add_done_callback(self._spare_ended)
-        for worker, queue in pairs:
-            if worker.retiring and worker.running and not worker.starting \
-                    and worker not in self._unloading and not queue.awaiting_start \
-                    and self._load(worker, queue) == 0:
-                task = asyncio.ensure_future(worker.unload("its agent drains"))
-                self._unloading[worker] = task  # held to its end; an unload clears retiring
-                task.add_done_callback(lambda _t, w=worker: self._unloaded(w))
+        for replica, queue in pairs:
+            if replica.retiring and replica.running and not replica.starting \
+                    and replica not in self._unloading and not queue.awaiting_start \
+                    and self._load(replica, queue) == 0:
+                task = asyncio.ensure_future(replica.unload("its agent drains"))
+                self._unloading[replica] = task  # held to its end; an unload clears retiring
+                task.add_done_callback(lambda _t, r=replica: self._unloaded(r))
         if retired:
             self.changed()
         return retired
 
-    def _unloaded(self, worker: Worker) -> None:
-        self._unloading.pop(worker, None)
+    def _unloaded(self, replica: Replica) -> None:
+        self._unloading.pop(replica, None)
         self.changed()
 
     # --- replicas whose agent was lost -----------------------------------------------------------
@@ -547,15 +547,15 @@ class WorkerPool:
         if self.draining:
             return 0
         begun = 0
-        for worker in self._workers:
-            if not worker.ended or worker.starting:
+        for replica in self._replicas:
+            if not replica.ended or replica.starting:
                 continue
-            others = any(w.running for w in self._workers if w is not worker)
+            others = any(r.running for r in self._replicas if r is not replica)
             seat = spare if others or begun else place
             if seat is None:
                 continue
-            _LOG.info("[%s] %s ended; starting it again", self.model_id, worker.replica_id)
-            worker.begin(seat, self.load_wait_seconds).add_done_callback(self._revived)
+            _LOG.info("[%s] %s ended; starting it again", self.model_id, replica.replica_id)
+            replica.begin(seat, self.load_wait_seconds).add_done_callback(self._revived)
             begun += 1
         return begun
 
@@ -569,14 +569,14 @@ class WorkerPool:
     def status(self) -> dict:
         """The model, its replicas (each with its load, ``in_flight``) and its requests in
         flight."""
-        replicas = [{**w.status(), "in_flight": self._load(w, q)}
-                    for w, q in zip(self._workers, self._queues, strict=True)]
+        replicas = [{**r.status(), "in_flight": self._load(r, q)}
+                    for r, q in zip(self._replicas, self._queues, strict=True)]
         return {"model": self.model_id, "replicas": replicas, "in_flight": self.in_flight()}
 
     async def stop_all(self, reason: str) -> bool:
-        stopped = any(w.running for w in self._workers)
-        for worker in self._workers:
-            await worker.unload(reason)
+        stopped = any(r.running for r in self._replicas)
+        for replica in self._replicas:
+            await replica.unload(reason)
         self.changed()
         return stopped
 
@@ -586,8 +586,8 @@ class WorkerPool:
         if self.busy():
             return False
         stopped = False
-        for worker in self._workers:
-            if await worker.stop_if_idle(timeout_seconds):
+        for replica in self._replicas:
+            if await replica.stop_if_idle(timeout_seconds):
                 stopped = True
         if stopped:
             self.changed()

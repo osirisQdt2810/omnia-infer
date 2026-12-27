@@ -171,12 +171,12 @@ class ReplicaProcess(Protocol):
 
 
 class SupervisingAgent(NodeAgent, abc.ABC):
-    """Reports, finds, loads, unloads and marks the replica processes ``workers()`` lists; a
+    """Reports, finds, loads, unloads and marks the replica processes ``processes()`` lists; a
     subclass says where a load runs (:meth:`_host_for`) and what its devices are."""
 
-    def __init__(self, workers: Callable[[], Iterable[ReplicaProcess]], agent_id: str) -> None:
-        """``workers()`` lists every replica process it supervises, each time it is asked."""
-        self._workers = workers
+    def __init__(self, processes: Callable[[], Iterable[ReplicaProcess]], agent_id: str) -> None:
+        """``processes()`` lists every replica process it supervises, each time it is asked."""
+        self._processes = processes
         self._agent_id = agent_id
         #: The ids marked draining (:meth:`drain`).
         self._draining: set[str] = set()
@@ -187,55 +187,55 @@ class SupervisingAgent(NodeAgent, abc.ABC):
 
     # --- reads -------------------------------------------------------------------------------
     def replicas(self) -> tuple[ReplicaReport, ...]:
-        return tuple(self._report(worker) for worker in self._workers())
+        return tuple(self._report(replica) for replica in self._processes())
 
-    def _report(self, worker: ReplicaProcess) -> ReplicaReport:
-        running = worker.running
+    def _report(self, replica: ReplicaProcess) -> ReplicaReport:
+        running = replica.running
         if not running:
             state = ReplicaState.STOPPED
-        elif worker.replica_id in self._draining:
+        elif replica.replica_id in self._draining:
             state = ReplicaState.DRAINING
-        elif worker.loading:
+        elif replica.loading:
             state = ReplicaState.STARTING
         else:
             state = ReplicaState.READY
         # A replica process that does not count its runs, or show its process, reports 0.
-        return ReplicaReport(worker.replica_id, worker.model_id, state, device=worker.device,
-                             offload=worker.offload if running else 0.0, port=worker.port,
-                             idle_seconds=worker.idle_seconds(),
-                             generation=getattr(worker, "generation", 0),
-                             pid=getattr(worker, "pid", 0) if running else 0)
+        return ReplicaReport(replica.replica_id, replica.model_id, state, device=replica.device,
+                             offload=replica.offload if running else 0.0, port=replica.port,
+                             idle_seconds=replica.idle_seconds(),
+                             generation=getattr(replica, "generation", 0),
+                             pid=getattr(replica, "pid", 0) if running else 0)
 
     def kv_runs(self) -> tuple[KvRun, ...]:
         """Every READY replica whose engine publishes KV events (its launch's ``kv_events``):
         what a :class:`~omnia_infer.agent.kv.relay.KvRelay` follows."""
         runs = []
-        for worker in self._workers():
-            source = getattr(worker.launch_spec, "kv_events", None)
+        for replica in self._processes():
+            source = getattr(replica.launch_spec, "kv_events", None)
             if source is not None and source.endpoint \
-                    and self._report(worker).state is ReplicaState.READY:
-                runs.append(KvRun(worker.replica_id, getattr(worker, "generation", 0),
-                                  worker.model_id, source))
+                    and self._report(replica).state is ReplicaState.READY:
+                runs.append(KvRun(replica.replica_id, getattr(replica, "generation", 0),
+                                  replica.model_id, source))
         return tuple(runs)
 
     def _find(self, replica_id: str) -> Optional[ReplicaProcess]:
-        return next((w for w in self._workers() if w.replica_id == replica_id), None)
+        return next((r for r in self._processes() if r.replica_id == replica_id), None)
 
     # --- commands ----------------------------------------------------------------------------
     async def load(self, order: LoadOrder, *,
                    launched: Optional[Callable[[], None]] = None) -> ReplicaReport:
-        worker = self._find(order.replica_id)
-        if worker is None:
+        replica = self._find(order.replica_id)
+        if replica is None:
             raise UnknownReplica(f"no replica {order.replica_id!r} on agent {self.agent_id!r}")
-        await worker.load(self._host_for(order), order.device, offload=order.offload,
+        await replica.load(self._host_for(order), order.device, offload=order.offload,
                           launched=launched)
-        return self._report(worker)
+        return self._report(replica)
 
     async def unload(self, replica_id: str, reason: str) -> None:
-        worker = self._find(replica_id)
-        if worker is None:
+        replica = self._find(replica_id)
+        if replica is None:
             return
-        await worker.unload(reason)
+        await replica.unload(reason)
         self._draining.discard(replica_id)
 
     def drain(self, replica_id: str) -> None:

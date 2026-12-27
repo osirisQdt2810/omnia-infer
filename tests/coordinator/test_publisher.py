@@ -13,13 +13,13 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import RouteTableMetrics
 from omnia_infer.coordinator.publisher import RoutePublisher
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.engine.gauges import EngineLoad
 from omnia_infer.core.contracts.routing.routes import RouteState
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.core.telemetry import MetricRegistry
 from tests.coordinator.replicas.test_pool import CountingPlace
-from tests.helpers import FakeWorkers
+from tests.helpers import FakeRuns
 
 REF = ModelRef("m", Mode.GPU)
 
@@ -27,7 +27,7 @@ REF = ModelRef("m", Mode.GPU)
 @dataclasses.dataclass
 class Entry:
     ref: ModelRef
-    pool: WorkerPool
+    pool: ReplicaPool
     kind: str = "text"
     engine_name: str = "vllm"
 
@@ -40,21 +40,21 @@ class Clock:
         return self.now
 
 
-def _pool(tmp_path, **kwargs) -> WorkerPool:
-    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+def _pool(tmp_path, **kwargs) -> ReplicaPool:
+    return ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, routing=RoutingSettings(), **kwargs)
 
 
-async def _running(pool: WorkerPool, n: int = 2) -> None:
+async def _running(pool: ReplicaPool, n: int = 2) -> None:
     for index in range(n):
-        worker, _queue = pool._new_replica()
-        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
-        await worker.started()
+        replica, _queue = pool._new_replica()
+        replica.begin(CountingPlace(index=index), pool.load_wait_seconds)
+        await replica.started()
 
 
 @pytest.fixture
 def fakes(monkeypatch):
-    return FakeWorkers(monkeypatch)
+    return FakeRuns(monkeypatch)
 
 
 async def test_a_row_is_live_and_shows_a_death_at_once(tmp_path, fakes):
@@ -65,8 +65,8 @@ async def test_a_row_is_live_and_shows_a_death_at_once(tmp_path, fakes):
     assert [r.state for r in row.replicas] == [RouteState.READY, RouteState.READY]
     assert (row.model, row.mode, row.kind, row.engine, row.max_replicas) == ("m", "gpu", "text",
                                                                            "vllm", 2)
-    pool.workers[0]._run.code = -9
-    assert [r.key for r in publisher.routes(REF).replicas] == [pool._key(pool.workers[1])]
+    pool.replicas[0]._run.code = -9
+    assert [r.key for r in publisher.routes(REF).replicas] == [pool._key(pool.replicas[1])]
     assert publisher.routes(ModelRef("m", Mode.CPU)) is None
 
 
@@ -78,7 +78,7 @@ async def test_a_version_only_on_a_change_gauges_included(tmp_path, fakes):
     first = publisher.current()
     assert (first.epoch, first.version) == (5, 1)
     assert publisher.current() is first
-    loads[pool.workers[0].replica_id] = EngineLoad(1, 0, 0.5)
+    loads[pool.replicas[0].replica_id] = EngineLoad(1, 0, 0.5)
     second = publisher.current()
     assert second.version == 2 and second.models[0].replicas[0].gauges.kv_usage == 0.5
     pool.drain()
@@ -128,7 +128,7 @@ async def test_the_tick_catches_a_death_no_signal_reports(tmp_path, fakes):
     known = publisher.current()
     waiting = asyncio.ensure_future(publisher.watch(5, known.version, 30.0))
     await asyncio.sleep(0.01)
-    pool.workers[0]._run.code = 1
+    pool.replicas[0]._run.code = 1
     snapshot = await asyncio.wait_for(waiting, 1.0)
     assert snapshot.models[0].replicas == ()
 
@@ -183,7 +183,7 @@ async def test_watchers_woken_together_share_one_build(tmp_path, fakes, monkeypa
     watches = [asyncio.ensure_future(publisher.watch(5, first.version, 30)) for _ in range(8)]
     await asyncio.sleep(0)
     assert len(builds) == 1  # one build for the eight watches' first look
-    await pool.workers[0].unload("gone")
+    await pool.replicas[0].unload("gone")
     publisher.notify()
     answered = await asyncio.gather(*watches)
     assert {a.version for a in answered} == {first.version + 1}

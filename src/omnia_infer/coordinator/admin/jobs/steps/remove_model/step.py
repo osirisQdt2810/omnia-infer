@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.engines.service import EngineService
     from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
     from omnia_infer.coordinator.model_manager import ModelManager
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
     from omnia_infer.library.install.state.models import ModelLibrary
 
 
@@ -64,6 +64,6 @@ class RemoveModelStep(JobStep):
             shutil.rmtree(self.weights_dir, ignore_errors=True)
         progress.set(100.0)
 
-    async def _stop(self, pools: "list[WorkerPool]", why: str) -> None:
+    async def _stop(self, pools: "list[ReplicaPool]", why: str) -> None:
         for pool in pools:
             await pool.stop_all(f"{why} (for {self.model_id!r})")

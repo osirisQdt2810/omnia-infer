@@ -9,7 +9,7 @@ import random
 
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
 from omnia_infer.gateway.link.resolver import TableResolver
 from omnia_infer.gateway.pipeline.inference import ModelResolver
@@ -30,7 +30,7 @@ def _seed(container: Container, rng: random.Random, models: list[tuple[str, str]
             state = rng.choice(("none", "idle", "starting", "loading", "running"))
             if state == "none":
                 continue
-            pool = WorkerPool(model, 0, launch_factory=lambda port, device, offload: None)
+            pool = ReplicaPool(model, 0, launch_factory=lambda port, device, offload: None)
             if state != "idle":
                 worker, _queue = pool._new_replica()
                 if state in ("loading", "running"):

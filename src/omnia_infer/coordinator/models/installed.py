@@ -44,7 +44,7 @@ from omnia_infer.library.catalog.retired import RETIRED
 if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.engines.service import EngineService
     from omnia_infer.coordinator.model_manager import ModelManager
-    from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+    from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
     from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.engines.launch import ServedModel
@@ -91,7 +91,7 @@ class InstalledModels:
     def __init__(self, catalog: "ModelCatalog", model_offer: "ModelOffer",
                 availability: "AvailabilityResolver", model_library: "ModelLibrary",
                 home: "HomeLayout", engine_service: "EngineService",
-                model_manager: "ModelManager", pool_factory: "WorkerPoolFactory",
+                model_manager: "ModelManager", pool_factory: "ReplicaPoolFactory",
                 environment: "Environment", model_filter: Optional["ModelFilter"] = None,
                 cluster: Optional[ClusterHoldings] = None) -> None:
         """``cluster``: other machines' holdings, which count as this server's own (None: this
@@ -110,7 +110,7 @@ class InstalledModels:
         self.cluster = cluster
         #: Every hand-config model registered at start: id -> (kind, the one ref it runs as).
         self._hand: dict[str, tuple[str, ModelRef]] = {}
-        #: Each hand-config model's context window (``WorkerPoolFactory.hand_context_tokens``).
+        #: Each hand-config model's context window (``ReplicaPoolFactory.hand_context_tokens``).
         self._hand_context: dict[str, int] = {}
 
     # --- what is usable --------------------------------------------------------------------------
@@ -146,7 +146,7 @@ class InstalledModels:
     def served(self, spec: "ModelSpec", mode: Mode,
                variant: Optional["ModelVariant"]) -> Optional["ServedModel"]:
         """``spec`` in ``mode`` as a launch would run it now, its context settings laid over
-        (``WorkerPoolFactory.served``); None with no variant here, or settings it cannot run."""
+        (``ReplicaPoolFactory.served``); None with no variant here, or settings it cannot run."""
         if variant is None:
             return None
         try:

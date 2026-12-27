@@ -117,7 +117,7 @@ class TokenizeCall:
 
 
 class Engine(Protocol):
-    """Where a prompt is sent to be tokenised: a replica (``Worker.send``)."""
+    """Where a prompt is sent to be tokenised: a replica (``Replica.send``)."""
 
     async def send(self, method: str, path: str, body: bytes, headers: dict) -> Any:
         """The engine's reply, read whole."""
@@ -136,7 +136,7 @@ class EngineTokenizer:
 
     timeout_seconds: ClassVar[float] = 0.1
 
-    async def blocks(self, worker: Engine, source: "EngineKvEvents", path: str, body: bytes,
+    async def blocks(self, replica: Engine, source: "EngineKvEvents", path: str, body: bytes,
                      model: str, block_tokens: int,
                      meter: "TokenizeMeter") -> Optional[tuple[tuple[int, ...], int]]:
         """``(the prompt's block keys, its tokens)``; None when there is nothing to ask, or the
@@ -147,18 +147,18 @@ class EngineTokenizer:
             if request is None or not source.tokenize_path:
                 return None
             began = time.perf_counter()
-            tokens, outcome = await self._ask(worker, source.tokenize_path, request)
+            tokens, outcome = await self._ask(replica, source.tokenize_path, request)
             meter.tokenized(outcome, time.perf_counter() - began)
             if tokens is None:
                 return None
         return BlockKeys.of(model, block_tokens, tokens), len(tokens)
 
-    async def _ask(self, worker: Engine, tokenize_path: str, request: bytes,
+    async def _ask(self, replica: Engine, tokenize_path: str, request: bytes,
                    timeout: Optional[float] = None) -> tuple[Optional[list[int]], str]:
-        """``request``'s tokens from ``worker`` (None when it failed), and the outcome."""
+        """``request``'s tokens from ``replica`` (None when it failed), and the outcome."""
         try:
             response = await asyncio.wait_for(
-                worker.send("POST", tokenize_path, request,
+                replica.send("POST", tokenize_path, request,
                             {"Content-Type": "application/json"}),
                 self.timeout_seconds if timeout is None else timeout)
         except asyncio.TimeoutError:
@@ -170,8 +170,8 @@ class EngineTokenizer:
         tokens = TokenizeCall.tokens(response.content)
         return (tokens, "ok") if tokens is not None else (None, "unread")
 
-    async def tokens(self, worker: Engine, tokenize_path: str, request: bytes, *,
+    async def tokens(self, replica: Engine, tokenize_path: str, request: bytes, *,
                      timeout: float) -> Optional[list[int]]:
         """The engine's tokens for a ``/tokenize`` ``request``, uncounted (a shadow check's
         call, off the request's path); None when it did not answer well within ``timeout``."""
-        return (await self._ask(worker, tokenize_path, request, timeout))[0]
+        return (await self._ask(replica, tokenize_path, request, timeout))[0]

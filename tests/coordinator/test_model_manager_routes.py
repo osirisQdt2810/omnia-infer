@@ -7,17 +7,17 @@ from __future__ import annotations
 import asyncio
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.home.tables import RoutingSettings
 from tests.coordinator.replicas.test_pool import CountingPlace
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, until
+from tests.helpers import FakeRuns, until
 
 REF = ModelRef("m", Mode.GPU)
 
 
-def _pool(tmp_path) -> WorkerPool:
-    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+def _pool(tmp_path) -> ReplicaPool:
+    return ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, routing=RoutingSettings())
 
 
@@ -42,19 +42,19 @@ async def test_register_and_unregister_tell_the_watchers(tmp_path):
 
 
 async def test_unregistered_mid_wait_it_still_serves_from_its_own_row(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     manager = local_manager({})
     pool = _pool(tmp_path)
     manager.register(REF, "text", pool, "nvidia", "vllm")
     for index in range(2):
-        worker, _queue = pool._new_replica()
-        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
-        await worker.started()
+        replica, _queue = pool._new_replica()
+        replica.begin(CountingPlace(index=index), pool.load_wait_seconds)
+        await replica.started()
     pool.drain()
     held = asyncio.ensure_future(pool.forward(CountingPlace(), "POST", "/x", b"{}", {}))
     await until(lambda: pool.waiting() == 1)
     manager.unregister(REF)
     assert manager.routes.routes(REF) is None
     pool.undrain()
-    response, _worker = await asyncio.wait_for(held, 1.0)
+    response, _replica = await asyncio.wait_for(held, 1.0)
     assert response.startswith("m on nvidia:")

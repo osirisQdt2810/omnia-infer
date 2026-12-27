@@ -9,11 +9,11 @@ import asyncio
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeRuns, fake_probe, gpu, until
 
 SIZES = {"a": 12000, "b": 12000, "z": 8000}
 
@@ -32,14 +32,14 @@ class Gpu:
                                     load_wait_seconds=load_wait_seconds, exclusive=True)
         self.pools = {}
         for model_id, mib in sizes.items():
-            pool = WorkerPool(model_id, mib,
+            pool = ReplicaPool(model_id, mib,
                               launch_factory=lambda port, device, offload: None)
             self.manager.register(_ref(model_id), "text", pool, "nvidia", "llamacpp")
             self.pools[model_id] = pool
 
     def _used(self) -> int:
         return sum(pool.on_device_mib(w) for pool in self.pools.values()
-                   for w in pool.workers if w.running)
+                   for w in pool.replicas if w.running)
 
     def ask(self, model_id: str) -> asyncio.Task:
         return asyncio.create_task(self.manager.forward(_ref(model_id), "POST",
@@ -47,7 +47,7 @@ class Gpu:
 
 
 async def test_third_model_waits_for_busy_residents_then_loads(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Gpu(tmp_path, SIZES)
     fakes.hold(fakes.reply, "a")
     fakes.hold(fakes.reply, "b")
@@ -69,7 +69,7 @@ async def test_third_model_waits_for_busy_residents_then_loads(tmp_path, monkeyp
 
 async def test_draining_resident_takes_no_new_requests_while_a_load_waits(tmp_path,
                                                                           monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Gpu(tmp_path, {"a": 20000, "z": 8000})
     fakes.hold(fakes.reply, "a")
     first = card.ask("a")
@@ -92,7 +92,7 @@ async def test_draining_resident_takes_no_new_requests_while_a_load_waits(tmp_pa
 
 
 async def test_waiting_loads_are_fifo(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Gpu(tmp_path, {"a": 20000, "z1": 20000, "z2": 20000})
     fakes.hold(fakes.reply, "a")
     a = card.ask("a")
@@ -108,7 +108,7 @@ async def test_waiting_loads_are_fifo(tmp_path, monkeypatch):
 
 
 async def test_inflight_request_never_interrupted(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Gpu(tmp_path, {"a": 20000, "z": 8000}, load_wait_seconds=0.2)
     fakes.hold(fakes.reply, "a")
     a = card.ask("a")
@@ -116,7 +116,7 @@ async def test_inflight_request_never_interrupted(tmp_path, monkeypatch):
 
     with pytest.raises(LoadTimeout):
         await card.ask("z")
-    await until(lambda: not card.pools["z"].workers[0].starting)
+    await until(lambda: not card.pools["z"].replicas[0].starting)
 
     assert fakes.unloaded == [] and not card.pools["a"].draining
     fakes.reply["a"].set()
@@ -125,11 +125,11 @@ async def test_inflight_request_never_interrupted(tmp_path, monkeypatch):
 
 async def test_with_two_gpus_allowed_the_third_model_takes_the_second_at_once(tmp_path,
                                                                               monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     probe = fake_probe([gpu(0), gpu(1)])
     manager = local_manager({"nvidia": probe}, max_gpus=2, exclusive=True)
     for model_id in ("a", "z"):
-        pool = WorkerPool(model_id, 20000,
+        pool = ReplicaPool(model_id, 20000,
                           launch_factory=lambda port, device, offload: None)
         manager.register(_ref(model_id), "text", pool, "nvidia", "llamacpp")
     await manager.forward(_ref("a"), "POST", "/x", b"{}", {})
@@ -152,9 +152,9 @@ class TrueCard:
         self.manager = local_manager({"nvidia": probe}, max_gpus=1, load_wait_seconds=5.0,
                                     exclusive=True)
         self.pools = {
-            "vllm": WorkerPool("vllm", 10000, launch_factory=lambda port, device,
+            "vllm": ReplicaPool("vllm", 10000, launch_factory=lambda port, device,
                                offload: WorkerLaunch(argv=("vllm",), device_mib=21600)),
-            "llama": WorkerPool("llama", llama_mib,
+            "llama": ReplicaPool("llama", llama_mib,
                                 launch_factory=lambda port, device, offload: None),
         }
         for model_id, pool in self.pools.items():
@@ -164,8 +164,8 @@ class TrueCard:
     def _used(self) -> int:
         used = 0
         for model_id, pool in self.pools.items():
-            for worker in pool.workers:
-                if worker.running:
+            for replica in pool.replicas:
+                if replica.running:
                     up = self.fakes.ready[model_id].is_set()
                     used += self.HOLDS[model_id] if up or model_id != "vllm" else 500
         return used
@@ -177,7 +177,7 @@ class TrueCard:
 
 async def test_idle_vllm_is_unloaded_for_a_llamacpp_model_instead_of_engine_busy(tmp_path,
                                                                                  monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = TrueCard(tmp_path, fakes)
     assert (await card.ask("vllm"))[0] == "vllm on nvidia:0"
 
@@ -186,7 +186,7 @@ async def test_idle_vllm_is_unloaded_for_a_llamacpp_model_instead_of_engine_busy
 
 
 async def test_busy_vllm_is_drained_then_unloaded(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = TrueCard(tmp_path, fakes)
     fakes.hold(fakes.reply, "vllm")
     vllm = card.ask("vllm")
@@ -203,11 +203,11 @@ async def test_busy_vllm_is_drained_then_unloaded(tmp_path, monkeypatch):
 
 
 async def test_nothing_packs_beside_a_starting_vllm(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = TrueCard(tmp_path, fakes, llama_mib=6000)
     fakes.hold(fakes.ready, "vllm")
     vllm = card.ask("vllm")
-    await until(lambda: card.pools["vllm"].workers and card.pools["vllm"].workers[0].running)
+    await until(lambda: card.pools["vllm"].replicas and card.pools["vllm"].replicas[0].running)
 
     llama = card.ask("llama")
     await asyncio.sleep(0.05)
@@ -229,13 +229,13 @@ class TwoCards:
                                       for i in (0, 1)]
         self.manager = local_manager({"nvidia": probe}, max_gpus=max_gpus, load_wait_seconds=5.0,
                                     exclusive=True)
-        self.pool = WorkerPool("m", 10000, max_concurrency=1, max_replicas=2,
+        self.pool = ReplicaPool("m", 10000, max_concurrency=1, max_replicas=2,
                                launch_factory=lambda port, device, offload: None)
         self.pool.scale_out_after_seconds = 0.05
         self.manager.register(_ref("m"), "text", self.pool, "nvidia", "vllm")
 
     def _used(self, device_id: str) -> int:
-        return 10 + sum(self.pool.on_device_mib(w) for w in self.pool.workers
+        return 10 + sum(self.pool.on_device_mib(w) for w in self.pool.replicas
                         if w.running and w.device is not None and w.device.id == device_id)
 
     def ask(self) -> asyncio.Task:
@@ -249,16 +249,16 @@ class TwoCards:
         await until(lambda: self.pool.waiting() == 1)
         await asyncio.sleep(0.08)
         asked.append(self.ask())
-        await until(lambda: len(self.pool.workers) == 2)
+        await until(lambda: len(self.pool.replicas) == 2)
         return asked
 
 
 async def test_second_replica_lands_on_the_second_gpu(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     cards = TwoCards(tmp_path, max_gpus=2)
     fakes.hold(fakes.reply, "m")
     asked = await cards.saturate()
-    await until(lambda: cards.pool.workers[1].running and not cards.pool.workers[1].starting)
+    await until(lambda: cards.pool.replicas[1].running and not cards.pool.replicas[1].starting)
     assert [device for _m, device, _o in fakes.launched] == ["nvidia:1", "nvidia:0"]
     fakes.reply["m"].set()
     await asyncio.gather(*asked)
@@ -266,11 +266,11 @@ async def test_second_replica_lands_on_the_second_gpu(tmp_path, monkeypatch):
 
 
 async def test_no_second_replica_with_max_gpus_one(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     cards = TwoCards(tmp_path, max_gpus=1)
     fakes.hold(fakes.reply, "m")
     asked = await cards.saturate()
-    await until(lambda: not cards.pool.workers[1].starting)
+    await until(lambda: not cards.pool.replicas[1].starting)
     fakes.reply["m"].set()
     assert all(r == "m on nvidia:1" for r, _w in await asyncio.gather(*asked))
-    assert len(fakes.launched) == 1 and not cards.pool.workers[1].running
+    assert len(fakes.launched) == 1 and not cards.pool.replicas[1].running

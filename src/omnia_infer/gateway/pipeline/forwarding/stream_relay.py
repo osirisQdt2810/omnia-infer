@@ -32,7 +32,7 @@ class _Ending:
         if self.done:
             return
         self.done = True
-        self.forwarded.worker.finish_stream()
+        self.forwarded.replica.finish_stream()
         if self.forwarded.usage is not None:
             self.forwarded.usage.close()
 

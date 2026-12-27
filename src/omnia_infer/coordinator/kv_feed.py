@@ -2,7 +2,7 @@
 relayed by its agent (in process, or over the control listener), applied to the KV block index
 of the pool that runs it, so its router reads what the engine holds.
 
-A run is found by its replica id and generation among the pools' workers; one no pool runs (a
+A run is found by its replica id and generation among the pools' replicas; one no pool runs (a
 run already ended, or another coordinator's) is counted and ignored. A node's credential
 reaches only the replicas on that node, and this host's only those on this host. Every event
 is counted in ``omnia_infer_kv_events_total`` (``KvMetrics``, made at the first one).
@@ -18,7 +18,7 @@ from omnia_infer.core.contracts.kv.keys import BlockKeys
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.metrics import KvMetrics
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
     from omnia_infer.router.memory.kv_index import KvBlockIndex
 
 _LOG = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ class KvFeed:
     #: Unknown runs remembered (so each is logged once), at most.
     MAX_UNKNOWN: ClassVar[int] = 1024
 
-    def __init__(self, pools: Callable[[], Iterable["WorkerPool"]],
+    def __init__(self, pools: Callable[[], Iterable["ReplicaPool"]],
                  metrics: Optional["KvMetrics"] = None) -> None:
         self._pools = pools
         self.metrics = metrics
@@ -91,9 +91,9 @@ class KvFeed:
     def _find(self, run: ReplicaKvEvents, node: str) -> Optional[tuple[str, "KvBlockIndex"]]:
         """The model and index of the pool running ``run`` on ``node``."""
         for pool in self._pools():
-            for worker in pool.workers:
-                device = worker.device
-                if (worker.replica_id == run.replica_id and worker.generation == run.generation
+            for replica in pool.replicas:
+                device = replica.device
+                if (replica.replica_id == run.replica_id and replica.generation == run.generation
                         and device is not None and device.node == node):
                     return pool.model_id, pool.chooser.memory.kv
         return None

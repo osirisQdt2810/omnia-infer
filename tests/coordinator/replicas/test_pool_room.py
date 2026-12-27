@@ -1,4 +1,4 @@
-"""``WorkerPool`` with a routing profile refuses a request (``queue_full``) only when the model's
+"""``ReplicaPool`` with a routing profile refuses a request (``queue_full``) only when the model's
 TOTAL room is full: a replica whose own waiting room is full is never chosen while another one
 still has room, however strongly affinity pulls toward it (0.13.1; before it, one shared prompt
 sent requests to the replica holding its prefix until that replica's room refused them, with the
@@ -11,32 +11,32 @@ import json
 
 import pytest
 
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.refusals import QueueFull
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteChooser
 from tests.coordinator.replicas.test_pool import CountingPlace
-from tests.helpers import FakeWorkers, until
+from tests.helpers import FakeRuns, until
 
 #: One prompt every request shares: the prefix scorer pulls all of them to one replica.
 BODY = json.dumps({"model": "m", "messages": [{"role": "system", "content": "a" * 2400},
                                               {"role": "user", "content": "hi"}]}).encode()
 
 
-def _pool(tmp_path, settings=None, max_concurrency=1) -> WorkerPool:
-    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+def _pool(tmp_path, settings=None, max_concurrency=1) -> ReplicaPool:
+    return ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=max_concurrency, max_replicas=2,
                       routing=settings or RoutingSettings())
 
 
-async def _two_running(pool: WorkerPool) -> None:
+async def _two_running(pool: ReplicaPool) -> None:
     for index in range(2):
-        worker, _queue = pool._new_replica()
-        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
-        await worker.started()
+        replica, _queue = pool._new_replica()
+        replica.begin(CountingPlace(index=index), pool.load_wait_seconds)
+        await replica.started()
 
 
-def _capacity(pool: WorkerPool) -> int:
+def _capacity(pool: ReplicaPool) -> int:
     """What the pool holds at once: every replica's slots and its waiting room."""
     return sum(q.max_concurrency + q.depth for q in pool._queues)
 
@@ -48,7 +48,7 @@ def _capacity(pool: WorkerPool) -> int:
 ], ids=["default", "prefix-only", "round-robin"])
 async def test_a_request_is_refused_only_when_every_replica_is_full(tmp_path, monkeypatch,
                                                                     settings):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     fakes.hold(fakes.reply, "m")
     pool = _pool(tmp_path, settings)
     await _two_running(pool)
@@ -71,23 +71,23 @@ async def test_a_request_is_refused_only_when_every_replica_is_full(tmp_path, mo
 
 async def test_a_replica_with_a_full_room_is_passed_over_for_one_with_room(tmp_path,
                                                                           monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     fakes.hold(fakes.reply, "m")
     pool = _pool(tmp_path, max_concurrency=4)
     await _two_running(pool)
     first, second = pool._queues
     request = RouteChooser.read(BODY, {})
-    pool.chooser.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
+    pool.chooser.memory.prefixes.add(pool._key(pool.replicas[0]), request.chunks)
     first._waiting = first.depth  # its room is full; the other is busier, but has room
-    pool.workers[1].streams = 12
-    worker, queue = await pool.pick(CountingPlace(), None, request)
-    assert worker is pool.workers[1] and queue is second
+    pool.replicas[1].streams = 12
+    replica, queue = await pool.pick(CountingPlace(), None, request)
+    assert replica is pool.replicas[1] and queue is second
 
 
 async def test_one_replica_is_unchanged_its_full_room_refuses(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     fakes.hold(fakes.reply, "m")
-    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None)
+    pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None)
     first = asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
     await until(lambda: pool.in_flight() == 1)
     held = [asyncio.create_task(pool.forward(CountingPlace(), "POST", "/x", b"", {}))
@@ -106,24 +106,24 @@ async def test_a_room_full_for_one_tenant_is_open_to_another_under_its_share(tmp
     from omnia_infer.coordinator.replicas.fairness import Place
     from omnia_infer.core.contracts.admission.flow import Flow
 
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     fakes.hold(fakes.reply, "m")
-    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+    pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_concurrency=4, max_replicas=2, routing=RoutingSettings(),
                       fair_queues=True)
     await _two_running(pool)
     first = pool._queues[0]
     request = RouteChooser.read(BODY, {})
-    pool.chooser.memory.prefixes.add(pool._key(pool.workers[0]), request.chunks)
+    pool.chooser.memory.prefixes.add(pool._key(pool.replicas[0]), request.chunks)
     noisy = Flow("noisy")
     first._waiting = first.depth  # the noisy tenant fills the first room
     first._places.update({Place(noisy, i): None for i in range(first.depth)})
-    pool.workers[1].streams = first.depth  # as loaded as the first: affinity decides
+    pool.replicas[1].streams = first.depth  # as loaded as the first: affinity decides
     assert first.full_for(noisy) and not first.full_for(Flow("quiet"))
-    worker, _queue = await pool.pick(CountingPlace(), None, request, noisy)
-    assert worker is pool.workers[1]
-    worker, _queue = await pool.pick(CountingPlace(), None, request, Flow("quiet"))
-    assert worker is pool.workers[0]
+    replica, _queue = await pool.pick(CountingPlace(), None, request, noisy)
+    assert replica is pool.replicas[1]
+    replica, _queue = await pool.pick(CountingPlace(), None, request, Flow("quiet"))
+    assert replica is pool.replicas[0]
     fakes.reply["m"].set()
 
 
@@ -135,23 +135,23 @@ async def test_a_fair_pool_s_stream_holds_its_slot_until_it_ends(tmp_path, monke
     """Tenancy (D23): a streamed reply keeps its slot in a fair room until the stream ends, so
     the engine never holds more streams than the pool admits and the room's order decides when
     a stream starts; a FIFO pool frees it at the reply's headers, as before."""
-    from omnia_infer.coordinator.replicas.replica import Worker
+    from omnia_infer.coordinator.replicas.replica import Replica
     from omnia_infer.core.contracts.admission.flow import Flow
 
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
 
-    async def send(worker, method, path, body, headers):
-        worker.streams += 1
+    async def send(replica, method, path, body, headers):
+        replica.streams += 1
         return _StreamReply()
 
-    monkeypatch.setattr(Worker, "send", send)
+    monkeypatch.setattr(Replica, "send", send)
     for fair, held in ((True, 1), (False, 0)):
-        pool = WorkerPool("m", 1000, launch_factory=lambda p, d, o: None,
+        pool = ReplicaPool("m", 1000, launch_factory=lambda p, d, o: None,
                           fair_queues=fair)
-        _reply, worker = await pool.forward(CountingPlace(), "POST", "/x", b"", {},
+        _reply, replica = await pool.forward(CountingPlace(), "POST", "/x", b"", {},
                                             flow=Flow("a") if fair else None)
         queue = pool._queues[0]
         assert queue._streams == held and queue.in_flight == 0
         assert queue._free == (0 if fair else 1)
-        worker.finish_stream()
+        replica.finish_stream()
         assert queue._streams == 0 and queue._free == 1

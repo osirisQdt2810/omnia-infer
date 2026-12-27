@@ -35,7 +35,7 @@ GATEWAY_PROTOCOL = 1
 
 
 class RefusalReason(enum.Enum):
-    """Why the supervisor would not admit a request: each the serving layer's "not now"."""
+    """Why the supervisor would not admit a request: each the coordinator's "not now"."""
 
     UNSPECIFIED = 0
     QUEUE_FULL = 1
@@ -152,7 +152,7 @@ class Admitted:
 
 @dataclasses.dataclass(frozen=True)
 class Refused:
-    """Supervisor -> worker: not admitted; ``message`` is the serving layer's own words."""
+    """Supervisor -> worker: not admitted; ``message`` is the coordinator's own words."""
 
     call: int = 0
     reason: RefusalReason = RefusalReason.UNSPECIFIED

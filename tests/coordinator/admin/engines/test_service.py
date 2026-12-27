@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.admin.engines.service import EngineService
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.library.install.engine import EngineUninstaller
 from omnia_infer.library.install.state.engines import InstallRecord
 from tests.fakes.managers import local_manager
@@ -24,8 +24,8 @@ def _service(tmp_path, model_manager, modes=("cpu",)):
                          model_manager), install_record, engines_root
 
 
-def _pool() -> WorkerPool:
-    return WorkerPool("m", 0, launch_factory=lambda port, device, offload: None)
+def _pool() -> ReplicaPool:
+    return ReplicaPool("m", 0, launch_factory=lambda port, device, offload: None)
 
 
 def test_remove_env_never_deletes_an_env_a_live_hand_config_pool_still_uses(tmp_path):

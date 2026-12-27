@@ -52,8 +52,8 @@ async def test_a_model_is_placed_on_the_node_that_holds_it_and_streams_through_i
     cluster = await cluster({"node-a": (), "node-b": ("x",)})
     pool = cluster.model("x", tokens=5, delay=0.02)
     assert await cluster.chat("x") == "tok0 tok1 tok2 tok3 tok4 "
-    [worker] = pool.workers
-    assert worker.device.node == "node-b"
+    [replica] = pool.replicas
+    assert replica.device.node == "node-b"
     response, streamed = await cluster.stream("x")
     chunks = [chunk async for chunk in response.aiter_raw()]
     await response.aclose()
@@ -67,7 +67,7 @@ async def test_max_gpus_is_a_total_over_the_nodes(cluster):
     pools = {model_id: cluster.model(model_id, mib=20000) for model_id in ("x", "y", "z")}
 
     def held():
-        return {w.device.id for p in pools.values() for w in p.workers if w.running}
+        return {w.device.id for p in pools.values() for w in p.replicas if w.running}
 
     await cluster.chat("x")
     await cluster.chat("y")
@@ -84,8 +84,8 @@ async def test_a_killed_node_is_replaced_elsewhere_and_loses_no_unstarted_reques
     cluster = await cluster({"node-a": ("x",), "node-b": ("x",)}, before_start=node_a_full)
     pool = cluster.model("x", delay=0.1)  # 8 tokens: 0.8 s a request
     await cluster.chat("x", max_tokens=1)
-    [worker] = pool.workers
-    assert worker.device.node == "node-b"
+    [replica] = pool.replicas
+    assert replica.device.node == "node-b"
     old = cluster.directory.session("node-b")
     engines = old.pids()
     await _free_on(cluster, "node-a")
@@ -93,7 +93,7 @@ async def test_a_killed_node_is_replaced_elsewhere_and_loses_no_unstarted_reques
     await until(lambda: pool.in_flight() == 2 and pool.waiting() == 4, timeout=WAIT)
     killed = time.monotonic()
     cluster.nodes["node-b"].tree.leader.kill()  # SIGKILL; TerminateProcess on Windows
-    await until(lambda: worker._device is not None and worker._device.node == "node-a",
+    await until(lambda: replica._device is not None and replica._device.node == "node-a",
                 timeout=WAIT)
     seated = time.monotonic() - killed
     after = [asyncio.ensure_future(cluster.chat("x")) for _ in range(2)]
@@ -118,9 +118,9 @@ async def test_a_control_partition_loses_the_node_its_stream_finishes_and_it_com
     cluster = await cluster({"node-a": ("x",), "node-b": ("x",)}, before_start=node_a_full)
     pool = cluster.model("x", tokens=20, delay=0.1)  # 2 s a stream, less than 3 leases
     await cluster.chat("x", max_tokens=1)
-    [worker] = pool.workers
+    [replica] = pool.replicas
     old = cluster.directory.session("node-b")
-    engine_port = worker.port
+    engine_port = replica.port
     await _free_on(cluster, "node-a")
     response, streamed = await cluster.stream("x")
     node_b = cluster.nodes["node-b"]
@@ -132,7 +132,7 @@ async def test_a_control_partition_loses_the_node_its_stream_finishes_and_it_com
     await until(lambda: old.lost, timeout=WAIT)
     assert old.lost_reason == "lease"
     await cluster.chat("x", max_tokens=1)
-    assert worker.device.node == "node-a"
+    assert replica.device.node == "node-a"
     # Cut off for three leases, the node unloads what it ran and keeps trying.
     await until(lambda: _free(engine_port), timeout=3 * LEASE + 10)
     assert node_b.tree.poll() is None, "a node agent never exits for a lost coordinator"
@@ -148,8 +148,8 @@ async def test_a_data_partition_loses_the_node_and_its_requests_are_sent_again(c
     cluster = await cluster({"node-a": ("x",), "node-b": ("x",)}, before_start=node_a_full)
     pool = cluster.model("x")
     await cluster.chat("x", max_tokens=1)
-    [worker] = pool.workers
-    assert worker.device.node == "node-b"
+    [replica] = pool.replicas
+    assert replica.device.node == "node-b"
     await _free_on(cluster, "node-a")
     old = cluster.directory.session("node-b")
     cluster.nodes["node-b"].data.blackhole()
@@ -158,7 +158,7 @@ async def test_a_data_partition_loses_the_node_and_its_requests_are_sent_again(c
                                      WAIT)
     assert all(results)
     assert old.lost and old.lost_reason == "unreachable"
-    assert worker.device.node == "node-a"
+    assert replica.device.node == "node-a"
     # Its control channel is up: it is told to register again, a new epoch.
     await cluster.registered("node-b", after=old.epoch)
 
@@ -167,15 +167,15 @@ async def test_a_caller_that_leaves_ends_the_engines_stream(cluster):
     cluster = await cluster({"node-b": ("x",)})
     pool = cluster.model("x", tokens=200, delay=0.05)
     await cluster.chat("x", max_tokens=1)
-    [worker] = pool.workers
+    [replica] = pool.replicas
     response, streamed = await cluster.stream("x")
     async for _chunk in response.aiter_raw():
         break
-    assert await _running(worker.port) == 1
+    assert await _running(replica.port) == 1
     left = time.monotonic()
     await response.aclose()
     streamed.finish_stream()
-    while await _running(worker.port) != 0:
+    while await _running(replica.port) != 0:
         assert time.monotonic() - left < 1.0, "the engine still generates"
         await asyncio.sleep(0.05)
 
@@ -196,8 +196,8 @@ async def test_a_coordinator_started_again_sees_the_nodes_again_and_unloads_thei
     cluster = await cluster({"node-b": ("x",)})
     pool = cluster.model("x")
     await cluster.chat("x", max_tokens=1)
-    [worker] = pool.workers
-    engine_port, old = worker.port, cluster.directory.session("node-b")
+    [replica] = pool.replicas
+    engine_port, old = replica.port, cluster.directory.session("node-b")
     await cluster.restart_coordinator()
     await cluster.registered("node-b")
     session = cluster.directory.session("node-b")

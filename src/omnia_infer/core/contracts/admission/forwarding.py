@@ -1,5 +1,5 @@
 """``ForwardedRequest``: what of a client's request reaches an engine, the same wherever it is sent
-from (the coordinator's own ``Worker.send``, or a gateway worker process's ``ReplicaSender``,
+from (the coordinator's own ``Replica.send``, or a gateway worker process's ``ReplicaSender``,
 0.18). Pure: no I/O, no httpx.
 """
 
@@ -17,8 +17,8 @@ class ForwardedRequest:
     #: Hop-by-hop headers (RFC 7230 §6.1), plus ``Host`` and ``Content-Length``: framing of the
     #: INBOUND request, never to be replayed onto the outbound one. httpx computes its own
     #: Content-Length from the (possibly rewritten, so differently sized) body; Host/Connection
-    #: belong to the client's own connection, not this loopback one to the worker. The mode
-    #: header is the gateway's own: it chose this worker, and an engine never sees it. Nor does
+    #: belong to the client's own connection, not this loopback one to the replica. The mode
+    #: header is the gateway's own: it chose this replica, and an engine never sees it. Nor does
     #: an engine, or a node, ever see the caller's credentials: its gateway token was checked
     #: here, and is no one else's to read (0.14; before, it reached a loopback engine, which
     #: never used it). Names are compared lowercased.

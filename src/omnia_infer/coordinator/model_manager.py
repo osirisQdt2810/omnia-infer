@@ -4,7 +4,7 @@ the right pool, and shares devices between them through one ``Placement`` per sl
 
 It is the coordinator over one node agent (§5.1, phase 1): it reads devices and running
 replicas only through its ``NodeAgent`` (a ``LocalAgent`` owning this machine's probes and the
-pools' workers), and orders every cold load, eviction and drain through it. A request to a
+pools' replicas), and orders every cold load, eviction and drain through it. A request to a
 running replica goes straight to it, as before (§5.3). With agent processes (phase 2) its
 agent comes from ``agent_factory`` (a ``RemoteAgent`` over every agent of this host), and when
 one is lost :meth:`ModelManager.revive` starts its replicas again elsewhere at once. Its agent
@@ -44,8 +44,8 @@ from omnia_infer.core.telemetry import MetricRegistry
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.placement.placement import Seat
-    from omnia_infer.coordinator.replicas.pool import Admission, Place, WorkerPool
-    from omnia_infer.coordinator.replicas.replica import Worker
+    from omnia_infer.coordinator.replicas.pool import Admission, Place, ReplicaPool
+    from omnia_infer.coordinator.replicas.replica import Replica
     from omnia_infer.core.contracts.admission.flow import Flow
     from omnia_infer.core.devices import Device, DeviceProbe
     from omnia_infer.router.request import RouteRequest
@@ -69,7 +69,7 @@ class Occupancy:
 class _Entry:
     __slots__ = ("ref", "kind", "pool", "probe_name", "engine_name")
 
-    def __init__(self, ref: ModelRef, kind: str, pool: "WorkerPool", probe_name: str,
+    def __init__(self, ref: ModelRef, kind: str, pool: "ReplicaPool", probe_name: str,
                 engine_name: str) -> None:
         self.ref = ref
         self.kind = kind
@@ -89,17 +89,17 @@ class ModelManager:
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, max_gpus: int = 1,
                 max_offload: float = 0.25, load_wait_seconds: float = 300.0,
                 metrics: Optional[ServingMetrics] = None,
-                agent_factory: Callable[[Callable[[], Iterator["Worker"]]], NodeAgent]) -> None:
+                agent_factory: Callable[[Callable[[], Iterator["Replica"]]], NodeAgent]) -> None:
         """``max_gpus``/``max_offload``: ``[devices]``, for every probe's :class:`Placement`;
         ``load_wait_seconds``: ``[queue]``, how long a request waits for its model to load;
         ``metrics``: what every placement and pool records into, and renders
-        :meth:`occupancy` (a registry nobody renders when None). ``agent_factory(workers)``:
-        the agent to coordinate, given what lists every registered pool's workers."""
+        :meth:`occupancy` (a registry nobody renders when None). ``agent_factory(replicas)``:
+        the agent to coordinate, given what lists every registered pool's replicas."""
         #: The caller's own mapping: the agent made for this machine reads the same one.
         self.probes = probes
         self._entries: dict[ModelRef, _Entry] = {}
         #: This machine in this process, or the agents of every machine: ``bootstrap/`` decides.
-        self.agent: NodeAgent = agent_factory(self._workers)
+        self.agent: NodeAgent = agent_factory(self._replicas)
         #: The route table (D20): every registered pool's row, built live; what each pool
         #: chooses over, and what ``Watch`` serves.
         self.routes = RoutePublisher(self._entries, loads=self.agent.last_loads)
@@ -122,7 +122,7 @@ class ModelManager:
         when there is none."""
         return self.agent.host_ram_free(device)
 
-    def _pools(self) -> list["WorkerPool"]:
+    def _pools(self) -> list["ReplicaPool"]:
         return [entry.pool for entry in self._entries.values()]
 
     def _kv_sizes(self) -> list[tuple[str, int]]:
@@ -158,13 +158,13 @@ class ModelManager:
         return sum(e.pool.retire(devices, self._spare_for(e, retiring=True))
                    for e in self._entries.values() if e.probe_name in self._placements)
 
-    def _workers(self) -> Iterator["Worker"]:
-        """Every worker of every registered pool: the replica processes the agent supervises."""
+    def _replicas(self) -> Iterator["Replica"]:
+        """Every replica of every registered pool: the replica processes the agent supervises."""
         for entry in self._entries.values():
-            yield from entry.pool.workers
+            yield from entry.pool.replicas
 
     # --- registration ------------------------------------------------------------------------
-    def register(self, ref: ModelRef, kind: str, pool: "WorkerPool", probe_name: str,
+    def register(self, ref: ModelRef, kind: str, pool: "ReplicaPool", probe_name: str,
                 engine_name: str) -> None:
         placement = self._placements.get(probe_name)
         if placement is not None:
@@ -180,12 +180,12 @@ class ModelManager:
     def registered(self, ref: ModelRef) -> bool:
         return ref in self._entries
 
-    def unregister(self, ref: ModelRef) -> Optional["WorkerPool"]:
+    def unregister(self, ref: ModelRef) -> Optional["ReplicaPool"]:
         entry = self._entries.pop(ref, None)
         self.routes.notify()
         return entry.pool if entry is not None else None
 
-    def unregister_all(self, model_id: str) -> list["WorkerPool"]:
+    def unregister_all(self, model_id: str) -> list["ReplicaPool"]:
         """Every mode of ``model_id``, unregistered; their pools (still to be stopped)."""
         refs = [ref for ref in self._entries if ref.id == model_id]
         pools = [self._entries.pop(ref).pool for ref in refs]
@@ -194,7 +194,7 @@ class ModelManager:
 
     def engines_in_use(self) -> frozenset[str]:
         """Every engine a registered pool uses — catalog-tracked or a hand config alike
-        (``EngineService.remove_env()``'s own check, so it never deletes an env a worker may
+        (``EngineService.remove_env()``'s own check, so it never deletes an env a replica may
         still need, install record or not)."""
         return frozenset(e.engine_name for e in self._entries.values())
 
@@ -209,15 +209,15 @@ class ModelManager:
         """Where ``ref`` runs and the share of its weights in system RAM: ``("", 0.0)`` while
         it is not running."""
         entry = self._entries.get(ref)
-        worker = next((w for w in entry.pool.workers if w.running), None) if entry else None
-        if worker is None or worker.device is None:
+        replica = next((r for r in entry.pool.replicas if r.running), None) if entry else None
+        if replica is None or replica.device is None:
             return "", 0.0
-        return worker.device.id, worker.offload
+        return replica.device.id, replica.offload
 
     # --- traffic -----------------------------------------------------------------------------
     async def forward(self, ref: ModelRef, method: str, path: str, body: bytes,
                       headers: dict, *, flow: Optional["Flow"] = None):
-        """``(response, worker)``; the replica is started first if it is not running.
+        """``(response, replica)``; the replica is started first if it is not running.
         ``flow``: who it is for (tenancy: its pool's rooms are fair).
 
         Raises:
@@ -246,7 +246,7 @@ class ModelManager:
         finally:
             entry.pool.changed()
 
-    def pool(self, ref: ModelRef) -> "WorkerPool":
+    def pool(self, ref: ModelRef) -> "ReplicaPool":
         """``ref``'s pool.
 
         Raises:
@@ -287,7 +287,7 @@ class ModelManager:
 
     def revive(self) -> int:
         """Start again, at once, every replica whose run ended by itself (its agent was lost):
-        each pool places it as any cold start (:meth:`WorkerPool.revive`). Returns how many
+        each pool places it as any cold start (:meth:`ReplicaPool.revive`). Returns how many
         starts were begun."""
         return sum(e.pool.revive(self._place_for(e), self._spare_for(e))
                    for e in self._entries.values() if e.probe_name in self._placements)
@@ -297,13 +297,13 @@ class ModelManager:
         ``own`` of ``entry``'s too; each as the agent reports it, unloaded and drained through
         the agent."""
         reports = {r.replica_id: r for r in self.agent.replicas() if r.running}
-        return [Resident(str(e.ref), ReplicaView(self.agent, worker.replica_id,
-                                                 reports[worker.replica_id]),
-                         e.pool.on_device_mib(worker),
-                         PoolDrain(e.pool, self.agent, worker.replica_id))
+        return [Resident(str(e.ref), ReplicaView(self.agent, replica.replica_id,
+                                                 reports[replica.replica_id]),
+                         e.pool.on_device_mib(replica),
+                         PoolDrain(e.pool, self.agent, replica.replica_id))
                for e in self._entries.values()
                if (own or e is not entry) and e.probe_name == entry.probe_name
-               for worker in e.pool.workers if worker.replica_id in reports]
+               for replica in e.pool.replicas if replica.replica_id in reports]
 
     # --- lifecycle / status --------------------------------------------------------------------
     def status(self) -> list[dict]:
@@ -326,13 +326,13 @@ class ModelManager:
         event loop, where the pools live)."""
         rows = []
         for entry in self._entries.values():
-            workers = entry.pool.workers
+            replicas = entry.pool.replicas
             rows.append(Occupancy(entry.ref, entry.pool.in_flight(), entry.pool.waiting(),
-                                  sum(1 for w in workers if w.running and not w.starting),
-                                  sum(1 for w in workers if w.starting)))
+                                  sum(1 for r in replicas if r.running and not r.starting),
+                                  sum(1 for r in replicas if r.starting)))
         return rows
 
-    def pools(self) -> list[tuple["WorkerPool", bool]]:
+    def pools(self) -> list[tuple["ReplicaPool", bool]]:
         return [(e.pool, e.on_gpu) for e in self._entries.values()]
 
     async def stop_all(self, reason: str, *, device: Optional[str] = None) -> list[str]:

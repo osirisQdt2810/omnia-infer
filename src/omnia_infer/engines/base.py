@@ -13,7 +13,7 @@
 
 A kind's own base, with its paths, is ``<kind>/base.py``.
 
-Stateless: the thing that actually runs is the serving layer's ``Worker``, constructed from what
+Stateless: what actually runs is a node agent's (``EngineProcess``), started from what
 :meth:`Engine.launch` returns. That keeps the engines free of any dependency on serving (§3.2): an
 ``Engine`` only ever describes what to run, on what this machine allows, never how a child
 process is supervised.

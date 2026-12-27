@@ -100,21 +100,21 @@ class HttpSession:
                                                                               mode))
 
     async def _pool(self, pool: dict, ref: ModelRef, logs: Path) -> None:
-        from omnia_infer.coordinator.replicas.pool import WorkerPool
+        from omnia_infer.coordinator.replicas.pool import ReplicaPool
 
         container = self.cluster.container
-        built = WorkerPool(ref.id, 0, launch_factory=lambda port, device, offload: None,
+        built = ReplicaPool(ref.id, 0, launch_factory=lambda port, device, offload: None,
                            max_concurrency=1, fair_queues=container.tenancy)
-        worker, queue = built._new_replica()
+        replica, queue = built._new_replica()
         if pool["answers"] == "model_not_ready":
-            worker._start = asyncio.get_running_loop().create_future()
+            replica._start = asyncio.get_running_loop().create_future()
         else:
             engine = EchoEngine(model=ref.id, port=0)
             started = asyncio.Event()
             self._serving.append(asyncio.ensure_future(engine.serve(started)))
             await started.wait()
             self._engines.append(engine)
-            serves(worker, engine.port)
+            serves(replica, engine.port)
             if pool["answers"] == "queue_full":
                 queue.depth = 0
         container.model_manager.register(ref, pool.get("kind", "text"), built, "cpu", "fake")
@@ -127,9 +127,9 @@ class HttpSession:
             task.cancel()
         await asyncio.gather(*self._serving, return_exceptions=True)
         for pool in self._pools:
-            for worker in pool.workers:
-                if worker._start is not None and not worker._start.done():
-                    worker._start.cancel()
+            for replica in pool.replicas:
+                if replica._start is not None and not replica._start.done():
+                    replica._start.cancel()
 
     def request(self, step: dict) -> httpx.Request:
         """``step`` as the request it sends (its token by name; "wrong" is a wrong one)."""

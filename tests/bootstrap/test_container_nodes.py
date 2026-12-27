@@ -56,7 +56,7 @@ def test_none_builds_the_nodes_side_and_no_fleet(tmp_path):
     agent = container.model_manager.agent
     assert isinstance(agent, RemoteAgent) and agent.slices() == ("nvidia",)
     assert container.agent_fleet is None and container.agent_control is None
-    assert container.node_listener is not None and container.worker_pool_factory.resend_unsent
+    assert container.node_listener is not None and container.pool_factory.resend_unsent
     directory = container.agent_directory
     assert directory.node_lease_seconds == 3.0 and directory.paths.home == str(tmp_path)
     assert directory.terms == NodeTerms(NodeTerms.minor(omnia_infer.__version__),

@@ -1,4 +1,4 @@
-"""``WorkerPoolFactory`` gives a pool that may run several replicas its routing profile from
+"""``ReplicaPoolFactory`` gives a pool that may run several replicas its routing profile from
 ``[routing]``; a pool of one has none; a ``[routing]`` that cannot build stops ``serve``."""
 
 from __future__ import annotations

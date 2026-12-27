@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.agent.local.in_process import LocalAgent
-from omnia_infer.coordinator.replicas.replica import Worker
+from omnia_infer.coordinator.replicas.replica import Replica
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     LoadOrder,
@@ -35,9 +35,9 @@ def test_an_agent_that_keeps_no_loads_has_none_to_give(agent):
 
 
 def _local():
-    worker = Worker("m", lambda port, device, offload: None)
-    agent = LocalAgent({"nvidia": fake_probe([CARD])}, FakeHost(), workers=lambda: [worker])
-    return agent, worker.replica_id
+    replica = Replica("m", lambda port, device, offload: None)
+    agent = LocalAgent({"nvidia": fake_probe([CARD])}, FakeHost(), processes=lambda: [replica])
+    return agent, replica.replica_id
 
 
 def _fake():

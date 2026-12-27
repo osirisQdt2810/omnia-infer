@@ -1,4 +1,4 @@
-"""``WorkerPool`` and the route table: it chooses over the row its source gives (a row listing
+"""``ReplicaPool`` and the route table: it chooses over the row its source gives (a row listing
 one of two running replicas sends everything there), its own row while unregistered, never
 reads the body of a one-replica pool, and its own row says its replicas, limits and drain."""
 
@@ -9,76 +9,76 @@ import dataclasses
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.engine.gauges import EngineLoad
 from omnia_infer.core.contracts.routing.routes import RouteState, RouteTableSnapshot
 from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteRequest
 from tests.coordinator.replicas.test_pool import CountingPlace
-from tests.helpers import FakeWorkers, until
+from tests.helpers import FakeRuns, until
 
 REF = ModelRef("m", Mode.GPU)
 
 
-def _pool(tmp_path, **kwargs) -> WorkerPool:
-    return WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+def _pool(tmp_path, **kwargs) -> ReplicaPool:
+    return ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       max_replicas=2, max_concurrency=4, **kwargs)
 
 
-async def _running(pool: WorkerPool, n: int = 2) -> None:
+async def _running(pool: ReplicaPool, n: int = 2) -> None:
     for index in range(n):
-        worker, _queue = pool._new_replica()
-        worker.begin(CountingPlace(index=index), pool.load_wait_seconds)
-        await worker.started()
+        replica, _queue = pool._new_replica()
+        replica.begin(CountingPlace(index=index), pool.load_wait_seconds)
+        await replica.started()
 
 
 async def test_it_chooses_over_the_row_its_source_gives(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _pool(tmp_path, routing=RoutingSettings())
     await _running(pool)
     own = pool.model_routes(REF)
     only_second = dataclasses.replace(own, replicas=own.replicas[1:])
     pool.ref, pool.route_source = REF, RecordedRouteTableSource(
         [RouteTableSnapshot(1, 1, (only_second,))])
-    pool.workers[1].streams = 3  # busier: the least loaded would be the first
+    pool.replicas[1].streams = 3  # busier: the least loaded would be the first
     for _ in range(3):
-        worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
-        assert worker is pool.workers[1]
+        replica, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+        assert replica is pool.replicas[1]
 
 
 async def test_unregistered_or_missing_from_the_table_it_uses_its_own_row(tmp_path,
                                                                           monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _pool(tmp_path, routing=RoutingSettings())
     await _running(pool)
-    pool.workers[0].streams = 3
-    worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
-    assert worker is pool.workers[1]
+    pool.replicas[0].streams = 3
+    replica, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+    assert replica is pool.replicas[1]
     pool.ref, pool.route_source = REF, RecordedRouteTableSource([RouteTableSnapshot(1, 1)])
-    worker, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
-    assert worker is pool.workers[1]
+    replica, _queue = await pool.pick(CountingPlace(), None, RouteRequest())
+    assert replica is pool.replicas[1]
 
 
 async def test_one_replica_never_reads_the_body(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
 
     def never(cls, body, headers):
         raise AssertionError("read with no profile")
 
     monkeypatch.setattr(RouteRequest, "of", classmethod(never))
-    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None)
+    pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None)
     for _ in range(2):
-        response, _worker = await pool.forward(CountingPlace(), "POST", "/x", b'{"a": 1}', {})
+        response, _replica = await pool.forward(CountingPlace(), "POST", "/x", b'{"a": 1}', {})
         assert response == "m on nvidia:0"
 
 
 async def test_its_own_row(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _pool(tmp_path, routing=RoutingSettings(saturation="enforce"))
     pool.load_wait_seconds = 60.0
     await _running(pool, 1)
-    first = pool.workers[0]
+    first = pool.replicas[0]
     row = pool.model_routes(REF, "text", "vllm", loads={first.replica_id: EngineLoad(2)})
     assert (row.model, row.mode, row.kind, row.engine, row.max_replicas) == ("m", "gpu", "text",
                                                                            "vllm", 2)
@@ -93,15 +93,15 @@ async def test_its_own_row(tmp_path, monkeypatch):
     assert replica.gauges.requests_running == 2 and replica.gauges.kv_usage is None
     pool.drain()
     assert pool.model_routes(REF).draining
-    assert WorkerPool("m", 1, launch_factory=None).model_routes(REF).profile is None
+    assert ReplicaPool("m", 1, launch_factory=None).model_routes(REF).profile is None
 
 
 async def test_a_starting_replica_is_listed_as_starting(tmp_path, monkeypatch):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     fakes.ready["m"].clear()
     pool = _pool(tmp_path, routing=RoutingSettings())
-    worker, _queue = pool._new_replica()
-    start = worker.begin(CountingPlace(), pool.load_wait_seconds)
+    replica, _queue = pool._new_replica()
+    start = replica.begin(CountingPlace(), pool.load_wait_seconds)
     await until(lambda: fakes.launched)
     assert [r.state for r in pool.model_routes(REF).replicas] == [RouteState.STARTING]
     fakes.ready["m"].set()
@@ -112,11 +112,11 @@ async def test_a_fair_pool_writes_fair_queuing_and_hands_the_flow_to_its_rooms(t
                                                                                 monkeypatch):
     from omnia_infer.core.contracts.admission.flow import Flow
 
-    fakes = FakeWorkers(monkeypatch)
-    pool = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None,
+    fakes = FakeRuns(monkeypatch)
+    pool = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None,
                       fair_queues=True)
     assert pool.model_routes(ModelRef("m", Mode.GPU)).limits.fair_queuing is True
-    plain = WorkerPool("m", 1000, launch_factory=lambda port, device, offload: None)
+    plain = ReplicaPool("m", 1000, launch_factory=lambda port, device, offload: None)
     assert plain.model_routes(ModelRef("m", Mode.GPU)).limits.fair_queuing is False
     seen = []
     flow = Flow("team-a", 2.0, 0)
@@ -137,8 +137,8 @@ class FakeTokenizer:
         self.found = found
         self.calls = []
 
-    async def blocks(self, worker, source, path, body, model, block_tokens, meter):
-        self.calls.append((worker.replica_id, path, model, block_tokens))
+    async def blocks(self, replica, source, path, body, model, block_tokens, meter):
+        self.calls.append((replica.replica_id, path, model, block_tokens))
         return self.found
 
 
@@ -155,7 +155,7 @@ def _kv_pool(tmp_path):
     from omnia_infer.core.contracts.kv.source import EngineKvEvents
 
     source = EngineKvEvents("tcp://127.0.0.1:9", "vllm", "", "/tokenize")
-    return WorkerPool("m", 1000, max_replicas=2, max_concurrency=4,
+    return ReplicaPool("m", 1000, max_replicas=2, max_concurrency=4,
                       routing=RoutingSettings(),
                       launch_factory=lambda port, device, offload: WorkerLaunch(
                           ("engine",), kv_events=source))
@@ -167,35 +167,35 @@ LONG = b'{"prompt": "' + b"a" * 1100 + b'"}'
 async def test_a_long_prompt_is_tokenised_once_the_engines_stream(tmp_path, monkeypatch):
     from omnia_infer.core.telemetry import RequestContext
 
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
     tokenizer = _engine_only(pool, FakeTokenizer())
     await pool.forward(CountingPlace(), "POST", "/v1/completions", LONG, {})
     assert tokenizer.calls == []  # nothing live yet: approximate, no call
     kv = pool.chooser.memory.kv
-    for worker in pool.workers:
-        kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
-    kv.stored(f"{pool.workers[1].replica_id}/{pool.workers[1].generation}", [1, 2], 1)
+    for replica in pool.replicas:
+        kv.reset(f"{replica.replica_id}/{replica.generation}", 16)
+    kv.stored(f"{pool.replicas[1].replica_id}/{pool.replicas[1].generation}", [1, 2], 1)
     context, token = RequestContext.begin(None)
     try:
-        _response, worker = await pool.forward(CountingPlace(), "POST", "/v1/completions",
+        _response, replica = await pool.forward(CountingPlace(), "POST", "/v1/completions",
                                                LONG, {})
     finally:
         RequestContext.end(token)
-    assert worker is pool.workers[1]  # it holds the prompt's first two blocks
-    assert tokenizer.calls == [(pool.workers[0].replica_id, "/v1/completions", "m", 16)]
+    assert replica is pool.replicas[1]  # it holds the prompt's first two blocks
+    assert tokenizer.calls == [(pool.replicas[0].replica_id, "/v1/completions", "m", 16)]
     assert context.prefix == (32, 48)
 
 
 async def test_a_short_prompt_or_no_answer_routes_as_before(tmp_path, monkeypatch):
     from omnia_infer.core.telemetry import RequestContext
 
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
-    for worker in pool.workers:
-        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    for replica in pool.replicas:
+        pool.chooser.memory.kv.reset(f"{replica.replica_id}/{replica.generation}", 16)
     tokenizer = _engine_only(pool, FakeTokenizer(found=None))
     await pool.forward(CountingPlace(), "POST", "/v1/completions", b'{"prompt": "hi"}', {})
     assert tokenizer.calls == []
@@ -208,7 +208,7 @@ async def test_a_short_prompt_or_no_answer_routes_as_before(tmp_path, monkeypatc
 
 
 async def test_the_index_keeps_only_the_pools_runs(tmp_path, monkeypatch):
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
     kv = pool.chooser.memory.kv
@@ -221,11 +221,11 @@ async def test_a_completion_of_token_ids_is_keyed_too(tmp_path, monkeypatch):
     """Its prompt reads as no text (no chunk), yet its own ids key it, with no call."""
     from omnia_infer.core.telemetry import RequestContext
 
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
-    for worker in pool.workers:
-        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    for replica in pool.replicas:
+        pool.chooser.memory.kv.reset(f"{replica.replica_id}/{replica.generation}", 16)
     tokenizer = _engine_only(pool, FakeTokenizer())
     context, token = RequestContext.begin(None)
     try:
@@ -239,16 +239,16 @@ async def test_a_completion_of_token_ids_is_keyed_too(tmp_path, monkeypatch):
 async def test_a_retiring_replicas_engine_is_never_asked_to_tokenise(tmp_path, monkeypatch):
     """1.0 (review): a replica whose agent drains takes no prompt traffic, its /tokenize
     included: the other replica's engine is asked."""
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
-    for worker in pool.workers:
-        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    for replica in pool.replicas:
+        pool.chooser.memory.kv.reset(f"{replica.replica_id}/{replica.generation}", 16)
     tokenizer = _engine_only(pool, FakeTokenizer())
-    pool.workers[1].streams = 2  # busier: the least loaded would be the first, which retires
-    pool.workers[0].retiring = True
+    pool.replicas[1].streams = 2  # busier: the least loaded would be the first, which retires
+    pool.replicas[0].retiring = True
     await pool.keyed(RouteRequest(chunks=(1,)), "/v1/completions", LONG)
-    assert [replica for replica, *_rest in tokenizer.calls] == [pool.workers[1].replica_id]
+    assert [replica for replica, *_rest in tokenizer.calls] == [pool.replicas[1].replica_id]
 
 
 async def test_a_deferred_tokenize_is_bound_to_the_run_it_was_keyed_on(tmp_path, monkeypatch):
@@ -256,22 +256,22 @@ async def test_a_deferred_tokenize_is_bound_to_the_run_it_was_keyed_on(tmp_path,
     unloaded, or started again) is refused, never sent to the next run."""
     import httpx
 
-    FakeWorkers(monkeypatch)
+    FakeRuns(monkeypatch)
     pool = _kv_pool(tmp_path)
     await _running(pool)
-    for worker in pool.workers:
-        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", 16)
+    for replica in pool.replicas:
+        pool.chooser.memory.kv.reset(f"{replica.replica_id}/{replica.generation}", 16)
     engines = []
 
     class Keeping(FakeTokenizer):
-        async def blocks(self, worker, source, path, body, model, block_tokens, meter):
-            engines.append(worker)
-            return await super().blocks(worker, source, path, body, model, block_tokens, meter)
+        async def blocks(self, replica, source, path, body, model, block_tokens, meter):
+            engines.append(replica)
+            return await super().blocks(replica, source, path, body, model, block_tokens, meter)
 
     _engine_only(pool, Keeping())
     await pool.keyed(RouteRequest(chunks=(1,)), "/v1/completions", LONG)
     (engine,) = engines
-    asked = next(w for w in pool.workers if w.replica_id == engine.replica_id)
+    asked = next(w for w in pool.replicas if w.replica_id == engine.replica_id)
     asked.generation += 1  # its run ended and another began
     with pytest.raises(httpx.ConnectError):
         await engine.send("POST", "/tokenize", b"{}", {})

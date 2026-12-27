@@ -42,7 +42,7 @@ from omnia_infer.library.install.state import CalibrationBook
 from omnia_infer.library.install.state.engines import InstallRecord
 from omnia_infer.library.install.state.models import ModelLibrary
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeRuns, fake_probe, gpu, until
 
 
 class FakeEngineInstaller:
@@ -72,7 +72,7 @@ def _service(tmp_path, engine_installer, model_installer=None, catalog=None, mod
     model_library = ModelLibrary(tmp_path / "library.json")
     from omnia_infer.coordinator.admin.engines.service import EngineService
     from omnia_infer.coordinator.models.installed import InstalledModels
-    from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+    from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.library.install import EngineUninstaller
 
@@ -86,7 +86,7 @@ def _service(tmp_path, engine_installer, model_installer=None, catalog=None, mod
                                              model_installer or ModelInstaller(), "0.8.0")
     installed = InstalledModels(catalog, model_offer, availability, model_library, home,
                                 engine_service, model_manager,
-                                WorkerPoolFactory(home, install_record, _env()), _env())
+                                ReplicaPoolFactory(home, install_record, _env()), _env())
     return ModelLibraryService(catalog_lookup, engine_installation, model_library, home,
                                job_board, engine_service, model_manager, installed,
                                calibration=calibration)
@@ -227,13 +227,13 @@ async def test_preparing_one_whisper_size_prepares_every_size(tmp_path):
 
 
 async def test_removing_the_env_unprepares_every_size_and_stops_a_served_sibling(tmp_path):
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
 
     service = _whisper_service(tmp_path)
     job = service.prepare("whisper-small", ["cpu"], _env())
     await until(lambda: job.state in ("done", "failed"))
     (service.home.engine_dir("faster_whisper") / "env").mkdir(parents=True)
-    service.model_manager.register(ModelRef("whisper-small", Mode.CPU), "stt", WorkerPool(
+    service.model_manager.register(ModelRef("whisper-small", Mode.CPU), "stt", ReplicaPool(
         "whisper-small", 0, launch_factory=lambda port, device, offload: None), "cpu",
         "faster_whisper")
 
@@ -315,10 +315,10 @@ async def test_fetch_runs_through_the_model_installer_every_container_actually_w
 
 
 def _registered(service, model_id, *modes):
-    from omnia_infer.coordinator.replicas.pool import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
 
     for mode in modes:
-        service.model_manager.register(ModelRef(model_id, mode), "stt", WorkerPool(
+        service.model_manager.register(ModelRef(model_id, mode), "stt", ReplicaPool(
             model_id, 0, launch_factory=lambda port, device, offload: None), "cpu",
             "faster_whisper")
 
@@ -391,7 +391,7 @@ class TestWhatAListingSays:
         assert model.modes["cpu"].installed and model.modes["cpu"].supported
 
     async def test_a_loaded_mode_says_where_it_runs(self, tmp_path, monkeypatch):
-        FakeWorkers(monkeypatch)
+        FakeRuns(monkeypatch)
         service = self._installed_small(tmp_path)
         ref = ModelRef("whisper-small", Mode.CPU)
         service.installed_models.ensure(ref)

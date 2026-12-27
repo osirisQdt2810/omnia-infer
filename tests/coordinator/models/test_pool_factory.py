@@ -1,4 +1,4 @@
-"""``WorkerPoolFactory``: a catalog model x mode -> the real ``WorkerLaunch`` an engine
+"""``ReplicaPoolFactory``: a catalog model x mode -> the real ``WorkerLaunch`` an engine
 produces, with its weights where ``ModelInstaller.fetch``/``FetchWeightsStep`` actually write
 them — the launch bug per engine this factory exists to fix, each proven for real (no fake
 engine, no fake path math): llama.cpp's absolute GGUF path (and an operator binary, and real
@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
 from omnia_infer.core.contracts.admission.refusals import InsufficientMemory
 from omnia_infer.core.devices.base import Device
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
@@ -34,7 +34,7 @@ def _env(accelerator: str = "cpu") -> Environment:
 
 
 def _factory(tmp_path, env, *, operator_binaries=None):
-    return WorkerPoolFactory(_home(tmp_path), InstallRecord(tmp_path / "installed.json"),
+    return ReplicaPoolFactory(_home(tmp_path), InstallRecord(tmp_path / "installed.json"),
                              Environment(env.platform, env.memory, env.cuda_driver, env.glibc,
                                         env.shared_gpus, operator_binaries or {}))
 
@@ -176,7 +176,7 @@ class TestFasterWhisper:
 class TestSentenceOnnx:
     def test_launches_with_no_unknown_option(self, tmp_path):
         """all-MiniLM-L6-v2 takes no options at all (NoOptions): the old options={"model": id}
-        raised ConfigError here before WorkerPoolFactory stopped passing it."""
+        raised ConfigError here before ReplicaPoolFactory stopped passing it."""
         spec, _variant, launch = _launch(tmp_path, "all-minilm-l6-v2", Mode.CPU)
         assert launch.argv[launch.argv.index("--model-dir") + 1] == str(
             _home(tmp_path).model_dir("embeddings", spec.id))
@@ -386,7 +386,7 @@ class TestBuildHand:
         install_record = InstallRecord(tmp_path / "installed.json")
         install_record.mark_installed("vllm", "gpu", "sha", "0.6.0")
         home = _home(tmp_path)
-        factory = WorkerPoolFactory(home, install_record, _env("cuda"))
+        factory = ReplicaPoolFactory(home, install_record, _env("cuda"))
 
         registration = factory.build_hand(self._hand_spec())
         launch = registration.pool._launch_factory(9000, _device("cuda"))

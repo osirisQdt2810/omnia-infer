@@ -9,11 +9,11 @@ import pytest
 
 from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.replicas.pool import WorkerPool
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.messages import ReplicaState
 from tests.fakes.managers import local_manager
-from tests.helpers import FakeWorkers, fake_probe, gpu, until
+from tests.helpers import FakeRuns, fake_probe, gpu, until
 
 
 def _ref(model_id: str) -> ModelRef:
@@ -50,7 +50,7 @@ class Card:
                                     load_wait_seconds=load_wait_seconds, exclusive=True)
         self.pools = {}
         for model_id, mib in sizes.items():
-            pool = WorkerPool(model_id, mib, offloadable=offloadable,
+            pool = ReplicaPool(model_id, mib, offloadable=offloadable,
                               launch_factory=lambda port, device, offload: None)
             self.manager.register(_ref(model_id), "text", pool, "nvidia", "llamacpp")
             self.pools[model_id] = pool
@@ -58,11 +58,11 @@ class Card:
     def _read(self):
         self.reads += 1
         used = sum(pool.on_device_mib(w) for pool in self.pools.values()
-                   for w in pool.workers if w.running)
+                   for w in pool.replicas if w.running)
         return [gpu(0, used=used, total=24000)]
 
     def replica(self, model_id):
-        return self.pools[model_id].workers[0].replica_id
+        return self.pools[model_id].replicas[0].replica_id
 
     def state(self, model_id):
         replica_id = self.replica(model_id)
@@ -83,7 +83,7 @@ def test_the_manager_builds_the_local_agent_over_its_own_probes():
 
 async def test_a_cold_load_is_one_order_with_placements_device_and_offload(tmp_path,
                                                                             monkeypatch, orders):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Card(tmp_path, {"big": 26000}, offloadable=True)
     assert (await card.ask("big"))[0] == "big on nvidia:0"
     [(command, order)] = orders
@@ -94,7 +94,7 @@ async def test_a_cold_load_is_one_order_with_placements_device_and_offload(tmp_p
 
 
 async def test_an_idle_model_is_unloaded_through_the_agent(tmp_path, monkeypatch, orders):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Card(tmp_path, {"a": 20000, "z": 20000})
     await card.ask("a")
     await card.ask("z")
@@ -106,7 +106,7 @@ async def test_an_idle_model_is_unloaded_through_the_agent(tmp_path, monkeypatch
 async def test_a_busy_model_reads_draining_while_a_load_waits_and_ready_after(tmp_path,
                                                                              monkeypatch,
                                                                              orders):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Card(tmp_path, {"a": 20000, "z": 8000}, load_wait_seconds=0.3)
     fakes.hold(fakes.reply, "a")
     a = card.ask("a")
@@ -126,7 +126,7 @@ async def test_a_busy_model_reads_draining_while_a_load_waits_and_ready_after(tm
 
 async def test_a_drained_model_goes_through_the_agent_once_it_is_idle(tmp_path, monkeypatch,
                                                                       orders):
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Card(tmp_path, {"a": 20000, "z": 8000})
     fakes.hold(fakes.reply, "a")
     a = card.ask("a")
@@ -146,7 +146,7 @@ async def test_a_drained_model_goes_through_the_agent_once_it_is_idle(tmp_path, 
 ], ids=["best_fit", "after_unload", "after_drain"])
 async def test_the_probe_is_read_as_often_as_in_0_10(tmp_path, monkeypatch, sizes, busy, reads):
     """The counts 0.10.1 makes in the same scenarios: one probe read per placement step."""
-    fakes = FakeWorkers(monkeypatch)
+    fakes = FakeRuns(monkeypatch)
     card = Card(tmp_path, sizes)
     first, second = sizes
     if busy:

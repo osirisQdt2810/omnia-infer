@@ -12,7 +12,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.coordinator.models.installed import InstalledModels
-from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
+from omnia_infer.coordinator.models.pool_factory import ReplicaPoolFactory
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.core.errors import ConfigError, NotConfigured
 from omnia_infer.core.home import ContextStore, HomeLayout
@@ -50,7 +50,7 @@ def _installed(tmp_path, config: str, *, installed=(QWEN,), catalog=None, **envi
         write_gguf(home.model_dir("text", QWEN) / asset.name,
                    {**QWEN3_4B_GGUF, "qwen3.context_length": 40960})
     backends = BackendResolver()
-    factory = WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), LINUX,
+    factory = ReplicaPoolFactory(home, InstallRecord(tmp_path / "installed.json"), LINUX,
                                 context_store=ContextStore(home.config_file, environ=environ))
     return InstalledModels(catalog, ModelOffer(backends), AvailabilityResolver(backends),
                            Weights(*installed), home, PreparedOnTheCpu(),
@@ -154,7 +154,7 @@ class TestASettingTheSelectedEngineDoesNotUseIsIgnored:
         home.config_file.parent.mkdir(parents=True, exist_ok=True)
         home.config_file.write_text(config, encoding="utf-8")
         backends = BackendResolver()
-        factory = WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), self.MAC,
+        factory = ReplicaPoolFactory(home, InstallRecord(tmp_path / "installed.json"), self.MAC,
                                     context_store=ContextStore(home.config_file, environ={}))
         return InstalledModels(ModelCatalog([spec]), ModelOffer(backends),
                                AvailabilityResolver(backends), Weights("m"), home,

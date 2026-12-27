@@ -60,8 +60,8 @@ async def _mirror(seed: int) -> None:
     port = LoopbackPort.any_free()
     publisher = ZmtpPublisher("127.0.0.1", port)
     cache = FakePrefixCache(rng.randint(4, 40), 4, publisher)
-    worker = SimpleNamespace(replica_id="r#1", generation=1, device=gpu(0))
-    pool = SimpleNamespace(model_id=MODEL, workers=[worker],
+    replica = SimpleNamespace(replica_id="r#1", generation=1, device=gpu(0))
+    pool = SimpleNamespace(model_id=MODEL, replicas=[replica],
                            chooser=SimpleNamespace(memory=AffinityMemory()))
     run = KvRun("r#1", 1, MODEL, EngineKvEvents(f"tcp://127.0.0.1:{port}", "vllm"))
     task = asyncio.ensure_future(KvRelay(lambda: [run], KvFeed(lambda: [pool]).publish).run())

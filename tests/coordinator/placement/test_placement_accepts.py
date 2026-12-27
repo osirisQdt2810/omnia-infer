@@ -34,7 +34,7 @@ class NodeCard(Card):
 
     def resident(self, name, mib, **kwargs):
         resident = super().resident(name, mib, **kwargs)
-        resident.worker.device = dataclasses.replace(resident.worker.device, node=self.node)
+        resident.replica.device = dataclasses.replace(resident.replica.device, node=self.node)
         return resident
 
 
@@ -95,7 +95,7 @@ async def test_an_idle_model_on_a_gpu_this_model_cannot_take_gives_its_place_up(
     placement = Placement(CardProbe(a0, b0), AGENT, max_gpus=1)
     seat = await _place(placement, 8000, _everyone(a0), accepts=_on("gpu-b"))
     assert seat.device.id == "gpu-b/nvidia:0"
-    assert x.worker.unloaded_with == "making room for another model"
+    assert x.replica.unloaded_with == "making room for another model"
 
 
 async def test_an_offload_is_bounded_by_its_seats_own_ram():
@@ -121,7 +121,7 @@ async def test_nothing_is_given_up_for_a_gpu_that_could_not_take_the_model_anywa
     placement = Placement(CardProbe(a0, b0), AGENT, max_gpus=1)
     with pytest.raises(EngineBusy):
         await placement.place(8000, _everyone(a0), accepts=_on("gpu-b"))
-    assert x.worker.running
+    assert x.replica.running
 
 
 async def test_every_door_on_the_gpu_given_up_closes_before_the_first_unload():
@@ -129,7 +129,7 @@ async def test_every_door_on_the_gpu_given_up_closes_before_the_first_unload():
     x = a0.resident("x", 10000, idle_for=60)
     y = a0.resident("y", 10000, idle_for=50)
     seen = []
-    x.worker._on_unload = lambda: seen.append((x.pool.draining, y.pool.draining))
+    x.replica._on_unload = lambda: seen.append((x.pool.draining, y.pool.draining))
     placement = Placement(CardProbe(a0, b0), AGENT, max_gpus=1)
     seat = await _place(placement, 8000, _everyone(a0), accepts=_on("gpu-b"))
     assert seat.device.node == "gpu-b" and seen == [(True, True)]

@@ -48,7 +48,7 @@ class SliceView:
 
 @dataclasses.dataclass(frozen=True)
 class ReplicaView:
-    """One running replica as placement's resident worker: what its report says, and an unload
+    """One running replica, as placement sees a resident: what its report says, and an unload
     that the agent carries out. Equal by agent and id, whatever its report says now."""
 
     agent: "NodeAgent"
