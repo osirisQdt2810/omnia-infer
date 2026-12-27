@@ -12,7 +12,7 @@ from omnia_infer.engines.worker.server import Front, Reply, as_json
 class ActivityFront(Front):
     def __init__(self, worker: VoiceDetector) -> None:
         super().__init__(worker)
-        self.sessions = ActivitySessions(worker.model_id, worker)
+        self.sessions = ActivitySessions(worker)
 
     def routes(self):
         return {"POST /v1/audio/activity": self.activity}

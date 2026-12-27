@@ -7,6 +7,7 @@ import pytest
 
 from omnia_infer.client.schemas.openai.transcription import ActivityEventType, ActivityStart
 from omnia_infer.core.errors import BadRequest
+from omnia_infer.engines.vad.worker.sessions import ActivitySessions
 from omnia_infer.gateway.live.base import StreamFailure
 from omnia_infer.gateway.live.streams.activity import stream as activity
 from omnia_infer.gateway.live.streams.activity.stream import ActivityStreamSession
@@ -72,3 +73,7 @@ async def test_a_worker_s_refusal_carries_its_message_and_cancel_is_safe_twice()
     await session.cancel()
     await session.cancel()
     assert [call["op"] for call in worker.calls] == ["open", "feed", "cancel"]
+
+
+def test_the_worker_keeps_a_listen_through_a_silence_as_long_as_a_recording_may_be():
+    assert ActivitySessions.idle_seconds >= activity.MAX_SECONDS

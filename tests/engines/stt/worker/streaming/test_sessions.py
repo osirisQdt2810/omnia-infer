@@ -1,6 +1,6 @@
-"""``StreamSessions``: a live transcription's calls on the speech worker (1.5, D50): open, feed
-(the text so far, the audio received, where the voice was last heard), finish (the whole
-utterance decoded again), cancel, and every refusal."""
+"""``StreamSessions``: a live transcription's calls (1.5, D50): open, feed (the text so far, the
+audio received, where the voice was last heard) and finish (the whole utterance decoded again).
+(What a session is, and what is refused: ``tests/engines/worker/test_live_sessions.py``.)"""
 
 from __future__ import annotations
 
@@ -10,11 +10,7 @@ import pytest
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.engines.stt.worker.audio import SAMPLE_RATE as RATE
 from omnia_infer.engines.stt.worker.streaming.base import Streamer
-from omnia_infer.engines.stt.worker.streaming.sessions import (
-    IDLE_SECONDS,
-    MAX_SESSIONS,
-    StreamSessions,
-)
+from omnia_infer.engines.stt.worker.streaming.sessions import MAX_SECONDS, StreamSessions
 from omnia_infer.engines.stt.worker.transcription import Transcriber
 from omnia_infer.engines.worker.server import RequestError
 from tests.engines.stt.recognisers import FakeRecogniser
@@ -63,13 +59,11 @@ def _pcm(seconds, level=0.0):
 
 def _sessions(**told):
     recogniser = _Recogniser(**told)
-    clock = {"now": 0.0}
-    sessions = StreamSessions(Transcriber(recogniser), clock=lambda: clock["now"])
-    return sessions, recogniser, clock
+    return StreamSessions(Transcriber(recogniser)), recogniser
 
 
 def test_open_feed_and_finish_decode_the_whole_utterance_again():
-    sessions, recogniser, _ = _sessions()
+    sessions, recogniser = _sessions()
 
     opened = sessions.handle(_form("open", language="en"))
     fed = sessions.handle(_form("feed", pcm=_pcm(0.32, 0.5)))
@@ -88,7 +82,7 @@ def test_open_feed_and_finish_decode_the_whole_utterance_again():
 
 
 def test_the_voice_ends_where_the_last_loud_frame_ends():
-    sessions, _, _ = _sessions()
+    sessions, _ = _sessions()
     sessions.handle(_form("open"))
     sessions.handle(_form("feed", pcm=_pcm(0.5, 0.3)))
 
@@ -98,13 +92,13 @@ def test_the_voice_ends_where_the_last_loud_frame_ends():
 
 
 def test_an_english_only_model_streams_english_whatever_is_asked():
-    sessions, recogniser, _ = _sessions(language="en")
+    sessions, recogniser = _sessions(language="en")
     sessions.handle(_form("open", language="vi"))
     assert recogniser.streamers[0].language == "en"
 
 
 def test_cancel_closes_and_a_later_call_names_no_open_stream():
-    sessions, recogniser, _ = _sessions()
+    sessions, recogniser = _sessions()
     sessions.handle(_form("open"))
 
     assert sessions.handle(_form("cancel")) == {"session": "s1", "closed": True}
@@ -113,44 +107,24 @@ def test_cancel_closes_and_a_later_call_names_no_open_stream():
         sessions.handle(_form("feed", pcm=_pcm(0.1)))
 
 
-def test_an_idle_session_is_closed_by_the_next_call():
-    sessions, recogniser, clock = _sessions()
-    sessions.handle(_form("open", session="old"))
-    clock["now"] = IDLE_SECONDS + 1
-
-    sessions.handle(_form("open", session="new"))
-
-    assert recogniser.streamers[0].closed and sessions.open_count == 1
-
-
-@pytest.mark.parametrize("form, message", [
-    (_form("listen"), "op must be one of"),
-    (_form("open", session=""), "names its session"),
-    (_form("open", sample_rate="fast"), "whole number"),
-    (_form("open", sample_rate=4000), "8000 to 96000"),
-])
-def test_bad_calls_are_refused(form, message):
-    sessions, _, _ = _sessions()
-    with pytest.raises(RequestError, match=message):
-        sessions.handle(form)
-
-
-def test_a_second_open_and_too_many_sessions_are_refused():
-    sessions, _, _ = _sessions()
-    sessions.handle(_form("open"))
-    with pytest.raises(RequestError, match="already open"):
-        sessions.handle(_form("open"))
-    for n in range(1, MAX_SESSIONS):
-        sessions.handle(_form("open", session=f"s{n + 1}"))
-    with pytest.raises(RequestError, match="already holds"):
+def test_it_holds_so_many_streams_and_no_more():
+    sessions, _ = _sessions()
+    for n in range(sessions.most):
+        sessions.handle(_form("open", session=f"s{n}"))
+    with pytest.raises(RequestError, match="this model already holds 8 live transcriptions"):
         sessions.handle(_form("open", session="one-more"))
 
 
-def test_odd_pcm_and_a_sounds_model_are_refused():
-    sessions, _, _ = _sessions()
+def test_an_utterance_past_the_limit_is_refused_and_can_still_be_finished():
+    sessions, _ = _sessions()
     sessions.handle(_form("open"))
-    with pytest.raises(RequestError, match="even number of bytes"):
-        sessions.handle(_form("feed", pcm=b"\x00"))
+    sessions.handle(_form("feed", pcm=_pcm(MAX_SECONDS)))
+    with pytest.raises(RequestError, match="takes at most 120 s of audio"):
+        sessions.handle(_form("feed", pcm=_pcm(0.1)))
+    assert sessions.handle(_form("finish"))["audio_seconds"] == MAX_SECONDS
+
+
+def test_a_model_of_sounds_is_refused():
     sounds = type("Sounds", (_Recogniser,), {"hears": "sounds"})("wav2vec2")
     with pytest.raises(RequestError, match="'wav2vec2' hears sounds, not words: it cannot "
                                            "transcribe live"):
@@ -170,6 +144,6 @@ def test_which_decoder_a_stream_gets(recogniser, choice, streamer, capsys):
     """"auto" is what the engine's bench measured faster; "native" where there is none says so."""
     sessions = StreamSessions(Transcriber(recogniser()), choice)
     assert sessions.handle(_form("open", language="en"))["streamer"] == streamer
-    assert sessions._sessions["s1"].streamer.language == "en"
+    assert sessions._open["s1"].streamer.language == "en"
     missed = choice == "native" and recogniser is FakeRecogniser
     assert ("no native streamer" in capsys.readouterr().err) is missed

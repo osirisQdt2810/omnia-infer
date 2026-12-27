@@ -1,5 +1,5 @@
-"""``ActivitySessions``: each listen's windows in order and without a gap, its own state, and
-what is refused."""
+"""``ActivitySessions``: each listen's windows in order and without a gap, and its own state.
+(What a session is, and what is refused: ``tests/engines/worker/test_live_sessions.py``.)"""
 
 from __future__ import annotations
 
@@ -8,21 +8,10 @@ import pytest
 numpy = pytest.importorskip("numpy")
 
 from omnia_infer.core.multipart_form import MultipartForm  # noqa: E402
-from omnia_infer.engines.vad.worker.sessions import (  # noqa: E402
-    IDLE_SECONDS,
-    MAX_SESSIONS,
-    ActivitySessions,
-    RequestError,
-)
+from omnia_infer.engines.vad.worker.sessions import ActivitySessions  # noqa: E402
+from omnia_infer.engines.worker.server import RequestError  # noqa: E402
 
 QUIET, LOUD = bytes(1024), (numpy.full(512, 8000, "<i2")).tobytes()
-
-
-class _Clock:
-    now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
 
 
 def _call(sessions, op, session="a", pcm=b"", **fields):
@@ -32,9 +21,9 @@ def _call(sessions, op, session="a", pcm=b"", **fields):
 
 
 def test_a_listen_answers_each_window_once_in_order(detector):
-    sessions = ActivitySessions("silero-vad", detector)
-    opened = _call(sessions, "open", sample_rate=16000)
-    assert (opened["window_ms"], opened["delay_ms"], opened["detector"]) == (32.0, 0.0, "fake")
+    sessions = ActivitySessions(detector)
+    assert _call(sessions, "open", sample_rate=16000) == {
+        "session": "a", "model": "fake", "detector": "fake", "window_ms": 32.0, "delay_ms": 0.0}
 
     assert _call(sessions, "feed", pcm=QUIET[:600]) == {
         "session": "a", "first": 0, "probabilities": []}
@@ -45,7 +34,7 @@ def test_a_listen_answers_each_window_once_in_order(detector):
 
 
 def test_two_listens_have_a_state_each(detector):
-    sessions = ActivitySessions("m", detector)
+    sessions = ActivitySessions(detector)
     _call(sessions, "open", "a")
     _call(sessions, "open", "b")
     _call(sessions, "feed", "a", LOUD * 3)
@@ -54,45 +43,15 @@ def test_two_listens_have_a_state_each(detector):
 
 
 def test_a_device_s_rate_is_resampled(detector):
-    sessions = ActivitySessions("m", detector)
+    sessions = ActivitySessions(detector)
     assert 0 < _call(sessions, "open", sample_rate=48000)["delay_ms"] < 1
     reply = _call(sessions, "feed", pcm=bytes(48000 * 2))
     assert len(reply["probabilities"]) in (30, 31)
 
 
-def test_cancel_and_a_silent_minute_close_a_listen(detector):
-    clock = _Clock()
-    sessions = ActivitySessions("m", detector, clock=clock)
-    _call(sessions, "open", "a")
-    _call(sessions, "open", "b")
-    assert _call(sessions, "cancel", "a")["closed"] is True and sessions.open_count == 1
-    clock.now = IDLE_SECONDS + 1
-    _call(sessions, "open", "c")
-    assert sessions.open_count == 1
-    with pytest.raises(RequestError, match="no open listen 'b'"):
-        _call(sessions, "feed", "b", QUIET)
-
-
-@pytest.mark.parametrize("op, fields, reason", [
-    ("sing", {}, "op must be"),
-    ("open", {"session": ""}, "names its session"),
-    ("open", {"sample_rate": "fast"}, "whole number"),
-    ("open", {"sample_rate": 4000}, "8000 to 96000"),
-    ("feed", {}, "no open listen"),
-])
-def test_a_bad_call_is_refused(detector, op, fields, reason):
-    with pytest.raises(RequestError, match=reason):
-        _call(ActivitySessions("m", detector), op, **fields)
-
-
-def test_odd_bytes_a_second_open_and_too_many_listens_are_refused(detector):
-    sessions = ActivitySessions("m", detector)
-    _call(sessions, "open", "a")
-    with pytest.raises(RequestError, match="even number"):
-        _call(sessions, "feed", "a", b"\x01")
-    with pytest.raises(RequestError, match="already open"):
-        _call(sessions, "open", "a")
-    for n in range(MAX_SESSIONS - 1):
+def test_it_follows_so_many_recordings_and_no_more(detector):
+    sessions = ActivitySessions(detector)
+    for n in range(sessions.most):
         _call(sessions, "open", f"s{n}")
-    with pytest.raises(RequestError, match="already follows"):
+    with pytest.raises(RequestError, match="this model already follows 32 recordings"):
         _call(sessions, "open", "more")
