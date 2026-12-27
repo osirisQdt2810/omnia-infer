@@ -27,7 +27,7 @@ class SpeechApi(WorkerApi):
 
     def speech(self, _headers: Mapping[str, str], body: bytes) -> Reply:
         request = self.json_object(body)
-        text, voice = request.get("input"), request.get("voice") or ""
+        text = request.get("input")
         if not isinstance(text, str) or not text.strip():
             raise RequestError("'input' must be non-empty text")
         try:
@@ -35,6 +35,7 @@ class SpeechApi(WorkerApi):
         except (TypeError, ValueError) as exc:
             raise RequestError("'speed' must be a number") from exc
         response_format = request.get("response_format", "mp3")
+        voice = self.worker.voice_for(request.get("voice") or "")
         pcm = self.worker.speak(text, voice, speed=speed)
         audio = AudioEncoder(self.worker.sample_rate).encode(pcm, response_format)
         return 200, audio, CONTENT_TYPES.get(response_format, "application/octet-stream")

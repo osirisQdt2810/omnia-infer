@@ -1,9 +1,8 @@
 """``AudioEncoder``: 16-bit PCM samples to ``wav``/``mp3``/``opus``/``flac`` bytes.
 
 ``wav`` needs only the stdlib (``wave``); the compressed formats need ``av`` (PyAV), which an
-engine's lock may or may not install — a TTS engine that only ever answers ``wav`` (viet-tts, by
-default) need not depend on it. D1: this is NOT the cloze-audio splicer (``omnia.core.audio``
-stays in Omnia); it only turns one synthesis's raw samples into one audio file.
+engine's lock may or may not install: one that only ever answers ``wav`` need not depend on it.
+It turns one synthesis's raw samples into one audio file, and joins or cuts nothing (D1).
 
 Holds: ``UnsupportedFormat``, ``AudioEncoder``.
 """

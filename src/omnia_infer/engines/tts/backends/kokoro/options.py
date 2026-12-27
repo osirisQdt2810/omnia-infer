@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import dataclasses
 
+from omnia_infer.engines.tts.options import TextToSpeechOptions
+
 
 @dataclasses.dataclass(frozen=True)
-class KokoroOptions:
-    #: The voice of a request that names none.
+class KokoroOptions(TextToSpeechOptions):
     voice: str = "af_heart"
     #: The accent's code; "" for the voice's own first letter.
     lang_code: str = ""

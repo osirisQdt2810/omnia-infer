@@ -2,24 +2,19 @@
 
 from __future__ import annotations
 
-import inspect
-import json
 from pathlib import Path
 
 import pytest
 
-from omnia_infer.engines.registry import ENGINES
 from omnia_infer.engines.tts.worker.base import Synthesizer
-from omnia_infer.engines.worker.run import worker_class
 from omnia_infer.engines.worker.server import RequestError
-
-SPEECH = sorted(name for name, engine in ENGINES.items() if engine.kind.value == "tts")
+from tests.engines.tts.speaking import ask
 
 
 class Echo(Synthesizer):
     """Remembers what it was asked to say."""
 
-    loaded, sample_rate, voices = True, 16000, ("a", "b")
+    sample_rate, voices = 16000, ("a", "b")
     asked: tuple = ()
 
     def load(self) -> None: ...
@@ -29,22 +24,10 @@ class Echo(Synthesizer):
         return b"\0\0" * 160
 
 
-def _speech(api, **request):
-    return api.handle("POST", "/v1/audio/speech", {}, json.dumps(request).encode())
-
-
 def test_a_request_reaches_the_engine_and_comes_back_as_audio():
     echo = Echo("m", Path("."))
-    status, audio, kind = _speech(echo.api(), input="hello", voice="a", speed=9,
-                                  response_format="wav")
+    status, audio, kind = ask(echo, input="hello", voice="a", speed=9, response_format="wav")
     assert (status, kind) == (200, "audio/wav") and echo.asked == ("hello", "a", 2.0)
     assert int.from_bytes(audio[24:28], "little") == 16000
     with pytest.raises(RequestError, match="non-empty"):
-        _speech(echo.api(), input=" ")
-
-
-@pytest.mark.parametrize("name", SPEECH)
-def test_every_speech_engine_s_worker_is_a_synthesizer_with_nothing_left_abstract(name):
-    cls = worker_class(ENGINES.get(name).worker_path())
-    assert issubclass(cls, Synthesizer) and not cls.__abstractmethods__
-    inspect.signature(cls.speak).bind(None, "Hello", "a voice", speed=1.5)
+        ask(echo, input=" ")

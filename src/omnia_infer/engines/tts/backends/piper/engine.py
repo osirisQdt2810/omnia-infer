@@ -7,7 +7,6 @@ from typing import ClassVar
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
-from omnia_infer.engines.tts.backends.piper.options import PiperOptions
 from omnia_infer.engines.tts.base import TextToSpeechEngine
 
 
@@ -15,7 +14,6 @@ from omnia_infer.engines.tts.base import TextToSpeechEngine
 class PiperEngine(TextToSpeechEngine):
     label: ClassVar[str] = "Piper"
     worker: ClassVar[str] = "PiperSynthesizer"
-    Options = PiperOptions
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.CPU, "piper", download_mib=50),
     )

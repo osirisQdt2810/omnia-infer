@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import abc
-from typing import ClassVar
+from typing import Any, ClassVar, Sequence
 
+from omnia_infer.engines.tts.options import TextToSpeechOptions
 from omnia_infer.engines.worker.base import EngineWorker
-from omnia_infer.engines.worker.server import WorkerApi
+from omnia_infer.engines.worker.server import RequestError, WorkerApi
 
 
 class Synthesizer(EngineWorker):
     title: ClassVar[str] = "omnia-infer: speech synthesis"
-    #: The voices a request may name, where the engine has a list of its own.
+    Settings: ClassVar[type] = TextToSpeechOptions
+    #: The voices a request may name; none: the model is one voice, and a request's says nothing.
     voices: tuple[str, ...] = ()
 
     @property
@@ -21,12 +23,39 @@ class Synthesizer(EngineWorker):
 
     @abc.abstractmethod
     def speak(self, text: str, voice: str, *, speed: float) -> bytes:
-        """``text`` as raw 16-bit mono samples. ``voice``: "" for the model's own; ``speed``:
+        """``text`` as raw 16-bit mono samples. ``voice``: what :meth:`voice_for` gave; ``speed``:
         0.5 to 2, 1 as the voice speaks, for this call only.
 
         Raises:
-            RequestError: an unknown voice, or nothing to speak.
+            RequestError: nothing to speak.
         """
+
+    def voice_for(self, asked: str) -> str:
+        """The voice a request is spoken with: the one it names, else the model's own (its option
+        ``voice``).
+
+        Raises:
+            RequestError: a voice the model does not have.
+        """
+        voice = asked or self.settings.voice
+        if self.voices and voice not in self.voices:
+            raise RequestError(f"unknown voice {voice!r}")
+        return voice
+
+    @staticmethod
+    def pcm16(chunks: Sequence[Any]) -> bytes:
+        """``chunks`` of samples, numbers from -1 to 1, one after the other as :meth:`speak`
+        returns them.
+
+        Raises:
+            RequestError: there are none: the text held nothing to speak.
+        """
+        import numpy
+
+        if not chunks:
+            raise RequestError("nothing to speak in this text")
+        samples = numpy.clip(numpy.concatenate(chunks), -1.0, 1.0)
+        return bytes((samples * 32767.0).astype("<i2").tobytes())
 
     def api(self) -> WorkerApi:
         from omnia_infer.engines.tts.worker.api import SpeechApi

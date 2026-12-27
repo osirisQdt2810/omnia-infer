@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any
 
-from omnia_infer.engines.tts.backends.piper.options import PiperOptions
 from omnia_infer.engines.tts.worker.base import Synthesizer
 from omnia_infer.engines.worker.assets.espeak import EspeakDataPath
 
 
 class PiperSynthesizer(Synthesizer):
-    Settings: ClassVar[type] = PiperOptions
     _voice: Any
 
     @property
@@ -18,6 +16,8 @@ class PiperSynthesizer(Synthesizer):
         return int(getattr(getattr(self._voice, "config", None), "sample_rate", 22050))
 
     def load(self) -> None:
+        """The option ``voice`` is a file's name here, without ``.onnx``; "": the one the model's id
+        names."""
         file = self.file(f"{self.settings.voice or self.model_id.removeprefix('piper-')}.onnx")
         from piper import PiperVoice
         from piper.phonemize_espeak import ESPEAK_DATA_DIR

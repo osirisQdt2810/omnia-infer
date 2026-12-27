@@ -61,5 +61,5 @@ class EngineWorker(abc.ABC):
         """The routes this process answers: its kind's, never an engine's own."""
 
     def describe(self) -> str:
-        """What the model's log says once it is loaded."""
-        return type(self).__name__
+        """What the model's log says once it is loaded: its engine's name, or more."""
+        return type(self).__module__.partition(".backends.")[2].partition(".")[0]

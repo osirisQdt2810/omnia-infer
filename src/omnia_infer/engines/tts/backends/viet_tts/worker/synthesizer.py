@@ -19,11 +19,8 @@ class VietTtsSynthesizer(Synthesizer):
     """
 
     Settings: ClassVar[type] = VietTtsOptions
+    sample_rate = 24000
     _tts: Any
-
-    @property
-    def sample_rate(self) -> int:
-        return 24000
 
     def load(self) -> None:
         try:
@@ -33,13 +30,10 @@ class VietTtsSynthesizer(Synthesizer):
         self._tts = TTS(model_dir=str(self.model_dir)) if self.model_dir.is_dir() else TTS()
 
     def speak(self, text: str, voice: str, *, speed: float) -> bytes:
-        if not text.strip():
-            raise RequestError("nothing to speak in this text")
-        try:
-            import numpy as np
+        import numpy
 
-            samples = self._tts.tts(text, voice=voice or self.settings.voice, speed=speed)
-            array = np.asarray(samples, dtype=np.float32).reshape(-1)
-            return bytes((np.clip(array, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
+        try:
+            spoken = self._tts.tts(text, voice=voice, speed=speed)
+            return self.pcm16([numpy.asarray(spoken, dtype=numpy.float32).reshape(-1)])
         except Exception as exc:  # noqa: BLE001 - a package-version mismatch, said plainly
             raise RequestError(f"viet-tts synthesis failed: {type(exc).__name__}: {exc}") from exc

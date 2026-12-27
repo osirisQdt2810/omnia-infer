@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import dataclasses
 
+from omnia_infer.engines.tts.options import TextToSpeechOptions
+
 
 @dataclasses.dataclass(frozen=True)
-class VietTtsOptions:
-    #: The voice of a request that names none.
+class VietTtsOptions(TextToSpeechOptions):
     voice: str = "nu-nhe-nhang"
