@@ -290,8 +290,9 @@ class AgentProcess:
         return await self._run_node(book)
 
     async def _run_node(self, book: "ReplicaBook") -> int:
-        """Another machine's agent: own its id on this home, end what its last run left, open
-        its proxy, then run the protocol; the proxy closes once every replica is unloaded."""
+        """Another machine's agent: own its id on this home, end what its last run left, point
+        its engines at this version's worker code, open its proxy, then run the protocol; the
+        proxy closes once every replica is unloaded."""
         from omnia_infer.core.home import HomeInUse, HomeLock
 
         role, home = self.role, self.home
@@ -317,13 +318,20 @@ class AgentProcess:
         from omnia_infer.core.devices import MachineProbe
         from omnia_infer.core.devices.compatibility.environment import Environment
         from omnia_infer.core.process.base import ProcessTree
+        from omnia_infer.library.install.engine import EngineInstaller
         from omnia_infer.library.install.state import InstallRecord, ModelLibrary
 
         ledger = OrphanLedger(home.agent_ledger_file(self.agent_id), self.agent_id,
                               ProcessTree.for_platform())
         ledger.sweep()
-        holdings = Holdings(InstallRecord(home.install_record_file),
-                            ModelLibrary(home.library_file), home.model_cache)
+        engines = InstallRecord(home.install_record_file)
+        # What the gateway sends names our worker code as this version does; an engine prepared
+        # by an older one is not prepared again, and would look in that one's copy.
+        await asyncio.to_thread(
+            EngineInstaller(home.root, home.model_cache, omnia_infer.__version__,
+                            Path(omnia_infer.__file__).parent).refresh_worker_package,
+            engines.read())
+        holdings = Holdings(engines, ModelLibrary(home.library_file), home.model_cache)
         report = await asyncio.to_thread(MachineProbe().report)
         runtime: Optional["AgentRuntime"] = None
         proxy = ReplicaProxy(book, lambda: runtime.data_token if runtime is not None else "")

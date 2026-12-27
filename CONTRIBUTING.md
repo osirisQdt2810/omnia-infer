@@ -361,7 +361,8 @@ agent process contract (`contracts/`, below); the client's module paths
 (`omnia_infer.client.*`) and the files Omnia vendors; the location of the engine
 locks inside the package (`inference/engines/locks/`); and the worker packages the engines
 start (`omnia_infer.engines.stt.worker`, `.tts`, `.embeddings`, `.image`, `.ocr`, `.vad`). An engine env prepared by
-an older version is re-pointed at the current worker package when `serve` starts.
+an older version is re-pointed at the current worker package when `serve` starts, and on another
+machine when its agent does.
 
 ## Dependencies
 

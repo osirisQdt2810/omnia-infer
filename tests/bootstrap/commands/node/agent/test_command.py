@@ -219,3 +219,39 @@ async def test_a_second_node_agent_of_the_same_id_never_sweeps_the_first_ones(tm
     finally:
         first.release()
     assert swept == [] and "already runs" in capsys.readouterr().err
+
+
+async def test_engines_an_older_version_prepared_run_this_version_s_code_before_it_joins(
+        tmp_path, monkeypatch):
+    """A gateway names our worker code by this version's module paths, and an engine is not
+    prepared again after an upgrade: its environment still names the older version's copy."""
+    from omnia_infer.agent.host import AgentRuntime
+    from omnia_infer.bootstrap.commands.node.agent.command import NodeRole
+    from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH, EngineEnv
+    from omnia_infer.core.home import HomeLayout
+    from omnia_infer.library.install.state import InstallRecord
+
+    home = HomeLayout(tmp_path / "home", tmp_path / "weights")
+    home.ensure()
+    env = EngineEnv(home.engine_dir("silero") / "env", home.model_cache)
+    older = home.runtime_dir / "worker-pkg" / "1.6.0"
+    for folder in (env.python.parent, env.site_dir, older / "omnia_infer" / "workers"):
+        folder.mkdir(parents=True)
+    env.python.write_text("")
+    (env.site_dir / OUR_CODE_PTH).write_text(str(older), encoding="utf-8")
+    record = InstallRecord(home.install_record_file)
+    record.mark_installed("silero", "cpu", "sha", "1.6.0")
+    record.adopt("llamacpp", ("cpu",), "1.6.0")  # a binary: it runs none of our code
+    joined_with = []
+
+    async def join(_runtime):
+        joined_with.append(env.our_code)
+        return 0
+
+    monkeypatch.setattr(AgentRuntime, "run", join)
+    process = AgentProcess({}, coordinator="https://127.0.0.1:9", agent_id="gpu-b", secret="t",
+                           logs_dir=tmp_path, user_exclusive=True,
+                           role=NodeRole("127.0.0.1", 0), home=home)
+    assert await process._run_node(ReplicaBook(process.replica)) == 0
+    (copy,) = joined_with
+    assert copy != older and (copy / "omnia_infer/engines/worker/__main__.py").is_file()

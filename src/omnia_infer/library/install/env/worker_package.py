@@ -9,11 +9,14 @@ symlinks (Windows), and it works under ``python -I``.
 
 from __future__ import annotations
 
+import contextlib
 import shutil
+import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Iterator, Optional
 
 from omnia_infer.core.contracts.engine.launch import OUR_CODE_PTH
+from omnia_infer.core.home import HomeInUse, HomeLock
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.engine.launch import EngineEnv
@@ -27,11 +30,42 @@ class WorkerPackage:
         self._server_source = server_source
 
     def ensure(self, runtime_dir: Path) -> Path:
-        """``<runtime_dir>/worker-pkg/<version>/``, (re)built when this version is not there."""
+        """``<runtime_dir>/worker-pkg/<version>/``, (re)built when this version is not there: by
+        one process at a time, since the agents of one machine may start together."""
         target = runtime_dir / "worker-pkg" / self.version
-        marker = target / ".complete"
-        if marker.is_file():
-            return target
+        if not self._complete(target):
+            with self._alone(runtime_dir / "worker-pkg.lock"):
+                if not self._complete(target):
+                    self._build(target)
+        return target
+
+    @staticmethod
+    def _complete(target: Path) -> bool:
+        return (target / ".complete").is_file()
+
+    @staticmethod
+    @contextlib.contextmanager
+    def _alone(path: Path, seconds: float = 60.0) -> Iterator[None]:
+        """Once no other process of this home copies.
+
+        Raises:
+            HomeInUse: one still does after ``seconds``.
+        """
+        lock, deadline = HomeLock(path), time.monotonic() + seconds
+        while True:
+            try:
+                lock.acquire(0)
+                break
+            except HomeInUse:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            lock.release()
+
+    def _build(self, target: Path) -> None:
         shutil.rmtree(target, ignore_errors=True)
         target.mkdir(parents=True)
         dest_pkg = target / "omnia_infer"
@@ -44,8 +78,7 @@ class WorkerPackage:
         if extensions is not None:
             shutil.copytree(extensions, target / extensions.name,
                             ignore=shutil.ignore_patterns("__pycache__"))
-        marker.write_text(self.version, encoding="utf-8")
-        return target
+        (target / ".complete").write_text(self.version, encoding="utf-8")
 
     @staticmethod
     def files(source: Path) -> list[Path]:

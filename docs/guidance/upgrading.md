@@ -68,6 +68,7 @@ patch number may differ for a while. So:
   3. Upgrade the gateway last, as [one server](#one-server).
 - **To a new minor version** (`1.0.x` to `1.1.0`): plan a short window. Stop the agents on the
   other machines, upgrade and restart the gateway, then upgrade and start each machine's agent.
+  The engines and models on them stay installed: there is nothing to prepare again.
   A machine of another minor version is refused when it joins (its agent's output says `403`
   and names both versions).
 
