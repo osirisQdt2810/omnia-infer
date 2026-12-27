@@ -23,6 +23,8 @@ NEVER = frozenset({"deploy/*.env"})
 _PATH = re.compile(r"(?<![\w./-])(?:\$REPO/|\$\{REPO\}/)?"
                    r"((?:src|tests|scripts|native|extensions|deploy)"
                    r"/[\w./*\\-]*(?:\([^()\s]*\)[\w./*\\-]*)?)")
+#: A value of a job's matrix.
+_MATRIX = re.compile(r"\$\{\{ matrix\.(\w+) \}\}")
 #: A variable a job gives its tests, in its ``env`` or exported in a step.
 _GIVEN = re.compile(r"^\s+(?:export )?(OMNIA_INFER_\w+)[:=]", re.M)
 
@@ -45,11 +47,20 @@ def missing(root: Path, text: str) -> list[str]:
     return sorted(path for path in named(text) - NEVER if not there(path))
 
 
+def each_leg(job: str, line: str) -> str:
+    """``line`` once for every value the matrix of ``job`` has for a name in it."""
+    for name in set(_MATRIX.findall(line)):
+        values = re.findall(rf"\b{name}: ([^\s,}}]+)", job)
+        line = " ".join(line.replace(f"${{{{ matrix.{name} }}}}", value) for value in values)
+    return line
+
+
 def left_out(root: Path, workflow: str) -> list[str]:
     """The tests that read a variable one of the workflow's jobs sets, and that it does not run."""
     bad = []
     for job in re.split(r"^  (?=[\w-]+:$)", workflow, flags=re.M):
-        run = [root / path for line in job.splitlines() if "pytest" in line for path in named(line)]
+        run = [root / path for line in job.splitlines() if "pytest" in line
+               for path in named(each_leg(job, line))]
         for variable in sorted(set(_GIVEN.findall(job))):
             waits = re.compile(rf"""environ(?:\.get\(|\[)["']{variable}["']""")
             bad += [f"{test.relative_to(root).as_posix()}: waits for {variable}, which a job sets "
@@ -106,3 +117,12 @@ def test_a_test_left_out_and_a_search_that_stops_early_are_reported(tmp_path):
 """
     assert [bad.split(":")[0] for bad in left_out(tmp_path, text)] == ["tests/backends/x/test_b.py"]
     assert len(stopping_early(text)) == 1
+    in_two_legs = text.replace("    steps:\n      - env:", """    strategy:
+      matrix:
+        include:
+          - { engine: x, os: ubuntu }
+          - { engine: other, os: macos }
+    steps:
+      - env:""").replace("tests/worker", "tests/worker tests/backends/${{ matrix.engine }}")
+    assert left_out(tmp_path, in_two_legs) == []
+    assert left_out(tmp_path, in_two_legs.replace("engine: x", "engine: y")) != []

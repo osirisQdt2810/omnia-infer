@@ -226,7 +226,7 @@ jobs:
     name: OCR worker (${{ matrix.engine }}, ${{ matrix.os }})
     # Each text-recognition engine for real (1.6, D51): its own lock in a venv of its own, the
     # model's pinned files fetched by the gateway's own `models fetch` (none for Apple's Vision),
-    # then tests/engines/ocr with them (its live test reads made pages as PNG and PDF): PP-OCRv6
+    # then its own tests and the kind's (the live ones read made pages as PNG and PDF): PP-OCRv6
     # on every OS, Apple's Vision on macOS too. The suite's other legs run the same tests over
     # fakes. Only a change that can reach the worker, its lock, its weights or this file runs the
     # legs; any other PR passes them at once.
@@ -282,14 +282,15 @@ jobs:
           python -m venv .ocr-env
           ${{ matrix.python }} -m pip install --require-hashes --no-deps \
             -r src/omnia_infer/engines/ocr/backends/${{ matrix.engine }}/locks/${{ matrix.lock }}.txt
-          ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
+          # numpy: the test's pages are drawn with it; Apple's Vision needs none itself
+          ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout numpy
       - name: Read pages
         if: steps.affected.outputs.run == 'true'
         shell: bash
         env:
           PYTHONPATH: src
           OMNIA_INFER_OCR_MODEL_DIR: ocr-home/models/ocr/pp-ocrv6-small
-        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/ocr tests/scripts/bench/test_ocr_engines.py
+        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/ocr/backends/${{ matrix.engine }} tests/engines/ocr/worker tests/engines/ocr/test_base.py tests/scripts/bench/test_ocr_engines.py
 
   vad:
     name: Voice-activity worker (${{ matrix.os }})
