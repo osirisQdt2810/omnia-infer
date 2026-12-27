@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from omnia_infer.workers.ocr.layout import Box, TextLine, Word
+from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
 from omnia_infer.workers.ocr.readers.base import Reader, register_reader
 
 #: The model's files, by the names its ``[[weights]]`` row writes them under.

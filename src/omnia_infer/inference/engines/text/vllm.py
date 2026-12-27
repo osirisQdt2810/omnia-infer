@@ -37,7 +37,7 @@ from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.devices.machine import PlatformPattern
 from omnia_infer.inference.engines.base import Batching, TextEngine, register_engine
 from omnia_infer.inference.engines.gauges import EngineGauges
-from omnia_infer.inference.engines.kv import EngineKvEvents
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.engines.platform_build import PlatformBuild
 from omnia_infer.inference.engines.requirements import (

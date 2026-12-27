@@ -8,7 +8,8 @@ import argparse
 import numpy
 import pytest
 
-from omnia_infer.workers.stt import NemoRecogniser, RecognitionRequest
+from omnia_infer.workers.stt.recognisers.nemo.backend import NemoRecogniser
+from omnia_infer.workers.stt.transcription import RecognitionRequest
 from tests.workers.stt.recognisers.nemo.fakes import FakeNemo
 
 REQUEST = RecognitionRequest(language=None, initial_prompt="ignored", word_timestamps=True,

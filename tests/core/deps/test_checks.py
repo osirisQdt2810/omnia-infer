@@ -7,7 +7,9 @@ import hashlib
 
 import pytest
 
-from omnia_infer.core.deps import DepsCheck, Manifest, ManifestError, PinsRenderer, VersionSpec
+from omnia_infer.core.deps.checks import DepsCheck, VersionSpec
+from omnia_infer.core.deps.manifest import Manifest, ManifestError
+from omnia_infer.core.deps.render import PinsRenderer
 from tests.core.deps.conftest import LOCK_TEXT, manifest_text
 
 _LOCK = "src/omnia_infer/inference/engines/locks/mlx/macos-arm64-metal.txt"

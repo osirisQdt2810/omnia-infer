@@ -9,14 +9,14 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving import Saturated
 from omnia_infer.inference.serving.replicas.request_queue import (
     Displaced,
     LoadTimeout,
     QueueFull,
 )
+from omnia_infer.inference.serving.routing.saturation import Saturated
 from omnia_infer.inference.serving.scheduling import EngineBusy
-from omnia_infer.server.api import ApiApp
+from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.api.gateway_worker import GatewayWorkerApp, PathSplit
 from omnia_infer.server.bootstrap.container import Container
 

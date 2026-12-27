@@ -24,7 +24,10 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices.probes.cpu import CpuProbe
 from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.serving import ModelManager, RequestQueue, Worker, WorkerPool
+from omnia_infer.inference.serving.model_manager import ModelManager
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.replicas.request_queue import RequestQueue
+from omnia_infer.inference.serving.replicas.worker import Worker
 from omnia_infer.server.api.routes.openai.audio import AudioRouter
 from omnia_infer.server.api.routes.openai.chat import ChatRouter
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, VoiceDirectory
@@ -165,7 +168,7 @@ def test_audio_transcriptions_forwards_a_multipart_body_intact(tmp_path):
 def test_a_streamed_chat_carries_its_request_id_to_the_engine_and_into_the_metrics(tmp_path):
     """The gateway end to end: the engine receives the request's id, the client gets it back,
     and the scrape shows the request, its stream and its slot wait under the model's labels."""
-    from omnia_infer.inference.serving import ServingMetrics
+    from omnia_infer.inference.serving.metrics import ServingMetrics
     from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
     from tests.inference.bench.fake_engine import FakeStreamingEngine
 

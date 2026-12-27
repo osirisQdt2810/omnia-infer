@@ -10,8 +10,9 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.engines.launch import WorkerLaunch
-from omnia_infer.inference.serving import LoadTimeout, ModelManager
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 SIZES = {"a": 12000, "b": 12000, "z": 8000}

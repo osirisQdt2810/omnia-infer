@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from omnia_infer.core.telemetry import MetricRegistry
-    from omnia_infer.inference.serving.quota import QuotaGate, Usage
+    from omnia_infer.inference.serving.quota.gate import QuotaGate
+    from omnia_infer.inference.serving.quota.usage import Usage
 
 
 class TenantMetrics:

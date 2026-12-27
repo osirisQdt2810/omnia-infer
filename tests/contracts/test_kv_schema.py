@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.engines.kv import KV_WIRE
+from omnia_infer.inference.engines.kv.events import KV_WIRE
 from tests.contracts.descriptor import DescriptorCheck
 
 CHECK = DescriptorCheck(KV_WIRE, "contracts/omnia/kv/v1/kv.descriptor.json", "omnia.kv.v1")

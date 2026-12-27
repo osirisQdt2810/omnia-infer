@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 
 from omnia_infer.core.multipart_form import FormError, MultipartForm
-from omnia_infer.workers.ocr.readers import CHOICES, ReaderSelector
+from omnia_infer.workers.ocr.readers.base import CHOICES, ReaderSelector
 from omnia_infer.workers.ocr.reading import OcrRequest, OcrWorker, RequestError
 from omnia_infer.workers.server import RequestError as WorkerRequestError
 from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle

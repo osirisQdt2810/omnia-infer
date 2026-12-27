@@ -7,8 +7,9 @@ import pytest
 
 from omnia_infer.client.schemas.openai.transcription import ActivityEventType, ActivityStart
 from omnia_infer.core.errors import BadRequest
-from omnia_infer.server.services.speech import ActivityStreamSession, StreamFailure
 from omnia_infer.server.services.speech.streams import activity
+from omnia_infer.server.services.speech.streams.activity import ActivityStreamSession
+from omnia_infer.server.services.speech.worker_stream import StreamFailure
 from tests.server.services.speech.fake_worker import FakeWorker
 
 

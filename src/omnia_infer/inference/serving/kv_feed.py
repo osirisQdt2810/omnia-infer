@@ -13,12 +13,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Optional
 
-from omnia_infer.inference.engines.kv import (
-    BlockKeys,
-    KvAck,
-    KvEventBatch,
-    ReplicaKvEvents,
-)
+from omnia_infer.inference.engines.kv.events import KvAck, KvEventBatch, ReplicaKvEvents
+from omnia_infer.inference.engines.kv.keys import BlockKeys
 
 if TYPE_CHECKING:
     from omnia_infer.inference.serving.metrics import KvMetrics

@@ -32,7 +32,7 @@ from omnia_infer.client.schemas.openai.models import ModelObject
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
 from omnia_infer.core.errors import BadRequest, ConfigError, NotConfigured
 from omnia_infer.core.home.tables.document import CTX_SIZE_ENV
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.server.services.failures import (
     ModelNotInstalled,
     ModelNotOffered,
@@ -46,9 +46,9 @@ if TYPE_CHECKING:
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.inference.catalog.offer import AvailabilityResolver, ModelFilter, ModelOffer
-    from omnia_infer.inference.engines import ServedModel
+    from omnia_infer.inference.engines.launch import ServedModel
     from omnia_infer.inference.install.state import ModelLibrary
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving.model_manager import ModelManager
     from omnia_infer.server.services.admin.engines import EngineService
     from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 

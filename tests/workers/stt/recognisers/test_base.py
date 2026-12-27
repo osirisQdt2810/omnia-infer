@@ -5,8 +5,13 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.workers.stt import RECOGNISERS, Recogniser, Recognition, register_recogniser
 from omnia_infer.workers.stt.audio import PcmDecoder
+from omnia_infer.workers.stt.recognisers.base import (
+    RECOGNISERS,
+    Recogniser,
+    Recognition,
+    register_recogniser,
+)
 
 
 class _Probe(Recogniser):
@@ -68,8 +73,7 @@ def test_audio_is_decoded_by_pyav_unless_a_backend_says_otherwise(monkeypatch):
 
 
 def test_a_backend_scores_only_when_it_says_it_can():
-    from omnia_infer.workers.stt import RequestError
-    from omnia_infer.workers.stt.transcription import ScoringRequest
+    from omnia_infer.workers.stt.transcription import RequestError, ScoringRequest
 
     assert {name for name, cls in RECOGNISERS.items() if cls.scores} == {
         "faster_whisper", "mlx_whisper", "wav2vec2_onnx"}

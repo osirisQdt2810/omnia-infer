@@ -9,7 +9,9 @@ import types
 
 import numpy
 
-from omnia_infer.workers.stt import ParakeetMlxRecogniser, ParakeetMlxStreamer, RedecodeStreamer
+from omnia_infer.workers.stt.recognisers.parakeet.backend import ParakeetMlxRecogniser
+from omnia_infer.workers.stt.recognisers.parakeet.streamer import ParakeetMlxStreamer
+from omnia_infer.workers.stt.streaming.redecode.streamer import RedecodeStreamer
 
 
 def _token(text):

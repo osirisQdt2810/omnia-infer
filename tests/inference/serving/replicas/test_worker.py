@@ -247,7 +247,7 @@ async def test_a_taken_kv_events_port_starts_nothing(tmp_path):
     ``PORT_IN_USE``, and the coordinator tries other ports)."""
     import socket
 
-    from omnia_infer.inference.engines import EngineKvEvents
+    from omnia_infer.inference.engines.kv.source import EngineKvEvents
     from omnia_infer.inference.serving.replicas.worker import PortInUse
 
     with socket.socket() as taken:

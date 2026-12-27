@@ -25,16 +25,15 @@ import time
 from typing import Any, Callable, ClassVar, Mapping, Optional
 
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
-from omnia_infer.inference.serving.quota import (
-    DailyAllowance,
+from omnia_infer.inference.serving.quota.bucket import DailyAllowance, TokenBucket
+from omnia_infer.inference.serving.quota.source import ImmediateQuotaSource
+from omnia_infer.inference.serving.quota.terms import (
     Grant,
-    ImmediateQuotaSource,
     LeaseReply,
     LeaseRequest,
     Limit,
     TenantLease,
     TenantTerms,
-    TokenBucket,
 )
 
 #: The longest ``Retry-After`` a refusal names: a day.

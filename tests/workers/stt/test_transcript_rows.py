@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import types
 
-from omnia_infer.workers.stt import RecognisedSegment, RecognisedWord, TranscriptRows
+from omnia_infer.workers.stt.transcript_rows import (
+    RecognisedSegment,
+    RecognisedWord,
+    TranscriptRows,
+)
 
 
 def test_the_mean_confidence_is_held_to_zero_to_one():

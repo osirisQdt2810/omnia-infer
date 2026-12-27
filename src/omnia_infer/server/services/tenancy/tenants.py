@@ -13,7 +13,7 @@ from omnia_infer.core.errors import BadRequest, ConfigError, NotConfigured, NotF
 if TYPE_CHECKING:
     from omnia_infer.core.home.tenants import TenantStore
     from omnia_infer.inference.serving.ledger import QuotaLedger
-    from omnia_infer.inference.serving.quota import QuotaGate
+    from omnia_infer.inference.serving.quota.gate import QuotaGate
     from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 

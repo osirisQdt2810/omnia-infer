@@ -112,11 +112,11 @@ class TestWatch:
 
     @staticmethod
     def _serving():
-        from omnia_infer.inference.serving.routing.table import (
+        from omnia_infer.inference.serving.routing.table.routes import (
             ModelRoutes,
-            RecordedRouteTableSource,
             RouteTableSnapshot,
         )
+        from omnia_infer.inference.serving.routing.table.source import RecordedRouteTableSource
 
         control = _control()
         control.serve_routes(RecordedRouteTableSource(
@@ -124,7 +124,7 @@ class TestWatch:
         return control
 
     async def test_the_run_secret_reads_the_table(self):
-        from omnia_infer.inference.serving.routing.table import RoutePaths
+        from omnia_infer.inference.serving.routing.table.routes import RoutePaths
 
         reply = await self._serving().call(RoutePaths.WATCH, BEARER,
                                            b'{"known_epoch": 9, "wait_seconds": 1}')
@@ -138,14 +138,14 @@ class TestWatch:
 
     @pytest.mark.parametrize("body", [b"[]", b'{"wait_seconds": "NaN"}', b"not json"])
     async def test_a_malformed_body_is_400(self, body):
-        from omnia_infer.inference.serving.routing.table import RoutePaths
+        from omnia_infer.inference.serving.routing.table.routes import RoutePaths
 
         with pytest.raises(AgentDenied) as refused:
             await self._serving().call(RoutePaths.WATCH, BEARER, body)
         assert refused.value.status == 400
 
     async def test_without_a_source_it_is_not_a_path(self):
-        from omnia_infer.inference.serving.routing.table import RoutePaths
+        from omnia_infer.inference.serving.routing.table.routes import RoutePaths
 
         control = _control()
         assert not control.knows(RoutePaths.WATCH)
@@ -168,7 +168,7 @@ class TestLease:
         return control
 
     async def test_the_run_secret_leases_a_chunk(self):
-        from omnia_infer.inference.serving.quota import QuotaPaths
+        from omnia_infer.inference.serving.quota.terms import QuotaPaths
 
         body = json.dumps({"gateway_id": "gw", "gateway_epoch": 1,
                            "tenants": [{"tenant": "a", "want_requests": 1}]}).encode()
@@ -183,14 +183,14 @@ class TestLease:
 
     @pytest.mark.parametrize("body", [b"[]", b'{"gateway_epoch": -1}', b"not json"])
     async def test_a_malformed_body_is_400(self, body):
-        from omnia_infer.inference.serving.quota import QuotaPaths
+        from omnia_infer.inference.serving.quota.terms import QuotaPaths
 
         with pytest.raises(AgentDenied) as refused:
             await self._serving().call(QuotaPaths.LEASE, BEARER, body)
         assert refused.value.status == 400
 
     async def test_without_a_ledger_it_is_not_a_path(self):
-        from omnia_infer.inference.serving.quota import QuotaPaths
+        from omnia_infer.inference.serving.quota.terms import QuotaPaths
 
         control = _control()
         assert not control.knows(QuotaPaths.LEASE)
@@ -208,7 +208,7 @@ class TestPublishKv:
             self.got = []
 
         async def publish(self, batch, *, node=""):
-            from omnia_infer.inference.engines.kv import KvAck
+            from omnia_infer.inference.engines.kv.events import KvAck
 
             self.got.append((batch.agent_id, node, [r.key for r in batch.replicas]))
             return KvAck()
@@ -219,7 +219,7 @@ class TestPublishKv:
         return lease["epoch"]
 
     async def test_a_live_epochs_batch_reaches_the_feed(self):
-        from omnia_infer.inference.engines.kv import KvPaths
+        from omnia_infer.inference.engines.kv.events import KvPaths
 
         control, feed = _control(), self.Feed()
         control.serve_kv(feed)
@@ -232,7 +232,7 @@ class TestPublishKv:
         assert feed.got == [("cpu", "", ["m#1/2"])]
 
     async def test_a_node_token_publishes_for_its_own_node(self, tmp_path):
-        from omnia_infer.inference.engines.kv import KvPaths
+        from omnia_infer.inference.engines.kv.events import KvPaths
 
         store = TokenStore(tmp_path / "node_tokens.json")
         bearer = f"Bearer {store.issue('gpu-b')}"
@@ -252,7 +252,7 @@ class TestPublishKv:
                                       b'{"agent_id": "' + b"x" * (1 << 21) + b'"}'],
                              ids=["list", "negative", "not_json", "too_large"])
     async def test_a_malformed_or_oversized_body_is_400(self, body):
-        from omnia_infer.inference.engines.kv import KvPaths
+        from omnia_infer.inference.engines.kv.events import KvPaths
 
         control = _control()
         control.serve_kv(self.Feed())
@@ -261,6 +261,6 @@ class TestPublishKv:
         assert refused.value.status == 400
 
     async def test_without_a_feed_it_is_not_a_path(self):
-        from omnia_infer.inference.engines.kv import KvPaths
+        from omnia_infer.inference.engines.kv.events import KvPaths
 
         assert not _control().knows(KvPaths.PUBLISH)

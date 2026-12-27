@@ -29,9 +29,9 @@ from omnia_infer.workers.server import RequestError as WorkerRequestError
 from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
 from omnia_infer.workers.stt.phonemes import Phonemizer, PhonemizerSelector
 from omnia_infer.workers.stt.phonemes.selector import CHOICES as G2P_CHOICES
-from omnia_infer.workers.stt.recognisers import RECOGNISERS, Recogniser
+from omnia_infer.workers.stt.recognisers.base import RECOGNISERS, Recogniser
 from omnia_infer.workers.stt.stream_sessions import StreamSessions
-from omnia_infer.workers.stt.streaming import CHOICES as STREAMING_CHOICES
+from omnia_infer.workers.stt.streaming.streamer import CHOICES as STREAMING_CHOICES
 from omnia_infer.workers.stt.transcription import RequestError, SpeechWorker
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy
 
-from omnia_infer.workers.stt.streaming import RedecodeStreamer
+from omnia_infer.workers.stt.streaming.redecode.streamer import RedecodeStreamer
 from omnia_infer.workers.stt.transcript_rows import RecognisedInfo, RecognisedSegment
 
 

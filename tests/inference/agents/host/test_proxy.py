@@ -14,7 +14,7 @@ import pytest
 from omnia_infer.inference.agents.host import ReplicaBook, ReplicaProxy
 from omnia_infer.inference.agents.messages import LoadOrder
 from omnia_infer.inference.agents.protocol import REPLICA_HEADER, UNSENT_HEADER
-from omnia_infer.inference.engines import WorkerLaunch
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from tests.fakes.engine_server import FakeEngineServer
 from tests.helpers import free_port, gpu, until
 

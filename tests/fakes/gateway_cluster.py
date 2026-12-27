@@ -29,7 +29,8 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.server.bootstrap.commands.node.fake_engine import FakeEngineServer
 from omnia_infer.server.bootstrap.container import Container
-from omnia_infer.server.bootstrap.gateway import MultiProcessGateway, SharedListener
+from omnia_infer.server.bootstrap.gateway.handoff import SharedListener
+from omnia_infer.server.bootstrap.gateway.multi.supervisor import MultiProcessGateway
 
 
 class ClusterEngine(FakeEngineServer):
@@ -100,7 +101,7 @@ async def seed_pool(container: Container, model: str, engines: list[ClusterEngin
                     routing: Optional[RoutingSettings] = None) -> Any:
     """Serve ``engines`` and register a pool of one replica each for ``model`` (CPU mode), its
     rooms of ``depth`` places, fair under tenancy; a request naming ``model`` resolves to it."""
-    from omnia_infer.inference.serving import WorkerPool
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
     logs = Path(tempfile.mkdtemp(prefix="cluster-"))
     pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None,
@@ -129,7 +130,8 @@ def key_locally(pool: Any, files: Any, lanes: Any, block_tokens: int = 16) -> No
     the engines' caches publish nothing, so the index learns by speculation) and its prompts
     are keyed by ``lanes`` with ``files`` (D31); the engines' ``/tokenize`` is the fallback."""
     from omnia_infer.core.process.loopback_port import LoopbackPort
-    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+    from omnia_infer.inference.engines.kv.source import EngineKvEvents
+    from omnia_infer.inference.engines.launch import WorkerLaunch
     from omnia_infer.inference.serving.prompts import EngineTokenizer, PromptKeyer
 
     pool.prompts = PromptKeyer(pool.model_id, files, lanes, EngineTokenizer())

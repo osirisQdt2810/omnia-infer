@@ -12,7 +12,7 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.inference.install.state.engines import InstallRecord
-from omnia_infer.inference.serving import ModelManager
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.server.api.routes.openai.models import ModelsRouter
 from omnia_infer.server.services.installed_models import InstalledModels
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory

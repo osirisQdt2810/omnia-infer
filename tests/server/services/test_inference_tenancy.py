@@ -24,9 +24,11 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.devices.probes.cpu import CpuProbe
-from omnia_infer.inference.serving import ModelManager, ServingMetrics, WorkerPool
 from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.inference.serving.quota import QuotaGate
+from omnia_infer.inference.serving.metrics import ServingMetrics
+from omnia_infer.inference.serving.model_manager import ModelManager
+from omnia_infer.inference.serving.quota.gate import QuotaGate
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.server.api.routes.openai.stream_relay import StreamRelay
 from omnia_infer.server.services.failures import QueueFullFailure
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, UpstreamCall

@@ -9,8 +9,13 @@ import contextlib
 
 import pytest
 
-from omnia_infer.inference.engines.kv import ZmtpError, ZmtpPublisher, ZmtpSubscriber
-from omnia_infer.inference.engines.kv.zmtp import _GREETING, _Peer
+from omnia_infer.inference.engines.kv.zmtp import (
+    _GREETING,
+    ZmtpError,
+    ZmtpPublisher,
+    ZmtpSubscriber,
+    _Peer,
+)
 
 pytestmark = pytest.mark.timeout(30)
 

@@ -11,7 +11,7 @@ import pytest
 
 numpy = pytest.importorskip("numpy")
 
-from omnia_infer.workers.vad.detectors.silero import (  # noqa: E402
+from omnia_infer.workers.vad.detectors.silero.backend import (  # noqa: E402
     SileroDetector,
     SileroState,
 )

@@ -23,7 +23,7 @@ from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.agents.coordinator import AgentDirectory
 from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.routing import ReplicaCount, RouteChooser, Saturated
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.inference.serving.routing.table.routes import (
     AdmissionLimits,
     ModelRoutes,
     RouteProfile,

@@ -23,11 +23,12 @@ from omnia_infer.server.bootstrap.commands.node.gateway import (
     GatewayCommand,
     GatewayWorkerProcess,
 )
-from omnia_infer.server.bootstrap.gateway import GatewayWorkerSpec, SharedListener
+from omnia_infer.server.bootstrap.gateway.fleet import GatewayWorkerSpec
+from omnia_infer.server.bootstrap.gateway.handoff import SharedListener
 from omnia_infer.server.bootstrap.gateway_workers import GatewayWorkerSelector
 from omnia_infer.server.bootstrap.listener import SideListener
 from omnia_infer.server.services.agent_control import AgentControl, RunSecret
-from omnia_infer.server.services.gateway import GatewayChannel
+from omnia_infer.server.services.gateway.channel import GatewayChannel
 
 pytestmark = [pytest.mark.timeout(120),
               pytest.mark.skipif(os.name == "nt", reason="the descriptor handoff is POSIX's; "

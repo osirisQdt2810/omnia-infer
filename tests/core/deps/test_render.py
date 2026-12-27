@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.deps import Manifest, ManifestError, PinsRenderer
+from omnia_infer.core.deps.manifest import Manifest, ManifestError
+from omnia_infer.core.deps.render import PinsRenderer
 from tests.core.deps.conftest import manifest_text, sha
 
 GOLDEN = Path(__file__).with_name("render_golden")

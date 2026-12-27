@@ -40,12 +40,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from omnia_infer.inference.bench import (  # noqa: E402
-    BenchPlan,
-    BenchRunner,
-    BenchSummary,
-    HttpChatEndpoint,
-)
+from omnia_infer.inference.bench.endpoint import HttpChatEndpoint  # noqa: E402
+from omnia_infer.inference.bench.plan import BenchPlan  # noqa: E402
+from omnia_infer.inference.bench.runner import BenchRunner  # noqa: E402
+from omnia_infer.inference.bench.summary import BenchSummary  # noqa: E402
 from scripts.bench.memory import MemorySampler  # noqa: E402
 
 MODEL = "qwen3-4b-instruct-2507-q4_k_m"

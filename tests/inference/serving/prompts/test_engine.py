@@ -9,7 +9,8 @@ import json
 
 import pytest
 
-from omnia_infer.inference.engines.kv import BlockKeys, EngineKvEvents
+from omnia_infer.inference.engines.kv.keys import BlockKeys
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.prompts.engine import EngineTokenizer, TokenizeCall
 

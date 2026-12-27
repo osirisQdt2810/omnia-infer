@@ -15,7 +15,8 @@ from omnia_infer.core.errors import Forbidden
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.inference.serving.quota import QuotaGate, UsageTap
+from omnia_infer.inference.serving.quota.gate import QuotaGate
+from omnia_infer.inference.serving.quota.usage import UsageTap
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import Displaced, QueueFull
 from omnia_infer.server.services.failures import (

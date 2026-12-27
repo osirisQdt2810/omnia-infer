@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.core.wire import WireError
-from omnia_infer.inference.serving.quota import (
+from omnia_infer.inference.serving.quota.terms import (
     QUOTA_WIRE,
     Grant,
     LeaseReply,

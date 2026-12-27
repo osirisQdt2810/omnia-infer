@@ -53,7 +53,7 @@ class EnsureEngineStep(JobStep):
 
     async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None:
         from omnia_infer.client.schemas.values import Mode
-        from omnia_infer.inference.engines import ENGINES
+        from omnia_infer.inference.engines.base import ENGINES
 
         engine = ENGINES.get(self.engine_name)()
         if self.env.operator_binaries.get(self.engine_name):

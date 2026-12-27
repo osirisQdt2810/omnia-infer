@@ -6,7 +6,8 @@ from __future__ import annotations
 import argparse
 
 from omnia_infer.workers.stt.recognisers.base import Recogniser
-from omnia_infer.workers.stt.streaming import CHOICES, RedecodeStreamer, Streamer
+from omnia_infer.workers.stt.streaming.redecode.streamer import RedecodeStreamer
+from omnia_infer.workers.stt.streaming.streamer import CHOICES, Streamer
 
 
 class _Native(Streamer):

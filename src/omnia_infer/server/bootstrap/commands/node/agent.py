@@ -34,11 +34,12 @@ from omnia_infer.server.bootstrap.commands.subcommand import USAGE, Command, Fai
 if TYPE_CHECKING:
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.devices import DeviceProbe
-    from omnia_infer.inference.agents import LoadOrder, LocalAgent
     from omnia_infer.inference.agents.coordinator import AgentSpec
     from omnia_infer.inference.agents.host import AgentRuntime, ReplicaBook
+    from omnia_infer.inference.agents.local.in_process import LocalAgent
+    from omnia_infer.inference.agents.messages import LoadOrder
     from omnia_infer.inference.engines.launch import WorkerLaunch
-    from omnia_infer.inference.serving import Worker
+    from omnia_infer.inference.serving.replicas.worker import Worker
 
 
 @dataclasses.dataclass(frozen=True)
@@ -248,7 +249,7 @@ class AgentProcess:
         its launch names this machine's folders, and carries the ledger's mark."""
         from omnia_infer.inference.agents.host import OrphanLedger
         from omnia_infer.inference.engines.launch import HostPaths
-        from omnia_infer.inference.serving import Worker
+        from omnia_infer.inference.serving.replicas.worker import Worker
 
         if self.role is not None and self.home is not None:
             placed = launch.placed(HostPaths(str(self.home.root), str(self.home.model_cache)))
@@ -266,7 +267,7 @@ class AgentProcess:
     def agent(self, book: "ReplicaBook") -> "LocalAgent":
         """The agent over its slices, supervising what ``book`` holds; its probes' flags set as
         the gateway's own would be."""
-        from omnia_infer.inference.agents import LocalAgent
+        from omnia_infer.inference.agents.local.in_process import LocalAgent
 
         return LocalAgent(self.probes, exclusive=self.exclusive,
                           user_exclusive=self.user_exclusive, workers=book.processes,

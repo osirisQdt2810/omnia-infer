@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     import uvicorn
 
     from omnia_infer.server.bootstrap.container import Container
-    from omnia_infer.server.bootstrap.gateway import Gateway
+    from omnia_infer.server.bootstrap.gateway.shape import Gateway
 
 
 class StdinWatch:

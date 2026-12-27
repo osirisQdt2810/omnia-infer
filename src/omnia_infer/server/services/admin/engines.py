@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Optional
 
 from omnia_infer.client.schemas.admin.engines import EngineInfo, EngineModeSupport
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.server.services.jobs.ensure_engine import lock_fingerprint
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from omnia_infer.inference.engines.requirements import InstallPlan
     from omnia_infer.inference.install import EngineUninstaller
     from omnia_infer.inference.install.state import InstallRecord
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving.model_manager import ModelManager
 
 
 class EngineService:

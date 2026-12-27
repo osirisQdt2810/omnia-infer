@@ -35,12 +35,12 @@ import logging
 import time
 from typing import TYPE_CHECKING, ClassVar, Optional, Protocol
 
-from omnia_infer.inference.engines.kv import BlockKeys
+from omnia_infer.inference.engines.kv.keys import BlockKeys
 from omnia_infer.inference.serving.prompts.engine import EngineTokenizer, TokenizeCall
 from omnia_infer.inference.serving.prompts.local import TokenizeJob, TokenizeResult
 
 if TYPE_CHECKING:
-    from omnia_infer.inference.engines.kv import EngineKvEvents
+    from omnia_infer.inference.engines.kv.source import EngineKvEvents
     from omnia_infer.inference.serving.prompts.engine import Engine
     from omnia_infer.inference.serving.prompts.files import TokenizerFiles
     from omnia_infer.inference.serving.prompts.pool import TokenizerPool

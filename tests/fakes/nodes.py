@@ -32,9 +32,9 @@ from omnia_infer.inference.agents.coordinator import (
     RemoteAgent,
 )
 from omnia_infer.inference.agents.protocol import AGENT_WIRE, SECRET_ENV
-from omnia_infer.inference.engines import EngineEnv, HostPaths, ServedModel
+from omnia_infer.inference.engines.launch import EngineEnv, HostPaths, ServedModel
 from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
-from omnia_infer.inference.serving import ModelManager
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.server.api.agent_app import AgentApp
 from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand

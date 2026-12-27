@@ -9,9 +9,9 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from omnia_infer.inference.agents import NotForwarded, PortTaken
+from omnia_infer.inference.agents.node import NotForwarded, PortTaken
 from omnia_infer.inference.agents.protocol import REPLICA_HEADER, UNSENT_HEADER
-from omnia_infer.inference.engines import WorkerLaunch
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.serving.replicas.worker import PortInUse, Worker, WorkerStartFailed
 from tests.helpers import gpu
 

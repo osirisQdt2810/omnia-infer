@@ -57,7 +57,7 @@ from omnia_infer.core.home.tables import (
     TomlTable,
 )
 from omnia_infer.inference.catalog.offer import HostMemory
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import BinaryRequirement, GpuLibsRequirement
 from omnia_infer.inference.serving.prompts import EngineTokenizer, PromptKeyer, TokenizerFiles
@@ -70,7 +70,8 @@ if TYPE_CHECKING:
     from omnia_infer.devices import Device
     from omnia_infer.devices.machine import Environment
     from omnia_infer.inference.catalog.models import ModelSpec, ModelVariant
-    from omnia_infer.inference.engines import Engine, WorkerLaunch
+    from omnia_infer.inference.engines.base import Engine
+    from omnia_infer.inference.engines.launch import WorkerLaunch
     from omnia_infer.inference.install.state import InstallRecord
     from omnia_infer.inference.serving.prompts import TokenizerPool
 

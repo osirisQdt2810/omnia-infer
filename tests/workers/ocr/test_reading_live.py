@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.workers.ocr.readers import AppleVisionReader, RapidOcrReader
+from omnia_infer.workers.ocr.readers.apple.backend import AppleVisionReader
+from omnia_infer.workers.ocr.readers.ppocr.backend import RapidOcrReader
 from omnia_infer.workers.ocr.reading import OcrRequest, OcrWorker
 
 MODEL_DIR = os.environ.get("OMNIA_INFER_OCR_MODEL_DIR", "")

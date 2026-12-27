@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional
 
-from omnia_infer.workers.stt.streaming import Streamer
+from omnia_infer.workers.stt.streaming.streamer import Streamer
 
 if TYPE_CHECKING:
     from omnia_infer.workers.stt.recognisers.parakeet.backend import ParakeetMlxRecogniser

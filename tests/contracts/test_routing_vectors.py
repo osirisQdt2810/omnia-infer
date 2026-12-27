@@ -19,7 +19,7 @@ from omnia_infer.inference.serving.routing import (
     RouteRequest,
     Saturated,
 )
-from omnia_infer.inference.serving.routing.table import ROUTING_WIRE, ModelRoutes
+from omnia_infer.inference.serving.routing.table.routes import ROUTING_WIRE, ModelRoutes
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "routing" / "v1"
 REQUESTS = sorted((VECTORS / "requests").glob("*.json"))

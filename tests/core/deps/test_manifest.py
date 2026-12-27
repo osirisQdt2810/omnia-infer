@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.core.deps import LockRow, Manifest, ManifestError, WeightsRow
 from omnia_infer.core.deps.manifest import (
+    LockRow,
+    Manifest,
+    ManifestError,
+    WeightsRow,
     lock_sha256_updated,
     package_name,
     split_platform,

@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.inference.install.state.models import ModelLibrary
-    from omnia_infer.inference.serving import ModelManager, WorkerPool
+    from omnia_infer.inference.serving.model_manager import ModelManager
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
     from omnia_infer.server.services.admin.engines import EngineService
     from omnia_infer.server.services.jobs.board import CancelToken, MonotonicProgress
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import math
 
-from omnia_infer.workers.ocr.layout import Box, ReadingOrder, TextLine, Word
+from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
+from omnia_infer.workers.ocr.layout.reading_order import ReadingOrder
 
 HEIGHT = 20
 PITCH = 28

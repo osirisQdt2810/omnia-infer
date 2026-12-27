@@ -49,7 +49,7 @@ import httpx
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.telemetry import RequestContext
-from omnia_infer.inference.agents import AgentLost, NotForwarded
+from omnia_infer.inference.agents.node import AgentLost, NotForwarded
 from omnia_infer.inference.serving.metrics import RefMeter
 from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 from omnia_infer.inference.serving.prompts.keyer import PromptKeyer

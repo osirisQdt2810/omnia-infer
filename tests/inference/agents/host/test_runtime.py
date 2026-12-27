@@ -13,8 +13,10 @@ import dataclasses
 
 import pytest
 
-from omnia_infer.inference.agents import LoadOrder, LocalAgent, PortTaken, ReplicaState
 from omnia_infer.inference.agents.host import AgentRuntime, LinkDown, LinkRefused, ReplicaBook
+from omnia_infer.inference.agents.local.in_process import LocalAgent
+from omnia_infer.inference.agents.messages import LoadOrder, ReplicaState
+from omnia_infer.inference.agents.node import PortTaken
 from omnia_infer.inference.agents.protocol import (
     Beat,
     Command,
@@ -27,8 +29,11 @@ from omnia_infer.inference.agents.protocol import (
     ReasonCode,
     UnloadCommand,
 )
-from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
-from omnia_infer.inference.engines.kv import KvAck, MsgPacker, ZmtpPublisher
+from omnia_infer.inference.engines.kv.events import KvAck
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
+from omnia_infer.inference.engines.kv.unpacker import MsgPacker
+from omnia_infer.inference.engines.kv.zmtp import ZmtpPublisher
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.serving.replicas.worker import Worker
 from tests.helpers import FakeGroup, FakeWorkers, fake_probe, gpu, until
 

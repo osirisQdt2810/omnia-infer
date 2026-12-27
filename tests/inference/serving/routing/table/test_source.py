@@ -9,11 +9,10 @@ import asyncio
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.inference.serving.routing.table.routes import ModelRoutes, RouteTableSnapshot
+from omnia_infer.inference.serving.routing.table.source import (
     EnsureRefused,
-    ModelRoutes,
     RecordedRouteTableSource,
-    RouteTableSnapshot,
 )
 from omnia_infer.inference.serving.scheduling.placement import EngineBusy
 

@@ -8,14 +8,18 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.inference.agents import ReplicaReport, ReplicaState
 from omnia_infer.inference.agents.coordinator import (
     AgentDirectory,
     AgentMetrics,
     AgentRefused,
     NodeTerms,
 )
-from omnia_infer.inference.agents.messages import DeviceReport, SliceReport
+from omnia_infer.inference.agents.messages import (
+    DeviceReport,
+    ReplicaReport,
+    ReplicaState,
+    SliceReport,
+)
 from omnia_infer.inference.agents.protocol import CommandPoll, Registration, Report, Snapshot
 from tests.helpers import gpu
 

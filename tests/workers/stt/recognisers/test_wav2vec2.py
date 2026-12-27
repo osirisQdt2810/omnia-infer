@@ -11,9 +11,9 @@ import types
 import numpy
 import pytest
 
-from omnia_infer.workers.stt import RecognitionRequest, Wav2Vec2PhonemeRecogniser
-from omnia_infer.workers.stt.recognisers.wav2vec2 import CtcAlignment, PhonemeTokens
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE, ScoringRequest
+from omnia_infer.workers.stt.recognisers.wav2vec2.alignment import CtcAlignment, PhonemeTokens
+from omnia_infer.workers.stt.recognisers.wav2vec2.backend import Wav2Vec2PhonemeRecogniser
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest, ScoringRequest
 
 VOCAB = {"<pad>": 0, "<s>": 1, "s": 2, "ɜː": 3, "v": 4, "f": 5, "ʃ": 6}
 

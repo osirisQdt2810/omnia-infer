@@ -18,10 +18,11 @@ import random
 
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.agents.kv_relay import KvRun, KvStream
-from omnia_infer.inference.engines.kv import BlockKeys, EngineKvEvents
+from omnia_infer.inference.engines.kv.keys import BlockKeys
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 from omnia_infer.inference.serving.kv_feed import KvFeed
 from omnia_infer.inference.serving.routing import ReplicaCount, RouteChooser, RouteRequest
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.inference.serving.routing.table.routes import (
     AdmissionLimits,
     ModelRoutes,
     RouteProfile,

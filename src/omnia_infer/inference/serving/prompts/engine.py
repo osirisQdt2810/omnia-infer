@@ -16,10 +16,10 @@ import json
 import time
 from typing import TYPE_CHECKING, Any, ClassVar, Optional, Protocol
 
-from omnia_infer.inference.engines.kv import BlockKeys
+from omnia_infer.inference.engines.kv.keys import BlockKeys
 
 if TYPE_CHECKING:
-    from omnia_infer.inference.engines.kv import EngineKvEvents
+    from omnia_infer.inference.engines.kv.source import EngineKvEvents
 
 _UINT32 = 2 ** 32
 #: A chat request's fields that change what its template renders, forwarded as they are.

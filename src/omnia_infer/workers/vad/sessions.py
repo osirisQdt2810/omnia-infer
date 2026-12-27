@@ -22,7 +22,7 @@ import time
 from typing import Any, Callable
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.workers.vad.detectors import DetectorState, VoiceDetector
+from omnia_infer.workers.vad.detectors.base import DetectorState, VoiceDetector
 from omnia_infer.workers.vad.resampler import Resampler
 
 #: A listen no call has reached for this long is closed by the next call (seconds).

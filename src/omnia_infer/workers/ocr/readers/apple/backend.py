@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from typing import Any, ClassVar
 
-from omnia_infer.workers.ocr.layout import Box, TextLine, Word
+from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
 from omnia_infer.workers.ocr.readers.base import Reader, register_reader
 
 #: A request's ISO 639-1 language -> Vision's own code for it.

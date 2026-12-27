@@ -9,12 +9,14 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from omnia_infer.inference.engines import Batching, EngineGauges, TextEngine, WorkerLaunch
+from omnia_infer.inference.engines.base import Batching, TextEngine
+from omnia_infer.inference.engines.gauges import EngineGauges
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
-    from omnia_infer.inference.engines import EngineEnv, ServedModel
+    from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 
 #: The repository root: where ``tests.fakes.engine_server`` is importable from.
 ROOT = Path(__file__).resolve().parents[2]

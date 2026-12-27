@@ -8,9 +8,16 @@ import dataclasses
 
 import pytest
 
-from omnia_infer.inference.agents import AgentLost, LoadOrder, ReplicaReport, ReplicaState
 from omnia_infer.inference.agents.coordinator import AgentDirectory, RemoteAgent
-from omnia_infer.inference.agents.messages import DeviceReport, ReplicaLoad, SliceReport
+from omnia_infer.inference.agents.messages import (
+    DeviceReport,
+    LoadOrder,
+    ReplicaLoad,
+    ReplicaReport,
+    ReplicaState,
+    SliceReport,
+)
+from omnia_infer.inference.agents.node import AgentLost
 from omnia_infer.inference.agents.protocol import (
     Installed,
     InstalledEngine,
@@ -18,7 +25,7 @@ from omnia_infer.inference.agents.protocol import (
     Report,
     Snapshot,
 )
-from omnia_infer.inference.engines import EngineLoad
+from omnia_infer.inference.engines.gauges import EngineLoad
 from tests.helpers import gpu
 
 

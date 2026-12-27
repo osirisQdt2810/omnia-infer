@@ -23,7 +23,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.inference.engines.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.inference.install.env.builder import LockSelector
 from tests.helpers import lock_python_version

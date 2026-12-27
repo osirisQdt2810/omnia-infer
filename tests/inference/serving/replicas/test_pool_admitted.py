@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.agents import AgentLost
+from omnia_infer.inference.agents.node import AgentLost
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.pool import Admission, Unsent, WorkerPool
 from omnia_infer.inference.serving.routing.request import RouteRequest

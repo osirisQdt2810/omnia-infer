@@ -11,7 +11,7 @@ from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog.models import ModeFit, ModelVariant, PinnedAsset
-from omnia_infer.inference.engines import ENGINES, Batching
+from omnia_infer.inference.engines.base import ENGINES, Batching
 from omnia_infer.inference.engines.launch import ServedModel
 from omnia_infer.inference.engines.requirements import PythonRequirement
 from tests.helpers import lock_python_version

@@ -86,7 +86,7 @@ def slow_entry(job):
     """A lane's stand-in entry: answers ``ok`` after ``job.inline_chars`` milliseconds."""
     import time
 
-    from omnia_infer.inference.engines.kv import BlockKeys
+    from omnia_infer.inference.engines.kv.keys import BlockKeys
     from omnia_infer.inference.serving.prompts.local import TokenizeResult
 
     time.sleep(job.inline_chars / 1000)

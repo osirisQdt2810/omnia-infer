@@ -80,6 +80,6 @@ class ReleaseCommands:
         source = str(self._root / "src")
         if source not in sys.path:
             sys.path.insert(0, source)
-        from omnia_infer.core.deps import Manifest
+        from omnia_infer.core.deps.manifest import Manifest
 
         return Manifest.read(self._root / self.MANIFEST)

@@ -8,18 +8,17 @@ import dataclasses
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 from omnia_infer.devices import Device
-from omnia_infer.inference.agents import (
+from omnia_infer.inference.agents.messages import (
     DeviceReport,
     LoadOrder,
     LoadSnapshot,
-    NodeAgent,
     ReplicaLoad,
     ReplicaReport,
     ReplicaState,
     SliceReport,
-    UnknownReplica,
 )
-from omnia_infer.inference.engines import EngineLoad
+from omnia_infer.inference.agents.node import NodeAgent, UnknownReplica
+from omnia_infer.inference.engines.gauges import EngineLoad
 
 
 class FakeAgent(NodeAgent):

@@ -88,11 +88,8 @@ def test_each_replica_decodes_and_keys_beyond_the_contract_are_dropped():
 
 
 def test_routes_is_the_table_as_proto3_json():
-    from omnia_infer.inference.serving.routing.table import (
-        ModelRoutes,
-        RecordedRouteTableSource,
-        RouteTableSnapshot,
-    )
+    from omnia_infer.inference.serving.routing.table.routes import ModelRoutes, RouteTableSnapshot
+    from omnia_infer.inference.serving.routing.table.source import RecordedRouteTableSource
 
     source = RecordedRouteTableSource([RouteTableSnapshot(3, 4, (ModelRoutes("m", "cpu"),))])
     control = ControlService(_PoisonModelManager(), None, JobBoard(), "0.8.0", routes=source)

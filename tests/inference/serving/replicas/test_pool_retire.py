@@ -12,7 +12,7 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.routing import RouteRequest
-from omnia_infer.inference.serving.routing.table import RouteState
+from omnia_infer.inference.serving.routing.table.routes import RouteState
 from tests.helpers import FakeWorkers, until
 from tests.inference.serving.replicas.test_pool import CountingPlace
 

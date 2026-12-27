@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import numpy
 
-from omnia_infer.workers.stt import NemoCacheAwareStreamer, NemoRecogniser
+from omnia_infer.workers.stt.recognisers.nemo.backend import NemoRecogniser
+from omnia_infer.workers.stt.recognisers.nemo.streamer import NemoCacheAwareStreamer
 from tests.workers.stt.recognisers.nemo.fakes import FakeNemo
 
 

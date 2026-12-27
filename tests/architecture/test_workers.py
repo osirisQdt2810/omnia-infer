@@ -136,8 +136,8 @@ def test_every_speech_engine_has_a_recogniser_of_its_name():
     a speech engine without one is a model that never starts, and a recogniser without an engine
     is dead code."""
     from omnia_infer.client.schemas.values import Kind
-    from omnia_infer.inference.engines import ENGINES
-    from omnia_infer.workers.stt.recognisers import RECOGNISERS
+    from omnia_infer.inference.engines.base import ENGINES
+    from omnia_infer.workers.stt.recognisers.base import RECOGNISERS
 
     speech = {name for name, engine in ENGINES.items() if engine.kind == Kind.STT}
     assert speech == set(RECOGNISERS)

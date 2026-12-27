@@ -9,8 +9,9 @@ import time
 
 import pytest
 
-from omnia_infer.inference.agents import AgentLost, LoadOrder, ReplicaReport, ReplicaState
 from omnia_infer.inference.agents.coordinator import AgentSession
+from omnia_infer.inference.agents.messages import LoadOrder, ReplicaReport, ReplicaState
+from omnia_infer.inference.agents.node import AgentLost
 from omnia_infer.inference.agents.protocol import (
     AgentEvent,
     EventKind,

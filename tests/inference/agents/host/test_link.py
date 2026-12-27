@@ -106,7 +106,7 @@ async def test_the_coordinators_certificate_is_checked_as_told():
 
 
 async def test_kv_events_are_published_as_kv_v1():
-    from omnia_infer.inference.engines.kv import KvEventBatch, KvPaths, ReplicaKvEvents
+    from omnia_infer.inference.engines.kv.events import KvEventBatch, KvPaths, ReplicaKvEvents
 
     seen = []
 

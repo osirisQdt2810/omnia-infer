@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.core.home.tenants import TenantPolicy
-from omnia_infer.inference.serving.quota import (
+from omnia_infer.inference.serving.quota.terms import (
     QUOTA_WIRE,
     Grant,
     LeaseReply,

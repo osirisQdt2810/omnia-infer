@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from omnia_infer.server.api.policy.limits import Lockout
     from omnia_infer.server.services.inference import InferenceService
     from omnia_infer.server.services.metrics import GatewayMetrics
-    from omnia_infer.server.services.tenancy import TenantMetrics, TokenStore
+    from omnia_infer.server.services.tenancy.metrics import TenantMetrics
+    from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 
 class GatewayWorkerApp:

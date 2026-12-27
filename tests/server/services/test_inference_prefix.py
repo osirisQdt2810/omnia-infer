@@ -13,7 +13,7 @@ from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.inference.serving.ledger import QuotaLedger
 from omnia_infer.inference.serving.metrics import RefMeter
-from omnia_infer.inference.serving.quota import QuotaGate
+from omnia_infer.inference.serving.quota.gate import QuotaGate
 from omnia_infer.server.services.inference import InferenceService, ModelResolver, UpstreamCall
 from omnia_infer.server.services.metrics import GatewayMetrics
 from tests.server.services.test_inference import OneModel

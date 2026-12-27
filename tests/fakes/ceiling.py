@@ -85,7 +85,7 @@ def _seed(container, ports: list[int], sequence_limit: int, depth: int):
     """One pool of the engines' replicas, ``fake`` on the CPU, its rooms ``depth`` deep."""
     from omnia_infer.client.schemas.values import Mode, ModelRef
     from omnia_infer.core.home.tables import RoutingSettings
-    from omnia_infer.inference.serving import WorkerPool
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
     logs = Path(tempfile.mkdtemp(prefix="ceiling-"))
     pool = WorkerPool("fake", 0, logs, launch_factory=lambda port, device, offload: None,

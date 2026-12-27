@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import ssl
 
-from omnia_infer.inference.agents import LoadOrder
 from omnia_infer.inference.agents.coordinator import AgentSession, NodeRoutes
+from omnia_infer.inference.agents.messages import LoadOrder
 from omnia_infer.inference.agents.protocol import REPLICA_HEADER, Registration
 from tests.helpers import gpu
 

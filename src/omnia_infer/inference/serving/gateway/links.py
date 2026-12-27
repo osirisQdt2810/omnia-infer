@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING, ClassVar, Optional, Union
 import httpx
 
 from omnia_infer.core.wire import WireError
-from omnia_infer.inference.serving.quota import (
+from omnia_infer.inference.serving.quota.source import QuotaSource
+from omnia_infer.inference.serving.quota.terms import (
     QUOTA_WIRE,
     LeaseReply,
     LeaseRequest,
     QuotaPaths,
-    QuotaSource,
 )
 from omnia_infer.inference.serving.routing.table.routes import (
     ROUTING_WIRE,

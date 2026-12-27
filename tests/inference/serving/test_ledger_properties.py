@@ -11,7 +11,8 @@ import pytest
 
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.inference.serving.quota import OverQuota, QuotaGate, QuotaSource
+from omnia_infer.inference.serving.quota.gate import QuotaGate
+from omnia_infer.inference.serving.quota.source import OverQuota, QuotaSource
 
 CASES = 500
 

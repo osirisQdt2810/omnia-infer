@@ -7,7 +7,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.inference.engines.requirements import (
     BinaryRequirement,
     BundleMember,

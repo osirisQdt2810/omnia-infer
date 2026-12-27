@@ -10,14 +10,10 @@ import pytest
 
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.inference.serving.quota import (
-    Limit,
-    ModelNotAllowed,
-    OverQuota,
-    QuotaGate,
-    QuotaSource,
-    Usage,
-)
+from omnia_infer.inference.serving.quota.gate import QuotaGate
+from omnia_infer.inference.serving.quota.source import ModelNotAllowed, OverQuota, QuotaSource
+from omnia_infer.inference.serving.quota.terms import Limit
+from omnia_infer.inference.serving.quota.usage import Usage
 
 
 class Clock:

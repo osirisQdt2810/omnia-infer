@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.engines import HostPaths, WorkerLaunch
+from omnia_infer.inference.engines.launch import HostPaths, WorkerLaunch
 
 GATEWAY = HostPaths("/srv/omnia", "/srv/omnia/models")
 NODE = HostPaths("/home/someone/.omnia-infer", "/data/weights")

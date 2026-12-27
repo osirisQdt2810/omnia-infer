@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import HomeLayout
-from omnia_infer.server.api import ApiApp
+from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.bootstrap.container import Container
 
 

@@ -61,7 +61,7 @@ def test_track_renders_the_load_read_at_each_scrape():
 def test_two_sources_tracked_on_one_metrics_add_up():
     """A second ``ModelManager`` on the same ``ServingMetrics`` adds its load to the same gauges
     instead of failing on a duplicate metric."""
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving.model_manager import ModelManager
 
     registry = MetricRegistry()
     metrics = ServingMetrics(registry)

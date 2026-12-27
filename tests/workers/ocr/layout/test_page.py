@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from omnia_infer.workers.ocr.layout import Box, PageLayout, TextLine, Word
+from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
+from omnia_infer.workers.ocr.layout.page import PageLayout
 
 
 def _line(text: str, y: float, confidence: float = 0.9) -> TextLine:

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from omnia_infer.server.api import ApiApp
+from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.bootstrap.container import Container
 
 #: Reachable with no token at all (``AccessGuard.OPEN_PATHS``).

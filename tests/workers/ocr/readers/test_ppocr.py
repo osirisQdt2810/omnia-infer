@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy
 import pytest
 
-from omnia_infer.workers.ocr.layout import Box
-from omnia_infer.workers.ocr.readers import RapidOcrReader
+from omnia_infer.workers.ocr.layout.geometry import Box
+from omnia_infer.workers.ocr.readers.ppocr.backend import RapidOcrReader
 
 
 class _Image:

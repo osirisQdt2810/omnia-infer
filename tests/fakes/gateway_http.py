@@ -99,7 +99,7 @@ class HttpSession:
                                                                               mode))
 
     async def _pool(self, pool: dict, ref: ModelRef, logs: Path) -> None:
-        from omnia_infer.inference.serving import WorkerPool
+        from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
         container = self.cluster.container
         built = WorkerPool(ref.id, 0, logs, launch_factory=lambda port, device, offload: None,

@@ -25,7 +25,7 @@ import time
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.workers.stt.streaming import CHOICES, Streamer
+from omnia_infer.workers.stt.streaming.streamer import CHOICES, Streamer
 from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest, RequestError
 
 if TYPE_CHECKING:

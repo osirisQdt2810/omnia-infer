@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.inference.serving.routing.table.routes import (
     ROUTING_WIRE,
     AdmissionLimits,
     ModelRoutes,

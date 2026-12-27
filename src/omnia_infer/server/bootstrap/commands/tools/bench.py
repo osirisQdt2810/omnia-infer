@@ -85,13 +85,9 @@ class BenchCommand(Command):
                                  "behind the gateway), and report what --url adds")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.inference.bench import (
-            DEFAULT_PROMPT,
-            BenchPlan,
-            BenchReport,
-            Overhead,
-            Slo,
-        )
+        from omnia_infer.inference.bench.plan import DEFAULT_PROMPT, BenchPlan, Slo
+        from omnia_infer.inference.bench.report import BenchReport
+        from omnia_infer.inference.bench.summary import Overhead
 
         try:
             prompt = (Path(args.prompt_file).read_text(encoding="utf-8") if args.prompt_file
@@ -135,7 +131,9 @@ class BenchCommand(Command):
 
     def _measure(self, plan, report) -> tuple:
         """One run of ``plan``: its result and its summary, both reported."""
-        from omnia_infer.inference.bench import BenchRunner, BenchSummary, HttpChatEndpoint
+        from omnia_infer.inference.bench.endpoint import HttpChatEndpoint
+        from omnia_infer.inference.bench.runner import BenchRunner
+        from omnia_infer.inference.bench.summary import BenchSummary
 
         endpoint = HttpChatEndpoint(plan.url, os.environ.get(self.API_KEY_ENV, ""),
                                     mode=plan.mode, timeout_s=plan.timeout_s)

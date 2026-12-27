@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.deps import Codebase, Manifest, PinsRenderer
+from omnia_infer.core.deps.impact import Codebase
+from omnia_infer.core.deps.manifest import Manifest
+from omnia_infer.core.deps.render import PinsRenderer
 
 #: The mlx lock below; its roots are pinned inside their specs.
 LOCK_TEXT = """\

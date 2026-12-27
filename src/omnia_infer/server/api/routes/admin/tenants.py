@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Annotated
 from fastapi import APIRouter, Body
 
 if TYPE_CHECKING:
-    from omnia_infer.server.services.tenancy import TenantService
+    from omnia_infer.server.services.tenancy.tenants import TenantService
 
 
 class TenantsRouter:

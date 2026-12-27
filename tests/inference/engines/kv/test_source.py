@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_infer.inference.engines.kv import EngineKvEvents
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 
 
 def test_the_endpoint_gives_its_host_and_port():

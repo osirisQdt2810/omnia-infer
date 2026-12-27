@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from omnia_infer.inference.agents import LoadOrder
 from omnia_infer.inference.agents.host import ReplicaBook
+from omnia_infer.inference.agents.messages import LoadOrder
 from tests.helpers import gpu
 
 

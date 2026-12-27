@@ -9,7 +9,8 @@ import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.workers.server import RequestError as WorkerRequestError
-from omnia_infer.workers.vad import ActivityApp, ActivitySessions, parse_args
+from omnia_infer.workers.vad.app import ActivityApp, parse_args
+from omnia_infer.workers.vad.sessions import ActivitySessions
 
 _ROUTE = "/v1/audio/activity"
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 import dataclasses
 
 from omnia_infer.devices import Eligibility
-from omnia_infer.inference.agents import LoadOrder, ReplicaReport, ReplicaState
+from omnia_infer.inference.agents.messages import LoadOrder, ReplicaReport, ReplicaState
 from omnia_infer.inference.serving.scheduling import (
     Placement,
     PoolDrain,

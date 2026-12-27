@@ -10,7 +10,7 @@ import asyncio
 import httpx
 import pytest
 
-from omnia_infer.inference.agents import AgentLost, NotForwarded
+from omnia_infer.inference.agents.node import AgentLost, NotForwarded
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 from omnia_infer.inference.serving.replicas.worker import Worker

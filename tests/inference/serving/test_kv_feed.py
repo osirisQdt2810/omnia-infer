@@ -6,9 +6,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.inference.engines.kv import (
+from omnia_infer.inference.engines.kv.events import (
     AllCleared,
-    BlockKeys,
     BlocksRemoved,
     BlocksStored,
     KvEvent,
@@ -16,7 +15,9 @@ from omnia_infer.inference.engines.kv import (
     Medium,
     ReplicaKvEvents,
 )
-from omnia_infer.inference.serving import KvFeed, KvMetrics
+from omnia_infer.inference.engines.kv.keys import BlockKeys
+from omnia_infer.inference.serving.kv_feed import KvFeed
+from omnia_infer.inference.serving.metrics import KvMetrics
 from omnia_infer.inference.serving.routing import AffinityMemory
 from tests.helpers import gpu
 

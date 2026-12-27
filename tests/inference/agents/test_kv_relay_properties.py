@@ -15,7 +15,10 @@ import pytest
 
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.inference.agents.kv_relay import KvKeyer, KvRelay, KvRun
-from omnia_infer.inference.engines.kv import BlockKeys, EngineKvEvents, StoredBlocks, ZmtpPublisher
+from omnia_infer.inference.engines.kv.batches import StoredBlocks
+from omnia_infer.inference.engines.kv.keys import BlockKeys
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
+from omnia_infer.inference.engines.kv.zmtp import ZmtpPublisher
 from omnia_infer.inference.serving.kv_feed import KvFeed
 from omnia_infer.inference.serving.routing import AffinityMemory
 from omnia_infer.server.bootstrap.commands.node.fake_cache import FakePrefixCache

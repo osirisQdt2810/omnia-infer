@@ -14,14 +14,10 @@ import httpx
 import pytest
 
 from omnia_infer.devices import Device, Eligibility, EligibilityCode
-from omnia_infer.inference.agents import LoadOrder, LocalAgent, ReplicaState
-from omnia_infer.inference.engines import (
-    EngineEnv,
-    EngineGauges,
-    EngineLoad,
-    ServedModel,
-    WorkerLaunch,
-)
+from omnia_infer.inference.agents.local.in_process import LocalAgent
+from omnia_infer.inference.agents.messages import LoadOrder, ReplicaState
+from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
+from omnia_infer.inference.engines.launch import EngineEnv, ServedModel, WorkerLaunch
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 from omnia_infer.inference.serving.replicas.worker import Worker
 from tests.fakes.engine import FakeEngine

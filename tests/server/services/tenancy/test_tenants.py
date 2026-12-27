@@ -9,7 +9,7 @@ import pytest
 from omnia_infer.core.errors import BadRequest, NotConfigured, NotFound
 from omnia_infer.core.home.tenants import TenantStore
 from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.inference.serving.quota import QuotaGate
+from omnia_infer.inference.serving.quota.gate import QuotaGate
 from omnia_infer.server.services.tenancy.tenants import TenantService
 from omnia_infer.server.services.tenancy.tokens import TokenStore
 

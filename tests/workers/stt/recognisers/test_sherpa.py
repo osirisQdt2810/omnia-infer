@@ -11,8 +11,8 @@ import types
 import numpy
 import pytest
 
-from omnia_infer.workers.stt import RecognitionRequest, SherpaOnnxRecogniser
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+from omnia_infer.workers.stt.recognisers.sherpa.backend import SherpaOnnxRecogniser
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest
 
 
 def _in_w(name: str) -> str:

@@ -71,7 +71,7 @@ def _service(tmp_path, engine_installer, model_installer=None, catalog=None, mod
     model_library = ModelLibrary(tmp_path / "library.json")
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.inference.install import EngineUninstaller
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving.model_manager import ModelManager
     from omnia_infer.server.services.admin.engines import EngineService
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.pool_factory import WorkerPoolFactory

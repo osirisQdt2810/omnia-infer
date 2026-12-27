@@ -3,7 +3,8 @@ replica in place: no host is passed to it."""
 
 from __future__ import annotations
 
-from omnia_infer.inference.agents import LoadOrder, LocalAgent, ReplicaState
+from omnia_infer.inference.agents.local.in_process import LocalAgent
+from omnia_infer.inference.agents.messages import LoadOrder, ReplicaState
 from omnia_infer.inference.serving.replicas.worker import Worker
 from tests.helpers import FakeWorkers, gpu
 

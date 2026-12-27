@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, ClassVar, TypeVar
 
-from omnia_infer.workers.ocr.layout import TextLine
+from omnia_infer.workers.ocr.layout.geometry import TextLine
 
 #: ``--reader``'s values: ``auto`` (the native reader where this machine has one, else the
 #: model), ``native`` (the same, with a warning where there is none) or ``model`` (always the

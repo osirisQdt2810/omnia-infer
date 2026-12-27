@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from omnia_infer.server.api.agent_app import ListenerSplit
 from omnia_infer.server.bootstrap.container import Container
-from omnia_infer.server.bootstrap.gateway import MultiProcessGateway, SingleProcessGateway
+from omnia_infer.server.bootstrap.gateway.multi.supervisor import MultiProcessGateway
+from omnia_infer.server.bootstrap.gateway.single.process import SingleProcessGateway
 from omnia_infer.server.bootstrap.runner import ServerRunner
 
 

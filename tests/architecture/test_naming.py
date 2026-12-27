@@ -138,7 +138,7 @@ def extension_names(extensions: dict[str, type]) -> list[str]:
 def _registered_extensions() -> dict[str, type]:
     import omnia_infer.devices.probes  # noqa: F401 - registers every probe
     from omnia_infer.devices import DEVICE_PROBES
-    from omnia_infer.inference.engines import ENGINES
+    from omnia_infer.inference.engines.base import ENGINES
     from omnia_infer.inference.serving.routing import FILTERS, PICKERS, SCORERS
     from omnia_infer.server.bootstrap.commands import COMMANDS
 

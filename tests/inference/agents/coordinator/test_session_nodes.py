@@ -7,9 +7,14 @@ from __future__ import annotations
 
 import dataclasses
 
-from omnia_infer.inference.agents import LoadOrder, ReplicaReport, ReplicaState
 from omnia_infer.inference.agents.coordinator import AgentSession
-from omnia_infer.inference.agents.messages import DeviceReport, SliceReport
+from omnia_infer.inference.agents.messages import (
+    DeviceReport,
+    LoadOrder,
+    ReplicaReport,
+    ReplicaState,
+    SliceReport,
+)
 from omnia_infer.inference.agents.protocol import (
     Installed,
     InstalledEngine,
@@ -17,7 +22,7 @@ from omnia_infer.inference.agents.protocol import (
     Report,
     Snapshot,
 )
-from omnia_infer.inference.engines import HostPaths, WorkerLaunch
+from omnia_infer.inference.engines.launch import HostPaths, WorkerLaunch
 from tests.helpers import gpu
 
 PATHS = HostPaths("/srv/omnia", "/srv/omnia/models")

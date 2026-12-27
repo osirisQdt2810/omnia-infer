@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.workers.vad import detectors
-from omnia_infer.workers.vad.detectors import SileroDetector, VoiceDetector, detector_for
+from omnia_infer.workers.vad.detectors.base import VoiceDetector, detector_for
+from omnia_infer.workers.vad.detectors.silero.backend import SileroDetector
 
 
 def test_silero_is_registered_and_what_auto_takes():

@@ -11,8 +11,8 @@ import pytest
 
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.devices import DEVICE_PROBES
-from omnia_infer.inference.agents import LocalAgent
 from omnia_infer.inference.agents.coordinator import AgentSpec, RemoteAgent
+from omnia_infer.inference.agents.local.in_process import LocalAgent
 from omnia_infer.inference.agents.protocol import Registration
 from omnia_infer.server.bootstrap import container as container_module
 from omnia_infer.server.bootstrap.container import Container
@@ -82,7 +82,7 @@ def test_an_unknown_layout_is_a_config_error(tmp_path):
 
 
 def test_per_gpu_serves_the_route_table_and_counts_its_watches(tmp_path, three_gpus):
-    from omnia_infer.inference.serving.routing.table import RoutePaths
+    from omnia_infer.inference.serving.routing.table.routes import RoutePaths
 
     container = Container(tmp_path, agents="per-gpu")
     assert container.agent_control.knows(RoutePaths.WATCH)

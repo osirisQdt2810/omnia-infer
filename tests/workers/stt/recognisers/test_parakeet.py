@@ -10,8 +10,8 @@ import types
 
 import numpy
 
-from omnia_infer.workers.stt import ParakeetMlxRecogniser, RecognitionRequest
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+from omnia_infer.workers.stt.recognisers.parakeet.backend import ParakeetMlxRecogniser
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest
 
 MIB = 1024 * 1024
 REQUEST = RecognitionRequest(language=None, initial_prompt="ignored", word_timestamps=True,

@@ -31,7 +31,9 @@ from typing import TYPE_CHECKING, AsyncIterator, Callable, Iterator, Mapping, Op
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.inference.agents import KvRelay, LocalAgent, NodeAgent
+from omnia_infer.inference.agents.kv_relay import KvRelay
+from omnia_infer.inference.agents.local.in_process import LocalAgent
+from omnia_infer.inference.agents.node import NodeAgent
 from omnia_infer.inference.serving.kv_feed import KvFeed
 from omnia_infer.inference.serving.metrics import ServingMetrics
 from omnia_infer.inference.serving.publisher import RoutePublisher

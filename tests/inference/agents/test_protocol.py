@@ -14,8 +14,15 @@ import pytest
 
 from omnia_infer.client.codec import Codec
 from omnia_infer.devices import Device, EligibilityCode
-from omnia_infer.inference.agents import LoadOrder, ReplicaReport, ReplicaState, messages, protocol
-from omnia_infer.inference.agents.messages import DeviceReport, ReplicaLoad, SliceReport
+from omnia_infer.inference.agents import messages, protocol
+from omnia_infer.inference.agents.messages import (
+    DeviceReport,
+    LoadOrder,
+    ReplicaLoad,
+    ReplicaReport,
+    ReplicaState,
+    SliceReport,
+)
 from omnia_infer.inference.agents.protocol import (
     AGENT_WIRE,
     AgentEvent,
@@ -33,8 +40,9 @@ from omnia_infer.inference.agents.protocol import (
     Snapshot,
     UnloadCommand,
 )
-from omnia_infer.inference.engines import EngineKvEvents, EngineLoad, WorkerLaunch
-from omnia_infer.inference.engines.gauges import EngineGauges
+from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 
 CARD = Device(backend="nvidia", index=1, name="A5000", memory_total_mib=24564,

@@ -24,7 +24,7 @@ from omnia_infer.workers.stt.transcript_rows import TranscriptRows
 
 if TYPE_CHECKING:
     from omnia_infer.workers.stt.phonemes import Phonemizer
-    from omnia_infer.workers.stt.recognisers import Recogniser, Recognition
+    from omnia_infer.workers.stt.recognisers.base import Recogniser, Recognition
 
 #: Below this many seconds a clip is decoded without voice-activity detection.
 VAD_MIN_SECONDS = 1.5

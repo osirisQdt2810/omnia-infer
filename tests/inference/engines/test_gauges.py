@@ -7,7 +7,8 @@ import json
 
 import pytest
 
-from omnia_infer.inference.engines import Engine, EngineGauges, EngineLoad
+from omnia_infer.inference.engines.base import Engine
+from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
 from omnia_infer.inference.engines.text.llamacpp import LlamaCppEngine
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 

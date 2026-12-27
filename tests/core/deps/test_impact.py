@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.core.deps import Codebase, Impact, ImpactGraph, Manifest
+from omnia_infer.core.deps.impact import Codebase, Impact, ImpactGraph
+from omnia_infer.core.deps.manifest import Manifest
 from tests.core.deps.conftest import ENGINES, MODELS, manifest_text
 
 

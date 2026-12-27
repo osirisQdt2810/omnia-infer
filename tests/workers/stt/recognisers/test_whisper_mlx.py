@@ -8,7 +8,8 @@ import types
 
 import pytest
 
-from omnia_infer.workers.stt import MlxRecogniser, RecognisedSegment
+from omnia_infer.workers.stt.recognisers.whisper_mlx.backend import MlxRecogniser
+from omnia_infer.workers.stt.transcript_rows import RecognisedSegment
 from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest, ScoringRequest
 
 MIB = 1024 * 1024

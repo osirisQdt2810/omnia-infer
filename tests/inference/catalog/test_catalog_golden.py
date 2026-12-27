@@ -18,7 +18,7 @@ from pathlib import Path
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.inference.install.env.python_builds import StandalonePythonPins
 
 GOLDEN = Path(__file__).with_name("catalog_golden.json")

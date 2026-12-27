@@ -23,7 +23,8 @@ from typing import TYPE_CHECKING, Optional
 from omnia_infer.server.bootstrap.commands.subcommand import Command, Failure
 
 if TYPE_CHECKING:
-    from omnia_infer.core.deps import Codebase, Impact, Manifest
+    from omnia_infer.core.deps.impact import Codebase, Impact
+    from omnia_infer.core.deps.manifest import Manifest
 
 #: What a manifest-only change runs besides its impacted tests.
 ALWAYS = ("tests/architecture", "tests/contracts")
@@ -55,7 +56,7 @@ class DepsCommand(Command):
                            help="refresh each lock's sha256 and the generated modules")
 
     def run(self, args: argparse.Namespace) -> int:
-        from omnia_infer.core.deps import Manifest
+        from omnia_infer.core.deps.manifest import Manifest
 
         path = Path(args.manifest) if args.manifest else Path.cwd() / Manifest.DEFAULT_PATH
         if not path.is_file():
@@ -70,9 +71,9 @@ class DepsCommand(Command):
     def codebase(root: Path) -> Codebase:
         """The repository at ``root`` as the manifest's references see it: this install's
         engines and catalog (the checkout's own, when it is installed in development mode)."""
-        from omnia_infer.core.deps import Codebase
+        from omnia_infer.core.deps.impact import Codebase
         from omnia_infer.inference.catalog import ModelCatalog
-        from omnia_infer.inference.engines import ENGINES
+        from omnia_infer.inference.engines.base import ENGINES
 
         engines = {name: engine.__module__ for name, engine in ENGINES.items()}
         models = {model.id: tuple(dict.fromkeys(v.engine for v in model.variants))
@@ -80,7 +81,8 @@ class DepsCommand(Command):
         return Codebase(root, engines, models, model_tests=("tests/inference/catalog",))
 
     def _check(self, args: argparse.Namespace, path: Path, root: Path) -> int:
-        from omnia_infer.core.deps import DepsCheck, Manifest
+        from omnia_infer.core.deps.checks import DepsCheck
+        from omnia_infer.core.deps.manifest import Manifest
 
         manifest = Manifest.read(path)
         findings = DepsCheck().run(manifest, self.codebase(root))
@@ -92,7 +94,8 @@ class DepsCommand(Command):
         return 1 if findings else 0
 
     def _impact(self, args: argparse.Namespace, path: Path, root: Path) -> int:
-        from omnia_infer.core.deps import ImpactGraph, Manifest
+        from omnia_infer.core.deps.impact import ImpactGraph
+        from omnia_infer.core.deps.manifest import Manifest
 
         if bool(args.name) == bool(args.changed_from):
             return Failure.usage("deps impact takes a name or --changed-from, one of them"
@@ -111,7 +114,7 @@ class DepsCommand(Command):
     def _git_change(root: Path, path: Path,
                     ref: str) -> tuple[Optional[Manifest], tuple[str, ...]]:
         """The manifest at ``ref`` (None when it had none) and the files changed since."""
-        from omnia_infer.core.deps import Manifest
+        from omnia_infer.core.deps.manifest import Manifest
 
         rel = path.resolve().relative_to(root).as_posix()
 
@@ -140,7 +143,7 @@ class DepsCommand(Command):
         print("runs: the full suite" if paths is None else f"runs: pytest {' '.join(paths)}")
 
     def _show(self, args: argparse.Namespace, path: Path, root: Path) -> int:
-        from omnia_infer.core.deps import Manifest
+        from omnia_infer.core.deps.manifest import Manifest
 
         entry = Manifest.read(path).entry(args.ref)
         fields = {"kind": entry.kind, "ref": entry.ref, **dataclasses.asdict(entry)}
@@ -155,8 +158,9 @@ class DepsCommand(Command):
         return 0
 
     def _generate(self, args: argparse.Namespace, path: Path, root: Path) -> int:
-        from omnia_infer.core.deps import Codebase, Manifest, PinsRenderer
-        from omnia_infer.core.deps.manifest import lock_sha256_updated
+        from omnia_infer.core.deps.impact import Codebase
+        from omnia_infer.core.deps.manifest import Manifest, lock_sha256_updated
+        from omnia_infer.core.deps.render import PinsRenderer
 
         manifest = Manifest.read(path)
         # The root alone (only the lock files are read): the full codebase imports the catalog,

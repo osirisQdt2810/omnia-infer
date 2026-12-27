@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.server.api import ApiApp
+from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
 from omnia_infer.server.bootstrap.container import Container
 from omnia_infer.server.services.metrics import GatewayMetrics

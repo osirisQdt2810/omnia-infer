@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from omnia_infer.inference.serving.quota import DailyAllowance, TokenBucket
+from omnia_infer.inference.serving.quota.bucket import DailyAllowance, TokenBucket
 
 
 class Clock:

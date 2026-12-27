@@ -9,8 +9,11 @@ import pytest
 from omnia_infer.client.schemas.openai.transcription import StreamEventType, StreamStart
 from omnia_infer.core.errors import BadRequest
 from omnia_infer.server.services.failures import LanguageUnsupported
-from omnia_infer.server.services.speech import StreamFailure, TranscriptStreamSession
-from omnia_infer.server.services.speech.streams.transcript import FEED_SECONDS
+from omnia_infer.server.services.speech.streams.transcript import (
+    FEED_SECONDS,
+    TranscriptStreamSession,
+)
+from omnia_infer.server.services.speech.worker_stream import StreamFailure
 from tests.server.services.speech.fake_inference import FakeInference
 
 RATE = 16000

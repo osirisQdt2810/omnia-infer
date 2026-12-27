@@ -228,7 +228,7 @@ class TestKvEvents:
         import json
 
         from omnia_infer.core.process.loopback_port import LoopbackPort
-        from omnia_infer.inference.engines import EngineKvEvents
+        from omnia_infer.inference.engines.kv.source import EngineKvEvents
 
         asked = []
         monkeypatch.setattr(LoopbackPort, "any_free",

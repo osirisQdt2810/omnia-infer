@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.server.bootstrap.gateway.handoff import SharedListener
-    from omnia_infer.server.services.gateway import GatewayChannel
+    from omnia_infer.server.services.gateway.channel import GatewayChannel
     from omnia_infer.server.services.metrics import GatewayProcessMetrics
 
 _LOG = logging.getLogger(__name__)

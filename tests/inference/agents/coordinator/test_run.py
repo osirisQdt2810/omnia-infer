@@ -9,8 +9,9 @@ import asyncio
 import pytest
 
 from omnia_infer.devices import DevicesInUse
-from omnia_infer.inference.agents import AgentLost, LoadOrder, ReplicaStartFailed
 from omnia_infer.inference.agents.coordinator import AgentSession, RemoteRun
+from omnia_infer.inference.agents.messages import LoadOrder
+from omnia_infer.inference.agents.node import AgentLost, ReplicaStartFailed
 from omnia_infer.inference.agents.protocol import ReasonCode, Registration
 from omnia_infer.inference.engines.launch import InsufficientMemory
 from tests.helpers import gpu

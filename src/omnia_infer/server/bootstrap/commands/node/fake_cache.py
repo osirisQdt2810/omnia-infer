@@ -13,7 +13,8 @@ import os
 import time
 from typing import Optional, Sequence
 
-from omnia_infer.inference.engines.kv import MsgPacker, ZmtpPublisher
+from omnia_infer.inference.engines.kv.unpacker import MsgPacker
+from omnia_infer.inference.engines.kv.zmtp import ZmtpPublisher
 
 
 class FakePrefixCache:

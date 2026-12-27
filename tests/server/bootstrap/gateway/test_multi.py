@@ -11,7 +11,8 @@ from __future__ import annotations
 import signal
 
 from omnia_infer.server.bootstrap.container import Container
-from omnia_infer.server.bootstrap.gateway import MultiProcessGateway, SharedListener
+from omnia_infer.server.bootstrap.gateway.handoff import SharedListener
+from omnia_infer.server.bootstrap.gateway.multi.supervisor import MultiProcessGateway
 
 
 class Fleet:

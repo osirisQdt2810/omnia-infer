@@ -27,7 +27,7 @@ import time
 import urllib.parse
 from typing import Optional
 
-from omnia_infer.inference.engines.kv import ZmtpPublisher
+from omnia_infer.inference.engines.kv.zmtp import ZmtpPublisher
 from omnia_infer.inference.serving.routing.request import RouteRequest
 from omnia_infer.server.bootstrap.commands.node.fake_cache import FakePrefixCache
 from omnia_infer.server.bootstrap.commands.subcommand import Command

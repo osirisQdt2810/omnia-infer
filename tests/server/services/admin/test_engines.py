@@ -8,7 +8,7 @@ from __future__ import annotations
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.install.engine import EngineUninstaller
 from omnia_infer.inference.install.state.engines import InstallRecord
-from omnia_infer.inference.serving import ModelManager
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.server.services.admin.engines import EngineService
 

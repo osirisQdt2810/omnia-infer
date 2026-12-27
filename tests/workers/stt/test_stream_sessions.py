@@ -8,10 +8,10 @@ import numpy
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.workers.stt import RecognitionRequest, RequestError, SpeechWorker
 from omnia_infer.workers.stt.stream_sessions import IDLE_SECONDS, MAX_SESSIONS, StreamSessions
-from omnia_infer.workers.stt.streaming import Streamer
+from omnia_infer.workers.stt.streaming.streamer import Streamer
 from omnia_infer.workers.stt.transcript_rows import RecognisedInfo, RecognisedSegment
+from omnia_infer.workers.stt.transcription import RecognitionRequest, RequestError, SpeechWorker
 
 RATE = 16000
 

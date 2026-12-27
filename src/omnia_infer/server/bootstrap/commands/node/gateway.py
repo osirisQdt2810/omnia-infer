@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.inference.serving.gateway.messages import Welcome
-    from omnia_infer.inference.serving.quota import QuotaGate
+    from omnia_infer.inference.serving.quota.gate import QuotaGate
     from omnia_infer.inference.serving.routing.table.source import RouteTableSource
     from omnia_infer.server.bootstrap.gateway.fleet import GatewayWorkerSpec
 
@@ -168,14 +168,15 @@ class GatewayWorkerProcess:
         from omnia_infer.inference.serving.gateway.relay import SupervisorRelay
         from omnia_infer.inference.serving.gateway.sender import ReplicaSender
         from omnia_infer.inference.serving.metrics import ServingMetrics
-        from omnia_infer.inference.serving.quota import QuotaGate
+        from omnia_infer.inference.serving.quota.gate import QuotaGate
         from omnia_infer.server.api.gateway_worker import GatewayWorkerApp, PathSplit
         from omnia_infer.server.api.policy import Lockout
         from omnia_infer.server.bootstrap.gateway.handoff import SharedListener
         from omnia_infer.server.services.gateway.resolver import TableResolver
         from omnia_infer.server.services.inference import InferenceService
         from omnia_infer.server.services.metrics import GatewayMetrics, GatewayProcessMetrics
-        from omnia_infer.server.services.tenancy import TenantMetrics, TokenStore
+        from omnia_infer.server.services.tenancy.metrics import TenantMetrics
+        from omnia_infer.server.services.tenancy.tokens import TokenStore
 
         version = omnia_infer.__version__
         registry = MetricRegistry()

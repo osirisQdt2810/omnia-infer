@@ -10,8 +10,9 @@ import types
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.workers.stt import MlxRecogniser, Recognition, SpeechWorker
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+from omnia_infer.workers.stt.recognisers.base import Recognition
+from omnia_infer.workers.stt.recognisers.whisper_mlx.backend import MlxRecogniser
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, SpeechWorker
 
 SECONDS = 4
 WORDS = [[(" The", 0.0, 0.4, 0.98), (" capital", 0.4, 1.1, 0.91)], [(" Paris.", 2.0, 2.9, 0.87)]]

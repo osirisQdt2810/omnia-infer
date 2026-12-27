@@ -45,12 +45,8 @@ from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog
 from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.inference.agents import (
-    LoadOrder,
-    NotForwarded,
-    PortTaken,
-    ReplicaStartFailed,
-)
+from omnia_infer.inference.agents.messages import LoadOrder
+from omnia_infer.inference.agents.node import NotForwarded, PortTaken, ReplicaStartFailed
 from omnia_infer.inference.agents.protocol import UNSENT_HEADER
 from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.inference.serving.metrics import RefMeter
@@ -59,7 +55,7 @@ from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
-    from omnia_infer.inference.agents import ReplicaHost, ReplicaRun, ReplicaTarget
+    from omnia_infer.inference.agents.supervisor import ReplicaHost, ReplicaRun, ReplicaTarget
     from omnia_infer.inference.serving.scheduling.placement import Seat
 
 _LOG = logging.getLogger(__name__)

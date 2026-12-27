@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from omnia_infer.server.api import ApiApp
+from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.bootstrap.container import Container
 
 

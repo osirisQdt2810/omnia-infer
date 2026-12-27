@@ -18,7 +18,7 @@ from pathlib import Path
 from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.workers.server import RequestError as WorkerRequestError
 from omnia_infer.workers.server import WorkerArgs, WorkerServer, retitle
-from omnia_infer.workers.vad.detectors import AUTO, choices, detector_for
+from omnia_infer.workers.vad.detectors.base import AUTO, choices, detector_for
 from omnia_infer.workers.vad.sessions import ActivitySessions, RequestError
 
 #: The one route the worker answers.

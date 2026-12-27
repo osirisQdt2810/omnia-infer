@@ -10,8 +10,8 @@ import wave
 
 import pytest
 
-from omnia_infer.workers.stt import PcmDecoder, PyAvCompat, RequestError, SilenceSplitter
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE
+from omnia_infer.workers.stt.audio import PcmDecoder, PyAvCompat, SilenceSplitter
+from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RequestError
 
 
 class TestPyAvCompat:

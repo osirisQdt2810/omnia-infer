@@ -13,7 +13,7 @@ from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
 from omnia_infer.inference.catalog.offer import BackendResolver, ModelOffer
-from omnia_infer.inference.engines import EngineGauges
+from omnia_infer.inference.engines.gauges import EngineGauges
 from omnia_infer.inference.engines.text.llamacpp import LlamaCppEngine
 from omnia_infer.inference.engines.text.vllm import VllmEngine
 from omnia_infer.inference.install.state.engines import InstallRecord

@@ -12,7 +12,7 @@ and pip was left to fail with an opaque exit code.
 from __future__ import annotations
 
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.inference.engines.requirements import PythonRequirement
 from omnia_infer.inference.install.env.python_builds import StandalonePythonPins
 

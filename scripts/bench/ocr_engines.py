@@ -229,7 +229,7 @@ class ShippedReader(Candidate):
     """One of the worker's own readers, through the worker's own layout."""
 
     def __init__(self, name: str, model_dir: Path) -> None:
-        from omnia_infer.workers.ocr.readers import READERS
+        from omnia_infer.workers.ocr.readers.base import READERS
 
         self.name = name
         self.reader_class = READERS[name]
@@ -244,7 +244,7 @@ class ShippedReader(Candidate):
         self.reader.load()
 
     def text(self, page: Page) -> str:
-        from omnia_infer.workers.ocr.layout import PageLayout
+        from omnia_infer.workers.ocr.layout.page import PageLayout
 
         return PageLayout.of(self.reader.read(page.image, "en")).text
 
@@ -288,7 +288,8 @@ class DoctrOnnx(Candidate):
     def text(self, page: Page) -> str:
         import numpy as np
 
-        from omnia_infer.workers.ocr.layout import Box, PageLayout, TextLine, Word
+        from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
+        from omnia_infer.workers.ocr.layout.page import PageLayout
 
         width, height = page.image.size
         lines = []

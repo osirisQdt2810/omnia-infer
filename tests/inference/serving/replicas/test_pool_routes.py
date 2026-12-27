@@ -13,11 +13,8 @@ from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.inference.engines.gauges import EngineLoad
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.routing import RouteRequest
-from omnia_infer.inference.serving.routing.table import (
-    RecordedRouteTableSource,
-    RouteState,
-    RouteTableSnapshot,
-)
+from omnia_infer.inference.serving.routing.table.routes import RouteState, RouteTableSnapshot
+from omnia_infer.inference.serving.routing.table.source import RecordedRouteTableSource
 from tests.helpers import FakeWorkers, until
 from tests.inference.serving.replicas.test_pool import CountingPlace
 
@@ -154,7 +151,8 @@ def _engine_only(pool, tokenizer):
 
 
 def _kv_pool(tmp_path):
-    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+    from omnia_infer.inference.engines.kv.source import EngineKvEvents
+    from omnia_infer.inference.engines.launch import WorkerLaunch
 
     source = EngineKvEvents("tcp://127.0.0.1:9", "vllm", "", "/tokenize")
     return WorkerPool("m", 1000, tmp_path, max_replicas=2, max_concurrency=4,

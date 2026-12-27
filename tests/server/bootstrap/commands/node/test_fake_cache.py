@@ -5,7 +5,9 @@ its changes published as vLLM's batches, which the agent's own stream reader key
 from __future__ import annotations
 
 from omnia_infer.inference.agents.kv_relay import KvRun, KvStream
-from omnia_infer.inference.engines.kv import BlockKeys, EngineKvEvents, VllmBatchReader
+from omnia_infer.inference.engines.kv.batches import VllmBatchReader
+from omnia_infer.inference.engines.kv.keys import BlockKeys
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 from omnia_infer.server.bootstrap.commands.node.fake_cache import FakePrefixCache
 
 

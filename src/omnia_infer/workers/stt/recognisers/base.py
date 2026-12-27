@@ -25,7 +25,8 @@ import sys
 from typing import Any, Callable, ClassVar, Mapping, Optional, TypeVar
 
 from omnia_infer.workers.stt.audio import PcmDecoder
-from omnia_infer.workers.stt.streaming import RedecodeStreamer, Streamer
+from omnia_infer.workers.stt.streaming.redecode.streamer import RedecodeStreamer
+from omnia_infer.workers.stt.streaming.streamer import Streamer
 from omnia_infer.workers.stt.transcript_rows import RecognisedInfo
 from omnia_infer.workers.stt.transcription import (
     CandidateScore,

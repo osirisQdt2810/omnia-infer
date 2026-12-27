@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.deps import Manifest
+from omnia_infer.core.deps.manifest import Manifest
 
 WORKER = b"\x7fELF a worker"
 WHEEL = b"PK an extension wheel"

@@ -11,8 +11,8 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.inference.agents import AgentLost, ReplicaStartFailed
 from omnia_infer.inference.agents.coordinator import AgentSession
+from omnia_infer.inference.agents.node import AgentLost, ReplicaStartFailed
 from omnia_infer.inference.agents.protocol import (
     AgentEvent,
     EventKind,
@@ -20,9 +20,8 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
-from omnia_infer.inference.engines import WorkerLaunch
-from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving import ServingMetrics
+from omnia_infer.inference.engines.launch import InsufficientMemory, WorkerLaunch
+from omnia_infer.inference.serving.metrics import ServingMetrics
 from omnia_infer.inference.serving.replicas.worker import Worker, WorkerStartFailed
 from tests.helpers import gpu, until
 

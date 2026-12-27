@@ -10,21 +10,19 @@ import random
 import pytest
 
 from omnia_infer.inference.agents.kv_relay import KvKeyer, KvRelay, KvRun, KvStream
-from omnia_infer.inference.engines.kv import (
+from omnia_infer.inference.engines.kv.batches import ClearedBlocks, RemovedBlocks, StoredBlocks
+from omnia_infer.inference.engines.kv.events import (
     KV_WIRE,
-    BlockKeys,
     BlocksStored,
-    ClearedBlocks,
-    EngineKvEvents,
     KvAck,
     KvEvent,
     Medium,
-    MsgPacker,
-    RemovedBlocks,
     ReplicaKvEvents,
-    StoredBlocks,
-    ZmtpPublisher,
 )
+from omnia_infer.inference.engines.kv.keys import BlockKeys
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
+from omnia_infer.inference.engines.kv.unpacker import MsgPacker
+from omnia_infer.inference.engines.kv.zmtp import ZmtpPublisher
 from tests.helpers import KV_IMPLEMENTATIONS, kv_keys, use_kv
 
 pytestmark = pytest.mark.timeout(30)

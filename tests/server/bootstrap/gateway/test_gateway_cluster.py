@@ -25,7 +25,7 @@ import httpx
 import pytest
 
 from omnia_infer.server.bootstrap.container import Container
-from omnia_infer.server.bootstrap.gateway import SingleProcessGateway
+from omnia_infer.server.bootstrap.gateway.single.process import SingleProcessGateway
 from tests.fakes.gateway_cluster import ClusterEngine, FakeGatewayCluster, seed_pool
 
 pytestmark = pytest.mark.timeout(300)

@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from omnia_infer.inference.engines.kv import MsgPacker, MsgUnpacker
+from omnia_infer.inference.engines.kv.unpacker import MsgPacker, MsgUnpacker
 
 #: Each value and the exact bytes MessagePack writes it as (the smallest form).
 CASES = [

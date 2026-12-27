@@ -20,7 +20,7 @@ from omnia_infer.core.errors import BadRequest, Busy, NotConfigured
 from omnia_infer.inference.serving.routing.table.routes import ROUTING_WIRE
 
 if TYPE_CHECKING:
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving.model_manager import ModelManager
     from omnia_infer.inference.serving.routing.table.source import RouteTableSource
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.jobs import JobBoard

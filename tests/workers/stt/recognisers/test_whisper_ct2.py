@@ -9,9 +9,12 @@ import types
 
 import pytest
 
-from omnia_infer.workers.stt import FasterWhisperRecogniser, Recognition, RecognitionRequest
-from omnia_infer.workers.stt.recognisers.whisper_ct2.backend import SPEECH_THRESHOLD
-from omnia_infer.workers.stt.transcription import ScoringRequest
+from omnia_infer.workers.stt.recognisers.base import Recognition
+from omnia_infer.workers.stt.recognisers.whisper_ct2.backend import (
+    SPEECH_THRESHOLD,
+    FasterWhisperRecogniser,
+)
+from omnia_infer.workers.stt.transcription import RecognitionRequest, ScoringRequest
 
 
 class TestFasterWhisperRecogniser:

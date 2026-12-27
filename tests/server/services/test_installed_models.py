@@ -19,7 +19,8 @@ from omnia_infer.inference.catalog.offer import (
     ModelFilter,
     ModelOffer,
 )
-from omnia_infer.inference.serving import ModelManager, WorkerPool
+from omnia_infer.inference.serving.model_manager import ModelManager
+from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.server.services.failures import (
     ModelNotInstalled,
     ModelNotOffered,

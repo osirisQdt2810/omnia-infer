@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from omnia_infer.inference.engines.kv import BlockKeys
+from omnia_infer.inference.engines.kv.keys import BlockKeys
 from omnia_infer.inference.serving.prompts import local
 from omnia_infer.inference.serving.prompts.local import (
     LocalTokenizer,

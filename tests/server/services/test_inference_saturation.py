@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.inference.serving import Saturated
+from omnia_infer.inference.serving.routing.saturation import Saturated
 from omnia_infer.server.services.failures import QueueFullFailure, SaturatedFailure
 from omnia_infer.server.services.inference import UpstreamCall
 from omnia_infer.server.services.metrics import GatewayMetrics

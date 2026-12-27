@@ -17,7 +17,7 @@ from omnia_infer.inference.engines.gauges import EngineLoad
 from omnia_infer.inference.serving.metrics import RouteTableMetrics
 from omnia_infer.inference.serving.publisher import RoutePublisher
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.inference.serving.routing.table import RouteState
+from omnia_infer.inference.serving.routing.table.routes import RouteState
 from tests.helpers import FakeWorkers
 from tests.inference.serving.replicas.test_pool import CountingPlace
 

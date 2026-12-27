@@ -6,12 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.agents import (
-    LoadOrder,
-    ReplicaState,
-    SupervisingAgent,
-    UnknownReplica,
-)
+from omnia_infer.inference.agents.messages import LoadOrder, ReplicaState
+from omnia_infer.inference.agents.node import UnknownReplica
+from omnia_infer.inference.agents.supervisor import SupervisingAgent
 from tests.helpers import gpu
 
 HOST = object()
@@ -99,7 +96,8 @@ async def test_unload_clears_the_drain_mark_and_ignores_an_unknown_id():
 def test_kv_runs_are_the_ready_replicas_whose_engine_publishes_kv_events():
     import dataclasses
 
-    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+    from omnia_infer.inference.engines.kv.source import EngineKvEvents
+    from omnia_infer.inference.engines.launch import WorkerLaunch
 
     source = EngineKvEvents("tcp://127.0.0.1:41874", "vllm", "", "/tokenize")
     ready, starting, plain, stopped = Replica("a#1"), Replica("b#1"), Replica("c#1"), \

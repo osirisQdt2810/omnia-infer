@@ -25,20 +25,20 @@ import omnia_infer
 from omnia_infer.core.home import HomeLayout
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.inference.agents import LoadOrder
 from omnia_infer.inference.agents.coordinator import (
     AgentDirectory,
     AgentSpec,
     NodeRoutes,
     NodeTerms,
 )
+from omnia_infer.inference.agents.messages import LoadOrder
 from omnia_infer.inference.agents.protocol import (
     AGENT_WIRE,
     REPLICA_HEADER,
     SECRET_ENV,
     UNSENT_HEADER,
 )
-from omnia_infer.inference.engines import HostPaths, WorkerLaunch
+from omnia_infer.inference.engines.launch import HostPaths, WorkerLaunch
 from omnia_infer.server.api.agent_app import AgentApp
 from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
 from omnia_infer.server.bootstrap.listener import SideListener

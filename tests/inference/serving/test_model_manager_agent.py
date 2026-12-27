@@ -8,9 +8,11 @@ import asyncio
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.inference.agents import LocalAgent, ReplicaState
-from omnia_infer.inference.serving import LoadTimeout, ModelManager
+from omnia_infer.inference.agents.local.in_process import LocalAgent
+from omnia_infer.inference.agents.messages import ReplicaState
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
+from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 

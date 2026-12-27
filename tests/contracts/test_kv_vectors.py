@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.inference.engines.kv import BlockKeys
+from omnia_infer.inference.engines.kv.keys import BlockKeys
 from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 from tests.helpers import KV_IMPLEMENTATIONS, kv_index, use_kv
 
@@ -87,7 +87,7 @@ class _Clock:
 def test_each_stream_reads_in_the_index_as_its_vector(path, implementation, monkeypatch):
     """Batches applied as the coordinator applies them (``KvFeed.apply``), then what one run
     holds of a request's blocks: ``[leading blocks, tier-weighted value]``."""
-    from omnia_infer.inference.engines.kv import KV_WIRE, ReplicaKvEvents
+    from omnia_infer.inference.engines.kv.events import KV_WIRE, ReplicaKvEvents
     from omnia_infer.inference.serving.kv_feed import KvFeed
 
     clock = _Clock()

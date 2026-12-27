@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 from omnia_infer.inference.agents.coordinator import AgentDirectory
 from omnia_infer.inference.agents.protocol import AgentPaths
-from omnia_infer.server.api import ApiApp
 from omnia_infer.server.api.agent_app import AgentApp, ListenerSplit
+from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.bootstrap.container import Container
 from omnia_infer.server.services.agent_control import AgentControl, RunSecret
 

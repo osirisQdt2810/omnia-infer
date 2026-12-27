@@ -18,8 +18,8 @@ from omnia_infer.core.home import ContextSettings
 from omnia_infer.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.agents.protocol import AGENT_WIRE
-from omnia_infer.inference.engines import ENGINES, EngineLoad
-from omnia_infer.inference.engines.base import Batching
+from omnia_infer.inference.engines.base import ENGINES, Batching
+from omnia_infer.inference.engines.gauges import EngineLoad
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import PipLockRequirement, PythonRequirement
 from omnia_infer.inference.engines.text.vllm import VllmEngine

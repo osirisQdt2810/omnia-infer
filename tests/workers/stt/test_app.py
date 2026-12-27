@@ -10,9 +10,10 @@ import httpx
 import pytest
 
 from omnia_infer.workers.server import RequestError as WorkerRequestError
-from omnia_infer.workers.stt import FasterWhisperRecogniser, MlxRecogniser
 from omnia_infer.workers.stt import app as app_module
 from omnia_infer.workers.stt.app import SpeechApp
+from omnia_infer.workers.stt.recognisers.whisper_ct2.backend import FasterWhisperRecogniser
+from omnia_infer.workers.stt.recognisers.whisper_mlx.backend import MlxRecogniser
 
 
 class _FakeWorker:

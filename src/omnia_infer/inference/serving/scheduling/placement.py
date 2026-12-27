@@ -53,13 +53,13 @@ from typing import TYPE_CHECKING, Callable, Optional, Protocol, Sequence
 
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.devices import DevicesInUse
-from omnia_infer.inference.agents import LoadOrder
+from omnia_infer.inference.agents.messages import LoadOrder
 from omnia_infer.inference.serving.metrics import ServingMetrics
 from omnia_infer.inference.serving.routing.table.source import EnsureRefused
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device, Eligibility
-    from omnia_infer.inference.agents import NodeAgent
+    from omnia_infer.inference.agents.node import NodeAgent
     from omnia_infer.inference.serving.replicas.worker import Worker
 
 _LOG = logging.getLogger(__name__)

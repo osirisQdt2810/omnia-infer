@@ -14,11 +14,11 @@ import pytest
 
 from omnia_infer.cli import CommandLine
 from omnia_infer.core.telemetry import LogSetup
-from omnia_infer.inference.agents import LoadOrder
 from omnia_infer.inference.agents.coordinator import AgentSpec
 from omnia_infer.inference.agents.host import ReplicaBook
+from omnia_infer.inference.agents.messages import LoadOrder
 from omnia_infer.inference.agents.protocol import AGENT_COMMAND_ENV, AGENT_WIRE, SECRET_ENV
-from omnia_infer.inference.engines import WorkerLaunch
+from omnia_infer.inference.engines.launch import WorkerLaunch
 from omnia_infer.server.bootstrap.commands import COMMANDS
 from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand, AgentProcess
 from omnia_infer.server.bootstrap.container import Container

@@ -11,7 +11,7 @@ import struct
 
 import pytest
 
-from omnia_infer.inference.engines.kv import BlockKeys
+from omnia_infer.inference.engines.kv.keys import BlockKeys
 from tests.helpers import KV_IMPLEMENTATIONS, kv_keys, use_kv
 
 

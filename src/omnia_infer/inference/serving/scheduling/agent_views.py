@@ -19,7 +19,8 @@ from omnia_infer.devices import Eligibility
 
 if TYPE_CHECKING:
     from omnia_infer.devices import Device
-    from omnia_infer.inference.agents import NodeAgent, ReplicaReport
+    from omnia_infer.inference.agents.messages import ReplicaReport
+    from omnia_infer.inference.agents.node import NodeAgent
     from omnia_infer.inference.serving.scheduling.placement import Drainable
 
 

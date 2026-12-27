@@ -11,7 +11,7 @@ import pytest
 
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.inference.serving.quota import QUOTA_WIRE, LeaseReply, LeaseRequest, Limit
+from omnia_infer.inference.serving.quota.terms import QUOTA_WIRE, LeaseReply, LeaseRequest, Limit
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "quota" / "v1"
 SCENARIOS = sorted((VECTORS / "scenarios").glob("*.jsonl"))

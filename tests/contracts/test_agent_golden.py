@@ -44,7 +44,7 @@ from omnia_infer.inference.agents.protocol import (
     UnloadCommand,
 )
 from omnia_infer.inference.engines.gauges import EngineGauges, EngineLoad
-from omnia_infer.inference.engines.kv import EngineKvEvents
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
 from omnia_infer.inference.engines.launch import WorkerLaunch
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "agent" / "v1"

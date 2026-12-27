@@ -25,7 +25,7 @@ from omnia_infer.inference.catalog.offer import (
     BackendResolver,
     SpeedEstimator,
 )
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 
 CATALOG = ModelCatalog()
 

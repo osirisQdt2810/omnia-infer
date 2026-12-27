@@ -12,7 +12,7 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.inference.serving.gateway.links import LeasedQuotaSource, WatchedRouteTable
-from omnia_infer.inference.serving.quota import QUOTA_WIRE, LeaseReply, LeaseRequest
+from omnia_infer.inference.serving.quota.terms import QUOTA_WIRE, LeaseReply, LeaseRequest
 from omnia_infer.inference.serving.routing.table.routes import (
     ROUTING_WIRE,
     ModelRoutes,

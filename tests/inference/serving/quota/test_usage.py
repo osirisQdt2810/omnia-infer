@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from omnia_infer.inference.serving.quota import Usage, UsageTap
+from omnia_infer.inference.serving.quota.usage import Usage, UsageTap
 
 
 class FakeAdmission:

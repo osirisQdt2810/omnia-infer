@@ -12,9 +12,8 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.devices import DevicesInUse
-from omnia_infer.inference.agents import AgentLost
+from omnia_infer.inference.agents.node import AgentLost
 from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving import ModelManager
 from omnia_infer.inference.serving.broker import AdmissionBroker
 from omnia_infer.inference.serving.gateway.messages import (
     Admit,
@@ -25,6 +24,7 @@ from omnia_infer.inference.serving.gateway.messages import (
     Refused,
     RouteDigest,
 )
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.replicas.request_queue import (
     Displaced,

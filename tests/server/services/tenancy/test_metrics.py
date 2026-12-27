@@ -6,7 +6,8 @@ from __future__ import annotations
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.inference.serving.quota import QuotaGate, Usage
+from omnia_infer.inference.serving.quota.gate import QuotaGate
+from omnia_infer.inference.serving.quota.usage import Usage
 from omnia_infer.server.services.tenancy.metrics import TenantMetrics
 
 

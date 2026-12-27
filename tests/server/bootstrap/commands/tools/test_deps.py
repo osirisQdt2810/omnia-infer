@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from omnia_infer import cli
-from omnia_infer.core.deps import Manifest, PinsRenderer
+from omnia_infer.core.deps.manifest import Manifest
+from omnia_infer.core.deps.render import PinsRenderer
 from omnia_infer.server.bootstrap.commands import COMMANDS, DepsCommand
 
 ROOT = Path(__file__).resolve().parents[5]

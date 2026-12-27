@@ -57,7 +57,7 @@ if TYPE_CHECKING:
     )
     from omnia_infer.inference.install import EngineInstaller, ModelInstaller
     from omnia_infer.inference.install.state import CalibrationBook, InstallRecord, ModelLibrary
-    from omnia_infer.inference.serving import ModelManager
+    from omnia_infer.inference.serving.model_manager import ModelManager
     from omnia_infer.server.services.admin.engines import EngineService
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.jobs import Job, JobBoard

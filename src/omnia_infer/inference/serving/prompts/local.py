@@ -26,7 +26,7 @@ import math
 import sys
 from typing import Any, ClassVar, Optional, Sequence
 
-from omnia_infer.inference.engines.kv import BlockKeys
+from omnia_infer.inference.engines.kv.keys import BlockKeys
 from omnia_infer.inference.serving.prompts.engine import TokenizeCall
 from omnia_infer.inference.serving.prompts.files import TokenizerFiles
 from omnia_infer.inference.serving.prompts.render import ChatTemplate, Unsupported

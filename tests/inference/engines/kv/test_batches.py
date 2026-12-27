@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.engines.kv import (
+from omnia_infer.inference.engines.kv.batches import (
     BATCH_FORMATS,
     ClearedBlocks,
-    MsgPacker,
     RemovedBlocks,
     StoredBlocks,
     VllmBatchReader,
 )
+from omnia_infer.inference.engines.kv.unpacker import MsgPacker
 
 READER = VllmBatchReader()
 H1, H2 = b"\x01" * 32, b"\x02" * 32

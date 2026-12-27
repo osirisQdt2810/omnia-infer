@@ -17,8 +17,8 @@ from typing import Any
 
 from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.workers.ocr.document import DEFAULT_DPI, DocumentError, DocumentPage
-from omnia_infer.workers.ocr.layout import PageLayout
-from omnia_infer.workers.ocr.readers import Reader
+from omnia_infer.workers.ocr.layout.page import PageLayout
+from omnia_infer.workers.ocr.readers.base import Reader
 
 
 class RequestError(ValueError):

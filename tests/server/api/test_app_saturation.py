@@ -6,8 +6,8 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.inference.serving import Saturated
-from omnia_infer.server.api import ApiApp
+from omnia_infer.inference.serving.routing.saturation import Saturated
+from omnia_infer.server.api.app import ApiApp
 from omnia_infer.server.bootstrap.container import Container
 
 

@@ -31,7 +31,8 @@ from omnia_infer.core.multipart_form import FormError, MultipartForm
 from omnia_infer.core.telemetry import REQUEST_ID_HEADER, RequestContext
 from omnia_infer.devices import DevicesInUse
 from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.inference.serving.quota import ModelNotAllowed, OverQuota, Usage, UsageTap
+from omnia_infer.inference.serving.quota.source import ModelNotAllowed, OverQuota
+from omnia_infer.inference.serving.quota.usage import Usage, UsageTap
 from omnia_infer.inference.serving.replicas.fairness import Flow
 from omnia_infer.inference.serving.replicas.request_queue import (
     Displaced,
@@ -54,7 +55,7 @@ if TYPE_CHECKING:
     from omnia_infer.core.errors import InferFailure
     from omnia_infer.inference.catalog import ModelCatalog
     from omnia_infer.inference.serving.metrics import RefMeter
-    from omnia_infer.inference.serving.quota import QuotaGate
+    from omnia_infer.inference.serving.quota.gate import QuotaGate
     from omnia_infer.server.services.installed_models import InstalledModels
     from omnia_infer.server.services.metrics import GatewayMetrics
     from omnia_infer.server.services.tenancy.metrics import TenantMetrics

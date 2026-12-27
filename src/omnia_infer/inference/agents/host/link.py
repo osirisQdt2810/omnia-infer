@@ -27,7 +27,7 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
-from omnia_infer.inference.engines.kv import KV_WIRE, KvAck, KvEventBatch, KvPaths
+from omnia_infer.inference.engines.kv.events import KV_WIRE, KvAck, KvEventBatch, KvPaths
 
 
 class LinkDown(ConnectionError):

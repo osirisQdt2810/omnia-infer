@@ -77,7 +77,7 @@ def _free_port() -> int:
 
 def _pool(model: str, replicas: int, concurrency: int, logs: Path, tenants: int = 0):
     from omnia_infer.core.home.tables import RoutingSettings
-    from omnia_infer.inference.serving import WorkerPool
+    from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
     kwargs = {"fair_queues": True} if tenants else {}
     if replicas > 1:
@@ -109,7 +109,10 @@ async def run(args: argparse.Namespace) -> dict:
     from omnia_infer.client.schemas.values import Mode, ModelRef
     from omnia_infer.core.telemetry import MetricRegistry
     from omnia_infer.devices.probes.cpu import CpuProbe
-    from omnia_infer.inference.serving import ModelManager, RequestQueue, ServingMetrics, Worker
+    from omnia_infer.inference.serving.metrics import ServingMetrics
+    from omnia_infer.inference.serving.model_manager import ModelManager
+    from omnia_infer.inference.serving.replicas.request_queue import RequestQueue
+    from omnia_infer.inference.serving.replicas.worker import Worker
     from omnia_infer.server.api.routes.openai.chat import ChatRouter
     from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
     from omnia_infer.server.bootstrap.listener import SideListener
@@ -158,8 +161,8 @@ async def run(args: argparse.Namespace) -> dict:
         if args.tenants:
             from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
             from omnia_infer.inference.serving.ledger import QuotaLedger
-            from omnia_infer.inference.serving.quota import QuotaGate
-            from omnia_infer.server.services.tenancy import TenantMetrics
+            from omnia_infer.inference.serving.quota.gate import QuotaGate
+            from omnia_infer.server.services.tenancy.metrics import TenantMetrics
 
             gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy())))
             tenancy = {"quota": gate, "tenant_metrics": TenantMetrics(registry, gate)}
@@ -242,7 +245,8 @@ def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
     """0.17: each replica's launch says where its engine publishes KV events and tokenises;
     every tokenize call of the pool is timed into ``tokenize``."""
     from omnia_infer.devices import Device
-    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
+    from omnia_infer.inference.engines.kv.source import EngineKvEvents
+    from omnia_infer.inference.engines.launch import WorkerLaunch
     from omnia_infer.inference.serving.prompts.engine import EngineTokenizer
 
     for index, (worker, port) in enumerate(zip(pool.workers, kv_ports, strict=True)):
@@ -313,7 +317,8 @@ def _ingest_rate(blocks: int = 50_000) -> float:
     import hashlib
 
     from omnia_infer.inference.agents.kv_relay import KvKeyer
-    from omnia_infer.inference.engines.kv import BlockKeys, StoredBlocks
+    from omnia_infer.inference.engines.kv.batches import StoredBlocks
+    from omnia_infer.inference.engines.kv.keys import BlockKeys
     from omnia_infer.inference.serving.routing import KvBlockIndex
 
     keyer, index = KvKeyer("m"), KvBlockIndex()

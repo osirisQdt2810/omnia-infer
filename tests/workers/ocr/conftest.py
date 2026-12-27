@@ -9,8 +9,8 @@ import pytest
 
 from omnia_infer.workers.ocr import reading
 from omnia_infer.workers.ocr.document import DocumentError, DocumentPage
-from omnia_infer.workers.ocr.layout import Box, TextLine, Word
-from omnia_infer.workers.ocr.readers import Reader
+from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
+from omnia_infer.workers.ocr.readers.base import Reader
 
 
 class FakeImage:

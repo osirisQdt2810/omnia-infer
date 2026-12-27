@@ -19,7 +19,7 @@ import abc
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from omnia_infer.workers.stt.recognisers import Recogniser
+    from omnia_infer.workers.stt.recognisers.base import Recogniser
 
 #: ``--streaming``'s values: ``auto`` (the recogniser's native streamer where it has one, else
 #: the generic one), ``native`` (the same, with a warning where there is none) or ``redecode``

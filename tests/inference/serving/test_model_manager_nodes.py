@@ -8,8 +8,8 @@ import dataclasses
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.devices import Device
-from omnia_infer.inference.agents import LocalAgent
-from omnia_infer.inference.serving import ModelManager
+from omnia_infer.inference.agents.local.in_process import LocalAgent
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from omnia_infer.inference.serving.scheduling.placement import Placement
 from tests.fakes.agent import FakeAgent

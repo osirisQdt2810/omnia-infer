@@ -7,16 +7,19 @@ import math
 import pytest
 
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.workers.stt import (
+from omnia_infer.workers.stt.recognisers.base import Recognition
+from omnia_infer.workers.stt.transcript_rows import (
     RecognisedInfo,
     RecognisedSegment,
     RecognisedWord,
-    Recognition,
+)
+from omnia_infer.workers.stt.transcription import (
+    SAMPLE_RATE,
+    CandidateScore,
     RecognitionRequest,
     RequestError,
     SpeechWorker,
 )
-from omnia_infer.workers.stt.transcription import SAMPLE_RATE, CandidateScore
 
 
 class _FakeRecogniser:
@@ -145,7 +148,7 @@ class _FakePhonemes(_FakeRecogniser):
     inventory = "espeak-ipa"
 
     def recognise(self, samples, request):
-        from omnia_infer.workers.stt import RecognisedPhoneme
+        from omnia_infer.workers.stt.recognisers.base import RecognisedPhoneme
 
         self.requests.append(request)
         heard = tuple(RecognisedPhoneme(s, i * 0.1, i * 0.1 + 0.08, 0.9)
@@ -314,8 +317,7 @@ class _FakeSoundScorer(_FakePhonemes):
         self.scored: list = []
 
     def score_sounds(self, samples, request):
-        from omnia_infer.workers.stt import RecognisedPhoneme
-        from omnia_infer.workers.stt.recognisers import SoundScores
+        from omnia_infer.workers.stt.recognisers.base import RecognisedPhoneme, SoundScores
 
         self.scored.append(request)
         heard = (RecognisedPhoneme("s", 0.0, 0.1, 0.9), RecognisedPhoneme("ɜː", 0.1, 0.2, 0.8))

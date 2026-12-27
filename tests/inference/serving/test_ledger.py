@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
 from omnia_infer.inference.serving.ledger import QuotaLedger, TenantUsage
-from omnia_infer.inference.serving.quota import (
+from omnia_infer.inference.serving.quota.terms import (
     LeaseRequest,
     Limit,
     Spent,

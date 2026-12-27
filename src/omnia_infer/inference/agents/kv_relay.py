@@ -22,25 +22,26 @@ from typing import Awaitable, Callable, ClassVar, Hashable, Iterable, Optional, 
 
 from omnia_infer.core.kv_keys import KvKeysSelector
 from omnia_infer.core.wire import WireError
-from omnia_infer.inference.engines.kv import (
+from omnia_infer.inference.engines.kv.batches import (
     BATCH_FORMATS,
+    ClearedBlocks,
+    EngineEvent,
+    RemovedBlocks,
+    StoredBlocks,
+)
+from omnia_infer.inference.engines.kv.events import (
     KV_WIRE,
     AllCleared,
     BlocksRemoved,
     BlocksStored,
-    ClearedBlocks,
-    EngineKvEvents,
     KvAck,
     KvEvent,
     KvEventBatch,
     Medium,
-    RemovedBlocks,
     ReplicaKvEvents,
-    StoredBlocks,
-    ZmtpError,
-    ZmtpSubscriber,
 )
-from omnia_infer.inference.engines.kv.batches import EngineEvent
+from omnia_infer.inference.engines.kv.source import EngineKvEvents
+from omnia_infer.inference.engines.kv.zmtp import ZmtpError, ZmtpSubscriber
 
 _LOG = logging.getLogger(__name__)
 #: An engine's medium name -> the kv.v1 medium; any other reads as unspecified.

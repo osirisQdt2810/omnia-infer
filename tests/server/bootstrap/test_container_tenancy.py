@@ -11,7 +11,8 @@ import logging
 import pytest
 
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.inference.serving.quota import QuotaPaths, Usage
+from omnia_infer.inference.serving.quota.terms import QuotaPaths
+from omnia_infer.inference.serving.quota.usage import Usage
 from omnia_infer.server.bootstrap.commands.node.serve import ServeCommand
 from omnia_infer.server.bootstrap.container import Container
 from tests.server.bootstrap.test_container_agents import three_gpus  # noqa: F401 - fixture

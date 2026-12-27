@@ -24,7 +24,7 @@ from typing import Optional
 import httpx
 
 from omnia_infer.inference.serving.routing import ReplicaCount, RouteChooser, Saturated
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.inference.serving.routing.table.routes import (
     ROUTING_WIRE,
     RoutePaths,
     RouteTableSnapshot,

@@ -12,9 +12,11 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.errors import BadRequest
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.devices import DevicesInUse
-from omnia_infer.inference.serving import EngineBusy, LoadTimeout, ModelManager, QueueFull
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.inference.serving.routing.table import EnsureRefused
+from omnia_infer.inference.serving.replicas.request_queue import LoadTimeout, QueueFull
+from omnia_infer.inference.serving.routing.table.source import EnsureRefused
+from omnia_infer.inference.serving.scheduling.placement import EngineBusy
 from omnia_infer.server.services.failures import (
     EngineBusyFailure,
     GpuUnavailable,

@@ -21,7 +21,8 @@ from omnia_infer.core.errors import TooLarge
 from omnia_infer.server.api.audio_socket import AudioSocket
 from omnia_infer.server.api.policy import MAX_BODY_BYTES, CappedBody
 from omnia_infer.server.services.inference import InferenceService, UpstreamCall, VoiceDirectory
-from omnia_infer.server.services.speech import ActivityStreamSession, TranscriptStreamSession
+from omnia_infer.server.services.speech.streams.activity import ActivityStreamSession
+from omnia_infer.server.services.speech.streams.transcript import TranscriptStreamSession
 
 if TYPE_CHECKING:
     from omnia_infer.server.services.speech.sound_alikes import SoundAlikeTable

@@ -8,7 +8,7 @@ import pytest
 from omnia_infer.client.schemas.values import Kind, Mode
 from omnia_infer.devices.probe import Device
 from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.engines import ENGINES
+from omnia_infer.inference.engines.base import ENGINES
 from omnia_infer.inference.engines.launch import EngineEnv, ServedModel
 from omnia_infer.inference.engines.requirements import PipLockRequirement
 from omnia_infer.inference.engines.stt.silero import SileroEngine

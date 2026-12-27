@@ -7,8 +7,8 @@ import asyncio
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.inference.serving import ModelManager, ServingMetrics
-from omnia_infer.inference.serving.model_manager import Occupancy
+from omnia_infer.inference.serving.metrics import ServingMetrics
+from omnia_infer.inference.serving.model_manager import ModelManager, Occupancy
 from omnia_infer.inference.serving.replicas.pool import WorkerPool
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 

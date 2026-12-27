@@ -16,7 +16,7 @@ from omnia_infer.inference.serving.routing import (
     RouteRequest,
     Saturated,
 )
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.inference.serving.routing.table.routes import (
     AdmissionLimits,
     ModelRoutes,
     RouteProfile,

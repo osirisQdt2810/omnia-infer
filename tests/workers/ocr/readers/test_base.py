@@ -7,13 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.workers.ocr.readers import (
-    CHOICES,
-    READERS,
-    AppleVisionReader,
-    RapidOcrReader,
-    ReaderSelector,
-)
+from omnia_infer.workers.ocr.readers.apple.backend import AppleVisionReader
+from omnia_infer.workers.ocr.readers.base import CHOICES, READERS, ReaderSelector
+from omnia_infer.workers.ocr.readers.ppocr.backend import RapidOcrReader
 
 
 def test_every_reader_is_registered_by_its_name():

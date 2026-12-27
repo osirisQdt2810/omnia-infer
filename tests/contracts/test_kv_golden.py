@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from omnia_infer.core.wire import WireError
-from omnia_infer.inference.engines.kv import (
+from omnia_infer.inference.engines.kv.events import (
     KV_WIRE,
     AllCleared,
     BlocksRemoved,

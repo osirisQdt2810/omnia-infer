@@ -5,17 +5,16 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.agents import (
+from omnia_infer.inference.agents.local.in_process import LocalAgent
+from omnia_infer.inference.agents.messages import (
     DeviceReport,
     LoadOrder,
     LoadSnapshot,
-    LocalAgent,
-    NodeAgent,
     ReplicaReport,
     ReplicaState,
     SliceReport,
-    UnknownReplica,
 )
+from omnia_infer.inference.agents.node import NodeAgent, UnknownReplica
 from omnia_infer.inference.serving.replicas.worker import Worker
 from tests.fakes.agent import FakeAgent
 from tests.helpers import FakeWorkers, fake_probe, gpu

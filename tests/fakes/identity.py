@@ -142,7 +142,7 @@ class IdentitySession:
 
     async def _pool(self, model: str, logs: Path, *, kind: str = "text", concurrency: int = 4,
                     routing: Optional[RoutingSettings] = None) -> Any:
-        from omnia_infer.inference.serving import WorkerPool
+        from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
         engine = GatedEngine(model=model, port=0)
         started = asyncio.Event()
@@ -163,7 +163,7 @@ class IdentitySession:
     async def _cold(self, model: str, logs: Path) -> None:
         """A pool whose one replica is starting and never ready: a request waits for its
         start for a fifth of a second, then is answered ``model_not_ready``."""
-        from omnia_infer.inference.serving import WorkerPool
+        from omnia_infer.inference.serving.replicas.pool import WorkerPool
 
         pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None)
         worker, _queue = pool._new_replica()

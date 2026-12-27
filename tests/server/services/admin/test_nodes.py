@@ -3,9 +3,13 @@ nothing without nodes."""
 
 from __future__ import annotations
 
-from omnia_infer.inference.agents import ReplicaReport, ReplicaState
 from omnia_infer.inference.agents.coordinator import AgentDirectory
-from omnia_infer.inference.agents.messages import DeviceReport, SliceReport
+from omnia_infer.inference.agents.messages import (
+    DeviceReport,
+    ReplicaReport,
+    ReplicaState,
+    SliceReport,
+)
 from omnia_infer.inference.agents.protocol import (
     Installed,
     InstalledEngine,

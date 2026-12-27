@@ -22,7 +22,7 @@ class OpenApiCommand(Command):
 
     def run(self, args: argparse.Namespace) -> int:
         from omnia_infer.core.home import resolve_home
-        from omnia_infer.server.api import ApiApp
+        from omnia_infer.server.api.app import ApiApp
         from omnia_infer.server.bootstrap.container import Container
 
         app = ApiApp(Container(resolve_home(args.home))).build()

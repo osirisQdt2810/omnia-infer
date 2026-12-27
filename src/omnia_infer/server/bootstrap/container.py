@@ -57,15 +57,15 @@ from omnia_infer.inference.catalog.offer import (
 from omnia_infer.inference.install import EngineInstaller, EngineUninstaller, ModelInstaller
 from omnia_infer.inference.install.fetch.pinned import PinnedFetch
 from omnia_infer.inference.install.state import CalibrationBook, InstallRecord, ModelLibrary
-from omnia_infer.inference.serving import (
-    ModelManager,
+from omnia_infer.inference.serving.ledger import QuotaLedger
+from omnia_infer.inference.serving.metrics import (
     QuotaLeaseMetrics,
-    QuotaLedger,
     RouteTableMetrics,
     ServingMetrics,
 )
+from omnia_infer.inference.serving.model_manager import ModelManager
 from omnia_infer.inference.serving.prompts import TokenizerPool
-from omnia_infer.inference.serving.quota import QuotaGate
+from omnia_infer.inference.serving.quota.gate import QuotaGate
 from omnia_infer.server.api.policy import Lockout
 from omnia_infer.server.services.admin import (
     ControlService,
@@ -86,20 +86,18 @@ from omnia_infer.server.services.jobs import JobBoard
 from omnia_infer.server.services.metrics import GatewayMetrics
 from omnia_infer.server.services.pool_factory import WorkerPoolFactory
 from omnia_infer.server.services.speech.sound_alikes import SoundAlikeTable
-from omnia_infer.server.services.tenancy import (
-    TenantMetrics,
-    TenantService,
-    TokenStore,
-    UsageBooks,
-)
+from omnia_infer.server.services.tenancy.books import UsageBooks
+from omnia_infer.server.services.tenancy.metrics import TenantMetrics
+from omnia_infer.server.services.tenancy.tenants import TenantService
+from omnia_infer.server.services.tenancy.tokens import TokenStore
 
 if TYPE_CHECKING:
     from omnia_infer.core.home import NodeSettings
     from omnia_infer.devices import DeviceProbe
-    from omnia_infer.inference.agents import NodeAgent
     from omnia_infer.inference.agents.coordinator import AgentDirectory
-    from omnia_infer.inference.serving.gateway import Welcome
-    from omnia_infer.server.services.gateway import GatewayChannel
+    from omnia_infer.inference.agents.node import NodeAgent
+    from omnia_infer.inference.serving.gateway.messages import Welcome
+    from omnia_infer.server.services.gateway.channel import GatewayChannel
     from omnia_infer.server.services.metrics import GatewayProcessMetrics
 
 _LOG = logging.getLogger(__name__)
@@ -283,7 +281,7 @@ class Container:
         broker, the gateway channel, and their metrics."""
         from omnia_infer.inference.serving.broker import AdmissionBroker
         from omnia_infer.server.services.agent_control import AgentControl, RunSecret
-        from omnia_infer.server.services.gateway import GatewayChannel
+        from omnia_infer.server.services.gateway.channel import GatewayChannel
         from omnia_infer.server.services.metrics import GatewayProcessMetrics
 
         if self.agent_control is None:
@@ -303,7 +301,7 @@ class Container:
 
     def _welcome(self, pid: int) -> "Welcome":
         """What a gateway worker of ``pid`` is told once it is taken."""
-        from omnia_infer.inference.serving.gateway import Welcome
+        from omnia_infer.inference.serving.gateway.messages import Welcome
 
         nodes = self.node_settings
         ca = Path(nodes.ca).read_text(encoding="utf-8") if nodes is not None and nodes.ca \
@@ -447,7 +445,7 @@ class Container:
         """``[nodes]``: the nodes' token store and the routes to their proxies; the directory's
         arguments for them."""
         from omnia_infer.inference.agents.coordinator import NodeRoutes, NodeTerms
-        from omnia_infer.inference.engines import HostPaths
+        from omnia_infer.inference.engines.launch import HostPaths
 
         if self.home.root.resolve() == self.home.model_cache.resolve():
             raise ConfigError("[nodes] needs a weights folder apart from the home itself: "
@@ -524,7 +522,7 @@ class Container:
         return MergedExposition.render(self.metrics, await self.gateway_channel.families())
 
     async def model_manager_start_reaper(self) -> None:
-        from omnia_infer.inference.serving import IdleReaper
+        from omnia_infer.inference.serving.scheduling.idle_reaper import IdleReaper
 
         self.idle_reaper = IdleReaper(self.model_manager.pools,
                                       self.settings_service.idle_timeout_seconds_on)

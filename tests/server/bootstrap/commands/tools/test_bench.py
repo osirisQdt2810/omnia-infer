@@ -116,8 +116,7 @@ def test_a_duration_runs_until_it_is_up(capsys):
 
 
 def test_an_interrupted_run_prints_its_summary_and_exits_130(capsys, monkeypatch):
-    from omnia_infer.inference.bench import BenchRunner
-    from omnia_infer.inference.bench.runner import BenchResult
+    from omnia_infer.inference.bench.runner import BenchResult, BenchRunner
 
     monkeypatch.setattr(BenchRunner, "run", lambda self: BenchResult((), 0.0, 1.0, True))
     code, lines, _err = _bench(capsys, "http://127.0.0.1:1", "--quiet")

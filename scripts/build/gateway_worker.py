@@ -31,8 +31,11 @@ MANIFEST = ROOT / "deploy" / "deps" / "manifest.toml"
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from omnia_infer.core.deps import Manifest  # noqa: E402
-from omnia_infer.core.deps.manifest import ArtifactFile, ToolRow  # noqa: E402
+from omnia_infer.core.deps.manifest import (  # noqa: E402
+    ArtifactFile,
+    Manifest,  # noqa: E402
+    ToolRow,
+)
 
 
 class Target(NamedTuple):

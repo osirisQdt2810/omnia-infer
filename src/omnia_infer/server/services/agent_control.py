@@ -32,8 +32,8 @@ from omnia_infer.inference.agents.protocol import (
     Registration,
     Report,
 )
-from omnia_infer.inference.engines.kv import KV_WIRE, KvAck, KvEventBatch, KvPaths
-from omnia_infer.inference.serving.quota import QUOTA_WIRE, LeaseRequest, QuotaPaths
+from omnia_infer.inference.engines.kv.events import KV_WIRE, KvAck, KvEventBatch, KvPaths
+from omnia_infer.inference.serving.quota.terms import QUOTA_WIRE, LeaseRequest, QuotaPaths
 from omnia_infer.inference.serving.routing.table.routes import (
     ROUTING_WIRE,
     RoutePaths,

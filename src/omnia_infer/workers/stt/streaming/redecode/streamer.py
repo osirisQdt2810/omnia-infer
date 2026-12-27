@@ -15,7 +15,7 @@ from omnia_infer.workers.stt.streaming.streamer import Streamer
 from omnia_infer.workers.stt.transcription import SAMPLE_RATE, RecognitionRequest
 
 if TYPE_CHECKING:
-    from omnia_infer.workers.stt.recognisers import Recogniser
+    from omnia_infer.workers.stt.recognisers.base import Recogniser
 
 
 class RedecodeStreamer(Streamer):

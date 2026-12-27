@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from omnia_infer.workers.ocr.layout import Box, TextLine, Word
+from omnia_infer.workers.ocr.layout.geometry import Box, TextLine, Word
 
 
 def _line(text: str, box: Box, confidence: float = 1.0, quad=()) -> TextLine:
