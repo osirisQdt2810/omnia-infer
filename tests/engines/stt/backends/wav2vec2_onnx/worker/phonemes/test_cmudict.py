@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.engines.stt.worker.phonemes import CmudictPhonemizer
-from omnia_infer.engines.stt.worker.phonemes.cmudict import ARPABET_IPA
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes import CmudictPhonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.cmudict import ARPABET_IPA
 
 #: Every phone in the CMU dictionary's own phone set (cmudict.phones).
 CMU_PHONES = {"AA", "AE", "AH", "AO", "AW", "AY", "B", "CH", "D", "DH", "EH", "ER", "EY", "F",

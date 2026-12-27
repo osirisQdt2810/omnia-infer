@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-from omnia_infer.engines.stt.worker.phonemes.base import Phonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.base import Phonemizer
 
 #: ``espeak_Initialize``'s output mode: synchronous, no sound device.
 AUDIO_OUTPUT_SYNCHRONOUS = 0x02

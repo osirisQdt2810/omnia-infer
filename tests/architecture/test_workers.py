@@ -43,8 +43,6 @@ TREE = SourceTree()
 SHARED = ("omnia_infer.client", "omnia_infer.core.multipart_form")
 #: W1: what a worker never imports, wherever the statement sits.
 GATEWAY_ONLY = frozenset({"fastapi", "httpx", "starlette", "uvicorn"})
-#: W6: a part that a kind's own ``worker/`` keeps for one of its engines.
-KEPT_FOR = {"omnia_infer.engines.stt.worker.phonemes.": "wav2vec2_onnx"}
 
 
 def _on_the_worker_side(dotted: str) -> bool:
@@ -96,9 +94,7 @@ def assets_and_users(tree: SourceTree) -> list[str]:
     for asset in (m for m in tree.modules if m.parts[:3] == ("engines", "worker", "assets")
                   and not m.is_init):
         reaching = [m for m in tree.modules if asset.dotted in tree.reached(m)]
-        users = {m.parts[3] for m in reaching if m.parts[2] == "backends"} | {
-            engine for m in reaching for part, engine in KEPT_FOR.items()
-            if m.dotted.startswith(part)}
+        users = {m.parts[3] for m in reaching if m.parts[2] == "backends"}
         said = re.match(r"Used by: ([\w, ]+)\.", asset.docstring)
         if not said or set(said[1].split(", ")) != users:
             bad.append(f"{asset.rel}: is used by {', '.join(sorted(users)) or 'no engine'}")

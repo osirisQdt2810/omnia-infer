@@ -12,9 +12,9 @@ import sys
 from pathlib import Path
 from typing import Mapping, Optional
 
-from omnia_infer.engines.stt.worker.phonemes.base import Phonemizer
-from omnia_infer.engines.stt.worker.phonemes.cmudict import CmudictPhonemizer
-from omnia_infer.engines.stt.worker.phonemes.espeak import EspeakPhonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.base import Phonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.cmudict import CmudictPhonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.espeak import EspeakPhonemizer
 
 CHOICES = ("auto", "espeak", "cmudict")
 

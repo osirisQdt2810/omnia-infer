@@ -166,7 +166,7 @@ class _FakeG2p:
         self.calls = []
 
     def words(self, text, language):
-        from omnia_infer.engines.stt.worker.phonemes import WordPhonemes
+        from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes import WordPhonemes
 
         self.calls.append((text, language))
         return tuple(WordPhonemes(w, ("s", "ˈɜː", "v") if w == "serve" else ())

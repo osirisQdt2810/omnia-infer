@@ -4,6 +4,7 @@ D49).
     alignment.py   CtcAlignment: a phoneme sequence's CTC log-likelihood over a clip's frames;
                    PhonemeTokens: G2P phonemes as the model's vocabulary ids
     recogniser.py  Turns a recording into the sounds that were spoken.
+    phonemes/      The sounds a text should have: Phonemizer, and which one speaks here
 """
 
 from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.alignment import (

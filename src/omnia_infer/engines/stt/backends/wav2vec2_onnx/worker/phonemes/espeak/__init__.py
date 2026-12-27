@@ -4,6 +4,8 @@
                    recogniser was trained on (D46).
 """
 
-from omnia_infer.engines.stt.worker.phonemes.espeak.phonemizer import EspeakPhonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.espeak.phonemizer import (
+    EspeakPhonemizer,
+)
 
 __all__ = ["EspeakPhonemizer"]

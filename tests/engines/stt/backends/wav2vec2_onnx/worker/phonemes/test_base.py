@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from omnia_infer.engines.stt.worker.phonemes import Phonemizer, WordPhonemes
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes import Phonemizer, WordPhonemes
 
 
 class _Letters(Phonemizer):

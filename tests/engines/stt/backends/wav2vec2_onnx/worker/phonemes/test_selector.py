@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.engines.stt.worker.phonemes import (
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes import (
     CmudictPhonemizer,
     EspeakPhonemizer,
     PhonemizerSelector,

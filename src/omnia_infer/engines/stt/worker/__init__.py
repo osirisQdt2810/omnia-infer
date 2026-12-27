@@ -10,6 +10,5 @@
     transcript_rows.py  TranscriptRows, RecognisedSegment, RecognisedWord, RecognisedInfo: segments
                         and words as OpenAI-shaped rows
     streaming/          a live transcription's decoder: the Streamer ABC, the generic one
-    phonemes/           the reference G2P for a phoneme recogniser: Phonemizer and its selector
     base.py             What such an engine implements: sound in, words out.
 """

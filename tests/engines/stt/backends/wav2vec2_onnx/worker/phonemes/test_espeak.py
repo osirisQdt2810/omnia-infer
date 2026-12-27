@@ -9,7 +9,7 @@ import types
 
 import pytest
 
-from omnia_infer.engines.stt.worker.phonemes import EspeakPhonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes import EspeakPhonemizer
 
 
 class _FakeLib:

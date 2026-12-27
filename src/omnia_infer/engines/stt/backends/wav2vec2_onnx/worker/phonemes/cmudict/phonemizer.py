@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
-from omnia_infer.engines.stt.worker.phonemes.base import Phonemizer
+from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes.base import Phonemizer
 
 #: Every ARPAbet phone (stress digits stripped) as IPA.
 ARPABET_IPA = {

@@ -23,8 +23,8 @@ from omnia_infer.core.multipart_form import MultipartForm
 from omnia_infer.engines.stt.worker.transcript_rows import TranscriptRows
 
 if TYPE_CHECKING:
+    from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes import Phonemizer
     from omnia_infer.engines.stt.worker.base import Recogniser, Recognition
-    from omnia_infer.engines.stt.worker.phonemes import Phonemizer
 
 #: Below this many seconds a clip is decoded without voice-activity detection.
 VAD_MIN_SECONDS = 1.5

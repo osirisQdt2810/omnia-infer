@@ -136,7 +136,7 @@ class TestPhonemes:
              "wav2vec2-phonemes-large", "--port", "8123"]
 
     def test_a_phoneme_recogniser_gets_the_g2p_its_flag_names(self):
-        from omnia_infer.engines.stt.worker.phonemes import CmudictPhonemizer
+        from omnia_infer.engines.stt.backends.wav2vec2_onnx.worker.phonemes import CmudictPhonemizer
 
         namespace = app_module.parse_args(["--engine", "wav2vec2_onnx", "--g2p", "cmudict",
                                            *self._ARGV])
