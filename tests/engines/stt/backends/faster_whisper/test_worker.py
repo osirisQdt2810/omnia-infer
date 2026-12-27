@@ -72,11 +72,10 @@ class TestFasterWhisperRecogniser:
                             types.SimpleNamespace(WhisperModel=whisper))
         recogniser = made(FasterWhisperRecogniser, "/w", device="cuda", compute_type="float16",
                           cpu_threads=4)
-        assert not recogniser.loaded
 
         recogniser.load()
 
-        assert recogniser.loaded and recogniser.describe() == "cuda, float16"
+        assert recogniser.describe() == "cuda, float16"
         assert loaded == [(str(recogniser.model_dir), {
             "device": "cuda", "compute_type": "float16", "cpu_threads": 4})]
 

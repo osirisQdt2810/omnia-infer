@@ -19,12 +19,9 @@ class NemoEngine(SpeechToTextEngine):
     label: ClassVar[str] = "NeMo"
     worker: ClassVar[str] = "NemoRecogniser"
     Options = NemoOptions
+    knows_the_hub: ClassVar[bool] = True
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.GPU, "nemo", accelerator="cuda", python=((3, 12), (3, 13)),
                              download_mib=3600,
                              pattern=PlatformPattern("linux", "x86_64", "cuda")),
     )
-
-    def worker_env(self, model, env) -> dict[str, str]:
-        # NeMo never fetches a tokenizer or a config the archive does not hold.
-        return {"HF_HUB_OFFLINE": "1"}

@@ -24,7 +24,7 @@ def test_its_worker_is_told_the_live_window_and_downloads_nothing(tmp_path):
                         additional_config={"stt.nemo": {"stream_context": [70, 6]}})
     launch = NemoEngine().launch(model, GPU, EngineEnv(tmp_path / "e", tmp_path / "m"), 8123)
     assert told(launch)[1]["stream_context"] == [70, 6]
-    assert dict(launch.env) == {"HF_HUB_OFFLINE": "1"}
+    assert launch.env["HF_HUB_OFFLINE"] == "1"
 
 
 

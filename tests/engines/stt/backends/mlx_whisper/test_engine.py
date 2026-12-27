@@ -32,7 +32,7 @@ def test_its_worker_is_told_the_cache_s_limit_and_downloads_nothing(tmp_path):
     env = EngineEnv(tmp_path / "env", tmp_path / "models")
     launch = MlxWhisperEngine().launch(_model(cache_limit_mib=0), APPLE, env, 8123)
     assert told(launch)[1]["cache_limit_mib"] == 0
-    assert dict(launch.env) == {"HF_HUB_OFFLINE": "1"}
+    assert launch.env["HF_HUB_OFFLINE"] == "1"
 
 
 def test_gpu_mode_on_apple_silicon_is_its_only_build():

@@ -96,11 +96,9 @@ class TestLoad:
     def test_the_cache_is_capped_then_it_warms_up_on_silence_with_words(self, monkeypatch):
         fake = _FakeMlx(monkeypatch, {"text": "", "segments": [], "language": "en"})
         recogniser = made(MlxRecogniser, cache_limit_mib=128)
-        assert not recogniser.loaded
 
         recogniser.load()
 
-        assert recogniser.loaded
         assert fake.calls[0] == ("cache_limit", 128 * MIB)
         name, (samples, kwargs) = fake.calls[1]
         assert (name, samples, kwargs["word_timestamps"], kwargs["path_or_hf_repo"]) == (

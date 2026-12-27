@@ -95,3 +95,10 @@ class EngineEnv:
     @property
     def installed(self) -> bool:
         return self.python.is_file()
+
+    def hub(self, *, offline: bool) -> dict[str, str]:
+        """For an engine whose package can fetch from the Hugging Face hub by itself: where it
+        keeps what it fetches; ``offline``, for a model whose files are here: nothing is ever
+        asked for, a file that is missing is an error."""
+        return {"HF_HUB_CACHE": str(self.model_cache / "huggingface" / "hub"),
+                **({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"} if offline else {})}

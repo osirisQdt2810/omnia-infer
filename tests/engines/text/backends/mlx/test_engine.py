@@ -107,5 +107,3 @@ def test_a_catalog_pick_s_weights_are_its_variant_s_folder(tmp_path):
 
     assert engine.catalog_options(variant, Mode.GPU, tmp_path / "qwen") == {
         "model": str(tmp_path / "qwen" / "mlx")}
-    variant.assets = ()
-    assert engine.catalog_options(variant, Mode.GPU, tmp_path / "qwen") == {}

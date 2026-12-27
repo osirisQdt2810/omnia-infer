@@ -40,22 +40,16 @@ class KokoroSynthesizer(Synthesizer):
         self._models: dict[str, Any] = {}       # device -> KModel
         self._pipelines: dict[str, Any] = {}     # lang_code -> KPipeline (no model)
         self._lock = threading.Lock()
-        self._ready = False
 
     @property
     def sample_rate(self) -> int:
         return 24000
-
-    @property
-    def loaded(self) -> bool:
-        return self._ready
 
     def load(self) -> None:
         """Verify the pinned model files are present (the gateway fetched them already)."""
         from omnia_infer.engines.worker.assets.pinned_files import PinnedFiles
 
         PinnedFiles(self.model_dir).verify(MODEL_FILES)
-        self._ready = True
 
     def speak(self, text: str, voice: str, *, speed: float) -> bytes:
         voice = voice or self.settings.voice

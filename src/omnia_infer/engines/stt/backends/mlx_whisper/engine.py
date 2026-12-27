@@ -18,11 +18,8 @@ class MlxWhisperEngine(SpeechToTextEngine):
     label: ClassVar[str] = "mlx-whisper"
     worker: ClassVar[str] = "MlxRecogniser"
     Options = MlxWhisperOptions
+    knows_the_hub: ClassVar[bool] = True
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.GPU, "mlx_whisper", accelerator="metal", download_mib=130,
                              pattern=PlatformPattern("macos", "arm64", "metal")),
     )
-
-    def worker_env(self, model, env) -> dict[str, str]:
-        # A missing folder fails fast: weights nobody pinned are never downloaded.
-        return {"HF_HUB_OFFLINE": "1"}

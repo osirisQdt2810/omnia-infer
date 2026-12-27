@@ -7,26 +7,18 @@ from typing import Any, ClassVar
 from omnia_infer.engines.tts.backends.piper.options import PiperOptions
 from omnia_infer.engines.tts.worker.base import Synthesizer
 from omnia_infer.engines.worker.assets.espeak import EspeakDataPath
-from omnia_infer.engines.worker.server import RequestError
 
 
 class PiperSynthesizer(Synthesizer):
     Settings: ClassVar[type] = PiperOptions
-    _voice: Any = None
-
-    @property
-    def loaded(self) -> bool:
-        return self._voice is not None
+    _voice: Any
 
     @property
     def sample_rate(self) -> int:
         return int(getattr(getattr(self._voice, "config", None), "sample_rate", 22050))
 
     def load(self) -> None:
-        named = self.settings.voice or self.model_id.removeprefix("piper-")
-        file = self.model_dir / f"{named}.onnx"
-        if not file.is_file():
-            raise RequestError(f"no piper voice at {file}")
+        file = self.file(f"{self.settings.voice or self.model_id.removeprefix('piper-')}.onnx")
         from piper import PiperVoice
         from piper.phonemize_espeak import ESPEAK_DATA_DIR
 

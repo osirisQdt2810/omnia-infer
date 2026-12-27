@@ -1,9 +1,6 @@
-"""Used by: kokoro, sentence_onnx.
+"""``PinnedFiles``: verify a model's weights are the exact pinned bytes before loading them.
 
-``PinnedFiles``: verify a model's weights are the exact pinned bytes before loading them.
-
-Ported from Omnia's ``kokoro_server.AssetStore``/``speech_server.ModelStore`` (ADR-029): a
-worker never trusts a byte count alone — weights are fetched by the gateway's own
+A worker never trusts a byte count alone: weights are fetched by the gateway's own
 ``library/install/fetch/pinned.py`` before a worker is ever started, so this class only checks
 what is already on disk matches its pin, atomically removing a mismatch so a stale half-write is
 never mistaken for the real thing.

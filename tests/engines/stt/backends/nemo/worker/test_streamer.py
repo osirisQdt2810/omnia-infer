@@ -15,7 +15,7 @@ from tests.engines.stt.recognisers import made
 def test_complete_chunks_go_through_with_their_caches(monkeypatch, tmp_path):
     fake = FakeNemo(monkeypatch)
     recogniser = made(NemoRecogniser, tmp_path, stream_context=[70, 6])  # a list: it came as JSON
-    recogniser._model = fake.model
+    recogniser.model = fake.model
 
     streamer = recogniser.native_streamer("en")
     first = streamer.feed(numpy.zeros(1600, numpy.float32))   # 11 frames: the 9-frame first

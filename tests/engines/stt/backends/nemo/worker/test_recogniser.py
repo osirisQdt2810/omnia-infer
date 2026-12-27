@@ -36,7 +36,7 @@ def test_it_restores_on_the_gpu_and_decodes_whole_at_the_widest_window(monkeypat
     recognition = recogniser.recognise(numpy.zeros(32000, numpy.float32), REQUEST)
 
     assert fake.restored == [(str(tmp_path / "m.nemo"), "cuda")]
-    assert recogniser.loaded and "live window [70, 1]" in recogniser.describe()
+    assert "live window [70, 1]" in recogniser.describe()
     (segment,) = recognition.segments
     assert segment.text == "how do i"
     assert [(w.word, w.start, w.end) for w in segment.words] == [("how", 0.1, 0.3),

@@ -21,11 +21,7 @@ class AppleVisionReader(PageReader):
     #: Vietnamese measured too (a self-made page: 1.6 % CER scanned).
     languages = ("en", "vi")
 
-    _vision: Any = None
-
-    @property
-    def loaded(self) -> bool:
-        return self._vision is not None
+    _vision: Any
 
     def load(self) -> None:
         import Vision

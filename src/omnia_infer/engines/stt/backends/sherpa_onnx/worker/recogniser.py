@@ -38,16 +38,12 @@ class SherpaOnnxSettings(SpeechSettings, SherpaOnnxOptions):
 
 class SherpaOnnxRecogniser(Recogniser):
     Settings = SherpaOnnxSettings
-    _recogniser: Any = None
+    _recogniser: Any
 
     def __init__(self, model_id: str, model_dir: Path, settings: Any = None) -> None:
         super().__init__(model_id, model_dir, settings)
         self.family = FAMILIES[self.settings.model_type]
         self.threads = self.settings.cpu_threads or max(1, min(4, os.cpu_count() or 1))
-
-    @property
-    def loaded(self) -> bool:
-        return self._recogniser is not None
 
     @property
     def word_timestamps(self) -> bool:
@@ -59,11 +55,10 @@ class SherpaOnnxRecogniser(Recogniser):
         import sherpa_onnx
 
         files = {key: str(self.model_dir / name) for key, name in self.family.files.items()}
-        recogniser = getattr(sherpa_onnx.OfflineRecognizer, self.family.builder)(
+        self._recogniser = getattr(sherpa_onnx.OfflineRecognizer, self.family.builder)(
             **files, **self.family.arguments, num_threads=self.threads,
             decoding_method="greedy_search")
-        self._decode_piece(recogniser, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
-        self._recogniser = recogniser
+        self._decode_piece(self._recogniser, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
 
     def describe(self) -> str:
         return f"cpu, {self.settings.model_type}, {self.threads} threads"

@@ -3,7 +3,7 @@ out."""
 
 from __future__ import annotations
 
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, ClassVar
 
 from omnia_infer import envs
@@ -23,12 +23,9 @@ class SpeechToTextEngine(WorkerEngine):
         return given if given.is_absolute() else env.model_cache / self.kind.value / given
 
     def catalog_options(self, variant, mode, weights_dir) -> dict[str, Any]:
-        """``{"model": "<id>/<folder>"}``: the folder inside the model's own where the variant's
-        files go (its ``[[weights]]`` row's ``folder``, read from its first asset), so two
-        variants' files never meet; the model's folder itself when they have none."""
-        assets = getattr(variant, "assets", ())
-        folder = str(PurePosixPath(assets[0].path).parent) if assets else "."
-        return {"model": weights_dir.name + (f"/{folder}" if folder != "." else "")}
+        """``{"model": "<id>/<folder>"}``, as a person would write it."""
+        folder = self.variant_folder(variant, weights_dir)
+        return {"model": folder.relative_to(weights_dir.parent).as_posix()}
 
     def worker_settings(self, model, device) -> dict[str, Any]:
         """The live decoder this server asks for (``OMNIA_INFER_STT_STREAMING``, 1.5), and what the

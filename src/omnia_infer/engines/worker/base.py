@@ -23,11 +23,16 @@ class NoSettings:
 
 
 class EngineWorker(abc.ABC):
+    """One model in one process, loaded once: what it does while it loads, and says of it, is
+    :mod:`~omnia_infer.engines.worker.run`'s."""
+
     #: What it is started with: the engine's ``Options``, or a dataclass beside this class that
     #: extends them with what the gateway's half fills in (``worker_settings``).
     Settings: ClassVar[type] = NoSettings
     #: What a shared machine's process list shows in place of the command line.
     title: ClassVar[str] = "omnia-infer"
+    #: Set once :meth:`load` is through: no request reaches it before, ``/health`` says 503.
+    loaded = False
 
     def __init__(self, model_id: str, model_dir: Path, settings: Any = None) -> None:
         self.model_id = model_id
@@ -35,14 +40,21 @@ class EngineWorker(abc.ABC):
         self.model_dir = model_dir
         self.settings = settings if settings is not None else self.Settings()
 
-    @property
-    @abc.abstractmethod
-    def loaded(self) -> bool:
-        """Whether :meth:`load` has finished (``/health`` answers 200 from then on)."""
-
     @abc.abstractmethod
     def load(self) -> None:
         """Load the model and warm it up, once, off the serving thread."""
+
+    def file(self, name: str) -> Path:
+        """The model's file ``name``.
+
+        Raises:
+            FileNotFoundError: it is not in the model's folder.
+        """
+        file = self.model_dir / name
+        if not file.is_file():
+            raise FileNotFoundError(f"{name} is not in {self.model_dir}: it should have been "
+                                    "fetched before this model was started")
+        return file
 
     @abc.abstractmethod
     def api(self) -> WorkerApi:

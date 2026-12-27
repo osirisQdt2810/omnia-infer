@@ -26,7 +26,7 @@ def test_its_worker_is_told_the_cache_s_limit_and_downloads_nothing(tmp_path):
                                                                  "cache_limit_mib": 64})
     launch = ParakeetMlxEngine().launch(model, APPLE, EngineEnv(tmp_path / "e", tmp_path / "m"), 1)
     assert told(launch)[1]["cache_limit_mib"] == 64
-    assert dict(launch.env) == {"HF_HUB_OFFLINE": "1"}
+    assert launch.env["HF_HUB_OFFLINE"] == "1"
 
 
 

@@ -39,14 +39,12 @@ ENGINE = textwrap.dedent('''
 
     class Echo(EngineWorker):
         Settings = Settings
-        loaded = False
 
         def load(self):
             if self.settings.voice == "missing":
                 raise FileNotFoundError("no such voice")
             while not (self.model_dir / "go").exists():
                 time.sleep(0.01)
-            self.loaded = True
 
         def describe(self):
             return f"on {self.settings.device}"

@@ -88,10 +88,9 @@ def test_a_full_model_is_guided_unless_it_says_how_much(diffusers, told, steps, 
     assert (asked["num_inference_steps"], asked["guidance_scale"]) == (steps, guidance)
 
 
-def test_it_takes_a_request_at_once_and_loads_nothing_before(diffusers):
-    generator = _generator()
-    generator.load()
-    assert generator.loaded and generator.api().ready() and diffusers == []
+def test_it_loads_nothing_before_the_first_picture(diffusers):
+    _generator().load()
+    assert diffusers == []
 
 
 def test_two_first_requests_load_one_pipeline(diffusers, monkeypatch):

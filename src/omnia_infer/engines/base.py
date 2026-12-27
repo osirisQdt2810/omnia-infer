@@ -30,6 +30,7 @@ import abc
 import dataclasses
 import enum
 import math
+from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Mapping, TypeVar
 
@@ -166,6 +167,14 @@ class Engine(abc.ABC):
         ``engines`` knows no catalog (§3.2)."""
         return {}
 
+    @staticmethod
+    def variant_folder(variant: Any, weights_dir: "Path") -> "Path":
+        """The folder inside a model's own where ``variant``'s files lie (its ``[[weights]]`` row's
+        ``folder``, read from its first asset), so that two variants' files never meet; the
+        model's folder itself where they lie there, and for a variant with none."""
+        assets = getattr(variant, "assets", ())
+        return weights_dir / PurePosixPath(assets[0].path).parent if assets else weights_dir
+
     def publishes_kv_events(self, model: "ServedModel") -> bool:
         """Whether each replica of ``model``, as it is configured, tells what its prefix cache
         holds (its launch's ``kv_events``, D25): the router then sends a prompt where most of it
@@ -185,6 +194,9 @@ class WorkerEngine(Engine):
     engine's environment. What to run is written here, once."""
 
     worker: ClassVar[str]
+    #: Whether its package would fetch from the Hugging Face hub what it does not find: every
+    #: model's files are here, so it is told not to.
+    knows_the_hub: ClassVar[bool] = False
 
     def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
                port: int) -> "WorkerLaunch":
@@ -222,9 +234,8 @@ class WorkerEngine(Engine):
                 if f.name != "model" and getattr(options, f.name) != f.default}
 
     def worker_env(self, model: "ServedModel", env: "EngineEnv") -> dict[str, str]:
-        """Variables of its process, beside the server's own: none, unless an engine's package has
-        to be told something that way."""
-        return {}
+        """Variables of its process, beside the server's own."""
+        return env.hub(offline=True) if self.knows_the_hub else {}
 
 
 T = TypeVar("T", bound=type)

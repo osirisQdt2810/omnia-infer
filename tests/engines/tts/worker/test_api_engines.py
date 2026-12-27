@@ -116,9 +116,7 @@ def api(request, tmp_path, monkeypatch):
     monkeypatch.setattr(PinnedFiles, "verify", lambda files, pins: None)
     monkeypatch.setattr(KokoroSynthesizer, "shorten_espeak_data", staticmethod(lambda: None))
     worker = worker_class(ENGINES.get(request.param).worker_path())(model_id, tmp_path)
-    assert not worker.api().ready()
     worker.load()
-    assert worker.api().ready()
     return worker.api(), said
 
 

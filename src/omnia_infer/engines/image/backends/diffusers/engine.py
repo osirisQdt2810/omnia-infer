@@ -17,6 +17,7 @@ class DiffusersEngine(ImageEngine):
     label: ClassVar[str] = "diffusers"
     worker: ClassVar[str] = "DiffusersGenerator"
     Options = DiffusersOptions
+    knows_the_hub: ClassVar[bool] = True
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.CPU, "diffusers", download_mib=2600, viable=False),
         *(PlatformBuild.locked(Mode.GPU, "diffusers", accelerator=name, download_mib=3200,
@@ -36,7 +37,4 @@ class DiffusersEngine(ImageEngine):
     def worker_env(self, model, env) -> dict[str, str]:
         # A repository a person wrote is fetched into whatever cache the server's own environment
         # names, or none: that is theirs to say.
-        if not self.check_options(model).offline:
-            return {}
-        return {"HF_HUB_CACHE": str(env.model_cache / "huggingface" / "hub"),
-                "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+        return super().worker_env(model, env) if self.check_options(model).offline else {}

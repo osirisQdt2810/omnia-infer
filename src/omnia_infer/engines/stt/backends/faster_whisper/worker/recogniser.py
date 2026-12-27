@@ -39,11 +39,7 @@ class FasterWhisperRecogniser(Recogniser):
     Settings = FasterWhisperSettings
     accepts_prompt = True
     scores = True
-    _model: Any = None
-
-    @property
-    def loaded(self) -> bool:
-        return self._model is not None
+    _model: Any
 
     def load(self) -> None:
         import av

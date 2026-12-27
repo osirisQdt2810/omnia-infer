@@ -17,12 +17,9 @@ class VietTtsEngine(TextToSpeechEngine):
     label: ClassVar[str] = "VietTTS"
     worker: ClassVar[str] = "VietTtsSynthesizer"
     Options = VietTtsOptions
+    knows_the_hub: ClassVar[bool] = True
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.CPU, "viet_tts", python=((3, 10),), download_mib=2000),
         PlatformBuild.locked(Mode.GPU, "viet_tts", python=((3, 10),), download_mib=2800,
                              accelerator="cuda", pattern=PlatformPattern(accelerator="cuda")),
     )
-
-    def worker_env(self, model, env) -> dict[str, str]:
-        # The weights are pinned and fetched already: the package's own download must not run.
-        return {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}

@@ -63,18 +63,17 @@ class _Session:
 def embedder(monkeypatch, tmp_path):
     checked, sessions = [], []
 
-    def session(path, providers):
+    def session(path, _options, providers):
         sessions.append(_Session(path, providers))
         return sessions[-1]
 
     monkeypatch.setattr(PinnedFiles, "verify", lambda self, files: checked.append(files))
     monkeypatch.setitem(sys.modules, "onnxruntime",
-                        types.SimpleNamespace(InferenceSession=session))
+                        types.SimpleNamespace(InferenceSession=session,
+                                              SessionOptions=types.SimpleNamespace))
     monkeypatch.setitem(sys.modules, "tokenizers", types.SimpleNamespace(Tokenizer=_Tokenizer))
     made = SentenceEmbedder("all-minilm-l6-v2", tmp_path)
-    assert not made.loaded
     made.load()
-    assert made.loaded
     made.checked, made.sessions = checked, sessions
     return made
 

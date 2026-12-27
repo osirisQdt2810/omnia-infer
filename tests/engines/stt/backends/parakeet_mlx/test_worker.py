@@ -64,7 +64,7 @@ def test_it_loads_bfloat16_caps_the_cache_and_warms_up(monkeypatch):
 
     assert fake.calls[:3] == [("cache", 64 * MIB), ("load", str(recogniser.model_dir), "bf16"),
                               ("generate", ("mel", SAMPLE_RATE, "cfg"))]
-    assert recogniser.loaded and recogniser.describe() == "metal, peak 900 MiB, bfloat16"
+    assert recogniser.describe() == "metal, peak 900 MiB, bfloat16"
 
 
 def test_tokens_join_into_words_and_the_offset_is_added(monkeypatch):

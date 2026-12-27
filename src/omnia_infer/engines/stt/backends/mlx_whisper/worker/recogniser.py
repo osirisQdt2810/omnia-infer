@@ -28,6 +28,7 @@ from omnia_infer.engines.stt.worker.transcription import (
     RecognitionRequest,
     ScoringRequest,
 )
+from omnia_infer.engines.worker.runtimes.metal import MetalMemory
 
 #: With word timestamps: skip a silence longer than this (seconds) when it looks hallucinated.
 HALLUCINATION_SILENCE_SECONDS = 2.0
@@ -42,29 +43,20 @@ class MlxRecogniser(Recogniser):
     Settings = MlxWhisperSettings
     accepts_prompt = True
     scores = True
-    _loaded = False
-    _peak_mib = 0
-
-    @property
-    def loaded(self) -> bool:
-        return self._loaded
 
     def load(self) -> None:
         """Cap MLX's buffer cache, then warm up on one second of silence: the weights load,
         Metal compiles its kernels and numba its word-alignment code before ``/health`` says
         ready, so the first answer pays for none of it."""
-        import mlx.core as mx
         import mlx_whisper
         import numpy
 
-        mx.set_cache_limit(self.settings.cache_limit_mib * 1024 * 1024)
+        MetalMemory.cap_cache(self.settings.cache_limit_mib)
         silence = numpy.zeros(SAMPLE_RATE, dtype=numpy.float32)
         mlx_whisper.transcribe(silence, **self.kwargs(RecognitionRequest(
             language=None, initial_prompt=None, word_timestamps=True, temperature=None,
             vad=False)))
         self._warm_alignment()
-        self._peak_mib = int(mx.get_peak_memory() // (1024 * 1024))
-        self._loaded = True
 
     @staticmethod
     def _warm_alignment() -> None:
@@ -79,7 +71,7 @@ class MlxRecogniser(Recogniser):
         timing.dtw(numpy.zeros((2, 2), dtype=numpy.float32))  # the alignment matrix's dtype
 
     def describe(self) -> str:
-        return f"metal, peak {self._peak_mib} MiB, greedy decoding"
+        return f"metal, peak {MetalMemory.peak_mib()} MiB, greedy decoding"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         import mlx_whisper

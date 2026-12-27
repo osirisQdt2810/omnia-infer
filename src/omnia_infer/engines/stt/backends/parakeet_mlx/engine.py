@@ -18,11 +18,8 @@ class ParakeetMlxEngine(SpeechToTextEngine):
     label: ClassVar[str] = "parakeet-mlx"
     worker: ClassVar[str] = "ParakeetMlxRecogniser"
     Options = ParakeetMlxOptions
+    knows_the_hub: ClassVar[bool] = True
     builds: ClassVar[tuple[PlatformBuild, ...]] = (
         PlatformBuild.locked(Mode.GPU, "parakeet_mlx", accelerator="metal", download_mib=120,
                              pattern=PlatformPattern("macos", "arm64", "metal")),
     )
-
-    def worker_env(self, model, env) -> dict[str, str]:
-        # A missing folder fails fast: weights nobody pinned are never downloaded.
-        return {"HF_HUB_OFFLINE": "1"}

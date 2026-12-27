@@ -24,6 +24,7 @@ from omnia_infer.engines.stt.worker.transcript_rows import (
     RecognisedWord,
 )
 from omnia_infer.engines.stt.worker.transcription import RecognitionRequest
+from omnia_infer.engines.worker.runtimes.metal import MetalMemory
 
 #: The longest piece decoded at once (seconds).
 CHUNK_SECONDS = 30.0
@@ -41,12 +42,8 @@ class ParakeetMlxRecogniser(Recogniser):
     #: local attention is slow on Metal; a narrower window breaks it): redecode it is.
     auto_streamer: ClassVar[str] = "redecode"
 
-    _model: Any = None
-    _peak_mib = 0
-
-    @property
-    def loaded(self) -> bool:
-        return self._model is not None
+    #: The loaded parakeet-mlx model.
+    model: Any
 
     def load(self) -> None:
         """Cap MLX's buffer cache, load the weights in bfloat16, and warm up on one second of
@@ -55,27 +52,20 @@ class ParakeetMlxRecogniser(Recogniser):
         import numpy
         from parakeet_mlx import from_pretrained
 
-        mx.set_cache_limit(self.settings.cache_limit_mib * 1024 * 1024)
-        model = from_pretrained(str(self.model_dir), dtype=mx.bfloat16)
-        self._decode_piece(model, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
-        self._peak_mib = int(mx.get_peak_memory() // (1024 * 1024))
-        self._model = model
-
-    @property
-    def model(self) -> Any:
-        """The loaded parakeet-mlx model (None before :meth:`load`)."""
-        return self._model
+        MetalMemory.cap_cache(self.settings.cache_limit_mib)
+        self.model = from_pretrained(str(self.model_dir), dtype=mx.bfloat16)
+        self._decode_piece(self.model, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
 
     def native_streamer(self, language: Optional[str] = None) -> ParakeetMlxStreamer:
         return ParakeetMlxStreamer(self)
 
     def describe(self) -> str:
-        return f"metal, peak {self._peak_mib} MiB, bfloat16"
+        return f"metal, peak {MetalMemory.peak_mib()} MiB, bfloat16"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         segments = []
         for offset, piece in SilenceSplitter(CHUNK_SECONDS).pieces(samples):
-            segment = self._segment(len(segments), self._decode_piece(self._model, piece),
+            segment = self._segment(len(segments), self._decode_piece(self.model, piece),
                                     offset / SAMPLE_RATE)
             if segment is not None:
                 segments.append(segment)

@@ -84,7 +84,7 @@ def test_a_transducer_loads_its_four_files_and_warms_up(monkeypatch):
     recogniser.load()
 
     kind, kwargs = fake.built[0]
-    assert kind == "transducer" and recogniser.loaded
+    assert kind == "transducer"
     assert {k: kwargs[k] for k in ("encoder", "decoder", "joiner", "tokens")} == {
         "encoder": _in_w("encoder.int8.onnx"), "decoder": _in_w("decoder.int8.onnx"),
         "joiner": _in_w("joiner.int8.onnx"), "tokens": _in_w("tokens.txt")}

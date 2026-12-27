@@ -8,8 +8,8 @@ environment, which holds none of the gateway's packages.
     W3  every ``__init__.py`` on the way to a ``worker/`` folder imports nothing: it is copied too
     W4  the class an engine names as its worker is there, whole, and told what it takes
     W5  every copied file imports in an interpreter that has no packages at all
-    W6  ``engines/worker/`` holds what every engine of ours runs on; what only some use is in its
-        ``assets/``, names them in its first line, and has more than one
+    W6  ``engines/worker/`` holds what every engine of ours runs on; what only some use is in a
+        folder of it, and has more than one user
 
 What is copied is one rule, ``WorkerPackage.files``: these tests read it, they do not repeat it.
 W1 to W3 are functions over a :class:`~tests.architecture.source_tree.SourceTree`; each is run once
@@ -87,24 +87,21 @@ def inits_on_the_way(tree: SourceTree) -> list[str]:
 
 
 # --- W6 ----------------------------------------------------------------------------------------
-def assets_and_users(tree: SourceTree) -> list[str]:
-    """Each module of ``engines/worker/assets/``: do its first words name the engines whose worker
-    reaches it, and are there more than one?"""
+def parts_of_one_engine(tree: SourceTree) -> list[str]:
+    """Each module in a folder of ``engines/worker/``: do the workers of two engines reach it?"""
     bad = []
-    for asset in (m for m in tree.modules if m.parts[:3] == ("engines", "worker", "assets")
-                  and not m.is_init):
-        reaching = [m for m in tree.modules if asset.dotted in tree.reached(m)]
-        users = {m.parts[3] for m in reaching if m.parts[2] == "backends"}
-        said = re.match(r"Used by: ([\w, ]+)\.", asset.docstring)
-        if not said or set(said[1].split(", ")) != users:
-            bad.append(f"{asset.rel}: is used by {', '.join(sorted(users)) or 'no engine'}")
-        elif len(users) < 2:
-            bad.append(f"{asset.rel}: the folder of its one user is its place")
+    for part in (m for m in tree.modules if m.parts[:2] == ("engines", "worker")
+                 and len(m.parts) > 3 and not m.is_init):
+        users = {m.parts[3] for m in tree.modules if part.dotted in tree.reached(m)
+                 and m.parts[2:3] == ("backends",)}
+        if len(users) < 2:
+            bad.append(f"{part.rel}: used by {', '.join(users) or 'no engine'}: the folder of its "
+                       "one user is its place")
     return bad
 
 
 CHECKS = {"W1": worker_reach, "W2": reaching_into_workers, "W3": inits_on_the_way,
-          "W6": assets_and_users}
+          "W6": parts_of_one_engine}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
@@ -283,18 +280,13 @@ _VIOLATIONS = {
            "engines/tts/backends/say/worker/__init__.py":
                "from omnia_infer.engines.tts.backends.say.worker.synthesizer import Say\n"},
     "W6": {f"engines/{path}": text for path, text in {
-        "worker/assets/two.py": '"""Used by: hum, say.\\n"""\n',
-        "worker/assets/one.py": '"""Used by: say."""\n',
-        "worker/assets/wrong.py": '"""Used by: hum, shout."""\n',
-        "worker/assets/silent.py": '"""A file."""\n',
-        "tts/backends/say/worker/a.py":
-            "def f():\n    from omnia_infer.engines.worker.assets import one, silent, two\n"
-            "    from omnia_infer.engines.worker.assets.two import T\n",
-        "tts/backends/hum/worker/b.py":
-            "from omnia_infer.engines.worker.assets.two import T\n"
-            "from omnia_infer.engines.worker.assets.wrong import W\n"}.items()},
+        "worker/assets/two.py": "", "worker/assets/one.py": "", "worker/assets/nobody.py": "",
+        "tts/backends/say/worker/voice.py":
+            "def f():\n    from omnia_infer.engines.worker.assets import one, two\n",
+        "stt/backends/hum/worker/ear.py":
+            "from omnia_infer.engines.worker.assets.two import T\n"}.items()},
 }
-_EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2, "W6": 3}
+_EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2, "W6": 2}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))

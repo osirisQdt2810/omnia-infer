@@ -43,6 +43,8 @@ def _frames(*ids, low=-9.0):
 def model_dir(tmp_path):
     (tmp_path / "vocab.json").write_text(json.dumps(VOCAB), encoding="utf-8")
     (tmp_path / "config.json").write_text(json.dumps({"conv_stride": [5, 2, 2, 2, 2, 2, 2]}))
+    (tmp_path / "onnx").mkdir()
+    (tmp_path / "onnx" / "model_quantized.onnx").write_bytes(b"onnx")
     (tmp_path / "g2p").mkdir()
     (tmp_path / "g2p" / "cmudict.dict").write_text("serf S ER1 F\nserve S ER1 V\n")
     return tmp_path

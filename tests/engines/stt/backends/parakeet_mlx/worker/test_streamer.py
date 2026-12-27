@@ -56,7 +56,7 @@ def _install(monkeypatch, calls):
 def test_each_chunk_switches_the_attention_for_itself_only(monkeypatch):
     calls: list = []
     recogniser = made(ParakeetMlxRecogniser)
-    recogniser._model = _install(monkeypatch, calls)
+    recogniser.model = _install(monkeypatch, calls)
 
     streamer = recogniser.native_streamer("en")
     text = streamer.feed(numpy.zeros(5120, numpy.float32))

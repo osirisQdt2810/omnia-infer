@@ -40,21 +40,9 @@ class NemoRecogniser(Recogniser):
     #: 0.9 % WER, against a whole pass per feed: native it is.
     auto_streamer: ClassVar[str] = "native"
 
-    _model: Any = None
-    _full_context: Optional[list] = None
-    _warm = False
-
-    @property
-    def loaded(self) -> bool:
-        """Restored and warmed up: ``/health`` says ready only then, since a request decoded
-        during the warm-up would race it through Triton's autotuner, which one thread at a
-        time may run."""
-        return self._model is not None and self._warm
-
-    @property
-    def model(self) -> Any:
-        """The restored NeMo model (None before :meth:`load`)."""
-        return self._model
+    #: The restored NeMo model.
+    model: Any
+    _full_context: Optional[list]
 
     def archive(self) -> Path:
         """The folder's one ``.nemo`` archive.
@@ -70,7 +58,8 @@ class NemoRecogniser(Recogniser):
 
     def load(self) -> None:
         """Restore the archive on the GPU, read its widest attention window, and warm up on
-        one second of silence, whole and live."""
+        one second of silence, whole and live: a request decoded meanwhile would race the warm-up
+        through Triton's autotuner, which one thread at a time may run."""
         import logging
 
         import numpy
@@ -82,25 +71,24 @@ class NemoRecogniser(Recogniser):
         model.eval()
         contexts = getattr(model.encoder, "att_context_size_all", None)
         self._full_context = list(contexts[0]) if contexts else None
-        self._model = model
+        self.model = model
         silence = numpy.zeros(SAMPLE_RATE, dtype=numpy.float32)
         self.recognise(silence, RecognitionRequest(None, None, False, None, False))
         streamer = self.native_streamer()
         streamer.feed(silence)
         streamer.close()
-        self._warm = True
 
     def describe(self) -> str:
         import torch
 
-        peak = int(torch.cuda.max_memory_allocated() // (1024 * 1024)) if self.loaded else 0
+        peak = int(torch.cuda.max_memory_allocated() // (1024 * 1024))
         return f"cuda, peak {peak} MiB, live window {list(self.settings.stream_context)}"
 
     def recognise(self, samples: Any, request: RecognitionRequest) -> Recognition:
         """The whole clip in one pass, at the model's widest attention window."""
         import torch
 
-        model = self._model
+        model = self.model
         if self._full_context is not None:
             model.encoder.set_default_att_context_size(self._full_context)
         with torch.inference_mode():

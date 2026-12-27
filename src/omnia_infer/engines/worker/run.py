@@ -37,6 +37,7 @@ def load_in_background(worker: EngineWorker,
     def load() -> None:
         try:
             worker.load()
+            worker.loaded = True
             print(f"[{worker.model_id}] loaded ({worker.describe()})", flush=True)
         except Exception as exc:  # noqa: BLE001 - the reason goes to the model's log
             print(f"[{worker.model_id}] could not load: {type(exc).__name__}: {exc}",

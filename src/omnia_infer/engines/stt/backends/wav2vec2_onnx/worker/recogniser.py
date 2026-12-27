@@ -1,6 +1,6 @@
 """``Wav2Vec2PhonemeRecogniser``: a wav2vec2 model on onnxruntime that hears sounds, not words (1.2,
-D46). ``Wav2Vec2OnnxSettings``: what it is started with. onnxruntime and numpy are imported inside
-the methods only.
+D46). ``Wav2Vec2OnnxSettings``: what it is started with. numpy is imported inside the
+methods only.
 
 The weights' folder holds the ONNX export (:data:`MODEL_FILE`), ``vocab.json`` (token -> id), the
 G2P's dictionary (``g2p/``) and, optionally, ``config.json`` (its convolution strides give the
@@ -49,6 +49,7 @@ from omnia_infer.engines.stt.worker.transcription import (
     ReplyRequest,
     ScoringRequest,
 )
+from omnia_infer.engines.worker.runtimes.onnx import OnnxFile
 
 MODEL_FILE = "onnx/model_quantized.onnx"
 #: The longest window decoded at once, and the silence laid before and after a take (seconds).
@@ -74,7 +75,7 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
     Settings = Wav2Vec2OnnxSettings
     hears = "sounds"
     scores = True
-    _session: Any = None
+    _session: Any
     _reference: ReferenceSounds
     _symbols: Mapping[int, str] = {}
     _tokens = PhonemeTokens({})
@@ -82,10 +83,6 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
     _normalize = True
     #: Samples per output frame: the product of the convolution strides (20 ms).
     frame_samples = 320
-
-    @property
-    def loaded(self) -> bool:
-        return self._session is not None
 
     @property
     def word_timestamps(self) -> bool:
@@ -99,14 +96,11 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
         """Read the vocabulary and the configs, find the G2P, open the session, and warm it up on
         one second of silence."""
         import numpy
-        import onnxruntime
 
         self._reference = ReferenceSounds(PhonemizerSelector(
             self.settings.g2p, self.model_dir / "g2p", self.settings.g2p_voices).select(),
             self.settings.inventory)
-        vocab = self._read("vocab.json")
-        if not vocab:
-            raise FileNotFoundError(f"no vocab.json in {self.model_dir}")
+        vocab = json.loads(self.file("vocab.json").read_text(encoding="utf-8"))
         self._symbols = {int(i): str(token) for token, i in vocab.items()}
         self._blank = int(vocab.get("<pad>", vocab.get("[PAD]", 0)))
         self._tokens = PhonemeTokens(vocab, tuple(SPECIAL_TOKENS))
@@ -115,13 +109,9 @@ class Wav2Vec2PhonemeRecogniser(Recogniser):
         if strides:
             self.frame_samples = math.prod(int(s) for s in strides)
         self._normalize = bool(self._read("preprocessor_config.json").get("do_normalize", True))
-        options = onnxruntime.SessionOptions()
-        if self.settings.cpu_threads:
-            options.intra_op_num_threads = self.settings.cpu_threads
-        session = onnxruntime.InferenceSession(str(self.model_dir / MODEL_FILE), options,
-                                               providers=["CPUExecutionProvider"])
-        self._logits(session, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
-        self._session = session
+        self._session = OnnxFile(self.file(MODEL_FILE),
+                                 self.settings.cpu_threads).on_the_processor()
+        self._logits(self._session, numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
 
     def describe(self) -> str:
         return f"cpu, {MODEL_FILE}, {self.settings.cpu_threads or 'default'} threads"

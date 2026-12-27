@@ -47,12 +47,8 @@ class DiffusersGenerator(ImageGenerator):
         self._pipeline: Optional[Any] = None
         self._lock = threading.Lock()
 
-    @property
-    def loaded(self) -> bool:
-        return True  # it takes a request at once, and loads with it
-
     def load(self) -> None:
-        """Nothing yet: several gigabytes come with the first picture."""
+        """Nothing yet: it takes a request at once, and several gigabytes come with the first."""
 
     def describe(self) -> str:
         return "with its first picture"

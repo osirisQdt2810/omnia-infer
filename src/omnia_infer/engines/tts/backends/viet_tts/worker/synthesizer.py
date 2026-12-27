@@ -19,15 +19,11 @@ class VietTtsSynthesizer(Synthesizer):
     """
 
     Settings: ClassVar[type] = VietTtsOptions
-    _tts: Any = None
+    _tts: Any
 
     @property
     def sample_rate(self) -> int:
         return 24000
-
-    @property
-    def loaded(self) -> bool:
-        return self._tts is not None
 
     def load(self) -> None:
         try:

@@ -53,9 +53,7 @@ def model_dir(tmp_path) -> Path:
 def test_it_loads_the_model_s_own_files(fake_rapidocr, model_dir):
     built, _answers = fake_rapidocr
     reader = RapidOcrReader("m", model_dir)
-    assert not reader.loaded
     reader.load()
-    assert reader.loaded
     assert built[0]["Det.model_path"] == str(model_dir / "detector.onnx")
     assert built[0]["Rec.model_path"] == str(model_dir / "recognizer.onnx")
     assert built[0]["Global.use_cls"] is False and built[0]["Global.return_word_box"] is True

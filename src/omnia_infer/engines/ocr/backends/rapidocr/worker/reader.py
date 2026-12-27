@@ -23,26 +23,18 @@ RECOGNIZER = "recognizer.onnx"
 class RapidOcrReader(PageReader):
     name = "rapidocr"
 
-    _engine: Any = None
-
-    @property
-    def loaded(self) -> bool:
-        return self._engine is not None
+    _engine: Any
 
     def load(self) -> None:
         from rapidocr import RapidOCR
 
-        for name in (DETECTOR, RECOGNIZER):
-            if not (self.model_dir / name).is_file():
-                raise FileNotFoundError(f"{name} is not in {self.model_dir}; it should have "
-                                        "been fetched before this model was started")
         self._engine = RapidOCR(params={
             "Global.log_level": "error",
             # Pages arrive upright; the angle classifier is one more model and a third of the time.
             "Global.use_cls": False,
             "Global.return_word_box": True,
-            "Det.model_path": str(self.model_dir / DETECTOR),
-            "Rec.model_path": str(self.model_dir / RECOGNIZER),
+            "Det.model_path": str(self.file(DETECTOR)),
+            "Rec.model_path": str(self.file(RECOGNIZER)),
         })
 
     def read(self, image: Any, language: str) -> tuple[TextLine, ...]:

@@ -8,7 +8,6 @@ stock server.
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, ClassVar
 
 from omnia_infer.client.schemas.values import Mode
@@ -46,13 +45,8 @@ class MlxEngine(TextEngine):
             argv = self.extension.command(env, model, server_args)
         else:
             argv = (str(env.python), "-m", "mlx_lm.server", *server_args)
-        return WorkerLaunch(argv=argv, env={"HF_HUB_CACHE": str(env.model_cache / "huggingface"
-                                                                / "hub")})
+        return WorkerLaunch(argv=argv, env=env.hub(offline=False))
 
     def catalog_options(self, variant, mode, weights_dir) -> dict:
-        """A catalog pick's folder: the variant's files sit in one folder of the model's own
-        (``mlx/``), which ``mlx_lm`` loads as a local path."""
-        assets = getattr(variant, "assets", ())
-        if not assets:
-            return {}
-        return {"model": str(weights_dir / PurePosixPath(assets[0].path).parent)}
+        """A catalog pick's folder, which ``mlx_lm`` loads as a local path."""
+        return {"model": str(self.variant_folder(variant, weights_dir))}
