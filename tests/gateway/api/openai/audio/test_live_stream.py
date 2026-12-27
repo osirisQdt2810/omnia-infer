@@ -10,12 +10,12 @@ from fastapi.testclient import TestClient
 
 from omnia_infer.gateway.api.openai.audio.live import LiveAudioRouter
 from omnia_infer.gateway.live.streams.transcript.stream import FEED_SECONDS
-from tests.gateway.api.openai.audio.sound_alikes.fake_inference import FakeInference
+from tests.gateway.live.models import Transcriber
 
 
-def _client(inference):
+def _client(model):
     app = FastAPI()
-    app.include_router(LiveAudioRouter(inference).router())
+    app.include_router(LiveAudioRouter(model.way).router())
     return TestClient(app)
 
 
@@ -24,8 +24,8 @@ def _start(**fields):
 
 
 def test_a_stream_answers_ready_partials_and_the_final_then_closes():
-    inference = FakeInference(speech_end=0.0)
-    with _client(inference).websocket_connect("/v1/audio/stream",
+    model = Transcriber(speech_end=0.0)
+    with _client(model).websocket_connect("/v1/audio/stream",
                                               headers={"X-Omnia-Mode": "gpu"}) as socket:
         socket.send_text(_start(language="en"))
         ready = json.loads(socket.receive_text())
@@ -42,12 +42,12 @@ def test_a_stream_answers_ready_partials_and_the_final_then_closes():
     assert endpoint["type"] == "endpoint"
     assert (final["type"], final["text"]) == ("final", "How do I?")
     assert closed["type"] == "websocket.close"
-    assert inference.calls[0]["headers"]["x-omnia-mode"] == "gpu"
-    assert inference.calls[-1]["op"] == "finish"
+    assert model.calls[0]["headers"]["x-omnia-mode"] == "gpu"
+    assert model.calls[-1]["op"] == "finish"
 
 
 def test_a_refused_start_is_one_error_event_then_the_close():
-    with _client(FakeInference()).websocket_connect("/v1/audio/stream") as socket:
+    with _client(Transcriber()).websocket_connect("/v1/audio/stream") as socket:
         socket.send_text(_start(language="vi"))
         error = json.loads(socket.receive_text())
         closed = socket.receive()
@@ -59,26 +59,26 @@ def test_a_refused_start_is_one_error_event_then_the_close():
 
 
 def test_a_first_frame_that_is_no_start_is_refused():
-    with _client(FakeInference()).websocket_connect("/v1/audio/stream") as socket:
+    with _client(Transcriber()).websocket_connect("/v1/audio/stream") as socket:
         socket.send_text('{"type": "hello"}')
         error = json.loads(socket.receive_text())
     assert error["error"]["code"] == "bad_request"
 
 
 def test_cancel_closes_the_model_s_session_without_a_final():
-    inference = FakeInference()
-    with _client(inference).websocket_connect("/v1/audio/stream") as socket:
+    model = Transcriber()
+    with _client(model).websocket_connect("/v1/audio/stream") as socket:
         socket.send_text(_start())
         socket.receive_text()
         socket.send_text(json.dumps({"type": "cancel"}))
         closed = socket.receive()
     assert closed["type"] == "websocket.close"
-    assert [c["op"] for c in inference.calls] == ["open", "cancel"]
+    assert [c["op"] for c in model.calls] == ["open", "cancel"]
 
 
 def test_a_worker_s_refusal_mid_stream_is_an_error_event():
-    inference = FakeInference(refuse="feed")
-    with _client(inference).websocket_connect("/v1/audio/stream") as socket:
+    model = Transcriber(refuse="feed")
+    with _client(model).websocket_connect("/v1/audio/stream") as socket:
         socket.send_text(_start())
         socket.receive_text()
         socket.send_bytes(bytes(int(FEED_SECONDS * 16000) * 2))

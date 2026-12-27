@@ -12,7 +12,7 @@ from omnia_infer.gateway.api.endpoint import Endpoint
 from omnia_infer.gateway.api.openai.passthrough import Passthrough
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 _BOX = {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4}
 
@@ -44,8 +44,8 @@ class OcrRouter:
                         "text": {"type": "string"}, "bbox": _BOX,
                         "confidence": {"type": "number"}}}}}}}}}}}}}}}}
 
-    def __init__(self, inference: "InferenceService") -> None:
-        self._through = Passthrough(inference)
+    def __init__(self, pipeline: "Pipeline") -> None:
+        self._through = Passthrough(pipeline)
 
     def router(self) -> APIRouter:
         router = APIRouter()

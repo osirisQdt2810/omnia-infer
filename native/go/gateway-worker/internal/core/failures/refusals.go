@@ -33,7 +33,7 @@ type NotRegistered struct{ message string }
 func (e *NotRegistered) Error() string { return e.message }
 
 // Refusal is the serving layer's "not now" (a Refused), as the failure the client is
-// answered with (InferenceService._refusal over AdmissionChannel.refusal); an error for a
+// answered with (NotNow.failure over AdmissionChannel.refusal); an error for a
 // refusal no failure names (the worker answers 500).
 func Refusal(model, mode string, r *contracts.Refused) (*Failure, error) {
 	id := pyjson.Repr(model)

@@ -29,10 +29,11 @@ from omnia_infer.core.failures import QueueFullFailure
 from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
+from omnia_infer.gateway.pipeline.exchange import UpstreamCall
 from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
-from omnia_infer.gateway.pipeline.inference import InferenceService, UpstreamCall
+from omnia_infer.gateway.pipeline.pipeline import Pipeline
 from omnia_infer.gateway.quota.gate import QuotaGate
-from tests.fakes.asking import service
+from tests.fakes.asking import way
 from tests.fakes.managers import local_manager
 from tests.fakes.runs import serves
 
@@ -40,7 +41,10 @@ SERVICE_SECONDS = 0.1
 TOKENS = 10
 NOISY_CLIENTS = 40
 QUIET_REQUESTS = 30
-CHAT = "/v1/chat/completions"
+
+
+def _chat(body: bytes) -> UpstreamCall:
+    return UpstreamCall("text", "POST", "/v1/chat/completions", body, counts_tokens=True)
 
 
 class _OneModel:
@@ -79,7 +83,7 @@ async def engine(tmp_path):
     await process.wait()
 
 
-def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, ReplicaPool]:
+def _pipeline(port: int, *, tenancy: bool) -> tuple[Pipeline, ReplicaPool]:
     registry = MetricRegistry()
     manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
     pool = ReplicaPool("fake", 0, launch_factory=lambda port, device, offload: None,
@@ -89,7 +93,7 @@ def _service(port: int, logs, *, tenancy: bool) -> tuple[InferenceService, Repli
     ref = ModelRef("fake", Mode.CPU)
     manager.register(ref, "text", pool, "cpu", "fake-engine")
     gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy()))) if tenancy else None
-    return service(manager, _OneModel(ref), GatewayMetrics(registry, "t"), quota=gate), pool
+    return way(manager, _OneModel(ref), GatewayMetrics(registry, "t"), quota=gate), pool
 
 
 async def _as(tenant: str, call):
@@ -101,7 +105,7 @@ async def _as(tenant: str, call):
         RequestContext.end(token)
 
 
-async def _run(service: InferenceService) -> dict:
+async def _run(pipeline: Pipeline) -> dict:
     stop = asyncio.Event()
     noisy_done = 0
     body = json.dumps({"model": "fake", "messages": [{"role": "user", "content": "x"}]})
@@ -110,8 +114,7 @@ async def _run(service: InferenceService) -> dict:
         nonlocal noisy_done
         while not stop.is_set():
             try:
-                await _as("noisy", lambda: service.call(
-                    "text", UpstreamCall("POST", CHAT, body.encode())))
+                await _as("noisy", lambda: pipeline(_chat(body.encode())))
                 noisy_done += 1
             except QueueFullFailure:
                 await asyncio.sleep(0.05)  # a refused client waits a little, then asks again
@@ -125,8 +128,7 @@ async def _run(service: InferenceService) -> dict:
         for _ in range(QUIET_REQUESTS):
             began = noisy_done
             try:
-                forwarded = await _as("quiet", lambda: service.call(
-                    "text", UpstreamCall("POST", CHAT, stream, streaming=True)))
+                forwarded = await _as("quiet", lambda: pipeline(_chat(stream)))
             except QueueFullFailure:
                 refused += 1
                 await asyncio.sleep(SERVICE_SECONDS)
@@ -150,9 +152,9 @@ async def _run(service: InferenceService) -> dict:
 
 @pytest.mark.timeout(120)
 async def test_a_noisy_tenant_cannot_push_a_quiet_one_past_its_slo(engine, tmp_path):
-    service, pool = _service(engine, tmp_path, tenancy=True)
-    fair = await _run(service)
-    control = await _run(_service(engine, tmp_path, tenancy=False)[0])
+    pipeline, pool = _pipeline(engine, tenancy=True)
+    fair = await _run(pipeline)
+    control = await _run(_pipeline(engine, tenancy=False)[0])
     # Fair: never refused, and served within the slots' next turns (2 slots: at most a few noisy
     # replies finish first). Without fairness it waits behind the 16-deep room, or is refused.
     assert fair["refused"] == 0 and fair["served"] == QUIET_REQUESTS, fair

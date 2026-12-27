@@ -120,7 +120,7 @@ flowchart LR
     client["Client<br/>(Omnia, any OpenAI SDK)"]
     subgraph gw["gateway process (FastAPI)"]
         api["server.api<br/>telemetry: request id · metrics · access line<br/>routes + policy<br/>(tokens, scopes, lockout, body cap)"]
-        svc["server.services<br/>InferenceService · ModelResolver<br/>InstalledModels · admin · JobBoard"]
+        svc["gateway.pipeline<br/>resolve · quota · account · dispatch"]
         mm["inference.serving<br/>ModelManager"]
         pl["Placement<br/>(one per device probe)"]
         reaper["IdleReaper"]
@@ -136,7 +136,7 @@ flowchart LR
     end
     client -->|"HTTP /v1, /admin<br/>Bearer token<br/>X-Omnia-Mode"| api
     api --> svc --> mm
-    mm -->|"pool.forward()"| pl
+    mm -->|"a seat for a new replica"| pl
     pl -.-|"device facts"| dev
     mm ==>|"httpx to 127.0.0.1:port"| w1 & w2 & w3 & w4 & w5
     reaper -.->|"stop_if_idle"| mm
@@ -156,11 +156,14 @@ flowchart LR
    (`TokenStore`), applies the scope table (`ScopePolicy`: `/v1/*` needs `use`, model downloads
    and removals need `admin`, an unmatched route needs `admin`), the wrong-token lockout and the
    body-size cap.
-3. `InferenceService` asks `ModelResolver` for the model ref: the body's bare `model` id and the
-   `X-Omnia-Mode` header (`cpu`/`gpu`; absent: the mode it is loaded in now, else GPU where it is
-   installed and runnable, else CPU). The header never reaches an engine.
-4. `ModelManager.forward()` finds the ref's `ReplicaPool` (built on first use by
-   `ReplicaPoolFactory` from the catalog or the hand config) and calls `pool.forward()`.
+3. The `Pipeline` takes it through its steps (`gateway/pipeline/stages/`), in one order. `Resolve`
+   finds the model ref: the body's bare `model` id and the `X-Omnia-Mode` header (`cpu`/`gpu`;
+   absent: the mode it is loaded in now, else GPU where it is installed and runnable, else CPU).
+   The header never reaches an engine. `Quota` asks the tenant's allowance, only with `[tenants]`.
+   `Account` hands on what the reply used. `Dispatch` asks for a place, sends, and gives it back.
+4. The place comes from the `Admission`: `ModelManager` finds the ref's `ReplicaPool` (built on
+   first use by `ReplicaPoolFactory` from the catalog or the hand config), and the pool gives the
+   request a `Grant`: one replica, and one slot in it.
 5. `ReplicaPool.pick()` sends the request to the running replica with the least load as the
    gateway counts it (requests in flight, waiting for a slot, and streams still being relayed),
    or starts one: the first request to find the pool stopped asks `Placement` for a seat and
@@ -172,9 +175,10 @@ flowchart LR
    holds its slot until its headers, then counts in the replica's load until its last chunk.
    Past the limit a request waits in the replica's FIFO room (`RequestQueue`, 16 deep); a full
    room answers `503 queue_full`.
-7. `Replica.send()` forwards to `http://127.0.0.1:<port>` with httpx, rewriting `model` to the
-   engine's own name. A streamed reply is relayed by `StreamRelay`; the replica counts as busy
-   until the last chunk.
+7. `ReplicaSender` sends it where the grant says (`http://127.0.0.1:<port>`, or a node's proxy)
+   with httpx, rewriting `model` to the engine's own name. The grant is settled with what became
+   of it; a request that never reached an engine may be asked for and sent again. A streamed reply
+   is relayed by `StreamRelay`; the replica counts as busy until the last chunk.
 
 ### 3.3 Placement, packing and draining
 
@@ -341,14 +345,14 @@ interface between them.
 
 | Today (0.10) | Coordinator role | Node-agent role |
 |---|---|---|
-| `ModelManager` (registered refs, `forward`) | the cluster route table and pool registry | the replicas it supervises locally |
+| `ModelManager` (registered refs, `admit`) | the cluster route table and pool registry | the replicas it supervises locally |
 | `Placement` (per probe; `max_gpus`, offload, LRU, FIFO waits, draining) | cluster-wide placement over every agent's slices | a local admission check ("is the memory really free?") |
 | `DeviceProbe`s, `ProcessOwners` | consumes the inventory | runs the probes, reads owners, reports eligibility |
 | `ReplicaPool` (pick by load, door, queues, scale-out) | the gateway keeps the per-pool queue and door | — |
 | `EngineProcess`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
 | `IdleReaper` | idle policy (decides) | reports `last_used`, executes the unload |
 | `inference/install` (envs, weights) | the registry: what should exist | the installer: makes it exist on this node's disk |
-| `gateway/api`, `InferenceService`, tokens | gateway (data plane) | — |
+| `gateway/api`, the `Pipeline`, tokens | gateway (data plane) | — |
 
 On a desktop the two roles stay in **one process**: the coordinator calls a `LocalAgent` object
 directly. The split is an interface, not a deployment requirement.
@@ -724,7 +728,7 @@ named **profile**:
 
 | Stage | Plugins (first ones to build) |
 |---|---|
-| Filters | model and mode match (today's `ModelResolver`); device kind (`X-Omnia-Mode`); role (prefill, decode, encode); not draining; healthy |
+| Filters | model and mode match (today's `Resolve`); device kind (`X-Omnia-Mode`); role (prefill, decode, encode); not draining; healthy |
 | Scorers (weighted) | **load**: in-flight + waiting **as the gateway counts them** (cheap, always on, and exact at dispatch time, when engine gauges still lag behind a burst); **queue depth** and **KV utilisation** from engine metrics; **prefix affinity** (approximate: hash of the prompt's leading blocks seen recently per replica; precise: the KV block index of section 6.6); **session affinity** (a conversation keeps returning to the replica that holds its earlier turns); **token load** (prompt tokens queued but not yet prefilled, plus the uncached part of this prompt) |
 | Picker | max score, ties broken at random; weighted random for gentle spreading |
 | Profile handler | single profile (default); P/D (pick a decode replica, then decide whether a separate prefill pays, and pick a prefill replica); E/P/D for multimodal |
@@ -756,7 +760,7 @@ This is a scorer plus a saturation detector, not a separate system.
   spellings onto it. It is the cache-affinity signal for engines that publish no KV events
   (llama.cpp, MLX).
 
-**Evolution.** `ModelResolver` becomes the first filter. `ReplicaPool.pick()`'s "least loaded"
+**Evolution.** `Resolve` becomes the first filter. `ReplicaPool.pick()`'s "least loaded"
 becomes the load scorer. `RequestQueue` and the pool's door stay in the gateway as the admission
 stage. `StreamRelay` stays. `ScopePolicy`, `TokenStore` and `Lockout` stay in the gateway's
 policy package.
@@ -845,7 +849,7 @@ replicas: a shared per-model room (late binding, not built in 0.18: D17) is the 
 and `[engines.vllm] kv_events = true`: opt-in, as the live check below did not pass its bar),
 the `prefix` scorer is **precise**: it reads the engines' own
 index (`routing/kv_index.py`, section 6.6) instead of the router's memory of where it sent a
-prompt. A request reads as before; then, in `ReplicaPool.forward` (an await, never inside
+prompt. A request reads as before; then, in `ReplicaPool.admit` (an await, never inside
 `route()`), a prompt with at least one full 512-character chunk is tokenised by the
 least-loaded running replica's own `/tokenize` (the engine renders the chat template exactly as
 the request will be; 100 ms bound, else approximate) and keyed into 16-token blocks. When every
@@ -882,15 +886,15 @@ table's `tokenize_path`), the send to the engine and the stream relay. Everythin
 *Admission stays central* (D29). Before each send a worker sends `Admit` (the model, the mode,
 the tenant's flow, and the request's routing digest: its prefix chunk hashes, its session and,
 once tokenised, its KV block keys) on its `omnia.gateway.v1` stream; the supervisor's
-`AdmissionBroker` runs exactly what one process runs, `ModelManager.admitted` →
-`ReplicaPool.admitted` (resolve, ensure a replica, the router, the fair rooms, displacement, the
+`AdmissionBroker` asks what one process asks, the `PoolAdmission`: `ModelManager.admit` →
+`ReplicaPool.admit` (resolve, ensure a replica, the router, the fair rooms, displacement, the
 saturation detector, the KV index's speculation), and answers `Admitted` with a ticket and the
 replica's address, or `Refused` with the reason one process raises (the worker raises it as the
 same exception, so the client sees the same status, body and `Retry-After`). The worker then
 sends to the engine itself and reports `Release(ticket, outcome)` (and `StreamEnded` for a
 stream that held its slot), so the slot frees exactly when it would in one process. A send that
-never reached the engine comes back `UNSENT` and the supervisor re-admits it, as `ReplicaPool`
-retries a replica that refused a connection. Since the supervisor decides in arrival order over
+never reached the engine is released `UNSENT` and asked for again, as one process asks again
+after a replica that refused a connection. Since the supervisor decides in arrival order over
 the same state, N workers decide as one process would for the same arrivals: fairness across
 tenants, priority classes, displacement and quotas hold across workers, not per worker (a
 500-case property test against the one-process oracle). What is per worker: the wrong-token
@@ -2087,7 +2091,7 @@ what the gateway adds is counted; `bench` also gains `omnia_infer_process_cpu_se
 **The recorded baseline (0.15).** `bench --overhead` is `bench --baseline-url`: the same plan
 straight to an engine, then through the gateway, with an `overhead` line (TTFT p50 and p99 and
 E2E p99 added; the share of p99 TTFT; whether the trigger above is met). The rig,
-`tests/fakes/overhead.py`, serves the `/v1` surface (chat router, inference service, telemetry
+`tests/fakes/overhead.py`, serves the `/v1` surface (chat router, pipeline, telemetry
 middleware) over a pool of two `fake-engine` replicas with the default routing profile, so every
 request is routed, and measures the gateway's own CPU per 1000 requests (`time.process_time()`;
 bench runs in another process). 3000 requests at concurrency 8 and 16 tokens each, the median
@@ -2981,8 +2985,8 @@ one interface, `Gateway`, with two shapes chosen once by `ServerRunner`: `Single
 (`[gateway] workers = 1`, the default; 0.17's process, its answers byte for byte 0.17's) and
 `MultiProcessGateway` (a supervisor and N `omnia-infer gateway` workers). What a request needs
 (resolving a model, admission, quotas, the route table) reaches the request path as interfaces
-(`RequestResolver`, `Forwarder`, `QuotaSource`, `RouteTableSource`), each with an in-process and
-a remote implementation, so the inference service and the routes are the same code in both
+(`Models`, `Admission`, `QuotaSource`, `RouteTableSource`), each with an in-process and
+a remote implementation, so the pipeline and the routes are the same code in both
 shapes. *For:* the desktop and every single-process deployment are untouched (a recorded
 session replayed as a golden proves it); a worker is a composition, not a subclass, so neither
 shape carries the other's state; a worker in another language replaces exactly one process
@@ -3002,8 +3006,8 @@ it matters). *1.0:* amended by D36: on Windows only the first worker that accept
 (asyncio's proactor), and any worker's exit rebinds it.
 
 **D29. Admission and the choice stay central (0.18).** A worker sends `Admit` before every
-send; the supervisor's `AdmissionBroker` runs the one-process path (`ModelManager.admitted` →
-`ReplicaPool.admitted`: resolve, ensure, route, the fair rooms, the saturation detector, the KV
+send; the supervisor's `AdmissionBroker` runs the one-process path (`ModelManager.admit` →
+`ReplicaPool.admit`: resolve, ensure, route, the fair rooms, the saturation detector, the KV
 index) and answers a ticket and the replica's address, or the refusal one process raises; the
 worker sends to the engine itself and releases the ticket with the outcome (D3: the bytes never
 pass through the supervisor). *For:* every decision is the one a single process makes for the
@@ -3517,7 +3521,7 @@ spoken question should show its words while it is spoken, then be corrected once
 `WebSocket /v1/audio/stream` takes a `start` frame, PCM in binary frames and `finish`, and answers
 `ready`, `partial` events (the whole text so far, tentative), one `endpoint` and one `final`. The
 gateway does not decode: a `TranscriptStreamSession` forwards the audio to the model's worker as
-`POST /v1/audio/stream` calls through the `InferenceService` (each call loaded on demand,
+`POST /v1/audio/stream` calls through the `Pipeline` (each call loaded on demand,
 admitted, counted and placed like any request; the worker takes one at a time), one feed per 320
 ms of audio, or everything that waited when the worker is behind, so a slow model costs partials,
 never audio. On the worker, `StreamSessions` holds each open utterance's audio and its `Streamer`,

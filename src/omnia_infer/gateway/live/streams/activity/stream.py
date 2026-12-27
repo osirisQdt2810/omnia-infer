@@ -25,7 +25,7 @@ from omnia_infer.core.errors import BadRequest
 from omnia_infer.gateway.live.base import WorkerStream
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 #: The longest recording one stream follows (seconds).
 MAX_SECONDS = 600.0
@@ -39,9 +39,9 @@ class ActivityStreamSession(WorkerStream):
     kind: ClassVar[str] = "vad"
     path: ClassVar[str] = "/v1/audio/activity"
 
-    def __init__(self, inference: "InferenceService", start: ActivityStart,
+    def __init__(self, pipeline: "Pipeline", start: ActivityStart,
                  headers: Mapping[str, str] = (), *, session_id: str = "") -> None:
-        super().__init__(inference, start.model, start.sample_rate, headers,
+        super().__init__(pipeline, start.model, start.sample_rate, headers,
                          session_id=session_id)
         self._received = 0
         #: Seconds a window covers, and the audio after it the worker needs to finish it.
@@ -55,7 +55,7 @@ class ActivityStreamSession(WorkerStream):
         Raises:
             BadRequest: a rate out of range.
             StreamFailure: the worker's refusal.
-            InferFailure: the model cannot be resolved or loaded (the inference service's).
+            InferFailure: the model cannot be resolved or loaded (the pipeline's).
         """
         self._check_rate()
         reply = await self._call("open", b"", resolve=True)

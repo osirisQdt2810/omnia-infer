@@ -4,7 +4,7 @@ client's WebSocket (``gateway/api``) and the speech model's worker.
 The client's :class:`~omnia_infer.client.schemas.openai.transcription.StreamStart` names a model
 with the ``stream`` capability (its catalog entry's), and a language it streams; the session
 then forwards the audio to the model's worker as ``POST /v1/audio/stream`` calls through the
-:class:`~omnia_infer.gateway.pipeline.inference.InferenceService` (loaded on demand, admitted and
+:class:`~omnia_infer.gateway.pipeline.pipeline.Pipeline` (loaded on demand, admitted and
 counted like any request): one ``open`` (which waits for the model to load: the client hears
 ``ready`` once it listens), one ``feed`` per :data:`FEED_SECONDS` of audio, or more at once when
 the worker is behind (a call carries everything that arrived meanwhile), and one ``finish``.
@@ -36,7 +36,7 @@ from omnia_infer.core.failures import LanguageUnsupported
 from omnia_infer.gateway.live.base import WorkerStream
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
     from omnia_infer.library.catalog import ModelCatalog
 
 #: Audio a feed waits for before it is sent (seconds): the partials' cadence (D50's bench).
@@ -51,7 +51,7 @@ class TranscriptStreamSession(WorkerStream):
     """One live transcription (see the module docstring).
 
     Args:
-        inference: Forwards each call to the model's worker.
+        pipeline: Sends each call to the model's worker.
         start: The client's first frame.
         headers: The socket's handshake headers (the mode header is read from them).
         catalog: Where the model's ``stream`` capability and languages are read (the pinned
@@ -63,12 +63,12 @@ class TranscriptStreamSession(WorkerStream):
     path: ClassVar[str] = "/v1/audio/stream"
     feed_seconds: ClassVar[float] = FEED_SECONDS
 
-    def __init__(self, inference: "InferenceService", start: StreamStart,
+    def __init__(self, pipeline: "Pipeline", start: StreamStart,
                  headers: Mapping[str, str] = (), *, catalog: "ModelCatalog | None" = None,
                  session_id: str = "") -> None:
         from omnia_infer.library.catalog import ModelCatalog
 
-        super().__init__(inference, start.model, start.sample_rate, headers,
+        super().__init__(pipeline, start.model, start.sample_rate, headers,
                          session_id=session_id)
         self.catalog = catalog or ModelCatalog()
         self.start = start
@@ -86,7 +86,7 @@ class TranscriptStreamSession(WorkerStream):
             BadRequest: a rate out of range, or a model without the ``stream`` capability.
             LanguageUnsupported: a language the model does not stream.
             StreamFailure: the worker's refusal.
-            InferFailure: the model cannot be resolved or loaded (the inference service's).
+            InferFailure: the model cannot be resolved or loaded (the pipeline's).
         """
         self._check_rate()
         await self._call("open", b"", resolve=True)
@@ -189,7 +189,7 @@ class TranscriptStreamSession(WorkerStream):
         fields = {"model": [model], "response_format": ["json"]}
         if self.start.language:
             fields["language"] = [self.start.language]
-        response = (await self.inference.call("stt", self._upstream(
+        response = (await self.pipeline(self._upstream(
             "/v1/audio/transcriptions", fields, out.getvalue()))).response
         data = self._json(response)
         return str(data.get("text", "") or "").strip(), str(data.get("language", "") or "")

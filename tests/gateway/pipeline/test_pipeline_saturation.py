@@ -9,22 +9,15 @@ from omnia_infer.core.contracts.admission.refusals import Saturated
 from omnia_infer.core.failures import QueueFullFailure, SaturatedFailure
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.inference import UpstreamCall
-from tests.gateway.pipeline.test_inference import (
-    CHAT,
-    GPU_QWEN,
-    OneModel,
-    Recording,
-    _service,
-)
+from tests.fakes.asking import way_to
+from tests.gateway.pipeline.test_pipeline import GPU_QWEN, OneModel, Told, _chat
 
 
 async def test_saturated_is_a_429_queue_full_counted_as_queue_full():
     registry = MetricRegistry()
     with pytest.raises(SaturatedFailure) as refused:
-        await _service(Recording(Saturated("every replica is busy")), OneModel(GPU_QWEN),
-                       GatewayMetrics(registry, "test")).call(
-            "text", UpstreamCall("POST", CHAT, b"{}"))
+        await way_to(Told(Saturated("every replica is busy")), OneModel(GPU_QWEN),
+                     GatewayMetrics(registry, "test"))(_chat(b"{}"))
     failure = refused.value
     assert isinstance(failure, QueueFullFailure)
     assert (failure.status, failure.code, failure.retry_after) == (429, "queue_full", 5)

@@ -6,8 +6,8 @@ from __future__ import annotations
 import httpx
 import pytest
 
+from omnia_infer.gateway.pipeline.exchange import Forwarded
 from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
-from omnia_infer.gateway.pipeline.inference import Forwarded
 
 
 class Upstream:

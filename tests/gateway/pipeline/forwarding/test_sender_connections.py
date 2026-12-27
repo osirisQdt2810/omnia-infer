@@ -18,12 +18,15 @@ from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.protocol import REPLICA_HEADER, UNSENT_HEADER
 from omnia_infer.core.contracts.gateway.messages import Admitted
 from omnia_infer.gateway.link.admission import EngineConnections
+from omnia_infer.gateway.pipeline.exchange import UpstreamCall
 from omnia_infer.gateway.pipeline.forwarding.sender import ReplicaSender
 from tests.fakes.closing_engine import ClosingEngine
 from tests.fakes.runs import serves
 from tests.helpers import gpu
 
-PATH = "/v1/chat/completions"
+
+def _call(body):
+    return UpstreamCall("text", "POST", "/v1/chat/completions", body)
 
 
 class OneProcess:
@@ -34,7 +37,7 @@ class OneProcess:
         serves(self.replica, engine.port)
 
     async def send(self, body):
-        return await ReplicaSender.send(self.replica.target, "m", "POST", PATH, body, {})
+        return await ReplicaSender.send(self.replica.target, "m", _call(body))
 
 
 class GatewayWorker:
@@ -46,7 +49,7 @@ class GatewayWorker:
             1, 2, "m#1/1", there.base_url, there.proxied, there.headers))
 
     async def send(self, body):
-        return await ReplicaSender.send(self.target, "m", "POST", PATH, body, {})
+        return await ReplicaSender.send(self.target, "m", _call(body))
 
 
 class Door:

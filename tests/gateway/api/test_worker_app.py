@@ -25,7 +25,7 @@ CHAT = {"model": "busy-model", "messages": [{"role": "user", "content": "hi"}]}
 
 
 def _apps(container: Container):
-    worker = GatewayWorkerApp(container.inference_service, container.tokens, container.lockout,
+    worker = GatewayWorkerApp(container.pipeline, container.tokens, container.lockout,
                               container.gateway_metrics, version=container.version).build()
     return ApiApp(container).build(), worker
 

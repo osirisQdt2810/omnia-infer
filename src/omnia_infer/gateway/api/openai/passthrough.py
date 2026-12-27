@@ -12,25 +12,26 @@ from fastapi.responses import StreamingResponse
 from omnia_infer.client.codec import Codec
 from omnia_infer.core.errors import TooLarge
 from omnia_infer.gateway.api.policy.limits import MAX_BODY_BYTES, CappedBody
+from omnia_infer.gateway.pipeline.exchange import UpstreamCall
 from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
-from omnia_infer.gateway.pipeline.inference import UpstreamCall
 
 if TYPE_CHECKING:
     from fastapi import Request
 
     from omnia_infer.gateway.api.endpoint import Endpoint
-    from omnia_infer.gateway.pipeline.inference import Forwarded, InferenceService
+    from omnia_infer.gateway.pipeline.exchange import Forwarded
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 
 class Passthrough:
-    def __init__(self, inference: "InferenceService") -> None:
-        self._inference = inference
+    def __init__(self, pipeline: "Pipeline") -> None:
+        self._pipeline = pipeline
 
     async def reply(self, endpoint: "Endpoint", request: "Request", body: bytes, *,
-                    streaming: bool = False, untyped: str = "application/json") -> Response:
-        """The engine's reply to ``body``, a stream of events chunk by chunk (``streaming``: it may
-        be one); ``untyped``: its content type where the engine names none."""
-        return self._as_it_came(await self._send(endpoint, request, body, streaming), untyped)
+                    untyped: str = "application/json") -> Response:
+        """The engine's reply to ``body``, a stream of events chunk by chunk; ``untyped``: its
+        content type where the engine names none."""
+        return self._as_it_came(await self._send(endpoint, request, body), untyped)
 
     async def read(self, reply_type: type, endpoint: "Endpoint", request: "Request",
                    body: bytes) -> Union[Any, Response]:
@@ -52,11 +53,11 @@ class Passthrough:
             raise TooLarge(f"the request is over {MAX_BODY_BYTES // (1024 * 1024)} MB")
         return body
 
-    async def _send(self, endpoint: "Endpoint", request: "Request", body: bytes,
-                    streaming: bool = False) -> "Forwarded":
+    async def _send(self, endpoint: "Endpoint", request: "Request", body: bytes) -> "Forwarded":
         """``body`` on to a model, with the request's own headers."""
-        return await self._inference.call(endpoint.kind, UpstreamCall(
-            endpoint.method, endpoint.path, body, dict(request.headers), streaming=streaming))
+        return await self._pipeline(UpstreamCall(
+            endpoint.kind, endpoint.method, endpoint.path, body, dict(request.headers),
+            endpoint.counts_tokens))
 
     @staticmethod
     def _as_it_came(forwarded: "Forwarded", untyped: str = "application/json") -> Response:

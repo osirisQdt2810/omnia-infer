@@ -14,7 +14,7 @@ from omnia_infer.gateway.live.streams.transcript.stream import (
     FEED_SECONDS,
     TranscriptStreamSession,
 )
-from tests.gateway.api.openai.audio.sound_alikes.fake_inference import FakeInference
+from tests.gateway.live.models import Transcriber
 
 RATE = 16000
 
@@ -24,8 +24,8 @@ def _pcm(seconds):
 
 
 async def test_a_stream_opens_feeds_and_finishes_on_the_model():
-    inference = FakeInference(speech_end=0.1)
-    session = TranscriptStreamSession(inference, StreamStart(model="parakeet-tdt-0.6b-v2",
+    model = Transcriber(speech_end=0.1)
+    session = TranscriptStreamSession(model.way, StreamStart(model="parakeet-tdt-0.6b-v2",
                                                              language="en"),
                                       {"X-Omnia-Mode": "gpu"}, session_id="s1")
 
@@ -45,15 +45,15 @@ async def test_a_stream_opens_feeds_and_finishes_on_the_model():
     assert [e.type for e in again] == [StreamEventType.ENDPOINT]
     assert [(e.type, e.text, e.final_model) for e in done] == [
         (StreamEventType.FINAL, "How do I?", "parakeet-tdt-0.6b-v2")]
-    assert [c["op"] for c in inference.calls] == ["open", "feed", "feed", "finish"]
-    first = inference.calls[0]
+    assert [c["op"] for c in model.calls] == ["open", "feed", "feed", "finish"]
+    first = model.calls[0]
     assert first["path"] == "/v1/audio/stream" and first["headers"]["x-omnia-mode"] == "gpu"
     assert (first["form"].get("session"), first["form"].get("sample_rate")) == ("s1", "16000")
 
 
 async def test_a_final_model_decodes_the_whole_utterance_instead():
-    inference = FakeInference()
-    session = TranscriptStreamSession(inference, StreamStart(final_model="whisper-large-v3"))
+    model = Transcriber()
+    session = TranscriptStreamSession(model.way, StreamStart(final_model="whisper-large-v3"))
     await session.open()
     session.add_audio(_pcm(0.5))
 
@@ -61,19 +61,19 @@ async def test_a_final_model_decodes_the_whole_utterance_instead():
 
     assert (final.text, final.final_model, final.audio_seconds) == (
         "by whisper-large-v3", "whisper-large-v3", 0.5)
-    assert [c["op"] for c in inference.calls] == ["open", "feed", "cancel", ""]
-    wav = inference.calls[-1]["form"].files["file"]
+    assert [c["op"] for c in model.calls] == ["open", "feed", "cancel", ""]
+    wav = model.calls[-1]["form"].files["file"]
     assert wav[:4] == b"RIFF" and len(wav) == 44 + len(_pcm(0.5))
 
 
 async def test_a_model_without_the_stream_capability_is_refused():
-    session = TranscriptStreamSession(FakeInference("whisper-large-v3"), StreamStart())
+    session = TranscriptStreamSession(Transcriber("whisper-large-v3").way, StreamStart())
     with pytest.raises(BadRequest, match="cannot transcribe live"):
         await session.open()
 
 
 async def test_a_language_the_model_does_not_stream_is_refused_with_those_it_does():
-    session = TranscriptStreamSession(FakeInference(), StreamStart(language="vi"))
+    session = TranscriptStreamSession(Transcriber().way, StreamStart(language="vi"))
     with pytest.raises(LanguageUnsupported) as caught:
         await session.open()
     assert caught.value.extra == {"languages": ["en"]}
@@ -81,14 +81,14 @@ async def test_a_language_the_model_does_not_stream_is_refused_with_those_it_doe
 
 async def test_a_rate_out_of_range_and_too_much_audio_are_refused():
     with pytest.raises(BadRequest, match="sample_rate"):
-        await TranscriptStreamSession(FakeInference(), StreamStart(sample_rate=4000)).open()
-    session = TranscriptStreamSession(FakeInference(), StreamStart(sample_rate=8000))
+        await TranscriptStreamSession(Transcriber().way, StreamStart(sample_rate=4000)).open()
+    session = TranscriptStreamSession(Transcriber().way, StreamStart(sample_rate=8000))
     with pytest.raises(BadRequest, match="at most 120 s"):
         session.add_audio(bytes(8000 * 2 * 121))
 
 
 async def test_a_worker_s_refusal_is_a_stream_failure_with_its_code():
-    session = TranscriptStreamSession(FakeInference(refuse="feed"), StreamStart())
+    session = TranscriptStreamSession(Transcriber(refuse="feed").way, StreamStart())
     await session.open()
     session.add_audio(_pcm(0.4))
     with pytest.raises(StreamFailure) as caught:
@@ -97,9 +97,9 @@ async def test_a_worker_s_refusal_is_a_stream_failure_with_its_code():
 
 
 async def test_cancel_closes_the_worker_s_session_once():
-    inference = FakeInference()
-    session = TranscriptStreamSession(inference, StreamStart())
+    model = Transcriber()
+    session = TranscriptStreamSession(model.way, StreamStart())
     await session.open()
     await session.cancel()
     await session.cancel()
-    assert [c["op"] for c in inference.calls] == ["open", "cancel"]
+    assert [c["op"] for c in model.calls] == ["open", "cancel"]

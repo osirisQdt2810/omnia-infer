@@ -14,8 +14,8 @@ from omnia_infer.coordinator.admission import PoolAdmission
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout
 from omnia_infer.core.contracts.agent.node import AgentLost
-from omnia_infer.gateway.pipeline.dispatch import Dispatch
 from omnia_infer.gateway.pipeline.forwarding.sender import NotDelivered, ReplicaSender
+from omnia_infer.gateway.pipeline.stages.dispatch import Dispatch
 from tests.fakes.asking import to_pool
 from tests.fakes.runs import SeatByHand
 from tests.helpers import FakeRuns, gpu, until

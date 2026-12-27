@@ -14,6 +14,7 @@ from omnia_infer.bootstrap.commands.node.serve.command import ServeCommand
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.core.contracts.quota.terms import QuotaPaths
 from omnia_infer.core.errors import ConfigError
+from omnia_infer.gateway.pipeline.stages.quota import Quota
 from omnia_infer.gateway.quota.usage import Usage
 from tests.bootstrap.test_container_agents import three_gpus  # noqa: F401 - fixture
 
@@ -42,11 +43,16 @@ def _config(tmp_path, text: str) -> None:
     (tmp_path / "config.toml").write_text(text, encoding="utf-8")
 
 
+def _gates(container) -> list:
+    """The gates its requests pass."""
+    return [stage.gate for stage in container.pipeline.stages if isinstance(stage, Quota)]
+
+
 def test_without_tenants_nothing_of_tenancy_is_built(tmp_path):
     container = Container(tmp_path)
     assert not container.tenancy
     assert container.quota_gate is None and container.quota_ledger is None
-    assert container.inference_service.quota is None
+    assert _gates(container) == []
     assert not container.pool_factory.fair_queues
     assert _families(container) == FAMILIES_1_1
 
@@ -54,7 +60,7 @@ def test_without_tenants_nothing_of_tenancy_is_built(tmp_path):
 async def test_with_tenants_the_gate_fair_pools_and_metrics_are_built(tmp_path):
     _config(tmp_path, '[tenants]\nrequests_per_minute = 5\n')
     container = Container(tmp_path)
-    assert container.tenancy and container.inference_service.quota is container.quota_gate
+    assert container.tenancy and _gates(container) == [container.quota_gate]
     assert container.pool_factory.fair_queues
     families = _families(container)
     assert set(FAMILIES_0_15) <= set(families)

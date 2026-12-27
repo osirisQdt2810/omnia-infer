@@ -55,7 +55,7 @@ func pyStrip(s string) string {
 	return s[start:end]
 }
 
-// resolve is TableResolver.resolve: the model and mode the request runs on, from the route
+// resolve is LineModels.resolve: the model and mode the request runs on, from the route
 // table when it proves the answer, else from the supervisor.
 func (p *Pipeline) resolve(ctx context.Context, c *Call) (ref, *failures.Failure, error) {
 	mode, failure := c.mode()
@@ -106,7 +106,7 @@ func (p *Pipeline) fromTable(kind, model, mode string) (ref, bool) {
 	return ref{}, false
 }
 
-// ensure is TableResolver.ensure: nothing for a pool the table lists; any other ensured by the
+// ensure is LineModels.ensure: nothing for a pool the table lists; any other ensured by the
 // supervisor.
 func (p *Pipeline) ensure(ctx context.Context, target ref) (*failures.Failure, error) {
 	if p.routes.Row(target.id, target.mode) != nil {

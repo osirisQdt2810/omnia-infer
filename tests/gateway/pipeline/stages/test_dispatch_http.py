@@ -30,7 +30,7 @@ from omnia_infer.gateway.api.openai.audio.speech import SpeechRouter
 from omnia_infer.gateway.api.openai.audio.transcription import TranscriptionRouter
 from omnia_infer.gateway.api.openai.language.chat import ChatRouter
 from omnia_infer.gateway.metrics import GatewayMetrics
-from tests.fakes.asking import service
+from tests.fakes.asking import way
 from tests.fakes.listener import Listener
 from tests.fakes.managers import local_manager
 from tests.fakes.runs import serves
@@ -82,11 +82,11 @@ def _register_a_real_worker(model_manager: ModelManager, model_id: str, kind: st
 
 def _app(model_manager: ModelManager, ref: ModelRef) -> FastAPI:
     installed = _OneModel(ref)
-    inference = service(model_manager, installed, GatewayMetrics(MetricRegistry(), "test"))
+    pipeline = way(model_manager, installed, GatewayMetrics(MetricRegistry(), "test"))
     app = FastAPI()
-    app.include_router(ChatRouter(inference).router())
-    app.include_router(TranscriptionRouter(inference).router())
-    app.include_router(SpeechRouter(inference).router())
+    app.include_router(ChatRouter(pipeline).router())
+    app.include_router(TranscriptionRouter(pipeline).router())
+    app.include_router(SpeechRouter(pipeline).router())
     return app
 
 
@@ -173,7 +173,7 @@ def test_a_streamed_chat_carries_its_request_id_to_the_engine_and_into_the_metri
         ref = _register_a_real_worker(model_manager, "echo-model", "text", port, tmp_path)
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "test")
         app = FastAPI()
-        app.include_router(ChatRouter(service(model_manager, installed, gateway)).router())
+        app.include_router(ChatRouter(way(model_manager, installed, gateway)).router())
         app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app))
         with TestClient(app) as client:
             response = client.post("/v1/chat/completions",

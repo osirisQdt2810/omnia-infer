@@ -30,17 +30,17 @@ if TYPE_CHECKING:
     from omnia_infer.core.home.tokens import TokenStore
     from omnia_infer.gateway.api.policy.limits import Lockout
     from omnia_infer.gateway.metrics import GatewayMetrics
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
     from omnia_infer.gateway.quota.metrics import TenantMetrics
 
 
 class GatewayWorkerApp:
     """The routes a gateway worker serves itself."""
 
-    def __init__(self, inference: "InferenceService", tokens: "TokenStore", lockout: "Lockout",
+    def __init__(self, pipeline: "Pipeline", tokens: "TokenStore", lockout: "Lockout",
                  metrics: "GatewayMetrics", *, version: str, tenancy: bool = False,
                  tenant_metrics: Optional["TenantMetrics"] = None) -> None:
-        self.inference = inference
+        self.pipeline = pipeline
         self.tokens = tokens
         self.lockout = lockout
         self.metrics = metrics
@@ -55,7 +55,7 @@ class GatewayWorkerApp:
         access = AccessGuard(self.tokens, self.lockout, permissions(), tenancy=self.tenancy)
         app.middleware("http")(access)
         app.add_middleware(SocketGuard, guard=access)
-        add_inference_routes(app, self.inference, None)
+        add_inference_routes(app, self.pipeline, None)
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         app.add_middleware(TelemetryMiddleware, metrics=self.metrics, routes=RouteLabel(app),
                            tenants=self.tenant_metrics)

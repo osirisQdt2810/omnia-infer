@@ -1,5 +1,5 @@
 // Package pipeline is one request on its way, in the Python worker's steps: its exchange (exchange.go), the steps in
-// order and the quota's door (inference.go), the model it runs on (resolve.go), a place asked for and the request sent
+// order and the quota's door (pipeline.go), the model it runs on (resolve.go), a place asked for and the request sent
 // (dispatch.go), and the reply passed on and accounted (answer.go).
 package pipeline
 
@@ -49,7 +49,7 @@ func New(c Config) *Pipeline {
 		sender: forwarding.NewSender(c.NodesCA), defaultWait: c.DefaultWait, log: c.Log}
 }
 
-// Call is one request on its way, as InferenceService.call takes it: its kind, path, body, the
+// Call is one request on its way, as the Python Pipeline takes it (UpstreamCall): its kind, path, body, the
 // client's headers (lowercased, the first of each), and the model it names.
 type Call struct {
 	Kind, Path string
@@ -85,7 +85,7 @@ func HeadersOf(r *http.Request) []router.Header {
 	return out
 }
 
-// Run is InferenceService.call: resolved (the route table, else the supervisor), ensured,
+// Run is the Python Pipeline's steps: resolved (the route table, else the supervisor), ensured,
 // admitted through the quota gate under tenancy, then forwarded. It answers the client itself.
 func (p *Pipeline) Run(ctx context.Context, e *Exchange, c *Call) {
 	target, failure, err := p.resolve(ctx, c)

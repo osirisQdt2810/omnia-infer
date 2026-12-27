@@ -18,9 +18,11 @@ import httpx
 
 from omnia_infer.client.schemas.values import MODE_HEADER
 from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
+from omnia_infer.core.telemetry import REQUEST_ID_HEADER
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.admission.grant import Target
+    from omnia_infer.gateway.pipeline.exchange import UpstreamCall
 
 
 class NotDelivered(Exception):
@@ -47,14 +49,16 @@ class ReplicaSender:
         "authorization", "cookie", "x-api-key", MODE_HEADER.lower()})
 
     @classmethod
-    def headers(cls, headers: Mapping[str, str], target: "Target") -> httpx.Headers:
-        """``headers`` without those an engine never sees, in their order; ``target``'s in place
-        of any of the same name, whatever its case: one ``Authorization``, the node's."""
-        sent = httpx.Headers([(k, v) for k, v in headers.items()
-                              if k.lower() not in cls.DROP_HEADERS])
-        for name, value in target.headers.items():
-            sent[name] = value
-        return sent
+    def headers(cls, headers: Mapping[str, str], target: "Target",
+                request_id: str = "") -> list[tuple[str, str]]:
+        """``headers`` without those an engine never sees, in their order; then the request's own
+        id and ``target``'s, each in place of any of its name, whatever the case: one
+        ``Authorization``, the node's."""
+        ours = {**({REQUEST_ID_HEADER: request_id} if request_id else {}), **target.headers}
+        replaced = {name.lower() for name in ours}
+        return [*((name, value) for name, value in headers.items()
+                  if name.lower() not in cls.DROP_HEADERS and name.lower() not in replaced),
+                *ours.items()]
 
     @staticmethod
     def body(body: bytes, model_id: str) -> bytes:
@@ -73,17 +77,18 @@ class ReplicaSender:
         return json.dumps(payload).encode()
 
     @classmethod
-    async def send(cls, target: "Target", model: str, method: str, path: str, body: bytes,
-                   headers: Mapping[str, str]) -> httpx.Response:
-        """One request for ``model`` to ``target``: a streamed reply as it begins, any other whole.
+    async def send(cls, target: "Target", model: str, call: "UpstreamCall",
+                   request_id: str = "") -> httpx.Response:
+        """``call``, for ``model``, sent to ``target``: a streamed reply as it begins, any other
+        whole. ``request_id``: the id its engine is to know it by (vLLM adopts it).
 
         Raises:
             NotDelivered: nothing of it reached the engine.
             httpx.HTTPError: the send failed once it may have.
         """
-        request = target.client.build_request(method, target.base_url + path,
-                                              content=cls.body(body, model),
-                                              headers=cls.headers(headers, target))
+        request = target.client.build_request(
+            call.method, target.base_url + call.path, content=cls.body(call.body, model),
+            headers=cls.headers(call.headers, target, request_id))
         try:
             response = await target.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:

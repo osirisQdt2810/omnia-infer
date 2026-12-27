@@ -11,7 +11,12 @@ import pytest
 
 from omnia_infer.core.contracts.admission.grant import Target
 from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
+from omnia_infer.gateway.pipeline.exchange import UpstreamCall
 from omnia_infer.gateway.pipeline.forwarding.sender import NotDelivered, ReplicaSender
+
+
+def _call(path="/x", body=b"", headers=()):
+    return UpstreamCall("text", "POST", path, body, dict(headers))
 
 
 class Engine:
@@ -38,11 +43,11 @@ class Engine:
 
 async def test_an_engine_sees_the_request_without_what_was_the_gateways():
     engine = Engine(httpx.Response(200, json={"ok": True}))
-    response = await ReplicaSender.send(engine.local, "m", "POST", "/v1/chat/completions",
-                                        b'{"model": "alias"}', {
-        "Content-Type": "application/json", "Host": "gw", "Content-Length": "9",
-        "Authorization": "Bearer t", "X-Api-Key": "t", "Cookie": "c", "X-Omnia-Mode": "gpu",
-        "Connection": "close", "X-Request-Id": "r1"})
+    response = await ReplicaSender.send(engine.local, "m", _call(
+        "/v1/chat/completions", b'{"model": "alias"}', {
+            "Content-Type": "application/json", "Host": "gw", "Content-Length": "9",
+            "Authorization": "Bearer t", "X-Api-Key": "t", "Cookie": "c", "X-Omnia-Mode": "gpu",
+            "Connection": "close", "X-Request-Id": "r1"}))
     [request] = engine.seen
     assert str(request.url) == "http://127.0.0.1:9001/v1/chat/completions"
     assert json.loads(request.content) == {"model": "m"}
@@ -54,12 +59,23 @@ async def test_an_engine_sees_the_request_without_what_was_the_gateways():
     assert request.headers["x-request-id"] == "r1" and response.json() == {"ok": True}
 
 
+@pytest.mark.parametrize("ours, seen", [("gateway-id", ["gateway-id"]), ("", ["client"])])
+async def test_the_requests_own_id_goes_in_place_of_the_clients(ours, seen):
+    """Where it has one: the engine's logs then name it as the gateway's do."""
+    engine = Engine(httpx.Response(200, json={}))
+    await ReplicaSender.send(engine.local, "m", _call(headers={
+        "x-REQUEST-id": "client", "x-extra": "kept"}), ours)
+    [request] = engine.seen
+    assert request.headers.get_list("x-request-id") == seen
+    assert request.headers["x-extra"] == "kept"
+
+
 @pytest.mark.parametrize("name", ["authorization", "Authorization", "AUTHORIZATION"])
 async def test_a_proxy_gets_the_nodes_token_never_the_callers(name):
     """Whatever the case of the caller's: exactly one Authorization goes out."""
     engine = Engine(httpx.Response(200, json={}))
-    await ReplicaSender.send(engine.proxied, "m", "POST", "/v1/embeddings", b"{}",
-                             {name: "Bearer client"})
+    await ReplicaSender.send(engine.proxied, "m",
+                             _call("/v1/embeddings", b"{}", {name: "Bearer client"}))
     [request] = engine.seen
     assert str(request.url) == "https://node-b.example:8724/v1/embeddings"
     assert request.headers.get_list("authorization") == ["Bearer data"]
@@ -81,8 +97,8 @@ async def _events():
 async def test_a_stream_is_returned_as_it_begins():
     engine = Engine(httpx.Response(200, headers={"content-type": "text/event-stream"},
                                    content=_events()))
-    response = await ReplicaSender.send(engine.local, "m", "POST", "/v1/chat/completions",
-                                        b"{}", {})
+    response = await ReplicaSender.send(engine.local, "m",
+                                        _call("/v1/chat/completions", b"{}"))
     assert ReplicaSender.streams(response)
     assert not response.is_closed  # left open: the relay reads it chunk by chunk
     assert await response.aread() == b"data: 1\n\n"
@@ -94,19 +110,18 @@ async def test_a_stream_is_returned_as_it_begins():
 async def test_a_refused_connection_is_not_delivered(error, proxied):
     engine = Engine(error("refused"))
     with pytest.raises(NotDelivered, match="refused") as caught:
-        await ReplicaSender.send(engine.proxied if proxied else engine.local, "m", "POST", "/x",
-                                 b"", {})
+        await ReplicaSender.send(engine.proxied if proxied else engine.local, "m", _call())
     assert caught.value.unreachable is proxied and isinstance(caught.value.__cause__, error)
 
 
 async def test_a_proxys_unsent_marker_is_not_delivered():
     engine = Engine(httpx.Response(503, headers={UNSENT_HEADER: "1"}, json={}))
     with pytest.raises(NotDelivered, match=r"did not forward the request \(503\)") as caught:
-        await ReplicaSender.send(engine.proxied, "m", "POST", "/x", b"", {})
+        await ReplicaSender.send(engine.proxied, "m", _call())
     assert not caught.value.unreachable
 
 
 async def test_an_answer_of_the_engines_own_is_passed_on_whatever_it_says():
     engine = Engine(httpx.Response(503, json={"error": "busy"}))
-    response = await ReplicaSender.send(engine.proxied, "m", "POST", "/x", b"", {})
+    response = await ReplicaSender.send(engine.proxied, "m", _call())
     assert response.status_code == 503 and response.json() == {"error": "busy"}

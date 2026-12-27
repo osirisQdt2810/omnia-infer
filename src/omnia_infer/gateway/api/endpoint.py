@@ -19,3 +19,5 @@ class Endpoint:
     permission: "Permission"
     #: ``WEBSOCKET`` for a live stream.
     method: str = "POST"
+    #: Whether its replies say how many tokens they used.
+    counts_tokens: bool = False

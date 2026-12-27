@@ -33,7 +33,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from tests.fakes.asking import service
+from tests.fakes.asking import way
 from tests.fakes.managers import local_manager
 from tests.fakes.runs import serves
 
@@ -156,7 +156,7 @@ async def run(args: argparse.Namespace) -> dict:
             tenancy = {"quota": gate, "tenant_metrics": TenantMetrics(registry, gate)}
             telemetry = {"tenants": tenancy["tenant_metrics"]}
         app = FastAPI()
-        app.include_router(ChatRouter(service(manager, installed, gateway, **tenancy)).router())
+        app.include_router(ChatRouter(way(manager, installed, gateway, **tenancy)).router())
         if args.tenants:
             app.add_middleware(_Tenants, count=args.tenants)
         app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app),

@@ -8,7 +8,7 @@ import (
 	"github.com/osirisQdt2810/omnia-infer/native/go/gateway-worker/internal/core/pyjson"
 )
 
-// requestedModel is ModelResolver.requested_model: a multipart form's model field, else a JSON
+// requestedModel is Resolve.model_named: a multipart form's model field, else a JSON
 // body's model; "" for none. False where the worker cannot be sure Python reads it the same.
 func requestedModel(body []byte, contentType string) (string, bool) {
 	if strings.HasPrefix(strings.ToLower(contentType), "multipart/form-data") {

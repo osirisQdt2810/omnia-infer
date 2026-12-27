@@ -1,10 +1,8 @@
-"""``TableResolver``: a gateway worker resolves a request's model and mode from its route table
+"""``LineModels``: a gateway worker resolves a request's model and mode from its route table
 when the table proves the answer, else asks the supervisor; a pool the table lists needs no
 ensuring. Each of ``InstalledModels.resolve``'s branches, answered or deferred."""
 
 from __future__ import annotations
-
-import json
 
 import pytest
 
@@ -21,10 +19,8 @@ from omnia_infer.core.contracts.routing.routes import (
     RouteTableSnapshot,
 )
 from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
-from omnia_infer.core.errors import BadRequest
 from omnia_infer.gateway.link.channel import RemoteFailure, SupervisorFailure
-from omnia_infer.gateway.link.resolver import TableResolver
-from omnia_infer.gateway.pipeline.inference import UpstreamCall
+from omnia_infer.gateway.link.directory import LineModels
 
 READY = RouteReplica("a#1/1", RouteState.READY)
 STARTING = RouteReplica("a#2/1", RouteState.STARTING)
@@ -46,18 +42,10 @@ class Channel:
         return self.ensured
 
 
-def _resolver(*rows: ModelRoutes, channel: Channel = None) -> tuple[TableResolver, Channel]:
+def _models(*rows: ModelRoutes, channel: Channel = None) -> tuple[LineModels, Channel]:
     channel = channel or Channel()
     table = RecordedRouteTableSource([RouteTableSnapshot(1, 1, tuple(rows))])
-    return TableResolver(table, channel), channel
-
-
-def _call(model: str = "a", mode: str = "") -> UpstreamCall:
-    headers = {"content-type": "application/json"}
-    if mode:
-        headers["X-Omnia-Mode"] = mode
-    return UpstreamCall("POST", "/v1/chat/completions",
-                        json.dumps({"model": model}).encode() if model else b"{}", headers)
+    return LineModels(table, channel), channel
 
 
 def _row(mode: str, *replicas: RouteReplica, kind: str = "text") -> ModelRoutes:
@@ -71,8 +59,8 @@ def _row(mode: str, *replicas: RouteReplica, kind: str = "text") -> ModelRoutes:
     ((_row("cpu"), _row("gpu", READY)), "", "", ModelRef("a", Mode.GPU)),  # any kind
 ], ids=["mode-named", "running", "cpu-first", "any-kind"])
 async def test_what_the_table_proves_is_answered_from_it(rows, mode, kind, expected):
-    resolver, channel = _resolver(*rows)
-    assert await resolver.resolve(kind, _call(mode=mode)) == expected
+    models, channel = _models(*rows)
+    assert await models.resolve(kind, "a", Mode(mode) if mode else None) == expected
     assert channel.resolves == []
 
 
@@ -85,38 +73,32 @@ async def test_what_the_table_proves_is_answered_from_it(rows, mode, kind, expec
     ((_row("gpu", READY),), "", "", "text"),                  # no model named: the first
 ], ids=["absent", "idle", "cpu-starting", "kind", "other-mode", "unnamed"])
 async def test_what_the_table_cannot_prove_is_asked(rows, model, mode, kind):
-    resolver, channel = _resolver(*rows)
-    assert await resolver.resolve(kind, _call(model, mode)) == ModelRef("asked", Mode.GPU)
+    models, channel = _models(*rows)
+    asked = await models.resolve(kind, model, Mode(mode) if mode else None)
+    assert asked == ModelRef("asked", Mode.GPU)
     assert channel.resolves == [(kind, model, mode)]
-
-
-async def test_a_bad_mode_header_is_refused_here_as_one_process_refuses_it():
-    resolver, channel = _resolver(_row("gpu", READY))
-    with pytest.raises(BadRequest, match="X-Omnia-Mode"):
-        await resolver.resolve("text", _call(mode="tpu"))
-    assert channel.resolves == []
 
 
 async def test_the_supervisors_refusal_is_raised_as_it_raised_it():
     refused = Channel(Resolved(0, error=Failure("unknown_model", "'z' is not known", 400,
                                                 ())))
-    resolver, _channel = _resolver(channel=refused)
+    models, _channel = _models(channel=refused)
     with pytest.raises(RemoteFailure) as caught:
-        await resolver.resolve("text", _call("z"))
+        await models.resolve("text", "z", None)
     assert (caught.value.code, caught.value.status) == ("unknown_model", 400)
     failing = Channel(Resolved(0, error=Failure("", "a bug", 500)))
-    resolver, _channel = _resolver(channel=failing)
+    models, _channel = _models(channel=failing)
     with pytest.raises(SupervisorFailure):
-        await resolver.resolve("text", _call("z"))
+        await models.resolve("text", "z", None)
 
 
 async def test_a_listed_pool_needs_no_ensuring_any_other_is_ensured():
-    resolver, channel = _resolver(_row("gpu"))
-    await resolver.ensure(ModelRef("a", Mode.GPU))
+    models, channel = _models(_row("gpu"))
+    await models.ensure(ModelRef("a", Mode.GPU))
     assert channel.ensures == []
-    await resolver.ensure(ModelRef("a", Mode.CPU))
+    await models.ensure(ModelRef("a", Mode.CPU))
     assert channel.ensures == [("a", "cpu")]
     refusing = Channel(ensured=Ensured(0, Failure("not_configured", "no", 503)))
-    resolver, _channel = _resolver(channel=refusing)
+    models, _channel = _models(channel=refusing)
     with pytest.raises(RemoteFailure):
-        await resolver.ensure(ModelRef("a", Mode.CPU))
+        await models.ensure(ModelRef("a", Mode.CPU))

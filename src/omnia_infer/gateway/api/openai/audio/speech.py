@@ -14,7 +14,7 @@ from omnia_infer.gateway.api.endpoint import Endpoint
 from omnia_infer.gateway.api.openai.passthrough import Passthrough
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 
 class SpeechRouter:
@@ -24,8 +24,8 @@ class SpeechRouter:
     SPEECH_REPLY: ClassVar[dict] = {200: {"description": "The spoken audio", "content": {
         "audio/*": {"schema": {"type": "string", "format": "binary"}}}}}
 
-    def __init__(self, inference: "InferenceService") -> None:
-        self._through = Passthrough(inference)
+    def __init__(self, pipeline: "Pipeline") -> None:
+        self._through = Passthrough(pipeline)
 
     def router(self) -> APIRouter:
         router = APIRouter()

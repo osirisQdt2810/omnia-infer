@@ -27,7 +27,8 @@ from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
 if TYPE_CHECKING:
     from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
-    from omnia_infer.gateway.pipeline.inference import InferenceService, VoiceDirectory
+    from omnia_infer.gateway.api.openai.audio.voices import VoiceDirectory
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 
 #: Every route that reaches a model: each says its ``endpoints`` and gives its ``router()``. A new
@@ -49,8 +50,8 @@ _RETRYABLE = {503: {"description": "Not now: model_not_ready (still loading, or 
 
 def mode_header() -> DependsType:
     """A model route's ``dependencies=[...]`` entry that documents the ``X-Omnia-Mode``
-    request header in the contract; reading it is the inference service's own
-    (``ModelResolver``), so this does nothing with it."""
+    request header in the contract; reading it is the pipeline's own (``Resolve``), so this
+    does nothing with it."""
 
     def documented(mode: Optional[str] = Header(
             None, alias=MODE_HEADER,
@@ -68,13 +69,13 @@ def permissions() -> ScopePolicy:
     return ScopePolicy(endpoint for router in ROUTERS for endpoint in router.endpoints)
 
 
-def add_inference_routes(app: FastAPI, inference: "InferenceService",
+def add_inference_routes(app: FastAPI, pipeline: "Pipeline",
                      voices: Optional["VoiceDirectory"],
                      sound_alikes: Optional["SoundAlikeTable"] = None) -> None:
     """The ``/v1`` routes that reach a model, on ``app``: what every gateway process
     serves (``voices`` and ``sound_alikes``: where ``GET /v1/audio/voices`` and ``GET
     /v1/audio/neighbours`` read, None where no GET is served)."""
-    routers: list[Any] = [router(inference) for router in ROUTERS]
+    routers: list[Any] = [router(pipeline) for router in ROUTERS]
     # Beside the speech it is for: the published contract lists the paths in this order.
     routers.insert(ROUTERS.index(SpeechRouter) + 1, VoicesRouter(voices, sound_alikes))
     for routes in routers:

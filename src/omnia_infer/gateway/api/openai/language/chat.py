@@ -15,15 +15,15 @@ from omnia_infer.gateway.api.openai.passthrough import Passthrough
 from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 
 class ChatRouter:
-    CHAT = Endpoint("text", "/v1/chat/completions", Permission.INFER_TEXT)
+    CHAT = Endpoint("text", "/v1/chat/completions", Permission.INFER_TEXT, counts_tokens=True)
     endpoints = (CHAT,)
 
-    def __init__(self, inference: "InferenceService") -> None:
-        self._through = Passthrough(inference)
+    def __init__(self, pipeline: "Pipeline") -> None:
+        self._through = Passthrough(pipeline)
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -32,5 +32,4 @@ class ChatRouter:
         return router
 
     async def chat(self, request: Request, body: ChatCompletionRequest) -> Response:
-        return await self._through.reply(self.CHAT, request, await request.body(),
-                                         streaming=body.stream)
+        return await self._through.reply(self.CHAT, request, await request.body())

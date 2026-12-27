@@ -1,6 +1,6 @@
-"""``TableResolver``'s property over seeded random states (500 cases): over the table the
+"""``LineModels``'s property over seeded random states (500 cases): over the table the
 coordinator publishes for its own pools, the worker's answer is never different from what one
-process's ``ModelResolver`` answers; it only asks where the table proves nothing."""
+process's ``InstalledModels`` answers; it only asks where the table proves nothing."""
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ from omnia_infer.bootstrap.container import Container
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import ReplicaPool
 from omnia_infer.core.contracts.routing.source import RecordedRouteTableSource
-from omnia_infer.gateway.link.resolver import TableResolver
-from omnia_infer.gateway.pipeline.inference import ModelResolver
+from omnia_infer.gateway.link.directory import LineModels
 from tests.fakes.runs import serves
 
 CASES = 500
@@ -42,7 +41,6 @@ def _seed(container: Container, rng: random.Random, models: list[tuple[str, str]
 
 async def test_the_table_never_answers_otherwise_than_one_process(tmp_path):
     container = Container(tmp_path)
-    resolver = ModelResolver(container.installed_models)
     catalog = [(s.id, s.kind.value) for s in container.catalog.models()]
     rng = random.Random(27)
     models = rng.sample(catalog, 4)
@@ -50,7 +48,7 @@ async def test_the_table_never_answers_otherwise_than_one_process(tmp_path):
     for _case in range(CASES):
         _seed(container, rng, models, tmp_path)
         table = RecordedRouteTableSource([container.model_manager.routes.current()])
-        worker = TableResolver(table, channel=None)
+        worker = LineModels(table, channel=None)
         for model, kind in models + [("no-such-model", "text")]:
             for asked_kind in ("", kind, "stt" if kind != "stt" else "text"):
                 for mode in (None, Mode.CPU, Mode.GPU):
@@ -58,5 +56,6 @@ async def test_the_table_never_answers_otherwise_than_one_process(tmp_path):
                     if ours is None:
                         continue
                     answered += 1
-                    assert ours == resolver.named(asked_kind, model, mode)
+                    assert ours == container.installed_models.resolve(
+                        asked_kind, model, mode)
     assert answered > CASES  # it answers often: the property is not vacuous

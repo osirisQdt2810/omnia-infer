@@ -17,9 +17,8 @@ answers exactly as before.
 
 With ``workers`` above 1 (``[gateway] workers``, ``serve --workers``; 0.18, D27-D30) it builds
 the supervisor's side of the gateway workers: the run's control listener (the route table's
-``Watch``, the quota ``Lease``) even without agent processes, the admission broker over the
-model manager, and the gateway channel the workers hold; ``/metrics`` then sums every worker's
-registry into this one. With 1 (the default) none of it exists.
+``Watch``, the quota ``Lease``) even without agent processes, the admission broker, and the channel
+the workers hold; ``/metrics`` then sums every worker's registry. With 1 (the default) none of it.
 """
 
 from __future__ import annotations
@@ -74,10 +73,12 @@ from omnia_infer.core.home.tables import TomlTable
 from omnia_infer.core.home.tokens import TokenStore
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
+from omnia_infer.gateway.api.openai.audio.voices import VoiceDirectory
 from omnia_infer.gateway.api.policy import Lockout
 from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.dispatch import Dispatch
-from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, VoiceDirectory
+from omnia_infer.gateway.pipeline.pipeline import Pipeline
+from omnia_infer.gateway.pipeline.stages.dispatch import Dispatch
+from omnia_infer.gateway.pipeline.stages.resolve import ModelsHere
 from omnia_infer.gateway.quota.gate import QuotaGate
 from omnia_infer.gateway.quota.metrics import TenantMetrics
 from omnia_infer.library.catalog import ModelCatalog
@@ -96,6 +97,7 @@ from omnia_infer.router.prompts import TokenizerPool
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.agents import AgentDirectory
+    from omnia_infer.coordinator.agents.listener.control import AgentControl
     from omnia_infer.coordinator.gateways.channel import GatewayChannel
     from omnia_infer.core.contracts.agent.node import NodeAgent
     from omnia_infer.core.contracts.gateway.messages import Welcome
@@ -224,13 +226,8 @@ class Container:
         for control in (self.agent_control, self.node_control):
             if control is not None:  # the agents' KV events (D25), on both listeners
                 control.serve_kv(self.model_manager.kv_feed)
-        if self.agent_control is not None:
-            # This host's agents' listener serves the route table too; a desktop never does.
-            self.agent_control.serve_routes(self.model_manager.routes)
-            RouteTableMetrics(self.metrics, self.model_manager.routes)
-            if self.quota_ledger is not None:
-                self.agent_control.serve_quota(self.quota_ledger)
-                QuotaLeaseMetrics(self.metrics, self.quota_ledger)
+        if self.agent_control is not None:  # a desktop has none
+            self._serve_the_run(self.agent_control)
         self.engine_service = EngineService(self.install_record, self.engine_uninstaller,
                                             self.home.engines_dir, self.model_manager)
         self.machine_service = MachineService(MachineProbe(user_exclusive=user_exclusive))
@@ -249,12 +246,12 @@ class Container:
                                        self.model_filter)
         engine_installation = EngineInstallation(self.engine_installer, self.install_record,
                                                  self.model_installer, self.version)
-        dispatch = Dispatch(self.model_manager.admission)
         self.library_service = ModelLibraryService(
             catalog_lookup, engine_installation, self.model_library, self.home, self.job_board,
             self.engine_service, self.model_manager, self.installed_models,
             calibration=SpeedCalibration(self.calibration_book, self.speed_estimator,
-                                         dispatch.forward, self.calibration_metrics))
+                                         Dispatch(self.model_manager.admission).forward,
+                                         self.calibration_metrics))
         self.settings_service = SettingsService(self.home.settings_file)
         self.control_service = ControlService(self.model_manager, self.installed_models,
                                               self.job_board, self.version,
@@ -262,10 +259,10 @@ class Container:
                                               routes=self.model_manager.routes)
         self.node_service = NodeService(self.agent_directory)
 
-        self.model_resolver = ModelResolver(self.installed_models)
-        self.inference_service = InferenceService(
-            dispatch, self.model_resolver, self.gateway_metrics, self.serving_metrics,
-            quota=self.quota_gate, tenant_metrics=self.tenant_metrics)
+        self.pipeline = Pipeline.of(
+            ModelsHere(self.installed_models), self.model_manager.admission,
+            self.gateway_metrics, self.serving_metrics, quota=self.quota_gate,
+            tenant_metrics=self.tenant_metrics)
         self.voice_directory = VoiceDirectory(self.catalog, self.installed_models)
         self.sound_alikes = SoundAlikeTable()
 
@@ -296,17 +293,21 @@ class Container:
         if self.agent_control is None:
             self.run_secret = secrets.token_urlsafe(32)
             self.agent_control = AgentControl(None, RunSecret(self.run_secret))
-            self.agent_control.serve_routes(self.model_manager.routes)
-            RouteTableMetrics(self.metrics, self.model_manager.routes)
-            if self.quota_ledger is not None:
-                self.agent_control.serve_quota(self.quota_ledger)
-                QuotaLeaseMetrics(self.metrics, self.quota_ledger)
+            self._serve_the_run(self.agent_control)
         self.process_metrics = GatewayProcessMetrics(self.metrics, "supervisor",
                                                      supervisor=True)
         self.gateway_channel = GatewayChannel(
             AdmissionBroker(self.model_manager.admission), self.installed_models, self.run_secret,
             version=self.version, welcome=self._welcome, on_forget=self._forget_gateway,
             metrics=self.process_metrics)
+
+    def _serve_the_run(self, control: "AgentControl") -> None:
+        """The run's own listener serves the route table and the quota leases."""
+        control.serve_routes(self.model_manager.routes)
+        RouteTableMetrics(self.metrics, self.model_manager.routes)
+        if self.quota_ledger is not None:
+            control.serve_quota(self.quota_ledger)
+            QuotaLeaseMetrics(self.metrics, self.quota_ledger)
 
     def _welcome(self, pid: int) -> "Welcome":
         """What a gateway worker of ``pid`` is told once it is taken."""

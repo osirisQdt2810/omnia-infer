@@ -1,7 +1,7 @@
-"""``TableResolver``: where a gateway worker process resolves a request's model and mode (a
-``RequestResolver``, 0.18): from its route table when the table proves the answer, else by
-asking the supervisor (``Resolve``), whose ``ModelResolver`` answers exactly as one process
-would. It never answers differently; it only asks.
+"""``LineModels``: which model a request means, as a gateway worker process knows it (its
+``Models``, 0.18): from its route table when the table proves the answer, else by asking the
+supervisor (``Resolve``), which answers exactly as one process would. It never answers
+differently; it only asks.
 
 The table proves an answer when the request names a model and: names a mode too, and the table
 has that model's row in that mode; or names none, and a row of the model has a READY replica,
@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Optional
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.contracts.routing.routes import RouteState
 from omnia_infer.gateway.link.channel import RemoteFailure
-from omnia_infer.gateway.pipeline.inference import ModelResolver, UpstreamCall
+from omnia_infer.gateway.pipeline.stages.resolve import Models
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.routing.routes import ModelRoutes
@@ -29,24 +29,18 @@ if TYPE_CHECKING:
     from omnia_infer.gateway.link.channel import AdmissionChannel
 
 
-class TableResolver:
-    """Resolves from the route table when it proves the answer, else asks the supervisor."""
-
+class LineModels(Models):
     def __init__(self, routes: "RouteTableSource", channel: "AdmissionChannel") -> None:
         self._routes = routes
         self._channel = channel
 
-    async def resolve(self, kind: str, call: UpstreamCall) -> ModelRef:
-        """The model and mode ``call`` runs on.
+    async def resolve(self, kind: str, model_id: str, mode: Optional[Mode]) -> ModelRef:
+        """The model and mode a request for ``kind`` naming ``model_id`` and ``mode`` runs on.
 
         Raises:
-            BadRequest: the mode header is neither ``cpu`` nor ``gpu``.
-            RemoteFailure: the supervisor's resolver refused it.
+            RemoteFailure: the supervisor refused it.
             SupervisorFailure: the supervisor failed on it.
         """
-        headers = {k.lower(): v for k, v in call.headers.items()}
-        model_id = ModelResolver.requested_model(call.body, headers.get("content-type", ""))
-        mode = ModelResolver.requested_mode(headers)
         ref = self.from_table(kind, model_id, mode)
         if ref is not None:
             return ref

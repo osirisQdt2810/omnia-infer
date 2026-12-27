@@ -132,7 +132,7 @@ class FakeRuns:
         self.reply: dict[str, asyncio.Event] = collections.defaultdict(open_gate)
         fakes = self
 
-        async def send(target, model, method, path, body, headers):
+        async def send(target, model, call, request_id=""):
             port = int(target.base_url.rpartition(":")[2])
             device = next(o.device for o in reversed(host.orders) if o.port == port)
             await fakes.reply[model].wait()

@@ -1,6 +1,9 @@
 """``VoicesRouter``: ``GET /v1/audio/voices`` (an Omnia extension; OpenAI has no voice listing) and
 ``GET /v1/audio/neighbours`` (1.3: the words that sound like a word, from the gateway's own
-table). Neither reaches a model."""
+table). Neither reaches a model.
+
+Holds: ``VoiceDirectory`` (the voices of a TTS model, from the catalog) and ``VoicesRouter``.
+"""
 
 from __future__ import annotations
 
@@ -8,12 +11,35 @@ from typing import TYPE_CHECKING, Optional
 
 from fastapi import APIRouter
 
-from omnia_infer.client.schemas.openai.speech import VoiceList
+from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.openai.transcription import SoundAlikes
+from omnia_infer.core.errors import NotConfigured
 
 if TYPE_CHECKING:
+    from omnia_infer.core.contracts.admission.directory import ModelDirectory
     from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
-    from omnia_infer.gateway.pipeline.inference import VoiceDirectory
+    from omnia_infer.library.catalog import ModelCatalog
+
+
+class VoiceDirectory:
+    def __init__(self, catalog: "ModelCatalog", installed_models: "ModelDirectory") -> None:
+        self.catalog = catalog
+        self.installed_models = installed_models
+
+    def voices(self, model_id: str = "") -> VoiceList:
+        """``model_id``'s voices; for "", the first installed TTS model's."""
+        if not model_id:
+            try:
+                model_id = self.installed_models.resolve("tts", "").id
+            except NotConfigured:
+                return VoiceList(model="")
+        try:
+            spec = self.catalog.get(model_id)
+        except KeyError:
+            return VoiceList(model=model_id)
+        voices = tuple(VoiceInfo(id=v.id, language=v.language, gender=v.gender, name=v.name)
+                      for v in spec.voices)
+        return VoiceList(model=spec.id, voices=voices)
 
 
 class VoicesRouter:

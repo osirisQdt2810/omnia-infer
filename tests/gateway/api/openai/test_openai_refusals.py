@@ -15,7 +15,7 @@ from omnia_infer.gateway.api.openai.language.completions import CompletionsRoute
 from omnia_infer.gateway.api.openai.language.embeddings import EmbeddingsRouter
 from omnia_infer.gateway.api.openai.vision.images import ImagesRouter
 from omnia_infer.gateway.api.openai.vision.ocr import OcrRouter
-from omnia_infer.gateway.pipeline.inference import Forwarded
+from omnia_infer.gateway.pipeline.exchange import Forwarded
 
 CLIP = {"file": ("a.wav", b"RIFF....WAVE", "audio/wav")}
 #: Every route that forwards a call, with a request it takes.
@@ -32,12 +32,12 @@ CALLS = {
 
 
 class Engine:
-    """``InferenceService.call``, answered with one reply."""
+    """The pipeline, answered with one reply."""
 
     def __init__(self, reply: httpx.Response) -> None:
         self.reply = reply
 
-    async def call(self, kind, call) -> Forwarded:
+    async def __call__(self, call) -> Forwarded:
         return Forwarded(self.reply, grant=None)
 
 

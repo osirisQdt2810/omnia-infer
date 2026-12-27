@@ -211,7 +211,7 @@ def test_serving_and_the_gateway_record_into_the_one_registry_metrics_renders(tm
     container = Container(tmp_path)
     assert container.serving_metrics.registry is container.metrics
     assert container.gateway_metrics.registry is container.metrics
-    assert container.inference_service.metrics is container.gateway_metrics
+    assert container.pipeline.metrics is container.gateway_metrics
     text = container.metrics.render()
     assert "omnia_infer_queue_wait_seconds" in text and "omnia_infer_requests_total" in text
     assert "omnia_infer_requests_in_flight" in text

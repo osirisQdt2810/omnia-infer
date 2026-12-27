@@ -4,8 +4,8 @@ when ``[gateway] workers`` is above 1; its contract is
 
 Holds: ``GatewayCommand`` (the command, and the argv ``serve`` starts it with) and
 ``GatewayWorkerProcess`` (the worker's composition root: its channel to the supervisor, the
-route table it watches, its quota gate, its ``InferenceService`` over a ``LineAdmission``
-and a ``TableResolver``, its hot app beside the relay, and uvicorn on the shared socket).
+route table it watches, its quota gate, its ``Pipeline`` over a ``LineAdmission``
+and ``LineModels``, its hot app beside the relay, and uvicorn on the shared socket).
 
 The run's secret comes in ``OMNIA_INFER_GATEWAY_SECRET``, never in argv, and is removed from the
 environment once read. It takes no home lock: the supervisor holds it. Exit codes: 0 drained (or
@@ -149,11 +149,10 @@ class GatewayWorkerProcess:
         from omnia_infer.gateway.api.worker_app import GatewayWorkerApp, PathSplit
         from omnia_infer.gateway.link.admission import EngineConnections, LineAdmission
         from omnia_infer.gateway.link.copies import LeasedQuotaSource
+        from omnia_infer.gateway.link.directory import LineModels
         from omnia_infer.gateway.link.relay import SupervisorRelay
-        from omnia_infer.gateway.link.resolver import TableResolver
         from omnia_infer.gateway.metrics import GatewayMetrics, GatewayProcessMetrics
-        from omnia_infer.gateway.pipeline.dispatch import Dispatch
-        from omnia_infer.gateway.pipeline.inference import InferenceService
+        from omnia_infer.gateway.pipeline.pipeline import Pipeline
         from omnia_infer.gateway.quota.gate import QuotaGate
         from omnia_infer.gateway.quota.metrics import TenantMetrics
         from omnia_infer.gateway.workers.handoff import SharedListener
@@ -174,10 +173,9 @@ class GatewayWorkerProcess:
         admission = LineAdmission(
             channel, routes, connections, on_admit=process.admitted,
             default_wait_seconds=QueueStore(self.home.config_file).load_wait_seconds())
-        inference = InferenceService(Dispatch(admission), TableResolver(routes, channel), gateway,
-                                     ServingMetrics(registry), quota=quota,
-                                     tenant_metrics=tenants)
-        hot = GatewayWorkerApp(inference, TokenStore(self.home.tokens_file), Lockout(), gateway,
+        pipeline = Pipeline.of(LineModels(routes, channel), admission, gateway,
+                               ServingMetrics(registry), quota=quota, tenant_metrics=tenants)
+        hot = GatewayWorkerApp(pipeline, TokenStore(self.home.tokens_file), Lockout(), gateway,
                                version=version, tenancy=welcome.tenancy,
                                tenant_metrics=tenants).build()
         relay = SupervisorRelay(welcome.admin_url or self.admin)

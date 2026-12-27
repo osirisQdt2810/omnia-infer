@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, AsyncIterator, ClassVar
 import httpx
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import Forwarded
+    from omnia_infer.gateway.pipeline.exchange import Forwarded
 
 
 class _Ending:

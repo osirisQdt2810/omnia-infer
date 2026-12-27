@@ -1,6 +1,6 @@
-"""``InferenceService.call()``: the request's model and mode (its ``X-Omnia-Mode`` header) are
-resolved, its pool is ensured, and the first request loads it; each "not now" of the serving
-layer reaches the client as its own error code."""
+"""``Pipeline``: the request's model and mode (its ``X-Omnia-Mode`` header) are resolved, its pool
+is ensured, and the first request loads it; each "not now" of the coordinator reaches the client as
+its own error code. The steps go in their order, and each has the rest of the way."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from omnia_infer.core.contracts.admission.refusals import (
     LoadTimeout,
     QueueFull,
 )
-from omnia_infer.core.errors import BadRequest
 from omnia_infer.core.failures import (
     EngineBusyFailure,
     GpuUnavailable,
@@ -27,9 +26,11 @@ from omnia_infer.core.failures import (
 )
 from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.inference import ModelResolver, UpstreamCall
+from omnia_infer.gateway.pipeline.exchange import Forwarded, UpstreamCall
+from omnia_infer.gateway.pipeline.pipeline import Pipeline
+from omnia_infer.gateway.pipeline.stages.resolve import ModelsHere, Resolve
 from tests.coordinator.models.test_installed import QWEN, _installed
-from tests.fakes.asking import over, service, to_model
+from tests.fakes.asking import to_model, way, way_to
 from tests.fakes.managers import local_manager
 from tests.helpers import FakeRuns, Reply, fake_probe, gpu, until
 
@@ -50,30 +51,18 @@ class OneModel:
         pass
 
 
-def _service(manager, installed, metrics=None):
-    metrics = metrics or GatewayMetrics(MetricRegistry(), "test")
-    return (over if isinstance(manager, Recording) else service)(manager, installed, metrics)
+def _chat(body, headers=()):
+    return UpstreamCall("text", "POST", CHAT, body, dict(headers), counts_tokens=True)
+
+
+def _pipeline(manager, installed):
+    return way(manager, installed, GatewayMetrics(MetricRegistry(), "test"))
 
 
 def _one_gpu_model(manager, pool, model_id="qwen"):
     ref = ModelRef(model_id, Mode.GPU)
     manager.register(ref, "text", pool, "nvidia", "vllm")
-    return _service(manager, OneModel(ref))
-
-
-class TestTheModeHeader:
-    def test_it_is_read_case_insensitively(self):
-        assert ModelResolver.requested_mode({"x-omnia-mode": "GPU"}) is Mode.GPU
-        assert ModelResolver.requested_mode({"X-Omnia-Mode": " cpu "}) is Mode.CPU
-
-    def test_absent_or_empty_is_no_mode(self):
-        assert ModelResolver.requested_mode({}) is None
-        assert ModelResolver.requested_mode({"x-omnia-mode": ""}) is None
-
-    def test_anything_else_is_a_bad_request(self):
-        with pytest.raises(BadRequest, match="X-Omnia-Mode must be") as refused:
-            ModelResolver.requested_mode({"x-omnia-mode": "tpu"})
-        assert refused.value.status == 400
+    return _pipeline(manager, OneModel(ref))
 
 
 class TestACall:
@@ -81,16 +70,15 @@ class TestACall:
                                                                         monkeypatch):
         fakes = FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
-        response = (await _service(manager, installed).call(
-            "text", UpstreamCall("POST", CHAT, QWEN_BODY))).response
+        response = (await _pipeline(manager, installed)(_chat(QWEN_BODY))).response
         assert response == f"{QWEN} on nvidia:0"
         assert fakes.launched == [(QWEN, "nvidia:0", 0.0)]
 
     async def test_the_header_routes_it_to_that_mode(self, tmp_path, monkeypatch):
         FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path)
-        response = (await _service(manager, installed).call(
-            "text", UpstreamCall("POST", CHAT, QWEN_BODY, {"x-omnia-mode": "cpu"}))).response
+        response = (await _pipeline(manager, installed)(
+            _chat(QWEN_BODY, {"x-omnia-mode": "cpu"}))).response
         assert response == f"{QWEN} on cpu:0"
         assert manager.loaded_modes(QWEN) == ("cpu",)
 
@@ -98,8 +86,7 @@ class TestACall:
         fakes = FakeRuns(monkeypatch)
         installed, manager, _factory = _installed(tmp_path, weights=())
         with pytest.raises(ModelNotInstalled) as refused:
-            await _service(manager, installed).call(
-                "text", UpstreamCall("POST", CHAT, QWEN_BODY, {"x-omnia-mode": "gpu"}))
+            await _pipeline(manager, installed)(_chat(QWEN_BODY, {"x-omnia-mode": "gpu"}))
         assert refused.value.code == "model_not_installed" and refused.value.status == 404
         assert fakes.launched == []
 
@@ -109,8 +96,7 @@ class TestACall:
         installed, manager, _factory = _installed(tmp_path)
         manager.load_wait_seconds = 0.05
         with pytest.raises(ModelNotReady) as refused:
-            await _service(manager, installed).call(
-                "text", UpstreamCall("POST", CHAT, QWEN_BODY))
+            await _pipeline(manager, installed)(_chat(QWEN_BODY))
         assert refused.value.status == 503 and refused.value.retry_after > 0
         assert refused.value.extra == {"model": QWEN, "mode": "gpu", "missing": "load"}
         fakes.ready[QWEN].set()
@@ -119,15 +105,15 @@ class TestACall:
         fakes = FakeRuns(monkeypatch)
         fakes.hold(fakes.ready, QWEN)
         installed, manager, _factory = _installed(tmp_path)
-        service = _service(manager, installed)
-        call = UpstreamCall("POST", CHAT, QWEN_BODY)
-        waiting = asyncio.create_task(service.call("text", call))
+        pipeline = _pipeline(manager, installed)
+        call = _chat(QWEN_BODY)
+        waiting = asyncio.create_task(pipeline(call))
         await until(lambda: fakes.launched)
         [pool] = [p for p, _on_gpu in manager.pools()]
         for queue in pool._queues:
             queue.depth = 1
         with pytest.raises(QueueFullFailure) as refused:
-            await service.call("text", call)
+            await pipeline(call)
         assert refused.value.status == 503 and refused.value.retry_after > 0
         fakes.ready[QWEN].set()
         await waiting
@@ -153,10 +139,10 @@ class TestTheGpuRefusals:
             started.append(launch)
             return launch
 
-        service = _one_gpu_model(manager, ReplicaPool("qwen", 15000,
+        pipeline = _one_gpu_model(manager, ReplicaPool("qwen", 15000,
                                                      launch_factory=launch_factory))
         with pytest.raises(GpuUnavailable) as raised:
-            await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
+            await pipeline(_chat(b"{}"))
         assert raised.value.extra["reason_code"] == "insufficient_memory"
         assert raised.value.status == 503 and raised.value.retry_after
         assert started == []
@@ -165,10 +151,10 @@ class TestTheGpuRefusals:
         """No GPU has the room and nothing of this server's own could make it: ``engine_busy``
         (503, Retry-After), never an uncaught ``EngineBusy``."""
         manager = local_manager({"nvidia": fake_probe([gpu(0, used=20000, busy=True)])})
-        service = _one_gpu_model(manager, ReplicaPool(
+        pipeline = _one_gpu_model(manager, ReplicaPool(
             "qwen", 15000, launch_factory=lambda port, device, offload: None))
         with pytest.raises(EngineBusyFailure) as raised:
-            await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
+            await pipeline(_chat(b"{}"))
         assert raised.value.code == "engine_busy" and raised.value.status == 503
         assert raised.value.retry_after > 0
 
@@ -176,11 +162,11 @@ class TestTheGpuRefusals:
         """``[devices] exclusive``: no fallback to a shared card, and nothing is started."""
         manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
         started = []
-        service = _one_gpu_model(manager, ReplicaPool(
+        pipeline = _one_gpu_model(manager, ReplicaPool(
             "qwen", 15000,
             launch_factory=lambda port, device, offload: started.append(device)))
         with pytest.raises(GpuUnavailable, match="every GPU is in use by another user") as raised:
-            await service.call("text", UpstreamCall("POST", CHAT, b"{}"))
+            await pipeline(_chat(b"{}"))
         assert raised.value.code == "gpu_unavailable" and raised.value.status == 503
         assert raised.value.extra["reason_code"] == "in_use_by_another_user"
         assert started == []
@@ -240,41 +226,60 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
     assert response == "qwen on nvidia:0"
 
 
-class Recording:
-    """The dispatch as the service calls it: the headers it was handed."""
+class Told:
+    """A last step that sends nothing: what reached it, answered or refused."""
 
     def __init__(self, error=None):
-        self.headers = None
-        self.error = error
+        self.seen, self.error = [], error
 
-    async def forward(self, ref, method, path, body, headers):
-        self.headers = headers
+    async def __call__(self, exchange, onward=None):
+        self.seen.append(exchange)
         if self.error is not None:
             raise self.error
-        return Reply("answered"), None
+        return Forwarded(Reply("answered"), None)
 
 
 GPU_QWEN = ModelRef("qwen", Mode.GPU)
 
 
-class TestTheRequestId:
-    async def test_it_reaches_the_engine_in_place_of_the_clients_own(self):
-        manager = Recording()
+class TestTheSteps:
+    async def test_each_has_the_rest_of_the_way_in_the_order_given(self):
+        went = []
+
+        class Step:
+            def __init__(self, name):
+                self.name = name
+
+            async def __call__(self, exchange, onward):
+                went.append(f"{self.name} >")
+                forwarded = await onward(exchange)
+                went.append(f"< {self.name}")
+                return forwarded
+
+        last = Told()
+        pipeline = Pipeline(Resolve(ModelsHere(OneModel(GPU_QWEN))), Step("a"), Step("b"), last,
+                            metrics=GatewayMetrics(MetricRegistry(), "test"))
+        await pipeline(_chat(b"{}"))
+        assert went == ["a >", "b >", "< b", "< a"]
+        assert [exchange.ref for exchange in last.seen] == [GPU_QWEN], "resolved before any other"
+
+    def test_the_servers_own(self):
+        """Quotas only with ``[tenants]``."""
+        def steps(**tenancy):
+            pipeline = way(manager, OneModel(GPU_QWEN), None, **tenancy)
+            return [type(stage).__name__ for stage in pipeline.stages]
+
+        manager = local_manager({"nvidia": fake_probe([gpu(0)])})
+        assert steps() == ["Resolve", "Account", "Dispatch"]
+        assert steps(quota=object()) == ["Resolve", "Quota", "Account", "Dispatch"]
+
+    async def test_the_log_line_names_the_model_from_the_first_on(self):
         context, token = RequestContext.begin("gateway-id")
         try:
-            await _service(manager, OneModel(GPU_QWEN)).call(
-                "text", UpstreamCall("POST", CHAT, b"{}", {"x-REQUEST-id": "client",
-                                                           "x-extra": "kept"}))
+            await way_to(Told(), OneModel(GPU_QWEN))(_chat(b"{}"))
         finally:
             RequestContext.end(token)
-        assert manager.headers == {"x-extra": "kept", "X-Request-Id": "gateway-id"}
         assert (context.model, context.mode) == ("qwen", "gpu")
-
-    async def test_a_direct_call_with_no_request_passes_the_headers_as_they_are(self):
-        manager = Recording()
-        await _service(manager, OneModel(GPU_QWEN)).call(
-            "text", UpstreamCall("POST", CHAT, b"{}", {"x-request-id": "client"}))
-        assert manager.headers == {"x-request-id": "client"}
 
 
 @pytest.mark.parametrize("error, code", [
@@ -287,9 +292,8 @@ class TestTheRequestId:
 async def test_each_refusal_is_counted_with_its_code(error, code):
     registry = MetricRegistry()
     with pytest.raises(Exception) as refused:
-        await _service(Recording(error), OneModel(GPU_QWEN),
-                       GatewayMetrics(registry, "test")).call(
-            "text", UpstreamCall("POST", CHAT, b"{}"))
+        await way_to(Told(error), OneModel(GPU_QWEN), GatewayMetrics(registry, "test"))(
+            _chat(b"{}"))
     assert refused.value.code == code
     assert (f'omnia_infer_refusals_total{{model="qwen",mode="gpu",code="{code}"}} 1.0'
             in registry.render())

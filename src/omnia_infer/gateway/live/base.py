@@ -3,8 +3,8 @@
 What a :class:`~omnia_infer.gateway.live.streams.transcript.stream.TranscriptStreamSession` and
 a :class:`~omnia_infer.gateway.live.streams.activity.stream.ActivityStreamSession` share: each
 follows one recording on the worker of one model, by ``POST`` calls to one route that name the
-stream's session, forwarded through the :class:`~omnia_infer.gateway.pipeline.inference.
-InferenceService` (loaded on demand, admitted, counted and placed like any request).
+stream's session, sent through the :class:`~omnia_infer.gateway.pipeline.pipeline.Pipeline`
+(loaded on demand, admitted, counted and placed like any request).
 
 Holds ``StreamFailure``, ``WorkerStream``.
 """
@@ -21,10 +21,10 @@ from omnia_infer.client.errors import STATUS_OF, ErrorCode
 from omnia_infer.client.schemas.values import MODE_HEADER
 from omnia_infer.core.errors import BadRequest, InferFailure
 from omnia_infer.core.multipart_form import MultipartForm
-from omnia_infer.gateway.pipeline.inference import UpstreamCall
+from omnia_infer.gateway.pipeline.exchange import UpstreamCall
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 #: The rates a start may name (Hz).
 MIN_RATE, MAX_RATE = 8000, 96000
@@ -42,7 +42,7 @@ class WorkerStream(abc.ABC):
     """One recording followed by one model (see the module docstring).
 
     Args:
-        inference: Forwards each call to the model's worker.
+        pipeline: Sends each call to the model's worker.
         model: The model the start names ("": the kind's first installed one).
         sample_rate: The audio's rate, in Hz (16-bit mono PCM).
         headers: The socket's handshake headers (the mode header is read from them).
@@ -56,9 +56,9 @@ class WorkerStream(abc.ABC):
     #: behind.
     feed_seconds: ClassVar[float] = 0.0
 
-    def __init__(self, inference: "InferenceService", model: str, sample_rate: int,
+    def __init__(self, pipeline: "Pipeline", model: str, sample_rate: int,
                  headers: Mapping[str, str] = (), *, session_id: str = "") -> None:
-        self.inference = inference
+        self.pipeline = pipeline
         self.model = model
         self.sample_rate = sample_rate
         self.session_id = session_id or uuid.uuid4().hex
@@ -125,14 +125,14 @@ class WorkerStream(abc.ABC):
 
         Raises:
             StreamFailure: the worker refused it (its code and message).
-            InferFailure: the inference service's refusals.
+            InferFailure: the pipeline's refusals.
         """
         fields = {"model": [self.model], "session": [self.session_id], "op": [op],
                   "sample_rate": [str(self.sample_rate)], **self._fields()}
         call = self._upstream(self.path, fields, pcm)
         if resolve:
-            self._check(await self.inference.resolver.resolve(self.kind, call))
-        return self._json((await self.inference.call(self.kind, call)).response)
+            self._check(await self.pipeline.resolve.model_of(call))
+        return self._json((await self.pipeline(call)).response)
 
     def _upstream(self, path: str, fields: dict[str, list[str]], file: bytes) -> UpstreamCall:
         content_type, body = MultipartForm(fields, {"file": file} if file else {}).encode(
@@ -140,7 +140,7 @@ class WorkerStream(abc.ABC):
         headers = {"content-type": content_type}
         if self._mode:
             headers[MODE_HEADER] = self._mode
-        return UpstreamCall("POST", path, body, headers)
+        return UpstreamCall(self.kind, "POST", path, body, headers)
 
     @staticmethod
     def _json(response: Any) -> dict[str, Any]:

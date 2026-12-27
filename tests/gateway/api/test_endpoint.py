@@ -13,7 +13,7 @@ from omnia_infer.gateway.api.app import ROUTERS, permissions
 @pytest.mark.parametrize("router", ROUTERS)
 def test_what_it_serves_is_what_it_says(router):
     served = set()
-    for route in router(inference=None).router().routes:
+    for route in router(pipeline=None).router().routes:
         methods = {"WEBSOCKET"} if isinstance(route, WebSocketRoute) else route.methods
         served |= {(method, route.path) for method in methods}
     assert served == {(e.method, e.path) for e in router.endpoints}

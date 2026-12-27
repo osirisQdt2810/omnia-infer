@@ -54,7 +54,7 @@ class ApiApp:
             ModelsRouter(c.installed_models),
         ):
             app.include_router(routes.router())
-        add_inference_routes(app, c.inference_service, c.voice_directory, c.sound_alikes)
+        add_inference_routes(app, c.pipeline, c.voice_directory, c.sound_alikes)
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         app.add_api_route("/metrics", self.metrics, methods=["GET"],
                           response_class=PlainTextResponse,

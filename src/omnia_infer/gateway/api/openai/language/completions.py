@@ -13,15 +13,15 @@ from omnia_infer.gateway.api.openai.passthrough import Passthrough
 from omnia_infer.gateway.pipeline.forwarding.stream_relay import StreamRelay
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 
 class CompletionsRouter:
-    COMPLETIONS = Endpoint("text", "/v1/completions", Permission.INFER_TEXT)
+    COMPLETIONS = Endpoint("text", "/v1/completions", Permission.INFER_TEXT, counts_tokens=True)
     endpoints = (COMPLETIONS,)
 
-    def __init__(self, inference: "InferenceService") -> None:
-        self._through = Passthrough(inference)
+    def __init__(self, pipeline: "Pipeline") -> None:
+        self._through = Passthrough(pipeline)
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -30,5 +30,4 @@ class CompletionsRouter:
         return router
 
     async def complete(self, request: Request, body: CompletionRequest) -> Response:
-        return await self._through.reply(self.COMPLETIONS, request, await request.body(),
-                                         streaming=body.stream)
+        return await self._through.reply(self.COMPLETIONS, request, await request.body())

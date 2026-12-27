@@ -17,7 +17,7 @@ from omnia_infer.gateway.live.streams.activity.stream import ActivityStreamSessi
 from omnia_infer.gateway.live.streams.transcript.stream import TranscriptStreamSession
 
 if TYPE_CHECKING:
-    from omnia_infer.gateway.pipeline.inference import InferenceService
+    from omnia_infer.gateway.pipeline.pipeline import Pipeline
 
 
 class LiveAudioRouter:
@@ -27,8 +27,8 @@ class LiveAudioRouter:
                         "WEBSOCKET")
     endpoints = (STREAM, ACTIVITY)
 
-    def __init__(self, inference: "InferenceService") -> None:
-        self._inference = inference
+    def __init__(self, pipeline: "Pipeline") -> None:
+        self._pipeline = pipeline
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -40,11 +40,11 @@ class LiveAudioRouter:
         """A live transcription (1.5, D50): audio in, ``ready``, ``partial`` and ``endpoint``
         out, ``finish`` answered with the ``final``."""
         await AudioSocket(websocket, StreamStart, "a live transcription", lambda start, headers:
-                          TranscriptStreamSession(self._inference, start, headers)).serve()
+                          TranscriptStreamSession(self._pipeline, start, headers)).serve()
 
     async def activity(self, websocket: WebSocket) -> None:
         """Where a live recording is speech (1.7, D52): audio in, ``ready`` and ``activity``
         out."""
         await AudioSocket(websocket, ActivityStart, "a voice-activity stream",
                           lambda start, headers: ActivityStreamSession(
-                              self._inference, start, headers)).serve()
+                              self._pipeline, start, headers)).serve()

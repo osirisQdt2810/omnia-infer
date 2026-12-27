@@ -14,7 +14,9 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.contracts.admission.flow import Flow
 from omnia_infer.core.contracts.admission.grant import Admission, Grant, Outcome, Target
 from omnia_infer.core.contracts.admission.refusals import LoadTimeout, QueueFull
-from omnia_infer.gateway.pipeline.dispatch import Dispatch
+from omnia_infer.core.telemetry import RequestContext
+from omnia_infer.gateway.pipeline.exchange import Exchange, UpstreamCall
+from omnia_infer.gateway.pipeline.stages.dispatch import Dispatch
 
 REF = ModelRef("m", Mode.GPU)
 
@@ -69,9 +71,12 @@ def quick(monkeypatch):
 async def test_the_place_is_told_what_came_back(content_type, outcome):
     place = Place(_reply(content_type))
     places = Places(place)
-    response, grant = await Dispatch(places).forward(REF, "POST", "/x", b"{}", {"a": "b"},
-                                                     flow=Flow("team-a"))
-    assert response.status_code == 200 and grant is place and place.settled == [outcome]
+    exchange = Exchange(UpstreamCall("text", "POST", "/x", b"{}", {"a": "b"}),
+                        RequestContext("r-1"), Flow("team-a"))
+    exchange.ref = REF
+    forwarded = await Dispatch(places)(exchange)
+    assert forwarded.response.request.headers["x-request-id"] == "r-1"
+    assert forwarded.grant is place and place.settled == [outcome]
     [ask] = places.asked
     assert (ask.ref, ask.path, ask.body, ask.headers, ask.flow, ask.wait_seconds) == (
         REF, "/x", b"{}", {"a": "b"}, Flow("team-a"), 0.0)
