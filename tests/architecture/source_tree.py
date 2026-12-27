@@ -195,19 +195,20 @@ class SourceTree:
         return modules, subpackages
 
     def reached(self, module: Module, *wheres: str) -> list[str]:
-        """One ``omnia_infer`` dotted name per import statement of ``module`` (at the given
-        places; all when none are given): a ``from a import b`` reaches ``a.b`` when that is a
-        module of this tree, else ``a``."""
+        """The ``omnia_infer`` dotted names ``module`` imports (at the given places; all when none
+        are given), statement by statement: ``from a import b, C`` reaches ``a.b`` when that is a
+        module of this tree, and ``a`` for what is not."""
         prefix = root_name() + "."
         found = []
         for imp in module.imports:
             if wheres and imp.where not in wheres:
                 continue
-            target = imp.targets[0]
-            if len(imp.targets) > 1:
-                target = next((t for t in imp.targets[1:] if self.module(t)), target)
-            if target.startswith(prefix) or target == root_name():
-                found.append(target)
+            package, names = imp.targets[0], imp.targets[1:]
+            reached = [name for name in names if self.module(name)]
+            if len(reached) < len(names) or not names:
+                reached.append(package)
+            found += [target for target in reached
+                      if target.startswith(prefix) or target == root_name()]
         return found
 
     def contracts(self, package: Path) -> dict[str, Module]:

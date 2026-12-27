@@ -166,6 +166,8 @@ _VIOLATIONS = {
                "def f():\n    from omnia_infer.library.install import engine\n",
            "coordinator/replicas/b.py": "from omnia_infer.library.install.engine import E\n",
            "coordinator/placement/c.py": "import omnia_infer.library.install.engine\n",
+           "coordinator/gateways/b.py": "from omnia_infer.library.install import state, engine\n",
+           "coordinator/gateways/c.py": "from omnia_infer.library.install import state, E\n",
            "coordinator/gateways/d.py": "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
                                         "    from omnia_infer.library.install.engine import E\n",
            "coordinator/model_manager.py": "from omnia_infer.library.install import E\n",
@@ -178,7 +180,7 @@ _VIOLATIONS = {
            "engines/tts/backends/say/engine.py": "from ..piper.engine import PiperEngine\n",
            "engines/tts/backends/say/options.py": "from . import engine\nimport os.path\n"},
 }
-_EXPECTED_HITS = {"L1": 3, "L2": 2, "L3": 6, "L4": 4}
+_EXPECTED_HITS = {"L1": 3, "L2": 2, "L3": 8, "L4": 4}
 
 
 @pytest.mark.parametrize("rule", sorted(CHECKS))
