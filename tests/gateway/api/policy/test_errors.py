@@ -90,11 +90,22 @@ async def test_a_retryable_failure_carries_retry_after(cls, kwargs):
     assert "Retry-After" in response.headers
 
 
-async def test_a_validation_error_is_the_same_shape_too():
-    response = await ErrorHandlers.validation_error(None, RequestValidationError([]))
+async def test_what_cannot_be_read_is_named_and_the_routes_own_file_is_not():
+    response = await ErrorHandlers.validation_error(None, RequestValidationError(
+        [{"type": "missing", "loc": ("body", "model"), "msg": "Field required", "input": {}},
+         {"type": "json_invalid", "loc": ("body", 1), "msg": "JSON decode error",
+          "ctx": {"error": "Expecting value"}},
+         {"type": "value_error", "loc": ("query", "n"), "msg": "Value error, too many",
+          "ctx": {"error": ValueError("too many")}}],
+        endpoint_ctx={"function": "chat", "path": "POST /v1/chat/completions", "line": 10,
+                      "file": "/home/learner/omnia-infer/chat.py"}))
 
     assert response.status_code == 400
-    assert json.loads(response.body)["error"]["code"] == ErrorCode.BAD_REQUEST
+    error = json.loads(response.body)["error"]
+    assert error["code"] == ErrorCode.BAD_REQUEST
+    assert error["message"] == ("the request cannot be read: body.model: Field required; "
+                                "body.1: JSON decode error (Expecting value); "
+                                "query.n: Value error, too many")
 
 
 async def test_a_displaced_request_is_429_queue_full_fair_share():

@@ -108,6 +108,29 @@ def test_what_cannot_be_served_is_refused_and_says_why(ask, method, path, body, 
     assert _said(ask(method, path, body)) == (status, said)
 
 
+@pytest.mark.parametrize("words, told", [
+    ("[Errno 2] No such file or directory: '/Users/learner/My Models/vi/a b.onnx'",
+     "[Errno 2] No such file or directory: 'a b.onnx'"),
+    ("[Errno 2] No such file or directory: 'C:\\\\Users\\\\learner\\\\a.onnx'",
+     "[Errno 2] No such file or directory: 'a.onnx'"),
+    ("cannot load /srv/models/a.onnx (see file:///srv/models/README), C:\\models\\b.onnx",
+     "cannot load a.onnx (see file:README), b.onnx"),
+    ("fetch https://example.org/a/b.onnx, ./here/c or ~/d/e; and/or 1/2/3 of image/png",
+     None),
+    ("no route for POST /v1/images/generations", None)])
+def test_a_client_is_told_of_a_file_by_its_name_only(ask, words, told):
+    """The folders are this machine's business, and the log has them."""
+    refused = json.dumps({"refuse": words}).encode()
+    assert _said(ask("POST", "/v1/echo", refused)) == (400, told or words)
+
+
+def test_what_fails_unforeseen_is_in_the_log_with_its_trace(ask, capfd):
+    ask("POST", "/v1/echo", b'{"divide": 0}')
+    log = capfd.readouterr().err
+    assert "POST /v1/echo failed" in log and 'test_server.py", line' in log
+    assert "ZeroDivisionError: division by zero" in log
+
+
 @pytest.mark.parametrize("length", ["many", "-1", str(256 * 1024 * 1024 + 1)])
 def test_a_body_of_unknown_or_absurd_length_is_not_read(ask, length):
     assert _said(ask("POST", "/v1/echo", **{"Content-Length": length})) == (

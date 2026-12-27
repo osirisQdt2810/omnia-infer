@@ -4,6 +4,7 @@ a request with no token, in the one error shape every route shares."""
 
 from __future__ import annotations
 
+import re
 import tempfile
 from pathlib import Path
 
@@ -44,6 +45,29 @@ def test_the_schema_itself_lists_every_router(schema):
                     "/stop"):
         assert removed not in paths, f"0.5's {removed} is gone in 0.7"
     assert "/admin/selection" not in paths, "0.7's selection is gone in 0.8"
+
+
+def test_no_answer_to_a_request_it_cannot_read_names_a_file_of_the_server(schema):
+    client, container, spec = schema
+    head = {"Authorization": f"Bearer {container.tokens.issue('bad-asker', admin=True)}"}
+    a_path = re.compile(r'File "|/src/|/site-packages/|\.py\b|[A-Z]:\\\\|'
+                        + re.escape(str(Path.home())))
+    told, refused = [], 0
+    for path, method in _routes(spec):
+        if path == "/admin/stop":
+            continue
+        named = [p["name"] for p in spec["paths"][path][method.lower()].get("parameters", [])
+                 if p["in"] == "query"]
+        for asked in ({"params": dict.fromkeys(named, "é??")}, {"content": b"{"},
+                      {"content": b"[1]"}, {}):
+            if "content" in asked:
+                asked = {**asked, "headers": {**head, "Content-Type": "application/json"}}
+            answer = client.request(method, re.sub(r"\{\w+\}", "x", path),
+                                    **{"headers": head, **asked})
+            refused += answer.status_code == 400
+            if a_path.search(answer.text):
+                told.append(f"{method} {path}: {answer.text[:300]}")
+    assert told == [] and refused > 30
 
 
 class TestEveryRouteButTheOpenOnesNeedsAToken:

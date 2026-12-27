@@ -26,6 +26,10 @@
 - **Piper's Vietnamese voice can be fetched again** (`piper-vi_VN-vais1000-medium`). Its address meant the
   newest state of the voices' repository, where the file was replaced in December: from then on every
   release refused it for its checksum. It names a version now, with the bytes it always had.
+- **No answer names a file of the server.** A request that could not be read (no JSON, a field missing)
+  was answered with the path of a source file; it says now what is wrong and where: `the request cannot
+  be read: body.model: Field required`. What an engine of ours says of a failure names a file without its
+  folders; the model's log has all of it, with the trace, which was not kept before.
 - **An engine starts without waiting for the DNS.** Each of ours asked for this machine's name when it
   opened its port, which nothing used; on a network with a slow DNS a model took seconds longer to load.
 - **A second machine's engines run this version's code after an upgrade**, as the server's own do: its

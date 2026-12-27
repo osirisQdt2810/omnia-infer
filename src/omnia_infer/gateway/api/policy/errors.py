@@ -6,7 +6,7 @@ Holds: ``ErrorResponse``, ``ErrorHandlers``.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Mapping, Optional
 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -38,4 +38,14 @@ class ErrorHandlers:
 
     @staticmethod
     async def validation_error(_request, exc: RequestValidationError) -> ErrorResponse:
-        return ErrorResponse(STATUS_OF[ErrorCode.BAD_REQUEST], str(exc), ErrorCode.BAD_REQUEST)
+        """Each thing that could not be read, by its place in the request. Never ``str(exc)``: it
+        names the route's own file on this server."""
+        wrong = "; ".join(map(ErrorHandlers._wrong, exc.errors()))
+        return ErrorResponse(STATUS_OF[ErrorCode.BAD_REQUEST],
+                             f"the request cannot be read: {wrong}", ErrorCode.BAD_REQUEST)
+
+    @staticmethod
+    def _wrong(error: Mapping[str, Any]) -> str:
+        why = (error.get("ctx") or {}).get("error")  # what is no JSON, and where it stops being it
+        return (f"{'.'.join(map(str, error['loc']))}: {error['msg']}"
+                f"{f' ({why})' if isinstance(why, str) else ''}")

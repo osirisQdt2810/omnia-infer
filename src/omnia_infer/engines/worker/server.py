@@ -1,7 +1,8 @@
 """The stdlib HTTP side every engine-side worker shares, and what its ``main()`` takes.
 
     WorkerArgs     the host/port/idle-exit flags every worker takes
-    RequestError   a request a worker refuses (bad input); answered 400 with the message
+    RequestError   a request a worker refuses (bad input); answered 400 with the message, a file
+                   in it by its name only: the folders are this machine's business
     WorkerApi      one kind's routes: what each asks of the worker, and its reply
     Activity       when the worker last finished a request (idle exit)
     WorkerServer   ``/health``, a :class:`WorkerApi`'s routes once the model has loaded, idle
@@ -25,8 +26,11 @@ import argparse
 import dataclasses
 import json
 import os
+import re
+import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
@@ -40,6 +44,11 @@ try:
 except ImportError:  # Windows: not installed there
     setproctitle = None
 
+#: The folders of an absolute path, up to its last name: in quotes a name may have spaces. A web
+#: address has none of this machine's, and a route of ours is no path.
+_FOLDERS = re.compile(
+    r"""(?<=['"])(?!/v1/)(?:[A-Za-z]:)?[\\/]+(?:[^\\/'"\n]+[\\/]+)+"""
+    r"""|(?<![\w/\\.~])(?<!http:)(?<!https:)(?!/v1/)(?:[A-Za-z]:)?[\\/]+(?:[^\\/\s'"]+[\\/]+)+""")
 #: The process that launched this one, read before a model is loaded (:func:`exit_with_parent`).
 _PARENT = os.getppid()
 
@@ -123,7 +132,7 @@ def as_json(payload: Any, status: int = 200) -> Reply:
 
 
 def _refusal(status: int, message: str) -> Reply:
-    return as_json({"error": {"message": message}}, status)
+    return as_json({"error": {"message": _FOLDERS.sub("", message)}}, status)
 
 
 class Activity:
@@ -176,7 +185,9 @@ def _make_handler(api: WorkerApi, activity: Activity) -> type[BaseHTTPRequestHan
                 return api.handle(method, self.path.split("?", 1)[0], dict(self.headers), body)
             except RequestError as exc:
                 return _refusal(400, str(exc))
-            except Exception as exc:  # noqa: BLE001 - boundary: one clear message, no trace
+            except Exception as exc:  # noqa: BLE001 - boundary: one clear message, its trace logged
+                print(f"{method} {self.path} failed:", file=sys.stderr)
+                traceback.print_exc()
                 return _refusal(500, f"{type(exc).__name__}: {exc}")
 
         @staticmethod
