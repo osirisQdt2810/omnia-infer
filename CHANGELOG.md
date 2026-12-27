@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.7.2 (2026-12-27)
+
+A call the engine refuses is refused, for vectors and pictures too.
+
+### Fixed
+
+- **`POST /v1/embeddings` and `POST /v1/images/generations` pass on an engine's refusal**: its
+  status and its error, as every other route does. They answered `200` with an empty `data`, so an
+  input too long, or an engine out of memory, looked like a result with nothing in it.
+
+### Changed
+
+- **The release kits are 1.7.2's**, with the Go gateway worker rebuilt at 1.7.2.
+
+### Compatibility
+
+- Nothing changes for a call that succeeds; `docs/openapi.json` differs from 1.7.1's in its version
+  only. A client that took an empty `data` for a refusal now gets the 4xx or 5xx.
+
 ## 1.7.1 (2026-12-27)
 
 Soft words are kept, and a server recognises and ends its own models.
@@ -19,9 +38,8 @@ Soft words are kept, and a server recognises and ends its own models.
   any doubt it stays another's.
 - **`he'll`, `we'll`, `she'd`** are scored by the sounds of `he`, `we` and `she`, not of `hell`,
   `well` and `shed`.
-
 - **Piper speaks again.** The worker's front passed it a voice and a speed it did not take, so every
-  request failed; and a speed, once asked, stayed for the requests after it.
+  request failed.
 
 ### Changed
 

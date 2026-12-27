@@ -575,23 +575,23 @@ used_by = ["engine:llamacpp", "engine:faster_whisper"]
 # verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
 
 [[bundle]]
-id = "omnia-infer-1.7.1-linux-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.1/omnia-infer-1.7.1-linux-x86_64.zip"
-version = "1.7.1"
+id = "omnia-infer-1.7.2-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-linux-x86_64.zip"
+version = "1.7.2"
 platform = "linux-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.7.1-macos-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.1/omnia-infer-1.7.1-macos-arm64.zip"
-version = "1.7.1"
+id = "omnia-infer-1.7.2-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip"
+version = "1.7.2"
 platform = "macos-arm64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.7.1-windows-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.1/omnia-infer-1.7.1-windows-x86_64.zip"
-version = "1.7.1"
+id = "omnia-infer-1.7.2-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-windows-x86_64.zip"
+version = "1.7.2"
 platform = "windows-x86_64"
 used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 
@@ -604,36 +604,36 @@ used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 # A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
-id = "gateway-worker-1.7.1-darwin-arm64"
+id = "gateway-worker-1.7.2-darwin-arm64"
 size = 11141042
-sha256 = "62107bbc255877f0915d7d4bc0610e43300adfae726f5fc9931aa5d807694088"
+sha256 = "6d7d68f5f2fc4d6463c92ac01fc0061ddef9f23e805592f8ee3e8bfe8ea0a276"
 source = "native/go/gateway-worker"
-version = "1.7.1"
+version = "1.7.2"
 platforms = ["macos-arm64"]
-bundle = "omnia-infer-1.7.1-macos-arm64"
-path = "bin/gateway-worker-1.7.1-darwin-arm64"
+bundle = "omnia-infer-1.7.2-macos-arm64"
+path = "bin/gateway-worker-1.7.2-darwin-arm64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.7.1-linux-amd64"
+id = "gateway-worker-1.7.2-linux-amd64"
 size = 11642261
-sha256 = "0b8b5c62489b18efd659f9968c8184c58832a2c6d9f80272e67a7bd5fc28a2e8"
+sha256 = "55b7782308f441b488dace3547257c37eb7f9cda4735ec4da2f6691e90533820"
 source = "native/go/gateway-worker"
-version = "1.7.1"
+version = "1.7.2"
 platforms = ["linux-x86_64"]
-bundle = "omnia-infer-1.7.1-linux-x86_64"
-path = "bin/gateway-worker-1.7.1-linux-amd64"
+bundle = "omnia-infer-1.7.2-linux-x86_64"
+path = "bin/gateway-worker-1.7.2-linux-amd64"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.7.1-windows-amd64"
+id = "gateway-worker-1.7.2-windows-amd64"
 size = 11809280
-sha256 = "26dd590b3ea3bd0406f1708542429eb566a164d5eb86b6086f5e094db8cea62d"
+sha256 = "b3a330438a2448044e62e1507c47139703bf37f7dc87fd8748c3b14867b5cfae"
 source = "native/go/gateway-worker"
-version = "1.7.1"
+version = "1.7.2"
 platforms = ["windows-x86_64"]
-bundle = "omnia-infer-1.7.1-windows-x86_64"
-path = "bin/gateway-worker-1.7.1-windows-amd64.exe"
+bundle = "omnia-infer-1.7.2-windows-x86_64"
+path = "bin/gateway-worker-1.7.2-windows-amd64.exe"
 used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
 
 # ---- our own wheels: the op library and the engines' extensions (D41) ----
@@ -653,7 +653,7 @@ source = "extensions/kernels"
 size = 67107
 sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.7.1-macos-arm64"
+bundle = "omnia-infer-1.7.2-macos-arm64"
 path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 used_by = ["test:extensions/kernels", "ci:native"]
@@ -666,7 +666,7 @@ source = "extensions/mlx"
 size = 25233
 sha256 = "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d"
 install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.7.1-macos-arm64"
+bundle = "omnia-infer-1.7.2-macos-arm64"
 path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
 platforms = ["macos-arm64-metal"]
 tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
@@ -682,7 +682,7 @@ source = "extensions/vllm"
 size = 7929
 sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
 install_into = ["engine:vllm"]
-bundle = "omnia-infer-1.7.1-linux-x86_64"
+bundle = "omnia-infer-1.7.2-linux-x86_64"
 path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
 platforms = ["linux-x86_64-cuda"]
 enabled = false
