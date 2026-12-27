@@ -12,7 +12,8 @@ the broker releases everything it held, :attr:`GatewayChannel.on_forget` drops i
 holdings, and what it last showed of its counters is kept (``RetiredSums``), so a merged counter
 never goes down across a kill or a recycle (1.0).
 
-Holds: ``WorkerSession`` (one worker's stream) and ``GatewayChannel``.
+Holds: ``WorkerSession`` (one worker's stream), ``ScrapeMisses`` (where a missed scrape is
+counted) and ``GatewayChannel``.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ import contextlib
 import hmac
 import logging
 import time
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, Protocol
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.contracts.envelope import Envelope, EnvelopeError, FrameTooLarge
@@ -55,8 +56,7 @@ from omnia_infer.core.telemetry.merge import Label, MetricFamilies, RetiredSums
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.gateways.broker import AdmissionBroker
-    from omnia_infer.gateway.metrics import GatewayProcessMetrics
-    from omnia_infer.gateway.pipeline.inference import ModelResolver
+    from omnia_infer.core.contracts.gateway.directory import ModelDirectory
 
 _LOG = logging.getLogger(__name__)
 
@@ -101,6 +101,12 @@ class WorkerSession:
             self.writer.close()
 
 
+class ScrapeMisses(Protocol):
+    """Where a worker that did not answer a metrics scrape in time is counted."""
+
+    def missed(self, count: int) -> None: ...
+
+
 class GatewayChannel:
     """Hears every gateway worker of this supervisor."""
 
@@ -111,16 +117,16 @@ class GatewayChannel:
     #: How long a new stream may take to say hello.
     hello_seconds: ClassVar[float] = 10.0
 
-    def __init__(self, broker: "AdmissionBroker", resolver: "ModelResolver", secret: str, *,
+    def __init__(self, broker: "AdmissionBroker", directory: "ModelDirectory", secret: str, *,
                  version: str, welcome: Callable[[int], Welcome],
                  on_forget: Callable[[str], None] = lambda _worker: None,
-                 metrics: Optional["GatewayProcessMetrics"] = None,
+                 metrics: Optional[ScrapeMisses] = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         """``welcome(pid)``: what a worker of that pid is told (its socket shared with that
         pid, on Windows); ``on_forget(worker_id)``: called once a worker is gone (its quota
         holdings dropped)."""
         self._broker = broker
-        self._resolver = resolver
+        self._directory = directory
         self._secret = secret.encode()
         self._version = version
         self._welcome = welcome
@@ -333,14 +339,14 @@ class GatewayChannel:
         """The model and mode a request runs on, as the resolver answers it here."""
         try:
             mode = Mode(resolve.mode) if resolve.mode else None
-            ref = self._resolver.named(resolve.kind, resolve.model, mode)
+            ref = self._directory.resolve(resolve.kind, resolve.model, mode)
         except Exception as exc:  # every refusal travels: the worker answers it
             return Resolved(resolve.call, error=self.failure(exc))
         return Resolved(resolve.call, ref.id, ref.mode.value)
 
     async def _ensured(self, session: WorkerSession, ensure: Ensure) -> None:
         try:
-            await self._resolver.ensure(ModelRef(ensure.model, Mode(ensure.mode)))
+            self._directory.ensure(ModelRef(ensure.model, Mode(ensure.mode)))
         except Exception as exc:  # every refusal travels: the worker answers it
             session.send(Ensured(ensure.call, self.failure(exc)))
             return

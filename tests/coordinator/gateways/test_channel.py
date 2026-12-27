@@ -70,7 +70,7 @@ class FakeBroker:
 
 
 class FakeResolver:
-    def named(self, kind, model_id, mode):
+    def resolve(self, kind, model_id, mode=None):
         if model_id == "nope":
             raise UnknownModel(f"{model_id!r} is not a model this server has ever heard of",
                                model=model_id)
@@ -78,7 +78,7 @@ class FakeResolver:
             raise RuntimeError("a bug")
         return ModelRef(model_id, mode or Mode.GPU)
 
-    async def ensure(self, ref):
+    def ensure(self, ref):
         if ref.id == "filtered":
             raise ModelNotOffered("'filtered' is not offered on this server for gpu",
                                   model=ref.id, mode="gpu", filter="qwen*")

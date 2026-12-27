@@ -31,9 +31,9 @@ from omnia_infer.core.devices import DeviceError
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+    from omnia_infer.coordinator.metrics import CalibrationMetrics
     from omnia_infer.coordinator.models.installed import InstalledModels
     from omnia_infer.core.devices.machine import Environment
-    from omnia_infer.gateway.metrics import GatewayMetrics
     from omnia_infer.library.catalog.models import ModelSpec, ModelVariant
     from omnia_infer.library.catalog.offer import SpeedEstimator
     from omnia_infer.library.install.state import CalibrationBook
@@ -87,7 +87,7 @@ class CalibrateStep(JobStep):
 
     def __init__(self, engine: str, mode: str, env: "Environment",
                  installed: "InstalledModels", book: "CalibrationBook",
-                 estimator: "SpeedEstimator", *, metrics: Optional["GatewayMetrics"] = None,
+                 estimator: "SpeedEstimator", *, metrics: Optional["CalibrationMetrics"] = None,
                  model_id: str = "", refresh: bool = True) -> None:
         """``model_id``: the model to load ("" for the smallest installed); ``refresh`` False
         skips an engine, mode and device already measured (a fetch's)."""

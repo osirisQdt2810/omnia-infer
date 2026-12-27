@@ -116,9 +116,9 @@ class MultiProcessGateway(Gateway):
     def server(self) -> tuple[uvicorn.Server, list[socket.socket]]:
         """The supervisor's uvicorn and its two loopback sockets (admin, control): what
         :meth:`serve` runs, and a test runs in its own loop."""
+        from omnia_infer.bootstrap.app import ApiApp
         from omnia_infer.coordinator.agents.listener.app import AgentApp, ListenerSplit
         from omnia_infer.core.home import LoggingStore
-        from omnia_infer.gateway.api.app import ApiApp
 
         container, listener = self.container, self._listener
         assert listener is not None and container.gateway_channel is not None

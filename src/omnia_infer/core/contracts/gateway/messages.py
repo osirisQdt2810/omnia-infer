@@ -28,7 +28,6 @@ from typing import Any, ClassVar, Mapping, Optional
 from omnia_infer.core.contracts.gateway.fairness import Flow
 from omnia_infer.core.contracts.wire import ProtoJson, WireError, WireSchema
 from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
-from omnia_infer.router.request import RouteRequest
 
 #: The channel's protocol version, said in ``Hello``.
 GATEWAY_PROTOCOL = 1
@@ -75,22 +74,6 @@ class RouteDigest:
     blocks: tuple[str, ...] = ()
     block_tokens: int = 0
     prompt_tokens: int = 0
-
-    @classmethod
-    def of(cls, request: RouteRequest) -> RouteDigest:
-        return cls(tuple(f"{c:016x}" for c in request.chunks), request.session,
-                   tuple(f"{b:016x}" for b in request.blocks), request.block_tokens,
-                   request.prompt_tokens)
-
-    def request(self) -> RouteRequest:
-        """The ``RouteRequest`` it carries, exactly.
-
-        Raises:
-            ValueError: a hash that is not hex.
-        """
-        return RouteRequest(tuple(int(c, 16) for c in self.chunks), self.session,
-                            tuple(int(b, 16) for b in self.blocks), self.block_tokens,
-                            self.prompt_tokens)
 
 
 @dataclasses.dataclass(frozen=True)

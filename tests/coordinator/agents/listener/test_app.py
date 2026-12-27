@@ -9,12 +9,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from omnia_infer.bootstrap.app import ApiApp
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.coordinator.agents import AgentDirectory
 from omnia_infer.coordinator.agents.listener.app import AgentApp, ListenerSplit
 from omnia_infer.coordinator.agents.listener.control import AgentControl, RunSecret
 from omnia_infer.core.contracts.agent.protocol import AgentPaths
-from omnia_infer.gateway.api.app import ApiApp
 
 SECRET = "s3cret"
 

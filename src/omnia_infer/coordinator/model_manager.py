@@ -29,8 +29,6 @@ import dataclasses
 import logging
 from typing import TYPE_CHECKING, AsyncIterator, Callable, Iterator, Mapping, Optional
 
-from omnia_infer.agent.kv.relay import KvRelay
-from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.kv_feed import KvFeed
 from omnia_infer.coordinator.metrics import ServingMetrics
@@ -90,27 +88,18 @@ class ModelManager:
 
     def __init__(self, probes: Mapping[str, "DeviceProbe"], *, max_gpus: int = 1,
                 max_offload: float = 0.25, load_wait_seconds: float = 300.0,
-                exclusive: bool = False, user_exclusive: bool = True,
                 metrics: Optional[ServingMetrics] = None,
-                agent_factory: Optional[
-                    Callable[[Callable[[], Iterator["Worker"]]], NodeAgent]] = None) -> None:
-        """``exclusive`` waives the busy signals (a probe's own ``exclusive``);
-        ``user_exclusive`` is ``[devices] exclusive``: no new model on another user's GPU.
-        ``max_gpus``/``max_offload``: ``[devices]``, for every probe's :class:`Placement`;
+                agent_factory: Callable[[Callable[[], Iterator["Worker"]]], NodeAgent]) -> None:
+        """``max_gpus``/``max_offload``: ``[devices]``, for every probe's :class:`Placement`;
         ``load_wait_seconds``: ``[queue]``, how long a request waits for its model to load;
         ``metrics``: what every placement and pool records into, and renders
         :meth:`occupancy` (a registry nobody renders when None). ``agent_factory(workers)``:
-        the agent to coordinate, given what lists every registered pool's workers (None: this
-        machine, in process)."""
-        self.probes = dict(probes)
+        the agent to coordinate, given what lists every registered pool's workers."""
+        #: The caller's own mapping: the agent made for this machine reads the same one.
+        self.probes = probes
         self._entries: dict[ModelRef, _Entry] = {}
-        #: This machine as the one node agent: it holds ``probes`` by reference (one slice
-        #: each), sets their flags, and supervises every registered pool's workers; or the
-        #: agent ``agent_factory`` builds over those workers.
-        self.agent: NodeAgent = (
-            agent_factory(self._workers) if agent_factory is not None
-            else LocalAgent(self.probes, exclusive=exclusive, user_exclusive=user_exclusive,
-                            workers=self._workers))
+        #: This machine in this process, or the agents of every machine: ``bootstrap/`` decides.
+        self.agent: NodeAgent = agent_factory(self._workers)
         #: The route table (D20): every registered pool's row, built live; what each pool
         #: chooses over, and what ``Watch`` serves.
         self.routes = RoutePublisher(self._entries, loads=self.agent.last_loads)
@@ -143,10 +132,9 @@ class ModelManager:
     def start_kv(self) -> None:
         """Relay this machine's engines' KV events into the routers, in process: only for this
         machine's own agent (agent processes relay their own, over the control listener)."""
-        if self._kv_relay is None and isinstance(self.agent, LocalAgent):
-            relay = KvRelay(self.agent.kv_runs, self.kv_feed.publish,
-                            agent_id=self.agent.agent_id)
-            self._kv_relay = asyncio.ensure_future(relay.run())
+        relay = self.agent.kv_relay(self.kv_feed.publish) if self._kv_relay is None else None
+        if relay is not None:
+            self._kv_relay = asyncio.ensure_future(relay)
 
     async def stop_kv(self) -> None:
         if self._kv_relay is not None:
@@ -156,7 +144,7 @@ class ModelManager:
 
     def start_retiring(self) -> None:
         """Watch for draining agents (agent processes only; nothing in one process)."""
-        if self._retiring is None and not isinstance(self.agent, LocalAgent):
+        if self._retiring is None and self.agent.can_drain:
             self._retiring = asyncio.ensure_future(self._retire_watch())
 
     async def _retire_watch(self) -> None:
@@ -370,4 +358,3 @@ class ModelManager:
             self._retiring = None
         await self.stop_kv()
         await self.stop_all(reason)
-

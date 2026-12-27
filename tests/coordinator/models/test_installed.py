@@ -9,7 +9,6 @@ import asyncio
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.models.installed import InstalledModels
 from omnia_infer.coordinator.models.pool_factory import PendingRegistration
 from omnia_infer.coordinator.replicas.pool import WorkerPool
@@ -29,6 +28,7 @@ from omnia_infer.library.catalog.offer import (
     ModelFilter,
     ModelOffer,
 )
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu
 
 QWEN = "qwen3-1.7b-q4_k_m"
@@ -88,7 +88,7 @@ class Factory:
 def _installed(tmp_path, *, prepared=(("llamacpp", "cpu"), ("llamacpp", "gpu")),
                weights=(QWEN,), model_filter=None):
     backends = BackendResolver()
-    manager = ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu"),
+    manager = local_manager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu"),
                             "nvidia": fake_probe([gpu(0)])})
     factory = Factory(tmp_path)
     installed = InstalledModels(ModelCatalog(), ModelOffer(backends),

@@ -6,10 +6,9 @@
                     here per engine, mode and device (1.1, D40)
 """
 
-from omnia_infer.agent.host.holdings import Holdings
 from omnia_infer.library.install.state.calibration import Calibration, CalibrationBook
 from omnia_infer.library.install.state.engines import EngineInstallEntry, InstallRecord
 from omnia_infer.library.install.state.models import LibraryEntry, ModelLibrary
 
-__all__ = ["Calibration", "CalibrationBook", "EngineInstallEntry", "Holdings", "InstallRecord",
+__all__ = ["Calibration", "CalibrationBook", "EngineInstallEntry", "InstallRecord",
            "LibraryEntry", "ModelLibrary"]

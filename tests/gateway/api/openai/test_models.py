@@ -7,7 +7,6 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.models.installed import InstalledModels
 from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
 from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
@@ -16,6 +15,7 @@ from omnia_infer.gateway.api.openai.models import ModelsRouter
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.library.install.state.engines import InstallRecord
+from tests.fakes.managers import local_manager
 from tests.helpers import fake_probe, gpu
 
 QWEN = "qwen3-1.7b-q4_k_m"
@@ -49,7 +49,7 @@ def _client(tmp_path, config: str = "") -> TestClient:
     installed = InstalledModels(
         ModelCatalog(), ModelOffer(backends), AvailabilityResolver(backends),
         Weights(QWEN, WHISPER), home, PreparedOnTheCpu(),
-        ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu")}),
+        local_manager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu")}),
         WorkerPoolFactory(home, InstallRecord(tmp_path / "installed.json"), LINUX), LINUX)
     app = FastAPI()
     app.include_router(ModelsRouter(installed).router())

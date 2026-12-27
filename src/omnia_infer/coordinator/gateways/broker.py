@@ -28,11 +28,6 @@ from typing import TYPE_CHECKING, ClassVar, Optional, Union
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.replicas.pool import Unsent
-from omnia_infer.coordinator.replicas.request_queue import (
-    Displaced,
-    LoadTimeout,
-    QueueFull,
-)
 from omnia_infer.core.contracts.agent.launch import InsufficientMemory
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
@@ -41,9 +36,11 @@ from omnia_infer.core.contracts.gateway.messages import (
     RefusalReason,
     Refused,
 )
+from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.contracts.wire import UINT32_MAX
 from omnia_infer.core.devices import DevicesInUse
+from omnia_infer.router.request import RouteRequest
 from omnia_infer.router.saturation import Saturated
 
 if TYPE_CHECKING:
@@ -115,7 +112,7 @@ class AdmissionBroker:
         """Admit, answer, then hold the slot until the ticket is released (or the worker is
         forgotten); a replica lost before the send is admitted again, within the wait."""
         ref = ModelRef(admit.model, Mode(admit.mode))
-        request = admit.digest.request() if admit.digest is not None else None
+        request = RouteRequest.of_digest(admit.digest) if admit.digest is not None else None
         flow = admit.flow.flow() if admit.flow is not None else None
         loop = asyncio.get_running_loop()
         began = loop.time()
@@ -290,4 +287,3 @@ class AdmissionBroker:
         if isinstance(exc, KeyError):
             return RefusalReason.NOT_REGISTERED, 0, ""
         return RefusalReason.UNAVAILABLE, 0, ""
-

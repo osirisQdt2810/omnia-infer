@@ -9,10 +9,9 @@ import asyncio
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.placement.placement import EngineBusy
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.request_queue import LoadTimeout, QueueFull
+from omnia_infer.core.contracts.gateway.refusals import LoadTimeout, QueueFull
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.core.errors import BadRequest
@@ -27,6 +26,7 @@ from omnia_infer.core.telemetry import MetricRegistry, RequestContext
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, UpstreamCall
 from tests.coordinator.models.test_installed import QWEN, _installed
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 CHAT = "/v1/chat/completions"
@@ -138,7 +138,7 @@ class TestTheGpuRefusals:
         from omnia_infer.engines.text.vllm.engine import VllmEngine
 
         probe = fake_probe([gpu(0, used=24564 - 15500, total=24564)])
-        manager = ModelManager({"nvidia": probe}, exclusive=True)
+        manager = local_manager({"nvidia": probe}, exclusive=True)
         model = ServedModel(id="qwen", kind="text", mode="gpu", required_mib=15000,
                             options={"model": "/weights/qwen"})
         started = []
@@ -160,7 +160,7 @@ class TestTheGpuRefusals:
     async def test_a_model_whose_device_is_taken_is_engine_busy_not_a_500(self, tmp_path):
         """No GPU has the room and nothing of this server's own could make it: ``engine_busy``
         (503, Retry-After), never an uncaught ``EngineBusy``."""
-        manager = ModelManager({"nvidia": fake_probe([gpu(0, used=20000, busy=True)])})
+        manager = local_manager({"nvidia": fake_probe([gpu(0, used=20000, busy=True)])})
         service = _one_gpu_model(manager, WorkerPool(
             "qwen", 15000, tmp_path / "logs", launch_factory=lambda port, device, offload: None))
         with pytest.raises(EngineBusyFailure) as raised:
@@ -170,7 +170,7 @@ class TestTheGpuRefusals:
 
     async def test_every_gpu_in_use_by_another_user_is_gpu_unavailable(self, tmp_path):
         """``[devices] exclusive``: no fallback to a shared card, and nothing is started."""
-        manager = ModelManager({"nvidia": _foreign_probe()}, exclusive=True)
+        manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
         started = []
         service = _one_gpu_model(manager, WorkerPool(
             "qwen", 15000, tmp_path / "logs",
@@ -205,7 +205,7 @@ async def test_turned_off_a_shared_card_is_used_as_before(tmp_path):
     class Placed(Exception):
         """Raised by the launch, once the device is chosen: nothing is really started."""
 
-    manager = ModelManager({"nvidia": _foreign_probe()}, exclusive=True, user_exclusive=False)
+    manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True, user_exclusive=False)
     placed = []
 
     def launch_factory(port, device, offload):
@@ -240,7 +240,7 @@ async def test_a_running_model_keeps_answering_when_another_user_joins_its_card(
         async def send(self, method, path, body, headers):
             return "answered"
 
-    manager = ModelManager({"nvidia": _foreign_probe()}, exclusive=True)
+    manager = local_manager({"nvidia": _foreign_probe()}, exclusive=True)
     pool = WorkerPool("qwen", 15000, tmp_path / "logs",
                       launch_factory=lambda port, device, offload: None)
     pool._workers.append(RunningWorker())

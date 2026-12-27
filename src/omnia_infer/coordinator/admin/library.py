@@ -48,11 +48,11 @@ from omnia_infer.library.install.disk_space import DiskSpace
 if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.engines import EngineService
     from omnia_infer.coordinator.admin.jobs import Job, JobBoard
+    from omnia_infer.coordinator.metrics import CalibrationMetrics
     from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.models.installed import InstalledModels
     from omnia_infer.core.devices.machine import Environment
     from omnia_infer.core.home import HomeLayout
-    from omnia_infer.gateway.metrics import GatewayMetrics
     from omnia_infer.library.catalog import ModelCatalog
     from omnia_infer.library.catalog.offer import (
         AvailabilityResolver,
@@ -91,7 +91,7 @@ class SpeedCalibration:
 
     book: "CalibrationBook"
     estimator: "SpeedEstimator"
-    metrics: Optional["GatewayMetrics"] = None
+    metrics: Optional["CalibrationMetrics"] = None
 
 
 #: ``RemoveModelStep``'s own ``part`` values; anything else is a usage mistake, not "done".

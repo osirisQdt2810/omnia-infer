@@ -1,4 +1,5 @@
-"""``EngineKvEvents``: where a replica's engine publishes its KV events, in which format, and
+"""``KvRun``: one run of a replica that publishes KV events. ``EngineKvEvents``: where a
+replica's engine publishes them, in which format, and
 where it renders and tokenises a prompt (§6.5's ``kv_events`` capability, D25, D26). Plain
 data, so a launch that carries it can cross the agent protocol (D10), as ``EngineGauges``
 does.
@@ -45,3 +46,17 @@ class EngineKvEvents:
             return urllib.parse.urlsplit(self.endpoint).hostname or ""
         except ValueError:
             return ""
+
+
+@dataclasses.dataclass(frozen=True)
+class KvRun:
+    """One run of one replica whose engine publishes KV events."""
+
+    replica_id: str
+    generation: int
+    model: str
+    source: EngineKvEvents
+
+    @property
+    def key(self) -> str:
+        return f"{self.replica_id}/{self.generation}"

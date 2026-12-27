@@ -1,15 +1,15 @@
 """``/admin``, the server's own resources, one router per resource (§2.8).
 
-    machine.py           MachineRouter       GET /admin/machine
-    library.py           ModelLibraryRouter  GET /admin/models[/{id}], POST .../prepare,
-                                             POST .../fetch, DELETE /admin/models/{id}
-    engines.py           EnginesRouter       GET /admin/engines (read-only diagnostics)
-    jobs.py              JobsRouter          GET /admin/jobs, /admin/jobs/{id}, DELETE
-    settings.py          SettingsRouter      GET/PUT /admin/settings
-    control.py           ControlRouter       GET /admin/status, POST /admin/warm, /stop,
-                                             GET /admin/routes (admin)
-                         NodesRouter         GET /admin/nodes (admin: a cluster's other machines)
-    tenants.py           TenantsRouter       GET /admin/tenants[/{name}], PUT, DELETE (admin)
+    machine.py     MachineRouter       GET /admin/machine
+    library.py     ModelLibraryRouter  GET /admin/models[/{id}], POST .../prepare, POST .../fetch,
+                   DELETE /admin/models/{id}
+    engines.py     EnginesRouter       GET /admin/engines (read-only diagnostics)
+    jobs.py        JobsRouter          GET /admin/jobs, /admin/jobs/{id}, DELETE
+    settings.py    SettingsRouter      GET/PUT /admin/settings
+    control.py     ControlRouter       GET /admin/status, POST /admin/warm, /stop, GET /admin/routes
+                   (admin) NodesRouter         GET /admin/nodes (admin: a cluster's other machines)
+    tenants.py     TenantsRouter       GET /admin/tenants[/{name}], PUT, DELETE (admin)
+    permission.py  Refuses a key that may not change anything.
 """
 
 from omnia_infer.coordinator.admin.api.control import ControlRouter, NodesRouter

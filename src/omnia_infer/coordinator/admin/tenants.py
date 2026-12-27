@@ -1,12 +1,12 @@
 """``TenantService``: ``/admin/tenants`` (``cluster.admin``, not in the client): who shares the
 server, on what terms, what each has left now and what each used per UTC day; a tenant's own
 terms changed or dropped live (written to ``[tenants]``, then the ledger updated). With tenancy
-off every call answers ``not_configured``."""
+off every call answers ``not_configured``. ``InFlight``: what it asks the gateway's quota gate."""
 
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Mapping, Optional, Protocol
 
 from omnia_infer.core.errors import BadRequest, ConfigError, NotConfigured, NotFound
 
@@ -14,12 +14,18 @@ if TYPE_CHECKING:
     from omnia_infer.coordinator.quota.ledger import QuotaLedger
     from omnia_infer.core.home.tenants import TenantStore
     from omnia_infer.core.home.tokens import TokenStore
-    from omnia_infer.gateway.quota.gate import QuotaGate
+
+
+class InFlight(Protocol):
+    """The gateway's quota gate, as far as a tenant's page asks it."""
+
+    def in_flight(self) -> Mapping[str, int]:
+        """Each tenant's requests being served now."""
 
 
 class TenantService:
     def __init__(self, store: "TenantStore", tokens: "TokenStore",
-                 ledger: Optional["QuotaLedger"], gate: Optional["QuotaGate"]) -> None:
+                 ledger: Optional["QuotaLedger"], gate: Optional[InFlight]) -> None:
         """``ledger`` and ``gate``: tenancy's (None: tenancy is off)."""
         self.store = store
         self.tokens = tokens

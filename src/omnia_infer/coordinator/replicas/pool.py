@@ -49,9 +49,10 @@ import httpx
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.metrics import RefMeter
 from omnia_infer.coordinator.replicas.replica import Worker, WorkerRun
-from omnia_infer.coordinator.replicas.request_queue import LoadTimeout, RequestQueue, Slot
+from omnia_infer.coordinator.replicas.request_queue import RequestQueue, Slot
 from omnia_infer.core.contracts.agent.node import AgentLost, NotForwarded
 from omnia_infer.core.contracts.gateway.fairness import Flow
+from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
 from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,
@@ -597,4 +598,3 @@ class WorkerPool:
         if stopped:
             self.changed()
         return stopped
-

@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from omnia_infer.bootstrap.app import ApiApp
 from omnia_infer.bootstrap.container import Container
-from omnia_infer.gateway.api.app import ApiApp
 
 #: Reachable with no token at all (``AccessGuard.OPEN_PATHS``).
 _OPEN = frozenset({"/health", "/openapi.json", "/docs"})

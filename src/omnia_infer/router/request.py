@@ -15,6 +15,8 @@ import hashlib
 import json
 from typing import Any, ClassVar, Mapping
 
+from omnia_infer.core.contracts.gateway.messages import RouteDigest
+
 #: The header a client names its conversation with (case does not matter).
 SESSION_HEADER = "X-Session-Id"
 
@@ -51,6 +53,23 @@ class RouteRequest:
             return len(self.blocks)
         return max(len(self.blocks),
                    min(self.prompt_tokens // self.block_tokens, self.MAX_BLOCKS))
+
+    def digest(self) -> RouteDigest:
+        """What a gateway worker sends the coordinator of it (``omnia.gateway.v1``)."""
+        return RouteDigest(tuple(f"{c:016x}" for c in self.chunks), self.session,
+                           tuple(f"{b:016x}" for b in self.blocks), self.block_tokens,
+                           self.prompt_tokens)
+
+    @classmethod
+    def of_digest(cls, digest: RouteDigest) -> RouteRequest:
+        """The request ``digest`` was made of, exactly.
+
+        Raises:
+            ValueError: a hash that is not hex.
+        """
+        return cls(tuple(int(c, 16) for c in digest.chunks), digest.session,
+                   tuple(int(b, 16) for b in digest.blocks), digest.block_tokens,
+                   digest.prompt_tokens)
 
     @classmethod
     def of(cls, body: bytes, headers: Mapping[str, str]) -> RouteRequest:

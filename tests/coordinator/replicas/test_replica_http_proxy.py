@@ -32,6 +32,7 @@ from omnia_infer.gateway.api.openai.chat import ChatRouter
 from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, VoiceDirectory
 from omnia_infer.library.catalog import ModelCatalog
+from tests.fakes.managers import local_manager
 
 
 class _RecordingHandler(BaseHTTPRequestHandler):
@@ -101,7 +102,7 @@ def test_chat_completions_strips_hop_by_hop_headers_and_forwards_the_rewritten_b
     server = ThreadingHTTPServer(("127.0.0.1", 0), _RecordingHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        model_manager = ModelManager({"cpu": CpuProbe()})
+        model_manager = local_manager({"cpu": CpuProbe()})
         ref = _register_a_real_worker(model_manager, "echo-model", "text",
                                       server.server_address[1], tmp_path)
         app = _app(model_manager, ref)
@@ -139,7 +140,7 @@ def test_audio_transcriptions_forwards_a_multipart_body_intact(tmp_path):
     server = ThreadingHTTPServer(("127.0.0.1", 0), _RecordingHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        model_manager = ModelManager({"cpu": CpuProbe()})
+        model_manager = local_manager({"cpu": CpuProbe()})
         ref = _register_a_real_worker(model_manager, "echo-model", "stt",
                                       server.server_address[1], tmp_path)
         app = _app(model_manager, ref)
@@ -174,7 +175,7 @@ def test_a_streamed_chat_carries_its_request_id_to_the_engine_and_into_the_metri
 
     registry = MetricRegistry()
     with FakeStreamingEngine(tokens=4) as engine:
-        model_manager = ModelManager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
+        model_manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
         port = int(engine.url.rsplit(":", 1)[1])
         ref = _register_a_real_worker(model_manager, "echo-model", "text", port, tmp_path)
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "test")

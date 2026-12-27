@@ -9,10 +9,10 @@ import asyncio
 import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.request_queue import LoadTimeout
 from omnia_infer.core.contracts.agent.launch import WorkerLaunch
+from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 SIZES = {"a": 12000, "b": 12000, "z": 8000}
@@ -28,7 +28,7 @@ class Gpu:
     def __init__(self, tmp_path, sizes, load_wait_seconds=5.0):
         probe = fake_probe([])
         probe.list_devices = lambda: [gpu(0, used=self._used(), total=24000)]
-        self.manager = ModelManager({"nvidia": probe}, max_gpus=1,
+        self.manager = local_manager({"nvidia": probe}, max_gpus=1,
                                     load_wait_seconds=load_wait_seconds, exclusive=True)
         self.pools = {}
         for model_id, mib in sizes.items():
@@ -127,7 +127,7 @@ async def test_with_two_gpus_allowed_the_third_model_takes_the_second_at_once(tm
                                                                               monkeypatch):
     fakes = FakeWorkers(monkeypatch)
     probe = fake_probe([gpu(0), gpu(1)])
-    manager = ModelManager({"nvidia": probe}, max_gpus=2, exclusive=True)
+    manager = local_manager({"nvidia": probe}, max_gpus=2, exclusive=True)
     for model_id in ("a", "z"):
         pool = WorkerPool(model_id, 20000, tmp_path,
                           launch_factory=lambda port, device, offload: None)
@@ -149,7 +149,7 @@ class TrueCard:
         self.fakes = fakes
         probe = fake_probe([])
         probe.list_devices = lambda: [gpu(0, used=self._used(), total=24000)]
-        self.manager = ModelManager({"nvidia": probe}, max_gpus=1, load_wait_seconds=5.0,
+        self.manager = local_manager({"nvidia": probe}, max_gpus=1, load_wait_seconds=5.0,
                                     exclusive=True)
         self.pools = {
             "vllm": WorkerPool("vllm", 10000, tmp_path, launch_factory=lambda port, device,
@@ -227,7 +227,7 @@ class TwoCards:
         probe = fake_probe([])
         probe.list_devices = lambda: [gpu(i, used=self._used(f"nvidia:{i}"), total=24000)
                                       for i in (0, 1)]
-        self.manager = ModelManager({"nvidia": probe}, max_gpus=max_gpus, load_wait_seconds=5.0,
+        self.manager = local_manager({"nvidia": probe}, max_gpus=max_gpus, load_wait_seconds=5.0,
                                     exclusive=True)
         self.pool = WorkerPool("m", 10000, tmp_path, max_concurrency=1, max_replicas=2,
                                launch_factory=lambda port, device, offload: None)

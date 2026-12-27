@@ -16,12 +16,12 @@ import collections
 import json
 import random
 
-from omnia_infer.agent.kv.relay import KvRun, KvStream
+from omnia_infer.agent.kv.relay import KvStream
 from omnia_infer.bootstrap.commands.node.fake_cache import FakePrefixCache
 from omnia_infer.bootstrap.commands.node.fake_engine import FakeEngineServer
 from omnia_infer.coordinator.kv_feed import KvFeed
 from omnia_infer.core.contracts.kv.keys import BlockKeys
-from omnia_infer.core.contracts.kv.source import EngineKvEvents
+from omnia_infer.core.contracts.kv.source import EngineKvEvents, KvRun
 from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,

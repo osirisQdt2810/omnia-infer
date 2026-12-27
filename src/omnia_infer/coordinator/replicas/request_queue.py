@@ -16,7 +16,7 @@ first come, and a request arriving at a full room may take the place of one a
 when a stream may start on the engine. Without ``fair`` the room is exactly the FIFO it always
 was.
 
-Holds: ``QueueFull``, ``Displaced``, ``LoadTimeout``, ``Slot``, ``RequestQueue``.
+Holds: ``Slot``, ``RequestQueue``.
 """
 
 from __future__ import annotations
@@ -33,22 +33,10 @@ from omnia_infer.core.contracts.gateway.fairness import (
     Place,
     Ticket,
 )
+from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
 
 #: A request that names no tenant in a fair room.
 _ANONYMOUS = Flow("")
-
-
-class QueueFull(RuntimeError):
-    """The waiting room is full, or the wait timed out. Try again shortly."""
-
-
-class Displaced(QueueFull):
-    """Its place went to a tenant under its fair share, or of a higher priority."""
-
-
-class LoadTimeout(RuntimeError):
-    """The model did not finish loading (or find room to load) within the wait allowed; it may
-    still be loading. Try again shortly."""
 
 
 class Slot:

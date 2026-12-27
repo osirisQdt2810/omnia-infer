@@ -9,10 +9,10 @@ import pytest
 
 from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.request_queue import LoadTimeout
 from omnia_infer.core.contracts.agent.messages import ReplicaState
+from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 
@@ -46,7 +46,7 @@ class Card:
         self.reads = 0
         self.probe = fake_probe([])
         self.probe.list_devices = self._read
-        self.manager = ModelManager({"nvidia": self.probe}, max_gpus=1,
+        self.manager = local_manager({"nvidia": self.probe}, max_gpus=1,
                                     load_wait_seconds=load_wait_seconds, exclusive=True)
         self.pools = {}
         for model_id, mib in sizes.items():
@@ -74,7 +74,7 @@ class Card:
 
 def test_the_manager_builds_the_local_agent_over_its_own_probes():
     probe = fake_probe([gpu(0)])
-    manager = ModelManager({"nvidia": probe}, exclusive=True, user_exclusive=False)
+    manager = local_manager({"nvidia": probe}, exclusive=True, user_exclusive=False)
     assert manager.agent.agent_id == "local" and manager.agent.slices() == ("nvidia",)
     assert (probe.exclusive, probe.user_exclusive) == (True, False)
     manager.probes["busy"] = fake_probe([gpu(1)])

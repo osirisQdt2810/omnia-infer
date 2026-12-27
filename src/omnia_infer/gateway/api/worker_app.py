@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from fastapi import FastAPI
 
 from omnia_infer.client.schemas.values import Health
-from omnia_infer.gateway.api.app import ApiApp
+from omnia_infer.gateway.api.app import add_inference_routes
 from omnia_infer.gateway.api.policy import AccessGuard, SocketGuard
 from omnia_infer.gateway.api.policy.errors import ErrorHandlers
 from omnia_infer.gateway.api.telemetry import RouteLabel, TelemetryMiddleware
@@ -55,7 +55,7 @@ class GatewayWorkerApp:
         access = AccessGuard(self.tokens, self.lockout, tenancy=self.tenancy)
         app.middleware("http")(access)
         app.add_middleware(SocketGuard, guard=access)
-        ApiApp.inference_routes(app, self.inference, None)
+        add_inference_routes(app, self.inference, None)
         app.add_api_route("/health", self.health, methods=["GET"], response_model=Health)
         app.add_middleware(TelemetryMiddleware, metrics=self.metrics, routes=RouteLabel(app),
                            tenants=self.tenant_metrics)

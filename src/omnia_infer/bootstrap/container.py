@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Mapping, Optional
 
 import omnia_infer
+from omnia_infer.agent.local.in_process import LocalAgent
 from omnia_infer.coordinator.admin import (
     ControlService,
     EngineService,
@@ -49,6 +50,7 @@ from omnia_infer.coordinator.admin.library import (
 )
 from omnia_infer.coordinator.admin.tenants import TenantService
 from omnia_infer.coordinator.metrics import (
+    CalibrationMetrics,
     QuotaLeaseMetrics,
     RouteTableMetrics,
     ServingMetrics,
@@ -147,6 +149,7 @@ class Container:
         self.metrics = MetricRegistry()
         self.serving_metrics = ServingMetrics(self.metrics)
         self.gateway_metrics = GatewayMetrics(self.metrics, self.version)
+        self.calibration_metrics = CalibrationMetrics(self.metrics)
         self._tenancy()
 
         from omnia_infer.core.devices import (
@@ -205,13 +208,14 @@ class Container:
         self.agent_fleet = self.agent_control = self.node_listener = self.node_routes = None
         self.node_control = None
         self.node_tokens: Optional[TokenStore] = None
-        agent_factory = (self._agent_side(probes, gpu_probe_name)
-                         if agents != "local" else None)
+        agent_factory = (
+            self._agent_side(probes, gpu_probe_name) if agents != "local" else
+            lambda workers: LocalAgent(probes, exclusive=not shared_gpus,
+                                       user_exclusive=user_exclusive, workers=workers))
         self.model_manager = ModelManager(
             probes, max_gpus=self.devices_store.max_gpus(),
             max_offload=self.devices_store.max_offload(),
             load_wait_seconds=QueueStore(self.home.config_file).load_wait_seconds(),
-            exclusive=not shared_gpus, user_exclusive=user_exclusive,
             metrics=self.serving_metrics, agent_factory=agent_factory)
         if self.agent_directory is not None:
             self.agent_directory.on_lost(lambda _agent_id: self.model_manager.revive())
@@ -247,7 +251,7 @@ class Container:
             catalog_lookup, engine_installation, self.model_library, self.home, self.job_board,
             self.engine_service, self.model_manager, self.installed_models,
             calibration=SpeedCalibration(self.calibration_book, self.speed_estimator,
-                                         self.gateway_metrics))
+                                         self.calibration_metrics))
         self.settings_service = SettingsService(self.home.settings_file)
         self.control_service = ControlService(self.model_manager, self.installed_models,
                                               self.job_board, self.version,
@@ -297,7 +301,7 @@ class Container:
         self.process_metrics = GatewayProcessMetrics(self.metrics, "supervisor",
                                                      supervisor=True)
         self.gateway_channel = GatewayChannel(
-            AdmissionBroker(self.model_manager), self.model_resolver, self.run_secret,
+            AdmissionBroker(self.model_manager), self.installed_models, self.run_secret,
             version=self.version, welcome=self._welcome, on_forget=self._forget_gateway,
             metrics=self.process_metrics)
 
@@ -430,7 +434,7 @@ class Container:
         """Whether this host itself can run ``model`` on ``engine`` in ``mode``: its engine
         prepared (or an operator's binary) and its weights here. A hand ``[[models]]`` entry
         (registered as one, even under a catalog id) is this host's own."""
-        from omnia_infer.library.install.state import Holdings
+        from omnia_infer.agent.host.holdings import Holdings
 
         if self.installed_models.is_hand(model) \
                 or model not in {spec.id for spec in self.catalog.models()}:

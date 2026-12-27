@@ -9,13 +9,9 @@ import asyncio
 
 import pytest
 
-from omnia_infer.coordinator.replicas.request_queue import (
-    Displaced,
-    LoadTimeout,
-    QueueFull,
-    RequestQueue,
-)
+from omnia_infer.coordinator.replicas.request_queue import RequestQueue
 from omnia_infer.core.contracts.gateway.fairness import Flow
+from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
 
 A, B, C = Flow("a"), Flow("b"), Flow("c")
 

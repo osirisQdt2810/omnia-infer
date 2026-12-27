@@ -27,7 +27,8 @@ bound again on the same address, N new workers started on it; and a recycle is s
 is forgotten once its channel stream has nothing more to give (it said ``Bye``, or the stream
 closed), so the final metrics it sends as it ends are kept, not lost to the process's reaping.
 
-Holds: ``GatewayWorkerSpec`` (one worker to run) and ``GatewayWorkers``.
+Holds: ``GatewayWorkerSpec`` (one worker to run), ``WorkerLine`` (what it asks of the
+coordinator's channel) and ``GatewayWorkers``.
 """
 
 from __future__ import annotations
@@ -40,20 +41,30 @@ import os
 import subprocess
 import sys
 import time
-from typing import IO, TYPE_CHECKING, Callable, ClassVar, Optional
+from typing import IO, TYPE_CHECKING, Callable, ClassVar, Collection, Mapping, Optional, Protocol
 
-from omnia_infer.bootstrap.commands.node.gateway import SECRET_ENV
 from omnia_infer.core.home.tables import LOG_FORMAT_ENV
 from omnia_infer.core.process.tree import ProcessTree
+from omnia_infer.gateway.workers.worker import SECRET_ENV
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.coordinator.gateways.channel import GatewayChannel
     from omnia_infer.gateway.metrics import GatewayProcessMetrics
     from omnia_infer.gateway.workers.handoff import SharedListener
 
 _LOG = logging.getLogger(__name__)
+
+
+class WorkerLine(Protocol):
+    """The coordinator's channel to the workers, as far as whoever keeps them running asks it."""
+
+    def ready(self) -> Collection[str]: ...
+    def connected(self) -> Mapping[str, float]: ...
+    def settled(self, worker_id: str) -> bool: ...
+    def drain(self, worker_id: str) -> None: ...
+    def drain_all(self) -> None: ...
+    def forget(self, worker_id: str) -> None: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -112,7 +123,7 @@ class GatewayWorkers:
     rebind_seconds: ClassVar[float] = 30.0
 
     def __init__(self, count: int, command_line: Callable[[GatewayWorkerSpec], list[str]],
-                 channel: "GatewayChannel", listener: "SharedListener", *, secret: str,
+                 channel: "WorkerLine", listener: "SharedListener", *, secret: str,
                  log_format: str, logs_dir: Optional["Path"] = None,
                  metrics: Optional["GatewayProcessMetrics"] = None,
                  process_tree: Optional[type[ProcessTree]] = None,

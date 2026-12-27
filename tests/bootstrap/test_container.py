@@ -7,10 +7,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from omnia_infer.bootstrap.app import ApiApp
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import HomeLayout
-from omnia_infer.gateway.api.app import ApiApp
 
 
 def _app(tmp_path):

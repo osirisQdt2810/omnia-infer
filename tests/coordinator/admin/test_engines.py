@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.admin.engines import EngineService
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.library.install.engine import EngineUninstaller
 from omnia_infer.library.install.state.engines import InstallRecord
+from tests.fakes.managers import local_manager
 
 
 def _service(tmp_path, model_manager, modes=("cpu",)):
@@ -29,7 +29,7 @@ def _pool() -> WorkerPool:
 
 
 def test_remove_env_never_deletes_an_env_a_live_hand_config_pool_still_uses(tmp_path):
-    model_manager = ModelManager({})
+    model_manager = local_manager({})
     model_manager.register(ModelRef("hand-model", Mode.CPU), "text", _pool(), "cpu", "piper")
     service, install_record, engines_root = _service(tmp_path, model_manager)
 
@@ -40,7 +40,7 @@ def test_remove_env_never_deletes_an_env_a_live_hand_config_pool_still_uses(tmp_
 
 
 def test_remove_env_deletes_the_env_once_no_mode_and_no_live_pool_needs_it(tmp_path):
-    service, install_record, engines_root = _service(tmp_path, ModelManager({}))
+    service, install_record, engines_root = _service(tmp_path, local_manager({}))
 
     assert service.remove_env("piper", "cpu") is True
 
@@ -49,7 +49,7 @@ def test_remove_env_deletes_the_env_once_no_mode_and_no_live_pool_needs_it(tmp_p
 
 
 def test_remove_env_keeps_the_folder_another_mode_still_uses(tmp_path):
-    service, install_record, engines_root = _service(tmp_path, ModelManager({}),
+    service, install_record, engines_root = _service(tmp_path, local_manager({}),
                                                      modes=("cpu", "gpu"))
 
     assert service.remove_env("piper", "gpu") is False

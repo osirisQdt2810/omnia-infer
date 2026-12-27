@@ -314,11 +314,12 @@ class AgentProcess:
             OrphanLedger,
             ReplicaProxy,
         )
+        from omnia_infer.agent.host.holdings import Holdings
         from omnia_infer.bootstrap.listener import SideListener
         from omnia_infer.core.devices import MachineProbe
         from omnia_infer.core.devices.machine import Environment
         from omnia_infer.core.process.tree import ProcessTree
-        from omnia_infer.library.install.state import Holdings, InstallRecord, ModelLibrary
+        from omnia_infer.library.install.state import InstallRecord, ModelLibrary
 
         ledger = OrphanLedger(home.agent_ledger_file(self.agent_id), self.agent_id,
                               ProcessTree.for_platform())

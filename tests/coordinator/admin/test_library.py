@@ -41,6 +41,7 @@ from omnia_infer.library.install.model import ModelInstaller
 from omnia_infer.library.install.state import CalibrationBook
 from omnia_infer.library.install.state.engines import InstallRecord
 from omnia_infer.library.install.state.models import ModelLibrary
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 
@@ -70,14 +71,13 @@ def _service(tmp_path, engine_installer, model_installer=None, catalog=None, mod
     install_record = InstallRecord(tmp_path / "installed.json")
     model_library = ModelLibrary(tmp_path / "library.json")
     from omnia_infer.coordinator.admin.engines import EngineService
-    from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.models.installed import InstalledModels
     from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.library.install import EngineUninstaller
 
     home = HomeLayout(tmp_path, models_root)
-    model_manager = ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu")})
+    model_manager = local_manager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu")})
     engine_service = EngineService(install_record, EngineUninstaller(), home.engines_dir,
                                    model_manager)
     job_board = JobBoard()

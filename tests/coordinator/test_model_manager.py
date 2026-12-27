@@ -10,6 +10,7 @@ from omnia_infer.coordinator.metrics import ServingMetrics
 from omnia_infer.coordinator.model_manager import ModelManager, Occupancy
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.telemetry import MetricRegistry
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 CPU = ModelRef("qwen", Mode.CPU)
@@ -22,12 +23,12 @@ def _pool(model_id: str, required_mib: int = 0, logs=None) -> WorkerPool:
 
 
 def _manager() -> ModelManager:
-    return ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu"),
+    return local_manager({"cpu": fake_probe([gpu(0, backend="cpu")], backend="cpu"),
                          "nvidia": fake_probe([gpu(0)])})
 
 
 def test_engines_in_use_lists_every_registered_pool_own_engine():
-    manager = ModelManager({})
+    manager = local_manager({})
     manager.register(ModelRef("a", Mode.CPU), "text", _pool("a"), "cpu", "llamacpp")
     manager.register(ModelRef("b", Mode.CPU), "stt", _pool("b"), "cpu", "faster_whisper")
     assert manager.engines_in_use() == frozenset({"llamacpp", "faster_whisper"})
@@ -102,7 +103,7 @@ async def test_its_placements_and_pools_record_into_its_metrics(monkeypatch, tmp
     FakeWorkers(monkeypatch)
     registry = MetricRegistry()
     metrics = ServingMetrics(registry)
-    manager = ModelManager({"nvidia": fake_probe([gpu(0)])}, metrics=metrics)
+    manager = local_manager({"nvidia": fake_probe([gpu(0)])}, metrics=metrics)
     pool = _pool("qwen", 2000, tmp_path)
     manager.register(GPU, "text", pool, "nvidia", "llamacpp")
     assert (pool.meter.model, pool.meter.mode) == ("qwen", "gpu")
@@ -136,7 +137,6 @@ async def test_spare_is_handed_only_to_a_gpu_pool_allowed_more_than_one_replica(
         manager.register(ModelRef(model_id, ref.mode), "text", pool, probe, "vllm")
         await manager.forward(ModelRef(model_id, ref.mode), "POST", "/x", b"{}", {})
     assert handed["cpu2"] is None and handed["gpu1"] is None and callable(handed["gpu2"])
-
 
 
 async def test_status_rows_list_each_replica(monkeypatch, tmp_path):

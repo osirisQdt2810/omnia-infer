@@ -16,11 +16,11 @@ from omnia_infer.bootstrap.commands.node.fake_engine import FakeEngineServer
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
 from omnia_infer.coordinator.admin.jobs.calibrate import CalibrateStep, StreamTiming
+from omnia_infer.coordinator.metrics import CalibrationMetrics
 from omnia_infer.coordinator.models.installed import ModeInstall
 from omnia_infer.core.devices import Device, DeviceError
 from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.gateway.metrics import GatewayMetrics
 from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.offer import SpeedEstimator
 from omnia_infer.library.install.state import CalibrationBook
@@ -153,14 +153,14 @@ async def engine():
 
 
 def _step(installed, tmp_path, *, mode="gpu", **kwargs):
-    metrics = GatewayMetrics(MetricRegistry(), "test")
+    metrics = CalibrationMetrics(MetricRegistry())
     step = CalibrateStep("llamacpp", mode, ENV, installed,
                          CalibrationBook(tmp_path / "calibration.json"), SpeedEstimator(),
                          metrics=metrics, **kwargs)
     return step, metrics
 
 
-def _counted(metrics: GatewayMetrics) -> str:
+def _counted(metrics: CalibrationMetrics) -> str:
     return "\n".join(line for line in metrics.registry.render().splitlines()
                      if line.startswith("omnia_infer_calibrations_total{"))
 

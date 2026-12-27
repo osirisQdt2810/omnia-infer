@@ -19,10 +19,20 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
-from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, MutableMapping, Optional
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    ClassVar,
+    Coroutine,
+    Iterable,
+    MutableMapping,
+    Optional,
+)
 
 import httpx
 
+from omnia_infer.agent.kv.relay import KvRelay
 from omnia_infer.core.contracts.agent.gauges import EngineLoad
 from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
@@ -45,6 +55,9 @@ _UNPUBLISHED = frozenset({404, 501})
 
 class LocalAgent(SupervisingAgent):
     """The whole machine, in this process."""
+
+    #: It ends with the coordinator: they are one process.
+    can_drain: ClassVar[bool] = False
 
     #: How long one engine's gauges may take to answer before its load counts as unknown.
     scrape_timeout_seconds: ClassVar[float] = 2.0
@@ -89,6 +102,9 @@ class LocalAgent(SupervisingAgent):
         return dataclasses.replace(device, own_apps=device.own_apps + ours,
                                    foreign_apps=device.foreign_apps - ours)
 
+    def kv_relay(self, publish: Callable[..., Any]) -> Coroutine[Any, Any, None]:
+        return KvRelay(self.kv_runs, publish, agent_id=self.agent_id).run()
+
     def _host_for(self, order: LoadOrder) -> None:
         """Every replica of this machine starts itself, in this process."""
         return None
@@ -126,4 +142,3 @@ class LocalAgent(SupervisingAgent):
         if response.status_code != 200:
             return EngineLoad()
         return gauges.read(response.content)
-

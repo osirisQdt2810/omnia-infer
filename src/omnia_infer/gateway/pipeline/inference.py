@@ -26,13 +26,9 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional, Protocol
 
 from omnia_infer.client.schemas.openai.speech import VoiceInfo, VoiceList
 from omnia_infer.client.schemas.values import MODE_HEADER, Mode, ModelRef
-from omnia_infer.coordinator.replicas.request_queue import (
-    Displaced,
-    LoadTimeout,
-    QueueFull,
-)
 from omnia_infer.core.contracts.agent.launch import InsufficientMemory
 from omnia_infer.core.contracts.gateway.fairness import Flow
+from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
 from omnia_infer.core.contracts.quota.source import ModelNotAllowed, OverQuota
 from omnia_infer.core.contracts.routing.source import EnsureRefused
 from omnia_infer.core.devices import DevicesInUse
@@ -52,8 +48,8 @@ from omnia_infer.gateway.quota.usage import Usage, UsageTap
 from omnia_infer.router.saturation import Saturated
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.metrics import RefMeter
-    from omnia_infer.coordinator.models.installed import InstalledModels
+    from omnia_infer.core.contracts.gateway.directory import ModelDirectory
+    from omnia_infer.core.contracts.gateway.metering import RequestMeter
     from omnia_infer.core.errors import InferFailure
     from omnia_infer.gateway.metrics import GatewayMetrics
     from omnia_infer.gateway.quota.gate import QuotaGate
@@ -104,7 +100,7 @@ class ModelResolver:
     the ``X-Omnia-Mode`` header, which never reaches an engine. Its coroutines never await:
     resolving stays one synchronous step of the request, as before they were coroutines."""
 
-    def __init__(self, installed_models: "InstalledModels") -> None:
+    def __init__(self, installed_models: "ModelDirectory") -> None:
         self.installed_models = installed_models
 
     async def resolve(self, kind: str, call: UpstreamCall) -> ModelRef:
@@ -113,7 +109,7 @@ class ModelResolver:
         Raises:
             BadRequest: the mode header is neither ``cpu`` nor ``gpu``.
             ~omnia_infer.core.errors.InferFailure: whatever
-                :meth:`InstalledModels.resolve` refuses it with.
+                :meth:`ModelDirectory.resolve` refuses it with.
         """
         headers = {k.lower(): v for k, v in call.headers.items()}
         model_id = self.requested_model(call.body, headers.get("content-type", ""))
@@ -124,12 +120,12 @@ class ModelResolver:
 
         Raises:
             ~omnia_infer.core.errors.InferFailure: whatever
-                :meth:`InstalledModels.resolve` refuses it with.
+                :meth:`ModelDirectory.resolve` refuses it with.
         """
         return self.installed_models.resolve(kind, model_id, mode)
 
     async def ensure(self, ref: ModelRef) -> None:
-        """``ref``'s pool registered (:meth:`InstalledModels.ensure`)."""
+        """``ref``'s pool registered (:meth:`ModelDirectory.ensure`)."""
         self.installed_models.ensure(ref)
 
     @staticmethod
@@ -165,7 +161,7 @@ class ModelResolver:
 
 
 class VoiceDirectory:
-    def __init__(self, catalog: "ModelCatalog", installed_models: "InstalledModels") -> None:
+    def __init__(self, catalog: "ModelCatalog", installed_models: "ModelDirectory") -> None:
         self.catalog = catalog
         self.installed_models = installed_models
 
@@ -199,7 +195,7 @@ class ReplicaHandle(Protocol):
     """The replica a reply came from: what its cached tokens are recorded into, and how it is
     told a streamed reply has ended."""
 
-    meter: "RefMeter"
+    meter: "RequestMeter"
 
     def finish_stream(self) -> None:
         """A streamed reply from it has ended."""

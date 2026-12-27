@@ -10,7 +10,7 @@ import random
 import pytest
 
 from omnia_infer.agent.kv.batches import ClearedBlocks, RemovedBlocks, StoredBlocks
-from omnia_infer.agent.kv.relay import KvKeyer, KvRelay, KvRun, KvStream
+from omnia_infer.agent.kv.relay import KvKeyer, KvRelay, KvStream
 from omnia_infer.agent.kv.unpacker import MsgPacker
 from omnia_infer.agent.kv.zmtp import ZmtpPublisher
 from omnia_infer.core.contracts.kv.events import (
@@ -22,7 +22,7 @@ from omnia_infer.core.contracts.kv.events import (
     ReplicaKvEvents,
 )
 from omnia_infer.core.contracts.kv.keys import BlockKeys
-from omnia_infer.core.contracts.kv.source import EngineKvEvents
+from omnia_infer.core.contracts.kv.source import EngineKvEvents, KvRun
 from tests.helpers import KV_IMPLEMENTATIONS, kv_keys, use_kv
 
 pytestmark = pytest.mark.timeout(30)

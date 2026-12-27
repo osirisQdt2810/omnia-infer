@@ -24,15 +24,14 @@ import logging
 import time
 from typing import TYPE_CHECKING, Callable, ClassVar, Mapping, Optional
 
-from omnia_infer.coordinator.replicas.request_queue import LoadTimeout
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
     Admitted,
     FlowTerms,
     Outcome,
     PromptInput,
-    RouteDigest,
 )
+from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.gateway.link.channel import NotRegistered, RemoteFailure
 from omnia_infer.gateway.pipeline.sender import NotDelivered
@@ -41,8 +40,8 @@ from omnia_infer.router.prompts.engine import TokenizeCall
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
-    from omnia_infer.coordinator.metrics import RefMeter, ServingMetrics
     from omnia_infer.core.contracts.gateway.fairness import Flow
+    from omnia_infer.core.contracts.gateway.metering import MeterSource, RequestMeter
     from omnia_infer.core.contracts.routing.routes import ModelRoutes
     from omnia_infer.core.contracts.routing.source import RouteTableSource
     from omnia_infer.gateway.link.channel import AdmissionChannel
@@ -55,7 +54,7 @@ class GrantHandle:
     """The replica a reply came from (a ``ReplicaHandle``): what its cached tokens are recorded
     into, and its stream's end told to the supervisor, once."""
 
-    def __init__(self, channel: "AdmissionChannel", ticket: int, meter: "RefMeter",
+    def __init__(self, channel: "AdmissionChannel", ticket: int, meter: "RequestMeter",
                  ended: Callable[[], None] = lambda: None) -> None:
         """``ticket``: a streamed reply's (0: a whole one, nothing to tell); ``ended()``: what
         the worker's own count does once the stream ends."""
@@ -81,7 +80,7 @@ class BrokeredForwarder:
     resend_pause_seconds: ClassVar[float] = 0.1
 
     def __init__(self, channel: "AdmissionChannel", routes: "RouteTableSource",
-                 sender: "ReplicaSender", metrics: "ServingMetrics", *,
+                 sender: "ReplicaSender", metrics: "MeterSource", *,
                  load_wait_seconds: Callable[["ModelRef"], float],
                  on_admit: Callable[[float], None] = lambda _seconds: None) -> None:
         """``load_wait_seconds(ref)``: how long a request may wait to be sent (its resends'
@@ -110,7 +109,7 @@ class BrokeredForwarder:
         prompt = (PromptInput.of(path, body) if request is not None and self._keyed(row) and (
             request.chunks or TokenizeCall.given_tokens(path, body) is not None) else None)
         context = RequestContext.current()
-        digest = RouteDigest.of(request) if request is not None else None
+        digest = request.digest() if request is not None else None
         terms = FlowTerms.of(flow) if flow is not None else None
         loop = asyncio.get_running_loop()
         wait = self._load_wait(ref)

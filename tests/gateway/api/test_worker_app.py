@@ -6,17 +6,13 @@ from __future__ import annotations
 import httpx
 import pytest
 
+from omnia_infer.bootstrap.app import ApiApp
 from omnia_infer.bootstrap.container import Container
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.placement import EngineBusy
-from omnia_infer.coordinator.replicas.request_queue import (
-    Displaced,
-    LoadTimeout,
-    QueueFull,
-)
 from omnia_infer.core.contracts.agent.launch import InsufficientMemory
+from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
 from omnia_infer.core.devices import DevicesInUse
-from omnia_infer.gateway.api.app import ApiApp
 from omnia_infer.gateway.api.worker_app import GatewayWorkerApp, PathSplit
 from omnia_infer.router.saturation import Saturated
 

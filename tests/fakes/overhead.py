@@ -34,6 +34,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from tests.fakes.managers import local_manager
+
 
 class _RunningGroup:
     def poll(self):
@@ -109,7 +111,6 @@ async def run(args: argparse.Namespace) -> dict:
     from omnia_infer.bootstrap.listener import SideListener
     from omnia_infer.client.schemas.values import Mode, ModelRef
     from omnia_infer.coordinator.metrics import ServingMetrics
-    from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.replicas.replica import Worker
     from omnia_infer.coordinator.replicas.request_queue import RequestQueue
     from omnia_infer.core.devices.probes.cpu import CpuProbe
@@ -138,7 +139,7 @@ async def run(args: argparse.Namespace) -> dict:
             await _wait_for(port)
         logs = Path(tempfile.mkdtemp(prefix="overhead-"))
         registry = MetricRegistry()
-        manager = ModelManager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
+        manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
         pool = _pool(model, args.replicas, args.concurrency, logs, args.tenants)
         for port in ports:
             if args.tenants:  # 0.16: the pool wires its own replica (a stream frees its slot)

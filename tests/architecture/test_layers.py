@@ -37,60 +37,8 @@ MAY: dict[str, set[str]] = {
 }
 #: Outside the line: the package root and the environment knobs (``envs.py``, stdlib only).
 EVERYWHERE = frozenset({"__init__", "envs"})
-#: L1: imports that go the wrong way today, ``(module, what it imports)``. The list only gets
-#: shorter; nothing is ever added to it.
-KNOWN: frozenset[tuple[str, str]] = frozenset({
-    ("coordinator/admin/api/jobs.py",
-     "omnia_infer.gateway.api.dependencies"),
-    ("coordinator/admin/api/library.py",
-     "omnia_infer.gateway.api.dependencies"),
-    ("coordinator/admin/jobs/calibrate/step.py",
-     "omnia_infer.gateway.metrics"),
-    ("coordinator/admin/library.py",
-     "omnia_infer.gateway.metrics"),
-    ("coordinator/admin/tenants.py",
-     "omnia_infer.gateway.quota.gate"),
-    ("coordinator/gateways/channel.py",
-     "omnia_infer.gateway.metrics"),
-    ("coordinator/gateways/channel.py",
-     "omnia_infer.gateway.pipeline.inference"),
-    ("coordinator/model_manager.py",
-     "omnia_infer.agent.kv.relay"),
-    ("coordinator/model_manager.py",
-     "omnia_infer.agent.local.in_process"),
-    ("core/contracts/agent/supervising.py",
-     "omnia_infer.agent.kv.relay"),
-    ("core/contracts/gateway/messages.py",
-     "omnia_infer.router.request"),
-    ("gateway/api/app.py",
-     "omnia_infer.bootstrap.container"),
-    ("gateway/api/app.py",
-     "omnia_infer.coordinator.admin.api"),
-    ("gateway/api/openai/models.py",
-     "omnia_infer.coordinator.models.installed"),
-    ("gateway/link/channel.py",
-     "omnia_infer.coordinator.replicas.request_queue"),
-    ("gateway/link/forwarder.py",
-     "omnia_infer.coordinator.metrics"),
-    ("gateway/link/forwarder.py",
-     "omnia_infer.coordinator.replicas.request_queue"),
-    ("gateway/pipeline/inference.py",
-     "omnia_infer.coordinator.metrics"),
-    ("gateway/pipeline/inference.py",
-     "omnia_infer.coordinator.models.installed"),
-    ("gateway/pipeline/inference.py",
-     "omnia_infer.coordinator.replicas.request_queue"),
-    ("gateway/workers/fleet.py",
-     "omnia_infer.bootstrap.commands.node.gateway"),
-    ("gateway/workers/fleet.py",
-     "omnia_infer.coordinator.gateways.channel"),
-    ("gateway/workers/selector.py",
-     "omnia_infer.bootstrap.commands.node.gateway"),
-    ("gateway/workers/worker.py",
-     "omnia_infer.bootstrap.commands.node.gateway"),
-    ("library/install/state/__init__.py",
-     "omnia_infer.agent.host.holdings"),
-})
+#: L1: imports that go the wrong way: none, and none is ever added.
+KNOWN: frozenset[tuple[str, str]] = frozenset()
 #: L2: library -> where it may be imported, by dotted path under ``omnia_infer``.
 THIRD_PARTY: dict[str, tuple[str, ...]] = {
     "fastapi": ("gateway.api", "gateway.live", "coordinator.admin.api", "coordinator.agents",

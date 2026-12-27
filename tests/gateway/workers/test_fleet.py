@@ -13,11 +13,11 @@ import asyncio
 
 import pytest
 
-from omnia_infer.bootstrap.commands.node.gateway import SECRET_ENV
 from omnia_infer.core.home.tables import LOG_FORMAT_ENV
 from omnia_infer.core.telemetry import MetricRegistry
 from omnia_infer.gateway.metrics import GatewayProcessMetrics
 from omnia_infer.gateway.workers.fleet import GatewayWorkers
+from omnia_infer.gateway.workers.worker import SECRET_ENV
 
 SECRET = "s3cret-for-this-run"
 

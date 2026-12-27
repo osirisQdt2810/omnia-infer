@@ -4,9 +4,10 @@ detached meter records with no registry anyone reads; the gateway's own load at 
 from __future__ import annotations
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.metrics import RefMeter, ServingMetrics
+from omnia_infer.coordinator.metrics import CalibrationMetrics, RefMeter, ServingMetrics
 from omnia_infer.coordinator.model_manager import Occupancy
 from omnia_infer.core.telemetry import MetricRegistry
+from tests.fakes.managers import local_manager
 
 GPU = ModelRef("qwen", Mode.GPU)
 
@@ -61,15 +62,27 @@ def test_track_renders_the_load_read_at_each_scrape():
 def test_two_sources_tracked_on_one_metrics_add_up():
     """A second ``ModelManager`` on the same ``ServingMetrics`` adds its load to the same gauges
     instead of failing on a duplicate metric."""
-    from omnia_infer.coordinator.model_manager import ModelManager
 
     registry = MetricRegistry()
     metrics = ServingMetrics(registry)
-    ModelManager({}, metrics=metrics)
-    ModelManager({}, metrics=metrics)
+    local_manager({}, metrics=metrics)
+    local_manager({}, metrics=metrics)
     metrics.track(lambda: [Occupancy(GPU, in_flight=1, waiting=0, running=1, starting=0)])
     metrics.track(lambda: [Occupancy(GPU, in_flight=2, waiting=0, running=1, starting=0)])
     text = registry.render()
     assert text.count("# TYPE omnia_infer_requests_in_flight gauge") == 1
     assert 'omnia_infer_requests_in_flight{model="qwen",mode="gpu"} 3.0' in text
     assert 'omnia_infer_replicas{model="qwen",mode="gpu",state="running"} 2.0' in text
+
+
+def test_a_calibration_is_counted_by_engine_mode_and_outcome():
+    registry = MetricRegistry()
+    metrics = CalibrationMetrics(registry)
+    metrics.calibrated("llamacpp", "gpu", "measured")
+    metrics.calibrated("llamacpp", "gpu", "measured")
+    metrics.calibrated("llamacpp", "cpu", "skipped")
+    text = registry.render()
+    assert ('omnia_infer_calibrations_total{engine="llamacpp",mode="gpu",outcome="measured"} '
+            '2.0') in text
+    assert 'omnia_infer_calibrations_total{engine="llamacpp",mode="cpu",outcome="skipped"} 1.0' \
+        in text

@@ -14,11 +14,7 @@ from pathlib import Path
 import pytest
 
 import omnia_infer
-from omnia_infer.bootstrap.commands.node.gateway import (
-    SECRET_ENV,
-    GatewayCommand,
-    GatewayWorkerProcess,
-)
+from omnia_infer.bootstrap.commands.node.gateway import GatewayWorkerProcess
 from omnia_infer.bootstrap.listener import SideListener
 from omnia_infer.coordinator.agents.listener.app import AgentApp
 from omnia_infer.coordinator.agents.listener.control import AgentControl, RunSecret
@@ -29,6 +25,7 @@ from omnia_infer.core.home import GatewaySettings, HomeLayout
 from omnia_infer.gateway.workers import GatewayWorkerSelector
 from omnia_infer.gateway.workers.fleet import GatewayWorkerSpec
 from omnia_infer.gateway.workers.handoff import SharedListener
+from omnia_infer.gateway.workers.worker import SECRET_ENV, GatewayWorker
 
 pytestmark = [pytest.mark.timeout(120),
               pytest.mark.skipif(os.name == "nt", reason="the descriptor handoff is POSIX's; "
@@ -92,18 +89,29 @@ async def _until(done) -> None:
         await asyncio.sleep(0.02)
 
 
+class _Started(GatewayWorker):
+    """A worker that is only its command line."""
+
+    implementation = "test"
+
+    def __init__(self, *prefix: str) -> None:
+        self.prefix = prefix
+
+    def executable(self) -> list[str]:
+        return list(self.prefix)
+
+
 def test_its_argv_names_its_supervisor_and_never_the_secret(tmp_path):
-    argv = GatewayCommand.command_line(GatewayWorkerSpec("gw-2"),
-                                       prefix=[sys.executable, "-m", "omnia_infer"],
-                                       channel="127.0.0.1:1", control="http://c",
-                                       admin="http://a", home=tmp_path, fd=7)
+    argv = _Started(sys.executable, "-m", "omnia_infer").command_line(
+        GatewayWorkerSpec("gw-2"), channel="127.0.0.1:1", control="http://c", admin="http://a",
+        home=tmp_path, fd=7)
     assert argv[:3] == [sys.executable, "-m", "omnia_infer"]
     assert argv[3:] == ["gateway", "--worker-id", "gw-2", "--channel", "127.0.0.1:1",
                         "--control", "http://c", "--admin", "http://a", "--home",
                         str(tmp_path), "--listen-fd", "7"]
-    assert GatewayCommand.command_line(GatewayWorkerSpec("gw-0"), prefix=["/opt/gateway"],
-                                       channel="c", control="c", admin="a", home=tmp_path,
-                                       fd=None) == [
+    assert _Started("/opt/gateway").command_line(GatewayWorkerSpec("gw-0"), channel="c",
+                                                 control="c", admin="a", home=tmp_path,
+                                                 fd=None) == [
         "/opt/gateway", "gateway", "--worker-id", "gw-0", "--channel", "c", "--control", "c",
         "--admin", "a", "--home", str(tmp_path)]
 

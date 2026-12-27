@@ -12,7 +12,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from omnia_infer.client.errors import STATUS_OF, ErrorBody, ErrorCode, ErrorDetail
-from omnia_infer.core.home.tokens import GRANTS, Permission
+from omnia_infer.core.home.tokens import refusal
 from omnia_infer.core.telemetry import RequestContext
 from omnia_infer.gateway.api.policy.scopes import ScopePolicy
 
@@ -73,22 +73,13 @@ class AccessGuard:
         request.state.holder = holder
         needed = ScopePolicy.scope_for(request.method, request.url.path)
         if not holder.permits(needed):
-            return ErrorResponse(STATUS_OF[ErrorCode.FORBIDDEN], self.refusal(holder.name, needed),
+            return ErrorResponse(STATUS_OF[ErrorCode.FORBIDDEN], refusal(holder.name, needed),
                                  ErrorCode.FORBIDDEN)
         if self.tenancy:
             context = RequestContext.current()
             if context is not None:
                 context.assign(holder.tenant)
         return await call_next(request)
-
-    @staticmethod
-    def refusal(name: str, needed: Permission) -> str:
-        """Why a token is refused ``needed``: 0.15's words for what only ``admin`` grants."""
-        if needed not in GRANTS["use"]:
-            return ("this token may use the server but not change it; an admin token can "
-                    "(omnia-infer token issue <name> --admin)")
-        return (f"this token lacks the {needed.value} scope (omnia-infer token set {name} "
-                f"--scope {needed.value})")
 
     @staticmethod
     def presented_key(authorization, x_api_key) -> str:
@@ -140,7 +131,7 @@ class SocketGuard:
         needed = ScopePolicy.scope_for("WEBSOCKET", scope.get("path", ""))
         if not holder.permits(needed):
             await self._deny(scope, receive, send, ErrorCode.FORBIDDEN,
-                             guard.refusal(holder.name, needed))
+                             refusal(holder.name, needed))
             return
         context, token = RequestContext.begin(connection.headers.get("x-request-id"))
         if guard.tenancy:

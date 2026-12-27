@@ -11,11 +11,11 @@ from omnia_infer.client.schemas.openai.models import ModelList, ModelObject
 from omnia_infer.core.errors import NotFound
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.models.installed import InstalledModels
+    from omnia_infer.core.contracts.gateway.directory import ModelDirectory
 
 
 class ModelsRouter:
-    def __init__(self, installed_models: "InstalledModels") -> None:
+    def __init__(self, installed_models: "ModelDirectory") -> None:
         self.installed_models = installed_models
 
     def router(self) -> APIRouter:

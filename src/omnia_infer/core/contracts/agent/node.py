@@ -16,7 +16,7 @@ Holds: ``UnknownReplica``, ``ReplicaStartFailed``, ``AgentLost``, ``PortTaken``,
 from __future__ import annotations
 
 import abc
-from typing import TYPE_CHECKING, Callable, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Coroutine, Mapping, Optional
 
 if TYPE_CHECKING:
     from omnia_infer.core.contracts.agent.gauges import EngineLoad
@@ -55,6 +55,14 @@ class NotForwarded(ConnectionError):
 
 
 class NodeAgent(abc.ABC):
+    #: Whether an agent of it may be told to stop while the coordinator goes on (:meth:`draining`).
+    can_drain: ClassVar[bool] = True
+
+    def kv_relay(self, publish: Callable[..., Any]) -> Optional[Coroutine[Any, Any, None]]:
+        """What passes its engines' KV events to ``publish`` for as long as it runs; None where its
+        agents send theirs themselves, over the control listener."""
+        return None
+
     """One node's devices and the replicas it runs on them, as the coordinator sees them."""
 
     @property

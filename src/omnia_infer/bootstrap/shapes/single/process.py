@@ -39,7 +39,7 @@ class SingleProcessGateway(Gateway):
 
     def app(self, control: Optional[socket.socket] = None) -> "ASGIApp":
         """The API, and with ``control`` the agents' control app on that socket too."""
-        from omnia_infer.gateway.api.app import ApiApp
+        from omnia_infer.bootstrap.app import ApiApp
 
         app = ApiApp(self.container).build()
         return self._split(app, control) if control is not None else app

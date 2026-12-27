@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter
 
 from omnia_infer.client.schemas.admin.jobs import Job
+from omnia_infer.coordinator.admin.api.permission import require
 from omnia_infer.core.errors import NotFound
 from omnia_infer.core.home.tokens import Permission
-from omnia_infer.gateway.api.dependencies import ApiDependencies
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.jobs import JobBoard
@@ -27,7 +27,7 @@ class JobsRouter:
                              response_model=Job)
         router.add_api_route("/admin/jobs/{job_id}", self.cancel, methods=["DELETE"],
                              response_model=Job,
-                             dependencies=[ApiDependencies.require(Permission.MODELS_MANAGE)])
+                             dependencies=[require(Permission.MODELS_MANAGE)])
         return router
 
     async def list_jobs(self) -> list[Job]:

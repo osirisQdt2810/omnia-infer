@@ -15,7 +15,7 @@ import sys
 
 import pytest
 
-from omnia_infer.bootstrap.commands.node.gateway import COMMAND_ENV
+from omnia_infer.gateway.workers.worker import COMMAND_ENV
 from tests.bootstrap.shapes import test_multi_cluster as cluster_suite
 
 pytestmark = pytest.mark.timeout(300)

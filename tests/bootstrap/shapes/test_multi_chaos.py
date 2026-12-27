@@ -26,8 +26,8 @@ import sys
 import httpx
 import pytest
 
-from omnia_infer.bootstrap.commands.node.gateway import COMMAND_ENV
 from omnia_infer.gateway.workers.fleet import GatewayWorkers
+from omnia_infer.gateway.workers.worker import COMMAND_ENV
 from tests.fakes.gateway_cluster import ClusterEngine, FakeGatewayCluster, seed_pool
 
 pytestmark = pytest.mark.timeout(300)

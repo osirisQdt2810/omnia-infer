@@ -42,12 +42,12 @@ from typing import IO, TYPE_CHECKING, Awaitable, Callable, ClassVar, Optional, P
 import httpx
 
 from omnia_infer.coordinator.metrics import RefMeter
-from omnia_infer.coordinator.replicas.request_queue import LoadTimeout
 from omnia_infer.core.contracts.agent.launch import InsufficientMemory, WorkerLaunch
 from omnia_infer.core.contracts.agent.messages import LoadOrder
 from omnia_infer.core.contracts.agent.node import NotForwarded, PortTaken, ReplicaStartFailed
 from omnia_infer.core.contracts.agent.protocol import UNSENT_HEADER
 from omnia_infer.core.contracts.gateway.forwarding import ForwardedRequest
+from omnia_infer.core.contracts.gateway.refusals import LoadTimeout
 from omnia_infer.core.process.library_path import LibraryPath
 from omnia_infer.core.process.loopback_port import LoopbackPort
 from omnia_infer.core.process.output import RunLog

@@ -3,8 +3,9 @@ models whose weights are present in this machine's weights folder."""
 
 from __future__ import annotations
 
+from omnia_infer.agent.host.holdings import Holdings
 from omnia_infer.core.contracts.agent.protocol import Installed, InstalledEngine
-from omnia_infer.library.install.state import Holdings, InstallRecord, ModelLibrary
+from omnia_infer.library.install.state import InstallRecord, ModelLibrary
 
 
 def _holdings(tmp_path):

@@ -20,12 +20,12 @@ import pytest
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.gateways.channel import GatewayChannel
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.contracts.envelope import Envelope
 from omnia_infer.core.contracts.gateway.messages import GATEWAY_WIRE, Frame, Hello, Welcome
 from omnia_infer.core.failures import UnknownModel
 from omnia_infer.core.home.tables import RoutingSettings
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1"
@@ -41,15 +41,15 @@ class Resolver:
     def __init__(self, refs: list[ModelRef]) -> None:
         self.refs = refs
 
-    def named(self, kind, model_id, mode):
+    def resolve(self, kind, model_id, mode=None):
         for ref in self.refs:
             if ref.id == model_id and (mode is None or ref.mode is mode):
                 return ref
         raise UnknownModel(f"{model_id!r} is not a model this server has ever heard of",
                            model=model_id)
 
-    async def ensure(self, ref):
-        self.named("", ref.id, ref.mode)
+    def ensure(self, ref):
+        self.resolve("", ref.id, ref.mode)
 
 
 class Replay:
@@ -63,7 +63,7 @@ class Replay:
 
     async def start(self) -> None:
         refs, probes = [], [gpu(index) for index in range(len(self.header["pools"]))]
-        manager = ModelManager({"nvidia": fake_probe(probes)}, max_gpus=len(probes))
+        manager = local_manager({"nvidia": fake_probe(probes)}, max_gpus=len(probes))
         for spec in self.header["pools"]:
             ref = ModelRef(spec["model"], Mode(spec["mode"]))
             pool = WorkerPool(spec["model"], 0, self.tmp_path,

@@ -17,7 +17,6 @@ from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
 from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.request_queue import Displaced, QueueFull
 from omnia_infer.core.contracts.gateway.fairness import Flow
 from omnia_infer.core.contracts.gateway.messages import (
     Admit,
@@ -25,7 +24,9 @@ from omnia_infer.core.contracts.gateway.messages import (
     FlowTerms,
     Outcome,
 )
+from omnia_infer.core.contracts.gateway.refusals import Displaced, QueueFull
 from omnia_infer.core.home.tables import RoutingSettings
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu
 
 pytestmark = pytest.mark.timeout(300)
@@ -36,7 +37,7 @@ TENANTS = ("a", "b", "c")
 
 
 async def _manager(tmp_path, replicas: int, limit: int, depth: int, fair: bool):
-    manager = ModelManager({"nvidia": fake_probe([gpu(i) for i in range(replicas)])},
+    manager = local_manager({"nvidia": fake_probe([gpu(i) for i in range(replicas)])},
                            max_gpus=replicas)
     pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
                       max_concurrency=limit, max_replicas=replicas, fair_queues=fair,

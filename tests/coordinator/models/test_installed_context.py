@@ -11,7 +11,6 @@ import logging
 import pytest
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.models.installed import InstalledModels
 from omnia_infer.coordinator.models.pool_factory import WorkerPoolFactory
 from omnia_infer.core.devices.machine import Environment, MemoryModel, Platform
@@ -21,6 +20,7 @@ from omnia_infer.library.catalog import ModelCatalog
 from omnia_infer.library.catalog.models import ModeFit, ModelSpec, ModelVariant
 from omnia_infer.library.catalog.offer import AvailabilityResolver, BackendResolver, ModelOffer
 from omnia_infer.library.install.state.engines import InstallRecord
+from tests.fakes.managers import local_manager
 from tests.helpers import QWEN3_4B_GGUF, fake_probe, gpu, write_gguf
 
 QWEN = "qwen3-4b-instruct-2507-q4_k_m"
@@ -54,7 +54,7 @@ def _installed(tmp_path, config: str, *, installed=(QWEN,), catalog=None, **envi
                                 context_store=ContextStore(home.config_file, environ=environ))
     return InstalledModels(catalog, ModelOffer(backends), AvailabilityResolver(backends),
                            Weights(*installed), home, PreparedOnTheCpu(),
-                           ModelManager({"cpu": fake_probe([gpu(0, backend="cpu")],
+                           local_manager({"cpu": fake_probe([gpu(0, backend="cpu")],
                                                            backend="cpu")}),
                            factory, LINUX)
 
@@ -158,7 +158,7 @@ class TestASettingTheSelectedEngineDoesNotUseIsIgnored:
                                     context_store=ContextStore(home.config_file, environ={}))
         return InstalledModels(ModelCatalog([spec]), ModelOffer(backends),
                                AvailabilityResolver(backends), Weights("m"), home,
-                               self.Prepared(), ModelManager({"gpu": fake_probe([gpu(0)])}),
+                               self.Prepared(), local_manager({"gpu": fake_probe([gpu(0)])}),
                                factory, self.MAC)
 
     @pytest.mark.parametrize("engine, label, keys", [

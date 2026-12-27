@@ -7,10 +7,10 @@ from __future__ import annotations
 import asyncio
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.replicas.pool import WorkerPool
 from omnia_infer.core.home.tables import RoutingSettings
 from tests.coordinator.replicas.test_pool import CountingPlace
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, until
 
 REF = ModelRef("m", Mode.GPU)
@@ -22,7 +22,7 @@ def _pool(tmp_path) -> WorkerPool:
 
 
 async def test_register_and_unregister_tell_the_watchers(tmp_path):
-    manager = ModelManager({})
+    manager = local_manager({})
     pool = _pool(tmp_path)
     known = manager.routes.current()
     waiting = asyncio.ensure_future(manager.routes.watch(known.epoch, known.version, 30.0))
@@ -43,7 +43,7 @@ async def test_register_and_unregister_tell_the_watchers(tmp_path):
 
 async def test_unregistered_mid_wait_it_still_serves_from_its_own_row(tmp_path, monkeypatch):
     FakeWorkers(monkeypatch)
-    manager = ModelManager({})
+    manager = local_manager({})
     pool = _pool(tmp_path)
     manager.register(REF, "text", pool, "nvidia", "vllm")
     for index in range(2):

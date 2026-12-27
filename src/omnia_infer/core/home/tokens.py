@@ -297,3 +297,12 @@ class TokenStore:
             return False
         self._save(kept)
         return True
+
+
+def refusal(name: str, needed: Permission) -> str:
+    """Why a token is refused ``needed``: 0.15's words for what only ``admin`` grants."""
+    if needed not in GRANTS["use"]:
+        return ("this token may use the server but not change it; an admin token can "
+                "(omnia-infer token issue <name> --admin)")
+    return (f"this token lacks the {needed.value} scope (omnia-infer token set {name} "
+            f"--scope {needed.value})")

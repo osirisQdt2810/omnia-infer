@@ -13,13 +13,13 @@ from __future__ import annotations
 import abc
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Protocol
 
-from omnia_infer.agent.kv.relay import KvRun
 from omnia_infer.core.contracts.agent.messages import (
     LoadOrder,
     ReplicaReport,
     ReplicaState,
 )
 from omnia_infer.core.contracts.agent.node import NodeAgent, UnknownReplica
+from omnia_infer.core.contracts.kv.source import KvRun
 
 if TYPE_CHECKING:
     import httpx

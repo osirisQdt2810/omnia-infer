@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from omnia_infer.bootstrap.app import ApiApp
 from omnia_infer.bootstrap.container import Container
-from omnia_infer.gateway.api.app import ApiApp
 
 
 def _client(tmp_path, config: str):

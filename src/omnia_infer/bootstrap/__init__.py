@@ -5,4 +5,5 @@
     runner.py     Starts the server: checks the folder and the port, then picks its shape.
     commands/     The `omnia-infer` commands.
     shapes/       One process, or several.
+    app.py        Joins the public routes and the admin pages into one web application.
 """

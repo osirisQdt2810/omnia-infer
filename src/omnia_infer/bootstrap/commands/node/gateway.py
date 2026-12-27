@@ -22,10 +22,10 @@ import logging
 import os
 import ssl
 import sys
-from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional, Sequence, Union
+from typing import TYPE_CHECKING, Any, Optional, Union
 
 from omnia_infer.bootstrap.commands.subcommand import USAGE, Command, Failure
+from omnia_infer.gateway.workers.worker import SECRET_ENV
 
 if TYPE_CHECKING:
     from omnia_infer.client.schemas.values import ModelRef
@@ -33,14 +33,8 @@ if TYPE_CHECKING:
     from omnia_infer.core.contracts.routing.source import RouteTableSource
     from omnia_infer.core.home import HomeLayout
     from omnia_infer.gateway.quota.gate import QuotaGate
-    from omnia_infer.gateway.workers.fleet import GatewayWorkerSpec
 
 _LOG = logging.getLogger(__name__)
-#: The run's secret, in a worker's environment.
-SECRET_ENV = "OMNIA_INFER_GATEWAY_SECRET"
-#: A JSON argv prefix a supervisor starts workers with instead of its own Python (test only;
-#: read by ``GatewayWorkerSelector``, which decides the workers' implementation).
-COMMAND_ENV = "OMNIA_INFER_GATEWAY_COMMAND"
 #: The exit code of a worker whose listener is lost.
 LISTENER_LOST = 4
 #: The accept failure of a Windows worker whose shared socket another worker's completion port
@@ -79,19 +73,6 @@ class GatewayCommand(Command):
         return GatewayWorkerProcess(worker_id=args.worker_id, channel=args.channel,
                                     control=args.control, admin=args.admin, home=home,
                                     secret=secret, listen_fd=args.listen_fd).run()
-
-    @staticmethod
-    def command_line(spec: "GatewayWorkerSpec", *, prefix: Sequence[str], channel: str,
-                     control: str, admin: str, home: Path, fd: Optional[int]) -> list[str]:
-        """The argv ``serve`` starts ``spec``'s worker with: ``prefix`` (the executable of the
-        workers' ``GatewayWorker``: this Python's ``-m omnia_infer``, the native worker, or
-        ``OMNIA_INFER_GATEWAY_COMMAND``'s), then ``gateway`` and its options. No secret: that goes
-        in the environment."""
-        argv = [*prefix, "gateway", "--worker-id", spec.worker_id, "--channel", channel,
-                "--control", control, "--admin", admin, "--home", str(home)]
-        if fd is not None:
-            argv += ["--listen-fd", str(fd)]
-        return argv
 
 
 class GatewayWorkerProcess:
@@ -160,7 +141,7 @@ class GatewayWorkerProcess:
         import uvicorn
 
         import omnia_infer
-        from omnia_infer.coordinator.metrics import ServingMetrics
+        from omnia_infer.coordinator.metrics import CalibrationMetrics, ServingMetrics
         from omnia_infer.core.home import QueueStore
         from omnia_infer.core.home.tokens import TokenStore
         from omnia_infer.core.telemetry import MetricRegistry
@@ -183,6 +164,7 @@ class GatewayWorkerProcess:
         process = GatewayProcessMetrics(registry, self.worker_id, supervisor=False,
                                         version=version)
         gateway = GatewayMetrics(registry, version, build_info=False)
+        CalibrationMetrics(registry)  # always empty here: the families the Go worker sends
         quota, leases, tenants, flushing = None, None, None, None
         if welcome.tenancy:
             leases = LeasedQuotaSource(control, self._secret)

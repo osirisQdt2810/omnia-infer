@@ -11,14 +11,8 @@ import pytest
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.coordinator.gateways.broker import AdmissionBroker
-from omnia_infer.coordinator.model_manager import ModelManager
 from omnia_infer.coordinator.placement import EngineBusy
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.request_queue import (
-    Displaced,
-    LoadTimeout,
-    QueueFull,
-)
 from omnia_infer.core.contracts.agent.launch import InsufficientMemory
 from omnia_infer.core.contracts.agent.node import AgentLost
 from omnia_infer.core.contracts.gateway.messages import (
@@ -28,18 +22,19 @@ from omnia_infer.core.contracts.gateway.messages import (
     Outcome,
     RefusalReason,
     Refused,
-    RouteDigest,
 )
+from omnia_infer.core.contracts.gateway.refusals import Displaced, LoadTimeout, QueueFull
 from omnia_infer.core.devices import DevicesInUse
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteChooser, Saturated
+from tests.fakes.managers import local_manager
 from tests.helpers import FakeWorkers, fake_probe, gpu, until
 
 REF = ModelRef("m", Mode.GPU)
 
 
 def _manager(tmp_path, *, replicas: int = 1, concurrency: int = 1, **kwargs):
-    manager = ModelManager({"nvidia": fake_probe([gpu(i) for i in range(replicas)])},
+    manager = local_manager({"nvidia": fake_probe([gpu(i) for i in range(replicas)])},
                            max_gpus=replicas)
     pool = WorkerPool("m", 1000, tmp_path, launch_factory=lambda port, device, offload: None,
                       max_concurrency=concurrency, max_replicas=replicas,
@@ -57,7 +52,7 @@ async def _running(manager, pool, replicas: int) -> None:
 
 
 def _admit(call: int, body: bytes = b"", flow: FlowTerms | None = None, **kwargs) -> Admit:
-    digest = RouteDigest.of(RouteChooser.read(body, {})) if body else None
+    digest = RouteChooser.read(body, {}).digest() if body else None
     return Admit(call, "m", "gpu", f"req-{call}", digest, flow, **kwargs)
 
 
@@ -333,7 +328,7 @@ async def test_blocks_a_worker_sent_are_used_as_given(tmp_path, fakes, monkeypat
     await _running(manager, pool, 1)
     keying = Keying()
     monkeypatch.setattr(pool, "keyed", keying)
-    digest = dataclasses.replace(RouteDigest.of(RouteChooser.read(BODY, {})),
+    digest = dataclasses.replace(RouteChooser.read(BODY, {}).digest(),
                                  blocks=("00000000000000ff",), block_tokens=16)
     admit = Admit(1, "m", "gpu", "r", digest, None, 0.0,
                   PromptInput("/v1/chat/completions", BODY.decode()))

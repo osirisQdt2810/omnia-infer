@@ -4,7 +4,8 @@ read at each scrape, the load the gateway counts itself (D11).
 Holds: ``ServingMetrics`` (the serving layer's instruments on one registry), ``RefMeter`` (one
 model in one mode recording into them, injected into its pool and replicas),
 ``RouteTableMetrics`` (the route table's watches), ``QuotaLeaseMetrics`` (the quota ledger's
-leases to remote gateways) and ``KvMetrics`` (the KV events applied, and the index's size).
+leases to remote gateways), ``KvMetrics`` (the KV events applied, and the index's size) and
+``CalibrationMetrics`` (the speed calibrations run).
 
     omnia_infer_queue_wait_seconds{model,mode,stage}   door | load | slot
     omnia_infer_loads_total{model,mode,outcome}        ok | out_of_memory | failed | cancelled
@@ -338,3 +339,17 @@ class KvMetrics:
                                  "indexes hold now, every replica of a model.", ("model",),
                                  lambda: [({"model": m}, float(n)) for m, n in self._sizes()])
         self._events.inc(count, model=model, kind=kind)
+
+
+class CalibrationMetrics:
+    """The speed calibrations this server ran (1.1, D40)."""
+
+    def __init__(self, registry: MetricRegistry) -> None:
+        self.registry = registry
+        self._calibrations = registry.counter(
+            "omnia_infer_calibrations_total", "Speed calibrations run, by outcome.",
+            ("engine", "mode", "outcome"))
+
+    def calibrated(self, engine: str, mode: str, outcome: str) -> None:
+        """One calibration ended: ``measured``, ``skipped``, ``failed`` or ``timeout``."""
+        self._calibrations.inc(engine=engine, mode=mode, outcome=outcome)

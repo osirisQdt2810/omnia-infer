@@ -60,18 +60,6 @@ def test_a_refusal_is_counted_by_its_code():
             in registry.render())
 
 
-def test_a_calibration_is_counted_by_engine_mode_and_outcome():
-    metrics, registry = _metrics()
-    metrics.calibrated("llamacpp", "gpu", "measured")
-    metrics.calibrated("llamacpp", "gpu", "measured")
-    metrics.calibrated("llamacpp", "cpu", "skipped")
-    text = registry.render()
-    assert ('omnia_infer_calibrations_total{engine="llamacpp",mode="gpu",outcome="measured"} '
-            '2.0') in text
-    assert 'omnia_infer_calibrations_total{engine="llamacpp",mode="cpu",outcome="skipped"} 1.0' \
-        in text
-
-
 def test_a_worker_says_its_implementation_and_counts_no_unread_prompt():
     from omnia_infer.gateway.metrics import GatewayProcessMetrics
 

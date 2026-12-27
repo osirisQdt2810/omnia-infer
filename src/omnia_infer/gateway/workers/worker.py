@@ -27,6 +27,13 @@ if TYPE_CHECKING:
     from omnia_infer.gateway.workers.fleet import GatewayWorkerSpec
 
 
+#: The run's secret, in a worker's environment.
+SECRET_ENV = "OMNIA_INFER_GATEWAY_SECRET"
+#: A JSON argv prefix a supervisor starts workers with instead of its own Python (test only;
+#: read by ``GatewayWorkerSelector``, which decides the workers' implementation).
+COMMAND_ENV = "OMNIA_INFER_GATEWAY_COMMAND"
+
+
 class GatewayWorker(ABC):
     """One implementation of the gateway worker process."""
 
@@ -49,7 +56,8 @@ class GatewayWorker(ABC):
                      admin: str, home: Path, fd: Optional[int]) -> list[str]:
         """The argv that starts ``spec``'s worker: :meth:`executable`, then the ``gateway``
         command's options (``PROCESS.md``). No secret: that goes in the environment."""
-        from omnia_infer.bootstrap.commands.node.gateway import GatewayCommand
-
-        return GatewayCommand.command_line(spec, prefix=self.executable(), channel=channel,
-                                           control=control, admin=admin, home=home, fd=fd)
+        argv = [*self.executable(), "gateway", "--worker-id", spec.worker_id, "--channel", channel,
+                "--control", control, "--admin", admin, "--home", str(home)]
+        if fd is not None:
+            argv += ["--listen-fd", str(fd)]
+        return argv

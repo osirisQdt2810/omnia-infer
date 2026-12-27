@@ -3,7 +3,7 @@ prefix-cache events, keys every stored block with omnia's own chained key over i
 and relays the keys as ``omnia.kv.v1`` batches, so the coordinator never learns an engine's
 hashes or formats.
 
-Holds: ``KvRun`` (one run whose engine publishes KV events), ``KvKeyer`` (one run's engine
+Holds: ``KvKeyer`` (one run's engine
 hashes -> omnia keys), ``KvStream`` (one run's subscription: messages in order, a gap or a new
 connection read as a reset) and ``KvRelay`` (every run followed, batches flushed to a sink).
 
@@ -39,27 +39,13 @@ from omnia_infer.core.contracts.kv.events import (
     Medium,
     ReplicaKvEvents,
 )
-from omnia_infer.core.contracts.kv.source import EngineKvEvents
+from omnia_infer.core.contracts.kv.source import KvRun
 from omnia_infer.core.contracts.wire import WireError
 from omnia_infer.core.kv_keys import KvKeysSelector
 
 _LOG = logging.getLogger(__name__)
 #: An engine's medium name -> the kv.v1 medium; any other reads as unspecified.
 _MEDIA = {"gpu": Medium.GPU, "cpu": Medium.CPU, "disk": Medium.DISK}
-
-
-@dataclasses.dataclass(frozen=True)
-class KvRun:
-    """One run of one replica whose engine publishes KV events."""
-
-    replica_id: str
-    generation: int
-    model: str
-    source: EngineKvEvents
-
-    @property
-    def key(self) -> str:
-        return f"{self.replica_id}/{self.generation}"
 
 
 class KvKeyer:

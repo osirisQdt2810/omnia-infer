@@ -91,11 +91,11 @@ def test_the_tenant_is_assigned_only_under_tenancy(tmp_path):
 
 
 def test_a_models_manage_token_passes_the_routes_own_check_too(tmp_path):
-    """``ApiDependencies.require`` (defense in depth on prepare, fetch, remove and cancel) asks
+    """``require`` (defense in depth on prepare, fetch, remove and cancel) asks
     for the route's permission, so a narrow ``models.manage`` token is let through it, and a
     ``use`` token refused with the guard's own words."""
+    from omnia_infer.coordinator.admin.api.permission import require
     from omnia_infer.core.home.tokens import Permission
-    from omnia_infer.gateway.api.dependencies import ApiDependencies
     from omnia_infer.gateway.api.policy.errors import ErrorHandlers
 
     store = TokenStore(tmp_path / "tokens.json")
@@ -105,7 +105,7 @@ def test_a_models_manage_token_passes_the_routes_own_check_too(tmp_path):
         return {"ok": True}
 
     app.add_api_route("/admin/models/{m}", remove, methods=["DELETE"],
-                      dependencies=[ApiDependencies.require(Permission.MODELS_MANAGE)])
+                      dependencies=[require(Permission.MODELS_MANAGE)])
     ErrorHandlers.register(app)
 
     @app.middleware("http")

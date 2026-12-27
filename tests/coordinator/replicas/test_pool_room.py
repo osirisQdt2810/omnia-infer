@@ -12,7 +12,7 @@ import json
 import pytest
 
 from omnia_infer.coordinator.replicas.pool import WorkerPool
-from omnia_infer.coordinator.replicas.request_queue import QueueFull
+from omnia_infer.core.contracts.gateway.refusals import QueueFull
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import RouteChooser
 from tests.coordinator.replicas.test_pool import CountingPlace
@@ -97,7 +97,6 @@ async def test_one_replica_is_unchanged_its_full_room_refuses(tmp_path, monkeypa
         await pool.forward(CountingPlace(), "POST", "/x", b"", {})
     fakes.reply["m"].set()
     await asyncio.gather(first, *held)
-
 
 
 async def test_a_room_full_for_one_tenant_is_open_to_another_under_its_share(tmp_path,

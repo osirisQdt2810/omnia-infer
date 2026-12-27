@@ -6,4 +6,8 @@
                    worker process's ``ReplicaSender``, 0.18).
     frames.py      The four messages every request needs, written by hand because speed matters.
     messages.py    Every message, and what is in it.
+    directory.py   The first question: which model does this request mean, and can it serve?
+    metering.py    ``RequestMeter``, ``MeterSource``: what the gateway records of one request
+                   against its model.
+    refusals.py    Every way of saying "not now": queue full, still loading, no memory.
 """
