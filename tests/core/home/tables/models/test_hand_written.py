@@ -2,7 +2,6 @@
 
 import pytest
 
-import omnia_infer.core.devices.probes  # noqa: F401 - registers MLX, which a shipped config uses
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home import ROOT, SectionReader
 from omnia_infer.engines.registry import ENGINES

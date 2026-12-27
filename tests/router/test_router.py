@@ -12,6 +12,7 @@ import pytest
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.home.tables import RoutingSettings
 from omnia_infer.router import Candidate, Router, RouteRequest, Saturated
+from omnia_infer.router.base import FILTERS, PICKERS, SCORERS
 
 DEFAULTS = RoutingSettings()
 LOAD_ONLY = RoutingSettings(filters=(), scorers=(("load", 1.0),))
@@ -51,11 +52,11 @@ def _router(settings=DEFAULTS, **kwargs) -> Router:
 
 class TestFromSettings:
     @pytest.mark.parametrize("settings, said", [
-        (RoutingSettings(filters=("nope",)), "unknown router filter 'nope'; known: balanced, "
-                                             "free_slot"),
+        (RoutingSettings(filters=("nope",)), "unknown router filter 'nope'; known: "
+                                             + ", ".join(FILTERS.names())),
         (RoutingSettings(scorers=(("nope", 1.0),)),
-         "known: kv_overlap, kv_room, load, prefix, session"),
-        (RoutingSettings(picker="nope"), "known: max_score, round_robin"),
+         "known: " + ", ".join(SCORERS.names())),
+        (RoutingSettings(picker="nope"), "known: " + ", ".join(PICKERS.names())),
         (RoutingSettings(scorers=(("load", 0.0),)), "needs a scorer with a weight above 0"),
         (RoutingSettings(scorers=()), "needs a scorer"),
         (RoutingSettings(saturation="loud"), "saturation must be one of"),

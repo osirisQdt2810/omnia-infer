@@ -4,13 +4,13 @@ Each module is the exact text ``omnia-infer deps generate`` writes and ``deps ch
 the engines' pins (``engines/builds/pins.py``: upstream archives and wheels, our own wheels
 by engine, the native gateway worker's binaries and our other artifacts, the source
 tarballs), every model's weights (``library/catalog/entries/weights.py``), Kokoro's and
-MiniLM's pin tables (``engines/tts/worker/pins.py``,
-``engines/embeddings/backends/sentence_onnx/worker/pins.py``, where a worker can read them), for each of
-our wheels with ``tested_with``, ``<source>/src/<import package>/patch/tested.py`` (its version
-guard's table, D41), and the Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]]
-rust``, D43). Deterministic: rows are sorted by id, so the same manifest gives the same bytes
-whatever order its rows are written in; a row's own files keep their order (a variant's assets are
-listed in it).
+MiniLM's pin tables (``engines/tts/backends/kokoro/worker/pins.py``,
+``engines/embeddings/backends/sentence_onnx/worker/pins.py``, where a worker can read them), for
+each of our wheels with ``tested_with``, ``<source>/src/<import package>/patch/tested.py`` (its
+version guard's table, D41), and the Rust toolchain file of ``native/rust/kv-keys`` (from
+``[[tool]] rust``, D43). Deterministic: rows are sorted by id, so the same manifest gives the same
+bytes whatever order its rows are written in; a row's own files keep their order (a variant's
+assets are listed in it).
 """
 
 from __future__ import annotations
@@ -84,19 +84,21 @@ class PinsRenderer:
     ENGINES: ClassVar[str] = "src/omnia_infer/engines/builds/pins.py"
     WEIGHTS: ClassVar[str] = "src/omnia_infer/library/catalog/entries/weights.py"
     TTS: ClassVar[str] = "src/omnia_infer/engines/tts/backends/kokoro/worker/pins.py"
-    EMBEDDINGS: ClassVar[str] = "src/omnia_infer/engines/embeddings/backends/sentence_onnx/worker/pins.py"
+    EMBEDDINGS: ClassVar[str] = ("src/omnia_infer/engines/embeddings/backends/sentence_onnx/"
+                                 "worker/pins.py")
     RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
     #: Every generated file (repository path) -> what it holds; each of our wheels with
     #: ``tested_with`` adds its own ``tested.py`` (:meth:`generated_paths`).
     GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines", WEIGHTS: "weights",
                                               TTS: "tts", EMBEDDINGS: "embeddings",
                                               RUST: "rust"}
-    #: The weights rows ``engines/tts/worker/pins.py`` is rendered from.
+    #: The weights rows ``engines/tts/backends/kokoro/worker/pins.py`` is rendered from.
     KOKORO_MODEL: ClassVar[str] = "kokoro-82m/model"
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
     #: The ``[[artifact]]`` rows rendered as ``GATEWAY_WORKER``: those built from this folder.
     GATEWAY_WORKER_SOURCE: ClassVar[str] = "native/go/gateway-worker"
-    #: The weights row ``engines/embeddings/backends/sentence_onnx/worker/pins.py`` is rendered from.
+    #: The weights row ``engines/embeddings/backends/sentence_onnx/worker/pins.py`` is rendered
+    #: from.
     MINILM: ClassVar[str] = "all-minilm-l6-v2/onnx"
 
     def render(self, manifest: Manifest) -> Mapping[str, str]:
@@ -333,7 +335,7 @@ class PinsRenderer:
         return ["        _hf(", f"            {_q(row.repo)},",
                 f'            {_q(row.revision)}, {_q(row.folder)}, """']
 
-    # -- engines/tts/worker/pins.py ---------------------------------------------------------------
+    # -- engines/tts/backends/kokoro/worker/pins.py -----------------------------------------------
 
     def _tts(self, manifest: Manifest) -> str:
         model = manifest.entry(f"weights:{self.KOKORO_MODEL}")
@@ -349,7 +351,7 @@ class PinsRenderer:
         checkpoint = self._one(model, ".pth", "checkpoint")
         lines = ['"""' + _GENERATED + " Kokoro-82M's pin tables, from the "
                  f"``{self.KOKORO_MODEL}`` and\n``{self.KOKORO_VOICES}`` weights rows: the "
-                 "gateway's catalog fetches the files (``install/fetch``);\nthe worker "
+                 "gateway's catalog fetches the files (``library/install``);\nthe worker "
                  "verifies what is on disk.",
                  "",
                  "    REPO_ID, REVISION   where the files come from",
@@ -388,7 +390,7 @@ class PinsRenderer:
             return [line]
         return [f"    {_q(key)}: ({size},", f"{' ' * (len(_q(key)) + 7)}{_q(sha256)}),"]
 
-    # -- engines/embeddings/backends/sentence_onnx/worker/pins.py -------------------------------------------
+    # -- engines/embeddings/backends/sentence_onnx/worker/pins.py ----------------------------------
 
     def _embeddings(self, manifest: Manifest) -> str:
         row = manifest.entry(f"weights:{self.MINILM}")
@@ -398,7 +400,7 @@ class PinsRenderer:
                                 "folder's root (no folder)")
         lines = ['"""' + _GENERATED + " all-MiniLM-L6-v2's pin table, from the "
                  f"``{self.MINILM}`` weights row:\nthe gateway's catalog fetches the files "
-                 "(``install/fetch``); the sentence worker verifies\nwhat is on disk.",
+                 "(``library/install``); the sentence worker verifies\nwhat is on disk.",
                  "",
                  "    EMBEDDING_MODEL_FILES   ``path -> (bytes, sha256)``, its own ONNX export",
                  '"""', "", "from __future__ import annotations", "",

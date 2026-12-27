@@ -57,7 +57,9 @@ class Coordinator:
 
     def __init__(self, folder: Path) -> None:
         from omnia_infer.core.devices import MachineProbe
-        from omnia_infer.core.devices import probes as _probes  # noqa: F401 - as Container does
+        from omnia_infer.core.devices.base import device_probes
+
+        device_probes()
         from omnia_infer.core.devices.compatibility.environment import Environment
 
         self.certs = Certificates(folder / "certs")
@@ -185,4 +187,3 @@ async def test_a_revoked_token_is_exit_2(coordinator, tmp_path):
 async def test_a_node_without_its_token_is_exit_2(coordinator, tmp_path):
     tree = _agent(tmp_path, coordinator, "not-a-node-token")
     assert await tree.exited(within=START) and tree.poll() == 2
-

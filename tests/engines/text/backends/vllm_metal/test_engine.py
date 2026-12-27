@@ -34,7 +34,7 @@ from omnia_infer.engines.text.backends.vllm_metal.engine import (
 
 MAC = Environment(Platform("macos", "arm64", "metal"), MemoryModel("unified", 16384))
 APPLE = Device(backend="apple", index=0, name="Apple M4", memory_total_mib=16384, exclusive=True)
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 #: vllm-metal 0.35's own ``/metrics``, as it served Qwen3 4B on an M4 (excerpt).
 METAL_METRICS = b"""\
 vllm:num_requests_running{engine="0",model_name="q"} 2.0

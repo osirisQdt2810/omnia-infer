@@ -1,57 +1,23 @@
 """Long work with progress and cancel: the job board and what it runs.
 
     STATES              a job's states: queued | running | done | failed | cancelled
-    MonotonicProgress   a percent that never goes back (0.4.2's rule)
-    CancelToken, Job    one prepare/fetch/remove: id, kind, target, state, progress, freed_mib
-    JobStep             the ABC every step implements: run(progress, cancel); freed_mib
+    Job                 one prepare/fetch/remove: id, kind, target, state, progress, freed_mib
     JobRunner           runs a Job's steps as one asyncio task
     JobBoard            FIFO, one running, <= 8 queued, last 20 kept
 """
 
 from __future__ import annotations
 
-import abc
 import asyncio
 import dataclasses
 import uuid
 from typing import Optional, Sequence
 
+from omnia_infer.coordinator.admin.jobs.base import CancelToken, JobStep, MonotonicProgress
 from omnia_infer.core.errors import Busy, InferFailure
-
-
-class MonotonicProgress:
-    def __init__(self) -> None:
-        self._value = 0.0
-
-    @property
-    def value(self) -> float:
-        return self._value
-
-    def set(self, value: float) -> None:
-        self._value = max(self._value, min(100.0, value))
-
-    def weighted(self, done: int, total: int, *, base: float, span: float) -> None:
-        """``base + span * (done / total)`` — one step's share of a job's whole bar."""
-        if total <= 0:
-            self.set(base + span)
-            return
-        self.set(base + span * (done / total))
-
 
 #: A job's life, in order (never backwards once ``running``).
 STATES = ("queued", "running", "done", "failed", "cancelled")
-
-
-class CancelToken:
-    def __init__(self) -> None:
-        self._cancelled = False
-
-    def cancel(self) -> None:
-        self._cancelled = True
-
-    @property
-    def cancelled(self) -> bool:
-        return self._cancelled
 
 
 @dataclasses.dataclass
@@ -78,14 +44,6 @@ class Job:
         return JobSchema(id=self.id, kind=self.kind, target=self.target, state=self.state,
                          percent=self.percent, message=self.message, error_code=self.error_code,
                          freed_mib=self.freed_mib)
-
-
-class JobStep(abc.ABC):
-    #: Disk space this step freed, once it has run (a removal's own).
-    freed_mib: int = 0
-
-    @abc.abstractmethod
-    async def run(self, progress: "MonotonicProgress", cancel: "CancelToken") -> None: ...
 
 
 class JobRunner:

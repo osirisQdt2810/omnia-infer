@@ -9,10 +9,10 @@ from omnia_infer.router import FILTERS, PICKERS, SCORERS
 from omnia_infer.router.base import Candidate, Filter, register_filter
 
 
-def test_the_registries_hold_the_plugins_shipped():
-    assert FILTERS.names() == ["balanced", "free_slot"]
-    assert SCORERS.names() == ["kv_overlap", "kv_room", "load", "prefix", "session"]
-    assert PICKERS.names() == ["max_score", "round_robin"]
+def test_every_name_a_config_file_may_already_hold_is_still_there():
+    assert {"balanced", "free_slot"} <= set(FILTERS.names())
+    assert {"kv_overlap", "kv_room", "load", "prefix", "session"} <= set(SCORERS.names())
+    assert {"max_score", "round_robin"} <= set(PICKERS.names())
 
 
 def test_a_name_is_taken_once():

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "omnia_infer"
 ROWS = {row.lock_path: row for row in Manifest.read(ROOT / Manifest.DEFAULT_PATH).locks()}
 FILES = sorted(path.relative_to(PACKAGE).as_posix()
-               for path in (PACKAGE / "engines").glob("*/*/locks/*.txt"))
+               for path in (PACKAGE / "engines").glob("*/backends/*/locks/*.txt"))
 
 
 def test_every_lock_file_has_a_row():

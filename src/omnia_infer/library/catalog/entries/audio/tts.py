@@ -1,7 +1,7 @@
 """TTS: piper voices, kokoro-82m, viet-tts. Pins moved from Omnia's
 ``core/providers/tts/local/voice_models.py`` (piper) and ``kokoro_server.py`` (kokoro); their
 files are the manifest's ``[[weights]]`` rows (``WEIGHTS``, D39), which also generate the Kokoro
-worker's own pin tables (``engines/tts/worker/pins.py``).
+worker's own pin tables (``engines/tts/backends/kokoro/worker/pins.py``).
 """
 
 from __future__ import annotations

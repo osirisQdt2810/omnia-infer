@@ -1,34 +1,19 @@
-"""``AudioRouter``: ``POST /v1/audio/transcriptions``, ``/v1/audio/speech``, ``GET
-/v1/audio/voices`` (an Omnia extension; OpenAI has no voice listing), and two more Omnia
-extensions (1.3): ``POST /v1/audio/score`` (candidate transcripts scored against one clip, by a
-model with the ``score`` capability) and ``GET /v1/audio/neighbours`` (the words that sound like
-a word, from the gateway's own table); and two WebSockets, each handshake checked by
-``SocketGuard`` and each socket served by an :class:`~omnia_infer.server.api.
-audio_socket.AudioSocket`: ``/v1/audio/stream`` (1.5, D50), a live transcription, and
-``/v1/audio/activity`` (1.7, D52), where a live recording is speech."""
+"""``TranscriptionRouter``: ``POST /v1/audio/transcriptions`` and, an Omnia extension (1.3), ``POST
+/v1/audio/score`` (candidate transcripts scored against one clip, by a model with the ``score``
+capability). Both take a recording as a multipart form, forwarded whole to a speech model."""
 
 from __future__ import annotations
 
-import json
-from typing import TYPE_CHECKING, ClassVar, Optional
+from typing import ClassVar
 
-from fastapi import APIRouter, Request, Response, WebSocket
+from fastapi import APIRouter, Request, Response
 
-from omnia_infer.client.codec import Codec
-from omnia_infer.client.schemas.openai.speech import SpeechRequest, VoiceList
-from omnia_infer.client.schemas.openai.transcription import ActivityStart, SoundAlikes, StreamStart
 from omnia_infer.core.errors import TooLarge
 from omnia_infer.gateway.api.policy import MAX_BODY_BYTES, CappedBody
-from omnia_infer.gateway.live.audio_socket import AudioSocket
-from omnia_infer.gateway.live.streams.activity.stream import ActivityStreamSession
-from omnia_infer.gateway.live.streams.transcript.stream import TranscriptStreamSession
-from omnia_infer.gateway.pipeline.inference import InferenceService, UpstreamCall, VoiceDirectory
-
-if TYPE_CHECKING:
-    from omnia_infer.gateway.api.openai.audio.sound_alikes.table import SoundAlikeTable
+from omnia_infer.gateway.pipeline.inference import InferenceService, UpstreamCall
 
 
-class AudioRouter:
+class TranscriptionRouter:
     #: What OpenAPI says of the bodies FastAPI cannot see (1.0): a transcription is sent as a
     #: multipart form and answers JSON (``text`` always; ``segments`` and ``words`` for
     #: ``verbose_json``) or plain text (``response_format=text``); speech answers in audio.
@@ -76,14 +61,9 @@ class AudioRouter:
                     "text": {"type": "string"}, "logprob": {"type": "number"},
                     "tokens": {"type": "integer"},
                     "phonemes": {"type": "array", "items": {"type": "string"}}}}}}}}}}}
-    SPEECH_REPLY: ClassVar[dict] = {200: {"description": "The spoken audio", "content": {
-        "audio/*": {"schema": {"type": "string", "format": "binary"}}}}}
 
-    def __init__(self, inference: InferenceService, voices: VoiceDirectory,
-                 sound_alikes: Optional["SoundAlikeTable"] = None) -> None:
+    def __init__(self, inference: InferenceService) -> None:
         self.inference = inference
-        self.voices_directory = voices
-        self.sound_alikes = sound_alikes
 
     def router(self) -> APIRouter:
         router = APIRouter()
@@ -92,14 +72,6 @@ class AudioRouter:
                              responses=self.TRANSCRIPTION_REPLY)
         router.add_api_route("/v1/audio/score", self.score, methods=["POST"],
                              openapi_extra=self.SCORE_BODY, responses=self.SCORE_REPLY)
-        router.add_api_route("/v1/audio/speech", self.speak, methods=["POST"],
-                             response_class=Response, responses=self.SPEECH_REPLY)
-        router.add_api_route("/v1/audio/voices", self.voices, methods=["GET"],
-                             response_model=VoiceList)
-        router.add_api_route("/v1/audio/neighbours", self.neighbours, methods=["GET"],
-                             response_model=SoundAlikes)
-        router.add_api_websocket_route("/v1/audio/stream", self.stream)
-        router.add_api_websocket_route("/v1/audio/activity", self.activity)
         return router
 
     async def transcribe(self, request: Request) -> Response:
@@ -120,36 +92,3 @@ class AudioRouter:
         content_type = response.headers.get("content-type", "") or "application/json"
         return Response(content=response.content, status_code=response.status_code,
                         media_type=content_type)
-
-    async def speak(self, request: Request, body: SpeechRequest) -> Response:
-        raw = json.dumps(Codec.encode(body)).encode("utf-8")
-        headers = {**dict(request.headers), "content-type": "application/json"}
-        response = (await self.inference.call(
-            "tts", UpstreamCall("POST", "/v1/audio/speech", raw, headers))).response
-        content_type = response.headers.get("content-type", "") or "audio/mpeg"
-        return Response(content=response.content, status_code=response.status_code,
-                        media_type=content_type)
-
-    async def voices(self, model: str = "") -> VoiceList:
-        return self.voices_directory.voices(model)
-
-    async def neighbours(self, word: str, limit: int = 3, language: str = "en") -> SoundAlikes:
-        """The words that sound like ``word`` (at most ``limit``, up to 8), most alike and most
-        common first; none for a word the table does not hold, or a language other than
-        English."""
-        if self.sound_alikes is None:
-            return SoundAlikes(word=word, language=language)
-        return self.sound_alikes.neighbours(word, limit, language)
-
-    async def stream(self, websocket: WebSocket) -> None:
-        """A live transcription (1.5, D50): audio in, ``ready``, ``partial`` and ``endpoint``
-        out, ``finish`` answered with the ``final``."""
-        await AudioSocket(websocket, StreamStart, "a live transcription", lambda start, headers:
-                          TranscriptStreamSession(self.inference, start, headers)).serve()
-
-    async def activity(self, websocket: WebSocket) -> None:
-        """Where a live recording is speech (1.7, D52): audio in, ``ready`` and ``activity``
-        out."""
-        await AudioSocket(websocket, ActivityStart, "a voice-activity stream",
-                          lambda start, headers: ActivityStreamSession(
-                              self.inference, start, headers)).serve()

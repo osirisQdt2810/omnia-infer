@@ -15,9 +15,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Mapping, Optional, Sequence
 
-import omnia_infer.router.filters  # noqa: F401 - registers every filter
-import omnia_infer.router.pickers  # noqa: F401 - registers every picker
-import omnia_infer.router.scorers  # noqa: F401 - registers every scorer
 from omnia_infer.core.errors import ConfigError
 from omnia_infer.core.registry import Registry
 from omnia_infer.router.base import (
@@ -39,6 +36,9 @@ if TYPE_CHECKING:
     from omnia_infer.core.home.tables import RoutingSettings
 
 _LOG = logging.getLogger(__name__)
+FILTERS.fill("omnia_infer.router.filters", "filter")
+SCORERS.fill("omnia_infer.router.scorers", "scorer")
+PICKERS.fill("omnia_infer.router.pickers", "picker")
 #: One scorer's column: the scorer, its weight, and its score of each candidate.
 _Column = tuple[Scorer, float, list[float]]
 

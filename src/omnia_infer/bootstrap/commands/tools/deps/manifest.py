@@ -169,7 +169,7 @@ class LockRow(Entry):
 
     @property
     def lock_path(self) -> str:
-        """Where the lock sits inside the package: ``engines/<kind>/<engine>/locks/
+        """Where the lock sits inside the package: ``engines/<kind>/backends/<engine>/locks/
         <os>-<arch>-<accelerator>.txt``. An engine's folder comes before its first lock."""
         os_name, arch, accelerator = split_platform(self.target)
         return f"{engine_folder(self.engine)}/locks/{os_name}-{arch}-{accelerator}.txt"

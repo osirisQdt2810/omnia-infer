@@ -1,7 +1,6 @@
 """The gateway workers that need no native binary (0.18).
 
-    interpreter.py  PythonGatewayWorker (omnia-infer's own, run by this interpreter),
-                    CommandGatewayWorker (the executable a test names)
+    worker.py  Starts it with the Python that runs the server.
 """
 
 from omnia_infer.gateway.workers.python.worker import (

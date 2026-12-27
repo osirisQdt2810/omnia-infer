@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from omnia_infer.agent.host import OrphanLedger
+from omnia_infer.agent.processes.orphans import OrphanLedger
 from omnia_infer.core.process import PosixProcessGroup
 from tests.helpers import group_alive
 

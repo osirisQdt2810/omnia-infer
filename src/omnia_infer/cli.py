@@ -18,7 +18,7 @@ home.
 
 A failure says why twice: an English reason on stderr (``omnia-infer: ...``), and one JSON line
 on stdout, ``{"event": "error", "code": "...", "message": "..."}``. Exit codes: 0 done; 1 refused
-or failed; 2 a usage mistake. The commands themselves live in ``server/bootstrap/commands/``.
+or failed; 2 a usage mistake. The commands themselves live in ``bootstrap/commands/``.
 """
 
 from __future__ import annotations

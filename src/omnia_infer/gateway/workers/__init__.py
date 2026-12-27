@@ -2,8 +2,6 @@
 executables that keep it. A multi-process gateway depends only on ``GatewayWorker``, chosen by
 ``GatewayWorkerSelector``.
 
-    worker.py    GatewayWorker (the ABC): start, health, stop and recycle as PROCESS.md has them;
-                 what an implementation decides is its executable and whether it can run
     selector.py  GatewayWorkerSelector: the test command, else OMNIA_INFER_GATEWAY_WORKER, else
                  ``[gateway] worker``; Python whenever the native worker cannot be had
     python/      PythonGatewayWorker (omnia-infer's own, the default and the fallback),
@@ -12,6 +10,7 @@ executables that keep it. A multi-process gateway depends only on ``GatewayWorke
                  fetched once and verified
     fleet.py     Starts them, watches them, and replaces one that breaks.
     handoff.py   Lets all of them listen on the same public port.
+    base.py      What a gateway process must do, whatever language it is written in.
 """
 
 from omnia_infer.gateway.workers.base import GatewayWorker

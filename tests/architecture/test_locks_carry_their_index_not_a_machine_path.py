@@ -17,7 +17,7 @@ import pytest
 
 from tests.helpers import LOCK_ENGINES as lock_engines
 
-_LOCK_PATHS = sorted(lock_engines.ENGINES.glob("*/*/locks/*.txt"))
+_LOCK_PATHS = sorted(lock_engines.ENGINES.glob("*/backends/*/locks/*.txt"))
 _ABSOLUTE_PATH_MARKERS = ("/Users/", "/home/", "C:\\")
 _LOCAL_VERSION = re.compile(r"==\S+\+(cu\d+|cpu|rocm\w*)\b")
 

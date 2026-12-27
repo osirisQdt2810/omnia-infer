@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
 from omnia_infer.coordinator.admin.jobs.steps.ensure_engine import EnsureEngineStep
 from omnia_infer.core.devices.compatibility.environment import Environment, MemoryModel, Platform
 from omnia_infer.library.install.state.engines import InstallRecord

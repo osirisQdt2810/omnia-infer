@@ -8,11 +8,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.audio.speech import SpeechRouter
+from omnia_infer.gateway.api.openai.audio.transcription import TranscriptionRouter
 from omnia_infer.gateway.api.openai.language.chat import ChatRouter
 from omnia_infer.gateway.api.openai.language.completions import CompletionsRouter
 from omnia_infer.gateway.api.openai.language.embeddings import EmbeddingsRouter
 from omnia_infer.gateway.api.openai.vision.images import ImagesRouter
+from omnia_infer.gateway.api.openai.vision.ocr import OcrRouter
 from omnia_infer.gateway.pipeline.inference import Forwarded
 
 CLIP = {"file": ("a.wav", b"RIFF....WAVE", "audio/wav")}
@@ -42,7 +44,8 @@ class Engine:
 def _client(reply: httpx.Response) -> TestClient:
     engine, app = Engine(reply), FastAPI()
     for router in (ChatRouter(engine), CompletionsRouter(engine), EmbeddingsRouter(engine),
-                   ImagesRouter(engine), AudioRouter(engine, voices=None)):
+                   ImagesRouter(engine), OcrRouter(engine), TranscriptionRouter(engine),
+                   SpeechRouter(engine)):
         app.include_router(router.router())
     return TestClient(app)
 

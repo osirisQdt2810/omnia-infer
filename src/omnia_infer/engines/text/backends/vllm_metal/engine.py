@@ -8,21 +8,21 @@ so a catalog variant shares the MLX variant's weights (one download for both). W
 ``mlx_lm.server`` is continuous batching: the gateway admits up to ``--max-num-seqs`` at once,
 exactly as for vLLM on Linux (0.10).
 
-It is :class:`~omnia_infer.engines.text.backends.vllm.engine.VllmEngine` minus what only CUDA has: no
-KV events (it publishes none in 1.1), no CPU tier of the KV cache, no offloaded weights, no fp8
+It is :class:`~omnia_infer.engines.text.backends.vllm.engine.VllmEngine` minus what only CUDA has:
+no KV events (it publishes none in 1.1), no CPU tier of the KV cache, no offloaded weights, no fp8
 KV cache. The Mac has one pool of memory for every model, so its KV cache is sized, not shared
 out: ``--kv-cache-memory-bytes`` is ``kv_cache_gib`` (the catalog variant's own, else
 :data:`KV_CACHE_GIB`), or one whole window when that is more (vLLM refuses to start a cache
-smaller than one request's window, and an operator's ``[context] ctx_size`` may ask for one).
-A window is counted as vLLM counts it, in whole blocks of :data:`KV_BLOCK_TOKENS` tokens
+smaller than one request's window, and an operator's ``[context] ctx_size`` may ask for one). A
+window is counted as vLLM counts it, in whole blocks of :data:`KV_BLOCK_TOKENS` tokens
 (``kv_bytes_per_token``, the variant's, a token), plus the null block its pool holds back, plus
-:data:`KV_HEADROOM_PCT` percent: a cache of exactly ``kv_bytes_per_token x --max-model-len``
-was refused at 32768 tokens (1.1.0). A launch holds the weights plus that: what the variant's
-``fit`` declares, adjusted by :meth:`VllmMetalEngine.kv_cache_mib` for a larger window, and what
-placement counts (D19); where that is beyond the machine's budget,
-:meth:`VllmMetalEngine.fitted` lowers ``--max-model-len`` to the window that fits rather than
-start a server that cannot. ``--gpu-memory-utilization`` stays vllm-metal's own ceiling check
-over Metal's working set, never a share it preallocates.
+:data:`KV_HEADROOM_PCT` percent: a cache of exactly ``kv_bytes_per_token x --max-model-len`` was
+refused at 32768 tokens (1.1.0). A launch holds the weights plus that: what the variant's ``fit``
+declares, adjusted by :meth:`VllmMetalEngine.kv_cache_mib` for a larger window, and what placement
+counts (D19); where that is beyond the machine's budget, :meth:`VllmMetalEngine.fitted` lowers
+``--max-model-len`` to the window that fits rather than start a server that cannot.
+``--gpu-memory-utilization`` stays vllm-metal's own ceiling check over Metal's working set, never
+a share it preallocates.
 
 Holds: ``VllmMetalOptions``, ``VllmMetalEngine``.
 """

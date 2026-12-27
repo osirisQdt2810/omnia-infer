@@ -71,7 +71,7 @@ def inits_on_the_way(tree: SourceTree) -> list[str]:
     # an engine's own worker/ may export its class; a kind's, which every engine passes, may not
     return [f"{m.rel}: is on the way to a worker, and imports something" for m in tree.modules
             if m.is_init and m.path.parent in folders and m.imports
-            and not (len(m.package_parts) == 4 and m.package_parts[-1] == "worker")]
+            and not (len(m.package_parts) == 5 and m.package_parts[-1] == "worker")]
 
 
 CHECKS = {"W1": worker_reach, "W2": reaching_into_workers, "W3": inits_on_the_way}
@@ -95,7 +95,7 @@ def test_the_copy_holds_the_worker_side_and_what_it_may_import(tmp_path):
                or m.parts[0] == "client" or m.dotted == "omnia_infer.core.multipart_form"}
     beside = {path for path in copied - allowed
               if not path.endswith("__init__.py") and not re.fullmatch(
-                  r"engines/\w+/\w+/options\.py", path)}
+                  r"engines/\w+/backends/\w+/options\.py", path)}
     assert allowed <= copied and beside == set()
 
 
@@ -148,20 +148,24 @@ def test_every_copied_file_imports_without_a_single_package(tmp_path):
 # --- each check fails on a planted violation ---------------------------------------------------
 _VIOLATIONS = {
     "W1": {"__init__.py": "", "engines/__init__.py": "", "engines/tts/__init__.py": "",
-           "engines/tts/say/__init__.py": "", "engines/tts/say/worker/__init__.py": "",
-           "engines/tts/say/worker/a.py": "from omnia_infer.core.home import HomeLayout\n",
-           "engines/tts/say/worker/b.py": "def f():\n    import httpx\n",
-           "engines/tts/say/worker/c.py":
+           "engines/tts/backends/__init__.py": "",
+           "engines/tts/backends/say/__init__.py": "",
+           "engines/tts/backends/say/worker/__init__.py": "",
+           "engines/tts/backends/say/worker/a.py": "from omnia_infer.core.home import HomeLayout\n",
+           "engines/tts/backends/say/worker/b.py": "def f():\n    import httpx\n",
+           "engines/tts/backends/say/worker/c.py":
                "from omnia_infer.core.multipart_form import MultipartForm\n"
-               "from omnia_infer.engines.tts.say.options import SayOptions\n"
+               "from omnia_infer.engines.tts.backends.say.options import SayOptions\n"
                "from omnia_infer.engines.tts.backends.piper.options import PiperOptions\n"},
     "W2": {"__init__.py": "", "engines/__init__.py": "", "engines/worker/__init__.py": "",
            "gateway/__init__.py": "",
            "gateway/y.py": "def f():\n    from omnia_infer.engines.worker import server\n"},
     "W3": {"__init__.py": "import os\n", "core/__init__.py": "", "engines/__init__.py": "",
            "engines/tts/__init__.py": "from omnia_infer.engines.tts.base import X\n",
-           "engines/tts/say/__init__.py": "", "engines/tts/say/worker/__init__.py":
-               "from omnia_infer.engines.tts.say.worker.synthesizer import Say\n"},
+           "engines/tts/backends/__init__.py": "",
+           "engines/tts/backends/say/__init__.py": "",
+           "engines/tts/backends/say/worker/__init__.py":
+               "from omnia_infer.engines.tts.backends.say.worker.synthesizer import Say\n"},
 }
 _EXPECTED_HITS = {"W1": 3, "W2": 1, "W3": 2}
 

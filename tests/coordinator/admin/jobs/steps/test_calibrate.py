@@ -14,7 +14,7 @@ import pytest
 
 from omnia_infer.bootstrap.commands.node.fake_engine.command import FakeEngineServer
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
 from omnia_infer.coordinator.admin.jobs.steps.calibrate import CalibrateStep, StreamTiming
 from omnia_infer.coordinator.metrics import CalibrationMetrics
 from omnia_infer.coordinator.models.installed import ModeInstall

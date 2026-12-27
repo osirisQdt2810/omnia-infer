@@ -1,6 +1,5 @@
-"""Layer 2: what may be downloaded, and what this server offers. Imports only ``core``,
-``devices`` and ``inference.engines`` (``offer.backend_resolver`` asks an engine's
-``support()``), never the reverse.
+"""What may be downloaded, and what this server offers (``offer.backend_resolver`` asks an
+engine's ``support()``).
 
     models.py   ModelCatalog, ModelSpec, ModelVariant, ModeFit, VoiceSpec, PinnedAsset
     entries/    data only: one tuple of ModelSpec per kind

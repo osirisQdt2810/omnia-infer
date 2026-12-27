@@ -9,11 +9,12 @@ from fastapi import FastAPI
 from fastapi.responses import PlainTextResponse
 
 from omnia_infer.client.schemas.values import Health
-from omnia_infer.coordinator.admin.control.routes import ControlRouter, NodesRouter
+from omnia_infer.coordinator.admin.control.routes import ControlRouter
 from omnia_infer.coordinator.admin.engines.routes import EnginesRouter
 from omnia_infer.coordinator.admin.jobs.routes import JobsRouter
 from omnia_infer.coordinator.admin.machine.routes import MachineRouter
 from omnia_infer.coordinator.admin.models.routes import ModelLibraryRouter
+from omnia_infer.coordinator.admin.nodes.routes import NodesRouter
 from omnia_infer.coordinator.admin.settings.routes import SettingsRouter
 from omnia_infer.coordinator.admin.tenants.routes import TenantsRouter
 from omnia_infer.core.telemetry import CONTENT_TYPE

@@ -15,7 +15,7 @@ The formula (Williams, Waterman and Patterson's roofline, 2009)::
 
 ``efficiency`` is what calibration measured for (engine, mode, device), else the backend's
 prior (:attr:`SpeedEstimator.PRIORS`). The calibration is injected as a callable: the catalog
-(L2) never reads the install state (L3).
+never reads the install state.
 """
 
 from __future__ import annotations

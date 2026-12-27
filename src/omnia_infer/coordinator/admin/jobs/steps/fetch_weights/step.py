@@ -10,12 +10,12 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING
 
-from omnia_infer.coordinator.admin.jobs.board import JobStep
+from omnia_infer.coordinator.admin.jobs.base import JobStep
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+    from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
     from omnia_infer.library.catalog.models import ModelVariant
     from omnia_infer.library.install.model import ModelInstaller
     from omnia_infer.library.install.state.models import ModelLibrary

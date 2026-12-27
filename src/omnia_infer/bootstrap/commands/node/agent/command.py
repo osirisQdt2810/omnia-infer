@@ -231,7 +231,9 @@ class AgentProcess:
         of that slice's backend when there are several), a GPU's limited to ``devices`` when
         given."""
         from omnia_infer.core.devices import DEVICE_PROBES
-        from omnia_infer.core.devices import probes as _probes  # noqa: F401 - registers the probes
+        from omnia_infer.core.devices.base import device_probes
+
+        device_probes()
 
         probes = {}
         for name in slices:
@@ -247,7 +249,7 @@ class AgentProcess:
         """The process a ``place`` becomes: a ``Worker`` on the order's port, with the order's
         replica id, counting the order's generation once it is launched. On another machine
         its launch names this machine's folders, and carries the ledger's mark."""
-        from omnia_infer.agent.host import OrphanLedger
+        from omnia_infer.agent.processes.orphans import OrphanLedger
         from omnia_infer.coordinator.replicas.replica import Worker
         from omnia_infer.core.contracts.engine.launch import HostPaths
 
@@ -308,13 +310,9 @@ class AgentProcess:
     async def _own_node(self, book: "ReplicaBook", home: "HomeLayout", role: NodeRole) -> int:
         """The node's life, its id owned."""
         import omnia_infer
-        from omnia_infer.agent.host import (
-            AgentRuntime,
-            CoordinatorLink,
-            OrphanLedger,
-            ReplicaProxy,
-        )
+        from omnia_infer.agent.host import AgentRuntime, CoordinatorLink, ReplicaProxy
         from omnia_infer.agent.host.holdings import Holdings
+        from omnia_infer.agent.processes.orphans import OrphanLedger
         from omnia_infer.bootstrap.listener import SideListener
         from omnia_infer.core.devices import MachineProbe
         from omnia_infer.core.devices.compatibility.environment import Environment

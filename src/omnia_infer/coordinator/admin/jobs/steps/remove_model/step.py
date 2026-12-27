@@ -12,14 +12,14 @@ import shutil
 from typing import TYPE_CHECKING
 
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.coordinator.admin.jobs.board import JobStep
+from omnia_infer.coordinator.admin.jobs.base import JobStep
 from omnia_infer.library.install.disk_space import DiskSpace
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from omnia_infer.coordinator.admin.engines.service import EngineService
-    from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+    from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
     from omnia_infer.coordinator.model_manager import ModelManager
     from omnia_infer.coordinator.replicas.pool import WorkerPool
     from omnia_infer.library.install.state.models import ModelLibrary

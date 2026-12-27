@@ -9,9 +9,7 @@
                         samples, and a long take in pieces
     transcript_rows.py  TranscriptRows, RecognisedSegment, RecognisedWord, RecognisedInfo: segments
                         and words as OpenAI-shaped rows
-    stream_sessions.py  StreamSessions: the open live transcriptions, ``POST /v1/audio/stream``
-                        (1.5, D50)
     streaming/          a live transcription's decoder: the Streamer ABC, the generic one
     phonemes/           the reference G2P for a phoneme recogniser: Phonemizer and its selector
-    recogniser.py       What such an engine implements: sound in, words out.
+    base.py             What such an engine implements: sound in, words out.
 """

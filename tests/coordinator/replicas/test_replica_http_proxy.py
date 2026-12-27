@@ -6,7 +6,7 @@ on a real deployment.
 
 The worker here is a REAL stdlib ``http.server`` in a background thread (a real socket, a real
 ``httpx`` client, no mocks of either), reached through the actual FastAPI routers
-(``ChatRouter``, ``AudioRouter``) a real request hits — ``ModelManager.forward`` ->
+(``ChatRouter``, ``SpeechRouter``) a real request hits — ``ModelManager.forward`` ->
 ``WorkerPool.forward`` -> ``Worker.send()``, unchanged.
 """
 
@@ -27,11 +27,11 @@ from omnia_infer.coordinator.replicas.replica import Worker
 from omnia_infer.coordinator.replicas.request_queue import RequestQueue
 from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
 from omnia_infer.core.telemetry import MetricRegistry
-from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.audio.speech import SpeechRouter
+from omnia_infer.gateway.api.openai.audio.transcription import TranscriptionRouter
 from omnia_infer.gateway.api.openai.language.chat import ChatRouter
 from omnia_infer.gateway.metrics import GatewayMetrics
-from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver, VoiceDirectory
-from omnia_infer.library.catalog import ModelCatalog
+from omnia_infer.gateway.pipeline.inference import InferenceService, ModelResolver
 from tests.fakes.managers import local_manager
 
 
@@ -92,8 +92,8 @@ def _app(model_manager: ModelManager, ref: ModelRef) -> FastAPI:
                                  GatewayMetrics(MetricRegistry(), "test"))
     app = FastAPI()
     app.include_router(ChatRouter(inference).router())
-    app.include_router(AudioRouter(inference, VoiceDirectory(ModelCatalog(), installed))
-                       .router())
+    app.include_router(TranscriptionRouter(inference).router())
+    app.include_router(SpeechRouter(inference).router())
     return app
 
 

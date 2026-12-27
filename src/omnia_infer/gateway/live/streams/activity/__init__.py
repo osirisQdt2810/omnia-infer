@@ -1,1 +1,4 @@
-"""gateway/live/streams/activity"""
+"""Live speech or silence.
+
+    stream.py  One live listen: is somebody speaking?
+"""

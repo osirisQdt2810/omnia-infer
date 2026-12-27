@@ -4,6 +4,8 @@ from omnia_infer.core.registry import Registry
 
 
 class _A: ...
+
+
 class _B: ...
 
 
@@ -28,7 +30,6 @@ def test_two_classes_cannot_share_a_name():
 
 
 def test_the_built_ins_are_all_registered():
-    import omnia_infer.core.devices.probes  # noqa: F401
     from omnia_infer.core.devices import DEVICE_PROBES
     from omnia_infer.engines.registry import ENGINES
 

@@ -18,19 +18,12 @@ from tests.architecture.source_tree import SourceTree, synthetic_tree
 TREE = SourceTree()
 #: M1: a module under this many lines is a merge candidate.
 SMALL = 40
-#: M3: exempt from M1 whatever their length, by path under ``omnia_infer/`` — one-per-module
-#: extensions and catalog data (``__init__.py``/``__main__.py`` are never candidates).
+#: M3: exempt from M1 whatever their length, by path under ``omnia_infer/`` (``__init__.py`` and
+#: ``__main__.py`` are never candidates).
 EXEMPT = {
-    "library/catalog/entries/*.py": "catalog entry data, one module per kind",
-    "engines/*/*/*.py": "a part of one engine, at its fixed place",
-    "engines/*/base.py": "what a kind of engine offers, one module each",
-    "core/devices/probes/*.py": "a device probe, one module each",
-    "bootstrap/commands/*/*.py": "a command, one module each",
-    "gateway/api/openai/*.py": "a router, one module each",
-    "coordinator/admin/api/*.py": "a router, one module each",
-    "coordinator/admin/jobs/*/step.py": "a job step, one module each",
-    "router/*/*.py": "a router filter, scorer or picker, one module each",
-    "engines/*/*/worker/pins.py": "a worker's pin table, generated from the manifest (D39)",
+    "engines/*/backends/*/*.py": "a part of one engine, at its fixed place",
+    "engines/*/worker/front.py": "a kind's HTTP side, at its fixed place",
+    "engines/*/backends/*/worker/pins.py": "a worker's pins, generated from the manifest (D39)",
 }
 
 

@@ -8,7 +8,7 @@
                       header), over this server's installed models
     VoiceDirectory    voices of a TTS model, from the catalog
     Forwarder         what a request is forwarded through (the coordinator's ModelManager in
-                      process): the gateway never names the coordinator (L15)
+                      process): the gateway never names the coordinator (L1)
     ReplicaHandle     the replica a reply came from, as the relay tells it its stream ended
     Forwarded         what a forwarded request came back with: the reply, its replica, and
                       (under tenancy, or after a precise route, for a stream) the tap that

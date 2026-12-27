@@ -7,7 +7,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 
-from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
 from omnia_infer.coordinator.admin.jobs.steps.fetch_weights import FetchWeightsStep
 from omnia_infer.library.catalog.models import ModelVariant, PinnedAsset
 from omnia_infer.library.install.fetch.pinned import PinnedFetch

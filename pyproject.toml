@@ -55,7 +55,7 @@ where = ["src"]
 # Every engine's checked-in pip lock (§2.6, scripts/deps/lock_engines.py); the sound-alike
 # table GET /v1/audio/neighbours reads (1.3, scripts/build/sound_alikes.py) and its notice.
 omnia_infer = [
-    "engines/*/*/locks/*.txt", "gateway/api/sound_alikes/data/*.tsv.gz",
+    "engines/*/backends/*/locks/*.txt", "gateway/api/openai/audio/sound_alikes/data/*.tsv.gz",
     "gateway/api/openai/audio/sound_alikes/data/NOTICE.md"]
 
 [tool.pytest.ini_options]

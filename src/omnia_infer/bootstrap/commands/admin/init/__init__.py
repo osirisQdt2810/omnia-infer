@@ -1,1 +1,4 @@
-"""bootstrap/commands/admin/init"""
+"""The `init` command.
+
+    command.py  Creates the server's folder.
+"""

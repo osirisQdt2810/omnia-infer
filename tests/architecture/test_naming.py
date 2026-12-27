@@ -8,23 +8,16 @@ report.
 
 from __future__ import annotations
 
-import fnmatch
 import re
 from collections import Counter
 
 import pytest
 
-from tests.architecture.source_tree import SourceTree, stdlib, synthetic_tree
+from tests.architecture.source_tree import SourceTree, last_name, stdlib, synthetic_tree
 
 TREE = SourceTree()
 #: Names that say nothing about what a package or module is responsible for (N5).
 GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "lib", "shared"})
-#: ``base.py`` is only for the ABCs a package's implementations subclass, where no name for the
-#: concept fits (N1 forbids ``engines/engine.py``); elsewhere the module names it (N5).
-BASE_ALLOWED = ("engines", "engines/*", "router",
-                "engines/ocr/worker/readers")
-#: Modules named for the part they play in a folder per thing: an engine's gateway half, a command.
-ROLES = frozenset({"command", "engine"})
 #: The longest a ``__main__.py`` shim may be (N4).
 MAX_MAIN_LINES = 10
 #: Registry keys whose module cannot carry the key's own name (N6), and why.
@@ -118,11 +111,16 @@ def grab_bags(tree: SourceTree) -> list[str]:
     bad = [f"{m.rel}: a grab-bag name" for m in tree.modules if m.name in GRAB_BAGS]
     bad += [f"{p.relative_to(tree.root)}/: a grab-bag name" for p in tree.packages
             if p.name in GRAB_BAGS]
-    bad += [f"{m.rel}: base.py is only for the ABCs a package's implementations subclass, "
-            "where no name for the concept fits"
-            for m in tree.modules if m.name == "base"
-            and not any(fnmatch.fnmatch("/".join(m.package_parts), p) for p in BASE_ALLOWED)]
+    bad += [f"{m.rel}: base.py is a family's root, and no other folder extends a class of it"
+            for m in tree.modules if m.name == "base" and not _is_a_root(tree, m)]
     return bad
+
+
+def _is_a_root(tree: SourceTree, module) -> bool:
+    """Whether a class of ``module`` is subclassed in another folder."""
+    own = {node.name for node in module.classes}
+    return any(last_name(base) in own for m in tree.modules if m.path.parent != module.path.parent
+               for node in m.classes for base in node.bases)
 
 
 # --- N6 ----------------------------------------------------------------------------------------
@@ -132,21 +130,20 @@ def extension_names(extensions: dict[str, type]) -> list[str]:
     for key, cls in extensions.items():
         expected = N6_EXCEPTIONS.get(key, (key, ""))[0]
         *_, folder, module = cls.__module__.split(".")
-        if expected not in (module, folder if module in ROLES else module):
+        if expected not in (module, folder):
             bad.append(f"{cls.__module__}.{cls.__name__}: registered as {key!r}, so its module "
                        f"or its folder is {expected}")
     return bad
 
 
 def _registered_extensions() -> dict[str, type]:
-    import omnia_infer.core.devices.probes  # noqa: F401 - registers every probe
     from omnia_infer.bootstrap.commands import COMMANDS
-    from omnia_infer.core.devices import DEVICE_PROBES
+    from omnia_infer.core.devices.base import device_probes
     from omnia_infer.engines.registry import ENGINES
     from omnia_infer.router import FILTERS, PICKERS, SCORERS
 
     found = dict(ENGINES.items())
-    found.update(DEVICE_PROBES.items())
+    found.update(device_probes().items())
     for registry in (FILTERS, SCORERS, PICKERS):
         found.update(registry.items())
     found.update({command.name: command for command in COMMANDS})

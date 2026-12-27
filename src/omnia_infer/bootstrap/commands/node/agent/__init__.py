@@ -1,1 +1,4 @@
-"""bootstrap/commands/node/agent"""
+"""The `agent` command.
+
+    command.py  Runs one agent.
+"""

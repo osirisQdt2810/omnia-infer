@@ -150,9 +150,9 @@ class Container:
         self.calibration_metrics = CalibrationMetrics(self.metrics)
         self._tenancy()
 
-        from omnia_infer.core.devices import (
-            probes as _probes,  # noqa: F401 - registers device probes
-        )
+        from omnia_infer.core.devices.base import device_probes
+
+        device_probes()
 
         report = MachineProbe().report()
         # The home's own [devices] operator_binaries (init --llamacpp-binary) unless the caller

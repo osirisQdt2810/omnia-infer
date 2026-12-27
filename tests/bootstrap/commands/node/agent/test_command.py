@@ -201,7 +201,7 @@ def test_a_node_agents_place_runs_with_its_own_folders_and_the_mark(tmp_path):
 async def test_a_second_node_agent_of_the_same_id_never_sweeps_the_first_ones(tmp_path,
                                                                              monkeypatch,
                                                                              capsys):
-    from omnia_infer.agent.host import OrphanLedger
+    from omnia_infer.agent.processes.orphans import OrphanLedger
     from omnia_infer.bootstrap.commands.node.agent.command import NodeRole
     from omnia_infer.core.home import HomeLayout, HomeLock
 

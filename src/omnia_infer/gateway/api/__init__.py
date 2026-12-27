@@ -6,5 +6,4 @@
                    coordinator.
     openai/        The public address, one folder per kind of thing sent or received.
     policy/        Who gets in.
-    sound_alikes/  English words that sound alike, for pronunciation practice.
 """

@@ -87,7 +87,7 @@ def _known(name: str) -> str:
     """``--engine``'s value, its recogniser registered: found by its folder."""
     if name not in RECOGNISERS:
         try:
-            importlib.import_module(f"omnia_infer.engines.stt.{name}.worker")
+            importlib.import_module(f"omnia_infer.engines.stt.backends.{name}.worker")
         except ModuleNotFoundError:
             raise argparse.ArgumentTypeError(f"no speech engine {name!r}") from None
     return name

@@ -26,11 +26,11 @@ import time
 from typing import TYPE_CHECKING, AsyncIterator, Callable, ClassVar, Optional
 
 from omnia_infer.client.schemas.values import Kind, Mode, ModelRef
-from omnia_infer.coordinator.admin.jobs.board import JobStep
+from omnia_infer.coordinator.admin.jobs.base import JobStep
 from omnia_infer.core.devices import DeviceError
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+    from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
     from omnia_infer.coordinator.metrics import CalibrationMetrics
     from omnia_infer.coordinator.models.installed import InstalledModels
     from omnia_infer.core.devices.compatibility.environment import Environment

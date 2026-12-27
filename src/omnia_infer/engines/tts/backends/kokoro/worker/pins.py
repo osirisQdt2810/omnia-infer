@@ -1,6 +1,6 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
 (D39). Kokoro-82M's pin tables, from the ``kokoro-82m/model`` and
-``kokoro-82m/voices`` weights rows: the gateway's catalog fetches the files (``install/fetch``);
+``kokoro-82m/voices`` weights rows: the gateway's catalog fetches the files (``library/install``);
 the worker verifies what is on disk.
 
     REPO_ID, REVISION   where the files come from

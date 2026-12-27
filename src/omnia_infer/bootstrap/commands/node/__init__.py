@@ -1,15 +1,9 @@
 """The processes a node runs, each a subcommand of its own: the gateway, and those under it.
 
-    serve.py        ServeCommand, DEFAULT_PORT: ``serve``, the gateway over this home's
-                    installed models
-    agent.py        AgentCommand, AgentProcess: ``agent``, one node agent process
-                    (``serve --agents per-gpu`` starts one per GPU and one for the CPU)
-    fake_engine.py  FakeEngineCommand, FakeEngineServer: ``fake-engine``, an engine with no
-                    model behind it, for tests and conformance runs
-    fake_cache.py   FakePrefixCache: the fake engine's prefix cache, publishing vLLM's KV
-                    events
-    gateway.py      GatewayCommand, GatewayWorkerProcess: ``gateway``, one gateway worker
-                    process (``serve`` starts them when ``[gateway] workers`` > 1)
+    agent/        The `agent` command.
+    fake_engine/  The `fake-engine` command.
+    gateway/      The `gateway` command.
+    serve/        The `serve` command.
 """
 
 from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand, AgentProcess

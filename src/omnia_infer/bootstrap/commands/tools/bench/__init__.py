@@ -1,11 +1,7 @@
 """Measures how fast a server answers.
 
-    command.py   The `bench` command.
-    endpoint.py  The server being measured.
-    plan.py      What a measurement will do, checked before it starts.
-    report.py    Prints the results.
-    runner.py    Sends the requests, several at a time.
-    summary.py   Sums it up: usual times, slowest times, and how much was written per second.
-    timing.py    Times one request, word by word.
-    workload.py  What each test request says.
+    command.py  The `bench` command.
+    plan.py     What a measurement will do, checked before it starts.
+    load/       Sends the test requests, and times them.
+    results/    Sums up what was measured, and prints it.
 """

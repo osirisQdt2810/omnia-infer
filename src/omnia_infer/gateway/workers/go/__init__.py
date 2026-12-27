@@ -1,6 +1,6 @@
 """The native gateway worker (``native/go/gateway-worker``, 1.1, D44).
 
-    binary.py  GoGatewayWorker: this platform's pinned build, fetched once and verified
+    worker.py  Finds or downloads the compiled program, and checks that it is the right one.
 """
 
 from omnia_infer.gateway.workers.go.worker import GoGatewayWorker

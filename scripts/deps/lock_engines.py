@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate every engine's hashed pip lock, checked in under
-``src/omnia_infer/engines/<kind>/<engine>/locks/``, from the ``[[lock]]`` rows of
+``src/omnia_infer/engines/<kind>/backends/<engine>/locks/``, from the ``[[lock]]`` rows of
 ``deploy/deps/manifest.toml`` (D39).
 
     python -m scripts.deps.lock_engines              # every engine, every platform it is pinned for

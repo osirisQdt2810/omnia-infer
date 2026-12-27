@@ -1,6 +1,6 @@
 """Windows's ``ProcessTree``: a model's processes in a job object that kills them when closed.
 
-    job_object.py  WindowsJob, JobApi: the job object and the Win32 calls behind it
+    tree.py  Puts them in a Windows job, which ends with the server.
 """
 
 from omnia_infer.core.process.windows_job.tree import JobApi, WindowsJob

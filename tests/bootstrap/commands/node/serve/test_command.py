@@ -1,6 +1,6 @@
 """``omnia-infer serve``: the port-in-use / home-in-use exit codes are reported as a ``Failure``;
 the real uvicorn loop (:class:`~omnia_infer.bootstrap.runner.ServerRunner`) is exercised
-directly in ``tests/bootstrap/test_server_runner.py``, not run here."""
+directly in ``tests/bootstrap/test_runner.py``, not run here."""
 
 from __future__ import annotations
 

@@ -7,4 +7,6 @@
     kv/          News of what is in an engine's prompt cache.
     quota/       A tenant's allowance, handed out in small portions.
     routing/     The list of running copies, and where each one is.
+    admission/   Asking for a place, and every way of saying "not now".
+    engine/      What it takes to start an engine, and to see how it is doing.
 """

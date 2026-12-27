@@ -20,8 +20,8 @@ process is supervised.
 
 Add an engine: subclass the kind base, declare ``Options`` and ``builds``, implement
 :meth:`Engine.launch`, decorate with ``@register_engine("name")``, in ``engine.py`` of a folder
-``engines/<kind>/<name>/`` (``registry.py`` finds it there); plus its locks beside it, and catalog
-entries. No switch statement anywhere knows engine names (§2.3).
+``engines/<kind>/backends/<name>/`` (``registry.py`` finds it there); plus its locks beside it,
+and catalog entries. No switch statement anywhere knows engine names (§2.3).
 """
 
 from __future__ import annotations

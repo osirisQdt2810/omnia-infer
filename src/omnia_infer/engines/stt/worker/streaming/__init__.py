@@ -1,10 +1,12 @@
 """A live transcription's decoder, in the speech worker (1.5, D50).
 
-    streamer.py  Streamer (the ABC), CHOICES (``--streaming``)
     redecode/    RedecodeStreamer: the generic one, any recogniser's offline pass again
+    base.py      What a live decoder must do.
+    sessions.py  The live transcriptions that are open now.
 
-A native streamer sits beside its recogniser (``recognisers/parakeet/``); the worker's
-:class:`~omnia_infer.engines.stt.worker.streaming.sessions.StreamSessions` holds one per open stream.
+A native streamer sits beside its recogniser (``backends/parakeet_mlx/worker/``); the worker's
+:class:`~omnia_infer.engines.stt.worker.streaming.sessions.StreamSessions` holds one per open
+stream.
 """
 
 from omnia_infer.engines.stt.worker.streaming.base import CHOICES, Streamer

@@ -17,7 +17,6 @@ from omnia_infer.client.schemas.admin.status import ServerStatus, StopRequest, W
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.admin.control.service import ControlService
-    from omnia_infer.coordinator.admin.nodes.service import NodeService
 
 
 class ControlRouter:
@@ -70,20 +69,3 @@ class ControlRouter:
         new workers fail to start they are retried with backoff. ``409 busy`` while one runs or
         the server stops; ``501 not_configured`` with one process."""
         return {"recycling": self.control.recycle()}
-
-
-class NodesRouter:
-    def __init__(self, nodes: "NodeService") -> None:
-        self.nodes = nodes
-
-    def router(self) -> APIRouter:
-        router = APIRouter()
-        router.add_api_route("/admin/nodes", self.list_nodes, methods=["GET"],
-                             response_model=list[dict],
-                             summary="The cluster's other machines (admin)")
-        return router
-
-    async def list_nodes(self) -> list[dict]:
-        """Each node: its state, why it was lost, its epoch, version, platform and proxy, how
-        long since it reported, its devices and replicas, and what it holds installed."""
-        return self.nodes.nodes()

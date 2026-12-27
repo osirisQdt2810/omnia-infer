@@ -320,7 +320,7 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
           if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/engines/(vad/|worker/|base\.py|embeddings/sentence_onnx/locks/)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
+              '^(src/omnia_infer/engines/(vad/|worker/|base\.py|embeddings/backends/sentence_onnx/locks/)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the voice-activity worker."
@@ -485,14 +485,15 @@ jobs:
       shards: '{"gateway-router":["src/omnia_infer/gateway/","src/omnia_infer/router/","tests/gateway/","tests/router/"],"coordinator-agent":["src/omnia_infer/coordinator/","src/omnia_infer/agent/","tests/coordinator/","tests/agent/"],"engines-library":["src/omnia_infer/engines/","src/omnia_infer/library/","tests/engines/","tests/library/"],"core-bootstrap":["src/omnia_infer/core/","src/omnia_infer/bootstrap/","src/omnia_infer/client/","src/omnia_infer/","tests/core/","tests/bootstrap/","tests/client/"]}'
       house-rules: |
         A self-hosted model gateway for the Omnia Anki add-on, in a PUBLIC repository:
-        - Layering: registry.py and config/ sit at the bottom. core/devices/ and engines/ hold
-          the abstractions, their registries, and the engines that run on several platforms.
-          platforms/<platform>/ holds each platform's probe and any engine that runs only
-          there, and imports only from core/devices/, engines/ and config/. server/ and cli/ reach
-          engines and probes through the registries, never by importing a concrete class.
-        - A new engine or probe registers with its decorator, is imported by its package's
-          __init__, declares the `backends` it runs on, and gets tests in the mirrored
-          tests/ package.
+        - Layering: imports go down only: bootstrap, then gateway, coordinator and agent, then
+          router and library, then engines, core, client. Gateway, coordinator and agent never
+          import each other; they meet in core/contracts/. An engine's worker/ folder runs in
+          that engine's own environment: it imports worker code, its options.py and the client,
+          nothing else. tests/architecture holds all of it; a new exception there needs a reason.
+        - What comes in variants has one abstract class, in base.py, and a folder per variant:
+          an engine is engines/<kind>/backends/<engine>/, a probe core/devices/probes/<name>/, a
+          scorer router/scorers/<name>/. It is found by its folder, so a new one edits no list,
+          and gets its tests in the mirrored tests/ package.
         - Security: every route except /health requires a token; tokens are stored hashed;
           the lockout is keyed on the LAST X-Forwarded-For hop across all such headers; an
           unauthorised request must never start a model.

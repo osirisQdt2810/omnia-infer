@@ -1,6 +1,6 @@
 """Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
 (D39). all-MiniLM-L6-v2's pin table, from the ``all-minilm-l6-v2/onnx`` weights row:
-the gateway's catalog fetches the files (``install/fetch``); the sentence worker verifies
+the gateway's catalog fetches the files (``library/install``); the sentence worker verifies
 what is on disk.
 
     EMBEDDING_MODEL_FILES   ``path -> (bytes, sha256)``, its own ONNX export

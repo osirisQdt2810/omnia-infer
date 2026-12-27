@@ -1,6 +1,6 @@
 """The multi-process shape of the data plane: a supervisor and N gateway workers (D27-D30).
 
-    supervisor.py  MultiProcessGateway: the coordinator, the gateway channel and the fleet
+    gateway.py  Runs the coordinator and starts the gateway processes.
 """
 
 from omnia_infer.bootstrap.shapes.multi.gateway import MultiProcessGateway

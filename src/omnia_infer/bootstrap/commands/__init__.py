@@ -1,14 +1,12 @@
 """``omnia-infer``'s subcommands, one class each, in the order ``--help`` lists them.
 
-    subcommand.py  Command, Failure, USAGE: the interface every subcommand implements, and how
-                   one fails
-    admin/         InitCommand, ModelsCommand, EnginesCommand (D7): the operator's own, over
-                   the services, not over HTTP
-    node/          ServeCommand, AgentCommand, GatewayCommand, FakeEngineCommand: ``serve`` and
-                   the processes that run under it, ``agent``, ``gateway`` and ``fake-engine``
-    tools/         TokenCommand, DevicesCommand, OpenApiCommand, BenchCommand, DepsCommand:
-                   ``token``, ``devices``, ``openapi``, ``bench`` and ``deps``, the operator's
-                   tools around a gateway
+    admin/   InitCommand, ModelsCommand, EnginesCommand (D7): the operator's own, over the services,
+             not over HTTP
+    node/    ServeCommand, AgentCommand, GatewayCommand, FakeEngineCommand: ``serve`` and the
+             processes that run under it, ``agent``, ``gateway`` and ``fake-engine``
+    tools/   TokenCommand, DevicesCommand, OpenApiCommand, BenchCommand, DepsCommand: ``token``,
+             ``devices``, ``openapi``, ``bench`` and ``deps``, the operator's tools around a gateway
+    base.py  What every command has in common, and how a command fails.
 
 The package holds only the interface and the registry (``COMMANDS``); every command lives in a
 family package beside it. Each command imports the Container, the API and the services inside

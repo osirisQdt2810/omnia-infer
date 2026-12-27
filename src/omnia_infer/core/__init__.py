@@ -1,5 +1,5 @@
-"""Layer 0: the infrastructure every higher layer shares. Imports nothing in ``omnia_infer``
-outside ``core`` (strict), and never fastapi, uvicorn or httpx.
+"""What every other box stands on. Imports only itself and ``client``, and never fastapi or
+uvicorn.
 
     registry.py        Registry[T]: the one name -> class mechanism (engines, device probes)
     errors.py          ConfigError; InferFailure (the error-model base) and its generic refusals

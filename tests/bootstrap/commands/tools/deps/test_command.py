@@ -47,7 +47,7 @@ def copy(tmp_path: Path) -> Path:
                             ignore=shutil.ignore_patterns("__pycache__"))
         else:
             shutil.copy2(source, target)
-    for lock in (ROOT / "src/omnia_infer/engines").glob("*/*/locks/*.txt"):
+    for lock in (ROOT / "src/omnia_infer/engines").glob("*/backends/*/locks/*.txt"):
         (tmp_path / lock.relative_to(ROOT)).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(lock, tmp_path / lock.relative_to(ROOT))
     for folder in ("tests/engines", "tests/library"):

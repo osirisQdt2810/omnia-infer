@@ -9,7 +9,8 @@ whichever satisfies a given :class:`~omnia_infer.engines.builds.requirements.Pyt
 
 One pinned release, one archive per (minor version, platform), each by exact byte count and
 SHA-256 read from that release's own published ``SHA256SUMS``, never invented: the
-``[[python]]`` rows of ``deploy/deps/manifest.toml``, generated into ``engines/builds/pins.py`` (D39).
+``[[python]]`` rows of ``deploy/deps/manifest.toml``, generated into ``engines/builds/pins.py``
+(D39).
 """
 
 from __future__ import annotations

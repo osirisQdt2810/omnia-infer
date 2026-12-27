@@ -32,15 +32,15 @@ def _mib(size_bytes: int) -> int:
 
 
 def engine_folder(name: str) -> str:
-    """Where ``name``'s folder is inside the package: ``engines/<kind>/<name>``.
+    """Where ``name``'s folder is inside the package: ``engines/<kind>/backends/<name>``.
 
     Raises:
         KeyError: no engine has a folder of that name.
     """
-    here = Path(__file__).resolve().parent
-    found = next(here.glob(f"*/{name}/engine.py"), None)
+    here = Path(__file__).resolve().parents[1]
+    found = next(here.glob(f"*/backends/{name}/engine.py"), None)
     if found is None:
-        raise KeyError(f"no engine folder engines/*/{name}/")
+        raise KeyError(f"no engine folder engines/*/backends/{name}/")
     return f"engines/{found.parent.relative_to(here).as_posix()}"
 
 

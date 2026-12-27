@@ -4,8 +4,7 @@ events both ways until ``finish``, ``cancel`` or the client going.
 Two tasks: one reads the client's frames and keeps the audio; the feeder sends it to the model a
 feed at a time and writes every event back, so a slow model never stops the audio being read (it
 gets more at once next time). A refusal is one ``error`` event, then the close. What a feed is,
-and which events it brings, is the session's (a :class:`~omnia_infer.server.services.speech.
-WorkerStream`).
+and which events it brings, is the session's (a ``WorkerStream``, ``base.py``).
 
 Holds ``AudioSocket``.
 """

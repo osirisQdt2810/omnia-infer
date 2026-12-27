@@ -34,7 +34,7 @@ class TrackedText:
     """The text files git tracks under ``root``, read line by line."""
 
     #: The engine locks pin third-party wheels: their version numbers look like addresses.
-    SKIPPED = re.compile(r"^src/omnia_infer/engines/[^/]+/[^/]+/locks/")
+    SKIPPED = re.compile(r"^src/omnia_infer/engines/[^/]+/backends/[^/]+/locks/")
     #: Third-party license texts carry their authors' names and e-mail addresses by design.
     LICENSE_NAMES = re.compile(r"^(LICEN[CS]E|NOTICE|COPYING)", re.IGNORECASE)
 

@@ -1,4 +1,4 @@
-"""``WebSocket /v1/audio/stream`` (1.5, D50) through ``AudioRouter``: the start, then audio and
+"""``WebSocket /v1/audio/stream`` (1.5, D50) through ``LiveAudioRouter``: the start, then audio and
 events both ways; ``finish`` brings the final and the close; a refusal is one error event."""
 
 from __future__ import annotations
@@ -8,14 +8,14 @@ import json
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.audio.live import LiveAudioRouter
 from omnia_infer.gateway.live.streams.transcript.stream import FEED_SECONDS
 from tests.gateway.api.openai.audio.sound_alikes.fake_inference import FakeInference
 
 
 def _client(inference):
     app = FastAPI()
-    app.include_router(AudioRouter(inference, voices=None).router())
+    app.include_router(LiveAudioRouter(inference).router())
     return TestClient(app)
 
 

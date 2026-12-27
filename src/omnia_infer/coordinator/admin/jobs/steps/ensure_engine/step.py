@@ -8,10 +8,10 @@ import asyncio
 import hashlib
 from typing import TYPE_CHECKING
 
-from omnia_infer.coordinator.admin.jobs.board import JobStep
+from omnia_infer.coordinator.admin.jobs.base import JobStep
 
 if TYPE_CHECKING:
-    from omnia_infer.coordinator.admin.jobs.board import CancelToken, MonotonicProgress
+    from omnia_infer.coordinator.admin.jobs.base import CancelToken, MonotonicProgress
     from omnia_infer.core.devices.compatibility.environment import Environment
     from omnia_infer.library.install.engine import EngineInstaller
     from omnia_infer.library.install.state.engines import InstallRecord

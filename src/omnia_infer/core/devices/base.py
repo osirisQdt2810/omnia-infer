@@ -274,12 +274,17 @@ DEVICE_PROBES: Registry[DeviceProbe] = Registry("device probe")
 register_device_probe = DEVICE_PROBES.register
 
 
+def device_probes() -> Registry[DeviceProbe]:
+    """Every probe there is, by name: one folder each under ``probes/``."""
+    return DEVICE_PROBES.fill("omnia_infer.core.devices.probes", "probe")
+
+
 def detect(name: str = "auto") -> DeviceProbe:
     """The probe named ``name``, or for ``auto`` the first available one by priority."""
     # Deliberately inverted: the registry is complete only once the platforms have registered,
     # and this is the one call every path to a probe goes through. Deferred to call time, so it
     # is not an import cycle.
-    import omnia_infer.core.devices.probes  # noqa: F401 - registers every built-in probe
+    device_probes()
     if name != "auto":
         cls = DEVICE_PROBES.get(name)
         if not cls.available():

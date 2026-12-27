@@ -1,4 +1,4 @@
-"""``WebSocket /v1/audio/activity`` (1.7, D52) through ``AudioRouter``: audio in, windows'
+"""``WebSocket /v1/audio/activity`` (1.7, D52) through ``LiveAudioRouter``: audio in, windows'
 probabilities out, until the client goes."""
 
 from __future__ import annotations
@@ -8,13 +8,13 @@ import json
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omnia_infer.gateway.api.openai.audio.transcription import AudioRouter
+from omnia_infer.gateway.api.openai.audio.live import LiveAudioRouter
 from tests.gateway.api.openai.audio.sound_alikes.fake_worker import FakeWorker
 
 
 def _client(worker):
     app = FastAPI()
-    app.include_router(AudioRouter(worker, voices=None).router())
+    app.include_router(LiveAudioRouter(worker).router())
     return TestClient(app)
 
 

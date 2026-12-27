@@ -1,7 +1,7 @@
 """NeMo on a CUDA GPU: the ``nemo`` recogniser (1.5, D50) and its live decoder.
 
-    backend.py   NemoRecogniser: a ``.nemo`` archive, whole files at full context
-    streamer.py  NemoCacheAwareStreamer: cache-aware live decoding
+    streamer.py    NemoCacheAwareStreamer: cache-aware live decoding
+    recogniser.py  Runs such a model on a whole recording.
 """
 
 from omnia_infer.engines.stt.backends.nemo.worker.recogniser import NemoRecogniser

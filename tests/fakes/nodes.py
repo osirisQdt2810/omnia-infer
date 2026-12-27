@@ -109,7 +109,9 @@ class NodeCluster:
         self.tokens = TokenStore(self.gateway.node_tokens_file)
         # Bound at start() and again after restart_coordinator(): outside the ephemeral range.
         self.port = fixed_port()
-        from omnia_infer.core.devices import probes as _probes  # noqa: F401 - as Container does
+        from omnia_infer.core.devices.base import device_probes
+
+        device_probes()
 
         self.platform = Environment.from_report(MachineProbe().report()).platform.family
         self.nodes = {name: Node(name, folder / name, models)

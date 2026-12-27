@@ -15,6 +15,8 @@ once on the real tree and once on a synthetic tree with a planted violation, whi
 
 from __future__ import annotations
 
+import fnmatch
+
 import pytest
 
 from tests.architecture.source_tree import SourceTree, root_name, stdlib, synthetic_tree, unit_of
@@ -41,15 +43,16 @@ EVERYWHERE = frozenset({"__init__", "envs"})
 KNOWN: frozenset[tuple[str, str]] = frozenset()
 #: L2: library -> where it may be imported, by dotted path under ``omnia_infer``.
 THIRD_PARTY: dict[str, tuple[str, ...]] = {
-    "fastapi": ("gateway.api", "gateway.live", "coordinator.admin.api", "coordinator.agents",
+    "fastapi": ("gateway.api", "gateway.live", "coordinator.admin.*.routes",
+                "coordinator.admin.permission", "coordinator.agents",
                 "bootstrap"),
     "starlette": ("gateway.api", "coordinator.agents", "bootstrap"),
     "uvicorn": ("bootstrap",),
     "httpx": ("gateway.pipeline", "gateway.link", "coordinator.agents", "coordinator.replicas",
               "agent", "core.contracts.agent.supervising", "library.install.fetch"),
     # 0.19 (D31, D32): the [kv] extra, in a tokenizer lane only.
-    "tokenizers": ("router.prompts.local",),
-    "jinja2": ("router.prompts.render",),
+    "tokenizers": ("router.prompts.lanes.local",),
+    "jinja2": ("router.prompts.lanes.render",),
     # 1.1 (D43): the Rust KV keys and index, imported in one guarded place.
     "omnia_infer_kv": ("core.kv_keys",),
     "tomli": ("bootstrap.commands.tools", "coordinator.models", "core.home"),
@@ -63,7 +66,7 @@ def _box(module) -> str:
 
 
 def _inside(dotted: str, places: tuple[str, ...]) -> bool:
-    return any(dotted == p or dotted.startswith(p + ".") for p in places)
+    return any(fnmatch.fnmatch(dotted, p) or dotted.startswith(p + ".") for p in places)
 
 
 # --- L1 ----------------------------------------------------------------------------------------
