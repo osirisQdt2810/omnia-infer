@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.8.0 (unreleased)
+## 1.8.0 (2026-12-28)
+
+The code has the shape of the way a request takes: one folder for each station, one folder for each
+engine (architecture D54). What a client, an operator or Omnia uses is as it was, but for what stands
+here. And Vietnamese speech that can be installed again, in 25 voices.
 
 ### Added
 
@@ -60,13 +64,62 @@
   had; until you take the update it goes on as it is. MLX offers one for its new extension.
 - **Names in the logs are new**: a line's `logger` is the module it comes from, and modules have moved; a
   model's log says `loaded (cpu, int8)` or `loaded (kokoro)`, and a voice's process is titled `omnia-infer:
-  speech synthesis`.
+  speech synthesis`. An engine of ours is started by one command, `python -m omnia_infer.engines.worker`.
+- **A model takes a free port each time it loads**, and another one if somebody was faster; a server of one
+  process kept the first it had chosen, and a start failed while another program held it. `GET
+  /admin/status` says port 0 for a model that has not been loaded yet. Warming a model up (`POST
+  /admin/warm`) loads it and asks its engine nothing.
+- **The release kits are 1.8.0's**, with the Go gateway worker rebuilt. They hold that and omnia-infer's own
+  wheel: `omnia-kernels`, `omnia-ext-mlx` and `omnia-ext-vllm` are no packages of their own any more; what
+  they held comes with omnia-infer.
 
 ### Removed
 
 - **VietTTS** (`viet-tts`, the engine `viet_tts`). Its package can no longer be installed, so no server
   could prepare it. A request that names it is told to use `vieneu-tts-v3-turbo`, and a server whose
   `config.toml` still names it says so when it starts.
+
+### Measured
+
+- **1.7.2 and 1.8.0 side by side**, each question to one and then to the other; the median. On a Mac (M4):
+  first word of a chat with Qwen3 4B 1,111 and 1,109 ms; a recording of 1 to 7 s with Whisper turbo 1,484
+  and 1,480 ms; a sentence with Kokoro 924 and 921 ms, with Piper 166 and 169 ms. On Linux with an NVIDIA
+  card: a recording 257 and 250 ms. The answers are the same.
+- **What the gateway adds to a first word**, on the Mac: 3.62 and 3.63 ms with one process and 8 chats at
+  once; 1.59 and 1.56 ms with four Go workers and 32 at once, at 3,564 and 3,630 requests a second. A
+  server of one process uses 0.7 MB more memory (1 %), one with four Python workers 17 MB less.
+- **VieNeu-TTS** on the Mac: loaded in 1.2 s; "cảm ơn" spoken in 0.2 s, a sentence of 4 s of sound in
+  0.8 s.
+- **Questions lost on a connection that `llama-server` ends**, of 1,500 streamed: with 32 at once through
+  four Python workers 23 before and none now, with 4 at once through four Go workers 8 and none.
+
+### Compatibility
+
+- Nothing to do for a client: the routes, bodies, error codes, scopes, metrics, commands, config keys,
+  environment variables and the five contracts are the same, but for the additions above;
+  `docs/openapi.json` differs from 1.7.2's in its version only. Of the files Omnia copies, only a class's
+  name in a comment has changed.
+- **Upgrading.** The first start points every prepared engine at the new code by itself; no engine is
+  prepared again and no weights are fetched. As for each minor version, a coordinator and its nodes are
+  upgraded together.
+- **Going back to 1.7.2** works: install it again, and its first start points the engines back. MLX as 1.8.0
+  has prepared it then runs without our kernels until it is prepared again, and so must page reading be on
+  a Mac.
+- **Python imports** from inside the package (`omnia_infer.inference`, `.server`, `.workers`) are gone: they
+  were never promised (D38). `omnia_infer.client` is where it was.
+
+### For contributors
+
+- The tree is the flow: `client`, `gateway`, `router`, `coordinator`, `agent`, `engines`, `library`, `core`,
+  `bootstrap`. An engine is `engines/<kind>/backends/<engine>/`, both of its halves in it, and found by its
+  place. CONTRIBUTING ("Code layout") has the tree, the rules and how to add a model, an engine, a kind, a
+  step of the request, a scorer.
+- A request takes the steps of the gateway's `Pipeline` (`gateway/pipeline/stages/`). A place for it is asked
+  for through `Admission` and held as a `Grant`, in one process and in a gateway worker alike.
+- A replica is what the coordinator holds of a running model; the process is the agent's (`EngineProcess`),
+  wherever it runs. "Worker" is our code inside an engine's environment, and a gateway worker.
+- `extensions/omnia_ext/` is the kernels and the MLX extension in one package, `extension.toml` its tested
+  versions; `scripts/build/wheels.py` is gone.
 
 ## 1.7.2 (2026-12-27)
 
