@@ -42,7 +42,7 @@ class HalvesDrawing:
             EngineEnv(Path("env"), Path("models")), port=0)
         flags = " ".join(arg for arg in launch.argv if arg.startswith("--"))
         ran = launch.argv[3].removeprefix(PACKAGE + ".")
-        return f"""flowchart LR
+        return f"""flowchart TB
     subgraph server["the server's Python"]
         engine["<b>{self.engine.__name__}</b><br/>{self._short(self.engine)}"]
         gateway["gateway"]

@@ -1135,7 +1135,7 @@ the command line `launch()` writes, and over HTTP:
 
 <!-- drawn from the code: halves -->
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph server["the server's Python"]
         engine["<b>FasterWhisperEngine</b><br/>faster_whisper/engine.py"]
         gateway["gateway"]
