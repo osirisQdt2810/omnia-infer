@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -24,14 +25,9 @@ def long_data_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def default_root():
-    """The real default root (the user's temp folder); only what the test adds is removed, so
-    a worker running on this machine keeps its own link."""
-    paths = EspeakDataPath()
-    before = set(paths.root.iterdir()) if paths.root.is_dir() else set()
-    yield paths
-    for added in (set(paths.root.iterdir()) if paths.root.is_dir() else set()) - before:
-        if added.is_symlink():
-            added.unlink()
-        else:
-            shutil.rmtree(added, ignore_errors=True)
+def default_root(monkeypatch):
+    """The default root, in a temp folder of this test's own (its name as short as the user's):
+    another run of these tests, or a worker on this machine, may be making its copy in that one."""
+    monkeypatch.setattr(tempfile, "tempdir", tempfile.mkdtemp(prefix="oi"))
+    yield EspeakDataPath()
+    shutil.rmtree(tempfile.tempdir, ignore_errors=True)
