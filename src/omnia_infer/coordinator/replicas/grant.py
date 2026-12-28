@@ -20,7 +20,8 @@ class PoolGrant(Grant):
         self.replica = replica
         self._pool, self._queue = pool, queue
         self.key = pool.run_key(replica)
-        self.target = replica.target
+        #: Of the run it goes to: by the time a send has failed, its replica may run elsewhere.
+        self.target, self._door = replica.target, replica.door
         self.predicted_tokens = predicted_tokens
         self.resend_unsent = pool.resend_unsent
         self._streaming = False
@@ -32,8 +33,11 @@ class PoolGrant(Grant):
         self._streaming = outcome is Outcome.STREAMING
         if self._streaming:
             self.replica.streams += 1
-        if self.target.proxied and outcome is not Outcome.FAILED:
-            self.replica.answered(reached=outcome is not Outcome.UNREACHABLE)
+        if self._door is not None and outcome is not Outcome.FAILED:
+            if outcome is Outcome.UNREACHABLE:
+                self._door.unreachable()
+            else:
+                self._door.reached()
         self.replica.touch()
         self._queue.free_slot(streaming=self._streaming)
         self._pool.changed()

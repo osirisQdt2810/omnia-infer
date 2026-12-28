@@ -406,15 +406,17 @@ class ReplicaPool:
             Saturated: its profile refuses a saturated pool (``saturation = "enforce"``).
             Unsent: (``resend_unsent``) its agent was lost, or its replica ended while it
                 waited.
+            ConnectionError: its replica ended while it waited, and nothing is sent again here.
         """
         try:
             replica, queue, predicted = await self._choose(place, spare, request, flow)
             began = time.perf_counter()
             await queue.take_slot(flow)
             self.meter.waited("slot", time.perf_counter() - began)
-            if self.resend_unsent and not replica.running:
+            if not replica.running:  # never its old port: another listener may own it by now
                 queue.free_slot()
-                raise Unsent(f"{replica.replica_id} ended while the request waited")
+                over = f"{replica.replica_id} ended while the request waited"
+                raise Unsent(over) if self.resend_unsent else ConnectionError(over)
             return PoolGrant(self, replica, queue, predicted)
         except AgentLost as exc:
             self.changed()

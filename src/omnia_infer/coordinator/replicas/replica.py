@@ -31,7 +31,11 @@ from omnia_infer.core.process.loopback_port import LoopbackPort
 
 if TYPE_CHECKING:
     from omnia_infer.coordinator.placement.placement import Seat
-    from omnia_infer.core.contracts.agent.supervising import ReplicaHost, ReplicaRun
+    from omnia_infer.core.contracts.agent.supervising import (
+        ReplicaHost,
+        ReplicaRun,
+        ReplicaTarget,
+    )
     from omnia_infer.core.contracts.engine.launch import WorkerLaunch
     from omnia_infer.core.devices import Device
 
@@ -93,11 +97,16 @@ class Replica:
         return self._device if self.running else None
 
     @property
+    def door(self) -> Optional["ReplicaTarget"]:
+        """The proxy of its run's node agent; None for a run on this machine."""
+        return self._run.target if self._run is not None else None
+
+    @property
     def target(self) -> Target:
         """Where its requests go, and what each carries besides the client's own headers: its
         engine's loopback port; or its node agent's proxy, with the data token and the run's name.
         An engine that keeps no connection is told that each is the only one."""
-        door = self._run.target if self._run is not None else None
+        door = self.door
         if door is None:
             return Target(f"http://127.0.0.1:{self.port}", self._client, headers={}
                           if self._keeps_connections else {"Connection": "close"})
@@ -258,17 +267,6 @@ class Replica:
         """A request it serves began or ended: the idle clock restarts from now."""
         self._last_used = time.monotonic()
 
-    def answered(self, reached: bool) -> None:
-        """A request to this run's node proxy reached it, or could not connect (counted toward
-        losing the node); nothing for a run on this machine."""
-        door = self._run.target if self._run is not None else None
-        if door is None:
-            return
-        if reached:
-            door.reached()
-        else:
-            door.unreachable()
-
     def finish_stream(self) -> None:
         """A streamed reply of its has ended: no longer in flight, and the idle clock restarts
         from now."""
@@ -309,12 +307,14 @@ class CurrentRun:
         if replica.generation != self._generation or not replica.running or replica.retiring:
             raise httpx.ConnectError(f"{replica.replica_id}'s run {self._generation} is over")
         replica.touch()
-        target = replica.target
+        target, door = replica.target, replica.door
         try:
             response = await target.client.request(method, target.base_url + path, content=body,
                                                    headers={**headers, **target.headers})
         except (httpx.ConnectError, httpx.ConnectTimeout):
-            replica.answered(reached=False)
+            if door is not None:
+                door.unreachable()
             raise
-        replica.answered(reached=True)
+        if door is not None:
+            door.reached()
         return response

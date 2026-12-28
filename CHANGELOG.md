@@ -42,6 +42,10 @@ here. And Vietnamese speech that can be installed again, in 25 voices.
 - **A node agent that is told to stop ends, with Python 3.10 and 3.11 too.** Told in the moment it
   registered with its coordinator, it went on for ever: a rolling upgrade or a service manager's stop
   waited for it in vain.
+- **With several gateway workers, a node is no longer taken for lost because of another.** Connections to a
+  dead node that failed late counted against the node its model had moved to, and three of them made
+  that one lost, too. And a request whose model is unloaded while it waits is refused, never sent to the
+  port the model had.
 - **A silent minute no longer ends a voice-activity stream.** One that sent nothing for that long (a muted
   microphone) was closed as soon as another recording called; it is kept for ten minutes, as long as a
   recording may last.

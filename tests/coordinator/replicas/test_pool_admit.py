@@ -12,6 +12,7 @@ from omnia_infer.core.contracts.agent.node import AgentLost
 from omnia_infer.router.request import RouteRequest
 from tests.coordinator.replicas.test_pool import CountingPlace
 from tests.fakes.asking import to_pool
+from tests.fakes.runs import serves
 from tests.helpers import FakeRuns
 
 
@@ -90,9 +91,26 @@ async def test_a_nodes_proxy_is_counted_reached_or_not(tmp_path, monkeypatch, ou
     assert door.told == told and pool.in_flight() == 0
 
 
-async def test_a_replica_ended_while_waiting_is_unsent_only_where_resent(tmp_path, monkeypatch):
+async def test_a_late_failure_counts_against_the_node_the_request_went_to(tmp_path, monkeypatch):
+    """A connection to a dead node times out after seconds: by then the replica may run on another
+    node, which three of these would have declared lost."""
     FakeRuns(monkeypatch)
-    pool = _pool(tmp_path, resend_unsent=True)
+    pool, dead, healthy = _pool(tmp_path), Door(), Door()
+    await to_pool(pool, CountingPlace(), "POST", "/x", b"", {})
+    [replica] = pool.replicas
+    replica._run.target = dead
+    late = await pool.admit(CountingPlace(), None, None)
+    serves(replica, 4200).target = healthy
+    late.settle(Outcome.UNREACHABLE)
+    assert (dead.told, healthy.told) == (["unreachable"], [])
+
+
+@pytest.mark.parametrize("resend, raised", [(True, Unsent), (False, ConnectionError)])
+async def test_a_replica_ended_while_waiting_gets_nothing(tmp_path, monkeypatch, resend, raised):
+    """Never sent to its old port, which another listener may own by now; sent again only where
+    requests are."""
+    FakeRuns(monkeypatch)
+    pool = _pool(tmp_path, resend_unsent=resend)
     await to_pool(pool, CountingPlace(), "POST", "/x", b"{}", {})
     pool.replicas[0]._run = None  # it ended: the pool starts it again, then it has ended
     original = pool._choose
@@ -103,7 +121,7 @@ async def test_a_replica_ended_while_waiting_is_unsent_only_where_resent(tmp_pat
         return replica, queue, predicted
 
     monkeypatch.setattr(pool, "_choose", ended)
-    with pytest.raises(Unsent, match="ended while the request waited"):
+    with pytest.raises(raised, match="ended while the request waited"):
         await pool.admit(CountingPlace(), None, None)
     assert pool.in_flight() == 0
 

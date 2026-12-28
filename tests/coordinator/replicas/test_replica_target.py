@@ -89,6 +89,17 @@ class TestWhatTheCoordinatorAsksItself:
             await CurrentRun(_replica(door)).send("POST", "/tokenize", b"{}", {})
         assert door.told == ["unreachable"]
 
+    async def test_a_late_failure_counts_against_the_node_it_went_to(self):
+        def refuse(request):
+            serves(replica, 4200).target = healthy  # put on another node meanwhile
+            raise httpx.ConnectTimeout("no answer", request=request)
+
+        dead, healthy = Door(refuse), Door()
+        replica = _replica(dead)
+        with pytest.raises(httpx.ConnectTimeout):
+            await CurrentRun(replica).send("POST", "/tokenize", b"{}", {})
+        assert (dead.told, healthy.told) == (["unreachable"], [])
+
     @pytest.mark.parametrize("over", [
         lambda replica: setattr(replica, "_run", None),
         lambda replica: setattr(replica, "generation", 9),
