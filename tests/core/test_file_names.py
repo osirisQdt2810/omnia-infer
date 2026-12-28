@@ -98,6 +98,8 @@ def test_what_names_no_folder_of_this_machine_is_left_alone(text):
      "x, ~ is full"),
     ("C:\\Users\\learner two", r"'C:\\Users\\learner two' is full", "'~' is full"),
     ("/root", "must be root, not /root", "must be root, not ~"),
+    ("/home/learner", "cc -I/home/learner/env/include failed", "cc -I~/env/include failed"),
+    ("/home/learner", "\x1b[36m/home/learner/app/x.py\x1b[0m", "\x1b[36m~/app/x.py\x1b[0m"),
     ("/", "/ is full, /a/b too", "/ is full, b too")])
 def test_the_home_folder_does_not_name_its_user(home, text, told):
     assert _told(text, home) == told

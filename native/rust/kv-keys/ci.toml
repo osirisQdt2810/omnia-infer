@@ -21,6 +21,7 @@ paths = [
     "tests/agent/kv/**",
     "tests/coordinator/**",
     "tests/core/contracts/agent/**",
+    "tests/core/contracts/kv/**",
     "tests/contracts/test_kv_vectors.py",
     "tests/test_envs.py",
     "deploy/deps/manifest.toml",
@@ -28,7 +29,7 @@ paths = [
 
 [env]
 KV_TESTS = """tests/contracts/test_kv_vectors.py tests/agent/kv \
-tests/router tests/core/contracts/agent tests/core/kv_keys tests/test_envs.py \
+tests/router tests/core/contracts/agent tests/core/contracts/kv tests/core/kv_keys tests/test_envs.py \
 tests/coordinator/test_kv_feed.py"""
 
 [commands]

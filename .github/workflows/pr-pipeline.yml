@@ -256,7 +256,7 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
           if [ "$changed" = "unknown" ] || grep -Eq \
-              '^(src/omnia_infer/engines/(ocr/|worker/|base\.py)|src/omnia_infer/library/catalog/entries/|scripts/bench/ocr_engines\.py|tests/engines/ocr/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
+              '^(src/omnia_infer/engines/(ocr/|worker/|base\.py)|src/omnia_infer/core/(file_names\.py|multipart_form\.py)|src/omnia_infer/library/catalog/entries/|scripts/bench/ocr_engines\.py|tests/engines/ocr/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the OCR worker."
@@ -324,7 +324,7 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
           if [ "$changed" = "unknown" ] || grep -Eq \
-              '^(src/omnia_infer/engines/(vad/|worker/|base\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
+              '^(src/omnia_infer/engines/(vad/|worker/|base\.py)|src/omnia_infer/core/(file_names\.py|multipart_form\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the voice-activity worker."
@@ -388,7 +388,7 @@ jobs:
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
           if [ "$changed" = "unknown" ] || grep -Eq \
-              '^(src/omnia_infer/engines/(tts/|worker/|base\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/tts/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
+              '^(src/omnia_infer/engines/(tts/|worker/|base\.py)|src/omnia_infer/core/(file_names\.py|multipart_form\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/tts/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches VieNeu-TTS."

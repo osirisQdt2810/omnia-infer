@@ -47,7 +47,10 @@ class FileNames:
     def __init__(self, home: Optional[str] = None) -> None:
         """``home``: the folder told as ``~``; this user's, unless given ("" for none)."""
         names = re.split(r"[\\/]+", os.path.expanduser("~") if home is None else home)
-        self._home = re.compile(r"(?<!\w)" + r"[\\/]{1,2}".join(map(re.escape, names))
+        # Whatever stands before it: a compiler's ``-I`` or a colour code ends in a letter. Only a
+        # second separator before its first is left to such a word: it may be a web address's.
+        first = "" if names[0] else r"(?:(?<!\w)[\\/])?[\\/]"
+        self._home = re.compile(first + r"[\\/]{1,2}".join(map(re.escape, filter(None, names)))
                                 + r"(?!\w|[.-]\w)", re.IGNORECASE) if any(names) else None
 
     def without_folders(self, text: str) -> str:
